@@ -90,13 +90,12 @@ export const Window = memo(function Window(props: WindowProps) {
       )}
     >
       <header
+        data-stack-bar={stacked || undefined}
         className={cn(
           "relative shrink-0 flex items-center justify-between gap-2 px-1.5 bg-mac-title select-none touch-none",
           big && "text-sm",
           big ? "h-12" : "h-7",
-          stacked
-            ? "cursor-pointer data-dragging:bg-mac-select/10"
-            : "skip-net-drag cursor-grab active:cursor-grabbing",
+          stacked ? stackedBarClass : "skip-net-drag cursor-grab active:cursor-grabbing",
           bodied && "border-b border-mac-edge",
         )}
         onPointerDown={(e) => {
@@ -138,6 +137,7 @@ export const Window = memo(function Window(props: WindowProps) {
               </span>
               <Picker
                 chevronOnly
+                disabled={shaded}
                 value={title}
                 options={articleKeys.filter((x) => !hiddenFolders.includes(articleFolderOf(x) ?? ""))}
                 header={
@@ -360,7 +360,11 @@ const bigBoxClass = tw(
 const articlePickerClass = tw(
   "skip-net-no-drag h-5 px-1.5 py-0 rounded-sm border-0 bg-transparent text-current font-[inherit] text-[length:inherit] leading-none [&_svg]:text-current hover:bg-mac-select/15 data-popup-open:bg-mac-select/15",
 );
-/** A stacked bar's grip, which alone drags it */
+/** A stacked bar. Dragged, it is tinted over its title too */
+const stackedBarClass = tw(
+  "cursor-pointer data-dragging:after:absolute data-dragging:after:inset-0 data-dragging:after:bg-mac-select/15 data-dragging:after:pointer-events-none",
+);
+/** A stacked bar's grip, marking it draggable. A tap on it never folds */
 const gripClass = tw("relative grid place-items-center h-full cursor-row-resize text-mac-muted");
 /** The x or minus in a box */
 const boxIconClass = (big: boolean) => (big ? "size-3" : "size-2.5");
