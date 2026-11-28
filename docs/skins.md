@@ -116,8 +116,9 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
   - It is two uniforms, `fxKind` (an index of `npcFxKinds`) and `fxAmount` (`npc.setFx`). Each effect bar `embers` is a uniform branch in `service/npc-material.ts`, so other npcs skip it. `embers` is drawn apart, by `NpcEmbers`.
   - A skin's `fx` is applied at spawn and when the skin changes (`syncSkinFx`), so a reload of the skins keeps one set by hand.
   - An effect can't add a vertex attribute: an npc's mesh already uses all eight vertex buffers WebGPU allows.
-- The torso is three cuboids, chest, stomach and hips. Each one's top samples the body top, and each one's bottom
-  the body bottom. A crouch bares them, so fill the body top and bottom.
+- The torso is three cuboids, chest, stomach and hips. The chest's top samples the body top, under the head.
+  - Every other top and bottom samples the body bottom, its lower edge at the front. A bend or crouch bares them at the seams.
+  - So paint the body bottom as a slice through the torso, e.g. a coat's back and a shirt's front (`ra-1`).
 - The head layer's unused corner, texels (0–8, 0–4), is sampled twice. The feet take (1–7, 0–4), and the torso overlay's tops and bottoms take all of it.
   - So anything opaque there shows at the seams between chest, stomach and hips, e.g. white lines (`d-4`).
   - Keep it transparent, as d-0's is. Then no feet are drawn.
