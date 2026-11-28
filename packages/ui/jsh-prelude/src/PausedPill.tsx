@@ -13,7 +13,7 @@ const loadRun = () => import("./run");
 export function PausedPill({ w, paused, resumeProps }: PausedPillProps) {
   const state = useStateRef(
     (): State => ({
-      client: false,
+      client: w.client,
       open: false,
       step: null,
 
@@ -34,7 +34,7 @@ export function PausedPill({ w, paused, resumeProps }: PausedPillProps) {
       },
       onNetChanged() {
         if (w.client === state.client) return;
-        state.client = w.client;
+        state.set({ client: w.client });
         if (w.client === true) {
           void loadRun().then(({ stopPrelude }) => stopPrelude(w.key, "mirroring a server"), error);
         } else if (state.step === null) {
@@ -128,7 +128,13 @@ export function PausedPill({ w, paused, resumeProps }: PausedPillProps) {
         {/* closed, it takes the pill's width rather than giving it its own, so the pill stays snug */}
         <div className={cn("min-h-0 overflow-hidden", !state.open && "w-0 min-w-full")}>
           <div className="px-5 pt-1 pb-2">
-            <WorldPrelude worldKey={w.key} container={w.rootEl} booting={state.step !== null} onReboot={state.reboot} />
+            <WorldPrelude
+              worldKey={w.key}
+              container={w.rootEl}
+              booting={state.step !== null}
+              client={state.client}
+              onReboot={state.reboot}
+            />
           </div>
         </div>
       </div>
