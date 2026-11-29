@@ -193,6 +193,9 @@ In skin pixels, as `[x, y]` of a face's top-left corner. Multiply by 4 in the sv
   - White and pale blue still reading too light takes darker lines, not darker colours (`medic-2`). A multiply group of 1px strokes, unclipped, draws a firm seam where one colour meets another within a face, a lighter line round each face's edges, and a few folds at knees and elbows. One grey reads as dark blue on the blue and as grey on the white.
   - A gamma or scale filter darkening pale cloth turns it another colour, e.g. pale cyan into teal. Avoid it when the colour is the point.
   - Put `mix-blend-mode` on the clipped group itself. A clip isolates the group, so children blending inside it see an empty backdrop, and paint grey.
+- A protective suit is one bold flat colour per suit, not a gradient (`hazmat-{0..2}`). Crumple, grime and soft creases over it read as busy.
+  - Its detail is bold and sparse: a few discrete folds, each a crescent with a dark ink line, a seam, and its kit (a mic, a hose, a pocket, a strap).
+  - A side is told apart by a big semi-transparent dark circle clipped to its faces, or an embossed panel (`hazmat-1`'s back).
 - A skin needing only a little form takes one subtle multiply group over every face of its body and limbs, base and overlay, clipped to their opaque texels (`form-body`), and a lighter one over its head (`form-head`), as `ra-{1,2}` and `postdoc-{1,2}`.
 - Bare skin takes d-0's per-face shading (its `suit` group), which gives limbs their form.
   - Bare forearms under `#punch` read near white. Clip a warm multiply, a faint mottle and that shading to their texels, with a shadow under the sleeve hem (`d-2`'s `arm skin`).
