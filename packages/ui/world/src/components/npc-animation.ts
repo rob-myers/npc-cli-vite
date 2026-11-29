@@ -894,25 +894,6 @@ export class NpcAnimation {
       from === undefined ? (i === 0 ? 1 : 0) : (this.mixer.existingAction(this.npc.clips[from[i]])?.weight ?? 0);
     const { clips } = this.npc;
 
-    for (const clip of Object.values(clips)) {
-      // the duck is added over the pose, weighed by `tickDuck`
-      if (clip === clips.duck || shown.some((key) => clips[key] === clip)) {
-        continue;
-      }
-      const hidden = this.mixer.existingAction(clip);
-      if (hidden === null) {
-        continue;
-      }
-
-      if (fade <= 0) {
-        // a fade of no length weighs nothing until time moves on, which whilst paused it does not
-        hidden.stop();
-      } else {
-        // fade out from current weight -- `fadeOut` starts from full weight
-        hidden.weight = hidden.getEffectiveWeight();
-        hidden.fadeOut(fade);
-      }
-    }
     const action = this.mixer.clipAction(clips[next]);
     // held on its last frame, so it does not wrap as it fades out
     const once = onceClips.has(next);
@@ -932,6 +913,26 @@ export class NpcAnimation {
     const prev = this.mixer.existingAction(clips[this.pose]);
     if (kept === false && prev !== null && isGait(this.pose) && isGait(next)) {
       action.time = (prev.time / clips[this.pose].duration) * clips[next].duration;
+    }
+    // after `next` plays: a bone no action holds is reset to rest, upright, until the mixer next runs
+    for (const clip of Object.values(clips)) {
+      // the duck is added over the pose, weighed by `tickDuck`
+      if (clip === clips.duck || shown.some((key) => clips[key] === clip)) {
+        continue;
+      }
+      const hidden = this.mixer.existingAction(clip);
+      if (hidden === null) {
+        continue;
+      }
+
+      if (fade <= 0) {
+        // a fade of no length weighs nothing until time moves on, which whilst paused it does not
+        hidden.stop();
+      } else {
+        // fade out from current weight -- `fadeOut` starts from full weight
+        hidden.weight = hidden.getEffectiveWeight();
+        hidden.fadeOut(fade);
+      }
     }
     if (this.pose === "shuffle") this.mixer.timeScale = 1; // see `lookAt`
     const { restUpper } = this;
