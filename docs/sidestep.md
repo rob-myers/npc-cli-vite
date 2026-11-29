@@ -34,6 +34,7 @@ Each npc goes through the stages in turn, and their outcome is tallied for `side
 5. **free**, and not yet made way for them this approach (`asked`, forgotten once that walker stops, goes or passes them, or after `askedSecs`).
 6. **on course:** their path, not just their heading, within `collideNear` (0.3m) of them. So a walker turning a corner is judged by where they will go.
 7. **soon:** reached within `anticipateSecs` (0.7s), the gap between their bodies over the walker's speed, and before the walker arrives where they are going.
+   - A walker passing through, not arriving (`anim.arrive` false, e.g. a wasd step), has no arrival test. Their path is carried on `reach` along their heading (`carriedOn`), as a wasd step's ends 0.6m ahead. Else stages 6 and 7 failed until they nearly met.
 8. **next look:** no sooner than they could reach the nearest candidate, measured as in the box, between `lookSecs` (0.1s) and `lookMaxSecs` (1s). Anyone stopping or going has every walker look at once.
 
 **Held up** (`heldUp`), the fallback each tick, for what `coming` misses, e.g. setting off beside someone. Seen from above, with rob (`W`) slowed:
@@ -50,7 +51,7 @@ Each npc goes through the stages in turn, and their outcome is tallied for `side
 
 Like `coming`, it asks each npc once per approach. They are asked again once that walker stops, goes or passes them, or `askedSecs` (1s) on if still in the way. So a jammed walker, pushing on with almost no speed, has them make way again, and a `chain` can start. Until then `--debug` says `kate already tried for rob`.
 
-**Free** (`whyNot`) means on the navmesh, idle and stood (or stood pacified, or collapsed and dragged), `stillSecs` past stopping or collapsing (only `ownSettleSecs` past sidestep's own step aside or return), and not already stepping. It tells `moving` apart from `busy` (mid-look or fading). On their own way back, neither moving nor settling holds them (see returnBack). The player too, but only `playerStillSecs` (3s) past their own last walk, so their walking always wins. They are never sent back (see returnBack), and a hard-pinned npc at a doable (`hardPinned`) is never moved. One brushing past is neither ahead nor on their way. `--debug` says which set it off, e.g. `coming 0.4s` or `held up`.
+**Free** (`whyNot`) means on the navmesh, idle and stood (or stood pacified, or collapsed and dragged), `stillSecs` past stopping or collapsing (only `ownSettleSecs` past sidestep's own step aside or return), and not already stepping. It tells `moving` apart from `busy` (mid-look or fading). On their own way back, neither moving nor settling holds them (see returnBack). The player too, but only `playerStillSecs` (3s) past their own last walk, so their walking always wins. They are never sent back (see returnBack), and a hard-pinned npc at a doable (`hardPinned`) is never moved. One brushing past is neither ahead nor on their way. `--debug` says which set it off, e.g. `coming 0.4s`, `coming 0.4s, passing` (a walker passing through, see soon) or `held up`.
 
 `sidestep status` tables what `coming` tested: see sidestep status.
 
