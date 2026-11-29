@@ -253,6 +253,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         // only a look it made: paused, say, the one already up is left be
         if (state.lookAt !== null && state.lookAt !== before) [state.lookAt.turn, state.lookMarked] = [turn, false];
       },
+      lookAtPick({ meta, x, z }) {
+        if (isLookTarget(meta)) state.lookAtPoint(x, z);
+      },
       lookAtPoint(x, z) {
         const npc = state.get();
         if (npc === undefined || w.client === true || w.disabled === true) return;
@@ -829,6 +832,8 @@ export type State = {
   lookTowards(clientX: number, clientY: number): void;
   /** The same, unmarked: a finger dragged whilst following is already on the spot */
   dragLookTowards(clientX: number, clientY: number): void;
+  /** The same, to a right click's pick, unless it is a press of its own: see `isLookTarget` */
+  lookAtPick(e: Extract<JshCli.Event, { key: "picked" }>): void;
   /** The same, to a world point */
   lookAtPoint(x: number, z: number): void;
 
@@ -897,6 +902,12 @@ export type State = {
 /** Whether a key went to something Space presses, e.g. the paused pill's chevron */
 const isButtonTarget = (e: KeyboardEvent) =>
   e.target instanceof Element && e.target.closest("button, [role=button], a[href], summary") !== null;
+
+/** What a right click looks at: not themself, a spot, an obstacle or a doable, each a press of its own */
+function isLookTarget(meta: Meta) {
+  return !lookSkips.has(String(meta.type)) && typeof meta.do !== "string";
+}
+const lookSkips = new Set(["npc", "spot", "obstacle"]);
 
 /** `n` if a real number, else `null`, e.g. a saved look's reach */
 function finiteOrNull(n: null | number) {

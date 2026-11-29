@@ -146,7 +146,7 @@ Whilst following, the view frames the player and their frontier: the furthest po
 
 **What changes it**
 - **A look caps it** (`w.player.look`, the distance in force `lookReach()`). The light still limits it: the frontier is the nearer of the two.
-  - A right click or two-finger tap sets the distance (`base`). It stays as they walk and turn, until another tap or the hud-toast's "x".
+  - A right click or two-finger tap sets the distance (`base`). A right click on an obstacle or a doable is no look (`lookAtPick`). It stays as they walk and turn, until another tap or the hud-toast's "x".
   - `r` held, or gaze mode, steers it to the pointer only whilst on (`steer`), then gives it back. `r` steers only once held `rCapMs`, so a tap of it shows nothing.
 - **A far look extends it**: Space held (`w.player.setFarLook`). Raised, it casts along the muzzle's line (`farBearing`). A look, e.g. an arrow key or the pointer, casts along itself at once, raised too: the muzzle's line will pass through it, so it never waits for the arm to come round.
   - It casts to the first wall, door, or obstacle tall enough to hide someone stood, e.g. a cargo crate (`spanBlocksStood`, as the light takes them), up to `farLookMetres` (40m), past the light and the outer stop. The view reaches `frontierConfig.farPadMetres` beyond it, so the wall, and the red dot whilst aiming, keep clear of the canvas edge. A hull window ends it too, where the cast leaves the ship (`RaycastResult.out`), and the readout greys, keeping its last number. It follows their facing, or the pointer in gaze mode or whilst `r` is held.

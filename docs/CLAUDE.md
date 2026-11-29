@@ -51,6 +51,9 @@ Pnpm monorepo. Key packages:
 **World**
 - `w.n` is `null` until `<NPCs>` mounts, after every other `<World>` child. Anything run from their own mount (e.g. `w.e.setPsi`) must guard it.
 - `WorldHud` and the other DOM siblings of `<WorldView>` can mount before `w.view` and `w.r3f` exist. Guard them in their effects, as `watchFollow` does. A fresh load shows this, where a hot reload never does.
+- **`use-world-events` is kept lean**, having been cleared out once. It routes World events and runs moves. Don't add helpers back into it.
+  - A helper of its own concern goes in a module of its own, e.g. `npc-reach`, `beside-doable`, `item-drop`.
+  - What only the player does goes in `use-world-player`, e.g. a right click's look (`lookAtPick`).
 - The core components mounted in `<World>` (e.g. `Floor`, `Decor`, `Doors`) avoid `w.e`. Data they need lives with its owner, e.g. a room's label meta in `w.gmsData.byKey[gmKey].roomMeta`. A few still use it, to be moved later.
 - Nearby npcs are found through `w.npc.near` (`use-nearby-npcs.ts`), never by scanning every npc in `w.n` without good reason. A test of one's own, e.g. a ray, runs over what it returns.
   - `inRooms(rooms)` and `inReach(npcKey, doors)` go by room, over `w.npc.roomToNpcs`. That way a wall is never between the two.
@@ -140,7 +143,7 @@ Three.js WebGPU renderer (`three/webgpu`) with TSL node materials throughout. Us
 - **Turning the player.**
   - A **look**: on touch, a two-finger tap (`w.player.onTouch`). `w.player.lookTowards` takes the floor point under the fingers' midpoint as `lookAt`.
   - `aimAtPointer` faces them to it for `lookHoldMs`, just as `r` does the pointer. `LookMark` marks it with a cross, unless a finger drags it whilst following.
-  - On a desktop, a look is a right click that picks something (`picked`, in `use-world-events`). The exception is a pick of the player themself, which is what a trackpad's two-finger tap is, besides `r`.
+  - On a desktop, a look is a right click that picks something, but not an obstacle or a doable (`w.player.lookAtPick`). The exception is a pick of the player themself, which is what a trackpad's two-finger tap is, besides `r`.
   - A double tap of `r` starts **gaze mode** (`w.player.gaze`, `toggleGaze`), and a press ends it: they face the pointer without `r` held, so a move strafes. The bar keeps a "gaze" hud-toast whose x ends it, and the cursor is a crosshair. A camera drag leaves their facing be.
     - It gives way whilst they handle an item, turn of their own accord or fade onto a seat (from `npc-pre-do`, not off one), and `gazeYieldSecs` after. Its hud-toast greys meanwhile.
   - Raised, the phaser's muzzle line passes through the point looked at, not their middle (`w.phasers.bearingFor`).

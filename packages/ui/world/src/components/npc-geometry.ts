@@ -3,6 +3,12 @@ import * as THREE from "three/webgpu";
 import type { State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
 
+/** The point `metres` ahead of where they face, in plan */
+export function aheadOf(npc: Npc, metres: number): Geom.VectJson {
+  const { point, rotation } = npc;
+  return { x: point.x - Math.sin(rotation.y) * metres, y: point.y - Math.cos(rotation.y) * metres };
+}
+
 /** Their head's pivot in plan, as last drawn. Else where they stand */
 export function headPointOf(npc: Npc): Geom.VectJson {
   const bone = npc.anim.upperHead.entry?.bone;

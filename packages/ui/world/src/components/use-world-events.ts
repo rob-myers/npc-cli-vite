@@ -29,7 +29,7 @@ import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
-import { headPointOf, isBackStep, pathCrosses, sideOfDoor } from "./npc-geometry";
+import { aheadOf, headPointOf, isBackStep, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcReach from "./npc-reach";
 import type { State as WorldState } from "./World";
 
@@ -311,9 +311,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       async getUp(npcKey) {
         const npc = w.n[npcKey];
-        if (npc === undefined || typeof w.npc.npcToDoable[npcKey] !== "string") return;
-        const { point, rotation } = npc;
-        await state.stepOff(npc, { x: point.x - Math.sin(rotation.y), y: point.y - Math.cos(rotation.y) });
+        // not on one, or already on their way, e.g. a second press
+        if (npc === undefined || typeof w.npc.npcToDoable[npcKey] !== "string" || state.hasPendingMove(npc)) return;
+        state.countPendingMoves(npc, 1);
+        await state.stepOff(npc, aheadOf(npc, 1)).finally(() => state.countPendingMoves(npc, -1));
       },
       giveItem(npcKey, name, extra) {
         const had = (state.carried[npcKey] ??= { items: [] });
@@ -843,9 +844,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             ) {
               w.speech.say(e.meta.npcKey, "...");
             }
-            // a right click elsewhere has the player look there, as a tap of fingers does on touch. Not at themself
-            if (e.rightDown === true && ours && !menu && e.meta.type !== "npc" && e.meta.type !== "spot")
-              w.player?.lookAtPoint(e.x, e.z);
+            // a right click has the player look there, as a tap of fingers does on touch
+            if (e.rightDown === true && ours && !menu) w.player?.lookAtPick(e);
             break;
           }
           case "spawned-many": {

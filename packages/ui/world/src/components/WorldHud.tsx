@@ -89,7 +89,7 @@ export default function WorldHud() {
         const doing = w.decor.byKey[w.npc?.npcToDoable[key] ?? ""]?.meta.do;
         if (typeof doing === "string")
           kept.push({
-            label: doableWords[doing] ?? "doing",
+            label: doableWords[doing] ?? doing,
             title: doing === "stand" ? "step off" : "get up",
             end: () => void w.e.getUp(key).catch((e: Error) => state.say(e.message)),
           });
