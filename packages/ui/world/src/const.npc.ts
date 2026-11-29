@@ -548,8 +548,11 @@ export const corpseConfig = {
   speed: 2,
 };
 
-/** Effects an npc may show, by `fxKind`: a skin's `fx` meta, else jsh `fx` — see `docs/skins.md` */
-export const npcFxKinds = ["none", "static", "noir", "ghost", "shroud", "embers"] as const;
+/**
+ * Effects an npc may show, by `fxKind`: a skin's `fx` meta, else jsh `fx` — see `docs/skins.md`.
+ * Sorted, but `none` stays first: index `0` is the default.
+ */
+export const npcFxKinds = ["none", "embers", "ghost", "noir", "shroud", "static"] as const;
 
 /**
  * An `embers` effect's sparks, rising off the body and fading: how many each, metres across, seconds each lasts,
