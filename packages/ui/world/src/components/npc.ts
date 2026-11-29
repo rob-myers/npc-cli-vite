@@ -739,7 +739,8 @@ export class Npc {
       this.w.rings.hideSelectRing(this.key);
     }
     this.drawLabel();
-    this.w.view.forceUpdate();
+    this.w.rings.onTick(); // shown at once, even paused: a whole `forceUpdate` costs a frame
+    this.w.r3f?.invalidate();
   }
 
   setSkin(skinKey?: string) {
