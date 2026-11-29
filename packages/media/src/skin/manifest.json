@@ -32,6 +32,7 @@
         "skinKey": "cultist-0",
         "prefix": "cultist",
         "noEyes": true,
+        "head": 0.9,
         "body": 0.85,
         "limbs": 0.85,
         "height": 1.04
