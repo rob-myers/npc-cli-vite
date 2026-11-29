@@ -345,12 +345,10 @@ function dotScreen(rgb: THREE.Node<"vec3">) {
   return vec3(smoothstep(0.45, 0.55, grey.mul(gain).add(dots.mul(0.5))));
 }
 
-/** Their label's text: picked as a solid box round it, else only its ink would be. It fades WITH the body */
+/** Their label's text, never picked: it would be in the way of npcs and the World. It fades WITH the body */
 function labelColor(w: World, u: NpcUniforms, isPickMode: THREE.Node<"bool">, fold: THREE.Node<"float">) {
-  const rect = u.labelRectUniform;
   const labelTex = tslTexture(w.texNpcLabel.tex, uv()).depth(u.pickIdUniform);
-  const inRect = step(rect.x, uv().x).mul(step(rect.y, uv().y)).mul(step(uv().x, rect.z)).mul(step(uv().y, rect.w));
-  const alpha = selectAs<"float">(isPickMode, inRect, labelTex.a);
+  const alpha = selectAs<"float">(isPickMode, float(0), labelTex.a);
   return vec4(labelTex.rgb, alpha.mul(u.colorScale).mul(fold));
 }
 

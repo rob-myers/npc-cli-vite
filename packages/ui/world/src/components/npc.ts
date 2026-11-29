@@ -310,10 +310,10 @@ export class Npc {
     ct.globalAlpha = 1;
     const m = ct.measureText(labelText);
     this.labelRectUniform.value.set(
-      (width / 2 - m.actualBoundingBoxLeft - labelPickPadPx) / width,
-      (height / 2 - m.actualBoundingBoxAscent - labelPickPadPx) / height,
-      (width / 2 + m.actualBoundingBoxRight + labelPickPadPx) / width,
-      (height / 2 + m.actualBoundingBoxDescent + labelPickPadPx) / height,
+      (width / 2 - m.actualBoundingBoxLeft - labelBoxPadPx) / width,
+      (height / 2 - m.actualBoundingBoxAscent - labelBoxPadPx) / height,
+      (width / 2 + m.actualBoundingBoxRight + labelBoxPadPx) / width,
+      (height / 2 + m.actualBoundingBoxDescent + labelBoxPadPx) / height,
     );
 
     this.w.texNpcLabel.updateIndex(this.labelLayerIndex);
@@ -845,8 +845,8 @@ export type NpcInit = {
   fxAmount: THREE.UniformNode<"float", number>;
 };
 
-/** Pixels the label's pick box reaches beyond its text */
-const labelPickPadPx = 2;
+/** Pixels the label's text box reaches beyond its text */
+const labelBoxPadPx = 2;
 
 /** How far `ensureLegalPosition` looks for ground the npc is allowed to stand on */
 const legalPositionHalfExtents: Vec3 = [1.5, 1, 1.5];

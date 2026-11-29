@@ -39,7 +39,6 @@ export function npcJointToPickGreen(jointIndex: number) {
 }
 
 export type NpcBodyPart =
-  | "label"
   | "head"
   | "chest"
   | "stomach"

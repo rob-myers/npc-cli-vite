@@ -336,16 +336,13 @@ export function WorldView(props: React.PropsWithChildren) {
             const { pickId, jointIndex } = decodeNpcPickId(pick.instanceId);
             const npc = w.npc.byPickId[pickId];
             if (npc === undefined) return null;
-            const bodyPart = (
-              jointIndex === 0 ? "label" : npc.skinnedMesh.skeleton.bones[jointIndex]?.name
-            ) as NpcBodyPart;
+            const bodyPart = npc.skinnedMesh.skeleton.bones[jointIndex]?.name as NpcBodyPart;
             return {
               ...pick,
               instanceId: pickId,
               npcKey: npc.key,
               bodyPart,
               npc: true,
-              ...(bodyPart === "label" && { npcLabel: true as const }),
               ...w.npc.npcToRoom.get(npc.key),
             };
           }
@@ -370,17 +367,6 @@ export function WorldView(props: React.PropsWithChildren) {
             break;
           case "npc": {
             const npc = w.npc.npc[picked.npcKey];
-            if (picked.bodyPart === "label") {
-              // a billboard only the vertex shader spreads out, so the ray cannot hit it
-              const { ray } = state.raycaster;
-              const point = ray.closestPointToPoint(npc.getLabelPosition(), new THREE.Vector3());
-              return {
-                distance: point.distanceTo(ray.origin),
-                point,
-                object: npc.skinnedMesh,
-                normal: ray.direction.clone().negate(),
-              };
-            }
             mesh = npc.skinnedMesh;
             break;
           }
@@ -2570,7 +2556,7 @@ export type Picked = {
   | ({ type: "debugPoint"; debugPoint: true } & ReturnType<import("./Debug").State["decodeDebugPointInstanceId"]>)
   | ({ type: "spot"; spot: true; spotKey: string } & Meta)
   // we require spawn inside room but map might change
-  | ({ type: "npc"; npcKey: string; bodyPart: NpcBodyPart; npcLabel?: true } & Partial<Geomorph.GmRoomId>)
+  | ({ type: "npc"; npcKey: string; bodyPart: NpcBodyPart } & Partial<Geomorph.GmRoomId>)
 );
 
 /** The mode to start in: the saved one if it may be had here, else the device's default. "canonical" is an old "embodied" */
