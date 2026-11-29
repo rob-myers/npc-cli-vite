@@ -164,6 +164,7 @@ export function WorldView(props: React.PropsWithChildren) {
       ),
       frontierMs: 0,
       frontierResumeMs: 0,
+      frontierSpeed: 0,
       followMs: 0,
       frontierOffset: { x: 0, z: 0, ...store.read().cameraInitial?.offset },
       frontierHold: false,
@@ -863,6 +864,7 @@ export function WorldView(props: React.PropsWithChildren) {
         if (state.lookAtAnimId !== 0) {
           // a `lookAt` eases these on its own alpha
           state.frontierMs = performance.now();
+          state.frontierSpeed = 0;
           offset.x = tmpOffset.x;
           offset.z = tmpOffset.z;
           return;
@@ -873,6 +875,7 @@ export function WorldView(props: React.PropsWithChildren) {
         // look, else the view swims under it. Either way it eases on again once let go
         if (w.disabled === true || (w.player?.look.far != null && controls.isDraggingLook())) {
           state.frontierMs = state.frontierResumeMs = now;
+          state.frontierSpeed = 0;
           return;
         }
         const deltaSecs = Math.min((now - state.frontierMs) / 1000, 0.1);
@@ -885,20 +888,31 @@ export function WorldView(props: React.PropsWithChildren) {
           controls.minDistance = wantedMin;
           offset.x = tmpOffset.x;
           offset.z = tmpOffset.z;
+          state.frontierSpeed = 0;
           return;
         }
         const player = w.player?.get();
-        /** The frontier's only ease, else the zoom and pan creep on. Gentler off the mesh, drawing back in, or scanning */
+        /** The frontier's only ease, else the zoom and pan creep on. Gentler off the mesh, or drawing back in once a far look ends */
         const rate =
           player?.agentId === null || player?.isFading() === true
             ? frontierConfig.calmRate
-            : remaining < 0
+            : remaining < 0 && w.player?.look.far == null
               ? frontierConfig.backRate
-              : w.player?.isScanning() === true
-                ? frontierConfig.scanRate
-                : frontierConfig.smoothRate;
+              : frontierConfig.smoothRate;
         // unpaused, back up to speed: an ease is fastest as it sets off
-        const alpha = 1 - Math.exp(-rate * resumeOf(state.frontierResumeMs, now) * deltaSecs);
+        const eased = 1 - Math.exp(-rate * resumeOf(state.frontierResumeMs, now) * deltaSecs);
+        /** Metres still to go, a metre of zoom counting as `zoomWeight` of pan */
+        const travel = Math.max(
+          remainingOffset,
+          frontierConfig.zoomWeight * Math.max(Math.abs(remaining), Math.abs(remainingMin)),
+          1e-6,
+        );
+        // it gathers speed gradually, so a long look eases in. One alpha keeps the pan straight
+        state.frontierSpeed = Math.min(
+          (eased * travel) / Math.max(deltaSecs, 1e-6),
+          state.frontierSpeed + frontierConfig.glideAccel * deltaSecs,
+        );
+        const alpha = (state.frontierSpeed * deltaSecs) / travel;
         controls.maxDistance += remaining * alpha;
         controls.minDistance += remainingMin * alpha;
         // eased with the zoom, on the same alpha, so the two keep step either way
@@ -2040,6 +2054,8 @@ export type State = {
   frontierMs: number;
   /** When the World was last paused, as `easeFrontier` saw it: it eases back up to speed after */
   frontierResumeMs: number;
+  /** Metres per second the frontier's ease last travelled, so it gathers speed by `frontierConfig.glideAccel` */
+  frontierSpeed: number;
   /** When `followPlayer` last ran, so a gap in the World's ticks, i.e. a pause, is seen */
   followMs: number;
   /** How far the follow's goal is held towards the frontier, eased with the zoom — see `easeFrontier` */

@@ -1011,7 +1011,7 @@ function CompassFov() {
     const place = () => {
       const [player, theta] = [w.player?.get(), w.view.controls?.spherical.theta];
       if (player === undefined || theta === undefined) return;
-      const bearing = w.player.look.far?.bearing ?? w.player.farBearing(player.lookY);
+      const bearing = w.player.look.far?.aim ?? w.player.farBearing(player.lookY);
       // as the rose's own marker: up the screen is the way the camera faces
       const at = `rotate(${((deltaAngle(bearing, theta) * 180) / Math.PI).toFixed(1)})`;
       if (at !== shown) ref.current?.setAttribute("transform", (shown = at));

@@ -174,10 +174,16 @@ export const frontierConfig = {
   smoothRate: 3,
   /** The same whilst the player is off the mesh or mid fade-spawn, so a facing set twice in quick succession glides */
   calmRate: 0.8,
-  /** The same whilst a max look follows the pointer, so a doorway swept past does not jerk the view */
-  scanRate: 1.5,
   /** The same whilst drawing back in, e.g. a phaser lowered or Space or `r` let go */
   backRate: 1.2,
+  /** How fast the frontier's ease gathers speed, in metres per second per second */
+  glideAccel: 40,
+  /** Metres of pan a metre of zoom counts as, against `glideAccel` */
+  zoomWeight: 0.6,
+  /** Radians per second, past which a far look's bearing is turning */
+  farTurnRate: 0.3,
+  /** Milliseconds after a turn before a far look moves, so nothing glimpsed mid-turn moves it */
+  farSettleMs: 120,
   /** Seconds the zoom and pan take to ease back up to speed after a pause, which holds them */
   resumeSecs: 0.6,
   /** Near enough what they ease to, so no further frame is asked for */

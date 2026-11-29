@@ -2,7 +2,6 @@ import type { UseStateRef } from "@npc-cli/util";
 import { useFrame } from "@react-three/fiber";
 import { useContext, useEffect, useRef } from "react";
 import type * as THREE from "three/webgpu";
-import { frontierConfig } from "../const.env";
 import type { Polyline } from "./Debug";
 import type { State as WorldState } from "./World";
 import { WorldContext } from "./world-context";
@@ -36,13 +35,9 @@ export default function LightSweep() {
     // and how far ahead they can see, off the sweep just dispatched — only whilst it is wanted
     if (player !== undefined && w.view.framesFrontier()) {
       /** A far look, aiming too, extends it a little past the first wall. Any other look caps it */
-      const { far } = w.player.look;
+      const far = w.player.farAhead(tmpFar) ? tmpFar : null;
       // the way their head faces, which is not always their body's
-      w.view.playerFrontier.update(
-        player.lookY,
-        far && far.reach + frontierConfig.farPadMetres,
-        far ? null : w.player.lookReach(),
-      );
+      w.view.playerFrontier.update(player.lookY, far, w.player.look.far ? null : w.player.lookReach());
     }
     // the rays overlay draws the frontier the camera frames
     const line = w.debug?.raysShown === true ? frontierLineOf(w) : null;
@@ -73,6 +68,7 @@ function frontierLineOf(w: UseStateRef<WorldState>): null | Polyline {
 }
 
 const emptyOpenRatios = new Float32Array(0);
+const tmpFar = { x: 0, z: 0 };
 const tmpAhead = { x: 0, z: 0 };
 /** The frontier's look in the rays overlay */
 const frontierLineStyle = { width: 0.012, opacity: 0.8, discRadius: 0.012, startDisc: 0.03, arrow: 0.12 };
