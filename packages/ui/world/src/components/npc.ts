@@ -291,16 +291,21 @@ export class Npc {
     // `system-ui` has the lighter weights, which plain `sans-serif` may not
     const isPlayer = this.w.player.is(this.key);
     const { color } = this.labelStyle;
+    const ring = this.w.rings?.selectRingByNpc.get(this.key);
+    /** Their select ring's colour whilst it is up */
+    const selected = ring !== undefined && ring.fade.to > 0 ? `#${ring.color.getHexString()}` : null;
     const { labelColor = otherNpcLabelColor, labelOpacity = 0.35, labelHalo = "" } = this.w.getTheme().npcs;
-    ct.fillStyle = isPlayer === false && color === defaultNpcLabelColor ? labelColor : color;
     const weight = npcLabelWeight[this.w.touchDevice ? "touch" : "desktop"];
     ct.font = `${isPlayer ? weight.player : weight.other} 36px system-ui, sans-serif`;
-    ct.globalAlpha = isPlayer ? 1 : labelOpacity;
     ct.textAlign = "center";
     ct.textBaseline = "middle";
     ct.letterSpacing = "0.1em";
 
-    const labelText = this.labelStyle.speaking ? `[ ${this.key} ]` : this.key;
+    // selected, bracketed close in their ring's colour. Speaking's spaced brackets win
+    const labelText = this.labelStyle.speaking ? `[ ${this.key} ]` : selected ? `[${this.key}]` : this.key;
+    ct.fillStyle = selected || (isPlayer === false && color === defaultNpcLabelColor ? labelColor : color);
+    // selected, a little clearer
+    ct.globalAlpha = isPlayer ? 1 : selected ? Math.max(labelOpacity, selectedLabelOpacity) : labelOpacity;
     // a halo beneath, so it reads on a light floor and a dark one
     if (isPlayer === false && labelHalo !== "") {
       Object.assign(ct, { strokeStyle: labelHalo, lineWidth: 7, lineJoin: "round" });
@@ -713,13 +718,14 @@ export class Npc {
     this.w.r3f?.invalidate();
   }
 
-  /** Selector ring */
+  /** Selector ring, whose colour their label takes, bracketed */
   setRing(color?: THREE.ColorRepresentation) {
     if (color) {
       this.w.rings.showSelectRing(this.key, color);
     } else {
       this.w.rings.hideSelectRing(this.key);
     }
+    this.drawLabel();
     this.w.view.forceUpdate();
   }
 
@@ -847,6 +853,8 @@ export type NpcInit = {
 
 /** Pixels the label's text box reaches beyond its text */
 const labelBoxPadPx = 2;
+/** How opaque another npc's label is whilst they are selected, at least */
+const selectedLabelOpacity = 0.6;
 
 /** How far `ensureLegalPosition` looks for ground the npc is allowed to stand on */
 const legalPositionHalfExtents: Vec3 = [1.5, 1, 1.5];

@@ -45,7 +45,7 @@ export type NpcBodyPart =
   | "hips"
   | `${"left" | "right"}${"arm" | "forearm" | "thigh" | "shin" | "foot"}`;
 
-/** Joint `0` (the root) is their label */
+/** An npc's pick id, and the joint drawn — see `npcJointToPickGreen` */
 export function decodeNpcPickId(instanceId: number) {
   return { pickId: instanceId & 255, jointIndex: reverse4Bits(Math.round((instanceId >> 8) / 17)) };
 }
