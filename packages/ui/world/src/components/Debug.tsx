@@ -23,7 +23,7 @@ export function Debug() {
   const quad = useMemo(() => createXzQuad(), []);
   const polylinesGeo = useMemo(() => {
     const geo = createXzQuad();
-    // -1 for a disc, else a segment's dash-and-gap repeats, 0 if solid — see `materials.polylines`
+    // -1 for a disc, -2 an arrowhead, else a segment's dash-and-gap repeats, 0 if solid — see `materials.polylines`
     geo.setAttribute("shape", new THREE.InstancedBufferAttribute(new Float32Array(maxPolylineInstances), 1));
     // rgb, then opacity
     geo.setAttribute("lineColor", new THREE.InstancedBufferAttribute(new Float32Array(maxPolylineInstances * 4), 4));
@@ -195,14 +195,18 @@ export function Debug() {
           width = pathWidth,
           discRadius = polylineDiscRadius,
           dash = 0,
+          arrow = 0,
+          startDisc = discRadius,
         } of state.polylines.values()) {
           const ps = points.slice(0, Math.floor((maxPolylineInstances - offset + 1) / 2));
           if (ps.length === 0) continue;
           tmpColor.set(color);
-          // a disc per point, then the lines joining them, all one colour
+          // a disc per point, the last an arrowhead if asked, then the lines joining them, all one colour
           for (const [i, [x, z, y]] of ps.entries()) {
-            writeDiscInstance(inst, offset + i, x, z, discRadius, y);
-            shape[offset + i] = -1;
+            const head = arrow > 0 && i > 0 && i === ps.length - 1;
+            if (head) writeArrowInstance(inst, offset + i, ps[i - 1], ps[i], arrow);
+            else writeDiscInstance(inst, offset + i, x, z, i === 0 ? startDisc : discRadius, y);
+            shape[offset + i] = head ? -2 : -1;
           }
           const segs = ps.slice(1).map((q, i) => [ps[i], q] as const);
           for (const [i, [p, q]] of segs.entries()) {
@@ -313,11 +317,24 @@ export function Debug() {
     };
     // a disc is cut out of the quad, rather than given a geometry of its own
     const disc = smoothstep(0.45, 0.5, uv().sub(0.5).length()).oneMinus();
+    /** How far inside a triangle cut out of the quad, its tip at the far end: `0` on its two sides */
+    const inside = uv().x.oneMinus().sub(uv().y.sub(0.5).abs().mul(2));
+    /** An open arrowhead: a band along the triangle's two sides */
+    const arrowhead = selectAs<"float">(
+      inside.greaterThanEqual(0).and(inside.lessThan(arrowStroke)),
+      float(1),
+      float(0),
+    );
     const shape = attribute<"float">("shape", "float");
     const lineColor = attribute<"vec4">("lineColor", "vec4"); // each polyline its own
     // a dashed segment's gaps are the second half of each repeat along it. A solid one's 0 has none
     const line = selectAs<"float">(uv().x.mul(shape).fract().greaterThan(0.5), float(0), float(1));
-    const polylines = create("white", selectAs<"float">(shape.lessThan(0), disc, line).mul(lineColor.w), false);
+    const polylineAlpha = selectAs<"float">(
+      shape.lessThan(-1.5),
+      arrowhead,
+      selectAs<"float">(shape.lessThan(0), disc, line),
+    );
+    const polylines = create("white", polylineAlpha.mul(lineColor.w), false);
     polylines.colorNode = lineColor.xyz;
     return {
       navPath: create("rgb(255, 50, 0)", float(1)),
@@ -430,6 +447,10 @@ const maxPolylineInstances = 1024;
 const maxDecorPoints = 1024;
 const maxDoorNormals = 512;
 const polylineDiscRadius = 0.08;
+/** An arrowhead's width, as a share of its length */
+const arrowAspect = 0.7;
+/** An arrowhead's stroke, as a share of its length */
+const arrowStroke = 0.22;
 const debugSegHeight = 0.02;
 const onPointHeight = 0.005;
 const arrowLen = 0.5;
@@ -457,6 +478,10 @@ export type Polyline = {
   discRadius?: number;
   /** Metres of each dash, and of each gap between: solid without */
   dash?: number;
+  /** Metres long, an open arrowhead at the last point in place of its disc */
+  arrow?: number;
+  /** The first point's disc radius, else `discRadius` */
+  startDisc?: number;
 };
 
 /** A disc of radius `r` centred on `(x, z)` — the quad's disc is cut out by its material */
@@ -465,14 +490,23 @@ function writeDiscInstance(inst: THREE.InstancedMesh, i: number, x: number, z: n
   inst.setMatrixAt(i, tmpMat4);
 }
 
-/** A thin quad from `p` to `q`, `width` across level with the floor: sloped when their heights differ */
+/** A quad for an arrowhead `length` long, its tip at `q`, pointing away from `p`, level at `q`'s height */
+function writeArrowInstance(inst: THREE.InstancedMesh, i: number, p: PolylinePoint, q: PolylinePoint, length: number) {
+  const [[x1, z1], [x2, z2, y = debugSegHeight]] = [p, q];
+  const d = Math.hypot(x2 - x1, z2 - z1) || 1;
+  const [nx, nz] = [(x2 - x1) / d, (z2 - z1) / d];
+  writeSegmentInstance(inst, i, [x2 - nx * length, z2 - nz * length, y], [x2, z2, y], length * arrowAspect);
+}
+
+/** A thin quad from `p` to `q`, `width` across and centred on it, level with the floor: sloped when their heights differ */
 function writeSegmentInstance(inst: THREE.InstancedMesh, i: number, p: PolylinePoint, q: PolylinePoint, width: number) {
   const [[x1, z1, y1 = debugSegHeight], [x2, z2, y2 = debugSegHeight]] = [p, q];
   const [dx, dz] = [x2 - x1, z2 - z1];
   const len = Math.hypot(dx, dz);
   const [nx, nz] = len > 0 ? [dx / len, dz / len] : [1, 0];
-  // the unit quad's x along the segment, its z across it
-  tmpMat4.set(dx, 0, -width * nz, x1, y2 - y1, 1, 0, y1, dz, 0, width * nx, z1, 0, 0, 0, 1);
+  // the unit quad's x along the segment, its z across it, from half a width to one side
+  const [ox, oz] = [(width * nz) / 2, (-width * nx) / 2];
+  tmpMat4.set(dx, 0, -width * nz, x1 + ox, y2 - y1, 1, 0, y1, dz, 0, width * nx, z1 + oz, 0, 0, 0, 1);
   inst.setMatrixAt(i, tmpMat4);
 }
 
@@ -486,7 +520,9 @@ function writeSegmentInstances(inst: THREE.InstancedMesh | null, segs: XZSeg[], 
     const len = Math.hypot(dx, dz);
     const nx = len > 0 ? dx / len : 1;
     const nz = len > 0 ? dz / len : 0;
-    embedXZMat4({ a: dx, b: dz, c: -pathWidth * nz, d: pathWidth * nx, e: x1, f: z1 }, { yHeight, mat4: tmpMat4 });
+    // centred on the segment, from half a width to one side
+    const [e, f] = [x1 + (pathWidth * nz) / 2, z1 - (pathWidth * nx) / 2];
+    embedXZMat4({ a: dx, b: dz, c: -pathWidth * nz, d: pathWidth * nx, e, f }, { yHeight, mat4: tmpMat4 });
     inst.setMatrixAt(offset + i, tmpMat4);
   }
   inst.instanceMatrix.needsUpdate = true;

@@ -1693,9 +1693,15 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       showRays(key, rays) {
         const prev = state.shownRays.get(key);
         prev?.cancel();
+        /** Whose rays, by their key's first part, e.g. `rob/far` */
+        const npc = w.n?.[key.split("/")[0]];
+        const ring = npc === undefined ? 0 : (w.rings?.radiusOf(npc.key) ?? 0);
+        /** One leaving them is drawn from their select ring, so their body hides none of it */
+        const fromOf = (src: Geom.VectJson) =>
+          npc !== undefined && Math.hypot(src.x - npc.point.x, src.y - npc.point.y) < ring ? ring : 0;
         const entries: [string, null | Polyline][] = rays.map((ray, i) => [
           `rays/${key}/${i}`,
-          ray && rayPolyline(ray),
+          ray && rayPolyline({ ...ray, from: fromOf(ray.src) }),
         ]);
         for (let i = rays.length; i < (prev?.count ?? 0); i++) entries.push([`rays/${key}/${i}`, null]);
         const cancel = state.after(raysDebug.secs, () => state.clearRays(key));
@@ -2628,20 +2634,27 @@ function isBackStep(npc: Npc, to: Geom.VectJson, config: import("./NPCs").State[
 /** `offMap`: `dst` may lie off the map. `key`: the rays overlay draws each key's last casts, in place of its earlier */
 type RaycastOpts = { offMap?: boolean; key?: string };
 
-/** A cast the rays overlay draws, `y` metres up */
-type ShownRay = { src: Geom.VectJson; dst: Geom.VectJson; result: null | JshCli.RaycastResult; y?: number };
+/** A cast the rays overlay draws, `y` metres up, from `from` metres along it */
+type ShownRay = {
+  src: Geom.VectJson;
+  dst: Geom.VectJson;
+  result: null | JshCli.RaycastResult;
+  y?: number;
+  from?: number;
+};
 
 /** The rays overlay: how long each shows, its default height, and its look as `sees --debug`'s */
 const raysDebug = {
   secs: 2,
-  y: 1.1,
-  style: { width: 0.008, opacity: 0.6, discRadius: 0.03 },
+  /** Just off the floor, clear of what lies on it */
+  y: 0.1,
+  style: { width: 0.008, opacity: 0.6, discRadius: 0.012, startDisc: 0.025, arrow: 0.06 },
   /** By what stopped it */
   color: { wall: "#e04040", door: "#f0a030", none: "#40d080", failed: "#808080" },
 } as const;
 
 /** A ray from its start, through each crossing, to where it stopped: coloured by what stopped it */
-function rayPolyline({ src, dst, result, y = raysDebug.y }: ShownRay): Polyline {
+function rayPolyline({ src, dst, result, y = raysDebug.y, from = 0 }: ShownRay): Polyline {
   const { color, style } = raysDebug;
   const len = Math.hypot(dst.x - src.x, dst.y - src.y) || 1;
   const along = (m: number): [number, number, number] => [
@@ -2650,9 +2663,11 @@ function rayPolyline({ src, dst, result, y = raysDebug.y }: ShownRay): Polyline 
     y,
   ];
   const end = result?.hit ?? dst;
+  /** Where it is drawn from: never past where it stopped */
+  const start = Math.min(from, Math.hypot(end.x - src.x, end.y - src.y));
   const points: [number, number, number][] = [
-    [src.x, src.y, y],
-    ...(result?.debug?.crossings ?? []).map(along),
+    along(start),
+    ...(result?.debug?.crossings ?? []).filter((m) => m > start).map(along),
     [end.x, end.y, y],
   ];
   const stoppedBy =

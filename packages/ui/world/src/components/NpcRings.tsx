@@ -95,6 +95,11 @@ export default function NpcRings() {
         }
         return { x: pick.point[0], y: pick.point[1], z: pick.point[2] };
       },
+      radiusOf(npcKey) {
+        const npc = w.n[npcKey];
+        const radius = npc?.isNotStanding() === true ? selectRingSeatedRadius : selectRingStandingRadius;
+        return (radius * (npc?.widthScale ?? 1)) / perMetre;
+      },
       removeSpawnRing(npcKey) {
         state.spawnRingByNpc.delete(npcKey);
       },
@@ -137,9 +142,7 @@ export default function NpcRings() {
         // fading one in draws it inwards — which reads as picking them out rather than appearing.
         // Its radius starts at whatever they are already doing, else it would slide into place too.
         // Where it is, and whose room, are read every tick
-        const npc = w.n[npcKey];
-        const radius =
-          (npc?.isNotStanding() === true ? selectRingSeatedRadius : selectRingStandingRadius) * (npc?.widthScale ?? 1);
+        const radius = state.radiusOf(npcKey) * perMetre;
         const next: RingInstance = {
           ...selectRingLook,
           style: look.style,
@@ -281,6 +284,8 @@ export type State = {
   showSelectRing(npcKey: string, color: THREE.ColorRepresentation): void;
   /** Start fading this npc's select ring out; it is auto-removed once fully faded */
   hideSelectRing(npcKey: string): void;
+  /** Metres from their centre to their select ring, as it would be drawn now */
+  radiusOf(npcKey: string): number;
   /** The same for every select ring that is up */
   clearSelectRings(): void;
   /** Sends a ring's opacity towards `to`, or straight there whilst the world is paused */

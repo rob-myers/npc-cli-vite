@@ -161,7 +161,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const { x, z } = npc.position;
         const dst = { x: x - Math.sin(bearing) * farLookMetres, y: z - Math.cos(bearing) * farLookMetres };
         state.farCasting = true;
-        const [cast] = await w.e.raycasts([{ src: { x, y: z }, dst }], { offMap: true }).catch(() => [null]);
+        const [cast] = await w.e
+          .raycasts([{ src: { x, y: z }, dst }], { offMap: true, key: `${state.key}/far` })
+          .catch(() => [null]);
         state.farCasting = false;
         if (state.look.far === null) return; // ended meanwhile
         const hit = cast?.hit ?? null;
