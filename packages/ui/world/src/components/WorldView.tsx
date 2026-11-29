@@ -847,6 +847,7 @@ export function WorldView(props: React.PropsWithChildren) {
         }
         const [wanted, wantedMin] = state.getFrontierStops();
         if (state.getFrontierOffset(tmpOffset, wanted, wantedMin) === false) tmpOffset.x = tmpOffset.z = 0;
+        if (Number.isFinite(wanted + wantedMin + tmpOffset.x + tmpOffset.z) === false) return; // a NaN sticks in the camera
         if (state.lookAtAnimId !== 0) {
           // a `lookAt` eases these on its own alpha
           state.frontierMs = performance.now();
