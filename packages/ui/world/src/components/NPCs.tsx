@@ -275,9 +275,11 @@ export default function NPCs() {
         const npc = state.npc[npcKey];
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
         const clip = npc?.anim.hitClipFor(part, impact?.outcome, dir) ?? null;
-        if (npc === undefined || part === null || clip === null) return;
-        npc.rejectAll(new Error("hit")); // a move's own catch idles them, onto the clip
-        npc.anim.setHurt(clip, impact && dir && { part, at: impact.at.clone(), dir, outcome: impact.outcome });
+        if (npc === undefined || part === null) return;
+        if (clip !== null) {
+          npc.rejectAll(new Error("hit")); // a move's own catch idles them, onto the clip
+          npc.anim.setHurt(clip, impact && dir && { part, at: impact.at.clone(), dir, outcome: impact.outcome });
+        }
         w.events.next({ key: "npc-hit", npcKey, part, clip });
       },
       get(npcKey) {

@@ -188,11 +188,11 @@ declare namespace JshCli {
         decorKey: null | string;
       }
     | {
-        /** A phaser's beam reached `part` of them, and `clip` is its effect */
+        /** A phaser's beam reached `part` of them, and `clip` is its effect: `null` if their skin's `ignoreHits` has it */
         key: "npc-hit";
         npcKey: string;
         part: string;
-        clip: import("./components/NPCs").AnimationClipKey;
+        clip: null | import("./components/NPCs").AnimationClipKey;
       }
     | ({
         /** A phaser shot at them landed, or not: a `hit` also sends `npc-hit` */

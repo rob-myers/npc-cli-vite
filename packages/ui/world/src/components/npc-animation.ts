@@ -461,6 +461,7 @@ export class NpcAnimation {
   hitClipFor(part: null | string, outcome?: HitOutcome, dir?: THREE.Vector3): null | AnimationClipKey {
     const region = hitConfig.region[part ?? ""];
     if (region === undefined) return null;
+    if (this.npc.ignoreHits.has(outcome ?? "hit")) return null;
     const posture = postureOf(keyOf(this.idleClip));
     /** Held down already, e.g. collapsed: they stay so, rather than sink again */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;

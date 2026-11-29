@@ -159,6 +159,10 @@ export class Npc {
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
   /** Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncIdleAvoid` */
   idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
+  /** Their skin's `move=warp` meta: every move fades straight there in `warpSecs`, `0` a blink. Else `null`, they walk */
+  warpSecs: null | number = null;
+  /** Their skin's `ignoreHits` meta, e.g. `ignoreHits=hit,armour`: shot so, they play nothing */
+  ignoreHits: ReadonlySet<JshCli.ShotOutcome> = new Set();
 
   get clips() {
     return this.skinClips ?? this.w.npc.clips;
@@ -244,6 +248,7 @@ export class Npc {
     this.anim.moveClip = this.clips.walk;
     this.anim.idleClip = this.clips[defaultIdleAnimationClipKey];
     this.syncSkinShape();
+    this.syncSkinTraits();
     this.syncSkinFx();
   }
 
@@ -408,11 +413,15 @@ export class Npc {
     const doResult = this.w.npc.findFreeDoMeta(at.meta ?? {}, this.key, groundTarget);
     const ringAt = doResult.meta.groundPoint ?? groundTarget;
     const ringHeight = doResult.meta.y;
+    const blink = this.warpSecs === 0;
+    const speed = this.warpSecs === null || blink ? undefined : 2 / this.warpSecs;
 
     try {
       this.w.bubble.setShown(this.key, false);
-      this.w.rings.showSpawnRing(this.key, ringAt, ringHeight);
-      await this.fadeOut();
+      if (!blink) {
+        this.w.rings.showSpawnRing(this.key, ringAt, ringHeight);
+        await this.fadeOut(speed);
+      }
 
       await this.w.npc.spawn({
         npcKey: this.key,
@@ -426,8 +435,10 @@ export class Npc {
       });
       this.anim.faceAhead(); // unseen, else the follow swings round after their head
 
-      this.w.rings.fadeOutSpawnRing(this.key);
-      await this.fadeIn();
+      if (!blink) {
+        this.w.rings.fadeOutSpawnRing(this.key);
+        await this.fadeIn(speed);
+      }
     } catch (e) {
       // teleport (or the fade preceding it) failed — drop the ring immediately, no fade
       this.w.rings.removeSpawnRing(this.key);
@@ -735,6 +746,7 @@ export class Npc {
     if (skinIndex === -1) console.warn(`${this.key}: skin "${skinKey}" not found`);
     this.skinIndexUniform.value = skinIndex;
     this.syncSkinShape();
+    this.syncSkinTraits();
     // the same skin again, e.g. a reload of the skins, keeps jsh `fx` and their clips
     if (this.skinKey === prevKey) return;
     this.syncSkinFx();
@@ -777,6 +789,14 @@ export class Npc {
     };
     if (this.anim.moveClip !== undefined) this.anim.moveClip = remap(this.anim.moveClip);
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
+  }
+
+  /** Their skin's `move`, `warpSecs` and `ignoreHits` meta */
+  syncSkinTraits() {
+    const { move, warpSecs, ignoreHits } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
+    const ignored = typeof ignoreHits === "string" ? ignoreHits.split(",") : [];
+    this.ignoreHits = new Set(ignored as JshCli.ShotOutcome[]);
   }
 
   /** Their skin's `fx` meta, if any, else none */

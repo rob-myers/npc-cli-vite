@@ -545,7 +545,9 @@
         "skinKey": "scp-173",
         "prefix": "scp",
         "noEyes": true,
-        "clips": "scp_173"
+        "clips": "scp_173",
+        "move": "warp",
+        "ignoreHits": "hit,armour,down,kill"
       },
       "url": "https://namemc.com/skin/db0d7f7cf301e2d8",
       "svgPath": "skin/scp-173.svg"
@@ -590,7 +592,9 @@
         "prefix": "scp",
         "noEyes": true,
         "taper": 0.35,
-        "clips": "scp_173"
+        "clips": "scp_173",
+        "move": "warp",
+        "ignoreHits": "hit,armour,down,kill"
       },
       "url": "https://namemc.com/skin/0a58b4436b8b8fa9",
       "svgPath": "skin/scp-650.svg"

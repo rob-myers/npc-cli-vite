@@ -378,7 +378,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         npc.rejectAll(new Error("move again"));
         state.countPendingMoves(npc, 1);
         try {
-          const fades = await state.canFade(npc, dst, groundPoint, doResult, far);
+          const fades = await state.canFade(npc, dst, groundPoint, doResult, far === true || npc.warpSecs !== null);
           if (state.moveOverridden(npc, moveId)) return;
 
           // doable overrides navigable
@@ -398,6 +398,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           ) {
             throw state.roomFull(npc); // inside it, e.g. getting up
           }
+          if (npc.warpSecs !== null) return await state.warpTo(npc, groundPoint);
 
           /** Off a doable on the navmesh: they turn along their way first, rather than slide round */
           const turnFirst = npc.agentId !== null && w.npc.npcToDoable[npcKey] != null;
@@ -2007,6 +2008,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           state.moveFailed(npc, e);
         }
       },
+      async warpTo(npc, to) {
+        const blocked = await state.testTargetUnreachable(npc, w.findRoomContaining(to));
+        const near = blocked === null ? null : w.npc.getClosestPoly(blocked.nearbyPoint).position;
+        await npc.fadeSpawn({ at: near === null ? to : { x: near[0], y: near[2] }, facingTarget: true });
+        if (blocked !== null)
+          throw state.refusesWalker(blocked.blockingGdKey, npc.key) ? state.roomFull(npc) : Error("locked");
+      },
     }),
   );
 
@@ -2270,6 +2278,8 @@ export type State = {
     /** From `getMoveId` in `move`: a newer move ends this one */
     moveId: number,
   ): Promise<void>;
+  /** Fades them straight to `to`, as `move=warp` moves, else to a door in the way they can't pass. Over `npc.warpSecs` if set */
+  warpTo(npc: Npc, to: MaybeMeta<Geom.VectJson>): Promise<void>;
   /**
    * @param planning asks whether they COULD pass it, rather than whether they could pass it from
    * where they stand — a locked door standing open counts, since walking up to it is what grants

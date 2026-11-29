@@ -1967,19 +1967,26 @@ function throwOnMaxWalkers(
 }
 
 /**
+ * Fades them straight there, as a skin's `move=warp` moves, stopping at a door they can't pass.
+ * `--force` ignores doors and a full room.
  * ```sh
  * warp npc:rob to:$( pick 1 )
  * warp rob to:$( pick 1 )
+ * warp rob to:$( pick 1 ) --force
  * ```
  */
 export async function warp(
   { w, api, args }: JshCli.RunArg,
-  opts: { npcKey: string; to: MaybeMeta<JshCli.PointAnyFormat> } = api.jsArg(args, { npc: "npcKey" }),
+  opts: { npcKey: string; to: MaybeMeta<JshCli.PointAnyFormat>; force?: boolean } = api.jsArg(args, {
+    npc: "npcKey",
+    "--force": "force",
+  }),
 ) {
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
   const npc = w.npc.get(opts.npcKey);
+  if (opts.force === true) return void (await npc.fadeSpawn({ at: opts.to, facingTarget: true }));
   throwOnMaxWalkers(w, { npcKey: npc.key, at: opts.to });
-  await npc.fadeSpawn({ at: opts.to });
+  await w.e.warpTo(npc, w.helper.parseGroundPoint(opts.to));
 }
 
 /**
