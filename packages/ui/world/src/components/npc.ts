@@ -163,6 +163,8 @@ export class Npc {
   warpSecs: null | number = null;
   /** Their skin's `ignoreHits` meta, e.g. `ignoreHits=hit,armour`: shot so, they play nothing */
   ignoreHits: ReadonlySet<JshCli.ShotOutcome> = new Set();
+  /** Their skin's `cannotDo` meta, e.g. `cannotDo=sit,lie`: those doables throw `not doable` */
+  cannotDo: ReadonlySet<string> = new Set();
 
   get clips() {
     return this.skinClips ?? this.w.npc.clips;
@@ -791,12 +793,12 @@ export class Npc {
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
   }
 
-  /** Their skin's `move`, `warpSecs` and `ignoreHits` meta */
+  /** Their skin's `move`, `warpSecs`, `ignoreHits` and `cannotDo` meta */
   syncSkinTraits() {
-    const { move, warpSecs, ignoreHits } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const { move, warpSecs, ignoreHits, cannotDo } = this.w.npc.getSkinMeta(this.skinKey ?? "");
     this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
-    const ignored = typeof ignoreHits === "string" ? ignoreHits.split(",") : [];
-    this.ignoreHits = new Set(ignored as JshCli.ShotOutcome[]);
+    this.ignoreHits = new Set(listOf(ignoreHits) as JshCli.ShotOutcome[]);
+    this.cannotDo = new Set(listOf(cannotDo));
   }
 
   /** Their skin's `fx` meta, if any, else none */
@@ -910,3 +912,8 @@ const labelMoveSecs = 0.3;
 const labelBaseGap = 0.04;
 
 const tmpUp = new THREE.Vector3();
+
+/** A skin meta's comma-separated list, e.g. `ignoreHits=hit,armour` */
+function listOf(value: unknown) {
+  return typeof value === "string" ? value.split(",") : [];
+}

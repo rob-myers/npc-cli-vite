@@ -236,8 +236,10 @@ export default function NPCs() {
       },
       findFreeDoMeta(meta, npcKey, near) {
         const currentDecorKey = state.npcToDoable[npcKey] ?? null;
+        const { cannotDo } = state.npc[npcKey] ?? {};
 
         if (typeof meta.do === "string") {
+          if (cannotDo?.has(meta.do)) throw Error("not doable");
           const otherNpcKey = state.doableToNpc[meta.decorKey] ?? null;
           return otherNpcKey !== null && otherNpcKey !== npcKey
             ? { type: "occupied", meta }
@@ -248,6 +250,7 @@ export default function NPCs() {
           const gm = w.gms[meta.gmId];
           const ds = (meta.decorIds as number[]).map((decorId) => gm.decor[decorId] as Geomorph.DecorPoint);
           const found = state.findFreeDoPoint(ds, npcKey, near);
+          if (cannotDo?.has(found?.meta.do)) throw Error("not doable");
           return found === null
             ? { type: "occupied", meta }
             : { type: found.meta.decorKey === currentDecorKey ? "use-current" : "next-free", meta: found.meta };
