@@ -5,6 +5,7 @@ import { deltaAngle } from "maath/misc";
 import { useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { defaultPlayerKey, frontierConfig, spawnRoomLabels } from "../const.env";
+import { spanBlocksStood } from "../service/spot-sight";
 import { getWorldMapStore, getWorldStore } from "../service/storage";
 import { isDoorAreaId, largestNavPolyCentre } from "../worker/nav-util";
 import type { State as WorldState } from "./World";
@@ -170,7 +171,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const { far } = state.look;
         if (far === null) return; // ended meanwhile
         const hit = cast?.hit ?? null;
-        const wall = hit === null ? farLookMetres : Math.hypot(hit.x - x, hit.y - z);
+        /** The nearest obstacle that hides someone stood, e.g. a cargo crate, as the light takes them */
+        const crate = cast?.obstacles.find((o) => spanBlocksStood(o.bottom, o.top));
+        const wall = Math.min(hit === null ? farLookMetres : Math.hypot(hit.x - x, hit.y - z), crate?.dist ?? Infinity);
         /** Where a hull window lets it out of the ship, if first: nothing to see beyond it */
         const hull = cast?.out ?? Infinity;
         const [reach, out] = [Math.min(wall, hull), hull < wall];
