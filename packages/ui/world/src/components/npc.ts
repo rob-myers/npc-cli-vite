@@ -33,12 +33,12 @@ import {
 } from "../const.npc";
 import { bodyShapeOf, setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
-import { setOverlayBackfaces } from "../service/npc-material";
 import { bodyPartPoint } from "../service/phaser-beam";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import { NpcAnimation } from "./npc-animation";
+import { setOverlayBackfaces } from "./npc-material";
 
 export class Npc {
   key: string;

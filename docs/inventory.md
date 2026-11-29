@@ -6,6 +6,8 @@ What an npc has, and the bar that shows the player's. The ONLY doc for it.
 | --- | --- |
 | `ui/world/src/components/WorldHud.tsx` | the bar, `w.hud` |
 | `ui/world/src/components/use-world-events.ts` | what is carried, `w.e.carried`, and held keys |
+| `ui/world/src/components/item-drop.ts` | where an item is put down (`getDropSpot`), and its def there (`getItemDefAt`) |
+| `ui/world/src/components/npc-reach.ts` | the reach out for it (`reachFor`) |
 | `ui/world/src/service/storage.ts` | `carried` (per World), `PersistedNpc.access` (per map) |
 | `ui/world/src/const.env.ts` | `inventoryConfig`: kinds, heights, reach, the most carried |
 | `cli/src/jsh/world/core.ts` | `give`, `take`, `drop`, `inventory` |
@@ -92,7 +94,7 @@ ONE arm. After `reachSecs` the item is there and their arm comes back. It stays 
 put down one thing at a time.
 
 Taking is the same in reverse (`w.e.takeItem`): they turn to the item and reach, the `pick_up` clip. After
-`reachSecs` it is theirs and gone from the map. Both share `w.e.reachFor`. As the item changes hands, either emits `item-handled`
+`reachSecs` it is theirs and gone from the map. Both share `w.e.reachFor` (`components/npc-reach.ts`). As the item changes hands, either emits `item-handled`
 (`kind`, `taken`, `floor`), which jsh `sounds` plays: see `docs/audio.md`.
 
 Which arm:

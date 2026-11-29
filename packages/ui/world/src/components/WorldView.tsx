@@ -47,14 +47,6 @@ import {
 } from "../service/camera-view";
 import { pipelinesSettled, prepareBootPipelines } from "../service/defer-pipelines";
 import { createExtraFx, type ExtraFx, type ExtraFxKey, parseExtraFxKey, warpExtraFxUv } from "../service/extra-fx";
-import {
-  createFadeRooms,
-  type FadeRooms,
-  type FadeRoomsMode,
-  MODE_FADE_SECS,
-  nextFadeRoomsMode,
-  parseFadeRoomsMode,
-} from "../service/fade-rooms";
 import { computeIntersectionNormal, getTempInstanceMesh } from "../service/geometry";
 import {
   applyNpcOutline,
@@ -82,6 +74,14 @@ import { selectAs } from "../service/tsl";
 import { getWorldFlag, setWorldFlag } from "../service/world-flags";
 import { CameraControls, type CameraModeType } from "./CameraControls";
 import CrossHair from "./CrossHair";
+import {
+  createFadeRooms,
+  type FadeRooms,
+  type FadeRoomsMode,
+  MODE_FADE_SECS,
+  nextFadeRoomsMode,
+  parseFadeRoomsMode,
+} from "./fade-rooms";
 import LightSweep from "./LightSweep";
 import LookMark from "./LookMark";
 import type { Npc } from "./npc";
@@ -1021,7 +1021,11 @@ export function WorldView(props: React.PropsWithChildren) {
         // override THREE.WebGPURenderer
         w.r3f = rootState as Omit<typeof rootState, "gl"> as typeof w.r3f;
         w.texFloor.renderer = w.texCeil.renderer = w.texObs.renderer = w.texDoorLabel.renderer = w.r3f.gl;
-        prepareBootPipelines(w);
+        prepareBootPipelines(w.r3f.gl, w.r3f.scene, {
+          booted: () => (w.e?.bootedAt ?? 0) > 0,
+          redraw: () => w.r3f?.invalidate(),
+        });
+        performance.mark(`${w.key}:warm-textures`);
         state.update(); // shows "compiling shaders" until booted
         w.r3f.gl.domElement.addEventListener(redrawForSnapshotEvent, state.renderForSnapshot);
         // a new GPU context (e.g. Chrome cmd+shift+t double init) has lost their layers, which
@@ -1651,7 +1655,7 @@ export function WorldView(props: React.PropsWithChildren) {
       setRoomOutlineEnabled(next = !state.roomOutline) {
         state.roomOutline = next;
         store.patch({ fadeRoomOutlines: next });
-        next === true && state.roomOutlineFx.sync(w); // the bases are only kept up whilst it shows
+        next === true && state.roomOutlineFx.sync(state.fadeRoomsFx.rooms, w.gms); // the bases are only kept up whilst it shows
         // drawn by the post pass, like the npc borders
         next === true && state.postProcessing === false ? state.setPostProcessingEnabled(true) : state.forceUpdate();
       },

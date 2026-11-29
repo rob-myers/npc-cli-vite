@@ -3,9 +3,9 @@ import { MicrophoneIcon, SpeakerHighIcon } from "@phosphor-icons/react";
 import { memo, useCallback, useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { OverlayBounds, toScreen } from "../service/overlay";
-import { relayDecor, relayKey, speakerPoint, speakerShown } from "../service/speakers";
 import { pageSecs, type Utterance } from "../service/speech";
 import { type ThoughtTag, thoughtConfig } from "../service/thoughts";
+import { relayDecor, relayKey, speakerPoint, speakerShown } from "./speakers";
 import { Glyphed } from "./TalkThread";
 import { WorldContext } from "./world-context";
 

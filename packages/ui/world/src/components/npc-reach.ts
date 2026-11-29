@@ -1,0 +1,86 @@
+import type { UseStateRef } from "@npc-cli/util";
+import * as THREE from "three/webgpu";
+import { inventoryConfig } from "../const.env";
+import type { AnimationClipKey } from "./NPCs";
+import type { Npc } from "./npc";
+import type { State as WorldState } from "./World";
+
+/** They turn to the point and reach out as `clip` has it, with their free hand unless told which — then `act`, as it gets there */
+export async function reachFor(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  clip: "drop" | "pick_up",
+  at: Geom.VectJson & { y3d?: number },
+  act: () => void,
+  side?: "left" | "right",
+) {
+  // turned to it, unless it is at their own feet
+  if (npc.distanceTo(at) > 0.05) await npc.look({ at }).catch(() => {});
+  const { anim, key } = npc;
+  /** Sat or lain: no stepping up to it, so their right arm goes out to it */
+  const seated = w.npc.npcToDoable[key] != null;
+  if (seated) side ??= "right";
+  // the free hand: not the one with a gun in it, nor one at their temple — else each in turn
+  side ??=
+    w.phasers?.holds(key) === true
+      ? "left"
+      : anim.upperLeft.target === 1 || w.e.reachedRight.delete(key) === false
+        ? (w.e.reachedRight.add(key), "right")
+        : "left";
+  /** Down to the floor for it, unless off it themselves */
+  const crouch = (at.y3d ?? 0) < inventoryConfig.reach.raisedFrom && seated === false;
+  /** Sat, their hand rests under the table: a clip that brings it out and round the edge */
+  const sat = seated && side === "right" && anim.pose === "sit";
+  const shown = sat ? "sit_reach" : (`${crouch ? "crouch" : clip}${side === "left" ? "_left" : ""}` as const);
+  /** What that hand was doing e.g. psi, which it goes back to */
+  const u = anim.upperOf(side);
+  const before = u.target === 1 ? u.key : null;
+  if (crouch) anim.setPose(shown);
+  anim.setUpper(shown, { side, played: sat });
+  const aim =
+    seated && side === "right"
+      ? {
+          at: new THREE.Vector3(at.x, at.y3d ?? 0, at.y),
+          from: reachFrom,
+          weight: sat ? 0 : reachAimWeight,
+          head: sat ? 0 : undefined,
+          maxRad: Math.PI,
+        }
+      : null;
+  if (aim !== null) anim.upper.aim = aim;
+  // an aim is let go only now, so the arm goes from it straight to the reach. Sat or lain, it is raised again after
+  const rearm = side === "right" ? (w.phasers?.lowerAwhile(key) ?? null) : null;
+  const { sitReach } = inventoryConfig;
+  const start = w.gameTime.now();
+  /** Held whilst paused */
+  const wait = async (secs: number) => {
+    for (let t = w.gameTime.now() - start; t < secs; t = w.gameTime.now() - start) {
+      if (sat && aim !== null) easeSitAim(aim, t);
+      await w.npc.nextTick();
+    }
+  };
+  await wait(sat ? sitReach.outSecs : inventoryConfig[crouch ? "crouchSecs" : "reachSecs"]);
+  if (w.n[key] === npc) act();
+  w.view.forceUpdate();
+  // their hand home, before the arm is let go. To raise the phaser again, only until the reach's aim is out
+  if (sat) await wait(rearm === null ? sitReach.homeSecs : sitReach.aimOut[1]);
+  // back as they were, unless something else has moved them on
+  if (anim.pose === shown) anim.setPose(anim.idleClip.name as AnimationClipKey);
+  if (u.key === shown) anim.setUpper(before, { side });
+  // let go with the arm, unless another pose takes it over at once
+  if (before !== null && anim.upper.aim === aim) anim.upper.aim = null;
+  if (w.n[key] === npc) rearm?.();
+}
+
+/** Sat, the arm's aim waits for the hand to clear the table, and lets go before it comes back under; the head only glances, the whole way */
+function easeSitAim(aim: { weight: number; head?: number }, t: number) {
+  const { smoothstep } = THREE.MathUtils;
+  const { aimIn, aimOut, look, homeSecs } = inventoryConfig.sitReach;
+  aim.weight = reachAimWeight * smoothstep(t, ...aimIn) * (1 - smoothstep(t, ...aimOut));
+  aim.head = look * smoothstep(t, 0, aimIn[1]) * (1 - smoothstep(t, aimOut[0], homeSecs));
+}
+
+/** Their hand, down the forearm that an aimed reach lines up on its target — model units */
+const reachFrom = new THREE.Vector3(0, -0.3, 0);
+/** How far of the way an aimed reach swings: short of all of it, else the arm lies flat back */
+const reachAimWeight = 0.75;

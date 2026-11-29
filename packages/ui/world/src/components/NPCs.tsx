@@ -41,7 +41,7 @@ import {
   poseConfig,
 } from "../const.npc";
 import { mirrorClip } from "../service/clips";
-import { postCorpseCollider } from "../service/corpse-body";
+import { corpseCollider } from "../service/corpse-body";
 import {
   addBodyPartAttr,
   addEmptyBillboardOffset,
@@ -50,7 +50,6 @@ import {
 } from "../service/geometry";
 import { helper } from "../service/helper";
 import { npcHot, swapNpcClasses } from "../service/npc-hot";
-import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "../service/npc-material";
 import { npcToBodyKey } from "../service/physics-bijection";
 import { npcJointToPickGreen } from "../service/pick";
 import { neverShownSlot } from "../service/room-slots";
@@ -61,6 +60,7 @@ import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
 import { emptyAnimationClip, type HitOutcome } from "./npc-animation";
+import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
 import useNearbyNpcs from "./use-nearby-npcs";
 import { WorldContext } from "./world-context";
@@ -704,7 +704,7 @@ export default function NPCs() {
       syncCorpseColliders() {
         for (const npc of Object.values(state.npc)) {
           const body = npc.anim.fall?.body;
-          if (body != null) postCorpseCollider(npc, body);
+          if (body != null) w.physics.worker.postMessage(corpseCollider(npc.key, body));
         }
       },
       syncIdleAvoid(npc) {

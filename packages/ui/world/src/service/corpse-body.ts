@@ -10,13 +10,6 @@ import { corpseColliderKey } from "./physics-bijection";
  */
 export type CorpseBody = { x: number; z: number; ry: number; hull: THREE.Vector2[]; top: number };
 
-/** Puts a corpse's rect sensor round their body as it lies, and gives where it lies */
-export function addCorpseCollider(npc: Npc): null | CorpseBody {
-  const body = bodyOf(npc);
-  if (body !== null) postCorpseCollider(npc, body);
-  return body;
-}
-
 /** Where `npc`'s body lies, fitted round their parts as posed, e.g. a corpse's. `null` if none is found */
 export function bodyOf(npc: Npc): null | CorpseBody {
   const [x, z, ry] = [npc.position.x, npc.position.z, npc.rotation.y];
@@ -37,29 +30,29 @@ export function bodyOf(npc: Npc): null | CorpseBody {
   return points.length === 0 ? null : { x, z, ry, hull: convexHull(points), top };
 }
 
-/** Posts the sensor round where `npc`'s corpse lies, e.g. again once the physics world is rebuilt */
-export function postCorpseCollider(npc: Npc, { x, z, ry, hull }: CorpseBody) {
+/** The physics worker's message for a sensor round where `npcKey`'s corpse lies */
+export function corpseCollider(npcKey: string, { x, z, ry, hull }: CorpseBody): WW.MsgToWorker {
   const [side, ahead] = [
     { x: Math.cos(ry), y: -Math.sin(ry) },
     { x: -Math.sin(ry), y: -Math.cos(ry) },
   ];
   const rect = new THREE.Box2().setFromPoints(hull).expandByScalar(corpseConfig.margin);
   // a rect runs `width` along its angle from its corner, and `height` at right angles: here `side` and back
-  npc.w.physics.worker.postMessage({
+  return {
     type: "add-physics-colliders",
     colliders: [
       {
         type: "rect",
-        colliderKey: corpseColliderKey(npc.key),
+        colliderKey: corpseColliderKey(npcKey),
         x: x + rect.min.x * side.x + rect.max.y * ahead.x,
         y: z + rect.min.x * side.y + rect.max.y * ahead.y,
         width: rect.max.x - rect.min.x,
         height: rect.max.y - rect.min.y,
         angle: -ry,
-        userData: { corpse: npc.key },
+        userData: { corpse: npcKey },
       },
     ],
-  } satisfies WW.MsgToWorker);
+  };
 }
 
 /** Whether a corpse's body crosses the strip `length` along `way` from `from`, `half` either side of it */

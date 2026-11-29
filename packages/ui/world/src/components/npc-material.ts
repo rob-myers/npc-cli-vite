@@ -30,13 +30,13 @@ import {
   workingToColorSpace,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import type { State as WorldState } from "../components/World";
 import { skinSliceDims } from "../const.both";
 import { eyesConfig, ghostConfig, npcFxKinds, npcMaterialConfig, shroudConfig } from "../const.npc";
-import { noirTone } from "./extra-fx";
-import { OBJECT_PICK_KEY_TO_RED } from "./pick";
-import { alwaysShownSlot } from "./room-slots";
-import { selectAs } from "./tsl";
+import { noirTone } from "../service/extra-fx";
+import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
+import { alwaysShownSlot } from "../service/room-slots";
+import { selectAs } from "../service/tsl";
+import type { State as WorldState } from "./World";
 
 /** An npc's uniforms: their values are written, so the material is never rebuilt */
 export type NpcUniforms = {

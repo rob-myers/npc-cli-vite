@@ -1009,7 +1009,9 @@ export default function Phasers() {
         const aiming = armed === true || isPhaserPose(anim.upper.key);
         if (aiming === true && (sat === true || lain === true)) {
           // sat or lain the arm points as it comes up or down, swung far from the pose, which was drawn stood
-          const at = glideArmAt(npc, arm, armAimAt(npc, arm, on, inReach, tmpArmWant), delta);
+          const want = armAimAt(npc, arm, on, inReach, tmpArmWant);
+          const at = glideArmAt(npc, arm, want, delta);
+          if (at.equals(want) === false) w.r3f?.invalidate(); // still on its way: the frameloop is on demand
           // drawn in, it gives way to the pose as that swaps in, and takes over again as it swaps back
           const { key, swap } = anim.upper;
           const s = swap * swap * (3 - 2 * swap);

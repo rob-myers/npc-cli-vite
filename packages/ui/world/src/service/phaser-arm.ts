@@ -315,7 +315,7 @@ export function armAimAt(npc: Npc, arm: ArmEntry, on: undefined | Npc, inReach: 
   );
 }
 
-/** Eases `arm.armAt` to `want` over `delta` seconds. Newly aimed by it, from where the gun points now */
+/** Eases `arm.armAt` to `want` over `delta` seconds. Newly aimed by it, from where the gun points now. Arrived, it is `want` */
 export function glideArmAt(npc: Npc, arm: ArmEntry, want: THREE.Vector3, delta: number) {
   const hand = arm.armAim?.at === arm.armAt ? null : handOf(npc, arm);
   if (hand !== null) {
@@ -328,7 +328,6 @@ export function glideArmAt(npc: Npc, arm: ArmEntry, want: THREE.Vector3, delta: 
   const distSq = arm.armAt.distanceToSquared(want);
   arm.gliding = Math.sqrt(distSq) > Math.tan(phaserConfig.armAimedRad) * want.distanceTo(npc.position);
   if (distSq < 1e-6) arm.armAt.copy(want);
-  else npc.w.r3f?.invalidate(); // still on its way: the frameloop is on demand
   return arm.armAt;
 }
 

@@ -37,7 +37,7 @@ import {
   talkConfig,
   upperFadeSecs,
 } from "../const.npc";
-import { addCorpseCollider, type CorpseBody } from "../service/corpse-body";
+import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body";
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
@@ -489,7 +489,11 @@ export class NpcAnimation {
     }
     if (this.breath.on === true) this.setBreathing(false);
     this.setEyes("shut");
-    if (this.fall != null && this.fall.body == null) this.fall.body = addCorpseCollider(this.npc);
+    if (this.fall != null && this.fall.body == null) {
+      // a rect sensor round their body as it lies
+      this.fall.body = bodyOf(this.npc);
+      if (this.fall.body !== null) this.w.physics.worker.postMessage(corpseCollider(this.npc.key, this.fall.body));
+    }
   }
 
   /**

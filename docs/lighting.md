@@ -37,7 +37,7 @@ Three things light the World: the player's light, room lights, and each npc's ow
 
 ## Room lights
 
-Besides the rooms the player can see, a room is shown whilst it is lit (`service/fade-rooms`, `sync`).
+Besides the rooms the player can see, a room is shown whilst it is lit (`components/fade-rooms`, `sync`).
 
 - **Lit npcs light the room they stand in** (`w.e.litRooms`), two whilst in a doorway (`syncLitRoom`). `w.e.setNpcLit` lights one or puts them out, from their menu (`PickMenu`) or the speech menu. Never the player.
 - The World menu's toggle shows lit npcs' rooms or not (`w.view.setLitNpcsEnabled`, the `litNpcsEnabled` uniform).
@@ -45,7 +45,7 @@ Besides the rooms the player can see, a room is shown whilst it is lit (`service
 
 ## Npc exposure
 
-An npc's colour is their skin times their exposure, which is ADDED up (`exposure` in `service/npc-material.ts`).
+An npc's colour is their skin times their exposure, which is ADDED up (`exposure` in `components/npc-material.ts`).
 
 - **Ambient**: `npcMaterialConfig.ambient` out of the light (`ambientInSight` in `sight` mode), at least `theme.npcs.ambient`.
 - **The player's light**: `litBody`, taking what the ambient leaves.

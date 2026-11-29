@@ -92,7 +92,7 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
 - The OVERLAY layers render wherever they are opaque, as a shell a little outside the body. The npc
   material discards alpha under 0.9. So clear stray overlay pixels, and draw nothing part-transparent there.
 - As in Minecraft, the overlay shows only its outer faces. A skin whose meta has `overlayHeadBackfaces` shows the head overlay's four sides from within too, e.g. a crew cut's rim seen across the head (`d-5`).
-  - Its npc's material is double-sided, and `shownFace` discards every other back face (`setOverlayBackfaces`, `service/npc-material.ts`). Other npcs' stay single-sided.
+  - Its npc's material is double-sided, and `shownFace` discards every other back face (`setOverlayBackfaces`, `components/npc-material.ts`). Other npcs' stay single-sided.
 - A skin's meta can thin its wearer: `limbs=0.5` for arms and legs half as wide, `legs=0.6` for the legs alone, `body=0.6` for a narrower torso, e.g. `scp-096`, `scp-106`, `scp-682`.
   - The vertices, base and overlay, move in the bind pose (`setBodyShape`, `service/geometry.ts`). Each limb narrows about its own axis, the torso about the body's.
   - The chest narrows half as much as the hips and stomach, keeping the shoulders. The arms keep their axes, a little away from the chest. The legs follow the hips in.
@@ -113,7 +113,7 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
 - A skin's meta can give its wearer clips of their own: `clips=scp_096` plays `scp_096_walk` for `walk`, and so on — see `docs/blockbench.md`.
 - A skin's meta can give its wearer an effect: `fx=noir`, with `fxAmount=0.5` for half of it. jsh `fx` lists them, `fx rob ghost` sets one by hand, and so does the **fx** select in their menu (`PickMenu`).
   - `static` and `ghost` are the looks of those shot so, held (`docs/engagements.md`): a dot screen, and a stipple dropping half their screen pixels. `noir` is the frame grade's grey (`noirTone`, `service/extra-fx.ts`). `shroud` turns their skin to cloth of `shroudConfig.color` (`const.npc`), solid black, their rim alone showing their shape. `scp-017` needs none: its skin is black already. `embers` sends sparks up off their body, cooling as they fade (`NpcEmbers`, `emberConfig`), e.g. `scp-457`. The sparks are camera-facing specks in one draw, moved by the shader.
-  - It is two uniforms, `fxKind` (an index of `npcFxKinds`) and `fxAmount` (`npc.setFx`). Each effect bar `embers` is a uniform branch in `service/npc-material.ts`, so other npcs skip it. `embers` is drawn apart, by `NpcEmbers`.
+  - It is two uniforms, `fxKind` (an index of `npcFxKinds`) and `fxAmount` (`npc.setFx`). Each effect bar `embers` is a uniform branch in `components/npc-material.ts`, so other npcs skip it. `embers` is drawn apart, by `NpcEmbers`.
   - A skin's `fx` is applied at spawn and when the skin changes (`syncSkinFx`), so a reload of the skins keeps one set by hand.
   - An effect can't add a vertex attribute: an npc's mesh already uses all eight vertex buffers WebGPU allows.
 - The torso is three cuboids, chest, stomach and hips. The chest's top samples the body top, under the head.

@@ -362,6 +362,8 @@ export const doorConfig = {
   opacity: 0.8,
   /** Metres off the floor a door's switch is */
   switchHeight: 1.2,
+  /** Metres from a door's centre to its doorway outside, past its door area */
+  doorwayOut: 0.6,
   /** A door's switches, by its lock, and whether it is held */
   tint: { locked: "#f44", unlocked: "#4b4", held: "#6af", heldLocked: "#a4f" },
 } as const;

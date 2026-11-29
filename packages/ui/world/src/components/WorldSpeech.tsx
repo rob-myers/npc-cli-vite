@@ -5,13 +5,12 @@ import { AnimatePresence, motion, useDragControls, useMotionValue } from "motion
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { npcDims } from "../const.both";
 import { psiKhandhas } from "../const.npc";
-
-import { addSpeakerHearers, speakersOf } from "../service/speakers";
 import { speechConfig, utteranceOf } from "../service/speech";
 import { getWorldStore } from "../service/storage";
 import { type TalkChoice, threadKeyOf } from "../service/talk";
 import { demoThoughts, type ThoughtTag } from "../service/thoughts";
 import { NetBadge, NetMenu } from "./NetMenu";
+import { addSpeakerHearers, speakersOf } from "./speakers";
 import { type TalkLine, type TalkPip, TalkThread } from "./TalkThread";
 import { WorldContext } from "./world-context";
 
