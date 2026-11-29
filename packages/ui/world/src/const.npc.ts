@@ -296,6 +296,7 @@ export const fromAnimationClipKey = {
   talk_left: true,
   phaser_aim: true,
   phaser_aim_avoid: true,
+  phaser_aim_tuck: true,
   walk: true,
 };
 
@@ -726,6 +727,7 @@ export const fadeSecs: Record<
   talk_left: {},
   phaser_aim: { shuffle: 0.15 },
   phaser_aim_avoid: {},
+  phaser_aim_tuck: {},
   walk: { shuffle: 0.15, run: 0.25, run_ahead: 0.25, crouch_half_walk: halfCrouchFadeSecs },
 };
 

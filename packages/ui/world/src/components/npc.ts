@@ -744,23 +744,28 @@ export class Npc {
 
   /**
    * Their skin's `clips` meta, a prefix, plays each clip `{prefix}_{key}` in place of `key`, e.g. `scp_096_walk`.
-   * Their move and idle clips follow.
+   * Its `tuck` meta plays `phaser_aim_tuck` in place of `phaser_aim_avoid`. Their move and idle clips follow.
    */
   syncSkinClips() {
     const prev = this.clips;
     const base = this.w.npc.clips;
-    const prefix = this.w.npc.getSkinMeta(this.skinKey ?? "").clips;
+    const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const prefix = typeof meta.clips === "string" ? meta.clips : null;
+    const tuck = meta.tuck === true;
+    /** The key of the clip played in place of `key` */
+    const ownKeyOf = (key: string) =>
+      (tuck && key === "phaser_aim_avoid" ? "phaser_aim_tuck" : `${prefix}_${key}`) as AnimationClipKey;
     this.skinClips =
-      typeof prefix === "string"
+      prefix !== null || tuck
         ? mapValues(base, (clip, key) => {
-            const own = base[`${prefix}_${key}` as AnimationClipKey];
+            const own = base[ownKeyOf(key)];
             if (own === undefined || own.tracks.length === 0) return clip; // e.g. a clip since removed
             own.userData.clipKey = key; // so its pose is `key`
             return own;
           })
         : null;
     const idle = defaultIdleAnimationClipKey;
-    const found = this.skinClips === null ? undefined : base[`${prefix}_${idle}_avoid` as AnimationClipKey];
+    const found = prefix === null ? undefined : base[`${prefix}_${idle}_avoid` as AnimationClipKey];
     const drawn = found !== undefined && found.tracks.length > 0 ? found : undefined;
     if (drawn !== undefined) drawn.userData.clipKey = idle; // so its pose is the idle's
     this.idleAvoid =
