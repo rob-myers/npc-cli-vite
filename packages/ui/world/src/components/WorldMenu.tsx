@@ -1741,6 +1741,11 @@ const debugButtonClassName = (touch: boolean, active: boolean) =>
     active ? "text-amber-300 bg-neutral-700" : "text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200",
   );
 
+/** A select's popup: darker than the menu, edged and shadowed, so it reads as over it */
+const selectPopupClass = tw(
+  "min-w-(--anchor-width) bg-neutral-900 border border-neutral-500 rounded shadow-xl shadow-black/70 py-1 overflow-auto scrollbar-thin",
+);
+
 /** Marks `selected` from our `value`, since base-ui keeps the old index selected whilst open */
 const selectItemClassName = (touch: boolean, selected: boolean) =>
   cn(
@@ -1816,12 +1821,7 @@ export function MenuSelect<T extends string>({
           collisionPadding={0}
           alignItemWithTrigger={false}
         >
-          <Select.Popup
-            className={cn(
-              "min-w-(--anchor-width) bg-neutral-800 border border-neutral-700 rounded shadow-lg py-1 overflow-auto scrollbar-thin",
-              popupClass,
-            )}
-          >
+          <Select.Popup className={cn(selectPopupClass, popupClass)}>
             <Select.List>
               {items.map((item, i) => (
                 <Fragment key={item.key}>
@@ -1909,7 +1909,7 @@ function MenuMultiSelect<T extends string>({
           collisionPadding={0}
           alignItemWithTrigger={false}
         >
-          <Select.Popup className="min-w-(--anchor-width) bg-neutral-800 border border-neutral-700 rounded shadow-lg py-1 max-h-60 overflow-auto scrollbar-thin">
+          <Select.Popup className={cn(selectPopupClass, "max-h-60")}>
             <Select.List>
               {items.map((item, i) => (
                 <Fragment key={item.key}>
