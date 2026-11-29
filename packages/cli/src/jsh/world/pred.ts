@@ -9,6 +9,7 @@ import type { SidestepRule } from "./sidestep-debug";
  */
 type Predicates = {
   everPicked: Set<string>;
+  /** The latest of `picked`, still picked, else `null`: `$( lastPicked )` moves them */
   lastPicked: null | string;
   picked: Set<string>;
   player: null | string;
@@ -99,7 +100,7 @@ function restorePred(mapKey: string) {
   if (p.padded instanceof Map === false) p.padded = new Map();
   if (p.parked instanceof Map === false) p.parked = new Map();
   if (p.sidestep instanceof Map === false) p.sidestep = new Map();
-  if (typeof p.lastPicked !== "string") p.lastPicked = null;
+  syncLastPicked(p);
   if (typeof p.player !== "string") p.player = null;
   return p;
 }
@@ -133,7 +134,12 @@ function forget(p: Predicates, npcKey: string) {
   unmark(p, npcKey);
   p.picked.delete(npcKey);
   p.everPicked.delete(npcKey);
-  if (p.lastPicked === npcKey) p.lastPicked = null;
+  syncLastPicked(p);
+}
+
+/** A Set keeps insertion order, so its last is the latest picked */
+function syncLastPicked(p: Predicates) {
+  p.lastPicked = [...p.picked].at(-1) ?? null;
 }
 
 /** `sidestep`'s per-npc rules on this map. An object, so no shell function is made of it */
@@ -169,7 +175,6 @@ function onPickNpc(e: JshCli.NpcPickEvent) {
   const changed = [...p.picked, npcKey];
 
   p.everPicked.add(npcKey);
-  p.lastPicked = npcKey;
 
   // a plain pick selects them alone; with shift held it adds them, or takes them out again
   if (e.shiftKey === false) {
@@ -179,6 +184,7 @@ function onPickNpc(e: JshCli.NpcPickEvent) {
   } else {
     p.picked.add(npcKey);
   }
+  syncLastPicked(p);
 
   return changed;
 }
@@ -192,8 +198,8 @@ function isReading(w: JshCli.WorldState) {
 function togglePicked(w: JshCli.WorldState, npcKey: string) {
   const p = pred.get();
   p.everPicked.add(npcKey);
-  p.lastPicked = npcKey;
   if (p.picked.delete(npcKey) === false) p.picked.add(npcKey);
+  syncLastPicked(p);
   visualisePredicates(w, [npcKey]);
   w.events.next({ key: "npc-toggled", npcKey });
 }
