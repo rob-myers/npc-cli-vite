@@ -86,6 +86,13 @@ export default function WorldHud() {
         const kept: Kept[] = [];
         const armed = w.phasers?.isArmed(key) === true;
         const framed = w.view?.follow === true && w.view.cameraMode === "embodied";
+        const doing = w.decor.byKey[w.npc?.npcToDoable[key] ?? ""]?.meta.do;
+        if (typeof doing === "string")
+          kept.push({
+            label: doableWords[doing] ?? "doing",
+            title: doing === "stand" ? "step off" : "get up",
+            end: () => void w.e.getUp(key).catch((e: Error) => state.say(e.message)),
+          });
         // one hud-toast for the look and the raised phaser's aim, so its number eases from one to the other: see `watchLook`
         if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.phasers?.disarm(key) });
         else if (w.player.gaze || framed)
@@ -146,6 +153,12 @@ export default function WorldHud() {
         const fitsAbove = above >= minY;
         if (fitsBelow && (bt + b.h / 2 >= at + a.h / 2 || fitsAbove === false)) b.y.set(below);
         else if (fitsAbove) b.y.set(above);
+      },
+      passRightPress(e) {
+        const target = e.target as Element;
+        // a portalled menu's press bubbles here too, but is not within
+        if (e.button !== 2 || !e.currentTarget.contains(target) || target.closest("[data-menu]") !== null) return;
+        w.view.forwardPointer(e);
       },
       persistY() {
         store.patch(state.isColumn() ? { hudColumnY: state.y.get() } : { hudY: state.y.get() });
@@ -335,7 +348,12 @@ export default function WorldHud() {
   // neither psi nor phasers are mirrored
   if (w.client === true)
     return (
-      <div ref={(el) => void (state.barEl = el)} className={outerClass}>
+      <div
+        ref={(el) => void (state.barEl = el)}
+        className={outerClass}
+        onPointerDown={state.passRightPress}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <motion.div className={column ? columnClass : rowClass} {...dragProps}>
           <PlayerButtons column={column} />
         </motion.div>
@@ -404,6 +422,7 @@ export default function WorldHud() {
             opts.active === true && opts.plain !== true && "bg-yellow-200/10 ring-1 ring-yellow-200/25",
             opts.had === false && "*:opacity-25",
           )}
+          data-menu={opts.menu?.length ? "" : undefined}
           // the canvas keeps the focus: Enter there unpauses, and would press this again too
           onMouseDown={(e) => e.preventDefault()}
           onContextMenu={(e) => {
@@ -460,7 +479,11 @@ export default function WorldHud() {
   return (
     <>
       {/* at the World's top, clear of the bar wherever it is dragged */}
-      <div className={cn(noticesClass, !w.e?.bootedAt && "opacity-0")}>
+      <div
+        className={cn(noticesClass, !w.e?.bootedAt && "opacity-0")}
+        onPointerDown={state.passRightPress}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         {/* on a line of its own, above the rest */}
         <AnimatePresence initial={false} mode="popLayout">
           {w.wasReadyFor.size === 0 && (
@@ -559,7 +582,12 @@ export default function WorldHud() {
           )}
         </AnimatePresence>
       </div>
-      <div ref={(el) => void (state.barEl = el)} className={outerClass}>
+      <div
+        ref={(el) => void (state.barEl = el)}
+        className={outerClass}
+        onPointerDown={state.passRightPress}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <motion.div className={column ? columnClass : rowClass} {...dragProps}>
           {/* what they are, then what they carry, scrolled: the buttons after stay in view */}
           <div
@@ -1335,7 +1363,11 @@ const rerenderOn = new Set<JshCli.Event["key"]>([
   "removed-npcs",
   "npcs-restored",
   "net-changed",
+  "npc-do",
 ]);
+
+/** The hud-toast of the doable they are on, by its `meta.do` */
+const doableWords: Partial<Record<string, string>> = { sit: "seated", lie: "lying", stand: "standing" };
 
 /** The bar's height */
 const hudBarHeight = 110;
@@ -1419,6 +1451,8 @@ export type State = {
   lookMenu(): SlotMenuItem[];
   /** In the left column, moves it or the menu's out of `moved`'s way */
   makeWay(moved: "hud" | "menu"): void;
+  /** A right press on what offers no menu of its own is the World's, e.g. a look */
+  passRightPress(e: React.PointerEvent): void;
   persistY(): void;
   /** The slot whose right-click menu shows, hung off its element */
   menu: null | { index: number; el: HTMLElement };

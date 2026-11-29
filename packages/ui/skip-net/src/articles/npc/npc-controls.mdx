@@ -18,6 +18,16 @@ pick meta.{floor,do} | move $( lastPicked ) --force
 wasd_delta --nav $( lastPicked ) --force | move $( lastPicked ) --force
 ```
 
+```sh title="make the player do things"
+# player does on right click
+# @bootable @default=desktop
+pick --right meta.do | move $( playerPath ) --force
+
+# player does on long press
+# @bootable @default=mobile
+pick --long meta.do | move $( playerPath ) --force
+```
+
 ```sh title="control rob" rob=npc
 # rob moved by pointer
 # @bootable

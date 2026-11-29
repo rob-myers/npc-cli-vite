@@ -309,6 +309,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           meta: { npcKey, ...w.npc.npcToRoom.get(npcKey) },
         };
       },
+      async getUp(npcKey) {
+        const npc = w.n[npcKey];
+        if (npc === undefined || typeof w.npc.npcToDoable[npcKey] !== "string") return;
+        const { point, rotation } = npc;
+        await state.stepOff(npc, { x: point.x - Math.sin(rotation.y), y: point.y - Math.cos(rotation.y) });
+      },
       giveItem(npcKey, name, extra) {
         const had = (state.carried[npcKey] ??= { items: [] });
         if (name === "psi") {
@@ -2190,6 +2196,8 @@ export type State = {
   /** Fails everything waiting on `requestUnreachable`, e.g. because the map is going */
   rejectPendingUnreachable(err: Error): void;
   getPoint(npcKey: string): Meta<JshCli.GroundPoint>;
+  /** Takes them off their doable toward where they face, with no walk after: the hud-toast's "x" */
+  getUp(npcKey: string): Promise<void>;
   /** Whoever living is where `npc` falls dead steps aside, the player too — see `anim.inTheWay` */
   makeWayFor(npc: Npc): void;
   move(opts: JshCli.MoveOpts): Promise<void>;
