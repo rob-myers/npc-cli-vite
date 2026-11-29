@@ -747,6 +747,14 @@ export class NpcAnimation {
     this.syncMaxSpeed();
   }
 
+  /** A clip chosen by hand, ending pain, a stoop or a crouch. `duck` stoops over their pose, as a pose it would loop */
+  showClip(clip: AnimationClipKey) {
+    this.setHurt(null);
+    this.setDuck(clip === "duck");
+    this.setCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
+    if (clip !== "duck") this.setPose(clip);
+  }
+
   /** Their eyes take a look, whatever their pose */
   setEyes(look: EyesKey) {
     this.eyes.look = look;

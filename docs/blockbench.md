@@ -66,6 +66,7 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 
 - It is made additive at load, against its first frame (`makeClipAdditive` in `NPCs`), so it adds only the bend over any gait. Their stride and pace stay their own.
 - `anim.setDuck` eases it in or out over `duckConfig.fadeSecs`, held at its last frame (`tickDuck`). Only whilst stood upright, not crouched. `setPose` leaves it be.
+- It is never a pose. Chosen by hand (`anim.showClip`, from the context menu or jsh `pose rob as:duck`) it eases in, and another clip chosen ends it. Played as a pose it would loop, and stay.
 - Tall npcs stoop under lintels with it (`docs/skins.md`). It lowers a 1.2-height npc's head about 0.2m. Taller than `doorwayDuck.crouchAbove` (1.3), e.g. `scp-939`, they crouch instead: a stoop deep enough would bend them double. Keep its first key the rest pose, every bone keyed.
 
 ## Mirrored clips

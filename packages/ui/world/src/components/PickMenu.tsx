@@ -464,8 +464,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
           popupClassName="font-mono"
           onChange={(next) => {
             if (w.n[npcKey] === undefined) return;
-            w.n[npcKey].anim.setHurt(null); // else they go back to it
-            w.n[npcKey].anim.setPose(next);
+            w.n[npcKey].anim.showClip(next);
             touch();
           }}
         />

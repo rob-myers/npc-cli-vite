@@ -1352,17 +1352,10 @@ const heads = new Map<string, () => void>();
 /** `pose … as:`: a shake, a clip shown whole, else an upper-body pose held — see `poseUpper` */
 async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshCli.Npc, as: string, at?: string) {
   if (as === "shake") return npc.anim.shakeHead(); // over any pose
-  if (!(as in poseConfig.poses) && as in w.npc.clips) return poseClip(npc, as as keyof typeof w.npc.clips);
+  if (!(as in poseConfig.poses) && as in w.npc.clips) return npc.anim.showClip(as as keyof typeof w.npc.clips);
   if (!(as in poseConfig.poses)) throw Error(`as: expected one of: ${[...keys(poseConfig.poses), "shake"]}, or a clip`);
   const target = at === undefined || at === npc.key ? undefined : w.npc.get(at);
   return poseUpper(api, w, npc, as as PoseKey, target);
-}
-
-/** A clip shown whole, releasing one in pain or pacified. A crouch's is kept, moving too */
-function poseClip(npc: JshCli.Npc, clip: keyof JshCli.WorldState["npc"]["clips"]) {
-  npc.anim.setHurt(null);
-  npc.anim.setCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
-  npc.anim.setPose(clip);
 }
 
 /** An upper-body pose of one arm, facing and pointing at `target`, held until they move, are armed, or it is killed or replaced */
