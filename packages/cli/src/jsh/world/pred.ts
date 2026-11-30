@@ -213,12 +213,9 @@ function pickBefore(w: JshCli.WorldState) {
 function pickedBeforeToast(w: JshCli.WorldState) {
   const p = pred.get();
   if (p.pickedBefore.length === 0 || isPickedAlone(p, p.pickedBefore)) return null;
-  const names = p.pickedBefore.map((npcKey) => (npcKey === p.player ? "you" : npcKey));
-  /** Who would be `lastPicked` again */
-  const last = names[names.length - 1];
   return {
-    label: names.length === 1 ? last : `${last} +${names.length - 1}`,
-    title: `pick ${names.join(", ")} again`,
+    label: "picked",
+    title: p.pickedBefore.map((npcKey) => `\`${npcKey}\``).join(", "),
     end: () => pickBefore(w),
     icon: "back" as const,
   };
@@ -265,5 +262,5 @@ export function predicates(ct: JshCli.RunArg) {
     on: (npcKey) => pred.get().picked.has(npcKey),
     action: (npcKey) => togglePicked(ct.w, npcKey),
   });
-  ct.w.hud?.addKept("pred-picked-before", () => pickedBeforeToast(ct.w));
+  ct.w.hud?.addToast("pred-picked-before", () => pickedBeforeToast(ct.w));
 }

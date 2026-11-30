@@ -36,7 +36,7 @@ export default function WorldHud() {
   const dragControls = useDragControls();
   const state = useStateRef(
     (): State => ({
-      addedKept: new Map(),
+      toasts: new Map(),
       barEl: null,
       colEl: null,
       compassEl: null,
@@ -53,8 +53,8 @@ export default function WorldHud() {
       selected: null,
       y: null as any,
 
-      addKept(key, get) {
-        state.addedKept.set(key, get);
+      addToast(key, get) {
+        state.toasts.set(key, get);
         state.update();
       },
       drop(name) {
@@ -92,12 +92,17 @@ export default function WorldHud() {
         button.focus();
         return true;
       },
+      getToasts() {
+        return [...state.toasts].flatMap(([key, get]) => {
+          const toast = get();
+          return toast === null ? [] : [{ ...toast, key }];
+        });
+      },
       getKept() {
         const { key } = w.player;
         /** Sat or lain they never strafe, aiming or not */
         const stood = w.player.get()?.posture === "stand";
-        /** Those added from outside first: leftmost, so first to Tab to */
-        const kept = [...state.addedKept.values()].flatMap((get) => get() ?? []);
+        const kept: Kept[] = [];
         const armed = w.phasers?.isArmed(key) === true;
         const framed = w.view?.follow === true && w.view.cameraMode === "embodied";
         const doing = w.decor.byKey[w.npc?.npcToDoable[key] ?? ""]?.meta.do;
@@ -189,8 +194,8 @@ export default function WorldHud() {
         state.update();
         w.view.forceUpdate();
       },
-      removeKept(key) {
-        if (state.addedKept.delete(key)) state.update();
+      removeToast(key) {
+        if (state.toasts.delete(key)) state.update();
       },
       say(notice) {
         window.clearTimeout(state.noticeTimer);
@@ -393,6 +398,7 @@ export default function WorldHud() {
   const armed = w.phasers?.isArmed(playerKey) === true;
   /** None before the canvas: their refs watch it each frame */
   const kept = w.threeReady === true ? state.getKept() : [];
+  const toasts = w.threeReady === true ? state.getToasts() : [];
   const muted = soundMute.get();
   const dead = w.shields?.isDead(playerKey) === true;
 
@@ -493,6 +499,46 @@ export default function WorldHud() {
     );
   };
 
+  /** A kept hud-toast: its word, then its "x" (or arrow) */
+  const keptToast = ({ label, title, end }: Kept) => (
+    <motion.div key={label} {...toastMotion} exit={label === "look" ? slowExit : toastMotion.exit}>
+      <Tip content={end === undefined ? title : undefined} side="bottom">
+        <div
+          ref={watchOf[label]}
+          // shown by a frame callback, so from `gone` until its first frame says otherwise
+          className={cn(keptClass, (label === "look" || label === "strafe") && "gone")}
+        >
+          <div className={keptInnerClass}>
+            {label === "look" ? (
+              <>
+                <span data-look-word />
+                <span data-look-reach className={`${readoutClass} gone`} />
+              </>
+            ) : (
+              <span data-follow-word={label === "follow" ? "" : undefined}>
+                {label === "follow" ? "followed" : label}
+              </span>
+            )}
+            <Tip content={end === undefined ? undefined : title} side="bottom">
+              <button
+                type="button"
+                disabled={end === undefined}
+                className={toastButtonClass}
+                onClick={() => {
+                  end?.();
+                  state.update(); // e.g. the binoculars grey
+                  w.view.focus();
+                }}
+              >
+                <XIcon className="size-3" weight="bold" />
+              </button>
+            </Tip>
+          </div>
+        </div>
+      </Tip>
+    </motion.div>
+  );
+
   return (
     <>
       {/* at the World's top, clear of the bar wherever it is dragged */}
@@ -529,78 +575,53 @@ export default function WorldHud() {
             </motion.div>
           )}
         </AnimatePresence>
-        {/* kept whilst aiming, strafing, looking, following or capped, an "x" ending each, greyed if it may not be. Then sound, muted or not */}
-        <div ref={(el) => void (state.keptEl = el)} className="flex items-center gap-0.5">
-          <AnimatePresence initial={false} mode="popLayout">
-            {kept.map(({ label, title, end, icon }) => (
-              <motion.div key={label} {...toastMotion} exit={label === "look" ? slowExit : toastMotion.exit}>
-                <Tip content={end === undefined ? title : undefined} side="bottom">
-                  <div
-                    ref={watchOf[label]}
-                    // shown by a frame callback, so from `gone` until its first frame says otherwise
-                    className={cn(keptClass, (label === "look" || label === "strafe") && "gone")}
-                  >
-                    {/* a "back" arrow leads its text */}
-                    <div className={cn(keptInnerClass, icon === "back" && "flex-row-reverse pr-2 pl-0.5")}>
-                      {label === "look" ? (
-                        <>
-                          <span data-look-word />
-                          <span data-look-reach className={`${readoutClass} gone`} />
-                        </>
-                      ) : (
-                        <span data-follow-word={label === "follow" ? "" : undefined}>
-                          {label === "follow" ? "followed" : label}
-                        </span>
-                      )}
-                      <Tip content={end === undefined ? undefined : title} side="bottom">
-                        <button
-                          type="button"
-                          disabled={end === undefined}
-                          className="grid size-4 cursor-pointer place-items-center rounded-full border border-sky-300/50 bg-sky-950 text-sky-100 outline-none not-disabled:hover:border-red-400/70 not-disabled:hover:text-red-300 focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-default disabled:border-neutral-600 disabled:bg-neutral-800 disabled:text-neutral-500"
-                          // the World's own Enter unpauses, its Space looks far
-                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.stopPropagation()}
-                          onClick={() => {
-                            end?.();
-                            state.update(); // e.g. the binoculars grey
-                            w.view.focus();
-                          }}
-                        >
-                          {icon === "back" ? (
-                            <ArrowUUpLeftIcon className="size-3" weight="bold" />
-                          ) : (
-                            <XIcon className="size-3" weight="bold" />
-                          )}
-                        </button>
-                      </Tip>
-                    </div>
-                  </div>
-                </Tip>
-              </motion.div>
-            ))}
-          </AnimatePresence>
-          <Tip content={muted ? "unmute sound" : "mute sound"} side="bottom">
-            <motion.button
-              layout
-              type="button"
-              className={cn(
-                "pointer-events-auto flex cursor-pointer items-center gap-1 rounded bg-neutral-900/90 px-2 py-0.5 hover:text-sky-200",
-                // disconnected, it greys whether muted or not
-                (muted || w.wasReadyFor.size === 0) && "text-neutral-400",
-              )}
-              onClick={() => {
-                soundMute.set(!muted);
-                state.update();
-                w.view.focus();
-              }}
-            >
-              {muted ? <SpeakerSlashIcon className="size-4" /> : <SpeakerHighIcon className="size-4" />}
-              <span>{muted ? "muted" : "unmuted"}</span>
-            </motion.button>
-          </Tip>
+        <div ref={(el) => void (state.keptEl = el)} className="contents">
+          {/* jsh's on a second line, e.g. a pick's, yet first in the tab order */}
+          <div className="order-1 flex items-center gap-0.5 empty:hidden">
+            <AnimatePresence initial={false} mode="popLayout">
+              {toasts.map((toast) => (
+                <motion.div key={toast.key} {...toastMotion}>
+                  <JshToast
+                    toast={toast}
+                    onEnd={(button, byKey) => {
+                      state.update();
+                      // a key keeps its focus, its tooltip open on what changed. A click, or gone: the World's
+                      requestAnimationFrame(() => (byKey && button.isConnected) || w.view.focus());
+                    }}
+                  />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+          {/* kept whilst aiming, strafing, looking, following or capped, an "x" ending each, greyed if it may not be. Then sound, muted or not */}
+          <div className="flex items-center gap-0.5">
+            <AnimatePresence initial={false} mode="popLayout">
+              {kept.map(keptToast)}
+            </AnimatePresence>
+            <Tip content={muted ? "unmute sound" : "mute sound"} side="bottom">
+              <motion.button
+                layout
+                type="button"
+                className={cn(
+                  "pointer-events-auto flex cursor-pointer items-center gap-1 rounded bg-neutral-900/90 px-2 py-0.5 hover:text-sky-200",
+                  // disconnected, it greys whether muted or not
+                  (muted || w.wasReadyFor.size === 0) && "text-neutral-400",
+                )}
+                onClick={() => {
+                  soundMute.set(!muted);
+                  state.update();
+                  w.view.focus();
+                }}
+              >
+                {muted ? <SpeakerSlashIcon className="size-4" /> : <SpeakerHighIcon className="size-4" />}
+                <span>{muted ? "muted" : "unmuted"}</span>
+              </motion.button>
+            </Tip>
+          </div>
         </div>
         <AnimatePresence>
           {state.notice !== null && (
-            <motion.div key="notice" {...toastMotion} className="rounded bg-neutral-900/90 px-2 py-0.5">
+            <motion.div key="notice" {...toastMotion} className="order-2 rounded bg-neutral-900/90 px-2 py-0.5">
               {state.notice}
             </motion.div>
           )}
@@ -1146,6 +1167,12 @@ const keptClass = tw(
 const keptInnerClass = tw(
   "group pointer-events-auto flex min-w-0 items-center gap-1 overflow-hidden rounded bg-neutral-900/90 py-0.5 pr-0.5 pl-2 transition-[opacity,scale] duration-300",
 );
+/** A hud-toast's "x", or arrow */
+const toastButtonClass = tw(
+  "grid size-4 cursor-pointer place-items-center rounded-full border border-sky-300/50 bg-sky-950 text-sky-100 outline-none not-disabled:hover:border-red-400/70 not-disabled:hover:text-red-300 focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-default disabled:border-neutral-600 disabled:bg-neutral-800 disabled:text-neutral-500",
+);
+/** jsh's hud-toasts are green like a tty's text, with no box */
+const jshToastClass = tw("pointer-events-auto flex items-center gap-1 py-0.5 pr-0.5 pl-2 text-green-400");
 /** A hud-toast fades and scales in and out, the others sliding along: no sudden jumps */
 const toastMotion = {
   layout: true,
@@ -1421,6 +1448,51 @@ const noticeMs = 1500;
 type SlotMenuItem = { label: string; run(): void; keep?: boolean };
 
 /** The next of `list` after `value`, else its first */
+/** A hud-toast jsh added: its word, then its button. A "back" arrow leads */
+function JshToast({
+  toast: { label, title, end, icon },
+  onEnd,
+}: {
+  toast: HudToast;
+  onEnd(button: HTMLButtonElement, byKey: boolean): void;
+}) {
+  return (
+    <Tip content={withCode(title)} side="bottom" keepOnPress>
+      <div className={cn(jshToastClass, icon === "back" && "flex-row-reverse pr-2 pl-0.5")}>
+        <span>{label}</span>
+        <button
+          type="button"
+          disabled={end === undefined}
+          className={toastButtonClass}
+          onClick={(e) => {
+            end?.();
+            onEnd(e.currentTarget, e.detail === 0);
+          }}
+        >
+          {icon === "back" ? (
+            <ArrowUUpLeftIcon className="size-3" weight="bold" />
+          ) : (
+            <XIcon className="size-3" weight="bold" />
+          )}
+        </button>
+      </div>
+    </Tip>
+  );
+}
+
+/** `text` with each `` `span` `` as inline code */
+function withCode(text: string) {
+  return text.split("`").map((part, i) =>
+    i % 2 === 0 ? (
+      part
+    ) : (
+      <code key={i} className="rounded bg-black px-1 font-mono text-green-400">
+        {part}
+      </code>
+    ),
+  );
+}
+
 function cycle<T>(list: readonly T[], value: T): T {
   return list[(list.indexOf(value) + 1) % list.length];
 }
@@ -1429,7 +1501,10 @@ const debugColors = [defaultLook.color, "#4cf", "lime", "magenta", "gold", "whit
 const debugAttachments = [null, ...gunAttachments];
 
 /** A hud-toast kept over the bar, its `end` the "x", greyed without one. A `back` one's is an arrow */
-export type Kept = { label: string; title: string; end?: () => void; icon?: "back" };
+type Kept = { label: string; title: string; end?: () => void };
+
+/** A hud-toast jsh adds, e.g. a bounded pick's (`addToast`): its word, then its "x", or an arrow. Its `title`'s backticks are code */
+export type HudToast = { label: string; title: string; end?: () => void; icon?: "x" | "back" };
 
 /** How every shot ends, cycled by the phaser's debug badge */
 const shotCycle: JshCli.ShotOutcome[] = ["hit", "down", "ghost", "static", "armour", "kill"];
@@ -1453,10 +1528,8 @@ type SlotOpts = {
 };
 
 export type State = {
-  /** Hud-toasts added from outside, e.g. by jsh, by key: `null` hides one */
-  addedKept: Map<string, () => null | Kept>;
   /** Keyed, so a re-run replaces its own */
-  addKept(key: string, get: () => null | Kept): void;
+  addToast(key: string, get: () => null | HudToast): void;
   barEl: null | HTMLDivElement;
   /** What is dragged: the row, or the column */
   colEl: null | HTMLDivElement;
@@ -1507,11 +1580,15 @@ export type State = {
   syncCompass(): void;
   /** What they carry, in slot order — their phaser has a slot of its own */
   getItems(): Geomorph.DecorDef[];
+  /** The hud-toasts jsh added, keyed, on a line of their own */
+  getToasts(): (HudToast & { key: string })[];
   /** The hud-toasts kept over the bar. A raised phaser strafes them too, which only lowering it ends */
   getKept(): Kept[];
   /** As a click on that slot, from `0`: psi, phaser, keys, then items */
   press(index: number): void;
-  removeKept(key: string): void;
+  removeToast(key: string): void;
+  /** Hud-toasts jsh added, by key: `null` hides one */
+  toasts: Map<string, () => null | HudToast>;
   /** The follow's hud-toast: "tethered" whilst gaze mode or a long `r` hold steers them to the pointer, else "followed" */
   watchFollow(el: null | HTMLDivElement): undefined | (() => void);
   /** The one hud-toast of looking: "drawn" (or "aim") and the red dot's range whilst raised, else "gaze" or "focal" and the cap's reach. Its number eases between them */

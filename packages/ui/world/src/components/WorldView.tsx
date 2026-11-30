@@ -1046,6 +1046,9 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       onKeyDown(e) {
         if (isTypingTarget(e)) return;
+        // a focused menu closes
+        if (e.key === "Escape" && w.pickMenu?.closeFocused() === true) return;
+        if (state.isControlKey(e)) return;
         const key = e.key.toLowerCase();
         if (e.key.startsWith("Arrow")) e.preventDefault(); // an arrow scrolls nothing
         const presetStep = cameraPresetStepByKey[e.key];
@@ -1054,8 +1057,7 @@ export function WorldView(props: React.PropsWithChildren) {
         state.keysDown.add(key);
         state.lastKeyMs = Date.now();
         if (e.key === "Escape") {
-          // a focused menu closes, else the World pauses
-          if (w.pickMenu?.closeFocused() !== true) uiStoreApi.setUiMeta(w.id, (draft) => (draft.disabled = true));
+          uiStoreApi.setUiMeta(w.id, (draft) => (draft.disabled = true));
         } else if (e.key === "Enter") {
           uiStoreApi.setUiMeta(w.id, (draft) => (draft.disabled = false));
         } else if (e.key === "Tab" && e.shiftKey === false) {
@@ -1141,6 +1143,9 @@ export function WorldView(props: React.PropsWithChildren) {
           return;
         }
         state.pickObject(e); // a right click's look is the pick's — see `use-world-events`
+      },
+      isControlKey(e) {
+        return controlKeys.has(e.key) && e.target !== state.canvas?.closest("[tabindex]");
       },
       focus() {
         // the `Canvas` wrapper, which has the `tabIndex`
@@ -2170,6 +2175,8 @@ export type State = {
   onCameraEnd(): void;
   /** Keys to the World again e.g. Escape pauses */
   focus(): void;
+  /** A key for something else in the World with focus, e.g. an arrow in its menu, which the World leaves be */
+  isControlKey(e: KeyboardEvent): boolean;
   /** Whether the view frames the player's frontier: `embodied`, or in any mode a far look */
   framesFrontier(): boolean;
   /** `embodied`, or `loose` on desktop, which is it but for following loosely */
@@ -2568,3 +2575,6 @@ function initialCameraMode(saved: unknown, touch: boolean): CameraModeType {
   if (mode === "free" || mode === "loose") return mode;
   return touch ? "loose" : mode === "embodied" ? "embodied" : defaultCameraMode;
 }
+
+/** What a focused control in the World takes for its own: see `isControlKey`. Letters, e.g. wasd, are still the World's */
+const controlKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " ", "Home", "End", "Escape"]);
