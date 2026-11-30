@@ -1,5 +1,5 @@
 import { ExhaustiveError } from "@npc-cli/util";
-import { jsStringify, safeJsonCompact, warn } from "@npc-cli/util/legacy/generic";
+import { jsStringify, safeJsonCompact, shownLength, warn } from "@npc-cli/util/legacy/generic";
 import type { Terminal } from "@xterm/xterm";
 import cliColumns from "cli-columns";
 import debounce from "debounce";
@@ -604,18 +604,16 @@ export class TtyXterm {
             },
           ]);
         } else {
-          const stringifiedTail = (jsStringify(other) || safeJsonCompact(other)).slice(-this.maxStringifyLength);
+          const stringified = stringifyForTty(other, this.xterm.cols) || safeJsonCompact(other);
+          const head = stringified.slice(0, this.maxStringifyLength);
           const highlighted =
-            stringifiedTail.length > this.maxHighlightLength
-              ? `${ansi.Yellow}${stringifiedTail}`
+            head.length > this.maxHighlightLength
+              ? `${ansi.Yellow}${head}`
               : // syntax highlighting based on cli-high
-                highlight(stringifiedTail.slice(-this.maxHighlightLength));
-          this.queueCommands([
-            {
-              key: "line",
-              line: `${highlighted}${ansi.Reset}`,
-            },
-          ]);
+                highlight(head);
+          const cut = stringified.length - head.length;
+          const text = `${highlighted}${cut > 0 ? `${ansi.Grey}… (+${cut} chars)` : ""}${ansi.Reset}`;
+          this.queueCommands(text.split("\n").map((line) => ({ key: "line", line })));
           this.session.rememberLastValue(other);
         }
       }
@@ -935,6 +933,43 @@ export class TtyXterm {
     return words;
   }
 }
+
+/** One line if it fits the terminal's width and goes as deep, else one property per line within `maxDisplayLines`. */
+function stringifyForTty(value: unknown, cols: number) {
+  const oneLine = stringifyToFit(value, false, cols, (text) => shownLength(text) <= cols);
+  if (oneLine.whole && shownLength(oneLine.text) <= cols) return oneLine.text;
+  const pretty = stringifyToFit(value, true, cols, (text) => countLines(text) <= maxDisplayLines);
+  return shownLength(oneLine.text) <= cols && oneLine.depth >= pretty.depth ? oneLine.text : pretty.text;
+}
+
+/**
+ * The deepest print of a value that `fits`, else its shallowest. Deeper objects print as `{...}`.
+ * `whole` means a deeper print would show nothing more.
+ */
+function stringifyToFit(value: unknown, pretty: boolean, cols: number, fits: (text: string) => boolean) {
+  let text = jsStringify(value, pretty, false, 1, cols);
+  let depth = 1;
+  while (depth < maxDisplayDepth && fits(text)) {
+    const deeper = jsStringify(value, pretty, false, depth + 1, cols);
+    if (deeper === text) return { text, depth, whole: true };
+    if (!fits(deeper)) break;
+    text = deeper;
+    depth++;
+  }
+  return { text, depth, whole: false };
+}
+
+function countLines(text: string) {
+  let lines = 1;
+  for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) lines++;
+  return lines;
+}
+
+/** `stringifyToFit` goes no deeper */
+const maxDisplayDepth = 8;
+
+/** A pretty print goes deeper only whilst it has at most this many lines */
+const maxDisplayLines = 40;
 
 /** Under an empty word's listing, which is the directory alone */
 const completionHint = `${ansi.Grey}${ansi.BlueBold}help${ansi.Grey} for builtins\n${ansi.BlueBold}declare -F${ansi.Grey} for shell functions${ansi.Reset}`;
