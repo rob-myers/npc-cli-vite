@@ -41,7 +41,7 @@ After the slots come buttons for the player themself. A client gets only these. 
 - **picked before** has no button. Whilst a plain pick has replaced those picked, a hud-toast "picked" lists them in its tooltip, its arrow picking them again (`pickedBefore`, `pred.ts`). So it toggles between two selections. jsh adds it (`w.hud.addToast`, by `predicates`).
 - **pick N**: a bounded `pick`, e.g. `pick 3`, keeps a hud-toast saying how many picks remain. Its "x" ends the pick, as if done. It goes when the process ends, killed too.
 - jsh's hud-toasts are green like a tty's text, unboxed, on a second line below the rest (`addToast`, `HudToast`, `JshToast`).
-- Picked labels are blue and italic. Only `lastPicked`'s is bracketed, and a long press on a picked npc makes them it.
+- Picked labels are blue and italic. Only `lastPicked`'s is bracketed, not italic, and a long press on a picked npc makes them it.
 - Tab on the World focuses the first hud-toast's button, jsh's first, and Enter or Space presses it (`focusKept`). A press gives the World its focus back, but a key on jsh's keeps it, its tooltip open on what changed, unless the toast went.
 - Shift+Tab on the World focuses the World menu's trigger (`focusTrigger`). Enter or Space opens it, ↑ and ↓ step through its controls (`stepFocus`), and Escape closes it, giving the World its focus back. Whilst something else in the World has focus, arrows, Enter, Space, Home, End and Escape are its own (`isControlKey`). Letters, e.g. wasd, still reach the World.
 - **sound**: a hud-toast always over the bar, "muted" or "unmuted" with a speaker icon. A press toggles it. It starts muted, and is kept across visits (`soundMute`, `@npc-cli/util/sound-mute`). See `docs/audio.md`.

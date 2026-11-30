@@ -303,15 +303,15 @@ export class Npc {
     const selected = ring !== undefined && ring.fade.to > 0 ? `#${ring.color.getHexString()}` : null;
     const { labelColor = otherNpcLabelColor, labelOpacity = 0.35, labelHalo = "" } = this.w.getTheme().npcs;
     const weight = npcLabelWeight[this.w.touchDevice ? "touch" : "desktop"];
-    const italic = selected !== null ? "italic " : "";
+    // speaking's spaced brackets win
+    const { speaking, bracketed } = this.labelStyle;
+    const labelText = speaking ? `[ ${this.key} ]` : bracketed ? `[${this.key}]` : this.key;
+    /** Brackets mark it already, so no italics too */
+    const italic = selected !== null && labelText === this.key ? "italic " : "";
     ct.font = `${italic}${isPlayer ? weight.player : weight.other} 36px system-ui, sans-serif`;
     ct.textAlign = "center";
     ct.textBaseline = "middle";
     ct.letterSpacing = "0.1em";
-
-    // speaking's spaced brackets win
-    const { speaking, bracketed } = this.labelStyle;
-    const labelText = speaking ? `[ ${this.key} ]` : bracketed ? `[${this.key}]` : this.key;
     ct.fillStyle = selected || (isPlayer === false && color === defaultNpcLabelColor ? labelColor : color);
     // selected, a little clearer
     ct.globalAlpha = isPlayer ? 1 : selected ? Math.max(labelOpacity, selectedLabelOpacity) : labelOpacity;
