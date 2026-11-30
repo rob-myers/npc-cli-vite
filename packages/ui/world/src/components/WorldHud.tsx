@@ -581,14 +581,7 @@ export default function WorldHud() {
             <AnimatePresence initial={false} mode="popLayout">
               {toasts.map((toast) => (
                 <motion.div key={toast.key} {...toastMotion}>
-                  <JshToast
-                    toast={toast}
-                    onEnd={(button, byKey) => {
-                      state.update();
-                      // a key keeps its focus, its tooltip open on what changed. A click, or gone: the World's
-                      requestAnimationFrame(() => (byKey && button.isConnected) || w.view.focus());
-                    }}
-                  />
+                  <JshToast toast={toast} />
                 </motion.div>
               ))}
             </AnimatePresence>
@@ -1447,15 +1440,9 @@ const noticeMs = 1500;
 /** `keep`: the menu stays open once it is pressed */
 type SlotMenuItem = { label: string; run(): void; keep?: boolean };
 
-/** The next of `list` after `value`, else its first */
 /** A hud-toast jsh added: its word, then its button. A "back" arrow leads */
-function JshToast({
-  toast: { label, title, end, icon },
-  onEnd,
-}: {
-  toast: HudToast;
-  onEnd(button: HTMLButtonElement, byKey: boolean): void;
-}) {
+function JshToast({ toast: { label, title, end, icon } }: { toast: HudToast }) {
+  const w = useContext(WorldContext);
   return (
     <Tip content={withCode(title)} side="bottom" keepOnPress>
       <div className={cn(jshToastClass, icon === "back" && "flex-row-reverse pr-2 pl-0.5")}>
@@ -1464,9 +1451,11 @@ function JshToast({
           type="button"
           disabled={end === undefined}
           className={toastButtonClass}
-          onClick={(e) => {
+          onClick={({ currentTarget: button, detail }) => {
             end?.();
-            onEnd(e.currentTarget, e.detail === 0);
+            w.hud.update();
+            // a key keeps its focus, its tooltip open on what changed. A click, or gone: the World's
+            requestAnimationFrame(() => (detail === 0 && button.isConnected) || w.view.focus());
           }}
         >
           {icon === "back" ? (
@@ -1493,6 +1482,7 @@ function withCode(text: string) {
   );
 }
 
+/** The next of `list` after `value`, else its first */
 function cycle<T>(list: readonly T[], value: T): T {
   return list[(list.indexOf(value) + 1) % list.length];
 }
@@ -1500,7 +1490,7 @@ function cycle<T>(list: readonly T[], value: T): T {
 const debugColors = [defaultLook.color, "#4cf", "lime", "magenta", "gold", "white"];
 const debugAttachments = [null, ...gunAttachments];
 
-/** A hud-toast kept over the bar, its `end` the "x", greyed without one. A `back` one's is an arrow */
+/** A hud-toast kept over the bar, its `end` the "x", greyed without one */
 type Kept = { label: string; title: string; end?: () => void };
 
 /** A hud-toast jsh adds, e.g. a bounded pick's (`addToast`): its word, then its "x", or an arrow. Its `title`'s backticks are code */

@@ -338,7 +338,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         return charging;
       },
       onKeyDown(e) {
-        if (isTypingTarget(e) || e.repeat === true || w.client === true) return;
+        if (isTypingTarget(e) || e.repeat === true || w.client === true || w.view.isControlKey(e)) return;
         // twice quickly toggles strafing, whatever else is held
         if (e.key === "Shift") return void (state.isDoubleTap("Shift", e.timeStamp) && state.toggleStrafe());
         if (e.metaKey || e.ctrlKey || e.altKey) return;
