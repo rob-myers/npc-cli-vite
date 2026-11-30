@@ -105,8 +105,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         tmpLook.x = tmpHit.x;
         tmpLook.y = tmpHit.z;
         const bearing = npc.anim.bearingOf(tmpLook);
-        // sat, they look over a shoulder at most: further behind them, not at all
-        if (posture === "sit" && Math.abs(deltaAngle(npc.rotation.y, bearing)) > sitLookMaxRad) return;
+        // sat, the pointer behind them is ignored. A tap there turns them as far as `turnTo` lets them
+        if (posture === "sit" && lookAt === null && Math.abs(deltaAngle(npc.rotation.y, bearing)) > sitLookMaxRad)
+          return;
         const reach = Math.hypot(tmpLook.x - npc.position.x, tmpLook.y - npc.position.z);
         // a tap's look sets the distance. `r` held a while, or gaze mode, steers it only whilst on
         if (lookAt !== null) {
@@ -254,7 +255,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (state.lookAt !== null && state.lookAt !== before) [state.lookAt.turn, state.lookMarked] = [turn, false];
       },
       lookAtPick({ meta, x, z }) {
-        if (isLookTarget(meta)) state.lookAtPoint(x, z);
+        if (isLookTarget(meta, state.get()?.posture === "sit")) state.lookAtPoint(x, z);
       },
       lookAtPoint(x, z) {
         const npc = state.get();
@@ -903,11 +904,10 @@ export type State = {
 const isButtonTarget = (e: KeyboardEvent) =>
   e.target instanceof Element && e.target.closest("button, [role=button], a[href], summary") !== null;
 
-/** What a right click looks at: not themself, a spot, an obstacle or a doable, each a press of its own */
-function isLookTarget(meta: Meta) {
-  return !lookSkips.has(String(meta.type)) && typeof meta.do !== "string";
+/** What a right click looks at: never an npc. Stood, not a spot or a doable, each a press of its own */
+function isLookTarget(meta: Meta, sat: boolean) {
+  return meta.type !== "npc" && (sat || (meta.type !== "spot" && typeof meta.do !== "string"));
 }
-const lookSkips = new Set(["npc", "spot", "obstacle"]);
 
 /** `n` if a real number, else `null`, e.g. a saved look's reach */
 function finiteOrNull(n: null | number) {
