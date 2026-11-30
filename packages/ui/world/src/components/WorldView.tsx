@@ -1058,6 +1058,8 @@ export function WorldView(props: React.PropsWithChildren) {
           if (w.pickMenu?.closeFocused() !== true) uiStoreApi.setUiMeta(w.id, (draft) => (draft.disabled = true));
         } else if (e.key === "Enter") {
           uiStoreApi.setUiMeta(w.id, (draft) => (draft.disabled = false));
+        } else if (e.key === "Tab" && e.shiftKey === false) {
+          if (w.hud?.focusKept() === true) e.preventDefault(); // the hud-toasts first
         } else if (e.key === "0") {
           if (e.repeat === false) {
             w.spots?.toggle();

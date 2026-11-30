@@ -4,6 +4,7 @@ import { itemIconUrl } from "@npc-cli/media/icon";
 import { cn, Tip, tw, type UseStateRef, useStateRef } from "@npc-cli/util";
 import { soundMute } from "@npc-cli/util/sound-mute";
 import {
+  ArrowUUpLeftIcon,
   FingerprintIcon,
   GearSixIcon,
   LockIcon,
@@ -35,12 +36,14 @@ export default function WorldHud() {
   const dragControls = useDragControls();
   const state = useStateRef(
     (): State => ({
+      addedKept: new Map(),
       barEl: null,
       colEl: null,
       compassEl: null,
       dragged: false,
       fireHint: null,
       itemsEl: null,
+      keptEl: null,
       menu: null,
       pressTimer: 0,
       longPressed: false,
@@ -50,6 +53,10 @@ export default function WorldHud() {
       selected: null,
       y: null as any,
 
+      addKept(key, get) {
+        state.addedKept.set(key, get);
+        state.update();
+      },
       drop(name) {
         if (w.client === true) return;
         if (w.e.dropItem(w.player.key, name) === false) {
@@ -79,11 +86,18 @@ export default function WorldHud() {
       getItems() {
         return (w.e.carried[w.player.key]?.items ?? []).filter((def) => def.meta?.item !== "phaser");
       },
+      focusKept() {
+        const button = state.keptEl?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+        if (button == null || state.keptEl?.contains(document.activeElement) === true) return false;
+        button.focus();
+        return true;
+      },
       getKept() {
         const { key } = w.player;
         /** Sat or lain they never strafe, aiming or not */
         const stood = w.player.get()?.posture === "stand";
-        const kept: Kept[] = [];
+        /** Those added from outside first: leftmost, so first to Tab to */
+        const kept = [...state.addedKept.values()].flatMap((get) => get() ?? []);
         const armed = w.phasers?.isArmed(key) === true;
         const framed = w.view?.follow === true && w.view.cameraMode === "embodied";
         const doing = w.decor.byKey[w.npc?.npcToDoable[key] ?? ""]?.meta.do;
@@ -174,6 +188,9 @@ export default function WorldHud() {
         }
         state.update();
         w.view.forceUpdate();
+      },
+      removeKept(key) {
+        if (state.addedKept.delete(key)) state.update();
       },
       say(notice) {
         window.clearTimeout(state.noticeTimer);
@@ -513,9 +530,9 @@ export default function WorldHud() {
           )}
         </AnimatePresence>
         {/* kept whilst aiming, strafing, looking, following or capped, an "x" ending each, greyed if it may not be. Then sound, muted or not */}
-        <div className="flex items-center gap-0.5">
+        <div ref={(el) => void (state.keptEl = el)} className="flex items-center gap-0.5">
           <AnimatePresence initial={false} mode="popLayout">
-            {kept.map(({ label, title, end }) => (
+            {kept.map(({ label, title, end, icon }) => (
               <motion.div key={label} {...toastMotion} exit={label === "look" ? slowExit : toastMotion.exit}>
                 <Tip content={end === undefined ? title : undefined} side="bottom">
                   <div
@@ -523,7 +540,8 @@ export default function WorldHud() {
                     // shown by a frame callback, so from `gone` until its first frame says otherwise
                     className={cn(keptClass, (label === "look" || label === "strafe") && "gone")}
                   >
-                    <div className={keptInnerClass}>
+                    {/* a "back" arrow leads its text */}
+                    <div className={cn(keptInnerClass, icon === "back" && "flex-row-reverse pr-2 pl-0.5")}>
                       {label === "look" ? (
                         <>
                           <span data-look-word />
@@ -538,14 +556,20 @@ export default function WorldHud() {
                         <button
                           type="button"
                           disabled={end === undefined}
-                          className="grid size-4 cursor-pointer place-items-center rounded-full border border-sky-300/50 bg-sky-950 text-sky-100 not-disabled:hover:border-red-400/70 not-disabled:hover:text-red-300 disabled:cursor-default disabled:border-neutral-600 disabled:bg-neutral-800 disabled:text-neutral-500"
+                          className="grid size-4 cursor-pointer place-items-center rounded-full border border-sky-300/50 bg-sky-950 text-sky-100 outline-none not-disabled:hover:border-red-400/70 not-disabled:hover:text-red-300 focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-default disabled:border-neutral-600 disabled:bg-neutral-800 disabled:text-neutral-500"
+                          // the World's own Enter unpauses, its Space looks far
+                          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.stopPropagation()}
                           onClick={() => {
                             end?.();
                             state.update(); // e.g. the binoculars grey
                             w.view.focus();
                           }}
                         >
-                          <XIcon className="size-3" weight="bold" />
+                          {icon === "back" ? (
+                            <ArrowUUpLeftIcon className="size-3" weight="bold" />
+                          ) : (
+                            <XIcon className="size-3" weight="bold" />
+                          )}
                         </button>
                       </Tip>
                     </div>
@@ -1404,8 +1428,8 @@ function cycle<T>(list: readonly T[], value: T): T {
 const debugColors = [defaultLook.color, "#4cf", "lime", "magenta", "gold", "white"];
 const debugAttachments = [null, ...gunAttachments];
 
-/** A hud-toast kept over the bar, its `end` the "x", greyed without one */
-type Kept = { label: string; title: string; end?: () => void };
+/** A hud-toast kept over the bar, its `end` the "x", greyed without one. A `back` one's is an arrow */
+export type Kept = { label: string; title: string; end?: () => void; icon?: "back" };
 
 /** How every shot ends, cycled by the phaser's debug badge */
 const shotCycle: JshCli.ShotOutcome[] = ["hit", "down", "ghost", "static", "armour", "kill"];
@@ -1429,6 +1453,10 @@ type SlotOpts = {
 };
 
 export type State = {
+  /** Hud-toasts added from outside, e.g. by jsh, by key: `null` hides one */
+  addedKept: Map<string, () => null | Kept>;
+  /** Keyed, so a re-run replaces its own */
+  addKept(key: string, get: () => null | Kept): void;
   barEl: null | HTMLDivElement;
   /** What is dragged: the row, or the column */
   colEl: null | HTMLDivElement;
@@ -1437,6 +1465,10 @@ export type State = {
   dragged: boolean;
   /** The slots, scrolled once they outgrow the bar */
   itemsEl: null | HTMLDivElement;
+  /** The kept hud-toasts' row */
+  keptEl: null | HTMLDivElement;
+  /** Focuses the first kept hud-toast's button, unless one has focus already: Tab on the World */
+  focusKept(): boolean;
   /** In a column, caps the slots so it fits, beside the menu's on the left. Run as either resizes */
   fitColumns(): void;
   /** How far up and down it may be dragged, as `y` offsets */
@@ -1479,6 +1511,7 @@ export type State = {
   getKept(): Kept[];
   /** As a click on that slot, from `0`: psi, phaser, keys, then items */
   press(index: number): void;
+  removeKept(key: string): void;
   /** The follow's hud-toast: "tethered" whilst gaze mode or a long `r` hold steers them to the pointer, else "followed" */
   watchFollow(el: null | HTMLDivElement): undefined | (() => void);
   /** The one hud-toast of looking: "drawn" (or "aim") and the red dot's range whilst raised, else "gaze" or "focal" and the cap's reach. Its number eases between them */
