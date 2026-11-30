@@ -2,7 +2,7 @@
 import { speak } from "@npc-cli/util/legacy/dom";
 import { ansi } from "../shell/const";
 import { ttyError } from "../shell/shell";
-import { stripAnsi } from "../shell/util";
+import { isNativeFn, needsNew, stripAnsi } from "../shell/util";
 
 /**
  * Execute a javascript function, e.g.
@@ -183,10 +183,13 @@ export async function* map(ct) {
       typeof baseSelector === "string"
         ? // e.g. expr "{ foo: { inc: (x) => x+1  }  }" | map foo.inc 3
           api.generateSelector(baseSelector, operands.slice(1).map(api.parseJsArg))
-        : // e.g. echo | map "(x, {args}) => args[1]" foo
-          api.generateSelector(baseSelector);
+        : needsNew(baseSelector)
+          ? // e.g. expr "new Set([1, 2, 3])" | map Set
+            (x) => new baseSelector(x)
+          : // e.g. echo | map "(x, {args}) => args[1]" foo
+            api.generateSelector(baseSelector);
     // fix e.g. `expr "new Set([1, 2, 3])" | map Array.from`
-    isNativeCode = /\{\s*\[\s*native code\s*\]\s*\}$/m.test(`${baseSelector}`);
+    isNativeCode = isNativeFn(baseSelector);
   }
 
   const isAsync = func.constructor.name === "AsyncFunction";

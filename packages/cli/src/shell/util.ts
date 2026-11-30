@@ -174,7 +174,7 @@ export function parseFnOrStr(input: string) {
     const parsed = Function(`return ${input}`)();
     // 🤔 avoid 'toString' -> window.toString
     // 🤔 permit 'String'  -> window.String
-    if (typeof parsed === "function" && !(input in window && parsed.length === 0)) {
+    if (typeof parsed === "function" && (!(input in window && parsed.length === 0) || isGlobalClass(input, parsed))) {
       return parsed;
     }
     if (parsed instanceof RegExp) {
@@ -183,6 +183,24 @@ export function parseFnOrStr(input: string) {
   } catch {}
   return input;
 }
+
+/** Whether a bare name is a global class, e.g. `Set`, rather than a global method, e.g. `toString`. */
+function isGlobalClass(input: string, parsed: { prototype?: unknown }) {
+  return /^[A-Z]\w*$/.test(input) && parsed.prototype !== undefined;
+}
+
+/** Whether a native function is called with `new`, e.g. `Set` but not `String` or `Array.from`. */
+export function needsNew(func: unknown): func is new (x: unknown) => unknown {
+  return typeof func === "function" && func.prototype !== undefined && isNativeFn(func) && !primitiveWrappers.has(func);
+}
+
+/** Whether a function is built in, e.g. `Array.from`. */
+export function isNativeFn(func: unknown) {
+  return typeof func === "function" && /\{\s*\[\s*native code\s*\]\s*\}$/m.test(`${func}`);
+}
+
+/** Called plainly, as `new` gives a wrapper object or throws. */
+const primitiveWrappers = new Set<unknown>([String, Number, Boolean, Symbol, BigInt]);
 
 export function resolvePath(path: string, root: any, pwd: string) {
   const absParts = path.startsWith("/") ? path.split("/") : pwd.split("/").concat(path.split("/"));
