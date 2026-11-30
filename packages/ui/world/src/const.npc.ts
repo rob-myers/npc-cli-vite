@@ -86,6 +86,8 @@ export const npcConfig = {
     blockedLook: 0.3,
     /** Look before teleporting onto a doable this close by */
     doableLook: 1.5,
+    /** Fade onto a doable from within this. Further, within `doableLook`, a clear walk takes them closer first */
+    doableFade: 0.8,
     /** Within this, a target behind them is backed onto — past a `wasd_delta --fast` step, so held `s` never turns them */
     backStep: 0.75,
     /** Below this much movement per frame an npc counts as motionless */

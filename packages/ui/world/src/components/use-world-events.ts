@@ -24,7 +24,7 @@ import { probeWebRtcWhenIdle } from "../service/net-signaling";
 import { rayPolyline, raysDebug, type ShownRay } from "../service/rays-overlay";
 import { alwaysShownSlot, neverShownSlot, slotOf } from "../service/room-slots";
 import * as persisted from "../service/storage";
-import { besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
+import { backOff, besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
@@ -126,7 +126,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       canFade(npc, dst, groundPoint, doResult, far) {
         if (state.frontAllows(npc, dst, doResult) === false) return false;
         if (far === true) return true;
-        if (npc.distanceTo(groundPoint) > w.npc.config.dist.doableLook) return false;
+        const { doableLook, doableFade } = w.npc.config.dist;
+        /** Only walk right up to doable when no other npc is close to it */
+        const walkUp =
+          doResult.type === "next-free" &&
+          w.npc.npcToDoable[npc.key] == null &&
+          w.npc.near.inReach(npc.key, 0).every((o) => o.distanceTo(groundPoint) >= doableLook);
+        if (npc.distanceTo(groundPoint) > (walkUp ? doableFade : doableLook)) return false;
         // only a fade onto or off a doable heeds walls, shut doors, windows and other obstacles
         if (doResult.type === "use-current" || (doResult.type === "none" && npc.agentId !== null)) return true;
         /** The obstacles of the doables they leave and take, which they may fade through */
@@ -458,8 +464,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               // nowhere beside it: from outside its room's door, rather than from wherever they are
               (inRoom || grKey === undefined ? null : state.closestExitFrom(grKey, npc)));
         if (npc.last.dst !== dst) return;
-        /** Up to it first, on their side, else to its room's doorway */
-        const via = doorway ?? (refused && !inRoom ? state.closestExitFrom(grKey, npc) : beside);
+        /** Up to it first, on their side short of the navmesh's edge, else to its room's doorway */
+        const via =
+          doorway ??
+          (refused && !inRoom
+            ? state.closestExitFrom(grKey, npc)
+            : beside && backOff(beside, npc.point, dst, dist.doableFade));
         if (via !== null) {
           if (w.npc.npcToDoable[npc.key] != null) await state.stepOff(npc, via); // off their own first, so they walk
           if (npc.last.dst !== dst) return;

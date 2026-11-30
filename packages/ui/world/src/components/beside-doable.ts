@@ -51,6 +51,12 @@ export async function besideDoable(
   return leastBlocked(tried, casts, own);
 }
 
+/** `p` moved back towards `from` until about `min` from `at`, e.g. off the navmesh's edge beside a doable */
+export function backOff(p: Geom.VectJson, from: Geom.VectJson, at: Geom.VectJson, min: number): Geom.VectJson {
+  const t = (min - Math.hypot(p.x - at.x, p.y - at.y)) / Math.hypot(p.x - from.x, p.y - from.y);
+  return t > 0 && t < 1 ? { x: p.x + (from.x - p.x) * t, y: p.y + (from.y - p.y) * t } : p;
+}
+
 /** Metres between the points `besideDoable` tries, the ways it tries round the doable, and metres a radian off costs */
 const [besideStep, besideRays, besideTurnCost] = [0.1, 16, 0.3] as const;
 const [tmpBox2, tmpVec2] = [new THREE.Box2(), new THREE.Vector2()];
