@@ -47,15 +47,13 @@ pred.setHandler(function onWorldEvent(e, w) {
   const p = pred.get();
   switch (e.key) {
     case "picked":
-      // a left click or tap alone: a right click or long press is the npc's menu
-      if (
-        w.helper.isNpcPickEvent(e) === true &&
-        e.longDown === false &&
-        e.rightDown === false &&
-        isReading(w) === false
-      ) {
+      if (w.helper.isNpcPickEvent(e) === false || isReading(w) === true) break;
+      if (e.longDown === true) {
+        makeLastPicked(w, e.meta.npcKey); // their menu opens too
+      } else if (e.rightDown === false) {
+        // a left click or tap alone: a right click is the npc's menu
         const changed = new Set(onPickNpc(e));
-        visualisePredicates(w, [...changed]);
+        visualisePredicates(w, changed);
         // their menus' "picked" toggles show it
         for (const npcKey of changed) w.events.next({ key: "npc-toggled", npcKey });
       }
@@ -85,6 +83,7 @@ pred.setHandler(function onWorldEvent(e, w) {
       break;
     case "removed-npcs":
       for (const npcKey of e.npcKeys) forget(p, npcKey);
+      visualisePredicates(w, [p.lastPicked]); // whoever it is now
       break;
     case "npcs-restored":
       for (const npcKey of [...p.everPicked, ...p.picked, ...p.parked.keys(), ...p.padded.keys()])
@@ -113,17 +112,16 @@ function restorePred(mapKey: string) {
  * Show the predicates on `npcKeys`, by default every npc:
  * - picked have selector ring
  * - player has white label
+ * - lastPicked has square brackets
  */
-function visualisePredicates(w: JshCli.WorldState, npcKeys: Iterable<string> = Object.keys(w.n)) {
-  const { picked, player } = pred.get();
+function visualisePredicates(w: JshCli.WorldState, npcKeys: Iterable<null | string> = Object.keys(w.n)) {
+  const { picked, player, lastPicked } = pred.get();
   for (const npcKey of npcKeys) {
-    const npc = w.n[npcKey];
+    const npc = npcKey === null ? undefined : w.n[npcKey];
     if (npc === undefined) continue;
-    npc.setRing(picked.has(npc.key) ? "#99f" : undefined);
-    const color = npc.key === player ? "#fff" : defaultNpcLabelColor;
-    if (color !== npc.labelStyle.color) {
-      npc.drawLabel({ color }); // a texture layer, so only when it changes
-    }
+    npc.labelStyle.color = npc.key === player ? "#fff" : defaultNpcLabelColor;
+    npc.labelStyle.bracketed = npc.key === lastPicked;
+    npc.setRing(picked.has(npc.key) ? "#99f" : undefined); // draws the label too
   }
   w.hud?.update(); // its toast going back
 }
@@ -231,13 +229,24 @@ function isReading(w: JshCli.WorldState) {
   return w.e.keyedListener.has("inventory") === true && w.e.isPsiRaised();
 }
 
+/** A picked npc becomes `lastPicked`, e.g. by a long press */
+function makeLastPicked(w: JshCli.WorldState, npcKey: string) {
+  const p = pred.get();
+  const before = p.lastPicked;
+  if (before === npcKey || p.picked.delete(npcKey) === false) return;
+  p.picked.add(npcKey); // a Set's last is the latest
+  syncLastPicked(p);
+  visualisePredicates(w, [npcKey, before]);
+}
+
 /** In or out again, as a shift-click does */
 function togglePicked(w: JshCli.WorldState, npcKey: string) {
   const p = pred.get();
   p.everPicked.add(npcKey);
+  const before = p.lastPicked;
   if (p.picked.delete(npcKey) === false) p.picked.add(npcKey);
   syncLastPicked(p);
-  visualisePredicates(w, [npcKey]);
+  visualisePredicates(w, [npcKey, before, p.lastPicked]);
   w.events.next({ key: "npc-toggled", npcKey });
 }
 

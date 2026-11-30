@@ -407,6 +407,8 @@ declare namespace JshCli {
   type NpcLabelStyle = {
     color: string;
     speaking: boolean;
+    /** Square brackets round their name, e.g. jsh's `lastPicked` */
+    bracketed?: boolean;
   };
 
   type FindDoMetaResult = {
