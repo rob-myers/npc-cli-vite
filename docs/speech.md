@@ -102,7 +102,7 @@ A net client judges hearing for its own player, as it runs the same `say` on eac
 
 ## Through a speaker
 
-A decor quad with `meta.speaker` is a speaker: `true`, or a channel such as `pa` (`docs/decorator.md`). `say`, `ask` and `tell` take `via:`, saying the line through speakers too (`service/speakers.ts`).
+A decor quad with `meta.speaker` is a speaker: `true`, or a channel such as `pa` (`docs/decorator.md`). `say`, `ask` and `tell` take `via:`, saying the line through speakers too (`components/speakers.ts`).
 
 | `via:` | Speakers |
 | --- | --- |

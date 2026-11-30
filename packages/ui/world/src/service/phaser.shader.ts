@@ -1,6 +1,6 @@
 import { uniform } from "three/tsl";
 import type * as THREE from "three/webgpu";
-import type { FadeRooms } from "./fade-rooms";
+import type { FadeRooms } from "../components/fade-rooms";
 import { gunColors } from "./phaser-gun";
 
 /** What the phaser meshes read of the World's view */

@@ -32,6 +32,7 @@
         "skinKey": "cultist-0",
         "prefix": "cultist",
         "noEyes": true,
+        "head": 0.9,
         "body": 0.85,
         "limbs": 0.85,
         "height": 1.04
@@ -240,7 +241,12 @@
       "key": "mtf-0",
       "id": "543f56fb2b80fc9a",
       "filename": "mtf-0--543f56fb2b80fc9a.png",
-      "meta": {"skinKey": "mtf-0", "prefix": "mtf", "noEyes": true},
+      "meta": {
+        "skinKey": "mtf-0",
+        "prefix": "mtf",
+        "tuck": true,
+        "noEyes": true
+      },
       "url": "https://namemc.com/skin/543f56fb2b80fc9a",
       "svgPath": "skin/mtf-0.svg"
     },
@@ -251,6 +257,7 @@
       "meta": {
         "skinKey": "mtf-1",
         "prefix": "mtf",
+        "tuck": true,
         "eyes": {"open": [1, 4, 2, 1], "pupil": [2, 4, 1, 1]}
       },
       "url": "https://namemc.com/skin/e4d405deeb9ce415",
@@ -260,7 +267,12 @@
       "key": "mtf-2",
       "id": "c447b8bcb6c785c0",
       "filename": "mtf-2--c447b8bcb6c785c0.png",
-      "meta": {"skinKey": "mtf-2", "prefix": "mtf", "noEyes": true},
+      "meta": {
+        "skinKey": "mtf-2",
+        "prefix": "mtf",
+        "tuck": true,
+        "noEyes": true
+      },
       "url": "https://namemc.com/skin/c447b8bcb6c785c0",
       "svgPath": "skin/mtf-2.svg"
     },
@@ -533,7 +545,10 @@
         "skinKey": "scp-173",
         "prefix": "scp",
         "noEyes": true,
-        "clips": "scp_173"
+        "clips": "scp_173",
+        "move": "warp",
+        "ignoreHits": "hit,armour,down,kill",
+        "cannotDo": "sit,lie"
       },
       "url": "https://namemc.com/skin/db0d7f7cf301e2d8",
       "svgPath": "skin/scp-173.svg"
@@ -578,7 +593,10 @@
         "prefix": "scp",
         "noEyes": true,
         "taper": 0.35,
-        "clips": "scp_173"
+        "clips": "scp_173",
+        "move": "warp",
+        "ignoreHits": "hit,armour,down,kill",
+        "cannotDo": "sit,lie"
       },
       "url": "https://namemc.com/skin/0a58b4436b8b8fa9",
       "svgPath": "skin/scp-650.svg"

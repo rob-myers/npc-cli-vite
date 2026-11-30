@@ -47,14 +47,6 @@ import {
 } from "../service/camera-view";
 import { pipelinesSettled, prepareBootPipelines } from "../service/defer-pipelines";
 import { createExtraFx, type ExtraFx, type ExtraFxKey, parseExtraFxKey, warpExtraFxUv } from "../service/extra-fx";
-import {
-  createFadeRooms,
-  type FadeRooms,
-  type FadeRoomsMode,
-  MODE_FADE_SECS,
-  nextFadeRoomsMode,
-  parseFadeRoomsMode,
-} from "../service/fade-rooms";
 import { computeIntersectionNormal, getTempInstanceMesh } from "../service/geometry";
 import {
   applyNpcOutline,
@@ -82,6 +74,14 @@ import { selectAs } from "../service/tsl";
 import { getWorldFlag, setWorldFlag } from "../service/world-flags";
 import { CameraControls, type CameraModeType } from "./CameraControls";
 import CrossHair from "./CrossHair";
+import {
+  createFadeRooms,
+  type FadeRooms,
+  type FadeRoomsMode,
+  MODE_FADE_SECS,
+  nextFadeRoomsMode,
+  parseFadeRoomsMode,
+} from "./fade-rooms";
 import LightSweep from "./LightSweep";
 import LookMark from "./LookMark";
 import type { Npc } from "./npc";
@@ -164,6 +164,7 @@ export function WorldView(props: React.PropsWithChildren) {
       ),
       frontierMs: 0,
       frontierResumeMs: 0,
+      frontierSpeed: 0,
       followMs: 0,
       frontierOffset: { x: 0, z: 0, ...store.read().cameraInitial?.offset },
       frontierHold: false,
@@ -335,16 +336,13 @@ export function WorldView(props: React.PropsWithChildren) {
             const { pickId, jointIndex } = decodeNpcPickId(pick.instanceId);
             const npc = w.npc.byPickId[pickId];
             if (npc === undefined) return null;
-            const bodyPart = (
-              jointIndex === 0 ? "label" : npc.skinnedMesh.skeleton.bones[jointIndex]?.name
-            ) as NpcBodyPart;
+            const bodyPart = npc.skinnedMesh.skeleton.bones[jointIndex]?.name as NpcBodyPart;
             return {
               ...pick,
               instanceId: pickId,
               npcKey: npc.key,
               bodyPart,
               npc: true,
-              ...(bodyPart === "label" && { npcLabel: true as const }),
               ...w.npc.npcToRoom.get(npc.key),
             };
           }
@@ -369,17 +367,6 @@ export function WorldView(props: React.PropsWithChildren) {
             break;
           case "npc": {
             const npc = w.npc.npc[picked.npcKey];
-            if (picked.bodyPart === "label") {
-              // a billboard only the vertex shader spreads out, so the ray cannot hit it
-              const { ray } = state.raycaster;
-              const point = ray.closestPointToPoint(npc.getLabelPosition(), new THREE.Vector3());
-              return {
-                distance: point.distanceTo(ray.origin),
-                point,
-                object: npc.skinnedMesh,
-                normal: ray.direction.clone().negate(),
-              };
-            }
             mesh = npc.skinnedMesh;
             break;
           }
@@ -860,9 +847,11 @@ export function WorldView(props: React.PropsWithChildren) {
         }
         const [wanted, wantedMin] = state.getFrontierStops();
         if (state.getFrontierOffset(tmpOffset, wanted, wantedMin) === false) tmpOffset.x = tmpOffset.z = 0;
+        if (Number.isFinite(wanted + wantedMin + tmpOffset.x + tmpOffset.z) === false) return; // a NaN sticks in the camera
         if (state.lookAtAnimId !== 0) {
           // a `lookAt` eases these on its own alpha
           state.frontierMs = performance.now();
+          state.frontierSpeed = 0;
           offset.x = tmpOffset.x;
           offset.z = tmpOffset.z;
           return;
@@ -873,6 +862,7 @@ export function WorldView(props: React.PropsWithChildren) {
         // look, else the view swims under it. Either way it eases on again once let go
         if (w.disabled === true || (w.player?.look.far != null && controls.isDraggingLook())) {
           state.frontierMs = state.frontierResumeMs = now;
+          state.frontierSpeed = 0;
           return;
         }
         const deltaSecs = Math.min((now - state.frontierMs) / 1000, 0.1);
@@ -885,20 +875,31 @@ export function WorldView(props: React.PropsWithChildren) {
           controls.minDistance = wantedMin;
           offset.x = tmpOffset.x;
           offset.z = tmpOffset.z;
+          state.frontierSpeed = 0;
           return;
         }
         const player = w.player?.get();
-        /** The frontier's only ease, else the zoom and pan creep on. Gentler off the mesh, drawing back in, or scanning */
+        /** The frontier's only ease, else the zoom and pan creep on. Gentler off the mesh, or drawing back in once a far look ends */
         const rate =
           player?.agentId === null || player?.isFading() === true
             ? frontierConfig.calmRate
-            : remaining < 0
+            : remaining < 0 && w.player?.look.far == null
               ? frontierConfig.backRate
-              : w.player?.isScanning() === true
-                ? frontierConfig.scanRate
-                : frontierConfig.smoothRate;
+              : frontierConfig.smoothRate;
         // unpaused, back up to speed: an ease is fastest as it sets off
-        const alpha = 1 - Math.exp(-rate * resumeOf(state.frontierResumeMs, now) * deltaSecs);
+        const eased = 1 - Math.exp(-rate * resumeOf(state.frontierResumeMs, now) * deltaSecs);
+        /** Metres still to go, a metre of zoom counting as `zoomWeight` of pan */
+        const travel = Math.max(
+          remainingOffset,
+          frontierConfig.zoomWeight * Math.max(Math.abs(remaining), Math.abs(remainingMin)),
+          1e-6,
+        );
+        // it gathers speed gradually, so a long look eases in. One alpha keeps the pan straight
+        state.frontierSpeed = Math.min(
+          (eased * travel) / Math.max(deltaSecs, 1e-6),
+          state.frontierSpeed + frontierConfig.glideAccel * deltaSecs,
+        );
+        const alpha = (state.frontierSpeed * deltaSecs) / travel;
         controls.maxDistance += remaining * alpha;
         controls.minDistance += remainingMin * alpha;
         // eased with the zoom, on the same alpha, so the two keep step either way
@@ -1007,7 +1008,11 @@ export function WorldView(props: React.PropsWithChildren) {
         // override THREE.WebGPURenderer
         w.r3f = rootState as Omit<typeof rootState, "gl"> as typeof w.r3f;
         w.texFloor.renderer = w.texCeil.renderer = w.texObs.renderer = w.texDoorLabel.renderer = w.r3f.gl;
-        prepareBootPipelines(w);
+        prepareBootPipelines(w.r3f.gl, w.r3f.scene, {
+          booted: () => (w.e?.bootedAt ?? 0) > 0,
+          redraw: () => w.r3f?.invalidate(),
+        });
+        performance.mark(`${w.key}:warm-textures`);
         state.update(); // shows "compiling shaders" until booted
         w.r3f.gl.domElement.addEventListener(redrawForSnapshotEvent, state.renderForSnapshot);
         // a new GPU context (e.g. Chrome cmd+shift+t double init) has lost their layers, which
@@ -1041,6 +1046,9 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       onKeyDown(e) {
         if (isTypingTarget(e)) return;
+        // a focused menu closes
+        if (e.key === "Escape" && w.pickMenu?.closeFocused() === true) return;
+        if (state.isControlKey(e)) return;
         const key = e.key.toLowerCase();
         if (e.key.startsWith("Arrow")) e.preventDefault(); // an arrow scrolls nothing
         const presetStep = cameraPresetStepByKey[e.key];
@@ -1049,10 +1057,12 @@ export function WorldView(props: React.PropsWithChildren) {
         state.keysDown.add(key);
         state.lastKeyMs = Date.now();
         if (e.key === "Escape") {
-          // a focused menu closes, else the World pauses
-          if (w.pickMenu?.closeFocused() !== true) uiStoreApi.setUiMeta(w.id, (draft) => (draft.disabled = true));
+          uiStoreApi.setUiMeta(w.id, (draft) => (draft.disabled = true));
         } else if (e.key === "Enter") {
           uiStoreApi.setUiMeta(w.id, (draft) => (draft.disabled = false));
+        } else if (e.key === "Tab" && e.target === state.canvas?.closest("[tabindex]")) {
+          // forward to the hud-toasts, back to the menu
+          if ((e.shiftKey ? w.menu?.focusTrigger() : w.hud?.focusKept()) === true) e.preventDefault();
         } else if (e.key === "0") {
           if (e.repeat === false) {
             w.spots?.toggle();
@@ -1134,6 +1144,9 @@ export function WorldView(props: React.PropsWithChildren) {
           return;
         }
         state.pickObject(e); // a right click's look is the pick's — see `use-world-events`
+      },
+      isControlKey(e) {
+        return controlKeys.has(e.key) && e.target !== state.canvas?.closest("[tabindex]");
       },
       focus() {
         // the `Canvas` wrapper, which has the `tabIndex`
@@ -1637,7 +1650,7 @@ export function WorldView(props: React.PropsWithChildren) {
       setRoomOutlineEnabled(next = !state.roomOutline) {
         state.roomOutline = next;
         store.patch({ fadeRoomOutlines: next });
-        next === true && state.roomOutlineFx.sync(w); // the bases are only kept up whilst it shows
+        next === true && state.roomOutlineFx.sync(state.fadeRoomsFx.rooms, w.gms); // the bases are only kept up whilst it shows
         // drawn by the post pass, like the npc borders
         next === true && state.postProcessing === false ? state.setPostProcessingEnabled(true) : state.forceUpdate();
       },
@@ -2040,6 +2053,8 @@ export type State = {
   frontierMs: number;
   /** When the World was last paused, as `easeFrontier` saw it: it eases back up to speed after */
   frontierResumeMs: number;
+  /** Metres per second the frontier's ease last travelled, so it gathers speed by `frontierConfig.glideAccel` */
+  frontierSpeed: number;
   /** When `followPlayer` last ran, so a gap in the World's ticks, i.e. a pause, is seen */
   followMs: number;
   /** How far the follow's goal is held towards the frontier, eased with the zoom — see `easeFrontier` */
@@ -2161,6 +2176,8 @@ export type State = {
   onCameraEnd(): void;
   /** Keys to the World again e.g. Escape pauses */
   focus(): void;
+  /** A key for something else in the World with focus, e.g. an arrow in its menu, which the World leaves be */
+  isControlKey(e: KeyboardEvent): boolean;
   /** Whether the view frames the player's frontier: `embodied`, or in any mode a far look */
   framesFrontier(): boolean;
   /** `embodied`, or `loose` on desktop, which is it but for following loosely */
@@ -2550,7 +2567,7 @@ export type Picked = {
   | ({ type: "debugPoint"; debugPoint: true } & ReturnType<import("./Debug").State["decodeDebugPointInstanceId"]>)
   | ({ type: "spot"; spot: true; spotKey: string } & Meta)
   // we require spawn inside room but map might change
-  | ({ type: "npc"; npcKey: string; bodyPart: NpcBodyPart; npcLabel?: true } & Partial<Geomorph.GmRoomId>)
+  | ({ type: "npc"; npcKey: string; bodyPart: NpcBodyPart } & Partial<Geomorph.GmRoomId>)
 );
 
 /** The mode to start in: the saved one if it may be had here, else the device's default. "canonical" is an old "embodied" */
@@ -2559,3 +2576,6 @@ function initialCameraMode(saved: unknown, touch: boolean): CameraModeType {
   if (mode === "free" || mode === "loose") return mode;
   return touch ? "loose" : mode === "embodied" ? "embodied" : defaultCameraMode;
 }
+
+/** What a focused control in the World takes for its own: see `isControlKey`. Letters, e.g. wasd, are still the World's */
+const controlKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " ", "Home", "End", "Escape"]);

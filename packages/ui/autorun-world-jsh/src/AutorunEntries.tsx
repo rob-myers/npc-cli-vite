@@ -5,12 +5,12 @@ import { cn, Tip, tw } from "@npc-cli/util";
 import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
 import { useContext, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { type PreludeEntry, preludeApi, substitute, usePrelude } from "./store";
+import { type AutorunEntry, autorunApi, substitute, useAutorun } from "./store";
 import { worldTtyOf } from "./ttys";
 
 /** The commands a World autoruns, in order, each removable */
-export function PreludeEntries({ worldKey }: { worldKey: string }) {
-  const { entries, subs } = usePrelude(worldKey);
+export function AutorunEntries({ worldKey }: { worldKey: string }) {
+  const { entries, subs } = useAutorun(worldKey);
   const { uiStore } = useContext(UiContext);
   const sessionKeys = uiStore(
     useShallow(({ byId }) =>
@@ -33,7 +33,7 @@ export function PreludeEntries({ worldKey }: { worldKey: string }) {
           subs={subs?.[entry.id]}
           tty={entry.sessionKey ?? worldTty}
           gone={isGone(entry.sessionKey ?? worldTty)}
-          onRemove={() => preludeApi.remove(worldKey, entry.id)}
+          onRemove={() => autorunApi.remove(worldKey, entry.id)}
         />
       ))}
     </ol>
@@ -42,7 +42,7 @@ export function PreludeEntries({ worldKey }: { worldKey: string }) {
 
 /** `tty` is where it runs, `gone` if there is none. Shown with its replacements, as it runs */
 function EntryRow(props: {
-  entry: PreludeEntry;
+  entry: AutorunEntry;
   subs?: Record<string, string>;
   tty?: JshUiMeta["sessionKey"];
   gone: boolean;

@@ -53,7 +53,7 @@ export class ParseShService {
       return parsed === null ? ({ key: "incomplete" } as const) : ({ key: "complete", parsed, src } as const);
     } catch (e) {
       error(e);
-      return { key: "failed", error: `${(e as any).Error()}` } as const;
+      return { key: "failed", error: e instanceof Error ? e.message : `${e}` } as const;
     }
   }
 }

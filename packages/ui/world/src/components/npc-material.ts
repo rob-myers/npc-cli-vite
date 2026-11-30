@@ -30,13 +30,13 @@ import {
   workingToColorSpace,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import type { State as WorldState } from "../components/World";
 import { skinSliceDims } from "../const.both";
 import { eyesConfig, ghostConfig, npcFxKinds, npcMaterialConfig, shroudConfig } from "../const.npc";
-import { noirTone } from "./extra-fx";
-import { OBJECT_PICK_KEY_TO_RED } from "./pick";
-import { alwaysShownSlot } from "./room-slots";
-import { selectAs } from "./tsl";
+import { noirTone } from "../service/extra-fx";
+import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
+import { alwaysShownSlot } from "../service/room-slots";
+import { selectAs } from "../service/tsl";
+import type { State as WorldState } from "./World";
 
 /** An npc's uniforms: their values are written, so the material is never rebuilt */
 export type NpcUniforms = {
@@ -345,12 +345,10 @@ function dotScreen(rgb: THREE.Node<"vec3">) {
   return vec3(smoothstep(0.45, 0.55, grey.mul(gain).add(dots.mul(0.5))));
 }
 
-/** Their label's text: picked as a solid box round it, else only its ink would be. It fades WITH the body */
+/** Their label's text, never picked: it would be in the way of npcs and the World. It fades WITH the body */
 function labelColor(w: World, u: NpcUniforms, isPickMode: THREE.Node<"bool">, fold: THREE.Node<"float">) {
-  const rect = u.labelRectUniform;
   const labelTex = tslTexture(w.texNpcLabel.tex, uv()).depth(u.pickIdUniform);
-  const inRect = step(rect.x, uv().x).mul(step(rect.y, uv().y)).mul(step(uv().x, rect.z)).mul(step(uv().y, rect.w));
-  const alpha = selectAs<"float">(isPickMode, inRect, labelTex.a);
+  const alpha = selectAs<"float">(isPickMode, float(0), labelTex.a);
   return vec4(labelTex.rgb, alpha.mul(u.colorScale).mul(fold));
 }
 

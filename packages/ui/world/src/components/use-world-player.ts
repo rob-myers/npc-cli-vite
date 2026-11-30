@@ -4,7 +4,8 @@ import { error, warn } from "@npc-cli/util/legacy/generic";
 import { deltaAngle } from "maath/misc";
 import { useEffect } from "react";
 import * as THREE from "three/webgpu";
-import { defaultPlayerKey, spawnRoomLabels } from "../const.env";
+import { defaultPlayerKey, frontierConfig, spawnRoomLabels } from "../const.env";
+import { spanBlocksStood } from "../service/spot-sight";
 import { getWorldMapStore, getWorldStore } from "../service/storage";
 import { isDoorAreaId, largestNavPolyCentre } from "../worker/nav-util";
 import type { State as WorldState } from "./World";
@@ -79,7 +80,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         else if (keep === true && face.aim === null) face.aim = state.keepAim;
         if (held === false) {
           state.look.steer = null;
-          if (state.look.far !== null) state.recastFarLook(npc, npc.lookY); // Space held, it follows their facing
+          // Space held, it follows their facing. Raised, the muzzle's line
+          if (state.look.far !== null) state.recastFarLook(state.farBearing(state.farFacing(npc)));
           return;
         }
         if (lookAt?.turn !== undefined) {
@@ -103,17 +105,19 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         tmpLook.x = tmpHit.x;
         tmpLook.y = tmpHit.z;
         const bearing = npc.anim.bearingOf(tmpLook);
-        // sat, they look over a shoulder at most: further behind them, not at all
-        if (posture === "sit" && Math.abs(deltaAngle(npc.rotation.y, bearing)) > sitLookMaxRad) return;
+        // sat, the pointer behind them is ignored. A tap there turns them as far as `turnTo` lets them
+        if (posture === "sit" && lookAt === null && Math.abs(deltaAngle(npc.rotation.y, bearing)) > sitLookMaxRad)
+          return;
         const reach = Math.hypot(tmpLook.x - npc.position.x, tmpLook.y - npc.position.z);
         // a tap's look sets the distance. `r` held a while, or gaze mode, steers it only whilst on
         if (lookAt !== null) {
           // a max look follows it instead, the focal distance kept for after
-          if (state.look.far !== null) state.recastFarLook(npc, bearing);
+          // raised too: the muzzle's line will pass through it, so no waiting for the arm
+          if (state.look.far !== null) state.recastFarLook(bearing);
           else if (lookAt.turn === undefined) [state.look.base, state.look.steer] = [reach, null];
         } else {
           if (state.gaze || performance.now() - state.rDownMs >= rCapMs) state.look.steer = reach;
-          state.recastFarLook(npc, bearing); // a max look follows the pointer too
+          state.recastFarLook(bearing); // a max look follows the pointer too
         }
         w.r3f.invalidate(); // a held key draws nothing of itself
         if (posture === "lie") {
@@ -155,22 +159,28 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (cancelled) w.hud?.fireHint?.update(); // the fire hint stops pulsing
         return cancelled;
       },
-      async castFarLook(bearing) {
+      async castFarLook(bearing, held) {
         const npc = state.get();
         if (npc === undefined || state.farCasting === true) return;
-        const { x, z } = npc.position;
+        const { x, z } = held ?? npc.position;
         const dst = { x: x - Math.sin(bearing) * farLookMetres, y: z - Math.cos(bearing) * farLookMetres };
         state.farCasting = true;
-        const [cast] = await w.e.raycasts([{ src: { x, y: z }, dst }], { offMap: true }).catch(() => [null]);
+        const [cast] = await w.e
+          .raycasts([{ src: { x, y: z }, dst }], { offMap: true, key: `${state.key}/far` })
+          .catch(() => [null]);
         state.farCasting = false;
-        if (state.look.far === null) return; // ended meanwhile
+        const { far } = state.look;
+        if (far === null) return; // ended meanwhile
         const hit = cast?.hit ?? null;
-        const wall = hit === null ? farLookMetres : Math.hypot(hit.x - x, hit.y - z);
+        /** The nearest obstacle that hides someone stood, e.g. a cargo crate, as the light takes them */
+        const crate = cast?.obstacles.find((o) => spanBlocksStood(o.bottom, o.top));
+        const wall = Math.min(hit === null ? farLookMetres : Math.hypot(hit.x - x, hit.y - z), crate?.dist ?? Infinity);
         /** Where a hull window lets it out of the ship, if first: nothing to see beyond it */
         const hull = cast?.out ?? Infinity;
         const [reach, out] = [Math.min(wall, hull), hull < wall];
         const doors = cast === null ? [] : cast.hitDoor === null ? cast.doors : [...cast.doors, cast.hitDoor];
-        state.look.far = { reach, bearing, x, z, doors, out };
+        if (held !== undefined && reach <= far.reach) return; // along the line it holds, it only extends
+        state.look.far = { ...far, reach, angle: bearing, from: { x, z }, landed: true, doors, out };
         w.r3f?.invalidate();
       },
       dragLookTowards(clientX, clientY) {
@@ -191,8 +201,35 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       exists() {
         return w.n?.[state.key] !== undefined;
       },
+      extendFarLook(gdKey) {
+        const { far } = state.look;
+        if (far?.doors.includes(gdKey) === true) state.castFarLook(far.angle, far.from);
+      },
+      farAhead(out) {
+        const { far } = state.look;
+        if (far === null || far.landed === false) return false;
+        const reach = (state.farReach() ?? 0) + frontierConfig.farPadMetres;
+        [out.x, out.z] = [-Math.sin(far.angle) * reach, -Math.cos(far.angle) * reach];
+        return true;
+      },
       farBearing(bearing) {
         return w.phasers?.aimOf(state.key)?.bearing ?? bearing;
+      },
+      farFacing(npc) {
+        const { moving, shuffling, strafe, backwards } = npc.anim;
+        if (moving === false || shuffling === true) return npc.lookY;
+        const [vx, , vz] = npc.agent?.desiredVelocity ?? [0, 0, 0];
+        // where a walk is turning them, so the look need not wait for the turn. Else their body's facing
+        return strafe || backwards || Math.hypot(vx, vz) < farHeadingSpeed ? npc.rotation.y : Math.atan2(-vx, -vz);
+      },
+      farReach() {
+        const { far } = state.look;
+        const npc = state.get();
+        if (far === null || npc === undefined) return far?.reach ?? null;
+        /** How far they have walked along it since it was cast */
+        const come =
+          -(npc.position.x - far.from.x) * Math.sin(far.angle) - (npc.position.z - far.from.z) * Math.cos(far.angle);
+        return Math.max(0, far.reach - come);
       },
       get() {
         return w.n?.[state.key];
@@ -208,9 +245,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       isGazeYielding() {
         return w.gameTime.now() < state.gazeYieldUntil;
       },
-      isScanning() {
-        return state.look.far !== null && state.lookAt === null;
-      },
       lookAlong(turn) {
         const npc = state.get();
         if (npc === undefined) return;
@@ -219,6 +253,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.lookAtPoint(x - Math.sin(turn) * lookAlongMetres, z - Math.cos(turn) * lookAlongMetres);
         // only a look it made: paused, say, the one already up is left be
         if (state.lookAt !== null && state.lookAt !== before) [state.lookAt.turn, state.lookMarked] = [turn, false];
+      },
+      lookAtPick({ meta, x, z }) {
+        if (isLookTarget(meta, state.get()?.posture === "sit")) state.lookAtPoint(x, z);
       },
       lookAtPoint(x, z) {
         const npc = state.get();
@@ -249,7 +286,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       },
       lookReach() {
         const { base, steer, far } = state.look;
-        return far?.reach ?? steer ?? base;
+        return far !== null ? state.farReach() : (steer ?? base);
       },
       lookTowards(clientX, clientY) {
         const npc = state.get();
@@ -301,7 +338,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         return charging;
       },
       onKeyDown(e) {
-        if (isTypingTarget(e) || e.repeat === true || w.client === true) return;
+        if (isTypingTarget(e) || e.repeat === true || w.client === true || w.view.isControlKey(e)) return;
         // twice quickly toggles strafing, whatever else is held
         if (e.key === "Shift") return void (state.isDoubleTap("Shift", e.timeStamp) && state.toggleStrafe());
         if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -401,16 +438,19 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       psi(on) {
         w.e.setPsi(on, state.key);
       },
-      recastFarLook(npc, bearing) {
+      recastFarLook(bearing) {
         const { far } = state.look;
         if (far === null) return;
-        const moved = Math.hypot(npc.position.x - far.x, npc.position.z - far.z) > farRecastMetres;
-        const along = state.farBearing(bearing);
-        if (moved || Math.abs(deltaAngle(along, far.bearing)) > farRecastRad) state.castFarLook(along);
-      },
-      refreshFarLook(gdKey) {
-        const { far } = state.look;
-        if (far?.doors.includes(gdKey) === true) state.castFarLook(far.bearing);
+        const now = performance.now();
+        // sampled each `farRecastRad`, so a tick's jitter is no turn
+        const step = Math.abs(deltaAngle(far.aim, bearing));
+        if (step > farRecastRad) {
+          if (step / Math.max((now - far.aimMs) / 1000, 0.001) > frontierConfig.farTurnRate) far.turnedMs = now;
+          [far.aim, far.aimMs] = [bearing, now];
+        }
+        // no cast whilst they turn, so nothing glimpsed mid-turn moves it
+        const settled = now - far.turnedMs > frontierConfig.farSettleMs;
+        if (settled && Math.abs(deltaAngle(bearing, far.angle)) > farRecastRad) state.castFarLook(bearing);
       },
       releaseCharge() {
         if (state.stopAutofire !== null) {
@@ -480,8 +520,19 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (was) return;
         // its reach as it is until the cast lands
         const reach = state.lookReach() ?? w.view.playerFrontier.reach ?? 0;
-        const bearing = state.farBearing(npc.lookY);
-        state.look.far = { reach, bearing, x: npc.position.x, z: npc.position.z, doors: [], out: false };
+        const bearing = state.farBearing(state.farFacing(npc));
+        const { x, z } = npc.position;
+        state.look.far = {
+          reach,
+          angle: bearing,
+          from: { x, z },
+          landed: false,
+          aim: bearing,
+          aimMs: performance.now(),
+          turnedMs: 0,
+          doors: [],
+          out: false,
+        };
         state.castFarLook(bearing);
         w.hud?.update(); // the compass's arc thickens
       },
@@ -664,13 +715,32 @@ const lookFarMetres = 500;
 const sitLookMaxRad = (2 * Math.PI) / 3;
 /** The furthest a far look casts */
 const farLookMetres = 40;
-/** How far a max look swings, or they move, before it casts again */
-const [farRecastRad, farRecastMetres] = [Math.PI / 90, 0.25];
+/** How far a max look swings before it casts again. Moving, it never does */
+const farRecastRad = Math.PI / 90;
+/** Metres per second of desired velocity below which a walk's heading is not trusted */
+const farHeadingSpeed = 0.1;
 /** How long `r` is held before its look caps their frontier */
 const rCapMs = 300;
 
-/** A max look: the reach of its cast, from where and along which bearing, and the doors that stopped it or let it through. `out` it left the ship by a hull window */
-type FarLook = { reach: number; bearing: number; x: number; z: number; doors: Geomorph.GmDoorKey[]; out: boolean };
+/** A max look: its last cast, the way they turn, and the doors that stopped it or let it through. `out` it left the ship by a hull window */
+type FarLook = {
+  /** Metres the last cast reached, the look's own until it lands */
+  reach: number;
+  /** The way it was cast */
+  angle: number;
+  /** Where it was cast from: walking along it shortens it, so its far end stays put */
+  from: { x: number; z: number };
+  /** Whether a cast has landed: until then the frontier is the light's */
+  landed: boolean;
+  /** The way they face, sampled each `farRecastRad` it turns */
+  aim: number;
+  /** When `aim` was sampled */
+  aimMs: number;
+  /** When a sample found them turning faster than `frontierConfig.farTurnRate` */
+  turnedMs: number;
+  doors: Geomorph.GmDoorKey[];
+  out: boolean;
+};
 
 export type State = {
   /** Key of the npc we consider the player — spawned on arrival if absent */
@@ -690,8 +760,6 @@ export type State = {
   gazeYieldUntil: number;
   /** Gaze mode is yielding: see `gazeYieldUntil` */
   isGazeYielding(): boolean;
-  /** A max look, Space held: the frontier eases gentler then */
-  isScanning(): boolean;
   /** Whilst on they keep their facing, so a move strafes, at a walk. A double tap of Shift toggles it */
   strafe: boolean;
   /**
@@ -738,10 +806,10 @@ export type State = {
   look: { base: null | number; steer: null | number; far: null | FarLook };
   /** The distance in force: see `look` */
   lookReach(): null | number;
-  /** Casts the far look again where it last did, if door `gdKey` stopped its cast or let it through */
-  refreshFarLook(gdKey: Geomorph.GmDoorKey): void;
-  /** Casts the far look again along `bearing` once it swings, or they move, far enough */
-  recastFarLook(npc: JshCli.Npc, bearing: number): void;
+  /** Casts the far look again along the line it holds, if door `gdKey` stopped it, e.g. once it opens. Only a longer reach is taken */
+  extendFarLook(gdKey: Geomorph.GmDoorKey): void;
+  /** Casts the far look again along `bearing` once it swings far enough, and their turn has settled. Each tick whilst Space is held */
+  recastFarLook(bearing: number): void;
   /** Gaze mode off and every look dropped: the "x" of the bar's look or gaze notice */
   stopLooking(): void;
   /** Whether `LookMark` shows `lookAt`: not whilst a finger drags it */
@@ -765,6 +833,8 @@ export type State = {
   lookTowards(clientX: number, clientY: number): void;
   /** The same, unmarked: a finger dragged whilst following is already on the spot */
   dragLookTowards(clientX: number, clientY: number): void;
+  /** The same, to a right click's pick, unless it is a press of its own: see `isLookTarget` */
+  lookAtPick(e: Extract<JshCli.Event, { key: "picked" }>): void;
   /** The same, to a world point */
   lookAtPoint(x: number, z: number): void;
 
@@ -788,8 +858,14 @@ export type State = {
   setFarLook(on: boolean): void;
   /** The bearing a far look casts along: raised, the muzzle's line, else `bearing` */
   farBearing(bearing: number): number;
-  /** Casts the far look along `bearing`, one cast at a time */
-  castFarLook(bearing: number): Promise<void>;
+  /** The far look's reach, less how far they have walked along it since its cast. `null` without one */
+  farReach(): null | number;
+  /** Their head's facing. In a gait, where it heads them, as every gait sways the head. Strafing or backwards, their body's */
+  farFacing(npc: JshCli.Npc): number;
+  /** Casts the far look along `bearing` from where they stand, one cast at a time. Else from `held`, the line it holds, which it only extends */
+  castFarLook(bearing: number, held?: { x: number; z: number }): Promise<void>;
+  /** The vector a far look reaches along, padded past its end, into `out`. `false` until its first cast lands */
+  farAhead(out: { x: number; z: number }): boolean;
   /** A far look's cast is under way */
   farCasting: boolean;
   /** A far look on, else off: touch's compass, which has no Space */
@@ -827,6 +903,11 @@ export type State = {
 /** Whether a key went to something Space presses, e.g. the paused pill's chevron */
 const isButtonTarget = (e: KeyboardEvent) =>
   e.target instanceof Element && e.target.closest("button, [role=button], a[href], summary") !== null;
+
+/** What a right click looks at: never an npc. Stood, not a spot or a doable, each a press of its own */
+function isLookTarget(meta: Meta, sat: boolean) {
+  return meta.type !== "npc" && (sat || (meta.type !== "spot" && typeof meta.do !== "string"));
+}
 
 /** `n` if a real number, else `null`, e.g. a saved look's reach */
 function finiteOrNull(n: null | number) {

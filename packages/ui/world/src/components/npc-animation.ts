@@ -37,7 +37,7 @@ import {
   talkConfig,
   upperFadeSecs,
 } from "../const.npc";
-import { addCorpseCollider, type CorpseBody } from "../service/corpse-body";
+import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body";
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
@@ -461,6 +461,7 @@ export class NpcAnimation {
   hitClipFor(part: null | string, outcome?: HitOutcome, dir?: THREE.Vector3): null | AnimationClipKey {
     const region = hitConfig.region[part ?? ""];
     if (region === undefined) return null;
+    if (this.npc.ignoreHits.has(outcome ?? "hit")) return null;
     const posture = postureOf(keyOf(this.idleClip));
     /** Held down already, e.g. collapsed: they stay so, rather than sink again */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
@@ -489,7 +490,11 @@ export class NpcAnimation {
     }
     if (this.breath.on === true) this.setBreathing(false);
     this.setEyes("shut");
-    if (this.fall != null && this.fall.body == null) this.fall.body = addCorpseCollider(this.npc);
+    if (this.fall != null && this.fall.body == null) {
+      // a rect sensor round their body as it lies
+      this.fall.body = bodyOf(this.npc);
+      if (this.fall.body !== null) this.w.physics.worker.postMessage(corpseCollider(this.npc.key, this.fall.body));
+    }
   }
 
   /**
@@ -743,6 +748,14 @@ export class NpcAnimation {
     this.syncMaxSpeed();
   }
 
+  /** A clip chosen by hand, ending pain, a stoop or a crouch. `duck` stoops over their pose, as a pose it would loop */
+  showClip(clip: AnimationClipKey) {
+    this.setHurt(null);
+    this.setDuck(clip === "duck");
+    this.setCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
+    if (clip !== "duck") this.setPose(clip);
+  }
+
   /** Their eyes take a look, whatever their pose */
   setEyes(look: EyesKey) {
     this.eyes.look = look;
@@ -881,25 +894,6 @@ export class NpcAnimation {
       from === undefined ? (i === 0 ? 1 : 0) : (this.mixer.existingAction(this.npc.clips[from[i]])?.weight ?? 0);
     const { clips } = this.npc;
 
-    for (const clip of Object.values(clips)) {
-      // the duck is added over the pose, weighed by `tickDuck`
-      if (clip === clips.duck || shown.some((key) => clips[key] === clip)) {
-        continue;
-      }
-      const hidden = this.mixer.existingAction(clip);
-      if (hidden === null) {
-        continue;
-      }
-
-      if (fade <= 0) {
-        // a fade of no length weighs nothing until time moves on, which whilst paused it does not
-        hidden.stop();
-      } else {
-        // fade out from current weight -- `fadeOut` starts from full weight
-        hidden.weight = hidden.getEffectiveWeight();
-        hidden.fadeOut(fade);
-      }
-    }
     const action = this.mixer.clipAction(clips[next]);
     // held on its last frame, so it does not wrap as it fades out
     const once = onceClips.has(next);
@@ -919,6 +913,26 @@ export class NpcAnimation {
     const prev = this.mixer.existingAction(clips[this.pose]);
     if (kept === false && prev !== null && isGait(this.pose) && isGait(next)) {
       action.time = (prev.time / clips[this.pose].duration) * clips[next].duration;
+    }
+    // after `next` plays: a bone no action holds is reset to rest, upright, until the mixer next runs
+    for (const clip of Object.values(clips)) {
+      // the duck is added over the pose, weighed by `tickDuck`
+      if (clip === clips.duck || shown.some((key) => clips[key] === clip)) {
+        continue;
+      }
+      const hidden = this.mixer.existingAction(clip);
+      if (hidden === null) {
+        continue;
+      }
+
+      if (fade <= 0) {
+        // a fade of no length weighs nothing until time moves on, which whilst paused it does not
+        hidden.stop();
+      } else {
+        // fade out from current weight -- `fadeOut` starts from full weight
+        hidden.weight = hidden.getEffectiveWeight();
+        hidden.fadeOut(fade);
+      }
     }
     if (this.pose === "shuffle") this.mixer.timeScale = 1; // see `lookAt`
     const { restUpper } = this;

@@ -169,9 +169,9 @@ function watchWalkers(w: JshCli.WorldState) {
     const ownMove = (key: string) => isOwnMover(s, key) && choicesFor(s, key).chain !== true;
 
     look.forget(w, now);
-    for (const { walker, npc, eta } of look.coming(w, now, isFree, ownMove)) {
+    for (const { walker, npc, eta, passing } of look.coming(w, now, isFree, ownMove)) {
       look.noteAsked(npc.key, walker.key, now);
-      makeWay(w, npc, walker, s, `coming ${eta.toFixed(1)}s`);
+      makeWay(w, npc, walker, s, `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}`);
     }
     const near = new Set<string>();
     for (const { walker, npc, why, seg } of look.heldUp(w, now, isFree, ownMove)) {

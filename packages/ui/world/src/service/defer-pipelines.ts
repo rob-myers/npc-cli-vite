@@ -1,20 +1,13 @@
 import type * as THREE from "three/webgpu";
-import type { State as WorldState } from "../components/World";
 import { warmTexturePipelines } from "./warm-texture-pipelines";
 
 /**
  * Until booted, pipelines compile off the GPU's frame thread, the first look's first.
  * Texture pipelines compile now.
  */
-export function prepareBootPipelines(w: WorldState) {
-  const renderer = w.r3f.gl as unknown as THREE.WebGPURenderer;
-  deferPipelines(renderer, {
-    booted: () => (w.e?.bootedAt ?? 0) > 0,
-    redraw: () => w.r3f?.invalidate(),
-    later: laterThanFirstLook(w.r3f.scene),
-  });
-  warmTexturePipelines(renderer);
-  performance.mark(`${w.key}:warm-textures`);
+export function prepareBootPipelines(renderer: unknown, scene: object, opts: Pick<DeferOpts, "booted" | "redraw">) {
+  deferPipelines(renderer, { ...opts, later: laterThanFirstLook(scene) });
+  warmTexturePipelines(renderer as THREE.WebGPURenderer);
 }
 
 /**

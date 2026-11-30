@@ -25,13 +25,6 @@ export default function GlobalMenuItems(props: GlobalMenuItemsProps) {
 
   return (
     <>
-      <Menu.Item className={itemClass} closeOnClick={false} onClick={() => themeApi.setOther()}>
-        {theme === "dark" ? <SunIcon className={iconClass} /> : <MoonIcon className={iconClass} />}
-        {theme === "dark" ? "Light theme" : "Dark theme"}
-      </Menu.Item>
-
-      <Menu.Separator className={separatorClass} />
-
       {/* a phone has no room for panes side by side */}
       <div
         className={cn(
@@ -83,6 +76,13 @@ export default function GlobalMenuItems(props: GlobalMenuItemsProps) {
           <span className={cn(props.resetArmed && "invisible")}>Reset layout</span>
           <span className={cn(!props.resetArmed && "invisible")}>Confirm reset</span>
         </span>
+      </Menu.Item>
+
+      <Menu.Separator className={separatorClass} />
+
+      <Menu.Item className={itemClass} closeOnClick={false} onClick={() => themeApi.setOther()}>
+        {theme === "dark" ? <SunIcon className={iconClass} /> : <MoonIcon className={iconClass} />}
+        {theme === "dark" ? "Light theme" : "Dark theme"}
       </Menu.Item>
 
       <Menu.Separator className={separatorClass} />

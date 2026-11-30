@@ -5,12 +5,26 @@ import type { ReactElement, ReactNode } from "react";
  * A base-ui tooltip over `children`, which must take a ref and props, e.g. a `button`. No `content`, it is off.
  * A disabled child gets no hover, so a span round it takes the pointer.
  */
-export function Tip({ content, children, side = "top" }: { content: ReactNode; children: ReactElement; side?: Side }) {
+export function Tip({
+  content,
+  children,
+  side = "top",
+  keepOnPress = false,
+}: {
+  content: ReactNode;
+  children: ReactElement;
+  side?: Side;
+  /** A press of it leaves the tooltip open, e.g. to show what the press changed */
+  keepOnPress?: boolean;
+}) {
   /** Off rather than absent, so the child never remounts as its content comes and goes */
   const off = content == null || content === "";
   const disabled = !off && (children.props as { disabled?: unknown }).disabled === true;
   return (
-    <Tooltip.Root disabled={off}>
+    <Tooltip.Root
+      disabled={off}
+      onOpenChange={(open, details) => keepOnPress && !open && details.reason === "trigger-press" && details.cancel()}
+    >
       <Tooltip.Trigger
         // base-ui binds hover to the first element, so a swap to or from the span remounts it
         key={disabled ? "wrapped" : "bare"}

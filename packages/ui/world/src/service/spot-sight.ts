@@ -31,7 +31,12 @@ export function obstacleBottom(height: number, meta: { h?: unknown }) {
 
 /** Whether an obstacle hides someone stood: `standBlockHeight` tall, and not hung above them, e.g. a lintel */
 export function blocksStood(height: number, meta: { h?: unknown }) {
-  return height >= sightConfig.standBlockHeight && obstacleBottom(height, meta) < sightConfig.standBlockHeight;
+  return spanBlocksStood(obstacleBottom(height, meta), height);
+}
+
+/** The same for an obstacle from `bottom` to `top`, e.g. one a raycast crossed */
+export function spanBlocksStood(bottom: number, top: number) {
+  return top >= sightConfig.standBlockHeight && bottom < sightConfig.standBlockHeight;
 }
 
 /** What blocks sight stood, in `layout`'s coords: walls, doors, and obstacles `standBlockHeight` tall. Not windows */

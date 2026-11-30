@@ -1,7 +1,7 @@
 import { type ExternalMessageProcessLeader, type Session, sessionApi } from "@npc-cli/cli";
 import { queryClientApi } from "@npc-cli/cli/shell/query-client";
 import type { JshUiMeta } from "@npc-cli/ui__jsh/schema";
-import { isRunning } from "@npc-cli/ui__jsh-prelude/run";
+import { isRunning } from "@npc-cli/ui__autorun-world-jsh/run";
 import { UiContext } from "@npc-cli/ui-sdk/UiContext";
 import { useStateRef } from "@npc-cli/util";
 import { error } from "@npc-cli/util/legacy/generic";

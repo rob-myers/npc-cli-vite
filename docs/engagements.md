@@ -260,10 +260,11 @@ Where a shot lands, a ring widens and fades in its beam's colour, a flash at its
 
 ## Rays debug
 
-The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`w.e.showRays`, `raysDebug` in `use-world-events.ts`).
+The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`w.e.showRays`, its look `raysDebug` in `service/rays-overlay.ts`).
 
-- A ray runs from its start, through a disc at each door, window, obstacle or decor edge it crossed, to where it stopped. It is red if a wall stopped it, orange a door, green nothing.
-- Each caller passes a `key` (e.g. `rob/sight`, `rob/reach0`, `along`), and its rays replace its last. A cast asks the worker for `debug` (`JshCli.RaycastDebug`) only whilst it is on.
+- A ray runs from its start, through a disc at each door, window, obstacle or decor edge it crossed, to where it stopped, and ends in an open arrowhead. It is red if a wall stopped it, orange a door, green nothing. It is drawn 10cm off the floor.
+- Each caller passes a `key` (e.g. `rob/sight`, `rob/reach0`, `rob/far`, `along`), and its rays replace its last. A key's first part naming an npc, a ray starting within their select ring is drawn from it (`w.rings.radiusOf`), with a larger disc, so their body hides none of it. It also draws the player's frontier: see `docs/camera.md`. A cast asks the worker for `debug` (`JshCli.RaycastDebug`) only whilst it is on.
+- It draws with `Debug`'s polylines: one instanced quad per disc, segment or arrowhead, centred on its line. A polyline's `arrow` and `startDisc` give its last point a head and its first a disc of its own size.
 - jsh `rays band rob count:3 width:0.3` or `rays fan rob count:5 spread:20` casts from their aim, else their facing, drawn even with the overlay off.
 
 ## Files

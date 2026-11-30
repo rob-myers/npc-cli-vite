@@ -43,6 +43,7 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - Make one as a new clip, above, named `{prefix}_{key}`: the same length as `key`'s, so a walk keeps its pace (`gaitStride`).
 - Key every bone, even if only at rest, and `skeleton-root`'s position too. A bone a clip leaves unkeyed stays wherever the last clip left it, so they float or lean.
 - Keep it upright and within the run's reach (`x` within ±6.58 px, `z` from -11.1 to 1.4 px): nothing prone.
+- A skin's `tuck` meta plays `phaser_aim_tuck` in place of `phaser_aim_avoid` (`mtf-{0..2}`): drawn in, the gun is held tight to the chest, still pointing ahead. Its forearm has the world orientation of `phaser_aim`'s.
 - An idle that reaches further, e.g. hands held at a hunched face, can take a drawn-in take, `{prefix}_breathe_avoid`. Whilst another stands within `poseConfig.idleNear` (1 m), and `holdSecs` after, it plays instead (`syncIdleAvoid` in `NPCs`), as a pose's `avoid` does.
 - `scp_173_breathe`: a statue. Stood rigid, a head snaps aside for a frame now and then. It has no walk: it is placed, never seen to move.
 - `scp_049_*`: upright, the hands clasped behind, the head tilting as it studies. Its walk is a deliberate stride, arms still.
@@ -66,6 +67,7 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 
 - It is made additive at load, against its first frame (`makeClipAdditive` in `NPCs`), so it adds only the bend over any gait. Their stride and pace stay their own.
 - `anim.setDuck` eases it in or out over `duckConfig.fadeSecs`, held at its last frame (`tickDuck`). Only whilst stood upright, not crouched. `setPose` leaves it be.
+- It is never a pose. Chosen by hand (`anim.showClip`, from the context menu or jsh `pose rob as:duck`) it eases in, and another clip chosen ends it. Played as a pose it would loop, and stay.
 - Tall npcs stoop under lintels with it (`docs/skins.md`). It lowers a 1.2-height npc's head about 0.2m. Taller than `doorwayDuck.crouchAbove` (1.3), e.g. `scp-939`, they crouch instead: a stoop deep enough would bend them double. Keep its first key the rest pose, every bone keyed.
 
 ## Mirrored clips

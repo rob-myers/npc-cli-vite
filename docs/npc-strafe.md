@@ -192,7 +192,8 @@ within `npcConfig.dist.backStep` and more than `npcConfig.angle.backStep` from t
 
 - `components/npc-animation.ts` — `setPose`, `setStrafe`, `syncStrafe`, `startMoving`, `face.aim`
 - `components/npc.ts` — `look`, which aims instead whilst strafing
-- `components/use-world-events.ts` — `w.e.move`, `isBackStep`
+- `components/use-world-events.ts` — `w.e.move`
+- `components/npc-geometry.ts` — `isBackStep`
 - `components/NPCs.tsx` — `turnBeforeMoving`, the tick's facing, `moveClipFadedIn`
 - `components/Phasers.tsx` — `wieldFacing` (in `wield`), which sets or withholds an armed npc's aim
 - `const.npc.ts` — `gaitStride`, `strafeSpeed`, `strafeEaseSecs`, `npcConfig.{angle,dist}.backStep`

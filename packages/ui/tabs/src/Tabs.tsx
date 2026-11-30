@@ -6,10 +6,12 @@ import type { UiInstanceMeta, UiPackageDef } from "@npc-cli/ui-sdk";
 import { chosenThemeOf, themeOfUi } from "@npc-cli/ui-sdk/schema";
 import { UiContext } from "@npc-cli/ui-sdk/UiContext";
 import { UiInstanceMenu } from "@npc-cli/ui-sdk/UiInstanceMenu";
-import { BasicPopover, cn, DropRect, type DropSide, dropSideAt, tw, useStateRef } from "@npc-cli/util";
+import type { UiStoreState } from "@npc-cli/ui-sdk/ui.store";
+import { BasicPopover, cn, DropRect, type DropSide, dropSideAt, paneTree, tw, useStateRef } from "@npc-cli/util";
 import { isTouchDevice } from "@npc-cli/util/legacy/dom";
 import { pause } from "@npc-cli/util/legacy/generic";
 import {
+  ArrowLeftIcon,
   CircleHalfIcon,
   DotsThreeOutlineIcon,
   MinusIcon,
@@ -31,6 +33,9 @@ export default function Tabs({ meta }: { meta: TabsUiMeta }): React.ReactNode {
   const { layoutApi, theme, uiRegistry, uiStore, uiStoreApi } = useContext(UiContext);
 
   const byId = useStore(uiStore, (s) => s.byId);
+  /** The only pane shown, e.g. on mobile */
+  const flat = useStore(uiStore, (s) => paneTree.shownLeaves(s.persistedPanes.root).length === 1);
+  const backId = useStore(uiStore, (s) => backTabOf(s, meta.id));
 
   const state = useStateRef(
     () => ({
@@ -49,6 +54,16 @@ export default function Tabs({ meta }: { meta: TabsUiMeta }): React.ReactNode {
         (
           content.querySelector<HTMLElement>('.xterm-helper-textarea, [tabindex]:not([tabindex="-1"])') ?? content
         ).focus();
+      },
+      /** As a browser's back, it forgets the tab left */
+      goBack() {
+        const backId = backTabOf(uiStore.getState(), meta.id);
+        if (backId === null) return;
+        uiStore.setState((draft) => {
+          const ids = draft.persistedPanes.focusedTabIds ?? [];
+          draft.persistedPanes.focusedTabIds = ids.slice(ids.indexOf(backId)).filter((id) => id !== meta.currentTabId);
+          (draft.byId[meta.id].meta as TabsUiMeta).currentTabId = backId;
+        });
       },
       onAddNewTab(e: React.MouseEvent<HTMLElement>) {
         e.stopPropagation();
@@ -258,6 +273,17 @@ export default function Tabs({ meta }: { meta: TabsUiMeta }): React.ReactNode {
         className="flex justify-between min-h-10 w-full border-b border-on-background/30 border-outline"
         onContextMenu={state.onContextMenu}
       >
+        {flat && (
+          <button
+            type="button"
+            title={backId ? `back to ${byId[backId]?.meta.title}` : undefined}
+            disabled={backId === null}
+            className={backButtonClass}
+            onClick={state.goBack}
+          >
+            <ArrowLeftIcon className="size-7 p-1.5 text-on-background/70" />
+          </button>
+        )}
         <div
           ref={state.ref("tabBarEl")}
           className={cn(
@@ -528,6 +554,12 @@ function TabHeaderItem({
   );
 }
 
+/** The tab back goes to: the one last focused in this Tabs, besides its current */
+function backTabOf({ byId, persistedPanes }: UiStoreState, tabsId: string): string | null {
+  const current = (byId[tabsId]?.meta as TabsUiMeta | undefined)?.currentTabId;
+  return persistedPanes.focusedTabIds?.find((id) => id !== current && byId[id]?.meta.parentId === tabsId) ?? null;
+}
+
 /** Moves a tab before `insertBeforeId`, else last — true if that emptied another Tabs */
 function moveTab(
   uiStore: typeof import("@npc-cli/ui-sdk/ui.store").uiStore,
@@ -572,6 +604,11 @@ function zoomTab(uiStoreApi: TabHeaderItemProps["uiStoreApi"], tabId: string, by
     else draft.zoom = clamped;
   });
 }
+
+/** Sized and placed as a tab's box, so it lines up with them */
+const backButtonClass = tw(
+  "shrink-0 self-end mx-1 mb-0.5 px-1 py-0.5 border border-on-background/20 cursor-pointer enabled:hover:bg-on-background/10 disabled:cursor-default disabled:opacity-30",
+);
 
 /** A row below the tab */
 const tabMenuClass = tw(

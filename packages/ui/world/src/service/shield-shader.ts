@@ -17,8 +17,8 @@ import {
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
+import type { FadeRooms } from "../components/fade-rooms";
 import { wallHeight } from "../const.env";
-import type { FadeRooms } from "./fade-rooms";
 
 export const MAX_SHIELDS = 256;
 

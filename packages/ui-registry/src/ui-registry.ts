@@ -1,7 +1,7 @@
 import Audio from "@npc-cli/ui__audio";
+import Autorun from "@npc-cli/ui__autorun-world-jsh";
 import Decorator from "@npc-cli/ui__decorator";
 import Jsh from "@npc-cli/ui__jsh";
-import JshPrelude from "@npc-cli/ui__jsh-prelude";
 import MapEdit from "@npc-cli/ui__map-edit";
 import SkipNet from "@npc-cli/ui__skip-net";
 import Tabs from "@npc-cli/ui__tabs";
@@ -18,7 +18,7 @@ export type UiRegistry = {
   Audio: typeof Audio;
   Decorator: typeof Decorator;
   Jsh: typeof Jsh;
-  JshPrelude: typeof JshPrelude;
+  Autorun: typeof Autorun;
   MapEdit: typeof MapEdit;
   SkipNet: typeof SkipNet;
   Tabs: typeof Tabs;
@@ -31,7 +31,7 @@ export const uiRegistryFactory = (): UiRegistry =>
     Audio,
     Decorator,
     Jsh,
-    JshPrelude,
+    Autorun,
     MapEdit,
     SkipNet,
     Tabs,
@@ -62,4 +62,5 @@ if (import.meta.hot) {
 
 export type UiRegistryKey = keyof typeof uiRegistry;
 
-export const uiRegistryKeys = Object.keys(uiRegistry) as UiRegistryKey[];
+/** Sorted, as the ui picker lists them */
+export const uiRegistryKeys = (Object.keys(uiRegistry) as UiRegistryKey[]).sort();

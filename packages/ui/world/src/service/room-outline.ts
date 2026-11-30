@@ -1,6 +1,5 @@
 import { color, Fn, float, mix, pass, screenSize, screenUV, step, vec2, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import type { State as WorldType } from "../components/World";
 
 /**
  * debug: thick red lines about the base of every room the player's light reaches —
@@ -29,15 +28,15 @@ export function createRoomOutline(): RoomOutline {
     uid: crypto.randomUUID(),
     scene,
 
-    sync(w) {
+    sync(rooms, gms) {
       const seen = new Set<string>();
       const vertices: number[] = [];
       const indices: number[] = [];
 
-      for (const { gmId, roomId, grKey } of w.view.fadeRoomsFx.rooms) {
+      for (const { gmId, roomId, grKey } of rooms) {
         if (seen.has(grKey) === true) continue; // lit rooms may repeat those in view
         seen.add(grKey);
-        const gm = w.gms[gmId];
+        const gm = gms[gmId];
         const room = gm?.rooms[roomId];
         if (gm === undefined || room === undefined) continue;
         const { vs, tris } = room.clone().applyMatrix(gm.matrix).fastTriangulate();
@@ -51,7 +50,6 @@ export function createRoomOutline(): RoomOutline {
       geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(vertices), 3));
       geometry.setIndex(indices);
       mesh.geometry = geometry;
-      w.r3f?.invalidate();
     },
 
     apply(frame, camera) {
@@ -80,8 +78,8 @@ export type RoomOutline = {
   uid: string;
   /** Holds the bases and nothing else */
   scene: THREE.Scene;
-  /** Rebuilds the bases from `w.view.fadeRoomsFx.rooms` — see `update-faded-rooms` */
-  sync(w: WorldType): void;
+  /** Rebuilds the bases from `rooms`, e.g. `w.view.fadeRoomsFx.rooms` — see `update-faded-rooms` */
+  sync(rooms: Geomorph.GmRoomId[], gms: Geomorph.LayoutInstance[]): void;
   /**
    * `frame` with the lines over it. Renders the bases with `camera`, so this belongs in the
    * pipeline that renders the world with it

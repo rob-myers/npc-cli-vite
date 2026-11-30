@@ -1020,6 +1020,7 @@ export async function* pick(ct: JshCli.RunArg) {
   const selector = opts.as ? api.generateSelector(api.parseFnOrStr(opts.as)) : undefined;
 
   let eventsSub: import("@npc-cli/util").BasicSubscription;
+  let userClosedToast = false;
 
   // suspend/resume handled by `api.isRunning()` below
   const handlers = api.handleStatus({
@@ -1030,6 +1031,14 @@ export async function* pick(ct: JshCli.RunArg) {
   });
 
   try {
+    if (clickId !== undefined) {
+      // a bounded pick's hud-toast, its "x" ending it
+      w.hud?.addToast(`pick-${clickId}`, () => ({
+        label: `pick ${numPicks}`,
+        title: `\`${api.meta.sessionKey}\` pid \`${api.meta.pid}\``,
+        end: () => ((userClosedToast = true), eventsSub?.unsubscribe()),
+      }));
+    }
     if (clickId !== undefined && lifo === false && numPicks <= maxExplicitPicks) {
       // e.g. `pick 2` but not `pick 2 --fifo`
       w.view.clickIds.push(...Array.from({ length: numPicks }, () => ({ id: clickId, blocking: false })));
@@ -1040,7 +1049,7 @@ export async function* pick(ct: JshCli.RunArg) {
         // `pick 5` but not `pick 5 --fifo`
         w.view.clickIds.unshift({ id: clickId, blocking: true });
       }
-      const output = await new Promise<JshCli.PickEvent>((resolve, reject) => {
+      const output = await new Promise<null | JshCli.PickEvent>((resolve, reject) => {
         eventsSub = w.events.subscribe({
           next(e) {
             if (e.key !== "picked") {
@@ -1057,8 +1066,9 @@ export async function* pick(ct: JshCli.RunArg) {
             eventsSub.unsubscribe();
           },
         });
-        eventsSub.add(() => reject(api.getKillError()));
+        eventsSub.add(() => (userClosedToast ? resolve(null) : reject(api.getKillError())));
       });
+      if (output === null) break;
 
       if (
         (opts.left === true && output.rightDown === true) ||
@@ -1070,6 +1080,7 @@ export async function* pick(ct: JshCli.RunArg) {
 
       if (filters.length === 0 || filters.some((filter) => filter(output))) {
         numPicks--;
+        w.hud?.update(); // its hud-toast's count
         yield selector ? selector(output) : output;
       } else if (clickId !== undefined && lifo === false) {
         // - need to ignore this pick
@@ -1083,6 +1094,8 @@ export async function* pick(ct: JshCli.RunArg) {
       }
     }
   } finally {
+    w.view.clickIds = w.view.clickIds.filter(({ id }) => id !== clickId); // e.g. one left by its "x"
+    w.hud?.removeToast(`pick-${clickId}`);
     handlers.dispose();
   }
 }
@@ -1352,17 +1365,10 @@ const heads = new Map<string, () => void>();
 /** `pose … as:`: a shake, a clip shown whole, else an upper-body pose held — see `poseUpper` */
 async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshCli.Npc, as: string, at?: string) {
   if (as === "shake") return npc.anim.shakeHead(); // over any pose
-  if (!(as in poseConfig.poses) && as in w.npc.clips) return poseClip(npc, as as keyof typeof w.npc.clips);
+  if (!(as in poseConfig.poses) && as in w.npc.clips) return npc.anim.showClip(as as keyof typeof w.npc.clips);
   if (!(as in poseConfig.poses)) throw Error(`as: expected one of: ${[...keys(poseConfig.poses), "shake"]}, or a clip`);
   const target = at === undefined || at === npc.key ? undefined : w.npc.get(at);
   return poseUpper(api, w, npc, as as PoseKey, target);
-}
-
-/** A clip shown whole, releasing one in pain or pacified. A crouch's is kept, moving too */
-function poseClip(npc: JshCli.Npc, clip: keyof JshCli.WorldState["npc"]["clips"]) {
-  npc.anim.setHurt(null);
-  npc.anim.setCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
-  npc.anim.setPose(clip);
 }
 
 /** An upper-body pose of one arm, facing and pointing at `target`, held until they move, are armed, or it is killed or replaced */
@@ -1974,19 +1980,26 @@ function throwOnMaxWalkers(
 }
 
 /**
+ * Fades them straight there, as a skin's `move=warp` moves, stopping at a door they can't pass.
+ * `--force` ignores doors and a full room.
  * ```sh
  * warp npc:rob to:$( pick 1 )
  * warp rob to:$( pick 1 )
+ * warp rob to:$( pick 1 ) --force
  * ```
  */
 export async function warp(
   { w, api, args }: JshCli.RunArg,
-  opts: { npcKey: string; to: MaybeMeta<JshCli.PointAnyFormat> } = api.jsArg(args, { npc: "npcKey" }),
+  opts: { npcKey: string; to: MaybeMeta<JshCli.PointAnyFormat>; force?: boolean } = api.jsArg(args, {
+    npc: "npcKey",
+    "--force": "force",
+  }),
 ) {
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
   const npc = w.npc.get(opts.npcKey);
+  if (opts.force === true) return void (await npc.fadeSpawn({ at: opts.to, facingTarget: true }));
   throwOnMaxWalkers(w, { npcKey: npc.key, at: opts.to });
-  await npc.fadeSpawn({ at: opts.to });
+  await w.e.warpTo(npc, w.helper.parseGroundPoint(opts.to));
 }
 
 /**

@@ -1,9 +1,9 @@
 import { Discard, Fn, float, mix, select, uniform, uniformArray, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import type { State as WorldType } from "../components/World";
-import { helper } from "./helper";
-import { arrivedAt, type Morph, morphAt, morphNode, retarget, settled } from "./morph";
-import { alwaysShownSlot, broadWallSlotOf, slotOf, totalSlots } from "./room-slots";
+import { helper } from "../service/helper";
+import { arrivedAt, type Morph, morphAt, morphNode, retarget, settled } from "../service/morph";
+import { alwaysShownSlot, broadWallSlotOf, slotOf, totalSlots } from "../service/room-slots";
+import type { State as WorldType } from "./World";
 
 /**
  * During fade mode this computes faded in/out rooms.

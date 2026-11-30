@@ -1,6 +1,6 @@
 import { isWorldUiMeta } from "@npc-cli/ui-sdk/discriminator";
 import { UiContext } from "@npc-cli/ui-sdk/UiContext";
-import { cn, Tip, tw } from "@npc-cli/util";
+import { cn, Spinner, Tip, tw, useStateRef } from "@npc-cli/util";
 import { warn } from "@npc-cli/util/legacy/generic";
 import { ArrowClockwiseIcon } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useEffect, useState } from "react";
@@ -59,30 +59,50 @@ export function NetMenu() {
     ),
   );
 
-  const [roster, setRoster] = useState<RemoteWorld[]>([]);
-  const [, setNetTick] = useState(0);
-  /** The world whose tab is shown, by uid */
-  const [chosenUid, setChosenUid] = useState<null | string>(null);
-  /** `disconnect` is armed by its first click and takes effect on a second within `confirmMs` */
-  const [leaveArmed, setLeaveArmed] = useState(false);
+  const state = useStateRef(
+    (): State => ({
+      chosenUid: null,
+      leaveArmed: false,
+      roster: w.net?.signalingWs ? null : [],
+
+      choose(uid) {
+        state.set({ chosenUid: uid, leaveArmed: false });
+      },
+      dismissReconnect() {
+        if (w.net === null) return;
+        w.net.reconnect = null;
+        getWorldStore(w.key).patch({ netParent: null }); // stop trying on later loads
+        // via the bus, so the `NetBadge` clears too
+        w.events.next({ key: "net-changed", mode: w.net.mode, phase: w.net.phase });
+      },
+      leave() {
+        if (state.leaveArmed === false) return state.set({ leaveArmed: true });
+        state.set({ leaveArmed: false });
+        void w.net?.leave().catch(warn);
+      },
+    }),
+  );
 
   useEffect(() => {
     // re-render on session changes, and follow other tabs' worlds whilst the panel is open
-    const sub = w.events.subscribe({
-      next: (e) => e.key === "net-changed" && setNetTick((x) => x + 1),
-    });
-    const offRoster = net?.signalingWs?.onRoster(setRoster) ?? (() => {});
+    const sub = w.events.subscribe({ next: (e) => e.key === "net-changed" && state.update() });
+    const ws = net?.signalingWs;
+    const offRoster = ws?.onRoster((roster) => state.set({ roster }));
+    // an announce prompts a roster now, not at the next heartbeat
+    ws?.announce({ worldKey: w.key, mapKey: w.mapKey, mode: net?.mode ?? "idle" });
+    const timeoutId = window.setTimeout(() => state.roster === null && state.set({ roster: [] }), rosterWaitMs);
     return () => {
       sub.unsubscribe();
-      offRoster();
+      offRoster?.();
+      window.clearTimeout(timeoutId);
     };
   }, []);
 
   useEffect(() => {
-    if (leaveArmed === false) return;
-    const timeoutId = window.setTimeout(() => setLeaveArmed(false), confirmMs);
+    if (state.leaveArmed === false) return;
+    const timeoutId = window.setTimeout(() => state.set({ leaveArmed: false }), confirmMs);
     return () => window.clearTimeout(timeoutId);
-  }, [leaveArmed]);
+  }, [state.leaveArmed]);
 
   if (net === null) return null;
 
@@ -103,7 +123,7 @@ export function NetMenu() {
       };
     }),
     // other tabs: same-page worlds also announce on the ws, so dropped here
-    ...roster
+    ...(state.roster ?? [])
       .filter((remote) => !isSamePage(remote.uid))
       .map(
         (remote): WorldTab => ({
@@ -120,7 +140,7 @@ export function NetMenu() {
       ),
   ];
   const joinedUid = net.mode === "client" ? (net.server?.uid ?? null) : null;
-  const chosen = worlds.find((x) => x.uid === chosenUid) ?? worlds.find((x) => x.uid === joinedUid) ?? worlds[0];
+  const chosen = worlds.find((x) => x.uid === state.chosenUid) ?? worlds.find((x) => x.uid === joinedUid) ?? worlds[0];
 
   const rowClassName = cn(
     "flex items-center gap-1 px-2 py-1 text-xs text-slate-300 border-b border-slate-700",
@@ -146,12 +166,7 @@ export function NetMenu() {
               <button
                 type="button"
                 className="ml-auto cursor-pointer text-slate-500 hover:text-slate-300"
-                onClick={() => {
-                  net.reconnect = null;
-                  getWorldStore(w.key).patch({ netParent: null }); // stop trying on later loads
-                  // via the bus, so the `NetBadge` clears too
-                  w.events.next({ key: "net-changed", mode: net.mode, phase: net.phase });
-                }}
+                onClick={state.dismissReconnect}
               >
                 dismiss
               </button>
@@ -161,7 +176,10 @@ export function NetMenu() {
       )}
 
       {chosen === undefined ? (
-        <div className="px-2 py-1 text-slate-500 italic">no other worlds</div>
+        <div className="flex items-center gap-2 px-2 py-1 text-slate-500 italic">
+          {state.roster === null && <Spinner className="size-3 border-2" />}
+          {state.roster === null ? "finding worlds" : "no other worlds"}
+        </div>
       ) : (
         <>
           <div className={rowClassName}>
@@ -178,10 +196,7 @@ export function NetMenu() {
                       ? "text-slate-100 underline underline-offset-4"
                       : "text-slate-500 hover:text-slate-300",
                   )}
-                  onClick={() => {
-                    setChosenUid(world.uid);
-                    setLeaveArmed(false);
-                  }}
+                  onClick={() => state.choose(world.uid)}
                 >
                   {world.uid === joinedUid && (
                     <span
@@ -199,7 +214,7 @@ export function NetMenu() {
               <button
                 type="button"
                 className="shrink-0 cursor-pointer text-slate-500 hover:text-slate-300"
-                onClick={() => setNetTick((x) => x + 1)}
+                onClick={() => state.update()}
               >
                 <ArrowClockwiseIcon className={big ? "size-4" : "size-3.5"} />
               </button>
@@ -217,15 +232,13 @@ export function NetMenu() {
                 type="button"
                 className={cn(
                   worldButtonClass,
-                  leaveArmed ? "border-red-400/70 text-red-300" : "border-slate-600 text-slate-300 hover:text-red-300",
+                  state.leaveArmed
+                    ? "border-red-400/70 text-red-300"
+                    : "border-slate-600 text-slate-300 hover:text-red-300",
                 )}
-                onClick={() => {
-                  if (leaveArmed === false) return setLeaveArmed(true);
-                  setLeaveArmed(false);
-                  void net.leave().catch(warn);
-                }}
+                onClick={state.leave}
               >
-                {leaveArmed ? "confirm" : "disconnect"}
+                {state.leaveArmed ? "confirm" : "disconnect"}
               </button>
             ) : (
               <Tip content={chosen.mode === "client" ? "it is itself a client" : chosen.live ? undefined : "not open"}>
@@ -267,6 +280,21 @@ function statusOf(world: WorldTab, joined: null | string) {
   return world.mode === "client" ? "a client" : "idle";
 }
 
+type State = {
+  /** The world whose tab is shown, by uid */
+  chosenUid: null | string;
+  /** Armed by a first press of disconnect, which a second within `confirmMs` confirms */
+  leaveArmed: boolean;
+  /** Other tabs' worlds, null until the dev server first sends them */
+  roster: null | RemoteWorld[];
+  /** Shows a world's tab, disarming disconnect */
+  choose(uid: string): void;
+  /** Stops trying to reconnect, now and on later loads */
+  dismissReconnect(): void;
+  /** Arms disconnect, else confirms it */
+  leave(): void;
+};
+
 /** Another World, as its tab shows it. `target` is what `net.join` takes */
 type WorldTab = {
   uid: string;
@@ -282,5 +310,7 @@ type WorldTab = {
 
 const worldButtonClass = tw("mt-1 cursor-pointer self-start rounded border px-2 py-0.5");
 
+/** How long "finding worlds" waits for a roster */
+const rosterWaitMs = 3000;
 /** How long an armed `leave` waits for its confirm */
 const confirmMs = 3000;

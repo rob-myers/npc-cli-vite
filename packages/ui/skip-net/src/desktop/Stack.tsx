@@ -11,8 +11,8 @@ import { Window } from "./Window";
 import { frontOf, stackOrdered } from "./windows";
 
 /**
- * A narrow panel's windows as an accordion. A bar's grip moves the boundary between the windows either side, or unfolds one.
- * Dragged far enough it holds, offering to collapse one or move its own window that way, chosen by letting go over one.
+ * A narrow panel's windows as an accordion. A dragged bar moves the boundary between the windows either side, or unfolds one.
+ * Dragged far enough, it offers to collapse one, or to move its own window that way.
  */
 export function Stack() {
   const state = useContext(SkipNetContext);
@@ -30,16 +30,21 @@ export function Stack() {
       shownIds: null,
       unfoldingId: null,
 
-      choiceAt(drag, folding, dir) {
+      choiceAt(drag, e, dir) {
         const box = drag.container.getBoundingClientRect();
-        const rect = folding.getBoundingClientRect();
-        /** Its contents, below its bar */
-        const top = rect.top + (folding.querySelector("header")?.offsetHeight ?? 0);
+        const [x, y] = [e.clientX - box.left, e.clientY - box.top];
+        const side = x > box.width / 2 ? -1 : 1;
+        const { choicePx, choiceHPx, choiceGapPx, choiceInsetPx } = stackConfig;
+        /** The row's reach from the finger: towards "move", and away */
+        const [far, near] = [(3 * choicePx) / 2 + choiceGapPx + choiceInsetPx, choicePx / 2 + choiceInsetPx];
+        const [minX, maxX] = side > 0 ? [near, box.width - far] : [far, box.width - near];
+        const minY = choiceHPx / 2 + choiceInsetPx;
         return {
-          x: rect.left - box.left + rect.width / 2,
-          y: (top + rect.bottom) / 2 - box.top + drag.container.scrollTop,
+          x: Math.min(Math.max(x, minX), maxX),
+          y: Math.min(Math.max(y, minY), box.height - minY) + drag.container.scrollTop,
           dir,
           over: "fold",
+          side,
         };
       },
       close(id) {
@@ -50,10 +55,10 @@ export function Stack() {
         el.setAttribute("data-easing", "");
         Object.assign(el.style, { minHeight: "0px", maxHeight: `${el.offsetHeight}px`, overflow: "hidden" });
         void el.offsetHeight; // laid out from there, so the transition runs
-        el.style.transition = `${easeTransition}, max-height ${easeMs}ms ease-in-out`;
+        el.style.transition = `${easeTransition}, max-height ${stackConfig.easeMs}ms ease-in-out`;
         el.style.maxHeight = "0px";
         el.style.flexGrow = "0";
-        window.setTimeout(() => state.close(id), easeMs);
+        window.setTimeout(() => state.close(id), stackConfig.easeMs);
       },
       collapse(id) {
         const el = stack.rootEl?.querySelector<HTMLElement>(`[data-stack-id="${id}"]`);
@@ -75,14 +80,14 @@ export function Stack() {
           then?.();
           el.style.transition = el.style.minHeight = "";
           el.removeAttribute("data-easing");
-        }, easeMs);
+        }, stackConfig.easeMs);
       },
       easeOpen(el) {
         // held at its bar, then its frame eases to its share, the windows below following
         const share = el.style.flexGrow;
         el.style.minHeight = `${el.querySelector("header")?.offsetHeight ?? 0}px`;
         el.style.flexGrow = "0";
-        stack.easeFrame(el, stackMinPx, share);
+        stack.easeFrame(el, stackConfig.stackMinPx, share);
       },
       expand(id) {
         const el = stack.rootEl?.querySelector<HTMLElement>(`[data-stack-id="${id}"]`);
@@ -108,13 +113,13 @@ export function Stack() {
       onPointerDown(e) {
         const target = e.target as HTMLElement;
         const els = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-stack-id]")];
-        // a window's bottom edge drags as the next one's grip does: the same boundary
+        // a window's bottom edge drags as the next one's bar does: the same boundary
         const edgeOf = target.closest<HTMLElement>("[data-stack-edge]")?.closest<HTMLElement>("[data-stack-id]");
         const bar =
           edgeOf != null
             ? (els[els.indexOf(edgeOf) + 1]?.querySelector("header") ?? null)
-            : target.closest("[data-stack-grip]") !== null
-              ? target.closest("header")
+            : target.closest(barControls) === null
+              ? target.closest<HTMLElement>("[data-stack-bar]")
               : null;
         if (bar === null) return;
         e.preventDefault(); // else a press on an edge starts a text selection, which autoscrolls the window above
@@ -145,7 +150,7 @@ export function Stack() {
         const { drag } = stack;
         if (drag === null) return;
         const dy = e.clientY - drag.y;
-        if (!drag.moved && Math.abs(dy) < dragStartPx) return;
+        if (!drag.moved && Math.abs(dy) < stackConfig.dragStartPx) return;
         if (!drag.moved) {
           // the window above folded and dragged down, or its own folded and dragged up, unfolds
           const el = dy > 0 ? drag.foldedPrev : drag.foldedOwn;
@@ -158,10 +163,10 @@ export function Stack() {
         }
         drag.moved = true;
         if (drag.unfold !== null) return stack.unfoldTo(drag.unfold, drag.heights, drag.unfold.sign * dy);
-        // once offered, the choices hold the drag, the finger only picking. They lie ahead, the way it was dragged
+        // once offered, the choices hold the drag, the finger only picking
         if (stack.choice !== null) {
           // dragged back the other way, away from them, they go and the drag resumes
-          if ((e.clientY - drag.foldY) * stack.choice.dir > -cancelPx) return stack.hoverChoice(e);
+          if ((e.clientY - drag.foldY) * stack.choice.dir > -stackConfig.cancelPx) return stack.hoverChoice(e);
           stack.set({ choice: null });
           drag.folding?.removeAttribute("data-folding");
           drag.folding = null;
@@ -171,16 +176,16 @@ export function Stack() {
         if (drag.above === null) {
           // nothing open above to give room to: dragged far enough either way, it offers to collapse or move its own
           const own = drag.below.contains(drag.bar) ? drag.below : null;
-          return stack.setFolding(e, drag, Math.abs(dy) > foldPx ? own : null, dir);
+          return stack.setFolding(e, drag, Math.abs(dy) > stackConfig.foldPx ? own : null, dir);
         }
         const above = drag.heights.get(drag.above) ?? 0;
         const total = above + (drag.heights.get(drag.below) ?? 0);
-        const next = Math.min(Math.max(above + dy, stackMinPx), total - stackMinPx);
+        const next = Math.min(Math.max(above + dy, stackConfig.stackMinPx), total - stackConfig.stackMinPx);
         // dragged well past either window's least height, letting go folds it: down, the bar's own window
         const folding =
-          above + dy > total - stackMinPx + foldPx && drag.below.contains(drag.bar)
+          above + dy > total - stackConfig.stackMinPx + stackConfig.foldPx && drag.below.contains(drag.bar)
             ? drag.below
-            : above + dy < stackMinPx - foldPx
+            : above + dy < stackConfig.stackMinPx - stackConfig.foldPx
               ? drag.above
               : null;
         stack.setFolding(e, drag, folding, dir);
@@ -201,7 +206,7 @@ export function Stack() {
           const { el, from, grow, shrink } = drag.unfold;
           el.removeAttribute("data-folding");
           stack.set({ unfoldingId: null });
-          if (grow < foldPx) {
+          if (grow < stackConfig.foldPx) {
             el.style.height = "";
             for (const [x, flex] of drag.flexes) x.style.flexGrow = flex; // too little: it stays folded
             return;
@@ -242,7 +247,7 @@ export function Stack() {
           // its own window first dragged up, or last dragged down, has nowhere to move: it just collapses
           const atEdge = folding !== null && stack.isEdge(drag, dir);
           folding?.setAttribute("data-folding", ""); // dimmed, as by default it collapses
-          stack.set({ choice: folding === null || atEdge ? null : stack.choiceAt(drag, folding, dir) });
+          stack.set({ choice: folding === null || atEdge ? null : stack.choiceAt(drag, e, dir) });
         }
         stack.hoverChoice(e);
       },
@@ -252,11 +257,11 @@ export function Stack() {
       },
       unfoldTo(unfold, heights, px) {
         const { el, from, shrink } = unfold;
-        const room = shrink === null ? Number.POSITIVE_INFINITY : (heights.get(shrink) ?? 0) - stackMinPx;
+        const room = shrink === null ? Number.POSITIVE_INFINITY : (heights.get(shrink) ?? 0) - stackConfig.stackMinPx;
         unfold.grow = Math.max(0, Math.min(px, room));
         // its frame grows to the finger, the window giving room shrinking as much
         el.style.height = `${from + unfold.grow}px`;
-        el.toggleAttribute("data-folding", unfold.grow < foldPx);
+        el.toggleAttribute("data-folding", unfold.grow < stackConfig.foldPx);
         for (const [x, h] of heights) x.style.flexGrow = `${x === shrink ? h - unfold.grow : h}`;
       },
     }),
@@ -318,20 +323,30 @@ export function Stack() {
       })}
       <AnimatePresence>
         {stack.choice !== null && (
-          // over the window they would collapse: let go over one to choose it
+          // letting go over "move" moves, anywhere else collapses
           <motion.div
             key="choices"
-            className={cn(choicesClass, stack.choice.dir < 0 && "flex-col-reverse")}
+            className={choicesClass}
             style={{ left: stack.choice.x, top: stack.choice.y }}
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
             transition={{ duration: 0.15 }}
           >
-            <span data-stack-choice="fold" className={cn(choiceClass, stack.choice.over === "fold" && choiceOverClass)}>
+            <span
+              data-stack-choice="fold"
+              className={cn(choiceClass, "-translate-x-1/2", stack.choice.over === "fold" && choiceOverClass)}
+            >
               collapse
             </span>
-            <span data-stack-choice="move" className={cn(choiceClass, stack.choice.over === "move" && choiceOverClass)}>
+            <span
+              data-stack-choice="move"
+              className={cn(
+                choiceClass,
+                stack.choice.side > 0 ? "left-18" : "right-18", // half a choice and a gap
+                stack.choice.over === "move" && choiceOverClass,
+              )}
+            >
               {stack.choice.dir > 0 ? "move down" : "move up"}
             </span>
           </motion.div>
@@ -346,8 +361,8 @@ export function Stack() {
 type StackState = {
   /** Offered once a drag passes the fold point: collapse the window it would fold, or move the bar's own that way */
   choice: null | Choice;
-  /** The choices, over the contents of the window they would collapse */
-  choiceAt(drag: Drag, folding: HTMLElement, dir: -1 | 1): Choice;
+  /** The choices at the finger, kept within the stack. "move" goes on the side with more room */
+  choiceAt(drag: Drag, e: PointerEvent, dir: -1 | 1): Choice;
   /** Eases a window's frame away, then closes it, as its close box asks */
   close(id: string): void;
   /** Eases an open window to its bar, contents showing, then folds it, as its "-" box or a tap on its bar asks */
@@ -364,7 +379,7 @@ type StackState = {
   hoverChoice(e: PointerEvent): void;
   /** A bar being dragged: the open windows either side of it, and each open window's height at the start */
   drag: null | {
-    /** The bar dragged, by its grip */
+    /** The bar dragged */
     bar: HTMLElement;
     /** The stack, which the choices are placed in */
     container: HTMLElement;
@@ -413,37 +428,48 @@ function sharesOf(els: HTMLElement[]): Record<string, number> {
 
 type Drag = NonNullable<StackState["drag"]>;
 
-/** Where the choices show, in the stack's scrolled pixels, the way the drag went, and which is chosen: "fold" by default */
-type Choice = { x: number; y: number; dir: -1 | 1; over: "fold" | "move" };
+/** Where "collapse" is centred, in the stack's scrolled pixels. "move" is to its right on `side` 1 */
+type Choice = { x: number; y: number; dir: -1 | 1; over: "fold" | "move"; side: -1 | 1 };
 
 /** `sign` is the way it opens: down for the window above, up for the bar's own */
 type Unfold = { el: HTMLElement; from: number; grow: number; shrink: null | HTMLElement; sign: 1 | -1 };
 
 /** A stacked window, dimmed whilst it would collapse, or whilst dragged open too little to stay */
 const foldingClass = tw("transition-opacity data-folding:opacity-50");
-/** Pixels past a window's least height a grip is dragged to be offered the choices */
-const foldPx = 40;
-/**
- * One above the other, "move" further the way it was dragged, so moving takes the longer drag. Reversed for up.
- * As wide as its pills: placed at the centre, it would otherwise get only the room to the stack's right edge
- */
-const choicesClass = tw("absolute z-20 flex flex-col w-max gap-6 -translate-x-1/2 -translate-y-1/2");
+/** A point at the finger, which the choices are placed about */
+const choicesClass = tw("absolute z-20 size-0");
+/** Fixed in size, so `choiceAt` can keep them in the stack */
 const choiceClass = tw(
-  "inline-flex items-center justify-center h-9 px-4 whitespace-nowrap rounded-full border border-mac-edge bg-mac-window text-mac-text text-sm leading-none font-bold shadow select-none",
+  "absolute top-0 w-28 -translate-y-1/2 inline-flex items-center justify-center h-9 whitespace-nowrap rounded-full border border-mac-edge bg-mac-window text-mac-text text-sm leading-none font-bold shadow select-none",
 );
 /** The choice under the finger */
 const choiceOverClass = tw("bg-mac-select text-mac-on-select");
-/** Pixels the finger moves back, away from the choices, to dismiss them */
-const cancelPx = 24;
-/** How long a window takes to ease to or from its bar */
-const easeMs = 300;
-const easeTransition = `flex-grow ${easeMs}ms ease-in-out, min-height ${easeMs}ms ease-in-out`;
-/** A window's slide to its new place in the stack, after a move */
-const moveTransition = { duration: 0.25, ease: "easeOut" } as const;
 /** A window's bottom edge, an invisible strip to drag with a mouse, as the desktop's edges are */
 const edgeClass = tw("absolute inset-x-0 -bottom-1 z-10 h-2 cursor-row-resize");
+/** What a press on a bar works, rather than dragging it, e.g. the article picker's chevron */
+const barControls = "button, a, input";
 const touchDevice = isTouchDevice();
-/** Pixels a grip moves before it drags */
-const dragStartPx = 6;
-/** An open window's least height in a stack, as its `min-h-32` */
-const stackMinPx = 128;
+
+const stackConfig = {
+  /** Pixels a bar moves before it drags */
+  dragStartPx: 6,
+  /** An open window's least height, as its `min-h-32` */
+  stackMinPx: 128,
+  /** Pixels past a window's least height a bar is dragged to be offered the choices */
+  foldPx: 40,
+  /** Pixels the finger moves back, away from the choices, to dismiss them */
+  cancelPx: 24,
+  /** A choice's width and height, as its `w-28` and `h-9` */
+  choicePx: 112,
+  choiceHPx: 36,
+  /** Between "collapse" and "move", as the latter's `left-18` less half a choice */
+  choiceGapPx: 16,
+  /** Least pixels between a choice and the stack's edge */
+  choiceInsetPx: 8,
+  /** How long a window takes to ease to or from its bar */
+  easeMs: 300,
+} as const;
+
+const easeTransition = `flex-grow ${stackConfig.easeMs}ms ease-in-out, min-height ${stackConfig.easeMs}ms ease-in-out`;
+/** A window's slide to its new place in the stack, after a move */
+const moveTransition = { duration: 0.25, ease: "easeOut" } as const;

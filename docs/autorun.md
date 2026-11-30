@@ -5,7 +5,7 @@
 - The **autorun switch** in the paused pill turns it on or off for each World. It is on by default.
 - **Reboot** re-runs everything jsh does for a World: it kills the World's jobs, runs the ttys' profiles again, then runs autorun.
 
-The code is in `packages/ui/jsh-prelude` (`@npc-cli/ui__jsh-prelude`). In the code, a World's list of autorun commands is called its **prelude**.
+The code is in `packages/ui/autorun-world-jsh` (`@npc-cli/ui__autorun-world-jsh`).
 
 ![where autorun's commands come from, and where they run](autorun/autorun-overview.svg)
 
@@ -60,7 +60,7 @@ The World is paused while it loads, so autorun's world commands start paused by 
 
 If you switch autorun on after the page has loaded, nothing runs until the next page load, remount or reboot.
 
-**A World joined to another as a client** stops its autorun, as the server moves its npcs (`docs/web-rtc-worlds.md`). On `net-changed` the pill kills the jobs running an entry's command (`stopPrelude`), and its tty prints `autorun stopped: mirroring a server`. Other jobs are left be. Once it leaves, autorun runs again. A boot that finishes after the World joined is stopped too.
+**A World joined to another as a client** stops its autorun, as the server moves its npcs (`docs/web-rtc-worlds.md`). On `net-changed` the pill kills the jobs running an entry's command (`stopAutorun`), and its tty prints `autorun stopped: mirroring a server`. Other jobs are left be. Its switch shows off meanwhile, its setting kept. Once it leaves, autorun runs again. A boot that finishes after the World joined is stopped too.
 
 The remembered World objects are kept in a `Map` outside React, because a World remount also remounts its pill. A hot reload of `run.ts` empties the `Map`. The next remount is then treated as a page load: autorun runs, and skips any command that is still running.
 
@@ -89,7 +89,7 @@ The three steps run in all of those ttys at once:
 
 1. **killing jobs**: kills the foreground job, if there is one (`killSessionLeader`, like ctrl-c). Then kills every job that has a `WORLD` process (`sessionApi.kill`, like the Jobs panel's x).
 2. **running profiles**: waits for the prompt, then runs the tty's profile again (`ttyShell.runProfile`). A tty without its prompt within 2s (`interactiveWaitMs`) is skipped with a warning, so it can't hang the reboot. Its `awaitWorld` creates a new pause group, and the profile's listeners attach to the current World.
-3. **autorun**: runs autorun (`runPrelude`), if the switch is on.
+3. **autorun**: runs autorun (`runAutorun`), if the switch is on.
 
 Each step shows in the pill with a spinner, and is printed in each tty, e.g. `reboot killing jobs`. After each step there is a short pause (`stepPauseMs`, 400ms) so you can see it.
 
@@ -108,13 +108,13 @@ The app passes `PausedPill` to every World through `WorldPausedPillContext` (`ui
 
 ## Package
 
-`packages/ui/jsh-prelude` (`@npc-cli/ui__jsh-prelude`):
+`packages/ui/autorun-world-jsh` (`@npc-cli/ui__autorun-world-jsh`):
 
 | Export | What it holds |
 | --- | --- |
-| `./store` | `preludeStore` (zustand, saved in localStorage as `jsh-prelude`). `byWorld[worldKey]` is `{ autorun, entries, off }`. `preludeApi.entries` and `usePrelude` return the defaults that aren't off, then the commands toggled on |
-| `./run` | `runPrelude`, `rebootWorld`, `getMountStatus`, `worldTtyOf`, and `isRunning`, which SkipNet's own runner also uses |
-| `./paused-pill` | `PausedPill`. Its row is `WorldPrelude`, and its list is `PreludeEntries` |
-| `.` | The `JshPrelude` ui, a tab that shows one World's autorun (`meta.worldKey`) |
+| `./store` | `autorunStore` (zustand, saved in localStorage as `autorun-world-jsh`). `byWorld[worldKey]` is `{ autorun, entries, off }`. `autorunApi.entries` and `useAutorun` return the defaults that aren't off, then the commands toggled on |
+| `./run` | `runAutorun`, `rebootWorld`, `getMountStatus`, `worldTtyOf`, and `isRunning`, which SkipNet's own runner also uses |
+| `./paused-pill` | `PausedPill`. Its row is `WorldAutorun`, and its list is `AutorunEntries` |
+| `.` | The `Autorun` ui, a tab that shows one World's autorun (`meta.worldKey`) |
 
 Only the app and SkipNet import this package, and SkipNet only imports `./store` and `./run`. ui/world never imports it.

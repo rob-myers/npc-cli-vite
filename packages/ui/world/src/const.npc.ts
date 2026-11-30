@@ -86,6 +86,8 @@ export const npcConfig = {
     blockedLook: 0.3,
     /** Look before teleporting onto a doable this close by */
     doableLook: 1.5,
+    /** Fade onto a doable from within this. Further, within `doableLook`, a clear walk takes them closer first */
+    doableFade: 0.8,
     /** Within this, a target behind them is backed onto — past a `wasd_delta --fast` step, so held `s` never turns them */
     backStep: 0.75,
     /** Below this much movement per frame an npc counts as motionless */
@@ -296,6 +298,7 @@ export const fromAnimationClipKey = {
   talk_left: true,
   phaser_aim: true,
   phaser_aim_avoid: true,
+  phaser_aim_tuck: true,
   walk: true,
 };
 
@@ -547,8 +550,11 @@ export const corpseConfig = {
   speed: 2,
 };
 
-/** Effects an npc may show, by `fxKind`: a skin's `fx` meta, else jsh `fx` — see `docs/skins.md` */
-export const npcFxKinds = ["none", "static", "noir", "ghost", "shroud", "embers"] as const;
+/**
+ * Effects an npc may show, by `fxKind`: a skin's `fx` meta, else jsh `fx` — see `docs/skins.md`.
+ * Sorted, but `none` stays first: index `0` is the default.
+ */
+export const npcFxKinds = ["none", "embers", "ghost", "noir", "shroud", "static"] as const;
 
 /**
  * An `embers` effect's sparks, rising off the body and fading: how many each, metres across, seconds each lasts,
@@ -726,6 +732,7 @@ export const fadeSecs: Record<
   talk_left: {},
   phaser_aim: { shuffle: 0.15 },
   phaser_aim_avoid: {},
+  phaser_aim_tuck: {},
   walk: { shuffle: 0.15, run: 0.25, run_ahead: 0.25, crouch_half_walk: halfCrouchFadeSecs },
 };
 

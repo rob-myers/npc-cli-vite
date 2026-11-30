@@ -458,14 +458,13 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
         {grKey !== undefined && <Info label="room">{grKey}</Info>}
         <Picker
           value={npc.anim.pose}
-          options={Object.keys(npc.clips) as AnimationClipKey[]}
+          options={sortedClipKeys(npc.clips)}
           title="anim"
           className="pointer-events-auto border-white/20 bg-black/60 text-white"
           popupClassName="font-mono"
           onChange={(next) => {
             if (w.n[npcKey] === undefined) return;
-            w.n[npcKey].anim.setHurt(null); // else they go back to it
-            w.n[npcKey].anim.setPose(next);
+            w.n[npcKey].anim.showClip(next);
             touch();
           }}
         />
@@ -904,3 +903,13 @@ export type State = {
   /** Renders these menus again */
   touch(...menuKeys: string[]): void;
 };
+
+/** The clip keys of an npc's set, sorted, kept until the set changes */
+function sortedClipKeys(clips: Record<AnimationClipKey, unknown>) {
+  const cached = sortedClipKeysCache.get(clips);
+  if (cached !== undefined) return cached;
+  const sorted = (Object.keys(clips) as AnimationClipKey[]).sort();
+  sortedClipKeysCache.set(clips, sorted);
+  return sorted;
+}
+const sortedClipKeysCache = new WeakMap<object, AnimationClipKey[]>();

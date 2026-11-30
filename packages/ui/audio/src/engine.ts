@@ -247,6 +247,7 @@ function createEngine() {
     /** Dropped if over budget, or the same effect just played at about the same place, as a hull door's twin */
     sfx(key: SfxKey, opts: SfxOpts = {}) {
       const [at, pan] = [now(), opts.pan ?? 0];
+      if (Number.isFinite(pan + (opts.gain ?? 1)) === false) return; // a NaN throws out of the World's event dispatch
       const last = lastPlayed.get(key);
       if (last !== undefined && at - last.at < twinSecs && Math.abs(last.pan - pan) < twinPan) return;
       if (engine.voices >= maxVoices) return;

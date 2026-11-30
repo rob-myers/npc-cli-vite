@@ -2,7 +2,7 @@ import { ansi, type ProcessMeta, type Session, sessionApi, toProcessStatus } fro
 import { worldPtag } from "@npc-cli/cli/jsh/world/ptag";
 import { uiStoreApi } from "@npc-cli/ui-sdk/ui.store";
 import { error, pause, warn } from "@npc-cli/util/legacy/generic";
-import { type PreludeEntry, preludeApi, substitute } from "./store";
+import { type AutorunEntry, autorunApi, substitute } from "./store";
 import { findTty, findTtys, worldTtyOf } from "./ttys";
 
 export { worldTtyOf };
@@ -17,12 +17,12 @@ export function getMountStatus(worldKey: string, w: object): "load" | "remount" 
   return last === undefined ? "load" : last === w ? "same" : "remount";
 }
 
-/** Runs the World's prelude if autorun is on. Resolves once each command has started or been skipped */
-export async function runPrelude(worldKey: string): Promise<void> {
-  if (preludeApi.get(worldKey).autorun === false) return;
+/** Runs the World's autorun if autorun is on. Resolves once each command has started or been skipped */
+export async function runAutorun(worldKey: string): Promise<void> {
+  if (autorunApi.get(worldKey).autorun === false) return;
   await Promise.all(
     Array.from(entriesByTty(worldKey), async ([sessionKey, group]) => {
-      if (sessionKey === undefined) return warn(`prelude: ${worldKey} has no tty: skipped ${group.length}`);
+      if (sessionKey === undefined) return warn(`autorun: ${worldKey} has no tty: skipped ${group.length}`);
       const ran: string[] = [];
       for (const entry of group) {
         if (await runEntry(sessionKey, entry.src).catch(error)) ran.push(labelOf(entry));
@@ -34,8 +34,8 @@ export async function runPrelude(worldKey: string): Promise<void> {
   );
 }
 
-/** Kills the World's prelude commands still running, e.g. whilst it mirrors a server */
-export function stopPrelude(worldKey: string, why: string): void {
+/** Kills the World's autorun commands still running, e.g. whilst it mirrors a server */
+export function stopAutorun(worldKey: string, why: string): void {
   for (const [sessionKey, group] of entriesByTty(worldKey)) {
     const session = sessionKey === undefined ? undefined : getSession(sessionKey);
     if (session === undefined) continue;
@@ -49,11 +49,11 @@ export function stopPrelude(worldKey: string, why: string): void {
   }
 }
 
-/** The World's prelude entries, substituted, by the tty each runs in */
+/** The World's autorun entries, substituted, by the tty each runs in */
 function entriesByTty(worldKey: string) {
-  const { subs } = preludeApi.get(worldKey);
+  const { subs } = autorunApi.get(worldKey);
   const worldTty = worldTtyOf(worldKey);
-  const entries = preludeApi.entries(worldKey).map((entry) => {
+  const entries = autorunApi.entries(worldKey).map((entry) => {
     const own = subs?.[entry.id];
     return { ...entry, src: substitute(entry.src, own), comment: substitute(entry.comment, own) };
   });
@@ -61,13 +61,13 @@ function entriesByTty(worldKey: string) {
 }
 
 /** Its comment's first line, else its command's */
-function labelOf({ comment, src }: PreludeEntry) {
+function labelOf({ comment, src }: AutorunEntry) {
   return (comment.split("\n")[0].replace(/^#\s*/, "") || src.split("\n")[0]).trim();
 }
 
 /**
  * In each tty on the World running a world process: kills its world jobs and any foreground job, then re-runs its profile.
- * Then runs the prelude. Each step is announced, and given a moment
+ * Then runs the autorun. Each step is announced, and given a moment
  */
 export async function rebootWorld(worldKey: string, onStep: (label: string) => void): Promise<void> {
   const sessionKeys = findTtys(worldKey).flatMap(({ sessionKey }) => {
@@ -91,7 +91,7 @@ export async function rebootWorld(worldKey: string, onStep: (label: string) => v
     warn(`reboot: ${session.key} never became interactive: its profile was not re-run`); // else it would hang
   });
   await step("autorun");
-  await runPrelude(worldKey);
+  await runAutorun(worldKey);
 }
 
 /** Kills the foreground job, if any, and every job with a world process */
@@ -115,7 +115,7 @@ function liveProcesses(session: Session) {
 async function runEntry(sessionKey: string, src: string): Promise<boolean> {
   const ttyMeta = findTty(sessionKey);
   if (ttyMeta === undefined) {
-    warn(`prelude: no tty ${sessionKey}: skipped: ${src}`);
+    warn(`autorun: no tty ${sessionKey}: skipped: ${src}`);
     return false;
   }
   if (getSession(sessionKey) === undefined) {
@@ -125,7 +125,7 @@ async function runEntry(sessionKey: string, src: string): Promise<boolean> {
   const ready = await until(() => getSession(sessionKey)?.ttyShell.isProfileFinished() === true);
   const session = getSession(sessionKey);
   if (ready === false || session === undefined) {
-    warn(`prelude: ${sessionKey} never finished its profile: skipped: ${src}`);
+    warn(`autorun: ${sessionKey} never finished its profile: skipped: ${src}`);
     return false;
   }
   if (isRunning(session, src)) return false;

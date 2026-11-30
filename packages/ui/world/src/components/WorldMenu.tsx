@@ -90,6 +90,7 @@ export function WorldMenu() {
       timeSliderOpen: saved.timeSliderOpen === true,
       warningsOpen: saved.warningsOpen === true,
       toastTs: {} as Record<string, number>,
+      triggerEl: null,
       y: saved.menuY,
 
       confirm(value) {
@@ -161,6 +162,10 @@ export function WorldMenu() {
         }
       },
 
+      focusTrigger() {
+        state.triggerEl?.focus();
+        return state.triggerEl !== null;
+      },
       getMaxY() {
         return Math.max(state.minY, (w.rootEl?.clientHeight ?? Infinity) - 120);
       },
@@ -1192,6 +1197,7 @@ function MenuShell({
       }}
     >
       <Menu.Trigger
+        ref={(el: null | HTMLButtonElement) => void (state.triggerEl = el)}
         className="cursor-pointer"
         onPointerDown={(e) => e.preventDefault()}
         onClick={() => {
@@ -1210,11 +1216,15 @@ function MenuShell({
           align="start"
         >
           <Menu.Popup
+            // closed, the World has the keys again
+            finalFocus={() => (w.view.focus(), false)}
             className="relative select-none bg-neutral-800/70 border border-neutral-700 rounded-md shadow-lg py-1"
             style={{ width: state.menuWidth }}
             // the portal still propagates React events to the draggable column, so a press
             // anywhere in the popup would otherwise start dragging it up and down
             onPointerDown={(e) => e.stopPropagation()}
+            // first, else a picker's trigger takes ↓ to open
+            onKeyDownCapture={stepFocus}
           >
             <div
               className="flex flex-col overflow-y-auto scrollbar-thin pb-6"
@@ -1256,7 +1266,6 @@ function MenuShell({
   );
 }
 
-/** A menu row: a real `Menu.Item` in the desktop popup, a plain row in the touch panel */
 /** The two lights the slider below switches between: the environment's, and the npcs' own */
 const lights = {
   // biome-ignore format: succinct
@@ -1582,6 +1591,10 @@ export type State = {
   /** A tap swaps `sight` and `sense` */
   onFadePointerUp(): void;
   colEl: null | HTMLDivElement;
+  /** Focuses the desktop menu's trigger: Shift+Tab on the World. `false` if none, e.g. on touch */
+  focusTrigger(): boolean;
+  /** The desktop menu's trigger */
+  triggerEl: null | HTMLButtonElement;
   /** The column's `y`, which the player's left column may push */
   colY: MotionValue<number>;
   menuOpen: boolean;
@@ -1741,6 +1754,11 @@ const debugButtonClassName = (touch: boolean, active: boolean) =>
     active ? "text-amber-300 bg-neutral-700" : "text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200",
   );
 
+/** A select's popup: darker than the menu, edged and shadowed, so it reads as over it */
+const selectPopupClass = tw(
+  "min-w-(--anchor-width) bg-neutral-900 border border-neutral-500 rounded shadow-xl shadow-black/70 py-1 overflow-auto scrollbar-thin",
+);
+
 /** Marks `selected` from our `value`, since base-ui keeps the old index selected whilst open */
 const selectItemClassName = (touch: boolean, selected: boolean) =>
   cn(
@@ -1816,12 +1834,7 @@ export function MenuSelect<T extends string>({
           collisionPadding={0}
           alignItemWithTrigger={false}
         >
-          <Select.Popup
-            className={cn(
-              "min-w-(--anchor-width) bg-neutral-800 border border-neutral-700 rounded shadow-lg py-1 overflow-auto scrollbar-thin",
-              popupClass,
-            )}
-          >
+          <Select.Popup className={cn(selectPopupClass, popupClass)}>
             <Select.List>
               {items.map((item, i) => (
                 <Fragment key={item.key}>
@@ -1909,7 +1922,7 @@ function MenuMultiSelect<T extends string>({
           collisionPadding={0}
           alignItemWithTrigger={false}
         >
-          <Select.Popup className="min-w-(--anchor-width) bg-neutral-800 border border-neutral-700 rounded shadow-lg py-1 max-h-60 overflow-auto scrollbar-thin">
+          <Select.Popup className={cn(selectPopupClass, "max-h-60")}>
             <Select.List>
               {items.map((item, i) => (
                 <Fragment key={item.key}>
@@ -1990,3 +2003,18 @@ function useToastKeys(keys: string[], delayMs: number): string[] {
 }
 
 const stopPropagation = (e: React.SyntheticEvent) => e.stopPropagation();
+
+/** ↑ and ↓ focus the popup's previous or next control, its rows being plain buttons. A slider keeps ← and →, an open picker all */
+function stepFocus(e: React.KeyboardEvent<HTMLElement>) {
+  const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+  const target = e.target as HTMLElement;
+  if (step === 0 || target.matches("input:not([type=range])") || target.closest("[role=listbox]") !== null) return;
+  const els = [
+    ...e.currentTarget.querySelectorAll<HTMLElement>(
+      "button:not(:disabled), input:not([tabindex='-1']), [tabindex='0']",
+    ),
+  ];
+  els[(els.indexOf(target) + step + els.length) % els.length]?.focus();
+  e.preventDefault();
+  e.stopPropagation();
+}

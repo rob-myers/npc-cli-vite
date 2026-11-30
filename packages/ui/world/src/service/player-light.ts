@@ -23,10 +23,10 @@ import {
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
+import { MODE_FADE_SECS } from "../components/fade-rooms";
 import { npcDims } from "../const.both";
 import { MAX_DOORS } from "../const.env";
 import type DerivedGmsData from "./DerivedGmsData";
-import { MODE_FADE_SECS } from "./fade-rooms";
 import { arrivedAt, morphAt, retarget } from "./morph";
 import { blocksStood } from "./spot-sight";
 

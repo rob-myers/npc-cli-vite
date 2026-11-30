@@ -6,7 +6,6 @@ import { useEffect } from "react";
 import shortUuid from "short-uuid";
 import * as THREE from "three/webgpu";
 import {
-  decorCuboidHeight,
   defaultPlayerKey,
   doorConfig,
   doorwayDuck,
@@ -16,19 +15,22 @@ import {
   MAX_NPCS,
   mapVeilMs,
   roomLabel,
-  sguToWorldScale,
 } from "../const.env";
 import type { AStarSearchResult } from "../pathfinding/AStar";
-import { bodyOf, type CorpseBody, toBody } from "../service/corpse-body";
+import { bodyOf, type CorpseBody } from "../service/corpse-body";
 import { pipelinesSettled } from "../service/defer-pipelines";
-import { MODE_FADE_SECS, roomsInViewFrom } from "../service/fade-rooms";
 import { helper } from "../service/helper";
 import { probeWebRtcWhenIdle } from "../service/net-signaling";
+import { rayPolyline, raysDebug, type ShownRay } from "../service/rays-overlay";
 import { alwaysShownSlot, neverShownSlot, slotOf } from "../service/room-slots";
 import * as persisted from "../service/storage";
+import { backOff, besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
-import type { AnimationClipKey } from "./NPCs";
+import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
+import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
+import { aheadOf, headPointOf, isBackStep, pathCrosses, sideOfDoor } from "./npc-geometry";
+import * as npcReach from "./npc-reach";
 import type { State as WorldState } from "./World";
 
 export default function useWorldEvents(w: UseStateRef<WorldState>) {
@@ -95,41 +97,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         state.timers.add(timer);
         return () => void state.timers.delete(timer);
       },
-      async besideDoable(at, toward, grKey, decorKey = null, body = null) {
-        const ahead = Math.atan2(toward.y - at.y, toward.x - at.x);
-        const { doableLook } = w.npc.config.dist;
-        const front = state.frontOf(decorKey);
-        const own = [state.obstacleKeyOf(decorKey)];
-        /** Their body seen from above, along their side then ahead */
-        const rect = body === null ? null : tmpBox2.setFromPoints(body.hull);
-        /** How far `p` is from their body, else from `at` */
-        const away = (p: Geom.VectJson) =>
-          body === null || rect === null
-            ? Math.hypot(p.x - at.x, p.y - at.y)
-            : rect.distanceToPoint(toBody(p.x - body.x, p.y - body.z, body.ry, tmpVec2));
-        /** Rays reach `doableLook` past their body, e.g. beyond their feet lying down */
-        const reach = doableLook + Math.max(0, ...(body?.hull.map((v) => v.length()) ?? []));
-        /** Along each way, the first point in their room */
-        const tried: { p: Geom.VectJson; cost: number }[] = [];
-        for (let k = 0; k < besideRays; k++) {
-          const turn = (2 * Math.PI * Math.min(k, besideRays - k)) / besideRays;
-          const angle = ahead + (2 * Math.PI * k) / besideRays;
-          for (let s = besideStep; s <= reach; s += besideStep) {
-            const p = state.navNear({ x: at.x + Math.cos(angle) * s, y: at.y + Math.sin(angle) * s }, besideStep);
-            const d = p === null ? Infinity : away(p);
-            if (
-              p !== null &&
-              d <= doableLook &&
-              (front === null || inFront(p, at, front)) &&
-              w.findRoomContaining(p, true)?.grKey === grKey
-            ) {
-              tried.push({ p, cost: d + besideTurnCost * turn });
-              break;
-            }
-          }
-        }
-        const casts = await state.raycasts(tried.map(({ p }) => ({ src: p, dst: at })));
-        return leastBlocked(tried, casts, own);
+      besideDoable(at, toward, grKey, decorKey, body) {
+        return besideDoable(w, at, toward, grKey, decorKey, body);
       },
       canAutoCloseDoor(door) {
         const closeNpcs = state.doorToNpcs[door.gdKey];
@@ -157,7 +126,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       canFade(npc, dst, groundPoint, doResult, far) {
         if (state.frontAllows(npc, dst, doResult) === false) return false;
         if (far === true) return true;
-        if (npc.distanceTo(groundPoint) > w.npc.config.dist.doableLook) return false;
+        const { doableLook, doableFade } = w.npc.config.dist;
+        /** Only walk right up to doable when no other npc is close to it */
+        const walkUp =
+          doResult.type === "next-free" &&
+          w.npc.npcToDoable[npc.key] == null &&
+          w.npc.near.inReach(npc.key, 0).every((o) => o.distanceTo(groundPoint) >= doableLook);
+        if (npc.distanceTo(groundPoint) > (walkUp ? doableFade : doableLook)) return false;
         // only a fade onto or off a doable heeds walls, shut doors, windows and other obstacles
         if (doResult.type === "use-current" || (doResult.type === "none" && npc.agentId !== null)) return true;
         /** The obstacles of the doables they leave and take, which they may fade through */
@@ -217,7 +192,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             const side = connector.roomIds.indexOf(room.roomId);
             return side === -1
               ? []
-              : [node.astar.centroid.clone().addScaled(normal, side === 1 ? doorwayOut : -doorwayOut)];
+              : [
+                  node.astar.centroid
+                    .clone()
+                    .addScaled(normal, side === 1 ? doorConfig.doorwayOut : -doorConfig.doorwayOut),
+                ];
           })
           .sort((a, b) => a.distanceTo(npc.point) - b.distanceTo(npc.point));
         if (exit === undefined || (near !== undefined && exit.distanceTo(near) > w.npc.config.dist.doableLook)) {
@@ -312,57 +291,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         return { x: Math.cos(rad), y: Math.sin(rad) };
       },
       getDropSpot(npcKey, def) {
-        const [npc, room] = [w.n?.[npcKey], w.npc.npcToRoom.get(npcKey)];
-        if (npc === undefined || room === undefined) return null;
-        const { reach, surface, sitReach } = inventoryConfig;
-        const { x: px, y: py } = npc.point;
-        /** Half its footprint: along the edge it is laid by, and in from it */
-        const [halfW, halfH] = halfSizeOf(w.sheets, def);
-        const inset = halfH + surface.margin;
-        const items = Object.values(w.decor.runtime.byKey).filter((d) => d.meta.item !== undefined);
-        const tables = [...(w.decor.byRoom[room.gmId]?.[room.roomId] ?? [])]
-          .filter((d) => d.meta.surface === true && d.meta.refinedOutline !== undefined)
-          .map((d) => ({ outline: d.meta.refinedOutline as Geom.VectJson[], y3d: Number(d.meta.y) || 0 }));
-
-        const sat = npc.anim.pose === "sit";
-        /** No further than it could be taken back from */
-        const within = sat ? reach.seated : reach.raised;
-        const ry = npc.rotation.y;
-        /** The nearest to this wins: them — or sat, where their hand comes down, further onto the table */
-        const goal = sat ? { x: px - Math.sin(ry) * sitReach.at, y: py - Math.cos(ry) * sitReach.at } : npc.point;
-        /** How far in from an edge is tried: sat, as far as that hand */
-        const deepest = sat ? sitReach.at : 0;
-        let [best, bestDist] = [null as null | DropSpot, Number.POSITIVE_INFINITY];
-        for (const { outline, y3d } of tables) {
-          /** Tables are often several obstacles abutting, as one top: it may lie across them */
-          const onTop = (p: Geom.VectJson) =>
-            tables.some((t) => t.y3d === y3d && geomService.outlineProperlyContains(t.outline, p));
-          const edges = outline.map((a, i) => [a, outline[(i + 1) % outline.length]]);
-          /** Which way round it runs: its inside is to that side of every edge, concave or not */
-          const side = Math.sign(edges.reduce((sum, [a, b]) => sum + a.x * b.y - b.x * a.y, 0)) || 1;
-          for (const [a, b] of edges) {
-            const near = geomService.getClosestOnSeg(npc.point, a, b);
-            const length = Math.hypot(b.x - a.x, b.y - a.y);
-            if (near.dst > within || length === 0) continue;
-            const [tx, ty] = [(b.x - a.x) / length, (b.y - a.y) / length];
-            const [nx, ny] = [-ty * side, tx * side]; // inwards
-            // slid along the edge: the nearest place that is all on a table, and on no other item
-            for (let deep = inset; deep <= inset + deepest; deep += 2 * surface.step)
-              for (let along = -surface.span; along <= surface.span; along += surface.step) {
-                const [x, y] = [near.x + tx * along + nx * deep, near.y + ty * along + ny * deep];
-                const dist = Math.hypot(x - goal.x, y - goal.y);
-                if (dist >= bestDist || Math.hypot(x - px, y - py) > within) continue;
-                const corners = [-halfW, halfW].flatMap((u) =>
-                  [-halfH, halfH].map((v) => ({ x: x + u * tx + v * nx, y: y + u * ty + v * ny })),
-                );
-                const box = Rect.fromPoints(...corners).inset(0.01); // they may touch
-                if (corners.every(onTop) === false || items.some((d) => d.bounds.intersects(box))) continue;
-                // squared up to the edge, its image the right way up for whoever stands there: turned, never mirrored
-                [best, bestDist] = [{ x, y, y3d, linear: [-tx * side, -ty * side, -nx, -ny] }, dist];
-              }
-          }
-        }
-        return best;
+        return itemDrop.getDropSpot(w, npcKey, def);
       },
       getHeldDoors(npcKey) {
         const held = Object.entries(state.npcToAccess[npcKey] ?? {}).flatMap(([gdKey, has]) =>
@@ -371,17 +300,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         return held.length === 0 ? undefined : (held as Geomorph.GmDoorKey[]);
       },
       getItemDefAt(def, at) {
-        const kind = String(def.meta?.item);
-        let key = def.key;
-        for (let i = 1; key in w.decor.byKey; i++) key = `${kind}-${i}`;
-        if (def.type !== "quad") {
-          return { ...def, key, x: at.x, y: at.y, y3d: at.y3d || undefined, transform: undefined } as Geomorph.DecorDef;
-        }
-        // a quad's transform starts at its image's corner
-        const [halfW, halfH] = halfSizeOf(w.sheets, def);
-        const [a, b, c, d] = at.linear ?? def.transform ?? [1, 0, 0, 1];
-        const transform: Geom.SixTuple = [a, b, c, d, at.x - (a * halfW + c * halfH), at.y - (b * halfW + d * halfH)];
-        return { ...def, key, transform, y3d: at.y3d + (def.meta?.h ?? decorCuboidHeight) }; // its top: stood on it
+        return itemDrop.getItemDefAt(w, def, at);
       },
       getMoveId(npc) {
         const moveId = (state.movesBegun.get(npc) ?? 0) + 1;
@@ -395,6 +314,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           y: npc.position.z,
           meta: { npcKey, ...w.npc.npcToRoom.get(npcKey) },
         };
+      },
+      async getUp(npcKey) {
+        const npc = w.n[npcKey];
+        // not on one, or already on their way, e.g. a second press
+        if (npc === undefined || typeof w.npc.npcToDoable[npcKey] !== "string" || state.hasPendingMove(npc)) return;
+        state.countPendingMoves(npc, 1);
+        await state.stepOff(npc, aheadOf(npc, 1)).finally(() => state.countPendingMoves(npc, -1));
       },
       giveItem(npcKey, name, extra) {
         const had = (state.carried[npcKey] ??= { items: [] });
@@ -458,7 +384,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         npc.rejectAll(new Error("move again"));
         state.countPendingMoves(npc, 1);
         try {
-          const fades = await state.canFade(npc, dst, groundPoint, doResult, far);
+          const fades = await state.canFade(npc, dst, groundPoint, doResult, far === true || npc.warpSecs !== null);
           if (state.moveOverridden(npc, moveId)) return;
 
           // doable overrides navigable
@@ -478,6 +404,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           ) {
             throw state.roomFull(npc); // inside it, e.g. getting up
           }
+          if (npc.warpSecs !== null) return await state.warpTo(npc, groundPoint);
 
           /** Off a doable on the navmesh: they turn along their way first, rather than slide round */
           const turnFirst = npc.agentId !== null && w.npc.npcToDoable[npcKey] != null;
@@ -537,8 +464,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               // nowhere beside it: from outside its room's door, rather than from wherever they are
               (inRoom || grKey === undefined ? null : state.closestExitFrom(grKey, npc)));
         if (npc.last.dst !== dst) return;
-        /** Up to it first, on their side, else to its room's doorway */
-        const via = doorway ?? (refused && !inRoom ? state.closestExitFrom(grKey, npc) : beside);
+        /** Up to it first, on their side short of the navmesh's edge, else to its room's doorway */
+        const via =
+          doorway ??
+          (refused && !inRoom
+            ? state.closestExitFrom(grKey, npc)
+            : beside && backOff(beside, npc.point, dst, dist.doableFade));
         if (via !== null) {
           if (w.npc.npcToDoable[npc.key] != null) await state.stepOff(npc, via); // off their own first, so they walk
           if (npc.last.dst !== dst) return;
@@ -806,7 +737,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "door-open":
             state.doorOpen[e.gdKey] = true;
             state.syncFadeRooms();
-            w.player?.refreshFarLook(e.gdKey); // it may see further now
+            w.player?.extendFarLook(e.gdKey); // it may see further now. A door shut changes nothing
             break;
           case "door-opening": {
             const door = w.d[e.gdKey]; // may be gone: onchange map, or a map edit
@@ -821,7 +752,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             state.inView.byRoom.clear();
             state.doorOpen[e.gdKey] = false;
             state.syncFadeRooms();
-            w.player?.refreshFarLook(e.gdKey);
             break;
           case "door-closing": {
             const door = w.d[e.gdKey];
@@ -925,9 +855,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             ) {
               w.speech.say(e.meta.npcKey, "...");
             }
-            // a right click elsewhere has the player look there, as a tap of fingers does on touch. Not at themself
-            if (e.rightDown === true && ours && !menu && e.meta.type !== "npc" && e.meta.type !== "spot")
-              w.player?.lookAtPoint(e.x, e.z);
+            // a right click has the player look there, as a tap of fingers does on touch
+            if (e.rightDown === true && ours && !menu) w.player?.lookAtPick(e);
             break;
           }
           case "spawned-many": {
@@ -944,7 +873,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "phaser-struck":
             break;
           case "update-faded-rooms":
-            if (w.view.roomOutline === true) w.view.roomOutlineFx.sync(w);
+            if (w.view.roomOutline === true) {
+              w.view.roomOutlineFx.sync(w.view.fadeRoomsFx.rooms, w.gms);
+              w.r3f?.invalidate();
+            }
             break;
           case "map-renamed":
           case "spots-overlay":
@@ -1074,7 +1006,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             state.shuffleClear(e.npcKey, e.otherKey);
             break;
           case "started-moving": {
-            const nearbyGdKeys = state.npcToDoors[e.npcKey]?.nearby ?? emptySet;
+            const nearbyGdKeys = state.npcToDoors[e.npcKey]?.nearby ?? noDoors;
             const npcIntention = nearbyGdKeys.size > 0 ? npc.getCornersPath() : null;
             for (const gdKey of nearbyGdKeys) {
               state.toggleDoor(gdKey, {
@@ -1289,63 +1221,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           );
         return results;
       },
-      async reachFor(npc, clip, at, act, side) {
-        // turned to it, unless it is at their own feet
-        if (npc.distanceTo(at) > 0.05) await npc.look({ at }).catch(() => {});
-        const { anim, key } = npc;
-        /** Sat or lain: no stepping up to it, so their right arm goes out to it */
-        const seated = w.npc.npcToDoable[key] != null;
-        if (seated) side ??= "right";
-        // the free hand: not the one with a gun in it, nor one at their temple — else each in turn
-        side ??=
-          w.phasers?.holds(key) === true
-            ? "left"
-            : anim.upperLeft.target === 1 || state.reachedRight.delete(key) === false
-              ? (state.reachedRight.add(key), "right")
-              : "left";
-        /** Down to the floor for it, unless off it themselves */
-        const crouch = (at.y3d ?? 0) < inventoryConfig.reach.raisedFrom && seated === false;
-        /** Sat, their hand rests under the table: a clip that brings it out and round the edge */
-        const sat = seated && side === "right" && anim.pose === "sit";
-        const shown = sat ? "sit_reach" : (`${crouch ? "crouch" : clip}${side === "left" ? "_left" : ""}` as const);
-        /** What that hand was doing e.g. psi, which it goes back to */
-        const u = anim.upperOf(side);
-        const before = u.target === 1 ? u.key : null;
-        if (crouch) anim.setPose(shown);
-        anim.setUpper(shown, { side, played: sat });
-        const aim =
-          seated && side === "right"
-            ? {
-                at: new THREE.Vector3(at.x, at.y3d ?? 0, at.y),
-                from: reachFrom,
-                weight: sat ? 0 : reachAimWeight,
-                head: sat ? 0 : undefined,
-                maxRad: Math.PI,
-              }
-            : null;
-        if (aim !== null) anim.upper.aim = aim;
-        // an aim is let go only now, so the arm goes from it straight to the reach. Sat or lain, it is raised again after
-        const rearm = side === "right" ? (w.phasers?.lowerAwhile(key) ?? null) : null;
-        const { sitReach } = inventoryConfig;
-        const start = w.gameTime.now();
-        /** Held whilst paused */
-        const wait = async (secs: number) => {
-          for (let t = w.gameTime.now() - start; t < secs; t = w.gameTime.now() - start) {
-            if (sat && aim !== null) easeSitAim(aim, t);
-            await w.npc.nextTick();
-          }
-        };
-        await wait(sat ? sitReach.outSecs : inventoryConfig[crouch ? "crouchSecs" : "reachSecs"]);
-        if (w.n[key] === npc) act();
-        w.view.forceUpdate();
-        // their hand home, before the arm is let go. To raise the phaser again, only until the reach's aim is out
-        if (sat) await wait(rearm === null ? sitReach.homeSecs : sitReach.aimOut[1]);
-        // back as they were, unless something else has moved them on
-        if (anim.pose === shown) anim.setPose(anim.idleClip.name as AnimationClipKey);
-        if (u.key === shown) anim.setUpper(before, { side });
-        // let go with the arm, unless another pose takes it over at once
-        if (before !== null && anim.upper.aim === aim) anim.upper.aim = null;
-        if (w.n[key] === npc) rearm?.();
+      reachFor(npc, clip, at, act, side) {
+        return npcReach.reachFor(w, npc, clip, at, act, side);
       },
       recomputeNpcRoomRelationships() {
         w.npc.roomToNpcs = w.gms.map(() => []);
@@ -1693,9 +1570,15 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       showRays(key, rays) {
         const prev = state.shownRays.get(key);
         prev?.cancel();
+        /** Whose rays, by their key's first part, e.g. `rob/far` */
+        const npc = w.n?.[key.split("/")[0]];
+        const ring = npc === undefined ? 0 : (w.rings?.radiusOf(npc.key) ?? 0);
+        /** One leaving them is drawn from their select ring, so their body hides none of it */
+        const fromOf = (src: Geom.VectJson) =>
+          npc !== undefined && Math.hypot(src.x - npc.point.x, src.y - npc.point.y) < ring ? ring : 0;
         const entries: [string, null | Polyline][] = rays.map((ray, i) => [
           `rays/${key}/${i}`,
-          ray && rayPolyline(ray),
+          ray && rayPolyline({ ...ray, from: fromOf(ray.src) }),
         ]);
         for (let i = rays.length; i < (prev?.count ?? 0); i++) entries.push([`rays/${key}/${i}`, null]);
         const cancel = state.after(raysDebug.secs, () => state.clearRays(key));
@@ -1764,7 +1647,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           const ahead = { x: 2 * toward.x - npc.point.x, y: 2 * toward.y - npc.point.y };
           if (
             w.findRoomContaining(toward)?.grKey !== grKey &&
-            Math.hypot(toward.x - at.x, toward.y - at.y) < 2 * doorwayOut
+            Math.hypot(toward.x - at.x, toward.y - at.y) < 2 * doorConfig.doorwayOut
           ) {
             // one in its doorway, just past it: a door's area is refused to walkers whilst the room is full
             await npc.fadeSpawn({ at: w.npc.inDoorArea(toward) ? at : toward, facing: ahead });
@@ -1820,13 +1703,14 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             const done =
               door === undefined ||
               sideOfDoor(head, door) * ducked.side < -clear ||
-              distToSegment(head, door.src, door.dst) > leave;
+              geomService.getDistanceToSeg(head.x, head.y, door.src, door.dst) > leave;
             if (done) state.duckInDoorway(npcKey, null);
             continue;
           }
           for (const gdKey of nearby) {
             const door = w.door.byKey[gdKey];
-            if (door === undefined || distToSegment(head, door.src, door.dst) >= reach) continue;
+            if (door === undefined || geomService.getDistanceToSeg(head.x, head.y, door.src, door.dst) >= reach)
+              continue;
             // stood under its lintel, or heading through it: not passing by
             const under =
               state.insideDoorways.get(npcKey)?.gdKey === gdKey && Math.abs(sideOfDoor(head, door)) <= clear;
@@ -1969,7 +1853,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           blockingGdKey: door.gdKey,
           nearbyPoint: doorNode.astar.centroid
             .clone()
-            .addScaled(door.normal, doorwayOut * (indexOfRoomId === 0 ? 1 : -1)), // out of the way of the door
+            .addScaled(door.normal, doorConfig.doorwayOut * (indexOfRoomId === 0 ? 1 : -1)), // out of the way of the door
         };
       },
       toggleDoor(gdKey, opts = {}) {
@@ -2134,6 +2018,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           state.moveFailed(npc, e);
         }
       },
+      async warpTo(npc, to) {
+        const blocked = await state.testTargetUnreachable(npc, w.findRoomContaining(to));
+        const near = blocked === null ? null : w.npc.getClosestPoly(blocked.nearbyPoint).position;
+        await npc.fadeSpawn({ at: near === null ? to : { x: near[0], y: near[2] }, facingTarget: true });
+        if (blocked !== null)
+          throw state.refusesWalker(blocked.blockingGdKey, npc.key) ? state.roomFull(npc) : Error("locked");
+      },
     }),
   );
 
@@ -2145,51 +2036,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
     return () => void sub.unsubscribe();
   }, []);
 }
-
-/** Metres between the points `besideDoable` tries, the ways it tries round the doable, and metres a radian off costs */
-const [besideStep, besideRays, besideTurnCost] = [0.1, 16, 0.3] as const;
-const [tmpBox2, tmpVec2] = [new THREE.Box2(), new THREE.Vector2()];
-/**
- * The least blocked of `tried`, the cheapest of those, by its ray to the doable `casts[i]`. Blocked by another obstacle,
- * e.g. boxed in by desks, beats a wall or shut door, e.g. behind a cubicle's partition
- */
-function leastBlocked(
-  tried: { p: Geom.VectJson; cost: number }[],
-  casts: (null | JshCli.RaycastResult)[],
-  own: (null | string)[],
-) {
-  /** What stands between it and the doable: 0 nothing, 1 another obstacle e.g. a desk, 2 a wall or shut door */
-  const blockOf = (cast: null | JshCli.RaycastResult) =>
-    cast === null ? 0 : cast.hit !== null || cast.hitDoor !== null ? 2 : passesOther(cast, own) ? 1 : 0;
-  let best = null as null | { p: Geom.VectJson; cost: number; block: number };
-  tried.forEach(({ p, cost }, i) => {
-    const block = blockOf(casts[i]);
-    if (best === null || block < best.block || (block === best.block && cost < best.cost)) best = { p, cost, block };
-  });
-  return best?.p ?? null;
-}
-
-/** Whether a ray passed an obstacle besides those keyed `own`, e.g. a desk between a seat and the floor */
-function passesOther(cast: JshCli.RaycastResult, own: (null | string)[]) {
-  return cast.obstacles.some((o) => own.includes(obstacleKey(o.gmId, o.obstacleId)) === false);
-}
-
-/** An obstacle's key across the map, e.g. `0:7` */
-const obstacleKey = (gmId: number, obstacleId: number) => `${gmId}:${obstacleId}`;
-
-/** Whether `p` is in front of `of`, which faces `front` */
-const inFront = (p: Geom.VectJson, of: Geom.VectJson, front: Geom.VectJson) =>
-  (p.x - of.x) * front.x + (p.y - of.y) * front.y > 0;
-
-/** Half a quad's or point's width and height in metres, as its image has them: nought for anything else */
-function halfSizeOf(sheets: WorldState["sheets"], def: Geomorph.DecorDef) {
-  const entry = def.type === "quad" || def.type === "point" ? sheets.decor[def.img ?? ""] : undefined;
-  const scale = (sguToWorldScale / 2) * (def.type === "point" ? (def.scale ?? 1) : 1);
-  return [entry?.originalWidth ?? 0, entry?.originalHeight ?? 0].map((x) => x * scale);
-}
-
-/** Where an item is put down: its middle, how high what it stands on is, and how a quad is turned */
-type DropSpot = Geom.VectJson & { y3d: number; linear?: [number, number, number, number] };
 
 export type State = {
   /** A carried keycard's `meta.door` joins their keys, and the card is gone — only on the map it is of */
@@ -2205,9 +2051,9 @@ export type State = {
   /** Those putting something down or picking something up right now */
   handling: Set<string>;
   /** Where they could put that item down: on a `meta.surface` obstacle in reach, in their room, all of it fitting and squared up to the edge */
-  getDropSpot(npcKey: string, def: Geomorph.DecorDef): null | DropSpot;
+  getDropSpot(npcKey: string, def: Geomorph.DecorDef): null | itemDrop.DropSpot;
   /** A carried def as it would stand at the spot, under a key no decor has */
-  getItemDefAt(def: Geomorph.DecorDef, at: DropSpot): Geomorph.DecorDef;
+  getItemDefAt(def: Geomorph.DecorDef, at: itemDrop.DropSpot): Geomorph.DecorDef;
   /** Runs it unless they are `handling` something already */
   handle(npcKey: string, run: () => Promise<void>): void;
   /** They turn to the point and reach out as `clip` has it, with their free hand unless told which — then `act`, as it gets there */
@@ -2368,6 +2214,8 @@ export type State = {
   /** Fails everything waiting on `requestUnreachable`, e.g. because the map is going */
   rejectPendingUnreachable(err: Error): void;
   getPoint(npcKey: string): Meta<JshCli.GroundPoint>;
+  /** Takes them off their doable toward where they face, with no walk after: the hud-toast's "x" */
+  getUp(npcKey: string): Promise<void>;
   /** Whoever living is where `npc` falls dead steps aside, the player too — see `anim.inTheWay` */
   makeWayFor(npc: Npc): void;
   move(opts: JshCli.MoveOpts): Promise<void>;
@@ -2440,6 +2288,8 @@ export type State = {
     /** From `getMoveId` in `move`: a newer move ends this one */
     moveId: number,
   ): Promise<void>;
+  /** Fades them straight to `to`, as `move=warp` moves, else to a door in the way they can't pass. Over `npc.warpSecs` if set */
+  warpTo(npc: Npc, to: MaybeMeta<Geom.VectJson>): Promise<void>;
   /**
    * @param planning asks whether they COULD pass it, rather than whether they could pass it from
    * where they stand — a locked door standing open counts, since walking up to it is what grants
@@ -2591,115 +2441,14 @@ export type State = {
   tryPutNpcIntoRoom(npc: Npc): void;
 };
 
-const emptySet = new Set<Geomorph.GmDoorKey>();
-
-/**
- * How far CLEAR of a door an npc it cannot pass is kept: their own radius, and a margin on top.
- * Their body would otherwise stand through the panel, and reach far enough to trip its inside sensor
- */
+type RaycastOpts = { offMap?: boolean; key?: string };
 
 const emptyMeta = {};
-/** Sat, the arm's aim waits for the hand to clear the table, and lets go before it comes back under; the head only glances, the whole way */
-function easeSitAim(aim: { weight: number; head?: number }, t: number) {
-  const { smoothstep } = THREE.MathUtils;
-  const { aimIn, aimOut, look, homeSecs } = inventoryConfig.sitReach;
-  aim.weight = reachAimWeight * smoothstep(t, ...aimIn) * (1 - smoothstep(t, ...aimOut));
-  aim.head = look * smoothstep(t, 0, aimIn[1]) * (1 - smoothstep(t, aimOut[0], homeSecs));
-}
-
-/** Their hand, down the forearm that an aimed reach lines up on its target — model units */
-const reachFrom = new THREE.Vector3(0, -0.3, 0);
-/** How far of the way an aimed reach swings: short of all of it, else the arm lies flat back */
-const reachAimWeight = 0.75;
-/** Metres from a door's centre to its doorway outside, past its door area */
-const doorwayOut = 0.6;
 
 /** Metres an edit may nudge a doable whilst its doer stays on it */
 const reseatMetres = 0.25;
 
-/** Is `to` close behind `npc`, where stepping back beats turning round? */
-function isBackStep(npc: Npc, to: Geom.VectJson, config: import("./NPCs").State["config"]) {
-  const [dx, dz] = [to.x - npc.position.x, to.y - npc.position.z];
-  const dist = Math.hypot(dx, dz);
-  const ahead = -dx * Math.sin(npc.rotation.y) - dz * Math.cos(npc.rotation.y);
-  return dist < config.dist.backStep && ahead < dist * Math.cos(config.angle.backStep);
-}
-
 /** `offMap`: `dst` may lie off the map. `key`: the rays overlay draws each key's last casts, in place of its earlier */
-type RaycastOpts = { offMap?: boolean; key?: string };
-
-/** A cast the rays overlay draws, `y` metres up */
-type ShownRay = { src: Geom.VectJson; dst: Geom.VectJson; result: null | JshCli.RaycastResult; y?: number };
-
-/** The rays overlay: how long each shows, its default height, and its look as `sees --debug`'s */
-const raysDebug = {
-  secs: 2,
-  y: 1.1,
-  style: { width: 0.008, opacity: 0.6, discRadius: 0.03 },
-  /** By what stopped it */
-  color: { wall: "#e04040", door: "#f0a030", none: "#40d080", failed: "#808080" },
-} as const;
-
-/** A ray from its start, through each crossing, to where it stopped: coloured by what stopped it */
-function rayPolyline({ src, dst, result, y = raysDebug.y }: ShownRay): Polyline {
-  const { color, style } = raysDebug;
-  const len = Math.hypot(dst.x - src.x, dst.y - src.y) || 1;
-  const along = (m: number): [number, number, number] => [
-    src.x + ((dst.x - src.x) * m) / len,
-    src.y + ((dst.y - src.y) * m) / len,
-    y,
-  ];
-  const end = result?.hit ?? dst;
-  const points: [number, number, number][] = [
-    [src.x, src.y, y],
-    ...(result?.debug?.crossings ?? []).map(along),
-    [end.x, end.y, y],
-  ];
-  const stoppedBy =
-    result === null ? "failed" : result.hit === null ? "none" : result.hitDoor !== null ? "door" : "wall";
-  return { ...style, points, color: color[stoppedBy] };
-}
-
-/** Metres from `p` to the segment from `a` to `b` */
-function distToSegment(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
-
-/** Their head's pivot in plan, as last drawn. Else where they stand */
-function headPointOf(npc: Npc): Geom.VectJson {
-  const bone = npc.anim.upperHead.entry?.bone;
-  if (bone === undefined) return npc.point;
-  const { x, z } = tmpVec3.setFromMatrixPosition(bone.matrixWorld);
-  return { x, y: z };
-}
-const tmpVec3 = new THREE.Vector3();
-
-/** Signed metres from `p` to the door's line, positive where its `normal` points */
-function sideOfDoor(p: Geom.VectJson, door: { src: Geom.VectJson; normal: Geom.VectJson }) {
-  return (p.x - door.src.x) * door.normal.x + (p.y - door.src.y) * door.normal.y;
-}
-
-/** Whether a moving npc's path, from where they stand through their next corners, crosses the segment from `a` to `b` */
-function pathCrosses(npc: import("./npc").Npc, a: Geom.VectJson, b: Geom.VectJson) {
-  if (npc.isMoving() === false || npc.agent === null) return false;
-  let from = npc.point;
-  for (const { position } of npc.agent.corners) {
-    const to = { x: position[0], y: position[2] };
-    if (segmentsCross(from, to, a, b)) return true;
-    from = to;
-  }
-  return false;
-}
-
-/** Whether segments `p`–`q` and `a`–`b` cross */
-function segmentsCross(p: Geom.VectJson, q: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
-  const side = (o: Geom.VectJson, s: Geom.VectJson, t: Geom.VectJson) =>
-    (s.x - o.x) * (t.y - o.y) - (s.y - o.y) * (t.x - o.x);
-  return side(p, q, a) * side(p, q, b) <= 0 && side(a, b, p) * side(a, b, q) <= 0;
-}
-
 const noDoors: ReadonlySet<Geomorph.GmDoorKey> = new Set();
 
 /** Pipelines settling slower than this were compiled afresh, so the GPU is cold */

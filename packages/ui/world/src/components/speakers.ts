@@ -1,8 +1,8 @@
 import type * as THREE from "three/webgpu";
-import type { State as WorldState } from "../components/World";
-import { quadBox } from "./decor-box";
-import { slotOf } from "./room-slots";
-import { speechConfig } from "./speech";
+import { quadBox } from "../service/decor-box";
+import { slotOf } from "../service/room-slots";
+import { speechConfig } from "../service/speech";
+import type { State as WorldState } from "./World";
 
 /** A decor quad with `meta.speaker`: `true` or a channel, e.g. `pa` */
 export function isSpeaker(d: Geomorph.Decor | undefined): d is Geomorph.DecorQuad {

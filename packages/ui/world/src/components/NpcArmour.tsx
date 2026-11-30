@@ -37,7 +37,7 @@ export default function NpcArmour() {
         const now = w.gameTime.now();
         state.bursts = state.bursts.filter((b) => b.npc !== npc || b.startSecs === now);
         state.bursts.push({ npc, at: at.clone(), streaks, startSecs: now });
-        flinch(npc.anim, part, at, d);
+        if (npc.ignoreHits.has("armour") === false) flinch(npc.anim, part, at, d);
         state.write();
         state.onTick(); // shown at once, even paused
       },

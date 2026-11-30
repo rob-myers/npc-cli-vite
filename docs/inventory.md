@@ -6,6 +6,8 @@ What an npc has, and the bar that shows the player's. The ONLY doc for it.
 | --- | --- |
 | `ui/world/src/components/WorldHud.tsx` | the bar, `w.hud` |
 | `ui/world/src/components/use-world-events.ts` | what is carried, `w.e.carried`, and held keys |
+| `ui/world/src/components/item-drop.ts` | where an item is put down (`getDropSpot`), and its def there (`getItemDefAt`) |
+| `ui/world/src/components/npc-reach.ts` | the reach out for it (`reachFor`) |
 | `ui/world/src/service/storage.ts` | `carried` (per World), `PersistedNpc.access` (per map) |
 | `ui/world/src/const.env.ts` | `inventoryConfig`: kinds, heights, reach, the most carried |
 | `cli/src/jsh/world/core.ts` | `give`, `take`, `drop`, `inventory` |
@@ -35,8 +37,16 @@ After the slots come buttons for the player themself. A client gets only these. 
 - **strafe** has no button: a double tap of Shift toggles it. Whilst on, a hud-toast "strafe" stays over the bar, its "x" turning it off. Sat or lain, it greys, as they never strafe then, but its "x" (or Shift twice) still turns it off. Turned off mid-move it stays, half transparent with its "x" greyed, whilst the latched move keys are held (`strafeLatch`) A latch from lowering the phaser shows none. With the phaser raised it says "drawn" and the red dot's range, e.g. "drawn 7.3m" ("aim" whilst Space is held), its "x" lowering the phaser, and "strafe" only if it was on, its "x" greyed: a double tap of Shift does nothing then. "drawn" greys whilst something in the way draws the phaser in.
 - **follow**: a press turns it on or off, as `v` does. Whilst on, a hud-toast "followed" stays over the bar ("tethered" whilst gaze mode or a long `r` hold steers them to the pointer), its "x" turning it off.
 - **focal** and **gaze** have no button. Whilst gaze mode is on, or a look caps their frontier (its focal distance) whilst following, a hud-toast stays over the bar: "gaze" in gaze mode, else "focal", then the cap's reach, e.g. "focal 2m", or "focal max" ("gaze max") for a far look (Space held, lowered). Its "x" ends gaze mode and drops the cap. It greys whilst gaze mode yields. Raised, the same hud-toast says "drawn", or "aim" whilst Space is held, its number easing from the focal distance to the red dot's range. Out through a hull window either greys, keeping its last number: there is no range. See Following the player in `docs/camera.md`.
+- **seated**, **lying** or **standing** has no button. Whilst the player is on a doable, a hud-toast names it, its "x" getting them up toward where they face (`w.e.getUp`). It refuses as a move would, e.g. "room full".
+- **picked before** has no button. Whilst a plain pick has replaced those picked, a hud-toast "picked" lists them in its tooltip, its arrow picking them again (`pickedBefore`, `pred.ts`). So it toggles between two selections. jsh adds it (`w.hud.addToast`, by `predicates`).
+- **pick N**: a bounded `pick`, e.g. `pick 3`, keeps a hud-toast saying how many picks remain. Its "x" ends the pick, as if done. It goes when the process ends, killed too.
+- jsh's hud-toasts are green like a tty's text, unboxed, on a second line below the rest (`addToast`, `HudToast`, `JshToast`).
+- Picked labels are blue and italic. Only `lastPicked`'s is bracketed, not italic, and a long press on a picked npc makes them it.
+- Tab on the World focuses the first hud-toast's button, jsh's first, and Enter or Space presses it (`focusKept`). A press gives the World its focus back, but a key on jsh's keeps it, its tooltip open on what changed, unless the toast went.
+- Shift+Tab on the World focuses the World menu's trigger (`focusTrigger`). Enter or Space opens it, ↑ and ↓ step through its controls (`stepFocus`), and Escape closes it, giving the World its focus back. Whilst something else in the World has focus, arrows, Enter, Space, Home, End and Escape are its own (`isControlKey`). Letters, e.g. wasd, still reach the World.
 - **sound**: a hud-toast always over the bar, "muted" or "unmuted" with a speaker icon. A press toggles it. It starts muted, and is kept across visits (`soundMute`, `@npc-cli/util/sound-mute`). See `docs/audio.md`.
 - **disconnected**: a blue hud-toast on its own line above the rest, with a plugs icon and a note "connect a tty or world", shown on a click or tap, until a jsh session first reaches the World (`w.wasReadyFor`, filled by `w.isReady(connectionKey)` as `awaitWorld` asks). Until then no profile has run, so e.g. `sounds` plays nothing.
+- A right press on the bar or a hud-toast is the World's, e.g. a look, unless it lands on a slot with a menu (`passRightPress`). The browser's menu never shows over them.
 - All hud-toasts stay hidden until the World has booted (`w.e.bootedAt`, set by `w.e.setBooted` once the first map is warmed), then fade in together.
 - **compass**: the point `w` heads nearest, and a marker on its rim where `w` heads on screen. A grey arc of its circle shows where they look. A far look thickens it, turns it green and shrinks the letter.
 - **options** (`PlayerMenu`, a gear), last: right-most, or bottom-most in a column: a menu of saved toggles, each in the World's store and highlighted whilst on, which stays open as one is toggled. In order: **decorations** and **grid** (`w.debug.toggleDecor`, `toggleGrid`), **room labels** (`roomLabelsShown`, `w.roomLabels.setShown`), and **spots** (`w.spots.toggle`). Each is read afresh as the menu draws, so one toggled elsewhere, e.g. by the `0` key, shows.
@@ -92,7 +102,7 @@ ONE arm. After `reachSecs` the item is there and their arm comes back. It stays 
 put down one thing at a time.
 
 Taking is the same in reverse (`w.e.takeItem`): they turn to the item and reach, the `pick_up` clip. After
-`reachSecs` it is theirs and gone from the map. Both share `w.e.reachFor`. As the item changes hands, either emits `item-handled`
+`reachSecs` it is theirs and gone from the map. Both share `w.e.reachFor` (`components/npc-reach.ts`). As the item changes hands, either emits `item-handled`
 (`kind`, `taken`, `floor`), which jsh `sounds` plays: see `docs/audio.md`.
 
 Which arm:

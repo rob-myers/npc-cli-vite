@@ -33,12 +33,12 @@ import {
 } from "../const.npc";
 import { bodyShapeOf, setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
-import { setOverlayBackfaces } from "../service/npc-material";
 import { bodyPartPoint } from "../service/phaser-beam";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import { NpcAnimation } from "./npc-animation";
+import { setOverlayBackfaces } from "./npc-material";
 
 export class Npc {
   key: string;
@@ -159,6 +159,12 @@ export class Npc {
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
   /** Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncIdleAvoid` */
   idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
+  /** Their skin's `move=warp` meta: every move fades straight there in `warpSecs`, `0` a blink. Else `null`, they walk */
+  warpSecs: null | number = null;
+  /** Their skin's `ignoreHits` meta, e.g. `ignoreHits=hit,armour`: shot so, they play nothing */
+  ignoreHits: ReadonlySet<JshCli.ShotOutcome> = new Set();
+  /** Their skin's `cannotDo` meta, e.g. `cannotDo=sit,lie`: those doables throw `not doable` */
+  cannotDo: ReadonlySet<string> = new Set();
 
   get clips() {
     return this.skinClips ?? this.w.npc.clips;
@@ -244,6 +250,7 @@ export class Npc {
     this.anim.moveClip = this.clips.walk;
     this.anim.idleClip = this.clips[defaultIdleAnimationClipKey];
     this.syncSkinShape();
+    this.syncSkinTraits();
     this.syncSkinFx();
   }
 
@@ -291,16 +298,23 @@ export class Npc {
     // `system-ui` has the lighter weights, which plain `sans-serif` may not
     const isPlayer = this.w.player.is(this.key);
     const { color } = this.labelStyle;
+    const ring = this.w.rings?.selectRingByNpc.get(this.key);
+    /** Their select ring's colour whilst it is up */
+    const selected = ring !== undefined && ring.fade.to > 0 ? `#${ring.color.getHexString()}` : null;
     const { labelColor = otherNpcLabelColor, labelOpacity = 0.35, labelHalo = "" } = this.w.getTheme().npcs;
-    ct.fillStyle = isPlayer === false && color === defaultNpcLabelColor ? labelColor : color;
     const weight = npcLabelWeight[this.w.touchDevice ? "touch" : "desktop"];
-    ct.font = `${isPlayer ? weight.player : weight.other} 36px system-ui, sans-serif`;
-    ct.globalAlpha = isPlayer ? 1 : labelOpacity;
+    // speaking's spaced brackets win
+    const { speaking, bracketed } = this.labelStyle;
+    const labelText = speaking ? `[ ${this.key} ]` : bracketed ? `[${this.key}]` : this.key;
+    /** Brackets mark it already, so no italics too */
+    const italic = selected !== null && labelText === this.key ? "italic " : "";
+    ct.font = `${italic}${isPlayer ? weight.player : weight.other} 36px system-ui, sans-serif`;
     ct.textAlign = "center";
     ct.textBaseline = "middle";
     ct.letterSpacing = "0.1em";
-
-    const labelText = this.labelStyle.speaking ? `[ ${this.key} ]` : this.key;
+    ct.fillStyle = selected || (isPlayer === false && color === defaultNpcLabelColor ? labelColor : color);
+    // selected, a little clearer
+    ct.globalAlpha = isPlayer ? 1 : selected ? Math.max(labelOpacity, selectedLabelOpacity) : labelOpacity;
     // a halo beneath, so it reads on a light floor and a dark one
     if (isPlayer === false && labelHalo !== "") {
       Object.assign(ct, { strokeStyle: labelHalo, lineWidth: 7, lineJoin: "round" });
@@ -310,10 +324,10 @@ export class Npc {
     ct.globalAlpha = 1;
     const m = ct.measureText(labelText);
     this.labelRectUniform.value.set(
-      (width / 2 - m.actualBoundingBoxLeft - labelPickPadPx) / width,
-      (height / 2 - m.actualBoundingBoxAscent - labelPickPadPx) / height,
-      (width / 2 + m.actualBoundingBoxRight + labelPickPadPx) / width,
-      (height / 2 + m.actualBoundingBoxDescent + labelPickPadPx) / height,
+      (width / 2 - m.actualBoundingBoxLeft - labelBoxPadPx) / width,
+      (height / 2 - m.actualBoundingBoxAscent - labelBoxPadPx) / height,
+      (width / 2 + m.actualBoundingBoxRight + labelBoxPadPx) / width,
+      (height / 2 + m.actualBoundingBoxDescent + labelBoxPadPx) / height,
     );
 
     this.w.texNpcLabel.updateIndex(this.labelLayerIndex);
@@ -403,11 +417,15 @@ export class Npc {
     const doResult = this.w.npc.findFreeDoMeta(at.meta ?? {}, this.key, groundTarget);
     const ringAt = doResult.meta.groundPoint ?? groundTarget;
     const ringHeight = doResult.meta.y;
+    const blink = this.warpSecs === 0;
+    const speed = this.warpSecs === null || blink ? undefined : 2 / this.warpSecs;
 
     try {
       this.w.bubble.setShown(this.key, false);
-      this.w.rings.showSpawnRing(this.key, ringAt, ringHeight);
-      await this.fadeOut();
+      if (!blink) {
+        this.w.rings.showSpawnRing(this.key, ringAt, ringHeight);
+        await this.fadeOut(speed);
+      }
 
       await this.w.npc.spawn({
         npcKey: this.key,
@@ -421,8 +439,10 @@ export class Npc {
       });
       this.anim.faceAhead(); // unseen, else the follow swings round after their head
 
-      this.w.rings.fadeOutSpawnRing(this.key);
-      await this.fadeIn();
+      if (!blink) {
+        this.w.rings.fadeOutSpawnRing(this.key);
+        await this.fadeIn(speed);
+      }
     } catch (e) {
       // teleport (or the fade preceding it) failed — drop the ring immediately, no fade
       this.w.rings.removeSpawnRing(this.key);
@@ -713,14 +733,16 @@ export class Npc {
     this.w.r3f?.invalidate();
   }
 
-  /** Selector ring */
+  /** Selector ring, whose colour their label takes, bracketed */
   setRing(color?: THREE.ColorRepresentation) {
     if (color) {
       this.w.rings.showSelectRing(this.key, color);
     } else {
       this.w.rings.hideSelectRing(this.key);
     }
-    this.w.view.forceUpdate();
+    this.drawLabel();
+    this.w.rings.onTick(); // shown at once, even paused: a whole `forceUpdate` costs a frame
+    this.w.r3f?.invalidate();
   }
 
   setSkin(skinKey?: string) {
@@ -729,6 +751,7 @@ export class Npc {
     if (skinIndex === -1) console.warn(`${this.key}: skin "${skinKey}" not found`);
     this.skinIndexUniform.value = skinIndex;
     this.syncSkinShape();
+    this.syncSkinTraits();
     // the same skin again, e.g. a reload of the skins, keeps jsh `fx` and their clips
     if (this.skinKey === prevKey) return;
     this.syncSkinFx();
@@ -738,23 +761,28 @@ export class Npc {
 
   /**
    * Their skin's `clips` meta, a prefix, plays each clip `{prefix}_{key}` in place of `key`, e.g. `scp_096_walk`.
-   * Their move and idle clips follow.
+   * Its `tuck` meta plays `phaser_aim_tuck` in place of `phaser_aim_avoid`. Their move and idle clips follow.
    */
   syncSkinClips() {
     const prev = this.clips;
     const base = this.w.npc.clips;
-    const prefix = this.w.npc.getSkinMeta(this.skinKey ?? "").clips;
+    const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const prefix = typeof meta.clips === "string" ? meta.clips : null;
+    const tuck = meta.tuck === true;
+    /** The key of the clip played in place of `key` */
+    const ownKeyOf = (key: string) =>
+      (tuck && key === "phaser_aim_avoid" ? "phaser_aim_tuck" : `${prefix}_${key}`) as AnimationClipKey;
     this.skinClips =
-      typeof prefix === "string"
+      prefix !== null || tuck
         ? mapValues(base, (clip, key) => {
-            const own = base[`${prefix}_${key}` as AnimationClipKey];
+            const own = base[ownKeyOf(key)];
             if (own === undefined || own.tracks.length === 0) return clip; // e.g. a clip since removed
             own.userData.clipKey = key; // so its pose is `key`
             return own;
           })
         : null;
     const idle = defaultIdleAnimationClipKey;
-    const found = this.skinClips === null ? undefined : base[`${prefix}_${idle}_avoid` as AnimationClipKey];
+    const found = prefix === null ? undefined : base[`${prefix}_${idle}_avoid` as AnimationClipKey];
     const drawn = found !== undefined && found.tracks.length > 0 ? found : undefined;
     if (drawn !== undefined) drawn.userData.clipKey = idle; // so its pose is the idle's
     this.idleAvoid =
@@ -766,6 +794,14 @@ export class Npc {
     };
     if (this.anim.moveClip !== undefined) this.anim.moveClip = remap(this.anim.moveClip);
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
+  }
+
+  /** Their skin's `move`, `warpSecs`, `ignoreHits` and `cannotDo` meta */
+  syncSkinTraits() {
+    const { move, warpSecs, ignoreHits, cannotDo } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
+    this.ignoreHits = new Set(listOf(ignoreHits) as JshCli.ShotOutcome[]);
+    this.cannotDo = new Set(listOf(cannotDo));
   }
 
   /** Their skin's `fx` meta, if any, else none */
@@ -845,8 +881,10 @@ export type NpcInit = {
   fxAmount: THREE.UniformNode<"float", number>;
 };
 
-/** Pixels the label's pick box reaches beyond its text */
-const labelPickPadPx = 2;
+/** Pixels the label's text box reaches beyond its text */
+const labelBoxPadPx = 2;
+/** How opaque another npc's label is whilst they are selected, at least */
+const selectedLabelOpacity = 0.6;
 
 /** How far `ensureLegalPosition` looks for ground the npc is allowed to stand on */
 const legalPositionHalfExtents: Vec3 = [1.5, 1, 1.5];
@@ -877,3 +915,8 @@ const labelMoveSecs = 0.3;
 const labelBaseGap = 0.04;
 
 const tmpUp = new THREE.Vector3();
+
+/** A skin meta's comma-separated list, e.g. `ignoreHits=hit,armour` */
+function listOf(value: unknown) {
+  return typeof value === "string" ? value.split(",") : [];
+}

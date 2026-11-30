@@ -2,6 +2,10 @@ lastPicked () {
   echo /shared/pred/lastPicked
 }
 
+picked () {
+  /shared/pred/picked | map Array.from
+}
+
 pickGdKey () {
   pick as:meta.gdKey 1
 }

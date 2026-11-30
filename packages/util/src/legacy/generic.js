@@ -322,33 +322,179 @@ export function isStringInt(input) {
 
 /**
  * Outputs JS expressions.
+ * A positive `inspectDepth` is for display only: built-ins as the console shows them, and `{...}` past that depth.
+ * Pretty, a nested value stays on one line if it fits `width` columns.
  * @param {*} input
  * @returns {string}
  */
-export function jsStringify(input, pretty = false, suppressFunctions = false) {
+export function jsStringify(input, pretty = false, suppressFunctions = false, inspectDepth = 0, width = 80) {
+  /** @type {DisplayCtxt} */
+  const ctxt = { depth: 0, inspectDepth, suppressFunctions, width };
+  /** @type {Replacer} */
+  const replacer = (value, indent, stringify, key) => {
+    if (value instanceof Promise) {
+      return "{ /* Promise */ }";
+    }
+    if (typeof value?._internalRoot === "object") {
+      return undefined;
+    }
+    if (inspectDepth > 0) {
+      const shown = displayValue(value, indent, stringify, key, ctxt, replacer);
+      if (shown !== null) return shown;
+    }
+    // use double-quotes instead of single-quotes
+    if (typeof value === "string") {
+      return '"' + value.replace(/"/g, '\\"') + '"';
+    }
+    if (value instanceof URL) {
+      return `new URL(${JSON.stringify(value.href)})`;
+    }
+    if (suppressFunctions === true && typeof value === "function") {
+      return undefined;
+    }
+    return stringify(value);
+  };
+  return javascriptStringify(input, replacer, pretty === true ? 2 : undefined) ?? "";
+}
+
+/**
+ * How `jsStringify` displays a value, else `null` to write it as JS.
+ * @param {*} value
+ * @param {string} indent
+ * @param {(x: any) => string | undefined} stringify
+ * @param {PropertyKey | undefined} key
+ * @param {DisplayCtxt} ctxt
+ * @param {Replacer} replacer
+ * @returns {string | undefined | null}
+ */
+function displayValue(value, indent, stringify, key, ctxt, replacer) {
+  if (typeof value === "string") {
+    return ctxt.depth > 0 && value.length > maxShownString
+      ? `${JSON.stringify(value.slice(0, maxShownString))}… (+${value.length - maxShownString} chars)`
+      : null;
+  }
+  if (typeof value === "function") {
+    return ctxt.depth > 0 ? `ƒ ${value.name || "anonymous"}` : null;
+  }
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  if (typeof Node !== "undefined" && value instanceof Node) {
+    return `${value.constructor.name} {...}`;
+  }
+  const opaque = isOpaqueBuiltIn(value);
+  if (ctxt.depth >= ctxt.inspectDepth) {
+    return opaque ? `${value.constructor?.name ?? "Object"} {...}` : Array.isArray(value) ? "[...]" : "{...}";
+  }
+  ctxt.depth++;
+  try {
+    if (indent && ctxt.depth > 1 && entryCount(value) * 2 <= ctxt.width) {
+      const inline = jsStringify(value, false, ctxt.suppressFunctions, ctxt.inspectDepth - ctxt.depth + 1);
+      const keyLength = typeof key === "string" ? key.length + 2 : 0;
+      if (shownLength(inline) <= ctxt.width - indent.length * (ctxt.depth - 1) - keyLength - 1) return inline;
+    }
+    return opaque ? inspectBuiltIn(value, (x) => replacer(x, indent, stringify), indent) : stringify(value);
+  } finally {
+    ctxt.depth--;
+  }
+}
+
+/** @typedef {(value: any, indent: string, stringify: (x: any) => string | undefined, key?: PropertyKey) => string | undefined} Replacer */
+
+/**
+ * @typedef DisplayCtxt
+ * @property {number} depth How deep the value being written is.
+ * @property {number} inspectDepth
+ * @property {boolean} suppressFunctions
+ * @property {number} width
+ */
+
+/**
+ * Whether `javascript-stringify` cannot write it, e.g. a `URL`.
+ * @param {*} value
+ */
+function isOpaqueBuiltIn(value) {
   return (
-    javascriptStringify(
-      input,
-      (value, _indent, stringify) => {
-        // use double-quotes instead of single-quotes
-        if (typeof value === "string") {
-          return '"' + value.replace(/"/g, '\\"') + '"';
-        }
-        if (value instanceof Promise) {
-          return "{ /* Promise */ }";
-        }
-        if (suppressFunctions === true && typeof value === "function") {
-          return undefined;
-        }
-        if (typeof value?._internalRoot === "object") {
-          return undefined;
-        }
-        return stringify(value);
-      },
-      pretty === true ? 2 : undefined,
-    ) ?? ""
+    typeof value === "object" &&
+    value !== null &&
+    !ArrayBuffer.isView(value) &&
+    !stringifiableTags.has(Object.prototype.toString.call(value))
   );
 }
+
+/**
+ * Its own keys and inherited getters, as the console shows them.
+ * @param {*} value
+ * @param {(x: any) => string | undefined} show
+ * @param {string} indent One level of indentation, empty for one line.
+ */
+function inspectBuiltIn(value, show, indent) {
+  const keys = new Set(Object.keys(value));
+  for (
+    let proto = Object.getPrototypeOf(value);
+    proto && proto !== Object.prototype;
+    proto = Object.getPrototypeOf(proto)
+  ) {
+    for (const [key, desc] of Object.entries(Object.getOwnPropertyDescriptors(proto))) {
+      if (desc.get !== undefined) keys.add(key);
+    }
+  }
+  const entries = [...keys].flatMap((key) => {
+    try {
+      return `${key}:${indent ? " " : ""}${show(value[key])}`;
+    } catch {
+      return [];
+    }
+  });
+  const name = value.constructor?.name ?? "Object";
+  if (!indent) return `${name} {${entries.join(",")}}`;
+  const lines = entries.map((entry) => indent + entry.split("\n").join(`\n${indent}`));
+  return `${name} {\n${lines.join(",\n")}\n}`;
+}
+
+/** In a display, a nested string longer than this is cut short. */
+const maxShownString = 80;
+
+/**
+ * Its length once the tty spaces each `,` and `:`.
+ * @param {string} text
+ */
+export function shownLength(text) {
+  let length = text.length;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 44 || c === 58) length++; // `,` or `:`
+  }
+  return length;
+}
+
+/**
+ * How many entries it shows, at least.
+ * Each takes two columns or more, so a print of more than `width / 2` cannot fit one line.
+ * @param {object} value
+ */
+function entryCount(value) {
+  return Array.isArray(value) ? value.length : Object.keys(value).length;
+}
+
+/** The built-ins `javascript-stringify` writes, by `Object.prototype.toString` */
+const stringifiableTags = new Set(
+  [
+    "Array",
+    "Object",
+    "Error",
+    "Date",
+    "String",
+    "Number",
+    "Boolean",
+    "Set",
+    "Map",
+    "RegExp",
+    "global",
+    "Window",
+    "Promise",
+  ].map((name) => `[object ${name}]`),
+);
 
 /**
  * Potentially unsafe.

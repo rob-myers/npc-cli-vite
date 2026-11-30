@@ -34,9 +34,11 @@ export class SidestepLookout {
       const { agent } = by;
       const speed = Math.hypot(agent.velocity[0], agent.velocity[2]);
       const heading = headingOf(by);
-      const path = pathOf(by);
       /** The furthest apart they can be, for the walker to reach them in time */
       const reach = speed * c.anticipateSecs + 2 * agent.radius;
+      /** Passing through, e.g. a wasd step, their path stops short of where they go */
+      const passing = by.anim.arrive === false;
+      const path = passing ? carriedOn(pathOf(by), heading, reach) : pathOf(by);
       bump(this.tally.looks, key);
       let nearest = Infinity;
 
@@ -64,15 +66,15 @@ export class SidestepLookout {
           this.note(npc.key, "failed-course");
           continue;
         }
-        // 7. soon, and before the walker arrives
+        // 7. soon, and before the walker arrives, unless passing through
         const between = Math.hypot(dx, dy);
         const eta = Math.max(0, between - agent.radius - (npc.agent?.radius ?? 0)) / Math.max(speed, c.headingMin);
-        if (eta > c.anticipateSecs || by.distanceTo(by.last.dst) < between) {
+        if (eta > c.anticipateSecs || (passing === false && by.distanceTo(by.last.dst) < between)) {
           this.note(npc.key, "failed-soon");
           continue;
         }
         this.note(npc.key, "passed-coming");
-        yield { walker: by, npc, eta };
+        yield { walker: by, npc, eta, passing };
       }
 
       // 8. next look: no sooner than they could be in reach of the nearest
@@ -244,7 +246,8 @@ type IsFree = (npc: JshCli.Npc) => null | string;
 type Ignore = (walkerKey: string) => boolean;
 
 /** A walker coming at an npc, and in how many seconds they reach them */
-type Coming = { walker: JshCli.Npc; npc: JshCli.Npc; eta: number };
+/** `passing`: the walker passes through, e.g. a wasd step, so their path was carried on */
+type Coming = { walker: JshCli.Npc; npc: JshCli.Npc; eta: number; passing: boolean };
 
 /**
  * A walker's crowd neighbour, holding them up when `why` is `null`. `seg` shows why not, for `--debug`:
@@ -342,6 +345,14 @@ export const lookoutConfig = {
 /** Where `walker` is, then their next corners */
 export function pathOf(walker: JshCli.Npc) {
   return [walker.point, ...(walker.agent?.corners ?? []).map(({ position: [x, , z] }) => ({ x, y: z }))];
+}
+
+/** `path` carried on `metres` past its end along `heading`, as one passing through goes on */
+function carriedOn(path: Geom.VectJson[], heading: null | Geom.VectJson, metres: number) {
+  if (heading === null) return path;
+  const length = Math.hypot(heading.x, heading.y); // above `headingMin`
+  const end = path[path.length - 1];
+  return [...path, { x: end.x + (heading.x / length) * metres, y: end.y + (heading.y / length) * metres }];
 }
 
 /** Metres from `p` to the nearest leg of `path` */

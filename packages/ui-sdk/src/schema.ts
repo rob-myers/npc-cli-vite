@@ -9,7 +9,7 @@ const mirrored: Record<UiRegistryKey, true> = {
   Audio: true,
   Decorator: true,
   Jsh: true,
-  JshPrelude: true,
+  Autorun: true,
   MapEdit: true,
   SkipNet: true,
   Tabs: true,

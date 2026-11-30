@@ -39,6 +39,21 @@ A `TexArray` can hold the same pixels in three places:
 At the floor's size, 3030 x 3030, one layer is 35 MB in each. So the count of layers, and which of the
 three an array really needs, is most of the story.
 
+## Mipmaps of one layer
+
+`three` is patched so an update of some layers (`updateIndex`, `addLayerUpdate`) rebuilds the mipmaps of
+those layers alone (`patches/three@0.184.0.patch`, under `patchedDependencies` in `pnpm-workspace.yaml`).
+
+- Unpatched, WebGPU uploads just the layers updated, but rebuilds every layer's mipmaps: one pass per
+  layer per level. For the npc labels (256 layers, 8 levels) that was a 90 to 150 ms frame per label
+  redrawn, e.g. on a spawn or a selection. As of `three` 0.187.0 it still is.
+- `updateTexture` notes the layers (`textureData.mipLayers`) before clearing them. `generateMipmaps` runs
+  only their passes, each tagged with its layer. A layer's mips depend on it alone. Any other request,
+  e.g. a full upload or a render target, still rebuilds them all.
+- Only `build/three.webgpu.js` and `build/three.webgpu.nodes.js` are patched, which `three/webgpu` loads.
+- Edit it as navcat's is (`docs/navcat.md`, Editing the patch), as `three@0.184.0`. A `three` upgrade needs
+  it again, unless upstream has done the same.
+
 ## Done
 
 - **The floor is one layer per geomorph KEY**, not per instance, as the ceiling's always were. On

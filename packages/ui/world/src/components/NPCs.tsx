@@ -41,7 +41,7 @@ import {
   poseConfig,
 } from "../const.npc";
 import { mirrorClip } from "../service/clips";
-import { postCorpseCollider } from "../service/corpse-body";
+import { corpseCollider } from "../service/corpse-body";
 import {
   addBodyPartAttr,
   addEmptyBillboardOffset,
@@ -50,7 +50,6 @@ import {
 } from "../service/geometry";
 import { helper } from "../service/helper";
 import { npcHot, swapNpcClasses } from "../service/npc-hot";
-import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "../service/npc-material";
 import { npcToBodyKey } from "../service/physics-bijection";
 import { npcJointToPickGreen } from "../service/pick";
 import { neverShownSlot } from "../service/room-slots";
@@ -61,6 +60,7 @@ import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
 import { emptyAnimationClip, type HitOutcome } from "./npc-animation";
+import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
 import useNearbyNpcs from "./use-nearby-npcs";
 import { WorldContext } from "./world-context";
@@ -236,8 +236,10 @@ export default function NPCs() {
       },
       findFreeDoMeta(meta, npcKey, near) {
         const currentDecorKey = state.npcToDoable[npcKey] ?? null;
+        const { cannotDo } = state.npc[npcKey] ?? {};
 
         if (typeof meta.do === "string") {
+          if (cannotDo?.has(meta.do)) throw Error("not doable");
           const otherNpcKey = state.doableToNpc[meta.decorKey] ?? null;
           return otherNpcKey !== null && otherNpcKey !== npcKey
             ? { type: "occupied", meta }
@@ -248,6 +250,7 @@ export default function NPCs() {
           const gm = w.gms[meta.gmId];
           const ds = (meta.decorIds as number[]).map((decorId) => gm.decor[decorId] as Geomorph.DecorPoint);
           const found = state.findFreeDoPoint(ds, npcKey, near);
+          if (cannotDo?.has(found?.meta.do)) throw Error("not doable");
           return found === null
             ? { type: "occupied", meta }
             : { type: found.meta.decorKey === currentDecorKey ? "use-current" : "next-free", meta: found.meta };
@@ -275,9 +278,11 @@ export default function NPCs() {
         const npc = state.npc[npcKey];
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
         const clip = npc?.anim.hitClipFor(part, impact?.outcome, dir) ?? null;
-        if (npc === undefined || part === null || clip === null) return;
-        npc.rejectAll(new Error("hit")); // a move's own catch idles them, onto the clip
-        npc.anim.setHurt(clip, impact && dir && { part, at: impact.at.clone(), dir, outcome: impact.outcome });
+        if (npc === undefined || part === null) return;
+        if (clip !== null) {
+          npc.rejectAll(new Error("hit")); // a move's own catch idles them, onto the clip
+          npc.anim.setHurt(clip, impact && dir && { part, at: impact.at.clone(), dir, outcome: impact.outcome });
+        }
         w.events.next({ key: "npc-hit", npcKey, part, clip });
       },
       get(npcKey) {
@@ -704,7 +709,7 @@ export default function NPCs() {
       syncCorpseColliders() {
         for (const npc of Object.values(state.npc)) {
           const body = npc.anim.fall?.body;
-          if (body != null) postCorpseCollider(npc, body);
+          if (body != null) w.physics.worker.postMessage(corpseCollider(npc.key, body));
         }
       },
       syncIdleAvoid(npc) {

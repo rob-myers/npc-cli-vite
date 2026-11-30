@@ -92,7 +92,7 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
 - The OVERLAY layers render wherever they are opaque, as a shell a little outside the body. The npc
   material discards alpha under 0.9. So clear stray overlay pixels, and draw nothing part-transparent there.
 - As in Minecraft, the overlay shows only its outer faces. A skin whose meta has `overlayHeadBackfaces` shows the head overlay's four sides from within too, e.g. a crew cut's rim seen across the head (`d-5`).
-  - Its npc's material is double-sided, and `shownFace` discards every other back face (`setOverlayBackfaces`, `service/npc-material.ts`). Other npcs' stay single-sided.
+  - Its npc's material is double-sided, and `shownFace` discards every other back face (`setOverlayBackfaces`, `components/npc-material.ts`). Other npcs' stay single-sided.
 - A skin's meta can thin its wearer: `limbs=0.5` for arms and legs half as wide, `legs=0.6` for the legs alone, `body=0.6` for a narrower torso, e.g. `scp-096`, `scp-106`, `scp-682`.
   - The vertices, base and overlay, move in the bind pose (`setBodyShape`, `service/geometry.ts`). Each limb narrows about its own axis, the torso about the body's.
   - The chest narrows half as much as the hips and stomach, keeping the shoulders. The arms keep their axes, a little away from the chest. The legs follow the hips in.
@@ -111,13 +111,17 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
   - Their agent, gait and stance are unchanged by either. Their head height (`anim.headY`) scales with them, even mid-pose.
   - `scale` only shrinks: it is capped at `1`, since a wider body would reach past its agent, into walls and other npcs. Grow by `height` alone, upright.
 - A skin's meta can give its wearer clips of their own: `clips=scp_096` plays `scp_096_walk` for `walk`, and so on — see `docs/blockbench.md`.
+- A skin's meta `move=warp` has every move fade straight there instead of a walk (`w.e.warpTo`, as jsh `warp` does), stopping at a door they can't pass. It blinks, unless `warpSecs=0.3` fades over that many seconds (`scp-173`, `scp-650`).
+- A skin's meta `cannotDo=sit,lie` refuses those doables: moving, fading or spawning onto one throws `not doable` (`npc.cannotDo`, checked in `findFreeDoMeta`). `scp-173` and `scp-650` stand only.
+- A skin's meta `ignoreHits=hit,armour` lists the shot outcomes they play nothing for: no pain clip, no flinch (`npc.ignoreHits`). `scp-173` ignores `hit`, `armour`, `down` and `kill`: a shot never moves it, nor kills it.
 - A skin's meta can give its wearer an effect: `fx=noir`, with `fxAmount=0.5` for half of it. jsh `fx` lists them, `fx rob ghost` sets one by hand, and so does the **fx** select in their menu (`PickMenu`).
   - `static` and `ghost` are the looks of those shot so, held (`docs/engagements.md`): a dot screen, and a stipple dropping half their screen pixels. `noir` is the frame grade's grey (`noirTone`, `service/extra-fx.ts`). `shroud` turns their skin to cloth of `shroudConfig.color` (`const.npc`), solid black, their rim alone showing their shape. `scp-017` needs none: its skin is black already. `embers` sends sparks up off their body, cooling as they fade (`NpcEmbers`, `emberConfig`), e.g. `scp-457`. The sparks are camera-facing specks in one draw, moved by the shader.
-  - It is two uniforms, `fxKind` (an index of `npcFxKinds`) and `fxAmount` (`npc.setFx`). Each effect bar `embers` is a uniform branch in `service/npc-material.ts`, so other npcs skip it. `embers` is drawn apart, by `NpcEmbers`.
+  - It is two uniforms, `fxKind` (an index of `npcFxKinds`) and `fxAmount` (`npc.setFx`). Each effect bar `embers` is a uniform branch in `components/npc-material.ts`, so other npcs skip it. `embers` is drawn apart, by `NpcEmbers`.
   - A skin's `fx` is applied at spawn and when the skin changes (`syncSkinFx`), so a reload of the skins keeps one set by hand.
   - An effect can't add a vertex attribute: an npc's mesh already uses all eight vertex buffers WebGPU allows.
-- The torso is three cuboids, chest, stomach and hips. Each one's top samples the body top, and each one's bottom
-  the body bottom. A crouch bares them, so fill the body top and bottom.
+- The torso is three cuboids, chest, stomach and hips. The chest's top samples the body top, under the head.
+  - Every other top and bottom samples the body bottom, its lower edge at the front. A bend or crouch bares them at the seams.
+  - So paint the body bottom as a slice through the torso, e.g. a coat's back and a shirt's front (`ra-1`).
 - The head layer's unused corner, texels (0–8, 0–4), is sampled twice. The feet take (1–7, 0–4), and the torso overlay's tops and bottoms take all of it.
   - So anything opaque there shows at the seams between chest, stomach and hips, e.g. white lines (`d-4`).
   - Keep it transparent, as d-0's is. Then no feet are drawn.
@@ -192,6 +196,9 @@ In skin pixels, as `[x, y]` of a face's top-left corner. Multiply by 4 in the sv
   - White and pale blue still reading too light takes darker lines, not darker colours (`medic-2`). A multiply group of 1px strokes, unclipped, draws a firm seam where one colour meets another within a face, a lighter line round each face's edges, and a few folds at knees and elbows. One grey reads as dark blue on the blue and as grey on the white.
   - A gamma or scale filter darkening pale cloth turns it another colour, e.g. pale cyan into teal. Avoid it when the colour is the point.
   - Put `mix-blend-mode` on the clipped group itself. A clip isolates the group, so children blending inside it see an empty backdrop, and paint grey.
+- A protective suit is one bold flat colour per suit, not a gradient (`hazmat-{0..2}`). Crumple, grime and soft creases over it read as busy.
+  - Its detail is bold and sparse: a few discrete folds, each a crescent with a dark ink line, a seam, and its kit (a mic, a hose, a pocket, a strap).
+  - A side is told apart by a big semi-transparent dark circle clipped to its faces, or an embossed panel (`hazmat-1`'s back).
 - A skin needing only a little form takes one subtle multiply group over every face of its body and limbs, base and overlay, clipped to their opaque texels (`form-body`), and a lighter one over its head (`form-head`), as `ra-{1,2}` and `postdoc-{1,2}`.
 - Bare skin takes d-0's per-face shading (its `suit` group), which gives limbs their form.
   - Bare forearms under `#punch` read near white. Clip a warm multiply, a faint mottle and that shading to their texels, with a shadow under the sleeve hem (`d-2`'s `arm skin`).

@@ -2,9 +2,9 @@ import { isTouchDevice } from "@npc-cli/util/legacy/dom";
 import type { LocalStore } from "@npc-cli/util/local-store";
 import { createLocalStore, listLocalStorageKeys, removeLocalStorageKeys } from "@npc-cli/util/local-store";
 import type { CameraModeType } from "../components/CameraControls";
+import type { FadeRoomsMode } from "../components/fade-rooms";
 import { defaultBrightness, defaultPlayerKey, type ItemKind, inventoryConfig } from "../const.env";
 import type { ExtraFxKey } from "./extra-fx";
-import type { FadeRoomsMode } from "./fade-rooms";
 
 /**
  * Everything a World persists lives under two keys, both scoped by `worldKey`

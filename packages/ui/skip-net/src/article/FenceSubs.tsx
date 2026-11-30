@@ -1,6 +1,6 @@
 import { Input } from "@base-ui/react/input";
 import { Popover } from "@base-ui/react/popover";
-import { subsPattern } from "@npc-cli/ui__jsh-prelude/store";
+import { subsPattern } from "@npc-cli/ui__autorun-world-jsh/store";
 import { cn, Tip, tw } from "@npc-cli/util";
 import { Picker } from "@npc-cli/util/picker";
 import { ArrowCounterClockwiseIcon, PencilSimpleIcon } from "@phosphor-icons/react";

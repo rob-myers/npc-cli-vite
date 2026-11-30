@@ -1,0 +1,14 @@
+diff --git a/dist/object.js b/dist/object.js
+index 4386f9833ceb2acb39baad9ab971359825f0766f..e090e4403cc65bf74d0d9ac448afa270345e023f 100644
+--- a/dist/object.js
++++ b/dist/object.js
+@@ -38,7 +38,8 @@ const rawObjectToString = (obj, indent, next, key) => {
+         // String format the value data.
+         const value = result.split("\n").join(`\n${indent}`);
+         // Skip `key` prefix for function parser.
+-        if (function_1.USED_METHOD_KEY.has(fn)) {
++        // Patched: forget the mark once used, else a later stringify drops this key.
++        if (function_1.USED_METHOD_KEY.delete(fn)) {
+             values.push(`${indent}${value}`);
+             return values;
+         }

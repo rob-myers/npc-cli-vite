@@ -2,47 +2,51 @@ import { Dialog } from "@base-ui/react/dialog";
 import { cn, Tip } from "@npc-cli/util";
 import { ArrowsClockwiseIcon, ListBulletsIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { PreludeEntries } from "./PreludeEntries";
-import { preludeApi, usePrelude } from "./store";
+import { AutorunEntries } from "./AutorunEntries";
+import { autorunApi, useAutorun } from "./store";
 
 /** In a World's paused pill: the autorun switch, a button showing what it runs, and reboot */
-export function WorldPrelude({
+export function WorldAutorun({
   worldKey,
   container,
   booting,
+  client,
   onReboot,
 }: {
   worldKey: string;
   /** The World's panel, which holds the modal */
   container: null | HTMLElement;
   booting: boolean;
+  /** A client's autorun is off, as the server moves its npcs */
+  client: boolean;
   onReboot?(): void;
 }) {
-  const { autorun, entries } = usePrelude(worldKey);
+  const { autorun, entries } = useAutorun(worldKey);
   const [open, setOpen] = useState(false);
+  const on = autorun && !client;
 
   return (
     <div className="flex items-center gap-3 font-mono text-xs tracking-wider text-white/70 opacity-60 hover:opacity-100 transition-opacity">
-      <Tip side="bottom" content="runs marked SkipNet code">
+      <Tip side="bottom" content={client ? "off whilst a client" : "runs marked SkipNet code"}>
         <button
           type="button"
           role="switch"
-          aria-checked={autorun}
-          disabled={booting}
-          className="group flex items-center gap-2 cursor-pointer hover:text-white disabled:opacity-50"
-          onClick={() => preludeApi.setAutorun(worldKey, !autorun)}
+          aria-checked={on}
+          disabled={booting || client}
+          className="group flex items-center gap-2 cursor-pointer enabled:hover:text-white disabled:cursor-default disabled:opacity-50"
+          onClick={() => autorunApi.setAutorun(worldKey, !autorun)}
         >
           autorun
           <span
             className={cn(
               "flex items-center w-7 h-4 p-0.5 rounded-full border transition-colors",
-              autorun ? "border-emerald-400/70 bg-emerald-400/25" : "border-white/30 bg-black",
+              on ? "border-emerald-400/70 bg-emerald-400/25" : "border-white/30 bg-black",
             )}
           >
             <span
               className={cn(
                 "size-2.5 rounded-full transition-transform",
-                autorun ? "translate-x-3 bg-emerald-300" : "bg-white/40 group-hover:bg-white/60",
+                on ? "translate-x-3 bg-emerald-300" : "bg-white/40 group-enabled:group-hover:bg-white/60",
               )}
             />
           </span>
@@ -84,7 +88,7 @@ export function WorldPrelude({
               </Dialog.Close>
             </div>
             <div className="min-h-0 overflow-y-auto scrollbar-thin py-2">
-              <PreludeEntries worldKey={worldKey} />
+              <AutorunEntries worldKey={worldKey} />
             </div>
           </Dialog.Popup>
         </Dialog.Portal>

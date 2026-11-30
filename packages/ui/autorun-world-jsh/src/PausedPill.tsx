@@ -3,24 +3,24 @@ import { cn, Tip, useStateRef } from "@npc-cli/util";
 import { error } from "@npc-cli/util/legacy/generic";
 import { CaretDownIcon, PlayIcon } from "@phosphor-icons/react";
 import { useEffect } from "react";
-import { preludeApi } from "./store";
-import { WorldPrelude } from "./WorldPrelude";
+import { autorunApi } from "./store";
+import { WorldAutorun } from "./WorldAutorun";
 
 /** The shell, which autorun and reboot drive, loads only once a World has mounted */
 const loadRun = () => import("./run");
 
-/** The World's paused pill, which runs its prelude on a page load and reboots on a remount. Its chevron shows autorun */
+/** The World's paused pill, which runs its autorun on a page load and reboots on a remount. Its chevron shows autorun */
 export function PausedPill({ w, paused, resumeProps }: PausedPillProps) {
   const state = useStateRef(
     (): State => ({
-      client: false,
+      client: w.client,
       open: false,
       step: null,
 
       async boot(task) {
         try {
           await task();
-          if (w.client === true) (await loadRun()).stopPrelude(w.key, "mirroring a server"); // joined meanwhile
+          if (w.client === true) (await loadRun()).stopAutorun(w.key, "mirroring a server"); // joined meanwhile
         } catch (e) {
           error(e);
         } finally {
@@ -29,16 +29,16 @@ export function PausedPill({ w, paused, resumeProps }: PausedPillProps) {
       },
       busyLabel() {
         if (state.step !== null) return state.step;
-        if ((w.e?.bootedAt ?? 0) === 0) return preludeApi.get(w.key).autorun === true ? "booting" : "loading";
+        if ((w.e?.bootedAt ?? 0) === 0) return autorunApi.get(w.key).autorun === true ? "booting" : "loading";
         return w.isMapChanging() ? "loading" : null;
       },
       onNetChanged() {
         if (w.client === state.client) return;
-        state.client = w.client;
+        state.set({ client: w.client });
         if (w.client === true) {
-          void loadRun().then(({ stopPrelude }) => stopPrelude(w.key, "mirroring a server"), error);
+          void loadRun().then(({ stopAutorun }) => stopAutorun(w.key, "mirroring a server"), error);
         } else if (state.step === null) {
-          state.boot(async () => (await loadRun()).runPrelude(w.key));
+          state.boot(async () => (await loadRun()).runAutorun(w.key));
         }
       },
       reboot() {
@@ -48,13 +48,13 @@ export function PausedPill({ w, paused, resumeProps }: PausedPillProps) {
   );
 
   useEffect(() => {
-    void loadRun().then(({ getMountStatus, runPrelude }) => {
+    void loadRun().then(({ getMountStatus, runAutorun }) => {
       const mount = getMountStatus(w.key, w);
       if (mount === "remount") {
         state.reboot(); // its ttys' world jobs and listeners are the old World's
-      } else if (mount === "load" && preludeApi.get(w.key).autorun === true) {
+      } else if (mount === "load" && autorunApi.get(w.key).autorun === true) {
         state.set({ step: "booting" });
-        state.boot(() => runPrelude(w.key));
+        state.boot(() => runAutorun(w.key));
       }
     }, error);
   }, [w]);
@@ -128,7 +128,13 @@ export function PausedPill({ w, paused, resumeProps }: PausedPillProps) {
         {/* closed, it takes the pill's width rather than giving it its own, so the pill stays snug */}
         <div className={cn("min-h-0 overflow-hidden", !state.open && "w-0 min-w-full")}>
           <div className="px-5 pt-1 pb-2">
-            <WorldPrelude worldKey={w.key} container={w.rootEl} booting={state.step !== null} onReboot={state.reboot} />
+            <WorldAutorun
+              worldKey={w.key}
+              container={w.rootEl}
+              booting={state.step !== null}
+              client={state.client}
+              onReboot={state.reboot}
+            />
           </div>
         </div>
       </div>
