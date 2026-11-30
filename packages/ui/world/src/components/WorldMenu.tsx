@@ -1197,7 +1197,7 @@ function MenuShell({
       }}
     >
       <Menu.Trigger
-        ref={(el) => void (state.triggerEl = el)}
+        ref={(el: null | HTMLButtonElement) => void (state.triggerEl = el)}
         className="cursor-pointer"
         onPointerDown={(e) => e.preventDefault()}
         onClick={() => {

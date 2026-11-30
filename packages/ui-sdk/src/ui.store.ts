@@ -267,7 +267,12 @@ export function getDefaultPanes(): PersistedPanesLayout {
 /** A ui package since renamed or removed leaves its uis behind, and a Tabs still listing them */
 function withoutUnknownUis(toUi: PersistedPanesLayout["toUi"]): PersistedPanesLayout["toUi"] {
   /** Old uiKeys of renamed ui packages, so their saved uis survive. Local: this runs as the store is made */
-  const renamedUiKeys: Record<string, UiRegistryKey> = { Scenario: "SkipNet" };
+  const renamedUiKeys: Record<string, UiRegistryKey> = {
+    Scenario: "SkipNet",
+    JshPrelude: "Autorun",
+    AutorunWorldJsh: "Autorun",
+    AutorunWorld: "Autorun",
+  };
   const known = Object.fromEntries(
     Object.entries(toUi)
       .map(([id, meta]) => [id, meta.uiKey in renamedUiKeys ? { ...meta, uiKey: renamedUiKeys[meta.uiKey] } : meta])

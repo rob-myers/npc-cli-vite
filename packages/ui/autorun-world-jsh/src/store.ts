@@ -4,7 +4,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { defaultEntries, defaultIds } from "./defaults";
 
 /** A command to run in a tty before its World first plays */
-export type PreludeEntry = {
+export type AutorunEntry = {
   /** The SkipNet example it came from, e.g. `npc-controls#abc/0` */
   id: string;
   articleKey: string;
@@ -16,88 +16,95 @@ export type PreludeEntry = {
   comment: string;
 };
 
-/** A World's prelude. Read from `usePrelude` or `preludeApi.entries`, its `entries` include the defaults */
-export type WorldPrelude = {
-  /** Does the World run its prelude on load? */
+/** A World's autorun. Read from `useAutorun` or `autorunApi.entries`, its `entries` include the defaults */
+export type WorldAutorun = {
+  /** Whether the World runs its commands on load */
   autorun: boolean;
   /** Those toggled on, in that order */
-  entries: PreludeEntry[];
+  entries: AutorunEntry[];
   /** The defaults toggled off */
   off?: string[];
   /** Each command's replacements by its id, applied as it runs, e.g. `{ rob: "sue" }`. A SkipNet fence sets them */
   subs?: Record<string, Record<string, string>>;
 };
 
-type PreludeState = { byWorld: Record<string, WorldPrelude> };
+type AutorunState = { byWorld: Record<string, WorldAutorun> };
 
-export const preludeStore = create<PreludeState>()(
-  persist((): PreludeState => ({ byWorld: {} }), {
-    name: "jsh-prelude",
+/** Saved as `jsh-prelude` before the package was renamed: carried over once */
+const legacy = localStorage.getItem("jsh-prelude");
+if (legacy !== null) {
+  if (localStorage.getItem("autorun-world-jsh") === null) localStorage.setItem("autorun-world-jsh", legacy);
+  localStorage.removeItem("jsh-prelude");
+}
+
+export const autorunStore = create<AutorunState>()(
+  persist((): AutorunState => ({ byWorld: {} }), {
+    name: "autorun-world-jsh",
     storage: createJSONStorage(() => localStorage),
   }),
 );
 
-export const preludeApi = {
+export const autorunApi = {
   /** What runs: the defaults not toggled off, then those toggled on */
-  entries(worldKey: string): PreludeEntry[] {
-    return withDefaults(preludeApi.get(worldKey));
+  entries(worldKey: string): AutorunEntry[] {
+    return withDefaults(autorunApi.get(worldKey));
   },
   /** As saved, without the defaults */
-  get(worldKey: string): WorldPrelude {
-    return preludeStore.getState().byWorld[worldKey] ?? emptyPrelude;
+  get(worldKey: string): WorldAutorun {
+    return autorunStore.getState().byWorld[worldKey] ?? emptyAutorun;
   },
-  patch(worldKey: string, part: Partial<WorldPrelude>) {
-    preludeStore.setState(({ byWorld }) => ({
-      byWorld: { ...byWorld, [worldKey]: { ...preludeApi.get(worldKey), ...part } },
+  patch(worldKey: string, part: Partial<WorldAutorun>) {
+    autorunStore.setState(({ byWorld }) => ({
+      byWorld: { ...byWorld, [worldKey]: { ...autorunApi.get(worldKey), ...part } },
     }));
   },
   /** Stops it running, a default by turning it off, forgetting its replacements */
   remove(worldKey: string, id: string) {
-    const { entries, off = [] } = preludeApi.get(worldKey);
+    const { entries, off = [] } = autorunApi.get(worldKey);
     const subs = subsWith(worldKey, id, {});
     defaultIds.has(id)
-      ? preludeApi.patch(worldKey, { off: [...off.filter((x) => defaultIds.has(x)), id], subs })
-      : preludeApi.patch(worldKey, { entries: entries.filter((x) => x.id !== id), subs });
+      ? autorunApi.patch(worldKey, { off: [...off.filter((x) => defaultIds.has(x)), id], subs })
+      : autorunApi.patch(worldKey, { entries: entries.filter((x) => x.id !== id), subs });
   },
   setAutorun(worldKey: string, autorun: boolean) {
-    preludeApi.patch(worldKey, { autorun });
+    autorunApi.patch(worldKey, { autorun });
   },
   /** Sets the command's replacements, or forgets them if none */
   setSubs(worldKey: string, id: string, subs: Record<string, string>) {
-    preludeApi.patch(worldKey, { subs: subsWith(worldKey, id, subs) });
+    autorunApi.patch(worldKey, { subs: subsWith(worldKey, id, subs) });
   },
   /** Removes it if it runs, else adds it, a default by no longer turning it off. Its replacements go with it */
-  toggle(worldKey: string, entry: PreludeEntry, subs: Record<string, string> = {}) {
-    if (preludeApi.entries(worldKey).some((x) => x.id === entry.id)) {
-      return preludeApi.remove(worldKey, entry.id);
+  toggle(worldKey: string, entry: AutorunEntry, subs: Record<string, string> = {}) {
+    if (autorunApi.entries(worldKey).some((x) => x.id === entry.id)) {
+      return autorunApi.remove(worldKey, entry.id);
     }
-    const { entries, off = [] } = preludeApi.get(worldKey);
+    const { entries, off = [] } = autorunApi.get(worldKey);
     const withSubs = subsWith(worldKey, entry.id, subs);
     defaultIds.has(entry.id)
-      ? preludeApi.patch(worldKey, { off: off.filter((x) => x !== entry.id), subs: withSubs })
-      : preludeApi.patch(worldKey, { entries: [...entries, entry], subs: withSubs });
+      ? autorunApi.patch(worldKey, { off: off.filter((x) => x !== entry.id), subs: withSubs })
+      : autorunApi.patch(worldKey, { entries: [...entries, entry], subs: withSubs });
   },
 };
 
 /** The World's replacements with `id`'s set to `subs`, or forgotten if none, so one patch saves both */
 function subsWith(worldKey: string, id: string, subs: Record<string, string>) {
-  const { [id]: _, ...rest } = preludeApi.get(worldKey).subs ?? {};
+  const { [id]: _, ...rest } = autorunApi.get(worldKey).subs ?? {};
   return Object.keys(subs).length === 0 ? rest : { ...rest, [id]: subs };
 }
 
-/** The World's prelude as it changes, its `entries` those `preludeApi.entries` gives */
-export function usePrelude(worldKey: string): WorldPrelude {
-  const saved = preludeStore((s) => s.byWorld[worldKey] ?? emptyPrelude);
+/** The World's autorun as it changes, its `entries` those `autorunApi.entries` gives */
+export function useAutorun(worldKey: string): WorldAutorun {
+  const saved = autorunStore((s) => s.byWorld[worldKey] ?? emptyAutorun);
   return useMemo(() => ({ ...saved, entries: withDefaults(saved) }), [saved]);
 }
 
 /** The defaults not turned off, then those toggled on. A default once toggled on by hand stays a default */
-function withDefaults({ entries, off = [] }: WorldPrelude): PreludeEntry[] {
+function withDefaults({ entries, off = [] }: WorldAutorun): AutorunEntry[] {
   const skip = new Set(off);
   return [...defaultEntries.filter((x) => !skip.has(x.id)), ...entries.filter((x) => !defaultIds.has(x.id))];
 }
 
-const emptyPrelude: WorldPrelude = { autorun: true, entries: [] };
+const emptyAutorun: WorldAutorun = { autorun: true, entries: [] };
 
 /**
  * `text` with each whole word or key of `subs` replaced by its value, in one pass, e.g. `rob` but not `rob-2`.

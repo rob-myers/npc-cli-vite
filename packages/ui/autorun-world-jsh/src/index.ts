@@ -1,9 +1,9 @@
 import { defineUi } from "@npc-cli/ui-sdk/schema";
 import { lazy } from "react";
-import { JshPreludeUiMetaSchema } from "./schema";
+import { AutorunUiMetaSchema } from "./schema";
 
 export default defineUi({
-  ui: lazy(() => import("./JshPrelude")),
+  ui: lazy(() => import("./Autorun")),
   bootstrap: null,
-  schema: JshPreludeUiMetaSchema,
+  schema: AutorunUiMetaSchema,
 });

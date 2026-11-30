@@ -88,14 +88,14 @@ An `sh` fence in an article (or one with no language) is a `ShellFence` (`articl
 - **Id.** A fence's id is `{articleKey}#{hash of its source}` (`data-fence-id`), its commands' `{fence id}/{index}`. Both stay put whilst its names are replaced.
 - **Collapsing.** A click on its title bar collapses it, saved by fence id in `meta.fenceCollapsed`.
 - **Size.** It is at most 10rem tall, scrolling within, until a drag of its foot, its corner or the caret at its foot (whilst more is below) sets its height, never taller than its commands. A click of that caret scrolls it on. That is saved by fence id in `meta.fenceHeights`. A subtle fade shows more below.
-- **Autorun.** A command marked `# @bootable` has a bolt, toggling it in its World's prelude. `# @bootable @default` is on unless toggled off: see `docs/autorun.md`.
+- **Autorun.** A command marked `# @bootable` has a bolt, toggling it in its World's autorun. `# @bootable @default` is on unless toggled off: see `docs/autorun.md`.
 - **Names.** `literal=kind` in its meta marks a literal its comments and commands may have replaced, e.g. ```` ```sh rob=npc kate=npc g0d1=door ````.
   - A kind is a key of `fenceKinds` (`article/fence-rules.ts`), each a pattern a value must match, e.g. `npc` is `npcSpawnConfig.keyPattern`. An unknown kind is ignored.
-  - Only whole words are replaced, a word being letters, digits, `_` and `-`, so `rob` but not `rob-2`. All are replaced in one pass, so two names may swap (`substitute` in `jsh-prelude/store.ts`).
+  - Only whole words are replaced, a word being letters, digits, `_` and `-`, so `rob` but not `rob-2`. All are replaced in one pass, so two names may swap (`substitute` in `autorun-world-jsh/store.ts`).
   - A collapsible fence shows an input at its title bar's right, with a reset beside it. A flat one shows an edit button, opening the same in a popover beside it: after copy if it has one command, else over its top-right edge. It has no resize grip. With many rules, a picker chooses which input shows (`article/FenceSubs.tsx`).
   - An invalid value is marked so, and the last valid one stays in use.
   - Its title, comments, commands, runs and copies use the replaced names. In its title and comments they are coloured as shell keywords (`<Subbed>`). Its values are saved by fence id in `meta.fenceSubs`.
-  - Autorun keeps the original command, and its prelude the replacements of those it runs, by command id (`subs`). The bolt passes them on as it turns one on, and a change saves them, once typing pauses. They are applied as it runs.
+  - Autorun keeps the original command, and its World's autorun the replacements of those it runs, by command id (`subs`). The bolt passes them on as it turns one on, and a change saves them, once typing pauses. They are applied as it runs.
   - The article picker marks an article with names changed by a blue dot on its icon, as it turns the icon of one which autoruns yellow (`Window.tsx`).
 
 ## Chat

@@ -1,4 +1,4 @@
-import { usePrelude } from "@npc-cli/ui__jsh-prelude/store";
+import { useAutorun } from "@npc-cli/ui__autorun-world-jsh/store";
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { isTouchDevice } from "@npc-cli/util/legacy/dom";
 import { Picker } from "@npc-cli/util/picker";
@@ -37,7 +37,7 @@ export const Window = memo(function Window(props: WindowProps) {
   const title = titleOf(win, items);
   const hiddenFolders = win.hiddenFolders ?? [];
   /** Articles with a command its World autoruns */
-  const { entries } = usePrelude(state.meta.worldKey);
+  const { entries } = useAutorun(state.meta.worldKey);
   const autorunKeys = useMemo(() => new Set(entries.map((x) => x.articleKey)), [entries]);
   /** Folds it, or unfolds it if folded */
   const fold = () => (stack ? (shaded ? stack.expand : stack.collapse)(win.id) : state.toggleShade(win.id));

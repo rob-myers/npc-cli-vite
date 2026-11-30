@@ -2,11 +2,11 @@ import { Dialog } from "@base-ui/react/dialog";
 import { cn, Tip } from "@npc-cli/util";
 import { ArrowsClockwiseIcon, ListBulletsIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
-import { PreludeEntries } from "./PreludeEntries";
-import { preludeApi, usePrelude } from "./store";
+import { AutorunEntries } from "./AutorunEntries";
+import { autorunApi, useAutorun } from "./store";
 
 /** In a World's paused pill: the autorun switch, a button showing what it runs, and reboot */
-export function WorldPrelude({
+export function WorldAutorun({
   worldKey,
   container,
   booting,
@@ -21,7 +21,7 @@ export function WorldPrelude({
   client: boolean;
   onReboot?(): void;
 }) {
-  const { autorun, entries } = usePrelude(worldKey);
+  const { autorun, entries } = useAutorun(worldKey);
   const [open, setOpen] = useState(false);
   const on = autorun && !client;
 
@@ -34,7 +34,7 @@ export function WorldPrelude({
           aria-checked={on}
           disabled={booting || client}
           className="group flex items-center gap-2 cursor-pointer enabled:hover:text-white disabled:cursor-default disabled:opacity-50"
-          onClick={() => preludeApi.setAutorun(worldKey, !autorun)}
+          onClick={() => autorunApi.setAutorun(worldKey, !autorun)}
         >
           autorun
           <span
@@ -88,7 +88,7 @@ export function WorldPrelude({
               </Dialog.Close>
             </div>
             <div className="min-h-0 overflow-y-auto scrollbar-thin py-2">
-              <PreludeEntries worldKey={worldKey} />
+              <AutorunEntries worldKey={worldKey} />
             </div>
           </Dialog.Popup>
         </Dialog.Portal>

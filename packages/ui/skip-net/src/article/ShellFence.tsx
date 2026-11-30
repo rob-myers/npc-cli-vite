@@ -1,7 +1,7 @@
 import { type Example, fenceIdOf, type SrcSegment, splitExamples, toSegments } from "@npc-cli/cli";
 import { tokenCss } from "@npc-cli/cli/shell/sh-tokens";
-import { worldTtyOf } from "@npc-cli/ui__jsh-prelude/run";
-import { preludeApi, substitute, usePrelude } from "@npc-cli/ui__jsh-prelude/store";
+import { worldTtyOf } from "@npc-cli/ui__autorun-world-jsh/run";
+import { autorunApi, substitute, useAutorun } from "@npc-cli/ui__autorun-world-jsh/store";
 import { UiContext } from "@npc-cli/ui-sdk/UiContext";
 import { cn, Tip, tw } from "@npc-cli/util";
 import { isTouchDevice } from "@npc-cli/util/legacy/dom";
@@ -133,9 +133,9 @@ function ShellCommands({
         meta.fenceSubs = Object.keys(next).length === 0 ? rest : { ...rest, [fenceId]: next }; // none, forgotten
       });
       const { worldKey } = state.meta;
-      const autoruns = new Set(preludeApi.entries(worldKey).map((x) => x.id));
+      const autoruns = new Set(autorunApi.entries(worldKey).map((x) => x.id));
       for (const { original } of commands) {
-        autoruns.has(original.id) && preludeApi.setSubs(worldKey, original.id, next);
+        autoruns.has(original.id) && autorunApi.setSubs(worldKey, original.id, next);
       }
     }, saveDelayMs);
   };
@@ -183,7 +183,7 @@ function ShellCommands({
   const editAtCorner = flat && rules.length > 0 && commands.length > 1;
   const [shut, setShut] = useState(() => state.meta.fenceCollapsed?.[fenceId] ?? collapsedByDefault);
   const collapsed = !flat && shut;
-  const { entries } = usePrelude(state.meta.worldKey);
+  const { entries } = useAutorun(state.meta.worldKey);
   /** One of its commands autoruns, shown by a bolt whilst collapsed, which opens it */
   const autoruns = commands.some(({ original }) => entries.some((x) => x.id === original.id));
   const toggleCollapsed = () => {
@@ -363,10 +363,10 @@ function ShellCommand({
 /** Whether the World's autorun runs it, in this article's tty */
 function AutorunToggle({ original: example, subs }: { original: Example; subs: Record<string, string> }) {
   const { articleKey, sessionKey, worldKey } = useContext(ArticleContext);
-  const entry = usePrelude(worldKey).entries.find((x) => x.id === example.id);
+  const entry = useAutorun(worldKey).entries.find((x) => x.id === example.id);
   const on = entry !== undefined;
   const toggle = () =>
-    preludeApi.toggle(
+    autorunApi.toggle(
       worldKey,
       {
         id: example.id,

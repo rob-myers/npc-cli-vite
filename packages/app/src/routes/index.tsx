@@ -1,5 +1,5 @@
 import { useThemeName } from "@npc-cli/theme";
-import { PausedPill } from "@npc-cli/ui__jsh-prelude/paused-pill";
+import { PausedPill } from "@npc-cli/ui__autorun-world-jsh/paused-pill";
 import { WorldPausedPillContext } from "@npc-cli/ui__world/paused-pill";
 import { uiRegistry } from "@npc-cli/ui-registry";
 import { flushUisLoaded } from "@npc-cli/ui-sdk/analytics";

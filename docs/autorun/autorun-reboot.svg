@@ -36,7 +36,7 @@
 <!-- step 3 -->
 <rect x="516" y="124" width="220" height="104" rx="8" fill="#1d3329" stroke="#4ec98a"/>
 <text x="532" y="146" fill="#7fe0ad" font-weight="600">3. autorun</text>
-<text x="532" y="166" fill="#9aa0a6" font-size="12">runPrelude, if the switch</text>
+<text x="532" y="166" fill="#9aa0a6" font-size="12">runAutorun, if the switch</text>
 <text x="532" y="181" fill="#9aa0a6" font-size="12">is on</text>
 <text x="532" y="201" fill="#9aa0a6" font-size="12">nothing it ran is running,</text>
 <text x="532" y="216" fill="#9aa0a6" font-size="12">so each starts afresh</text>
