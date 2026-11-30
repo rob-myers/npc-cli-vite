@@ -157,6 +157,8 @@ export async function* log({ api, args, datum }) {
  * ```sh
  * seq 10 | map 'x => 2 ** x'
  * echo foo | map Array.from
+ * expr 'new Set([1, 2])' | map Set
+ * echo body | map document.querySelector
  * expr window | map navigator.connection | log
  * ```
  * - ℹ️ To use `await`, the provided function must begin with `async`.

@@ -175,13 +175,21 @@ export function parseFnOrStr(input: string) {
     // 🤔 avoid 'toString' -> window.toString
     // 🤔 permit 'String'  -> window.String
     if (typeof parsed === "function" && (!(input in window && parsed.length === 0) || isGlobalClass(input, parsed))) {
-      return parsed;
+      return bindNativeMethod(input, parsed);
     }
     if (parsed instanceof RegExp) {
       return parsed;
     }
   } catch {}
   return input;
+}
+
+/** A native method on a dotted name, bound to its owner, e.g. `Promise.resolve`. Native code only. */
+function bindNativeMethod(input: string, func: (...args: any[]) => any) {
+  const owner = /^([\w$]+(?:\.[\w$]+)*)\.[\w$]+$/.exec(input)?.[1];
+  return owner !== undefined && func.prototype === undefined && isNativeFn(func)
+    ? func.bind(Function(`return ${owner}`)())
+    : func;
 }
 
 /** Whether a bare name is a global class, e.g. `Set`, rather than a global method, e.g. `toString`. */
