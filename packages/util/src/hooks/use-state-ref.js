@@ -22,16 +22,8 @@ export function useStateRef(initializer, opts = {}) {
   const update = useUpdate();
 
   React.useMemo(() => {
-    const changed = initializer.toString() !== state._prevFn;
-
-    if (!state._prevFn) {
-      /**
-       * Initial mount
-       * 🚧 avoid invocation in production
-       */
-      state._prevFn = initializer.toString();
-
-      // Provide useUpdate wrapper `set`
+    if (state.update === undefined) {
+      // Initial mount provides `update`, `set` and `ref`
       state.update = update;
       state.set = (partial) => {
         Object.assign(state, partial);
@@ -68,14 +60,10 @@ export function useStateRef(initializer, opts = {}) {
       }
 
       for (const k of Object.keys(state)) {
-        if (!(k in newInit) && k !== "_prevFn" && k !== "update" && k !== "set" && k !== "ref") {
+        if (!(k in newInit) && k !== "update" && k !== "set" && k !== "ref") {
           // console.log({ deleting: k })
           delete state[/** @type {keyof State} */ (k)];
         }
-      }
-
-      if (changed) {
-        state._prevFn = initializer.toString();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -95,12 +83,11 @@ export function useStateRef(initializer, opts = {}) {
  */
 
 /** Keys the hook itself provides — a `State` naming one would be clobbered */
-/** @typedef {"set" | "update" | "ref" | "_prevFn"} ReservedKey */
+/** @typedef {"set" | "update" | "ref"} ReservedKey */
 
 /**
  * @template {Record<string, any>} State
  * @typedef {State & {
- *   _prevFn?: string;
  *   set(partial: Partial<State>): void;
  *   update(): void;
  *   ref<Key extends keyof State, T extends State[Key]>(
