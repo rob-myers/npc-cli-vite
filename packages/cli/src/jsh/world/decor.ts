@@ -1,6 +1,6 @@
 /**
  * Runtime decor from the shell — see `docs/decorator.md`. What is piped in says WHERE: picks or
- * points. The World persists what is made, and the debug **Decorations** toggle edits it
+ * points. The World persists what is made, and the **decor keys** toggle edits it
  */
 
 type DecorType = Geomorph.DecorDef["type"];

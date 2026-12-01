@@ -952,7 +952,7 @@ function PlayerMenu({ buttonClass, iconClass }: { buttonClass: string; iconClass
   const { roomLabelsShown } = getWorldStore(w.key).read();
   /** By label, alphabetically */
   const options: { label: string; on: boolean; toggle(): void }[] = [
-    { label: "decorations", on: w.debug?.decorShown ?? false, toggle: () => w.debug?.toggleDecor() },
+    { label: "decor keys", on: w.debug?.decorShown ?? false, toggle: () => w.debug?.toggleDecor() },
     { label: "grid", on: w.debug?.gridShown ?? false, toggle: () => w.debug?.toggleGrid() },
     { label: "room labels", on: roomLabelsShown, toggle: () => w.roomLabels?.setShown(!roomLabelsShown) },
     { label: "spots", on: w.spots?.shown ?? false, toggle: () => w.spots?.toggle() },

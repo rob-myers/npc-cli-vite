@@ -49,7 +49,7 @@ After the slots come buttons for the player themself. A client gets only these. 
 - A right press on the bar or a hud-toast is the World's, e.g. a look, unless it lands on a slot with a menu (`passRightPress`). The browser's menu never shows over them.
 - All hud-toasts stay hidden until the World has booted (`w.e.bootedAt`, set by `w.e.setBooted` once the first map is warmed), then fade in together.
 - **compass**: the point `w` heads nearest, and a marker on its rim where `w` heads on screen. A grey arc of its circle shows where they look. A far look thickens it, turns it green and shrinks the letter.
-- **options** (`PlayerMenu`, a gear), last: right-most, or bottom-most in a column: a menu of saved toggles, each in the World's store and highlighted whilst on, which stays open as one is toggled. In order: **decorations** and **grid** (`w.debug.toggleDecor`, `toggleGrid`), **room labels** (`roomLabelsShown`, `w.roomLabels.setShown`), and **spots** (`w.spots.toggle`). Each is read afresh as the menu draws, so one toggled elsewhere, e.g. by the `0` key, shows.
+- **options** (`PlayerMenu`, a gear), last: right-most, or bottom-most in a column: a menu of saved toggles, each in the World's store and highlighted whilst on, which stays open as one is toggled. In order: **decor keys** and **grid** (`w.debug.toggleDecor`, `toggleGrid`), **room labels** (`roomLabelsShown`, `w.roomLabels.setShown`), and **spots** (`w.spots.toggle`). Each is read afresh as the menu draws, so one toggled elsewhere, e.g. by the `0` key, shows.
 
 Rules:
 
