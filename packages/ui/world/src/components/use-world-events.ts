@@ -97,8 +97,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         state.timers.add(timer);
         return () => void state.timers.delete(timer);
       },
-      besideDoable(at, toward, grKey, decorKey, body) {
-        return besideDoable(w, at, toward, grKey, decorKey, body);
+      besideDoable(at, toward, grKey, decorKey, body, exclude) {
+        return besideDoable(w, at, toward, grKey, decorKey, body, exclude);
       },
       canAutoCloseDoor(door) {
         const closeNpcs = state.doorToNpcs[door.gdKey];
@@ -462,7 +462,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const beside =
           fades || across || full
             ? null
-            : ((await state.besideDoable(dst, npc.point, grKey, doResult.meta.decorKey)) ??
+            : ((await state.besideDoable(dst, npc.point, grKey, doResult.meta.decorKey, null, npc.key)) ??
               // nowhere beside it: from outside its room's door, rather than from wherever they are
               (inRoom || grKey === undefined ? null : state.closestExitFrom(grKey, npc)));
         if (npc.last.dst !== dst) return;
@@ -1659,7 +1659,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         }
         if (npc.agentId !== null) return void w.npc.setNpcDo(npc.key, null); // on the navmesh already: they walk off
         const beside =
-          (await state.besideDoable(npc.point, toward, grKey, w.npc.npcToDoable[npc.key], bodyOf(npc))) ??
+          (await state.besideDoable(npc.point, toward, grKey, w.npc.npcToDoable[npc.key], bodyOf(npc), npc.key)) ??
           (grKey === undefined ? null : state.closestExitFrom(grKey, npc)); // nowhere in the room: out of its door
         if (beside === null) throw Error("not navigable");
         const front = state.frontOf(w.npc.npcToDoable[npc.key]);
@@ -2227,14 +2227,15 @@ export type State = {
   /**
    * A navigable point of room `grKey` beside the doable at `at`, the nearest by `besideTurnCost` metres per radian off the way to `toward`.
    * One with no wall or other obstacle between first, then one in sight. Straight out of its front, if `decorKey`'s doable is `meta.front-only`.
-   * Given `body`, within `doableLook` of any part of it
+   * Given `body`, within `doableLook` of any part of it. Clear of others in the room, bar `exclude`, where it can be
    */
   besideDoable(
     at: Geom.VectJson,
     toward: Geom.VectJson,
-    grKey?: string,
+    grKey?: Geomorph.GmRoomKey,
     decorKey?: null | string,
     body?: null | CorpseBody,
+    exclude?: string,
   ): Promise<null | Geom.VectJson>;
   /**
    * Whether a fade to `dst` keeps to the front of a `meta.front-only` doable it leaves or takes.

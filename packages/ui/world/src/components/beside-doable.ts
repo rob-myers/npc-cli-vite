@@ -1,19 +1,22 @@
 import type { UseStateRef } from "@npc-cli/util";
 import * as THREE from "three/webgpu";
 import { type CorpseBody, toBody } from "../service/corpse-body";
+import { helper } from "../service/helper";
 import type { State as WorldState } from "./World";
 
 /**
  * A navigable point of room `grKey` beside the doable at `at`, the nearest by `besideTurnCost` metres per radian off the way to `toward`.
- * One with no wall or other obstacle between first, then one in sight. Straight out of its front, if `decorKey`'s doable is `meta.front-only`
+ * One with no wall or other obstacle between first, then one in sight. Straight out of its front, if `decorKey`'s doable is `meta.front-only`.
+ * Each way goes on to `besideClear` from others in the room, bar `exclude`
  */
 export async function besideDoable(
   w: UseStateRef<WorldState>,
   at: Geom.VectJson,
   toward: Geom.VectJson,
-  grKey?: string,
+  grKey?: Geomorph.GmRoomKey,
   decorKey: null | string = null,
   body: null | CorpseBody = null,
+  exclude?: string,
 ): Promise<null | Geom.VectJson> {
   const { doableLook } = w.npc.config.dist;
   const front = w.e.frontOf(decorKey);
@@ -29,11 +32,13 @@ export async function besideDoable(
       : rect.distanceToPoint(toBody(p.x - body.x, p.y - body.z, body.ry, tmpVec2));
   /** Rays reach `doableLook` past their body, e.g. beyond their feet lying down */
   const reach = doableLook + Math.max(0, ...(body?.hull.map((v) => v.length()) ?? []));
-  /** Along each way, the first point in their room */
+  const others = grKey === undefined ? [] : w.npc.near.inRooms([helper.getGmRoomId(grKey)], exclude);
+  /** Along each way, the first point in their room clear of others, else the first point in it */
   const tried: { p: Geom.VectJson; cost: number }[] = [];
   for (let k = 0; k < besideRays; k++) {
     const turn = (2 * Math.PI * Math.min(k, besideRays - k)) / besideRays;
     const angle = ahead + (2 * Math.PI * k) / besideRays;
+    let best: null | { p: Geom.VectJson; cost: number } = null;
     for (let s = besideStep; s <= reach; s += besideStep) {
       const p = w.e.navNear({ x: at.x + Math.cos(angle) * s, y: at.y + Math.sin(angle) * s }, besideStep);
       const d = p === null ? Infinity : away(p);
@@ -43,10 +48,13 @@ export async function besideDoable(
         (front === null || inFront(p, at, front)) &&
         w.findRoomContaining(p, true)?.grKey === grKey
       ) {
-        tried.push({ p, cost: d + besideTurnCost * turn });
-        break;
+        const clear = others.every((o) => o.distanceTo(p) >= besideClear);
+        const cost = d + besideTurnCost * turn + (clear ? 0 : besideCrowdCost);
+        if (best === null || cost < best.cost) best = { p, cost };
+        if (clear) break;
       }
     }
+    if (best !== null) tried.push(best);
   }
   const casts = await w.e.raycasts(tried.map(({ p }) => ({ src: p, dst: at })));
   return leastBlocked(tried, casts, own);
@@ -60,6 +68,8 @@ export function backOff(p: Geom.VectJson, from: Geom.VectJson, at: Geom.VectJson
 
 /** Metres between the points `besideDoable` tries, the ways it tries round the doable, and metres a radian off costs */
 const [besideStep, besideRays, besideTurnCost] = [0.1, 16, 0.3] as const;
+/** Metres from others a landing beside a doable keeps. A way with none costs `besideCrowdCost` more */
+const [besideClear, besideCrowdCost] = [0.65, 10] as const;
 const [tmpBox2, tmpVec2] = [new THREE.Box2(), new THREE.Vector2()];
 /**
  * The least blocked of `tried`, the cheapest of those, by its ray to the doable `casts[i]`. Blocked by another obstacle,
