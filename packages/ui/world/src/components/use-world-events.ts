@@ -383,6 +383,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         // so can resume doable or nav
         const dst = (npc.last.dst = helper.parseGroundPoint(to));
         const moveId = state.getMoveId(npc);
+        if (npc.fading != null && (await state.waitOutFade(npc, moveId)) === false) return;
         npc.rejectAll(new Error("move again"));
         state.countPendingMoves(npc, 1);
         try {
@@ -1970,6 +1971,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       wait(secs) {
         return new Promise((resolve) => void state.after(secs, resolve));
       },
+      async waitOutFade(npc, moveId) {
+        await npc.fading;
+        return w.n[npc.key] === npc && state.moveOverridden(npc, moveId) === false;
+      },
       async walkTo(npc, groundPoint, result, { arrive = true, fast, backwards, backstep, strafe, turnFirst }, moveId) {
         const { config } = w.npc;
 
@@ -2441,6 +2446,11 @@ export type State = {
   pressedDoorOf(e: Extract<JshCli.Event, { key: "picked" }>): null | Geomorph.GmDoorKey;
   /** Resolves after `secs` of game time */
   wait(secs: number): Promise<void>;
+  /**
+   * Waits for their fade under way to end, else a move would cut it off, e.g. each step of a held key off a seat.
+   * Whether move `moveId` goes on: they are still there, and no newer move has begun
+   */
+  waitOutFade(npc: Npc, moveId: number): Promise<boolean>;
   /** Puts every npc in the room they stand in, unless it has yet to arrive — see within */
   syncNpcRoomSlots(): void;
   tryCloseDoor(gdKey: Geomorph.GmDoorKey): void;
