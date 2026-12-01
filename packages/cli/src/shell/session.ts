@@ -615,6 +615,8 @@ export type ProcessMeta = {
    * - on Ctrl-C or `kill`
    */
   cleanups: ((SIGINT?: boolean) => void)[];
+  /** Run once the process group it leads ends, however it ends — see `api.onGroupEnd` */
+  groupCleanups?: (() => void)[];
   /**
    * We rely on consumers to filter.
    */

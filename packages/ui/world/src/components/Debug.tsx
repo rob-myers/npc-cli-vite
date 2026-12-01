@@ -15,6 +15,7 @@ import { getWorldStore } from "../service/storage";
 import { selectAs } from "../service/tsl";
 import { MemoizedDebugPhysicsColliders } from "./DebugPhysicsColliders";
 import { DecorInspector } from "./DecorInspector";
+import { Navpaths } from "./Navpaths";
 import { SpotOverlay } from "./SpotOverlay";
 import { WorldContext } from "./world-context";
 
@@ -50,6 +51,7 @@ export function Debug() {
       localBoundary: [] as XZSeg[],
       polylines: new Map(),
       decorShown: getWorldStore(w.key).read().decorShown,
+      navpaths: null,
       raysShown: getWorldStore(w.key).read().raysShown ?? false,
       doorNormalsShown: false,
       gridShown: getWorldStore(w.key).read().gridShown,
@@ -433,6 +435,8 @@ export function Debug() {
 
       <SpotOverlay />
 
+      <Navpaths />
+
       {state.navMeshShown && state.navMeshHelper && <primitive object={state.navMeshHelper.object} />}
 
       {state.decorShown && <DecorInspector />}
@@ -543,6 +547,8 @@ export type State = {
   polylines: Map<string, Polyline>;
   /** Decorating: every runtime decor is drawn, labelled and opens its card — see `DecorInspector` */
   decorShown: boolean;
+  /** The navpaths overlay, once mounted — see `Navpaths` */
+  navpaths: null | import("./Navpaths").State;
   /** The rays overlay: each raycast drawn a moment — see `w.e.showRays` */
   raysShown: boolean;
   doorNormalsShown: boolean;

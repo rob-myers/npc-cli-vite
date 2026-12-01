@@ -65,6 +65,8 @@ export type WorldSettings = {
   contextMenu: boolean;
   /** Whether the map's spots are drawn — see `Debug`'s `spotsShown` */
   spotsShown: boolean;
+  /** Whether the paths navcat planned are drawn — see `Navpaths` */
+  navpathsShown: boolean;
   /** Whether the floor's debug grid is drawn — see `Debug`'s `gridShown` */
   gridShown: boolean;
   /** Whether the frame-rate panel shows — see `WorldView`'s `statsShown` */
@@ -128,6 +130,7 @@ const defaultWorldSettings: WorldSettings = {
   raysShown: false,
   contextMenu: true,
   spotsShown: false,
+  navpathsShown: false,
   gridShown: false,
   statsShown: import.meta.env.DEV,
   hudDebugShown: [],

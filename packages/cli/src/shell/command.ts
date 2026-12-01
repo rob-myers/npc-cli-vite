@@ -340,6 +340,12 @@ class CmdService {
 
     parseFnOrStr,
 
+    /** Runs `cleanup` once our process group ends, however it ends, e.g. `move`'s marks of `pick`'s points */
+    onGroupEnd(cleanup: () => void) {
+      const leader = sessionApi.getSession(this.meta.sessionKey)?.process[this.meta.pgid];
+      if (leader !== undefined) (leader.groupCleanups ??= []).push(cleanup);
+    },
+
     pause() {
       sessionApi.kill(this.meta.sessionKey, [this.meta.pgid], {
         STOP: true,

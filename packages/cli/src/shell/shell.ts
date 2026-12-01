@@ -458,6 +458,13 @@ export class TtyShell implements Device {
             },
           });
 
+        for (const cleanup of process.groupCleanups?.splice(0) ?? []) {
+          try {
+            cleanup();
+          } catch (e) {
+            error(e);
+          }
+        }
         // must clear in case of session leader (reused)
         process.cleanups.length = 0;
         process.onResumes.length = 0;

@@ -954,6 +954,7 @@ function PlayerMenu({ buttonClass, iconClass }: { buttonClass: string; iconClass
   const options: { label: string; on: boolean; toggle(): void }[] = [
     { label: "decor keys", on: w.debug?.decorShown ?? false, toggle: () => w.debug?.toggleDecor() },
     { label: "grid", on: w.debug?.gridShown ?? false, toggle: () => w.debug?.toggleGrid() },
+    { label: "navpaths", on: w.debug?.navpaths?.shown ?? false, toggle: () => w.debug?.navpaths?.toggle() },
     { label: "room labels", on: roomLabelsShown, toggle: () => w.roomLabels?.setShown(!roomLabelsShown) },
     { label: "spots", on: w.spots?.shown ?? false, toggle: () => w.spots?.toggle() },
   ];

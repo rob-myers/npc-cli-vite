@@ -700,6 +700,33 @@ function handleNpcStatus(api: JshCli.RunArg["api"], on: { killed(): void; paused
 
 type NamedErrorHandlers = Record<string, false | (() => void | Promise<void>)>;
 
+/** The navpaths overlay's marks of our process group, e.g. picks, or a move's points to come — see `docs/navcat.md` */
+function marksOf({ api, w }: Pick<JshCli.RunArg, "api" | "w">) {
+  const group = `${api.meta.sessionKey}:${api.meta.pgid}`;
+  return {
+    add(point: JshCli.PointAnyFormat, text: string) {
+      const { x, y } = w.helper.parseGroundPoint(point);
+      w.debug?.navpaths?.addMark(group, { x, y, text });
+    },
+    clear() {
+      w.debug?.navpaths?.clearMarks(group);
+    },
+    /**
+     * An npc's points to come, numbered from `from` of `total` if more than one.
+     * Returns a function clearing them, unless replaced since, e.g. once their move settles.
+     */
+    moves(npcKey: string, points: JshCli.PointAnyFormat[], from = 1, total = points.length) {
+      const marks = points.map((point, i) => {
+        const { x, y } = w.helper.parseGroundPoint(point);
+        return { x, y, text: total > 1 ? `${npcKey} ${from + i}` : npcKey, npcKey };
+      });
+      const navpaths = w.debug?.navpaths;
+      navpaths?.setMarks(group, marks);
+      return () => void (navpaths?.marks.get(group) === marks && navpaths.clearMarks(group));
+    },
+  };
+}
+
 /**
  * Usage
  * ```sh
@@ -781,6 +808,8 @@ async function move_const(
     force: opts.force,
   });
 
+  const marks = marksOf(ct);
+
   try {
     pendingMoves.push(...fixedPoints);
     let next: undefined | JshCli.PointAnyFormat;
@@ -788,6 +817,7 @@ async function move_const(
     while ((next = pendingMoves.shift())) {
       const npc = getNpc();
       if (npc === undefined) break;
+      marks.moves(npc.key, [next, ...pendingMoves], fixedPoints.length - pendingMoves.length, fixedPoints.length);
       await movePausable({
         ...moveFlags(opts),
         npcKey: npc.key,
@@ -796,6 +826,7 @@ async function move_const(
       });
     }
   } finally {
+    marks.clear();
     processHandled.dispose();
   }
 }
@@ -818,6 +849,7 @@ async function move_lazy(
   });
 
   let pendingRead = api.read();
+  const marks = marksOf(ct);
 
   try {
     while (true) {
@@ -834,10 +866,12 @@ async function move_lazy(
         api.flush();
       };
 
+      const unmark = marks.moves(npc.key, [dst, ...pendingMoves]);
       const movePromise = movePausable(
         { ...moveFlags(opts), npcKey: npc.key, to: dst },
         { "not navigable": false, stuck: stopped, locked: stopped, "room full": stopped },
       );
+      movePromise.then(unmark, unmark);
 
       // glide through destination if next step is a navigation
       await Promise.race([
@@ -847,6 +881,7 @@ async function move_lazy(
       await movePromise;
     }
   } finally {
+    marks.clear();
     processHandled.dispose();
   }
 }
@@ -868,6 +903,8 @@ async function move_next(
     force: opts.force,
   });
 
+  const marks = marksOf(ct);
+
   try {
     let pendingRead = api.read();
     let next: undefined | MaybeMeta<JshCli.PointAnyFormat>;
@@ -879,6 +916,7 @@ async function move_next(
         continue;
       }
       heedWalls(w, npc, next);
+      const unmark = next.meta?.look === true ? undefined : marks.moves(npc.key, [next]);
       const movePromise =
         next.meta?.look === true && npc.isStrafing() === false
           ? npc.look({ at: next }).catch(() => {}) // wasd_delta --nav blocked: turn that way instead
@@ -891,9 +929,11 @@ async function move_next(
               },
               { "not navigable": false, occupied: false, stuck: false, locked: false, "room full": false },
             );
+      movePromise.then(unmark, unmark);
       await Promise.race([movePromise, (pendingRead = api.read())]);
     }
   } finally {
+    marks.clear();
     processHandled.dispose();
   }
 }
@@ -1021,6 +1061,9 @@ export async function* pick(ct: JshCli.RunArg) {
 
   let eventsSub: import("@npc-cli/util").BasicSubscription;
   let userClosedToast = false;
+  const marks = marksOf(ct);
+  /** How many it has yielded, each marked in the navpaths overlay until our process group ends */
+  let picked = 0;
 
   // suspend/resume handled by `api.isRunning()` below
   const handlers = api.handleStatus({
@@ -1081,6 +1124,8 @@ export async function* pick(ct: JshCli.RunArg) {
       if (filters.length === 0 || filters.some((filter) => filter(output))) {
         numPicks--;
         w.hud?.update(); // its hud-toast's count
+        if (picked++ === 0) api.onGroupEnd(marks.clear);
+        marks.add(output, `pick ${picked}`);
         yield selector ? selector(output) : output;
       } else if (clickId !== undefined && lifo === false) {
         // - need to ignore this pick
