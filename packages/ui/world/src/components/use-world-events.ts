@@ -1662,7 +1662,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           (await state.besideDoable(npc.point, toward, grKey, w.npc.npcToDoable[npc.key], bodyOf(npc))) ??
           (grKey === undefined ? null : state.closestExitFrom(grKey, npc)); // nowhere in the room: out of its door
         if (beside === null) throw Error("not navigable");
-        await npc.fadeSpawn({ at: beside, facing: toward });
+        const front = state.frontOf(w.npc.npcToDoable[npc.key]);
+        /** Straight out of a front-only doable's front */
+        const facing = front === null ? toward : { x: beside.x + front.x, y: beside.y + front.y };
+        await npc.fadeSpawn({ at: beside, facing });
       },
       strandNpc(npc) {
         // nowhere to stand, and no "map-settled" follows an edit to put the player back
