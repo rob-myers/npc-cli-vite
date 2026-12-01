@@ -64,9 +64,9 @@ function jitterOf(text: string) {
 }
 
 const headingClass = tw("not-prose flex items-center gap-3 mb-2");
-/** A plain strip, light grey in a light theme, near black in a dark one. It hangs left by its padding, so its letters align with the text below */
+/** A plain strip, light grey in a light theme, near black in a dark one. It hangs left by its padding, so its letters align with the text below. A narrow window wraps it */
 const tapeClass = tw(
-  "shrink-0 -ml-3 px-3 py-0.5 bg-[#dedede] text-blue-800 dark:bg-[#151515] dark:text-blue-300 font-sans text-[13px] tracking-[0.18em]",
+  "min-w-0 -ml-3 px-3 py-0.5 bg-[#dedede] text-blue-800 dark:bg-[#151515] dark:text-blue-300 font-sans text-[13px] tracking-[0.18em]",
 );
 /** It shrinks away rather than overflow, e.g. under a part's floated dates */
 const ruleClass = tw("h-px min-w-0 flex-1 bg-[color-mix(in_srgb,var(--color-mac-text)_35%,var(--color-mac-window))]");
