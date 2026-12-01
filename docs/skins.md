@@ -126,6 +126,7 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
   - So anything opaque there shows at the seams between chest, stomach and hips, e.g. white lines (`d-4`).
   - Keep it transparent, as d-0's is. Then no feet are drawn.
 - The rest of the template's unused corners are never drawn.
+- The head is narrower than the chest, so the body top shows on the shoulders, either side of the neck. Paint it as the suit, in its clip too, never left black (`d-2`).
 
 ### Where each face is
 
@@ -150,6 +151,9 @@ In skin pixels, as `[x, y]` of a face's top-left corner. Multiply by 4 in the sv
 - The eye slices are drawn from the RENDERED face. So leave the eye row alone, and the skin texel beside each eye.
 - A face that should never blink, e.g. a masked one, takes `noEyes` in its meta.
 - Check `meta.eyes` in `manifest.json` once the dev server has rebuilt it.
+- It reads the svg's embedded image, as drawn, else the png. So an eye moved in the svg needs no change to the png (`d-2`).
+- A white is grey and not dark (`tune` in `skin-eyes.ts`): chroma under 12, luminance at least 60. A warm white is missed, and grey hair that bright on a face row is taken for whites.
+- Where it finds the wrong thing, e.g. a grey headband taken for whites, the svg's meta gives them: `eyes={open:[1,5,2,1],pupil:[2,5,1,1]}` (`d-3`).
 
 ### Detail
 
@@ -161,6 +165,7 @@ In skin pixels, as `[x, y]` of a face's top-left corner. Multiply by 4 in the sv
 - Widening slim arms, clear each arm's 16px square first. Else the old layout's overlay texels show through the new one's gaps.
 - A face is drawn cartoony, else it is lost at the size an npc is seen. Bold shapes with dark outlines, a few features exaggerated: big eyes with small pupils, a wide mouth, teeth as separate shapes with gaps (`scp-106`). Fine creases, soft shading and realistic proportions blur into mush.
 - A screen for a face (`robot-2`, `robot-4`) is drawn near-black, its eyes in a bright core over a blurred glow. A dark grey screen reads faded in the World.
+- A face of noisy texels reads as pixelated. Flatten them to a tone per row, its eye texels kept for detection, and draw brows, eyes, nose and mouth in the svg over them, each eye within its texels so a blink covers it (`d-5`). The face's shading overlays darken it most: keep its `face-shade` centre near white and the front's hard-light faint, else it reads darker than the arms.
 - Fine detail on a face, e.g. glasses (`medic-1`), goes on the head overlay as opaque strokes, its pixel original cleared. The eye slices never touch the overlay.
 - Hair at the back of the head is drawn on the head overlay as tufts, never as one even plane, which reads as a raised panel (`d-4`).
   - The back takes pointed clumps of differing lengths, hanging from its top edge with gaps between. A crown covers the rear of the top face, its tips pointing forward. Each side takes a short clump at its rear.

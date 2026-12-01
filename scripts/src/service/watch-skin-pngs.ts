@@ -71,9 +71,12 @@ export async function rebuildSkinManifest() {
     }
 
     // via SVG top-level objects with title "meta foo=bar ..."
-    const svgMeta = svgExists ? parseSvgMetadata(svgPath) : null;
-    /** None for a face the svg says has none, e.g. masked, so it never blinks */
-    const eyes = svgMeta?.noEyes === true ? null : await detectSkinEyes(filePath);
+    const { meta: svgMeta = null, image = null } = svgExists ? parseSvg(svgPath) : {};
+    /** In the svg's own image, as drawn, else the png. None for a face the svg says has none, e.g. masked, nor where it gives them */
+    const eyes =
+      svgMeta?.noEyes === true || svgMeta?.eyes !== undefined
+        ? null
+        : await detectSkinEyes(image ?? fs.readFileSync(filePath));
 
     byKey[key] = AssetsSkinEntrySchema.decode({
       key,
@@ -82,7 +85,7 @@ export async function rebuildSkinManifest() {
       meta: {
         skinKey: key,
         ...svgMeta,
-        // found in the png — see `docs/skin-slices.md`
+        // found in the svg's image, else the png — see `docs/skin-slices.md`
         ...(eyes !== null && { eyes }),
       },
       url: `https://namemc.com/skin/${namemcDotComUid}`,
@@ -105,16 +108,22 @@ export async function rebuildSkinManifest() {
 
 /**
  * SVG {skinKey}.svg represents meta via top-level object(s) titled "meta ..."
+ * Also its embedded png, the skin as drawn
  */
-function parseSvgMetadata(svgPath: string) {
+function parseSvg(svgPath: string) {
   const svgContent = fs.readFileSync(svgPath, "utf-8");
 
   const meta = {} as Record<string, any>;
+  let image = null as null | Buffer;
   const tagStack = [] as string[];
 
   const parser = new Parser({
-    onopentag(tagName) {
+    onopentag(tagName, attribs) {
       tagStack.push(tagName);
+      const href = attribs.href ?? attribs["xlink:href"];
+      if (tagName === "image" && image === null && href?.startsWith(pngDataUri)) {
+        image = Buffer.from(href.slice(pngDataUri.length), "base64");
+      }
     },
     ontext(contents) {
       // e.g. ["svg", "g", "title"]
@@ -131,5 +140,7 @@ function parseSvgMetadata(svgPath: string) {
   parser.write(svgContent);
   parser.end();
 
-  return meta;
+  return { meta, image };
 }
+
+const pngDataUri = "data:image/png;base64,";

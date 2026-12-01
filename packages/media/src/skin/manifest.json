@@ -104,7 +104,7 @@
         "skinKey": "d-2",
         "prefix": "d",
         "armTaper": 0.75,
-        "eyes": {"open": [1, 2, 3, 4], "pupil": [2, 5, 1, 1]}
+        "eyes": {"open": [1, 5, 2, 1], "pupil": [2, 5, 1, 1]}
       },
       "url": "https://namemc.com/skin/7c1b9cf9056113c0",
       "svgPath": "skin/d-2.svg"
@@ -116,7 +116,7 @@
       "meta": {
         "skinKey": "d-3",
         "prefix": "d",
-        "eyes": {"open": [1, 2, 3, 4], "pupil": [2, 2, 2, 4]}
+        "eyes": {"open": [1, 5, 2, 1], "pupil": [2, 5, 1, 1]}
       },
       "url": "https://namemc.com/skin/b14deaed093be445",
       "svgPath": "skin/d-3.svg"
@@ -128,7 +128,7 @@
       "meta": {
         "skinKey": "d-4",
         "prefix": "d",
-        "eyes": {"open": [1, 2, 3, 1], "pupil": [1, 2, 3, 1]}
+        "eyes": {"open": [1, 6, 2, 1], "pupil": [2, 6, 1, 1]}
       },
       "url": "https://namemc.com/skin/01e468ce1edd3688",
       "svgPath": "skin/d-4.svg"
@@ -137,7 +137,12 @@
       "key": "d-5",
       "id": "1938c8e17e34ebdc",
       "filename": "d-5--1938c8e17e34ebdc.png",
-      "meta": {"skinKey": "d-5", "prefix": "d", "overlayHeadBackfaces": true},
+      "meta": {
+        "skinKey": "d-5",
+        "prefix": "d",
+        "overlayHeadBackfaces": true,
+        "eyes": {"open": [1, 4, 2, 1], "pupil": [2, 4, 1, 1]}
+      },
       "url": "https://namemc.com/skin/1938c8e17e34ebdc",
       "svgPath": "skin/d-5.svg"
     },

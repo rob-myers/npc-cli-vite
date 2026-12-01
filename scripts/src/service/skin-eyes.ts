@@ -23,10 +23,10 @@ const tune = {
   iris: 80,
 };
 
-/** Finds a 64px Minecraft skin's eyes in its face front, else `null` — see `docs/skin-slices.md` */
-export async function detectSkinEyes(pngPath: string): Promise<SkinEyes | null> {
+/** Finds a 64px Minecraft skin's eyes in its face front, given its png, else `null` — see `docs/skin-slices.md` */
+export async function detectSkinEyes(png: Buffer): Promise<SkinEyes | null> {
   const ct = new Canvas(FACE, FACE).getContext("2d");
-  ct.drawImage(await loadImage(pngPath), FACE, FACE, FACE, FACE, 0, 0, FACE, FACE);
+  ct.drawImage(await loadImage(png), FACE, FACE, FACE, FACE, 0, 0, FACE, FACE);
   const { data } = ct.getImageData(0, 0, FACE, FACE);
   const at = (x: number, y: number): Rgb => [0, 1, 2].map((i) => data[(y * FACE + x) * 4 + i]) as Rgb;
 
