@@ -143,6 +143,9 @@ export default function Tabs({ meta }: { meta: TabsUiMeta }): React.ReactNode {
           }
         });
         uiStoreApi.removeItem(tab.id);
+        // the last tab takes its pane with it, unless it is the only pane
+        const emptied = (uiStore.getState().byId[meta.id]?.meta as TabsUiMeta | undefined)?.items.length === 0;
+        if (emptied && layoutApi.getPaneCount() > 1) layoutApi.closePane(meta.id);
       },
       /** Native, not React's: a tab's content is portalled in, so React's focus events never reach here */
       onFocusIn(e: FocusEvent) {
