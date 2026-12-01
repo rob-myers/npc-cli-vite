@@ -752,13 +752,14 @@ function NpcKeyMenu({ npcKey, className }: { npcKey: string; className?: string 
                 closeOnClick={false}
                 // tracked, since they may walk whilst it pans — and it animates on its own frames,
                 // so it works with the world paused. See `lookAtPlayer`, which does the same
-                onClick={() =>
+                onClick={() => {
+                  if (w.view.follow && w.player.is(npcKey)) return; // the followed player is in view already
                   void w.view.lookAt(npc.point, {
                     animate: true,
                     height: npcDims.height,
                     track: () => w.n[npcKey]?.point,
-                  })
-                }
+                  });
+                }}
               >
                 goto
               </Menu.Item>
