@@ -13,7 +13,15 @@
     "floor": {"hullFill": "#0b0d10", "deck": "dark"},
     "lights": {"unlit": 1, "unlitTint": "#000", "cone": 0.7},
     "obstacles": {"brightness": 1, "skirtBrightness": 1},
-    "npcs": {"ambient": 0, "brightness": 0.3, "fxStrength": 2, "sameRoom": 0.2},
+    "npcs": {
+      "ambient": 0,
+      "brightness": 0.3,
+      "fxStrength": 2,
+      "sameRoom": 0.2,
+      "labelColor": "#444",
+      "labelOpacity": 1,
+      "labelHalo": "#000"
+    },
     "doors": {
       "brightness": 2,
       "opacity": 0.8,
