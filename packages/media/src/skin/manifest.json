@@ -615,7 +615,7 @@
         "prefix": "scp",
         "noEyes": true,
         "limbs": 0.8,
-        "legs": 0.6,
+        "legs": 0.8,
         "height": 1.2,
         "clips": "scp_682",
         "agentRadius": 1.75
