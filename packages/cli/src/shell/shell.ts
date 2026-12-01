@@ -349,8 +349,7 @@ export class TtyShell implements Device {
 
       if (
         this.disabled === true &&
-        // paused, except those tagged always or interactive
-        process.ptags[ProcessTag.always] !== true &&
+        // paused, except those tagged interactive
         !(ProcessTag.interactive in process.ptags) &&
         this.spawnBgPaused === true
       ) {

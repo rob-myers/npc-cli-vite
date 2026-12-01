@@ -4,7 +4,6 @@ import {
   getPtagsPreview,
   type ProcessMeta,
   type ProcessStatus,
-  ProcessTag,
   type Session,
   sessionApi,
   toProcessStatus,
@@ -48,15 +47,9 @@ export function Jobs(props: Props) {
 
       changeProcess(e) {
         const pid = Number(e.currentTarget.dataset.pid);
-        const act = e.currentTarget.dataset.act as "always" | "kill" | "pause" | "reset" | "resume";
+        const act = e.currentTarget.dataset.act as "kill" | "pause" | "reset" | "resume";
 
         switch (act) {
-          case "always": {
-            const item = state.processes[pid];
-            sessionApi.setAlways(state.sessionKey, pid, (item.always = !item.always));
-            state.update();
-            break;
-          }
           case "kill":
             if (pid === 0) {
               sessionApi.killSessionLeader(state.sessionKey);
@@ -170,7 +163,7 @@ export function Jobs(props: Props) {
             if (state.resetPids.delete(msg.pid)) {
               // interactive becomes a new background item, others keep theirs
               msg.pid !== 0 && state.resetting.set(item.src, item);
-              void state.rerunProcess(item.origSrc, item.always);
+              void state.rerunProcess(item.origSrc);
             }
             msg.pid === 0 ? state.debouncedUpdate() : state.update();
             break;
@@ -187,7 +180,6 @@ export function Jobs(props: Props) {
             item.status = toProcessStatus.Running;
             item.src = process.src;
             item.origSrc = process.origSrc;
-            item.always = process.ptags[ProcessTag.always] === true;
             // a reset reuses the item, so its window restarts too
             item.startedAt = Date.now();
             state.debouncedUpdate();
@@ -203,7 +195,7 @@ export function Jobs(props: Props) {
           return;
         }
         if (item.status === toProcessStatus.Killed) {
-          void state.rerunProcess(item.origSrc, item.always);
+          void state.rerunProcess(item.origSrc);
           return;
         }
 
@@ -215,7 +207,7 @@ export function Jobs(props: Props) {
           sessionApi.kill(state.sessionKey, [pid], { GROUP: true, SIGINT: true });
         }
       },
-      async rerunProcess(src, always = false) {
+      async rerunProcess(src) {
         const session = state.getSession();
         if (session === undefined || !src) {
           return;
@@ -223,10 +215,7 @@ export function Jobs(props: Props) {
 
         try {
           // relaunched as a background process even when interactive
-          await session.ttyShell.sourceExternal(src, {
-            background: true,
-            ptags: always ? { [ProcessTag.always]: true } : undefined,
-          });
+          await session.ttyShell.sourceExternal(src, { background: true });
         } catch (e) {
           error(e);
         }
@@ -349,13 +338,7 @@ export function Jobs(props: Props) {
                             )}
                           </div>
                         </Tip>
-                        <JobTags
-                          job={p}
-                          session={session}
-                          onToggle={state.changeProcess}
-                          copied={state.copiedSrc === p.src}
-                          onCopy={state.copySrc}
-                        />
+                        <JobTags job={p} session={session} copied={state.copiedSrc === p.src} onCopy={state.copySrc} />
                       </div>
 
                       {/* `data-more` whilst the source scrolls on below, which the fade shows */}
@@ -411,27 +394,21 @@ export function Jobs(props: Props) {
   );
 }
 
-/** A job's tags take no room in its row: an ellipsis lists them on demand, `always` as a toggle */
-/** A job's menu: copy its source, toggle `always`, and its other tags */
+/** A job's menu: copy its source, and its tags */
 function JobTags(props: {
   job: ProcessLeader;
   session: undefined | Session;
-  onToggle: State["changeProcess"];
   /** Whether its source was just copied */
   copied: boolean;
   onCopy: State["copySrc"];
 }) {
-  const { always, pid, status, src } = props.job;
+  const { pid, status, src } = props.job;
   return (
     <Popover.Root>
       <Tip content="process tags">
         <Popover.Trigger
           disabled={status === toProcessStatus.Killed}
-          className={cn(
-            controlCss,
-            always && "text-term-accent",
-            "disabled:pointer-events-none disabled:text-term-faint",
-          )}
+          className={cn(controlCss, "disabled:pointer-events-none disabled:text-term-faint")}
         >
           <DotsThreeIcon alt="process tags" weight="bold" className="size-4" />
         </Popover.Trigger>
@@ -446,18 +423,6 @@ function JobTags(props: {
                 onClick={() => props.onCopy(src)}
               />
             </Tip>
-            <div
-              className={cn(
-                ptagCss,
-                "cursor-pointer hover:bg-term-hover-strong",
-                always ? "border-term-accent text-term-accent" : "border-dashed text-term-faint",
-              )}
-              onClick={props.onToggle}
-              data-act="always"
-              data-pid={pid}
-            >
-              {ProcessTag.always}
-            </div>
             {Object.entries(getJobPtags(props.session, pid)).map(([key, values]) => (
               // a popover rather than a tooltip, which a tap would not open
               <Popover.Root key={key}>
@@ -480,7 +445,6 @@ function JobTags(props: {
   );
 }
 
-/** Each tag bar `always`, with its distinct values over the job: `pick | move` is `WORLD_PAUSABLE` both ways */
 /** `src` coloured by its shell tokens, as SkipNet's fences colour it */
 function Highlighted({ src }: { src: string }) {
   const tokens = useMemo(() => tokenizeShell(src), [src]);
@@ -505,12 +469,13 @@ function CopyButton(props: { copied: boolean; className: string; onClick(): void
   );
 }
 
+/** Each tag with its distinct values over the job: `pick | move` is `WORLD_PAUSABLE` both ways */
 function getJobPtags(session: undefined | Session, pgid: number) {
   const ptags: Record<string, Set<string>> = {};
   for (const p of Object.values(session?.process ?? {})) {
     if (p.pgid !== pgid) continue;
     for (const [key, value] of Object.entries(p.ptags)) {
-      if (key !== ProcessTag.always) (ptags[key] ??= new Set()).add(String(value));
+      (ptags[key] ??= new Set()).add(String(value));
     }
   }
   return ptags;
@@ -562,8 +527,7 @@ type State = {
   resetting: Map<string, ProcessLeader>;
   /** Kill the process group of `pid`, then re-run its `src` */
   onReset: (pid: number) => void;
-  /** `always` re-tags it so, as a reset keeps what its job was tagged */
-  rerunProcess: (src: string, always?: boolean) => Promise<void>;
+  rerunProcess: (src: string) => Promise<void>;
   /** Forget killed processes */
   cleanupDead: () => void;
   /** `uid`s whose `src` is shown over two lines, rather than one */
@@ -597,8 +561,6 @@ type ProcessLeader = {
   /** As given, e.g. with its comments — see `ProcessMeta.origSrc` */
   origSrc: string;
   status: ProcessStatus;
-  /** Tagged `always`, kept once it dies so a re-run can be too */
-  always: boolean;
   ptagsText: string;
   /** When the current run started, so we don't clean up too soon */
   startedAt: number;
@@ -632,7 +594,6 @@ function processMetaToProcessLeader({ key: pid, src, origSrc, status, ptags }: P
     src,
     origSrc,
     status,
-    always: ptags[ProcessTag.always] === true,
     ptagsText: getPtagsPreview(ptags).join(""),
     startedAt: Date.now(),
   };
