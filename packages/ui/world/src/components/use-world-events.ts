@@ -126,6 +126,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       canFade(npc, dst, groundPoint, doResult, far) {
         if (state.frontAllows(npc, dst, doResult) === false) return false;
         if (far === true) return true;
+        /** Off a doable onto the floor, they step off beside it and walk */
+        if (doResult.type === "none" && w.npc.npcToDoable[npc.key] != null) return false;
         const { doableLook, doableFade } = w.npc.config.dist;
         /** Only walk right up to doable when no other npc is close to it */
         const walkUp =
