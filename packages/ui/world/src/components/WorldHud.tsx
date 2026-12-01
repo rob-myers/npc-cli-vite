@@ -1441,11 +1441,11 @@ const noticeMs = 1500;
 type SlotMenuItem = { label: string; run(): void; keep?: boolean };
 
 /** A hud-toast jsh added: its word, then its button. A "back" arrow leads */
-function JshToast({ toast: { label, title, end, icon } }: { toast: HudToast }) {
+function JshToast({ toast: { label, title, end, icon, blue } }: { toast: HudToast }) {
   const w = useContext(WorldContext);
   return (
     <Tip content={withCode(title)} side="bottom" keepOnPress>
-      <div className={cn(jshToastClass, icon === "back" && "flex-row-reverse pr-2 pl-0.5")}>
+      <div className={cn(jshToastClass, icon === "back" && "flex-row-reverse pr-2 pl-0.5", blue && "text-blue-300")}>
         <span>{label}</span>
         <button
           type="button"
@@ -1494,7 +1494,7 @@ const debugAttachments = [null, ...gunAttachments];
 type Kept = { label: string; title: string; end?: () => void };
 
 /** A hud-toast jsh adds, e.g. a bounded pick's (`addToast`): its word, then its "x", or an arrow. Its `title`'s backticks are code */
-export type HudToast = { label: string; title: string; end?: () => void; icon?: "x" | "back" };
+export type HudToast = { label: string; title: string; end?: () => void; icon?: "x" | "back"; blue?: boolean };
 
 /** How every shot ends, cycled by the phaser's debug badge */
 const shotCycle: JshCli.ShotOutcome[] = ["hit", "down", "ghost", "static", "armour", "kill"];
