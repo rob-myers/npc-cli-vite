@@ -457,12 +457,13 @@ function returnOf(s: Sidestep, npcKey: string) {
 /** Where `home` goes back to as `back` says: home itself, else where their latest step began */
 const backTo = (back: SidestepBack, home: Home) => (back === "home" ? home.at : home.prev);
 
-/** Whether `walker` has gone from `to`: `clear` of it, or `idle` of it once stopped. Gone from the World counts */
+/** Whether `walker` has gone from `to`: `clear` of it, `idle` of it once stopped, or sat off the floor. Gone from the World counts */
 function walkerGone(w: JshCli.WorldState, walker: string, to: Geom.VectJson, returns: SidestepReturns) {
   const by = w.n[walker];
   const off = by?.distanceTo(to);
   const stopped = by !== undefined && by.isMoving() === false;
-  const gone = off === undefined || off >= returns.clear || (stopped && off >= returns.idle);
+  const seated = by?.agentId === null && w.npc.npcToDoable[walker] != null;
+  const gone = off === undefined || off >= returns.clear || (stopped && off >= returns.idle) || seated;
   return { off, stopped, gone };
 }
 
