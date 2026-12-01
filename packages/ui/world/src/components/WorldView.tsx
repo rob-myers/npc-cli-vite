@@ -1147,6 +1147,10 @@ export function WorldView(props: React.PropsWithChildren) {
         }
         state.pickObject(e); // a right click's look is the pick's — see `use-world-events`
       },
+      isCameraNear(point) {
+        const target = state.controls?.target;
+        return target !== undefined && Math.hypot(point.x - target.x, point.z - target.z) < respawnPanSkipMetres;
+      },
       isControlKey(e) {
         return controlKeys.has(e.key) && e.target !== state.canvas?.closest("[tabindex]");
       },
@@ -1433,8 +1437,9 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       onPlayerRespawn() {
         state.playerFrontier.reset();
-        // eased at both ends, unlike the follow's approach
-        if (state.getFollowedPlayer() !== undefined) state.lookAtPlayer({ minMs: respawnPanMinMs, softLanding: true });
+        if (state.getFollowGoal(tmpGoal) === false) return; // not following
+        if (w.disabled === false && state.isCameraNear(tmpGoal)) return; // the follow glides there itself
+        state.lookAtPlayer({ minMs: respawnPanMinMs, softLanding: true }); // a pan, eased at both ends
       },
       lookAtPlayer(opts) {
         // a `lookAt` rather than leaving it to the follow, which runs on the world tick — a paused
@@ -2178,6 +2183,8 @@ export type State = {
   onCameraEnd(): void;
   /** Keys to the World again e.g. Escape pauses */
   focus(): void;
+  /** Whether the camera points within `respawnPanSkipMetres` of `point`, e.g. a step off a seat */
+  isCameraNear(point: { x: number; z: number }): boolean;
   /** A key for something else in the World with focus, e.g. an arrow in its menu, which the World leaves be */
   isControlKey(e: KeyboardEvent): boolean;
   /** Whether the view frames the player's frontier: `embodied`, or in any mode a far look */
@@ -2368,6 +2375,8 @@ const lookAtAlongCatch = 0.3;
 const lookAtMaxMs = 2500;
 /** The least a respawn's pan takes, so a short hop glides */
 const respawnPanMinMs = 900;
+/** Metres within which a respawn, whilst unpaused, is left to the follow rather than panned to */
+const respawnPanSkipMetres = 2.5;
 /** The least a follow switched on takes to settle onto them, and the zoom with it */
 const followTakeoverMs = 1500;
 /** Warps time before the smootherstep, so it brakes over the last ~63% */

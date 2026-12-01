@@ -175,6 +175,6 @@ Whilst following, the view frames the player and their frontier: the furthest po
 - **Until the world has risen** (`w.fold`) and the frontier is read, the stops and offset hold where they are. An early reading can be far off.
 - **The saved camera keeps its live stops** (`PersistedCamera.stops`). The controls seed the zoom in them (`openStops`), so a load whilst following opens where it was.
 - **Paused**, the World's tick stops, so `onCameraFrame` runs `followPlayer` instead, once the World has run unpaused. A pan under way lands rather than rushing on unpause.
-- **A respawn or a switch of player** (`spawned`, `set-player`) calls `onPlayerRespawn`. The frontier is read afresh, and a follow pans there, never quicker than `respawnPanMinMs`.
+- **A respawn or a switch of player** (`spawned`, `set-player`) calls `onPlayerRespawn`. The frontier is read afresh, and a follow pans there, never quicker than `respawnPanMinMs`. Within `respawnPanSkipMetres` (2.5m) of the camera, unpaused, e.g. a step off a seat, it does not pan: the follow carries on, as a pan landing softly would stall it whilst they walk on.
 - Whilst any `lookAt` runs, the frontier's pan eases at `calmRate` rather than snapping, so a turn mid-pan glides. The `lookAt` eases the zoom itself.
 - `wasd_delta` emits nothing whilst the npc fades (`npc.fading`): from a seat, a step or a look would be from where they no longer are.
