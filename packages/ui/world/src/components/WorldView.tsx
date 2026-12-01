@@ -849,11 +849,13 @@ export function WorldView(props: React.PropsWithChildren) {
         if (state.getFrontierOffset(tmpOffset, wanted, wantedMin) === false) tmpOffset.x = tmpOffset.z = 0;
         if (Number.isFinite(wanted + wantedMin + tmpOffset.x + tmpOffset.z) === false) return; // a NaN sticks in the camera
         if (state.lookAtAnimId !== 0) {
-          // a `lookAt` eases these on its own alpha
-          state.frontierMs = performance.now();
+          // a `lookAt` eases the zoom on its own alpha. The pan it tracks eases calmly, else a turn mid-pan swings it
+          const at = performance.now();
+          const eased = 1 - Math.exp(-frontierConfig.calmRate * Math.min((at - state.frontierMs) / 1000, 0.1));
+          state.frontierMs = at;
           state.frontierSpeed = 0;
-          offset.x = tmpOffset.x;
-          offset.z = tmpOffset.z;
+          offset.x += (tmpOffset.x - offset.x) * eased;
+          offset.z += (tmpOffset.z - offset.z) * eased;
           return;
         }
         // measured in time: a demand frameloop's frame gaps vary
