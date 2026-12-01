@@ -70,6 +70,8 @@ export const npcConfig = {
     turnBeforeMove: Math.PI * 0.75,
     /** A target further than this from their facing, and within `dist.backStep`, is backed onto — see `w.e.move` */
     backStep: (Math.PI * 2) / 3,
+    /** Swerving round another, a walker faces at most this far off their way */
+    swerveFace: Math.PI / 6,
   },
   dist: {
     /** Arrival radius when we slow down beforehand: on foot, a fast move included — see `walkIn` */

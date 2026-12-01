@@ -395,8 +395,17 @@ export default function NPCs() {
           // like a jerk
           npc.anim.face.rate =
             speed > 0.05 && npc.anim.strafe !== true ? Math.min(1, speed / agentConfig.maxSpeed.walk) : 0; // strafing holds it
-          // backing away they face whence they go
-          if (speed > 0.05) npc.anim.face.target = Math.atan2(vx, vz) + (npc.anim.backwards === true ? 0 : Math.PI);
+          const [dvx, , dvz] = agent.desiredVelocity;
+          // pushed back against their way, e.g. by a walker met head-on, they keep their facing
+          if (speed > 0.05 && vx * dvx + vz * dvz >= 0) {
+            const along = Math.atan2(vx, vz);
+            /** Their way, else where they go */
+            const way = Math.hypot(dvx, dvz) > 0.05 ? Math.atan2(dvx, dvz) : along;
+            const max = npcConfig.angle.swerveFace;
+            const off = THREE.MathUtils.clamp(deltaAngle(way, along), -max, max);
+            // backing away they face whence they go
+            npc.anim.face.target = way + off + (npc.anim.backwards === true ? 0 : Math.PI);
+          }
 
           const [tx, , tz] = agent.targetPosition;
           const targetDist = Math.hypot(tx - npc.position.x, tz - npc.position.z);
