@@ -5,20 +5,26 @@
   - ✅ header and title styling
   - 🚧 npc-controls
 
-- add SCP articles
+- 🚧 add SCP articles
   - in same style with link to wiki
+  - 🚧 scp-173
 
-- avoid jerky max-look on turn
-  - also a bug on 103 where max-look should be blocked by tall obstacles
-- picked ring more visible whilst sit/lie
-- clarify mocked psi actions
-- initial "compiling shaders" busy message seems late on 1st boot
-- alternatively draw phaser into body rather than stop aiming
-- try make sidestep aside faster/more-continuous
-- model shoulders lower?
+- refine mocked psi actions
+  - tell them to crouch/walk-backwards/strafe-left/right
+- group motion examples
+  - not bootable so not default
+  - demo 1: wait for picks for each selected npc
+  - demo 2: only one pick and all move to same relative vector
+
+- easier to make an npc look
+  - ✅ `look at:rob kate`
+  - ✅ `setPlayer kate`
+  - other methods?
+- easier to make an npc aim and fire at another npc or point
 
 After vid:
 
+- reproduced tty copy issue by selecting with pointer then pointerup over World
 - improve hmr on edit tty related files e.g. BaseTty theme and const
   - currently the component remounts, losing all state
 - sidestep responsiveness?
