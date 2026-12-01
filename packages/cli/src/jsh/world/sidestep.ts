@@ -164,21 +164,22 @@ function watchWalkers(w: JshCli.WorldState) {
     for (const npcKey of s.ownIdle.keys()) if (w.n[npcKey] === undefined) s.ownIdle.delete(npcKey);
     const now = w.gameTime.now();
     /** Why they cannot make way now, else `null` */
-    const isFree = (npc: JshCli.Npc) => (s.stepping.has(npc.key) ? "stepping" : whyNot(w, npc, s));
+    const isFree = (npc: JshCli.Npc, skipSettle = false) =>
+      s.stepping.has(npc.key) ? "stepping" : whyNot(w, npc, s, skipSettle);
     /** Sidestep's own steps and returns, which make way rather than ask for it */
     const ownMove = (key: string) => isOwnMover(s, key) && choicesFor(s, key).chain !== true;
 
     look.forget(w, now);
     for (const { walker, npc, eta, passing } of look.coming(w, now, isFree, ownMove)) {
       look.noteAsked(npc.key, walker.key, now);
-      makeWay(w, npc, walker, s, `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}`);
+      makeWay(w, npc, walker, s, { cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}` });
     }
     const near = new Set<string>();
-    for (const { walker, npc, why, seg } of look.heldUp(w, now, isFree, ownMove)) {
+    for (const { walker, npc, why, seg } of look.heldUp(w, now, (npc) => isFree(npc, true), ownMove)) {
       near.add(npc.key);
       if (why === null) {
         look.noteAsked(npc.key, walker.key, now);
-        makeWay(w, npc, walker, s, "held up");
+        makeWay(w, npc, walker, s, { cause: "held up", skipSettle: true });
       } else skip(w, s, npc, walker, why, seg);
     }
     for (const npcKey of s.skipped.keys()) if (near.has(npcKey) === false) s.skipped.delete(npcKey);
@@ -256,8 +257,11 @@ type Home = {
   fails: number;
 };
 
-/** Why they cannot make way now, else `null`. Idle for `stillSecs`, stood or collapsed. The player once still `playerStillSecs` */
-function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep) {
+/**
+ * Why they cannot make way now, else `null`. Idle for `stillSecs`, stood or collapsed. The player once still `playerStillSecs`.
+ * `skipSettle` for one holding a walker up, whose move would fail `stuck` first
+ */
+function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle = false) {
   const { hurt, dragged } = npc.anim;
   const returning = s.home.get(npc.key)?.returning === true;
   if (npc.agent === null) return "off the navmesh";
@@ -266,7 +270,8 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep) {
   if (npc.isMoving() && returning === false) return "moving";
   if (npc.isLooking() || npc.isFading()) return "busy";
   if (npc.isNotStanding()) return "not standing";
-  if (returning === true) return null; // neither a return's moves nor the pause between them hold them
+  // neither a return's moves nor the pause between them hold them
+  if (returning === true || skipSettle === true) return null;
   const since = Math.max(npc.last.idleTime, s.fell.get(npc.key) ?? -Infinity);
   const own = s.ownIdle.get(npc.key) === npc.last.idleTime;
   const { ownSettleSecs, playerStillSecs, stillSecs } = sidestepConfig;
@@ -275,7 +280,13 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep) {
 }
 
 /** Asks the worker how `npc` makes way for `walker`, as `s.choices.kind`, then has them make way after `reactSecs`, if still free to */
-function makeWay(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s: Sidestep, cause: string) {
+function makeWay(
+  w: JshCli.WorldState,
+  npc: JshCli.Npc,
+  walker: JshCli.Npc,
+  s: Sidestep,
+  { cause, skipSettle = false }: { cause: string; skipSettle?: boolean },
+) {
   s.skipped.delete(npc.key);
   noteStage(w, s, npc, "planning");
 
@@ -300,7 +311,7 @@ function makeWay(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s: S
       noteStage(w, s, npc, "reacting", to);
       const [lo, hi] = sidestepConfig.reactSecs;
       await w.e.wait(lo + Math.random() * (hi - lo));
-      if (whyNot(w, npc, s) === null) await perform(w, npc, walker, choice, s, back);
+      if (whyNot(w, npc, s, skipSettle) === null) await perform(w, npc, walker, choice, s, back);
     })
     .catch((e) => warn(`sidestep: ${e}`))
     .finally(() => s.stepping.delete(npc.key));
