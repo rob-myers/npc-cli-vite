@@ -5,7 +5,7 @@ import type { State as WorldState } from "./World";
 
 /**
  * A navigable point of room `grKey` beside the doable at `at`, the nearest by `besideTurnCost` metres per radian off the way to `toward`.
- * One with no wall or other obstacle between first, then one in sight. In front, if `decorKey`'s doable is `meta.front-only`
+ * One with no wall or other obstacle between first, then one in sight. Straight out of its front, if `decorKey`'s doable is `meta.front-only`
  */
 export async function besideDoable(
   w: UseStateRef<WorldState>,
@@ -15,9 +15,10 @@ export async function besideDoable(
   decorKey: null | string = null,
   body: null | CorpseBody = null,
 ): Promise<null | Geom.VectJson> {
-  const ahead = Math.atan2(toward.y - at.y, toward.x - at.x);
   const { doableLook } = w.npc.config.dist;
   const front = w.e.frontOf(decorKey);
+  /** Straight out of a front-only doable, else the way to `toward` */
+  const ahead = front !== null ? Math.atan2(front.y, front.x) : Math.atan2(toward.y - at.y, toward.x - at.x);
   const own = [w.e.obstacleKeyOf(decorKey)];
   /** Their body seen from above, along their side then ahead */
   const rect = body === null ? null : tmpBox2.setFromPoints(body.hull);

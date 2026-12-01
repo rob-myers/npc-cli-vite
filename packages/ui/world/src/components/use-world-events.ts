@@ -2223,7 +2223,7 @@ export type State = {
   move(opts: JshCli.MoveOpts): Promise<void>;
   /**
    * A navigable point of room `grKey` beside the doable at `at`, the nearest by `besideTurnCost` metres per radian off the way to `toward`.
-   * One with no wall or other obstacle between first, then one in sight. In front, if `decorKey`'s doable is `meta.front-only`.
+   * One with no wall or other obstacle between first, then one in sight. Straight out of its front, if `decorKey`'s doable is `meta.front-only`.
    * Given `body`, within `doableLook` of any part of it
    */
   besideDoable(
@@ -2278,7 +2278,7 @@ export type State = {
   ): Promise<void>;
   /**
    * Takes `npc` off their doable: out of a full room's door, else let go on the navmesh, else faded beside it on the way
-   * to `toward` (in front, if `meta.front-only`). True if faded there, or just past its doorway: no walk follows
+   * to `toward` (straight out of its front, if `meta.front-only`). True if faded there, or just past its doorway: no walk follows
    */
   stepOff(npc: Npc, toward: Geom.VectJson): Promise<void | true>;
   /** Walks them to `groundPoint`, else as near a locked door in the way as they can. Interruptible by the next move */
