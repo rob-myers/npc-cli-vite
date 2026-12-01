@@ -33,7 +33,7 @@ import {
 } from "./io";
 import { jsFunctionToShellFunction } from "./js-to-shell";
 import { cloneParsed, type NamedFunction, parseService } from "./parse";
-import { createPauseGroup, pausablePtag, pauseGroupKeysOf } from "./pause-group";
+import { createPauseGroup, pausablePtag } from "./pause-group";
 import { queryClientApi } from "./query-client";
 import { type HoldReason, type ProcessMeta, type Ptags, type Session, sessionApi } from "./session";
 import { TtyShell, ttyError } from "./shell";
@@ -1177,12 +1177,11 @@ class CmdService {
     const process = sessionApi.getProcess(meta);
     applyPtagUpdates(process.ptags, updates);
     for (const ptag of Object.keys(updates)) {
-      // ptags usually have value `true`
+      // ptags usually have value `true`, and its process group's override beats its own
       if (process.ptags[ptag] === true) continue;
+      if (sessionApi.getPtagOverride(meta.sessionKey, process.pgid, ptag) === true) continue;
       // pause group ptags not equal to `true` are considered removed
-      for (const key of pauseGroupKeysOf(meta.sessionKey, ptag)) {
-        if (process.holds?.has(key)) sessionApi.killProcesses([process], { CONT: true, reason: key });
-      }
+      sessionApi.releasePtagHolds(meta.sessionKey, [process], ptag);
     }
   }
 

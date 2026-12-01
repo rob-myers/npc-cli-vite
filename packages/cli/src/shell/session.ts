@@ -110,6 +110,7 @@ export const sessionApi = {
           },
           modules: {} as any,
           pauseGroups: {},
+          ptagsOverride: {},
           nextPid: 0,
           process: {},
           lastBg: 0,
@@ -277,6 +278,46 @@ export const sessionApi = {
       processes.forEach((p) => void Object.assign(p.ptags, opts.ptags));
     }
   },
+  /** A process group's override of `ptag`, if any */
+  getPtagOverride(sessionKey: string, pgid: number, ptag: string): Ptags[string] {
+    return sessionApi.getSession(sessionKey)?.ptagsOverride?.[pgid]?.overrides[ptag];
+  },
+  /** Whether a process group is tagged `ptag`: as overridden, else if any of its processes is */
+  isGroupTagged(sessionKey: string, pgid: number, ptag: string) {
+    const override = sessionApi.getPtagOverride(sessionKey, pgid, ptag);
+    if (override !== undefined) return override === true;
+    return sessionApi.getProcesses(sessionKey, pgid).some((p) => p.ptags[ptag] === true);
+  },
+  /** Whether a process group overrides `ptag` */
+  isPtagOverridden(sessionKey: string, pgid: number, ptag: string) {
+    return sessionApi.getPtagOverride(sessionKey, pgid, ptag) !== undefined;
+  },
+  /**
+   * Override a process group's `ptag` over its processes' own, e.g. `WORLD_PAUSABLE: false`. `undefined` drops it.
+   * A pause group of that ptag holds or releases it at once.
+   */
+  overridePtag(sessionKey: string, pgid: number, ptag: string, value: Ptags[string]) {
+    const session = sessionApi.getSession(sessionKey);
+    if (session === undefined) return;
+    const override = ((session.ptagsOverride ??= {})[pgid] ??= { overrides: {} });
+    if (value === undefined) delete override.overrides[ptag];
+    else override.overrides[ptag] = value;
+
+    const tagged = sessionApi.isGroupTagged(sessionKey, pgid, ptag);
+    const processes = sessionApi.getProcesses(sessionKey, pgid);
+    if (!tagged) return sessionApi.releasePtagHolds(sessionKey, processes, ptag);
+    for (const group of Object.values(session.pauseGroups)) {
+      group.ptag === ptag && group.paused && group.pause();
+    }
+  },
+  /** Releases `processes` from each pause group of `ptag` holding them */
+  releasePtagHolds(sessionKey: string, processes: ProcessMeta[], ptag: string) {
+    for (const group of Object.values(sessionApi.getSession(sessionKey)?.pauseGroups ?? {})) {
+      if (group.ptag !== ptag) continue;
+      const held = processes.filter((p) => p.holds?.has(group.key));
+      sessionApi.killProcesses(held, { CONT: true, reason: group.key });
+    }
+  },
   killSessionLeader(sessionKey: string) {
     const { ttyShell } = sessionApi.getSession(sessionKey);
     ttyShell.xterm.sendSigKill();
@@ -353,6 +394,9 @@ export const sessionApi = {
     }
     killProcess(process);
     delete processLookup[pid];
+    if (!Object.values(processLookup).some((p) => p.pgid === process.pgid)) {
+      delete sessionApi.getSession(sessionKey).ptagsOverride?.[process.pgid];
+    }
   },
   removeSession(sessionKey: string) {
     const session = sessionApi.getSession(sessionKey);
@@ -517,6 +561,8 @@ export type Session = {
   modules: Omit<typeof import("../jsh/modules"), "modulePtags">;
   /** By key, one each — see `createPauseGroup` */
   pauseGroups: Record<string, PauseGroup>;
+  /** Each process group's ptag overrides, by pgid. They win over its processes' own ptags */
+  ptagsOverride: Record<number, { overrides: Ptags }>;
 
   nextPid: number;
   lastExit: {

@@ -86,6 +86,14 @@ later descendants.
   `false`. An inherited `false` beats a module default, so an opted-out process's descendants stay out.
   A job keeps running only if none of its processes is a member: in `pick | move`, `move` makes the
   whole job pause, `pick` included.
+- **A whole process group, by hand:** `sessionApi.overridePtag(sessionKey, pgid, ptag, value)` overrides the ptag
+  for the process group, over its processes' own, which stay as they are. It is kept per pgid (`session.ptagsOverride`),
+  so it covers processes spawned later and beats their `setPausable`. `undefined` drops it.
+  - `sessionApi.isGroupTagged` says whether a process group is a member: as overridden, else if any process is.
+    `sessionApi.isPtagOverridden` says whether it overrides the ptag at all.
+  - Setting or dropping one releases the group at once, or holds it if the pause group is paused (`PauseGroup.paused`).
+  - In `<Jobs>`, a job's ptags show in its source's tooltip as `KEY=values`. A `*_PAUSABLE` one toggles between
+    an override, in italics, and the group's own values. A reset re-applies it.
 
 Opted out today, because each must work whilst the World is paused (e.g. `phaser rob --raise`):
 
