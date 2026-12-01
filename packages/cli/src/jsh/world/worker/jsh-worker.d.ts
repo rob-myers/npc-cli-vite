@@ -230,6 +230,8 @@ declare namespace WW {
         walker: NpcQuery & { path: Geom.VectJson[]; heading: null | Geom.VectJson };
         /** Where others stand or are stepping to */
         others: Geom.VectJson[];
+        /** Both agents' radii: a step keeps this from where the walker stands */
+        bodies: number;
       };
 
   /** How an idle npc makes way for a walker */

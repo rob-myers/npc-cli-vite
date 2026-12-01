@@ -77,6 +77,7 @@ The worker works out the kind asked for: where to, else why there is no room. Fa
 - It must move somewhere: a step to nowhere, e.g. `wall` already `against the wall`, fails.
 - A navmesh route to it must exist (`routeOf`, over `pathTo`, navcat's `findPath`).
 - Along that route, sampled each 0.1m (`sampleBy`), it must keep `pass` (0.6m) from the walker, who is taken to come `lead` (0.5m) on. Already nearer, it may come no nearer than they stand, less `closer` (5cm).
+- Nor may it come nearer where the walker stands than both radii (`bodies`), or than they stand, less `closer`. So it never squeezes past them along a wall: `squeezes past rob 0.27m off`.
 - It must end at least `pass` from the walker, or else widen the gap by `gain` (0.15m). So a short step across still makes way as the walker closes, while a nudge into a corner still touching them does not.
 - Else it fails as `passes rob 0.31m off`, `ends 0.45m from rob` or `no route` (`tooNear`). So one pressed against an obstacle never walks round it past the walker.
 - `tryStep` gives the route, else why. `aside` and `shuffle` keep the route they tried, so the final check tests only the other kinds' steps.

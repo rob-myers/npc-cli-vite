@@ -52,15 +52,22 @@ export async function planSidestep(
     }
     return route;
   };
-  /** Why a route makes no way: it comes nearer the walker than `pass` or than they stand now, or ends near them */
+  /**
+   * Why a route makes no way: it comes nearer the walker's way than `pass` or than they stand now, or ends near them.
+   * Nor may it squeeze past their body, nearer than `bodies` or than they stand now
+   */
   const tooNear = (route: Geom.VectJson[]) => {
     const start = fromWalker(npc.point);
     const least = Math.min(c.pass, start) - c.closer;
+    const bodies = Math.min(op.bodies, dist(npc.point, walker.point)) - c.closer;
     for (const [a, b] of route.slice(1).map((p, i) => [route[i], p] as const)) {
       const n = Math.ceil(dist(a, b) / c.sampleBy);
       for (let i = 1; i <= n; i++) {
-        const d = fromWalker(add(a, scale(sub(b, a), i / n)));
+        const p = add(a, scale(sub(b, a), i / n));
+        const d = fromWalker(p);
         if (d < least) return `passes ${walker.key} ${d.toFixed(2)}m off`;
+        const body = dist(p, walker.point);
+        if (body < bodies) return `squeezes past ${walker.key} ${body.toFixed(2)}m off`;
       }
     }
     const end = fromWalker(route[route.length - 1]);

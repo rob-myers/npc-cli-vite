@@ -311,6 +311,7 @@ function makeWay(
         npc: { ...npcQuery(w, npc), dragged: npc.anim.dragged },
         walker: { ...npcQuery(w, walker), path: pathOf(walker), heading: headingOf(walker) },
         others: othersNear(w, npc, walker, s.stepping),
+        bodies: npc.agentRadius + walker.agentRadius,
       }),
     )
     .then(async (choice) => {
