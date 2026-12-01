@@ -2041,6 +2041,8 @@ export async function* wasd_delta(
       if (opts.force === true) continue; // e.g. during player change
       throw Error(`npc not found: ${opts.npcKey}`);
     }
+    // mid-fade they are not yet where a step would start
+    if (npc.fading != null) continue;
 
     const length = agentConfig.maxSpeed[npc.anim.hurry === true ? "run" : "walk"] * wasdConfig.stepSecs;
 
