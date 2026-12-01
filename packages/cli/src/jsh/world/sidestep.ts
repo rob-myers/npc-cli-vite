@@ -641,7 +641,7 @@ function skip(
 
 /** A ground point as `--debug` draws it, a little off the floor */
 const drawPoint = ({ x, y }: Geom.VectJson): [number, number, number] => [x, y, 0.05];
-/** How `skip` draws a reason's `seg`: clear of the walker's path faint green, passed by them dashed amber */
+/** How `skip` draws a reason's `seg`: clear of the walker's path faint green, passed near them dashed amber */
 const skipStyles: Record<string, { role: WW.SidestepRole; opacity?: number; dash?: number; discRadius?: number }> = {
   "path clear": { role: "clear", opacity: 0.6 },
   passed: { role: "passed", dash: 0.08, discRadius: 0 },
@@ -737,7 +737,7 @@ const skipSays: Record<string, string> = {
   moving: "{npc} moves ignoring {walker}",
   hurt: "{npc} too hurt for {walker}",
   "off the navmesh": "{npc} off the navmesh, ignores {walker}",
-  passed: "{walker} passed by {npc}",
+  passed: "{walker} passed near {npc}",
   "path clear": "{npc} clear of {walker}",
   settling: "{npc} settling, ignores {walker}",
   stepping: "{npc} avoiding {walker}",

@@ -14,7 +14,7 @@
 <text x="76" y="153" fill="#9aa0a6" font-size="12">in front of the walker&#x27;s heading</text>
 <line x1="460" y1="138.5" x2="518" y2="138.5" stroke="#d8b46a" stroke-width="1.5" marker-end="url(#yellow)"/>
 <rect x="524" y="126.5" width="212" height="24" rx="12" fill="#2a2618"/>
-<text x="536" y="142.5" fill="#e8c880" font-size="12">rob passed by kate</text>
+<text x="536" y="142.5" fill="#e8c880" font-size="12">rob passed near kate</text>
 <line x1="260.0" y1="160" x2="260.0" y2="176" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
 <rect x="60" y="178" width="400" height="58" rx="8" fill="#262a31" stroke="#3a404a"/>
 <text x="76" y="197" fill="#e6e6e6" font-weight="600">3  on their way</text>

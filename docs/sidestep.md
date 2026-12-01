@@ -266,7 +266,7 @@ cost (real ms)
 
 ## Debug
 
-`sidestep --debug [npcs…]` says each choice until killed, as `kate avoided rob: wall, coming 0.4s, wall 0.28m`, else `kate didn't avoid rob: back, held up, not narrow (3.6m)`. "avoided" is green and "didn't avoid" red. Whilst it runs, the reasons none was made are said too, as they change, in faint yellow between the names (`skipSays`): `kate avoiding rob`, `kate already tried for rob`, `rob passed by kate`, `kate clear of rob`, `rob moves ignoring kate`, `kate too busy for rob`, `kate settling, ignores rob`… Each choice draws for `debugSecs`. A line names its role (`WW.SidestepRole`), and `--debug` colours it for the theme shown (`debugPalette`): the colours below are the dark theme's, vivid ones on light. Lines are wider and opaque on light too (`lineStyles`):
+`sidestep --debug [npcs…]` says each choice until killed, as `kate avoided rob: wall, coming 0.4s, wall 0.28m`, else `kate didn't avoid rob: back, held up, not narrow (3.6m)`. "avoided" is green and "didn't avoid" red. Whilst it runs, the reasons none was made are said too, as they change, in faint yellow between the names (`skipSays`): `kate avoiding rob`, `kate already tried for rob`, `rob passed near kate`, `kate clear of rob`, `rob moves ignoring kate`, `kate too busy for rob`, `kate settling, ignores rob`… Each choice draws for `debugSecs`. A line names its role (`WW.SidestepRole`), and `--debug` colours it for the theme shown (`debugPalette`): the colours below are the dark theme's, vivid ones on light. Lines are wider and opaque on light too (`lineStyles`):
 
 - blue: the walker's path, then dashed and without discs, the `pathAhead` it is taken on. A line's own `dash` and `discRadius` override `--debug`'s style. `Polyline.dash` (`Debug.tsx`) is drawn in the shader
 - grey: room across it each side, up to the boundary's reach (2m for most kinds)
@@ -275,7 +275,7 @@ cost (real ms)
 - violet: their facing after
 - held-up's skips, each with the walker's path (`skipStyles`):
   - faint green: `kate clear of rob`, the gap from them to the walker's path (`nearestOnPath`), over 0.5m so their bodies won't meet
-  - dashed amber: `rob passed by kate`, from the walker to them, level with or behind his heading
+  - dashed amber: `rob passed near kate`, from the walker to them, level with or behind his heading
 - teal: their way back, said as `kate returns: last 0.8m, rob 1.6m off` or `kate returns: home 1.2m after 2 steps, rob stopped 1.1m off`, else `kate didn't return: …` in red
 
 Each plan's lines replace that npc's last, all of a tick's drawn together in one redraw (`flush`, `w.debug.setPolylines`, where `null` removes a line). It asks only for a frame (`w.r3f.invalidate`). `w.view.forceUpdate` would run a tick, whose events queue another `flush`, freezing the page. With `chain`, skips whose walker is sidestep's own mover go unsaid and undrawn: in a crowd there are too many. For a big crowd, `sidestep --debug:rob` keeps it to what involves rob, and `--debug:rob,kate` to either. Choices are World events (`key: "sidestep"`), so `events` shows them too. One `--debug` runs at a time: a new one ends the last (`endDebug`), whose cleanup leaves the new one's listener be.
