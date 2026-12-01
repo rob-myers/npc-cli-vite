@@ -185,17 +185,29 @@ export async function planSidestep(
     return { ...still, to, reason: "collapsed, along the wall", lines: [seg(along)] };
   };
 
-  let found: Found;
-  if (npc.dragged === true) found = await scoot();
-  else {
-    found = await ways[kind]();
+  /**
+   * Plans kind `k`, then checks its step's route against the walker. Else why it makes no way.
+   * A step nowhere makes none, bar `stand`'s
+   */
+  const tryKind = async (k: WW.SidestepYield): Promise<Found> => {
+    const found = await ways[k]();
     // a step nowhere, e.g. already against the wall, makes no way
-    if (typeof found !== "string" && found.to === null && kind !== "stand") found = found.reason;
+    if (typeof found !== "string" && found.to === null && k !== "stand") return found.reason;
     // nor does one past the walker, e.g. round what they are pressed against: unless already tried
     if (typeof found !== "string" && found.to !== null && found.route === undefined) {
       const route = tryStep(found.to, found.via);
-      found = typeof route === "string" ? route : { ...found, route };
+      return typeof route === "string" ? route : { ...found, route };
     }
+    return found;
+  };
+
+  let found = await (npc.dragged === true ? scoot() : tryKind(kind));
+  let used = kind;
+  const { orElse } = op;
+  if (typeof found === "string" && npc.dragged === false && orElse !== null && orElse !== kind) {
+    const other = await tryKind(orElse);
+    if (typeof other === "string") found = `${found}; ${orElse}: ${other}`;
+    else [found, used] = [{ ...other, reason: `${other.reason}; ${kind}: ${found}` }, orElse];
   }
   const cand: Cand = typeof found === "string" ? { ...still, reason: found } : found;
 
@@ -213,7 +225,7 @@ export async function planSidestep(
   }
 
   const { to, via, faceWalker, faceFirst, face, shuffle, reason } = cand;
-  return { kind, reason, to, via, faceWalker, faceFirst, face, shuffle, draw };
+  return { kind: used, reason, to, via, faceWalker, faceFirst, face, shuffle, draw };
 }
 
 /** A way of making way, as found, and what it draws */

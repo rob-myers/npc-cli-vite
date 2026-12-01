@@ -5,7 +5,7 @@ import { Picker } from "@npc-cli/util/picker";
 import { Fragment, useEffect, useState } from "react";
 
 /** Sidestep's SkipNet pane: the kind npcs try next, its limits, and where and when they go back */
-export function SidestepDebug({ w, s, kinds, backs, rules }: Props) {
+export function SidestepDebug({ w, s, kinds, elses, backs, rules }: Props) {
   const [, setTick] = useState(0);
   useEffect(() => rules.listen(() => setTick((n) => n + 1)), [rules]);
   /** Redraws, and gives the keys back to the World */
@@ -64,7 +64,10 @@ export function SidestepDebug({ w, s, kinds, backs, rules }: Props) {
       </Fragment>
     ));
   const tune = s.tune[s.kind];
-  const hasTune = Object.keys(tune).length > 0;
+  const orElse = s.orElse[s.kind] ?? "none";
+  const elseTune = orElse === "none" ? {} : s.tune[orElse];
+  const hasElse = s.kind !== "stand";
+  const hasTune = Object.keys(tune).length + Object.keys(elseTune).length > 0;
   const hasReturns = s.back !== "stay";
   const ruleRows = rules.list();
   return (
@@ -86,6 +89,26 @@ export function SidestepDebug({ w, s, kinds, backs, rules }: Props) {
               }}
             />
             {hasTune && s.open.tune && fields(tune, s.kind, (key) => `debug: ${s.kind}'s ${key}, in metres`)}
+            {hasElse && (
+              <div className={elseClass}>
+                <span className={labelClass}>else</span>
+                <Picker
+                  value={orElse}
+                  options={["none" as const, ...elses.filter((k) => k !== s.kind)]}
+                  title={`debug: what ${s.kind} tries when it finds no room`}
+                  className={pickerClass}
+                  popupClassName={pickerPopupClass}
+                  onChange={(k) => {
+                    const { [s.kind]: _, ...rest } = s.orElse;
+                    s.orElse = k === "none" ? rest : { ...rest, [s.kind]: k };
+                    touch();
+                  }}
+                />
+                {orElse !== "none" &&
+                  s.open.tune &&
+                  fields(elseTune, orElse, (key) => `debug: ${orElse}'s ${key}, in metres`)}
+              </div>
+            )}
           </div>
         </div>
 
@@ -165,6 +188,7 @@ type Props = {
   w: JshCli.WorldState;
   s: SidestepDebugState;
   kinds: WW.SidestepYield[];
+  elses: SidestepElse[];
   backs: SidestepBack[];
   rules: SidestepRules;
 };
@@ -172,6 +196,8 @@ type Props = {
 /** One npc's own sidestep over the defaults: only the fields it sets */
 export type SidestepRule = Partial<Pick<SidestepDebugState, "kind" | "back" | "chain">> & {
   tune?: Partial<Record<WW.SidestepYield, Record<string, number>>>;
+  /** `null` overrides a default fallback with none */
+  orElse?: Partial<Record<WW.SidestepYield, SidestepElse | null>>;
   returns?: Partial<SidestepReturns>;
 };
 
@@ -187,6 +213,8 @@ export type SidestepDebugState = {
   kind: WW.SidestepYield;
   back: SidestepBack;
   tune: WW.SidestepTune;
+  /** What a kind tries when it finds no room. Absent: none */
+  orElse: Partial<Record<WW.SidestepYield, SidestepElse>>;
   returns: SidestepReturns;
   /** Which sections of fields are open */
   open: SidestepOpen;
@@ -196,6 +224,9 @@ export type SidestepDebugState = {
 
 /** The item's sections of fields: the kind's tuning, when they go back, and per-npc rules */
 export type SidestepOpen = { tune: boolean; returns: boolean; rules: boolean };
+
+/** A kind's fallback */
+export type SidestepElse = Exclude<WW.SidestepYield, "stand">;
 
 /** Metres their walker must be from the spot before they go back: `clear`, else `idle` once the walker has stopped */
 export type SidestepReturns = { clear: number; idle: number };
@@ -219,6 +250,10 @@ const headingClass = tw(
   "flex items-center gap-1 pb-0.5 border-b border-mac-edge text-left text-[10px] uppercase tracking-widest text-mac-muted",
 );
 const gridClass = tw("grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 pl-3 mb-1");
+/** The kind's fallback and its fields, tinted */
+const elseClass = tw(
+  "col-span-2 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 -mx-1 px-1 py-1 rounded bg-mac-select/15",
+);
 const labelClass = tw("text-mac-muted");
 const pickerClass = tw("justify-self-end border-mac-edge bg-mac-window text-mac-text hover:bg-mac-select/15");
 /** As SkipNet's title pickers' popups */

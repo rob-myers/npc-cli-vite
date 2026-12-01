@@ -65,7 +65,7 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 ![plan](sidestep/sidestep-plan.svg)
 
-The worker works out only the kind asked for: where to, else why there is no room. There is no fallback to another kind. Every kind starts from the same ground, worked out once:
+The worker works out the kind asked for: where to, else why there is no room. Failing, it tries that kind's `else`, if any, in the same op (`orElse`). Every kind starts from the same ground, worked out once:
 - `way`: the walker's heading (desired velocity, else velocity), else from the walker towards the npc.
 - `path`: the walker's path, carried on `pathAhead` (2m) along `way`. A wasd step's path ends only 0.6m ahead, so without it a spot further along the walker's line looked clear. Every test against the walker's path uses it.
 - `across`: square to `way`, towards the npc's side of the walker.
@@ -130,6 +130,8 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 - They slide `through` it, to the far side from where they stand, which must be reached within 0.25m. Then they face the doorway's centre.
 - It fails with `no open door within 2m` if none qualifies. A shut or locked door, or one on the walker's way, never qualifies.
 
+**else**: what a kind tries when it finds no room. `none`, or another kind but `stand`. By default only `aside` has one, `back`, which fails unless the way is narrow. Only kinds with one are kept, e.g. `orElse: {aside: "back"}`. A per-npc rule's `null` overrides a default with none. So one in a cramped room or corridor, e.g. a fresher's neck between the walker and the door, backs out ahead of them. `--debug` names the kind taken, then why the first failed: `rob avoided kate: back, coming 0.1s, narrow 0.0m, wider 0.50m on; aside: no clear spot, nor room either side`. Both failing, it says both.
+
 **stand**: nothing. They hold their ground, and the crowd's avoidance takes the walker round them. It never fails, and prints as green "avoided".
 
 **Collapsed and dragged**: whatever the kind, they scoot `aside`'s `by` along a wall within 0.3m (`hug`), whichever way ends further from the walker's path. Else they go `aside`.
@@ -159,11 +161,12 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 - `sidestep` mounts `SidestepDebug` (`sidestep-debug.tsx`) on the World (`w.skipNet.add`), shown by a SkipNet pane whose kind is **sidestep** (`docs/skip-net.md`). It is one column, as wide as its widest row, both pickers stretched to it:
   - a picker of the kind every npc tries next: `aside`, `turn`, `shuffle`, `back`, `wall`, `doorway`, `stand`;
   - a number field for each of that kind's tuning, e.g. `wall`'s `reach`. Its keys stay out of the World, and Enter gives the World the keys back;
+  - a picker of that kind's `else` (`orElse`), then the else kind's own fields. `stand` has none;
   - a picker of where they go back to once the walker has gone: `last` (the default), `home` or `stay`. Unless `stay`, a field each for `clear` and `idle` follows: when they go back (`returnDefaults`).
   - Each picker heads a section, "make way" and "go back", whose caret shows or hides its fields, as last left (`open`). A section without fields has no caret.
   - a `chain` checkbox, on by default: sidestep's own movers look too, so steps may chain through a crowd.
   - All are kept in `/shared/sidestep` (`debugChoices`), which the watcher and the item both read and write, so a re-run, a hot reload or a page reload keeps them. Tuning added since keeps its default (`tuneOf`).
-  - `sidestep kind:wall back:home reach:2 clear:2` sets them from jsh (`setChoices`), e.g. for the examples below. A number tunes the kind, or going back, and one neither takes says what does: `wall takes: reach, clear, idle, chain`. `kind:none` is `stand`.
+  - `sidestep kind:wall back:home reach:2 clear:2` sets them from jsh (`setChoices`), e.g. for the examples below. A number tunes the kind, or going back, and one neither takes says what does: `wall takes: reach, clear, idle, chain, else`. `kind:none` is `stand`. `else:back` sets the kind's else, `else:none` clears it.
   - A "per npc in {mapKey}" section lists each npc's own rule on this map, greyed if not spawned, each with an x to remove it. It is not edited here.
 
 ## Per npc

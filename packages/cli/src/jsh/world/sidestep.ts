@@ -11,6 +11,7 @@ import {
   type SidestepBack,
   SidestepDebug,
   type SidestepDebugState,
+  type SidestepElse,
   type SidestepReturns,
   type SidestepRule,
   type SidestepRules,
@@ -38,6 +39,7 @@ import { heading, headingOf, pathOf, SidestepLookout, table } from "./sidestep-l
  * sidestep for:rob reset
  * sidestep kind:turn back:home
  * sidestep kind:wall reach:2
+ * sidestep kind:aside else:back
  * sidestep chain:false
  * sidestep status
  * sidestep off
@@ -147,7 +149,14 @@ function watchWalkers(w: JshCli.WorldState) {
     key: "sidestep",
     title: "sidestep",
     Component: () =>
-      createElement(SidestepDebug, { w, s: s.choices, kinds: sidestepKinds, backs: sidestepBacks, rules }),
+      createElement(SidestepDebug, {
+        w,
+        s: s.choices,
+        kinds: sidestepKinds,
+        elses: sidestepElses,
+        backs: sidestepBacks,
+        rules,
+      }),
   });
   w.e.addKeyedListener("sidestep", (e, w) => {
     // after `pred` points at the new map's rules
@@ -291,12 +300,13 @@ function makeWay(
   noteStage(w, s, npc, "planning");
 
   const asked = performance.now();
-  const { kind, tune, back } = choicesFor(s, npc.key);
+  const { kind, tune, back, orElse } = choicesFor(s, npc.key);
   void Promise.resolve()
     .then(() =>
       requestDetached(w, {
         key: "sidestep",
         kind,
+        orElse: orElse[kind] ?? null,
         tune,
         npc: { ...npcQuery(w, npc), dragged: npc.anim.dragged },
         walker: { ...npcQuery(w, walker), path: pathOf(walker), heading: headingOf(walker) },
@@ -501,6 +511,7 @@ function debugChoices(): SidestepDebugState {
     kind: saved?.kind ?? "aside",
     back: saved?.back ?? sidestepConfig.back,
     tune: tuneOf(saved?.tune),
+    orElse: elsesOf(saved?.orElse),
     returns: { ...returnDefaults, ...saved?.returns },
     open: { tune: true, returns: true, rules: true, ...saved?.open },
     chain: saved?.chain ?? true,
@@ -519,10 +530,21 @@ function tuneOf(saved?: Partial<WW.SidestepTune>) {
 function setChoices(picks: Record<string, unknown>) {
   const choices = debugChoices();
   mergeRule(choices, ruleOf(picks, choices.kind));
+  choices.orElse = elsesOf(choices.orElse); // `else:none` left a null
+}
+
+/** Only the kinds with a fallback, else the defaults */
+function elsesOf(saved?: SidestepRule["orElse"]): SidestepDebugState["orElse"] {
+  if (saved === undefined) return { ...elseDefaults };
+  const kept = Object.entries(saved).filter(([, k]) => sidestepElses.includes(k as SidestepElse));
+  return Object.fromEntries(kept);
 }
 
 /** Picks as a rule. A number tunes the picked kind, else `current`, or going back. `kind:none` is `stand` */
-function ruleOf({ kind, back, ...rest }: Record<string, unknown>, current: WW.SidestepYield): SidestepRule {
+function ruleOf(
+  { kind, back, else: orElse, ...rest }: Record<string, unknown>,
+  current: WW.SidestepYield,
+): SidestepRule {
   const rule: SidestepRule = {};
   if (kind !== undefined) {
     const picked = kind === "none" ? "stand" : kind;
@@ -535,6 +557,11 @@ function ruleOf({ kind, back, ...rest }: Record<string, unknown>, current: WW.Si
     rule.back = back as SidestepBack;
   }
   const tuned = rule.kind ?? current;
+  if (orElse !== undefined) {
+    const others = ["none", ...sidestepElses.filter((k) => k !== tuned)];
+    if (others.includes(`${orElse}`) === false) throw Error(`${tuned} else: ${others.join(", ")}`);
+    rule.orElse = { [tuned]: orElse === "none" ? null : (orElse as SidestepElse) };
+  }
   for (const [key, value] of Object.entries(rest)) {
     if (key === "chain" && typeof value === "boolean") rule.chain = value;
     else if (typeof value === "number" && key in returnDefaults) rule.returns = { ...rule.returns, [key]: value };
@@ -542,7 +569,7 @@ function ruleOf({ kind, back, ...rest }: Record<string, unknown>, current: WW.Si
       rule.tune = { ...rule.tune, [tuned]: { ...rule.tune?.[tuned], [key]: value } };
     else
       throw Error(
-        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), "chain"].join(", ")}`,
+        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), "chain", "else"].join(", ")}`,
       );
   }
   return rule;
@@ -554,6 +581,7 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
   if (rule.back !== undefined) into.back = rule.back;
   if (rule.chain !== undefined) into.chain = rule.chain;
   if (rule.returns !== undefined) into.returns = { ...into.returns, ...rule.returns };
+  if (rule.orElse !== undefined) into.orElse = { ...into.orElse, ...rule.orElse };
   for (const [kind, tune] of Object.entries(rule.tune ?? {}))
     into.tune = { ...into.tune, [kind]: { ...into.tune?.[kind as WW.SidestepYield], ...tune } };
 }
@@ -561,7 +589,12 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
 /** The defaults with `rule` over them */
 function choicesOf(defaults: SidestepDebugState, rule?: SidestepRule): SidestepDebugState {
   if (rule === undefined) return defaults;
-  const choices = { ...defaults, tune: { ...defaults.tune }, returns: { ...defaults.returns } };
+  const choices = {
+    ...defaults,
+    tune: { ...defaults.tune },
+    returns: { ...defaults.returns },
+    orElse: { ...defaults.orElse },
+  };
   mergeRule(choices, rule);
   return choices;
 }
@@ -570,16 +603,24 @@ function choicesOf(defaults: SidestepDebugState, rule?: SidestepRule): SidestepD
 const choicesFor = (s: Sidestep, npcKey: string) => choicesOf(s.choices, sidestepRules.get().get(npcKey));
 
 /** A rule as `for:` takes it, e.g. `kind:wall reach:2`. Another kind's tuning is prefixed, e.g. `aside.by:1` */
-function ruleText({ tune = {}, returns = {}, ...rest }: SidestepRule) {
+function ruleText({ tune = {}, returns = {}, orElse = {}, ...rest }: SidestepRule) {
   const pairs = (values: object, prefix = "") =>
     Object.entries(values).map(([key, value]) => `${prefix}${key}:${value}`);
-  const tuned = Object.entries(tune).flatMap(([kind, values]) => pairs(values, kind === rest.kind ? "" : `${kind}.`));
-  return [...pairs(rest), ...tuned, ...pairs(returns)].join(" ");
+  /** Another kind's own are prefixed */
+  const of = (kind: string) => (kind === rest.kind ? "" : `${kind}.`);
+  const tuned = Object.entries(tune).flatMap(([kind, values]) => pairs(values, of(kind)));
+  const elses = Object.entries(orElse).map(([kind, k]) => `${of(kind)}else:${k ?? "none"}`);
+  return [...pairs(rest), ...tuned, ...elses, ...pairs(returns)].join(" ");
 }
 
 /** The ways of making way, and where they go back to, as the hud's item and `kind:` / `back:` take them */
 const sidestepKinds: WW.SidestepYield[] = ["aside", "turn", "shuffle", "back", "wall", "doorway", "stand"];
 const sidestepBacks: SidestepBack[] = ["last", "home", "stay"];
+/** What a kind may fall back on: `stand` would only hide its failing */
+const sidestepElses: SidestepElse[] = ["aside", "turn", "shuffle", "back", "wall", "doorway"];
+
+/** What a kind tries when it finds no room, if any. `back` itself fails unless the way is narrow */
+const elseDefaults: SidestepDebugState["orElse"] = { aside: "back" };
 
 /** Going back until tuned, in metres: once their walker is `clear` of the spot, or `idle` of it once stopped */
 const returnDefaults: SidestepReturns = { clear: 1.5, idle: 1 };
