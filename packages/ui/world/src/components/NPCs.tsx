@@ -59,7 +59,7 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { emptyAnimationClip, type HitOutcome } from "./npc-animation";
+import { emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
 import useNearbyNpcs from "./use-nearby-npcs";
@@ -604,7 +604,10 @@ export default function NPCs() {
           state.doableToNpc[decorKey] = npcKey;
         }
         state.npcToDoable[npcKey] = decorKey;
-        state.npc[npcKey]?.setHardPin(decorKey !== null); // at a doable on the navmesh, they keep their place
+        const npc = state.npc[npcKey];
+        npc?.setHardPin(decorKey !== null); // at a doable on the navmesh, they keep their place
+        const left = typeof currentDecorKey === "string" ? w.decor.byKey[currentDecorKey] : undefined;
+        if (npc && decorKey === null && left) leaveDoableIdle(npc, left.meta); // e.g. walking off a shower
         w.events.next({ key: "npc-do", npcKey, decorKey });
         // only a bed, left or taken, can change whose label clears a bunk
         const isBed = (key: unknown) => typeof key === "string" && w.decor.byKey[key]?.meta.do === "lie";
@@ -1249,16 +1252,22 @@ function getAgentParams(): crowd.AgentParams {
   };
 }
 
+/** A doable's rest clip: its `meta.idle` if a clip of the same posture, e.g. `do=sit idle=sit_toilet` */
 function metaToIdleAnimationClipKey(meta: Meta): AnimationClipKey {
-  switch (meta.do) {
-    case "sit":
-      return "sit";
-    case "lie":
-      return "lie";
-    case "stand":
-      return "breathe";
-    default:
-      return defaultIdleAnimationClipKey;
+  const base = meta.do === "sit" ? "sit" : meta.do === "lie" ? "lie" : meta.do === "stand" ? "breathe" : null;
+  if (base === null) return defaultIdleAnimationClipKey;
+  const { idle } = meta;
+  return isClipKey(idle) && postureOf(idle) === postureOf(base) ? idle : base;
+}
+
+function isClipKey(key: unknown): key is AnimationClipKey {
+  return typeof key === "string" && key in fromAnimationClipKey;
+}
+
+/** Back to the default idle on leaving a doable, unless their idle has changed since, e.g. drawn */
+function leaveDoableIdle(npc: Npc, meta: Meta) {
+  if (npc.anim.idleClip === npc.clips[metaToIdleAnimationClipKey(meta)]) {
+    npc.anim.idleClip = npc.clips[defaultIdleAnimationClipKey];
   }
 }
 

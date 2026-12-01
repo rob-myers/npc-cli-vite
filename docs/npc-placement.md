@@ -9,6 +9,7 @@ Where the World puts an npc: on spawning, onto and off doables, apart from one a
 
 ## Doables
 
+- A doable's rest clip is its `do`'s: `sit`, `lie`, or `breathe` stood. A point's `meta.idle` names another of the same posture, e.g. `do=sit idle=sit_toilet` (`metaToIdleAnimationClipKey`). The bathroom ones are `shower`, `wash_hands` and `sit_toilet`, held poses made by `gen-clip-keys`.
 - A seat or bed point with `meta.front-only` (e.g. a sofa's) is taken and left only from in front (`w.e.frontOf`). From behind, they walk round to it, or step off forwards, rather than fade. One doable to another is free.
 - **Getting up** (`w.e.stepOff`, jsh `act`'s `getUp`, and the player's hud-toast via `w.e.getUp`) lands on the spot beside the doable least blocked from it, the cheapest of those (`besideDoable`, `leastBlocked`, in `components/beside-doable.ts`): nothing between, else another obstacle, e.g. a desk, else a wall or shut door. Nowhere in their room, outside its door (`w.e.closestExitFrom`). At a doable on the navmesh they are let go where they stand. In a full room, either way, they fade out of its door.
 - A fade onto or off a doable never passes another obstacle, only its own, e.g. its chair (`canFade`, `passesOther`, `w.e.obstacleKeyOf`). Walking up to one, they stop beside it as getting up lands.

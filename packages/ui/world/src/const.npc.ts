@@ -221,14 +221,12 @@ export const fromAnimationClipKey = {
   idle: true,
   lie: true,
   lie_left: true,
-  lie_look_around: true,
   lie_pacified: true,
   lie_pain_head: true,
   lie_pain_high: true,
   lie_pain_low: true,
   lie_right: true,
   lie_stretch: true,
-  look_around: true,
   pacified: true,
   pain_arm_left: true,
   pain_arm_right: true,
@@ -275,7 +273,7 @@ export const fromAnimationClipKey = {
   scp_682_walk: true,
   scp_939_breathe: true,
   scp_939_walk: true,
-  shift_weight: true,
+  shower: true,
   shrug: true,
   shuffle: true,
   shuffle_step: true,
@@ -283,9 +281,7 @@ export const fromAnimationClipKey = {
   shuffle_step_left: true,
   shuffle_step_right: true,
   sit: true,
-  sit_check_wrist: true,
   sit_lean_forward: true,
-  sit_look_around: true,
   sit_pacified: true,
   sit_pain_head: true,
   sit_pain_high: true,
@@ -293,6 +289,7 @@ export const fromAnimationClipKey = {
   sit_reach: true,
   sit_rub_chin: true,
   sit_shrug: true,
+  sit_toilet: true,
   strafe_left: true,
   strafe_right: true,
   talk_left: true,
@@ -300,6 +297,7 @@ export const fromAnimationClipKey = {
   phaser_aim_avoid: true,
   phaser_aim_tuck: true,
   walk: true,
+  wash_hands: true,
 };
 
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
@@ -318,19 +316,17 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   pick_up_left: "pick_up",
 };
 
-/** A rest clip with a fidget once a cycle, e.g. `pose rob as:shrug`, within its box: see `gen-clip-keys` */
+/** A rest clip that breathes as its base: a fidget once a cycle, or a held idle such as `shower`. See `gen-clip-keys` */
 export const fidgetClipKeys = [
-  "look_around",
   "rub_chin",
-  "shift_weight",
   "shrug",
-  "sit_check_wrist",
   "sit_lean_forward",
-  "sit_look_around",
   "sit_rub_chin",
   "sit_shrug",
-  "lie_look_around",
   "lie_stretch",
+  "shower",
+  "wash_hands",
+  "sit_toilet",
 ] as const satisfies import("./components/NPCs").AnimationClipKey[];
 
 export const defaultIdleAnimationClipKey = "breathe" satisfies import("./components/NPCs").AnimationClipKey;
@@ -653,14 +649,12 @@ export const fadeSecs: Record<
   idle: { shuffle: 0.15, shuffle_step: 0.2 },
   lie: { lie_left: 0.5, lie_right: 0.5 },
   lie_left: { lie: 0.5, lie_right: 0.6 },
-  lie_look_around: {},
   lie_pacified: {},
   lie_pain_head: {},
   lie_pain_high: { lie_pacified: pacifyFadeSecs },
   lie_pain_low: { lie_pacified: pacifyFadeSecs },
   lie_right: { lie: 0.5, lie_left: 0.6 },
   lie_stretch: {},
-  look_around: {},
   pacified: {},
   pain_arm_left: { pacified: pacifyFadeSecs },
   pain_arm_right: { pacified: pacifyFadeSecs },
@@ -707,7 +701,7 @@ export const fadeSecs: Record<
   scp_682_walk: {},
   scp_939_breathe: {},
   scp_939_walk: {},
-  shift_weight: {},
+  shower: {},
   shrug: {},
   // brief, so it must fade quickly to be seen at all
   shuffle: { breathe: 0.15, idle: 0.15 },
@@ -717,9 +711,7 @@ export const fadeSecs: Record<
   shuffle_step_left: {},
   shuffle_step_right: {},
   sit: {},
-  sit_check_wrist: {},
   sit_lean_forward: {},
-  sit_look_around: {},
   sit_pacified: {},
   sit_pain_head: {},
   sit_pain_high: { sit_pacified: pacifyFadeSecs },
@@ -727,6 +719,7 @@ export const fadeSecs: Record<
   sit_reach: {},
   sit_rub_chin: {},
   sit_shrug: {},
+  sit_toilet: {},
   strafe_left: {},
   strafe_right: {},
   talk_left: {},
@@ -734,6 +727,7 @@ export const fadeSecs: Record<
   phaser_aim_avoid: {},
   phaser_aim_tuck: {},
   walk: { shuffle: 0.15, run: 0.25, run_ahead: 0.25, crouch_half_walk: halfCrouchFadeSecs },
+  wash_hands: {},
 };
 
 /** The aggregates a mind is modelled on, and the colour a thought of each is marked with — see `docs/psi.md` */

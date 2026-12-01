@@ -29,7 +29,7 @@
     },
     {
       "id": "820893f7-8304-49bf-b326-8f8c7b179278",
-      "name": "decor point do=sit on",
+      "name": "decor point do=sit on idle=sit_toilet",
       "locked": true,
       "visible": true,
       "transform": {"a": 0, "b": 1, "c": 1, "d": 0, "e": 9, "f": 14},

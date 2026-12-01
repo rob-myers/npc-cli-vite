@@ -29,7 +29,7 @@
     },
     {
       "id": "8a133f36-c3e7-4ebe-b567-c3e2855525c3",
-      "name": "decor point do=stand on y=0",
+      "name": "decor point do=stand on y=0 idle=wash_hands",
       "locked": true,
       "visible": true,
       "transform": {"a": 0, "b": -1, "c": 1, "d": 0, "e": 10.5, "f": 32},
