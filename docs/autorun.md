@@ -79,6 +79,12 @@ autorun pointer moves player, keys move player
 
 The autorun list shows each command's tty. If that tty has been closed, it shows in red, e.g. `tty-3 (gone)`. If the World has no tty at all, it shows `no tty` in red. The toggle's tooltip says where the command will run, e.g. "autoruns in tty-0".
 
+## Saved ptag overrides
+
+- **Each process group autorun starts is tagged** `PTAGS_STORAGE_KEY=autorun-ptags:{worldKey}:{id}` (`ptagsStorageKeyOf`), e.g. `PTAGS_STORAGE_KEY=autorun-ptags:world-0:npc-controls#yk3hon/2`.
+- **A toggle of its `*_PAUSABLE` in the Jobs panel is saved** in localStorage under that key, and loaded as it spawns, a reset included (`docs/jsh-pause.md`).
+- **The autorun list shows them** under each entry, in italics. A press forgets one, and drops it from the running process group (`sessionApi.forgetSavedPtag`). Removing an entry forgets them too, its running process group keeping them unsaved (`sessionApi.forgetPtagsStorage`).
+
 ## Reboot
 
 ![reboot's steps](autorun/autorun-reboot.svg)

@@ -4,6 +4,7 @@ import {
   getPtagsPreview,
   type ProcessMeta,
   type ProcessStatus,
+  ProcessTag,
   type Ptags,
   type Session,
   sessionApi,
@@ -17,6 +18,7 @@ import {
   CheckIcon,
   CopyIcon,
   DotsSixVerticalIcon,
+  FloppyDiskIcon,
   PauseIcon,
   PlayIcon,
   XIcon,
@@ -24,7 +26,7 @@ import {
 import debounce from "debounce";
 import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 /**
  * Visual reinterpretation of shell CLI `jobs`, for one tty's session.
@@ -191,8 +193,12 @@ export function Jobs(props: Props) {
             item.status = toProcessStatus.Running;
             item.src = process.src;
             item.origSrc = process.origSrc;
-            for (const [ptag, value] of Object.entries(item.overrides)) {
-              sessionApi.overridePtag(state.sessionKey, msg.pid, ptag, value);
+            item.ptagsStorageKey = state.getSession()?.ptagsOverride?.[msg.pid]?.storageKey;
+            // a saved process group restored its overrides as it spawned
+            if (item.ptagsStorageKey === undefined) {
+              for (const [ptag, value] of Object.entries(item.overrides)) {
+                sessionApi.overridePtag(state.sessionKey, msg.pid, ptag, value);
+              }
             }
             // a reset reuses the item, so its window restarts too
             item.startedAt = Date.now();
@@ -208,6 +214,9 @@ export function Jobs(props: Props) {
         if (item === undefined) {
           return;
         }
+        // as saved now, e.g. none once its autorun entry is removed
+        const live = state.getSession()?.ptagsOverride?.[pid];
+        if (live !== undefined) item.ptagsStorageKey = live.storageKey;
         if (item.status === toProcessStatus.Killed) {
           void state.rerunProcess(item);
           return;
@@ -221,7 +230,7 @@ export function Jobs(props: Props) {
           sessionApi.kill(state.sessionKey, [pid], { GROUP: true, SIGINT: true });
         }
       },
-      async rerunProcess({ origSrc: src }) {
+      async rerunProcess({ origSrc: src, ptagsStorageKey }) {
         const session = state.getSession();
         if (session === undefined || !src) {
           return;
@@ -229,7 +238,10 @@ export function Jobs(props: Props) {
 
         try {
           // relaunched as a background process even when interactive
-          await session.ttyShell.sourceExternal(src, { background: true });
+          await session.ttyShell.sourceExternal(src, {
+            background: true,
+            ptags: ptagsStorageKey === undefined ? undefined : { [ProcessTag.ptagsStorageKey]: ptagsStorageKey },
+          });
         } catch (e) {
           error(e);
         }
@@ -399,14 +411,30 @@ export function Jobs(props: Props) {
 
 /** A job's ptags with their values, each `*_PAUSABLE` a toggle. An override is italic */
 function JobPtags(props: { pid: number; session: undefined | Session; onToggle: State["changeProcess"] }) {
-  const { overrides = {} } = props.session?.ptagsOverride?.[props.pid] ?? {};
+  const { storageKey, overrides = {} } = props.session?.ptagsOverride?.[props.pid] ?? {};
   const ptags = Object.entries(getJobPtags(props.session, props.pid));
+  /** Whether `PTAGS_STORAGE_KEY` is shown, toggled by an ellipsis by the label */
+  const [more, setMore] = useState(false);
+  const foldable = ptags.some(([key]) => key === ProcessTag.ptagsStorageKey);
   if (ptags.length === 0) return null;
   return (
     <span className="flex items-start gap-2">
-      <span className="shrink-0 py-0.5 font-sans text-[11px] text-neutral-400">ptags</span>
+      <span className="flex shrink-0 items-center gap-1">
+        <span className={ptagLabelCss}>ptags</span>
+        {foldable && (
+          <button
+            type="button"
+            aria-label={more ? "fewer ptags" : "all ptags"}
+            className={cn(ptagCss, "cursor-pointer leading-none text-term-muted hover:bg-term-hover-strong")}
+            onClick={() => setMore(!more)}
+          >
+            …
+          </button>
+        )}
+      </span>
       <span className="flex flex-wrap gap-1 font-mono">
-        {ptags.map(([key, values]) => {
+        {ptags.flatMap(([key, values]) => {
+          if (key === ProcessTag.ptagsStorageKey && !more) return [];
           const pausable = key.endsWith(pausableSuffix);
           const override = overrides[key];
           return (
@@ -414,7 +442,7 @@ function JobPtags(props: { pid: number; session: undefined | Session; onToggle: 
               key={key}
               className={cn(
                 ptagCss,
-                "min-w-0 break-all text-term-muted", // a long value wraps
+                "min-w-0 break-all text-term-muted", // a long value wraps, e.g. a storage key
                 pausable && "cursor-pointer hover:bg-term-hover-strong",
                 override !== undefined && "italic",
               )}
@@ -427,6 +455,9 @@ function JobPtags(props: { pid: number; session: undefined | Session; onToggle: 
               <span className="text-term-faint">
                 ={override !== undefined ? String(override) : [...values].join(",")}
               </span>
+              {override !== undefined && storageKey !== undefined && (
+                <FloppyDiskIcon alt="saved" className="ml-1 inline size-3 align-[-2px] text-term-faint" />
+              )}
             </span>
           );
         })}
@@ -475,6 +506,8 @@ const controlCss = cn(
   "flex items-center justify-center w-7 px-2 py-0.5 cursor-pointer transition-colors hover:bg-term-hover-strong",
 );
 
+/** The "ptags" label before a job's ptags */
+const ptagLabelCss = tw("py-0.5 font-sans text-[11px] text-neutral-400");
 const ptagCss = "px-1.5 py-0.5 rounded-sm border border-term-border-subtle select-none transition-colors";
 
 /** A pause group's ptag ends so, e.g. `WORLD_PAUSABLE` (`pausablePtag`) */
@@ -537,6 +570,8 @@ type ProcessLeader = {
   status: ProcessStatus;
   /** Its process group's ptag overrides set here, kept for a re-run */
   overrides: Ptags;
+  /** Its `PTAGS_STORAGE_KEY`, kept for a re-run */
+  ptagsStorageKey?: string;
   ptagsText: string;
   /** When the current run started, so we don't clean up too soon */
   startedAt: number;

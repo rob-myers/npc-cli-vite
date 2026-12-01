@@ -94,6 +94,12 @@ later descendants.
   - Setting or dropping one releases the group at once, or holds it if the pause group is paused (`PauseGroup.paused`).
   - In `<Jobs>`, a job's ptags show in its source's tooltip as `KEY=values`. A `*_PAUSABLE` one toggles between
     an override, in italics, and the group's own values. A reset re-applies it.
+  - **Saved:** a background process group started with `PTAGS_STORAGE_KEY={storageKey}` (`ProcessTag.ptagsStorageKey`)
+    restores `{ storageKey, overrides }` from localStorage as it spawns (`sessionApi.restorePtagsOverride`), and
+    `overridePtag` saves it back. A storage error is warned of and ignored (`shell/storage.ts`).
+    `sessionApi.forgetSavedPtag` drops one saved override, from running groups too. `sessionApi.forgetPtagsStorage`
+    forgets them all, running groups keeping theirs unsaved. `<Jobs>` marks a saved override with a floppy disk
+    icon. Autorun passes one per entry (`docs/autorun.md`).
 
 Opted out today, because each must work whilst the World is paused (e.g. `phaser rob --raise`):
 

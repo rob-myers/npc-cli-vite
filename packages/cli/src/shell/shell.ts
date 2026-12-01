@@ -480,6 +480,10 @@ export class TtyShell implements Device {
 
     // own process group so it leads and emits external events
     term.meta.pgid = sessionApi.getSession(this.sessionKey).nextPid;
+    const storageKey = opts.ptags?.[ProcessTag.ptagsStorageKey];
+    if (typeof storageKey === "string") {
+      sessionApi.restorePtagsOverride(this.sessionKey, term.meta.pgid, storageKey);
+    }
     await this.spawn(term, {
       by: "source-external",
       origSrc: src,

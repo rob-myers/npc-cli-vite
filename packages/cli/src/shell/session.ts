@@ -27,7 +27,7 @@ import type { NamedFunction } from "./parse";
 import type { PauseGroup } from "./pause-group";
 import { queryClientApi } from "./query-client";
 import { TtyShell, ttyError } from "./shell";
-import { getSharedStore, getTtyStore } from "./storage";
+import { getSharedStore, getTtyStore, type PtagsOverride, ptagsOverrideStore } from "./storage";
 import { computeNormalizedParts, killProcess, resolveNormalized, ShError } from "./util";
 
 export const sessionApi = {
@@ -294,7 +294,7 @@ export const sessionApi = {
   },
   /**
    * Override a process group's `ptag` over its processes' own, e.g. `WORLD_PAUSABLE: false`. `undefined` drops it.
-   * A pause group of that ptag holds or releases it at once.
+   * It is saved if the group has a `storageKey`. A pause group of that ptag holds or releases it at once.
    */
   overridePtag(sessionKey: string, pgid: number, ptag: string, value: Ptags[string]) {
     const session = sessionApi.getSession(sessionKey);
@@ -302,6 +302,7 @@ export const sessionApi = {
     const override = ((session.ptagsOverride ??= {})[pgid] ??= { overrides: {} });
     if (value === undefined) delete override.overrides[ptag];
     else override.overrides[ptag] = value;
+    ptagsOverrideStore.save(override);
 
     const tagged = sessionApi.isGroupTagged(sessionKey, pgid, ptag);
     const processes = sessionApi.getProcesses(sessionKey, pgid);
@@ -317,6 +318,25 @@ export const sessionApi = {
       const held = processes.filter((p) => p.holds?.has(group.key));
       sessionApi.killProcesses(held, { CONT: true, reason: group.key });
     }
+  },
+  /** Forgets the overrides saved under `storageKey`. Running process groups keep theirs, unsaved */
+  forgetPtagsStorage(storageKey: string) {
+    for (const { override } of groupsSavedUnder(storageKey)) delete override.storageKey;
+    ptagsOverrideStore.forget(storageKey);
+  },
+  /** Drops a saved override of `ptag`, from running process groups saved under `storageKey` too */
+  forgetSavedPtag(storageKey: string, ptag: string) {
+    const running = groupsSavedUnder(storageKey);
+    for (const { session, pgid } of running) sessionApi.overridePtag(session.key, pgid, ptag, undefined);
+    if (running.length > 0) return; // overridePtag saved each
+    const saved = ptagsOverrideStore.load(storageKey);
+    delete saved.overrides[ptag];
+    ptagsOverrideStore.save(saved);
+  },
+  /** Starts a process group's overrides as saved under `storageKey` */
+  restorePtagsOverride(sessionKey: string, pgid: number, storageKey: string) {
+    const session = sessionApi.getSession(sessionKey);
+    if (session !== undefined) (session.ptagsOverride ??= {})[pgid] = ptagsOverrideStore.load(storageKey);
   },
   killSessionLeader(sessionKey: string) {
     const { ttyShell } = sessionApi.getSession(sessionKey);
@@ -562,7 +582,7 @@ export type Session = {
   /** By key, one each — see `createPauseGroup` */
   pauseGroups: Record<string, PauseGroup>;
   /** Each process group's ptag overrides, by pgid. They win over its processes' own ptags */
-  ptagsOverride: Record<number, { overrides: Ptags }>;
+  ptagsOverride: Record<number, PtagsOverride>;
 
   nextPid: number;
   lastExit: {
@@ -663,6 +683,15 @@ interface KillOpts {
    * - without one, CONT resumes outright
    */
   reason?: HoldReason;
+}
+
+/** The running process groups whose overrides are saved under `storageKey` */
+function groupsSavedUnder(storageKey: string) {
+  return Object.values(useSession.getState().session).flatMap((session) =>
+    Object.entries(session.ptagsOverride ?? {}).flatMap(([pgid, override]) =>
+      override.storageKey === storageKey ? { session, pgid: Number(pgid), override } : [],
+    ),
+  );
 }
 
 /** Who holds a process paused: the Jsh pane, a pause by hand, else a pause group's key — see `docs/jsh-pause.md` */
