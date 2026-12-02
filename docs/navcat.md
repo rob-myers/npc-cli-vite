@@ -146,6 +146,11 @@ at its speed; only the sampler's copy changes. The side is the lean of `dvel`, e
 corner comes and goes over, and re-choosing each tick would turn them back at every flip. Contact
 only (`0.02`): folding from wider, a corner just past their far side is folded away from for ever.
 
+Against a walker the side is always their own right (`+1`). A walker is an agent with `agent.walking`,
+which `startMoving` and `startShuffle` set and `startIdle` clears. Two walkers meeting head-on then
+slide opposite ways and pass. By their leans alone they could pick the same way, and slide along each
+other together for seconds (`separate --debug` shows it as a jam).
+
 ### 5. A path ending ON a mesh vertex keeps its END
 
 In `dist/index.js`. `findStraightPath` appends the target last, flagged `END`. When the point before it
