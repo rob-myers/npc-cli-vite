@@ -119,6 +119,27 @@ function* settings(): Generator<unknown> {
   if (rules.size > 0) yield Object.fromEntries(rules);
 }
 
+/** Why they cannot make way now, else `null`: stepping already, else `whyNot` */
+function notFree(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle = false) {
+  return s.stepping.has(npc.key) ? "stepping" : whyNot(w, npc, s, skipSettle);
+}
+
+/** For other jsh, e.g. `separate`: an object, so no command */
+export const sidestepApi = {
+  /** `npcKey` makes way for `walkerKey` now, as the lookout would: `null`, else why not, e.g. sidestep is off */
+  makeWayNow(w: JshCli.WorldState, npcKey: string, walkerKey: string, cause: string): null | string {
+    const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
+    if (watcher === null) return "sidestep is off";
+    if (npc === undefined || walker === undefined) return "gone";
+    const { look, s } = watcher;
+    const why = notFree(w, npc, s);
+    if (why !== null) return why;
+    look.noteAsked(npcKey, walkerKey, w.gameTime.now());
+    makeWay(w, npc, walker, s, { cause });
+    return null;
+  },
+};
+
 /** The running watcher's lookout and state, for `sidestep status` */
 let watcher: null | { look: SidestepLookout; s: Sidestep } = null;
 
@@ -180,9 +201,7 @@ function watchWalkers(w: JshCli.WorldState) {
     for (const npcKey of s.fell.keys()) if (w.n[npcKey]?.anim.hurt == null) s.fell.delete(npcKey);
     for (const npcKey of s.ownIdle.keys()) if (w.n[npcKey] === undefined) s.ownIdle.delete(npcKey);
     const now = w.gameTime.now();
-    /** Why they cannot make way now, else `null` */
-    const isFree = (npc: JshCli.Npc, skipSettle = false) =>
-      s.stepping.has(npc.key) ? "stepping" : whyNot(w, npc, s, skipSettle);
+    const isFree = (npc: JshCli.Npc, skipSettle = false) => notFree(w, npc, s, skipSettle);
     /** Sidestep's own steps and returns, which make way rather than ask for it */
     const ownMove = (key: string) => isOwnMover(s, key) && choicesFor(s, key).chain !== true;
 
@@ -292,8 +311,8 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle =
   if (npc.isMoving() && returning === false) return "moving";
   if (npc.isLooking() || npc.isFading()) return "busy";
   if (npc.isNotStanding()) return "not standing";
-  // neither a return's moves nor the pause between them hold them
-  if (returning === true || skipSettle === true) return null;
+  // neither a return's moves nor the pause between them hold them, nor a paused move: they stopped to give way
+  if (returning === true || skipSettle === true || w.e.pausedMoves.has(npc.key)) return null;
   const since = Math.max(npc.last.idleTime, s.fell.get(npc.key) ?? -Infinity);
   const own = s.ownIdle.get(npc.key) === npc.last.idleTime;
   const { ownSettleSecs, playerStillSecs, stillSecs } = sidestepConfig;
@@ -427,7 +446,8 @@ function returnBack(w: JshCli.WorldState, s: Sidestep) {
       s.home.delete(npcKey);
       continue;
     }
-    if (home.returning === true || s.stepping.has(npcKey) || npc.isMoving() === true) continue;
+    // a paused move takes them on itself, e.g. one `separate` paused
+    if (home.returning === true || s.stepping.has(npcKey) || npc.isMoving() || w.e.pausedMoves.has(npcKey)) continue;
     const to = backTo(back, home);
     const pushed = npc.distanceTo(home.last);
     const forgets = pushed > returnSlack ? `pushed ${pushed.toFixed(2)}m off` : null;

@@ -53,6 +53,8 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 **Free** (`whyNot`) means on the navmesh, idle and stood (or stood pacified, or collapsed and dragged), `stillSecs` past stopping or collapsing (only `ownSettleSecs` past sidestep's own step aside or return), and not already stepping. It tells `moving` apart from `busy` (mid-look or fading). On their own way back, neither moving nor settling holds them (see returnBack). The player too, but only `playerStillSecs` (3s) past their own last walk, so their walking always wins. Holding a walker up (`heldUp`), they skip settling, as the walker's move fails `stuck` after 0.8s jammed: so `heldUp` asks even one who has just stopped. They are never sent back (see returnBack), and a hard-pinned npc at a doable (`hardPinned`) is never moved. One brushing past is neither ahead nor on their way. `--debug` says which set it off, e.g. `coming 0.4s`, `coming 0.4s, passing` (a walker passing through, see soon) or `held up`.
 
+**A paused move** (`w.e.pausedMoves`, e.g. `separate`'s yield) is their own way of giving way. They skip settling, so may step aside at once, and `returnBack` never walks them home: their move takes them on. Other jsh asks for a step at once by `sidestepApi.makeWayNow(w, npcKey, walkerKey, cause)`, as the lookout would, which says why not when refused, e.g. `stepping` or `sidestep is off`.
+
 `sidestep status` tables what `coming` tested: see sidestep status.
 
 ## makeWay
