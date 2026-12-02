@@ -111,6 +111,9 @@ export function Navpaths() {
           // a wasd key's moves are never drawn
           if (e.meta?.wasd === true) state.planned.delete(e.npcKey);
           else state.planned.add(e.npcKey);
+        } else if (e.key === "started-moving") {
+          // a paused move walking on says only this, e.g. one `separate` paused
+          if (w.n[e.npcKey]?.last.dst.meta?.wasd !== true) state.planned.add(e.npcKey);
         } else if (e.key === "stopped-moving") {
           state.planned.delete(e.npcKey);
         } else if (e.key === "removed-npcs") {
