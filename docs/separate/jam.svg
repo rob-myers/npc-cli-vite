@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" width="760" height="470" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">
+<defs><marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#39f"/></marker><marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3c6"/></marker><marker id="amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f90"/></marker><marker id="dim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker><marker id="white" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e6e6e6"/></marker><marker id="grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8f98"/></marker></defs>
+<rect width="760" height="470" rx="10" fill="#1b1d22"/>
+<text x="24" y="30" fill="#e6e6e6" font-size="15" font-weight="600">jam: two walkers touching, each still steering into the other</text>
+<circle cx="362.5" cy="210" r="35" fill="none" stroke="#f33" stroke-width="2.5"/>
+<polyline points="271.3593527016356,223.72812945967289 316.4660637834179,214.70678724331643" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#white)"/>
+<polyline points="453.6406472983644,196.27187054032711 408.5339362165821,205.29321275668357" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#white)"/>
+<circle cx="340" cy="210" r="20" fill="#39f"/>
+<text x="340" y="215" fill="#10131a" font-weight="700" text-anchor="middle">A</text>
+<circle cx="385" cy="210" r="20" fill="#3c6"/>
+<text x="385" y="215" fill="#10131a" font-weight="700" text-anchor="middle">B</text>
+<polyline points="340,238 340,290" fill="none" stroke="#8a8f98" stroke-width="2" marker-end="url(#grey)"/>
+<polyline points="385,238 385,290" fill="none" stroke="#8a8f98" stroke-width="2" marker-end="url(#grey)"/>
+<text x="362.5" y="160" fill="#f33" text-anchor="middle">jam</text>
+<text x="362.5" y="316" fill="#8a8f98" text-anchor="middle">sliding along together</text>
+<polyline points="538.695048315003,272.6099033699941 559.266873708001,231.46625258399797" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#white)"/>
+<polyline points="646.304951684997,147.3900966300059 625.733126291999,188.53374741600203" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#white)"/>
+<circle cx="570" cy="210" r="20" fill="#39f"/>
+<text x="570" y="215" fill="#10131a" font-weight="700" text-anchor="middle">C</text>
+<circle cx="615" cy="210" r="20" fill="#3c6"/>
+<text x="615" y="215" fill="#10131a" font-weight="700" text-anchor="middle">D</text>
+<text x="592.5" y="316" fill="#8a8f98" text-anchor="middle">touching, passing: no jam</text>
+<line x1="40" y1="70" x2="140" y2="70" stroke="#9aa0a6" stroke-width="2"/>
+<line x1="40" y1="64" x2="40" y2="76" stroke="#9aa0a6" stroke-width="2"/>
+<line x1="140" y1="64" x2="140" y2="76" stroke="#9aa0a6" stroke-width="2"/>
+<text x="90" y="60" fill="#9aa0a6" text-anchor="middle">1m</text>
+<circle cx="34" cy="395" r="6" fill="#e6e6e6"/>
+<text x="48" y="400" fill="#e6e6e6">Dashed, behind each: the way they want to go (desired velocity), before the crowd pushes them</text>
+<circle cx="34" cy="417" r="6" fill="#f33"/>
+<text x="48" y="422" fill="#e6e6e6">Jam: centres within both radii + 0.1m, each wanting to go within 60° of the other</text>
+<circle cx="34" cy="439" r="6" fill="#8a8f98"/>
+<text x="48" y="444" fill="#e6e6e6">Solid: where the crowd moves them. A brush shows a moment, a long one is trouble</text>
+</svg>

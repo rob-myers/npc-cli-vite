@@ -451,7 +451,7 @@ const maxBoundarySegs = 64;
 const maxPolylineInstances = 1024;
 const maxDecorPoints = 1024;
 const maxDoorNormals = 512;
-const polylineDiscRadius = 0.08;
+const polylineDiscRadius = 0.04;
 /** An arrowhead's width, as a share of its length */
 const arrowAspect = 0.7;
 /** An arrowhead's stroke, as a share of its length */

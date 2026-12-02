@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 500" width="760" height="500" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">
+<defs><marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#39f"/></marker><marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3c6"/></marker><marker id="amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f90"/></marker><marker id="dim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker><marker id="white" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e6e6e6"/></marker><marker id="grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8f98"/></marker></defs>
+<rect width="760" height="500" rx="10" fill="#1b1d22"/>
+<text x="24" y="30" fill="#e6e6e6" font-size="15" font-weight="600">too close: a follower less than 1m behind a leader going their way</text>
+<polyline points="160,220 560,220 640,140" fill="none" stroke="#39f" stroke-opacity="0.13" stroke-width="140" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="160,220 560,220 640,140" fill="none" stroke="#39f" stroke-width="2.5" marker-end="url(#blue)"/>
+<text x="560" y="310" fill="#39f" text-anchor="end">F&#x27;s route ± both radii + 0.3m</text>
+<polyline points="160,220 268,228" fill="none" stroke="#f90" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#amber)"/>
+<circle cx="160" cy="220" r="20" fill="#39f"/>
+<text x="160" y="225" fill="#10131a" font-weight="700" text-anchor="middle">F</text>
+<circle cx="290" cy="230" r="20" fill="#3c6"/>
+<text x="290" y="235" fill="#10131a" font-weight="700" text-anchor="middle">L</text>
+<polyline points="312,230 372,230" fill="none" stroke="#3c6" stroke-width="2.5" marker-end="url(#green)"/>
+<line x1="182" y1="262" x2="268" y2="262" stroke="#9aa0a6" marker-start="url(#dim)" marker-end="url(#dim)"/>
+<text x="225" y="282" fill="#9aa0a6" text-anchor="middle">gap 0.9m</text>
+<circle cx="470" cy="205" r="20" fill="#8a8f98"/>
+<text x="470" y="210" fill="#10131a" font-weight="700" text-anchor="middle">P</text>
+<polyline points="448,205 400,205" fill="none" stroke="#8a8f98" stroke-width="2.5" marker-end="url(#grey)"/>
+<text x="470" y="175" fill="#8a8f98" text-anchor="middle">the other way</text>
+<circle cx="300" cy="360" r="20" fill="#8a8f98"/>
+<text x="300" y="365" fill="#10131a" font-weight="700" text-anchor="middle">Q</text>
+<text x="330" y="365" fill="#8a8f98" text-anchor="start">off the route</text>
+<line x1="40" y1="70" x2="140" y2="70" stroke="#9aa0a6" stroke-width="2"/>
+<line x1="40" y1="64" x2="40" y2="76" stroke="#9aa0a6" stroke-width="2"/>
+<line x1="140" y1="64" x2="140" y2="76" stroke="#9aa0a6" stroke-width="2"/>
+<text x="90" y="60" fill="#9aa0a6" text-anchor="middle">1m</text>
+<circle cx="34" cy="425" r="6" fill="#f90"/>
+<text x="48" y="430" fill="#e6e6e6">The arrow, follower to leader: L is on F&#x27;s route ahead, going within 60° of its way, under 1m off F</text>
+<circle cx="34" cy="447" r="6" fill="#8a8f98"/>
+<text x="48" y="452" fill="#e6e6e6">P is on F&#x27;s route but coming at them: a head-on, if anything. Q is off it</text>
+<circle cx="34" cy="469" r="6" fill="#39f"/>
+<text x="48" y="474" fill="#e6e6e6">Each follower has one leader at most: the nearest</text>
+</svg>

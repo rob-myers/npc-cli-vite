@@ -12,6 +12,7 @@ export * as decor from "./world/decor.ts";
 export * as demo from "./world/demo.ts";
 export * as graph from "./world/graph.ts";
 export * as pred from "./world/pred.ts";
+export * as separate from "./world/separate.ts";
 export * as sidestep from "./world/sidestep.ts";
 export * as spot from "./world/spot.ts";
 
