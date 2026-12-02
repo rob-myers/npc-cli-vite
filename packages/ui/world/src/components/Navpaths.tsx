@@ -20,6 +20,7 @@ export function Navpaths() {
       drawn: { labels: [], polylines: [] },
       lastLabels: "",
       marks: new Map(),
+      planned: new Set(),
       shown: getWorldStore(w.key).read().navpathsShown ?? false,
 
       addMark(group, mark) {
@@ -46,7 +47,7 @@ export function Navpaths() {
         const polylines = new Map<string, Polyline>();
         const labels = new Map<string, Label>();
         if (on === true && w.n !== null) {
-          const moving = movingAgentsOf(w);
+          const moving = movingAgentsOf(w, state.planned);
           if (w.disabled === true) state.refreshCorners(moving);
           /** Npcs a mark names, whose destination it already shows */
           const marked = new Set<string>();
@@ -59,11 +60,12 @@ export function Navpaths() {
           }
           for (const { npc, agent } of moving) {
             const [x, , z] = agent.position;
-            const points = [[x, z], ...agent.corners.map(({ position: p }) => [p[0], p[2]])] as [number, number][];
-            // biome-ignore format: succint
-            polylines.set(`navpaths-corners:${npc.key}`, { points, color: cornersColor, discRadius: cornerRadius, width: cornerWidth });
-            if (marked.has(npc.key)) continue;
             const [tx, , tz] = agent.targetPosition;
+            const points = [[x, z], ...agent.corners.map(({ position: p }) => [p[0], p[2]])] as [number, number][];
+            // lines alone, no disc per corner, as each takes an instance of Debug's shared mesh
+            // biome-ignore format: succint
+            polylines.set(`navpaths-corners:${npc.key}`, { points, color: cornersColor, discRadius: 0, width: cornerWidth });
+            if (marked.has(npc.key)) continue;
             polylines.set(`navpaths-dst:${npc.key}`, { points: [[tx, tz]], color: markColor, discRadius });
             labels.set(`navpaths-dst:${npc.key}`, { x: tx, y: tz, text: npc.key });
           }
@@ -97,15 +99,32 @@ export function Navpaths() {
 
   useEffect(() => {
     if (state.shown === false) return state.sync();
+    // those walking already, bar a wasd key's: thereafter it hears of each move
+    for (const npc of Object.values(w.n ?? {})) {
+      if (w.e.hasPendingMove(npc) && npc.last.dst.meta?.wasd !== true) state.planned.add(npc.key);
+    }
     // a pause holds the tick, so it looks again every so often, and at once on a pause or play
     const id = window.setInterval(() => w.disabled === true && state.sync(), pausedSyncMs);
     const sub = w.events.subscribe({
-      next: (e) => void ((e.key === "disabled" || e.key === "enabled") && state.sync()),
+      next(e) {
+        if (e.key === "move-requested") {
+          // a wasd key's moves are never drawn
+          if (e.meta?.wasd === true) state.planned.delete(e.npcKey);
+          else state.planned.add(e.npcKey);
+        } else if (e.key === "stopped-moving") {
+          state.planned.delete(e.npcKey);
+        } else if (e.key === "removed-npcs") {
+          for (const npcKey of e.npcKeys) state.planned.delete(npcKey);
+        } else if (e.key === "disabled" || e.key === "enabled") {
+          state.sync();
+        }
+      },
     });
     state.sync();
     return () => {
       window.clearInterval(id);
       sub.unsubscribe();
+      state.planned.clear();
     };
   }, [state.shown]);
 
@@ -120,15 +139,18 @@ function NavpathsLive() {
   return null;
 }
 
-/** Npcs whose agent has a target away from them, as a move gives, even one asked for whilst paused */
-function movingAgentsOf(w: import("./World").State) {
-  return Object.values(w.n ?? {}).flatMap((npc: Npc) => {
-    const { agent } = npc;
-    if (agent === null || agent.targetState === crowdApi.AgentTargetState.NONE) return [];
+/** The npcs of `npcKeys` walking to a target, including one asked for whilst paused */
+function movingAgentsOf(w: import("./World").State, npcKeys: Set<string>) {
+  const moving: { npc: Npc; agent: NonNullable<Npc["agent"]> }[] = [];
+  for (const npcKey of npcKeys) {
+    const npc: undefined | Npc = w.n?.[npcKey];
+    const agent = npc?.agent ?? null;
+    if (npc === undefined || agent === null || agent.targetState === crowdApi.AgentTargetState.NONE) continue;
     const [x, , z] = agent.position;
     const [tx, , tz] = agent.targetPosition;
-    return Math.hypot(tx - x, tz - z) > stillDist ? { npc, agent } : [];
-  });
+    if (Math.hypot(tx - x, tz - z) > stillDist) moving.push({ npc, agent });
+  }
+  return moving;
 }
 
 /** How often it looks again whilst paused */
@@ -136,7 +158,6 @@ const pausedSyncMs = 250;
 /** Within this of their target, in metres, an agent is not moving */
 const stillDist = 0.05;
 const discRadius = 0.05;
-const cornerRadius = 0.025;
 /** A corners line's width, in metres */
 const cornerWidth = 0.012;
 const markColor = "#fbbf24";
@@ -158,6 +179,8 @@ export type State = {
   lastLabels: string;
   /** By group, e.g. a process group `tty-0:12` */
   marks: Map<string, NavpathsMark[]>;
+  /** Npcs walking a planned path, i.e. moved via pointer not via keys, until it stops — see `move-requested` */
+  planned: Set<string>;
   /** Whether it is on, saved */
   shown: boolean;
   addMark(group: string, mark: NavpathsMark): void;

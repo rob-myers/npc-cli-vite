@@ -712,10 +712,11 @@ function marksOf({ api, w }: Pick<JshCli.RunArg, "api" | "w">) {
       w.debug?.navpaths?.clearMarks(group);
     },
     /**
-     * An npc's points to come, numbered from `from` of `total` if more than one.
+     * An npc's points to come, numbered from `from` of `total` if more than one, but none of a wasd key's.
      * Returns a function clearing them, unless replaced since, e.g. once their move settles.
      */
-    moves(npcKey: string, points: JshCli.PointAnyFormat[], from = 1, total = points.length) {
+    moves(npcKey: string, points: MaybeMeta<JshCli.PointAnyFormat>[], from = 1, total = points.length) {
+      if (points.some((point) => point.meta?.wasd === true)) return () => {};
       const marks = points.map((point, i) => {
         const { x, y } = w.helper.parseGroundPoint(point);
         return { x, y, text: total > 1 ? `${npcKey} ${from + i}` : npcKey, npcKey };
@@ -916,7 +917,7 @@ async function move_next(
         continue;
       }
       heedWalls(w, npc, next);
-      const unmark = next.meta?.look === true ? undefined : marks.moves(npc.key, [next]);
+      const unmark = marks.moves(npc.key, [next]);
       const movePromise =
         next.meta?.look === true && npc.isStrafing() === false
           ? npc.look({ at: next }).catch(() => {}) // wasd_delta --nav blocked: turn that way instead
@@ -2052,6 +2053,7 @@ export async function warp(
  * - --nav ensures target is navigable, so is not emitted where the mesh ends.
  *   Outputs have `meta.preventArrive` honoured by `move` via move_next.
  *   Blocked from rest, it outputs a point that way with `meta.look`, which `move` turns to face.
+ * - Every output has `meta.wasd`, so the navpaths overlay neither marks it nor draws its path.
  * ```sh
  * wasd_delta --nav rob | move rob
  * wasd_delta rob | look rob
@@ -2097,9 +2099,12 @@ export async function* wasd_delta(
       if (slide?.success === true && npc.distanceTo(slide.groundPoint) >= wasdConfig.minMove) {
         lastLook = null;
         // passed through, not arrived at: a move slows as it arrives, and this near they would never run
-        yield { ...(lastTarget = slide.groundPoint), meta: { floor: true, nav: true, preventArrive: true } };
+        yield {
+          ...(lastTarget = slide.groundPoint),
+          meta: { floor: true, nav: true, preventArrive: true, wasd: true },
+        };
       } else if (lastTarget !== null) {
-        yield { ...lastTarget, meta: { floor: true, nav: true } }; // let go, or blocked: there they stop
+        yield { ...lastTarget, meta: { floor: true, nav: true, wasd: true } }; // let go, or blocked: there they stop
         lastTarget = null;
       } else if (direction.length === 0) {
         lastLook = null;
@@ -2107,11 +2112,11 @@ export async function* wasd_delta(
         // blocked from rest, e.g. a wall right beside them: they turn that way instead
         lastLook = { x: direction.x, y: direction.y };
         const { x, y } = direction.normalize(wasdConfig.lookDist);
-        yield { x: npc.position.x + x, y: npc.position.z + y, meta: { look: true } };
+        yield { x: npc.position.x + x, y: npc.position.z + y, meta: { look: true, wasd: true } };
       }
     } else if (direction.length > 0) {
       const { x, y } = direction.normalize(wasdConfig.lookDist);
-      yield { x: npc.position.x + x, y: npc.position.z + y };
+      yield { x: npc.position.x + x, y: npc.position.z + y, meta: { wasd: true } };
     }
   }
 }

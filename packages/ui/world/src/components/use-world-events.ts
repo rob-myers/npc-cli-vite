@@ -390,6 +390,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
 
         // so can resume doable or nav
         const dst = (npc.last.dst = helper.parseGroundPoint(to));
+        w.events.next({ key: "move-requested", npcKey, meta: dst.meta });
         const moveId = state.getMoveId(npc);
         if (npc.fading != null && (await state.waitOutFade(npc, moveId)) === false) return;
         // a move of their own ends a pause, its walk settling as interrupted. A shove does not
@@ -1048,6 +1049,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "door-denied":
           case "guard-spotted":
           case "item-handled":
+          case "move-requested":
           case "npc-toggled":
           case "npc-posed":
           case "corpse-stepped":

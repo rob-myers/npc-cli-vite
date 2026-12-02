@@ -121,6 +121,12 @@ declare namespace JshCli {
     | { key: "talk-tell"; threadKey: string; npcKey: string; to: string; text: string }
     | { key: "started-moving"; npcKey: string }
     | {
+        /** A move was asked of them, at once, even whilst paused: `meta` is its destination's */
+        key: "move-requested";
+        npcKey: string;
+        meta?: Meta;
+      }
+    | {
         /** `npcKey`, idle, overlaps `otherKey`, so shuffles off them */
         key: "npc-overlap";
         npcKey: string;
@@ -422,7 +428,7 @@ declare namespace JshCli {
 
   type NpcLast = {
     /** Target ground point */
-    dst: Geom.VectJson;
+    dst: MaybeMeta<Geom.VectJson>;
     /** Look target */
     look: Geom.VectJson | number;
     /** Seen blocking area in navmesh */

@@ -203,8 +203,9 @@ export function Debug() {
           const ps = points.slice(0, Math.floor((maxPolylineInstances - offset + 1) / 2));
           if (ps.length === 0) continue;
           tmpColor.set(color);
-          // a disc per point, the last an arrowhead if asked, then the lines joining them, all one colour
-          for (const [i, [x, z, y]] of ps.entries()) {
+          /** A disc per point, the last an arrowhead if asked, else none: lines alone */
+          const discs = discRadius > 0 || startDisc > 0 || arrow > 0 ? ps.length : 0;
+          for (const [i, [x, z, y]] of ps.slice(0, discs).entries()) {
             const head = arrow > 0 && i > 0 && i === ps.length - 1;
             if (head) writeArrowInstance(inst, offset + i, ps[i - 1], ps[i], arrow);
             else writeDiscInstance(inst, offset + i, x, z, i === 0 ? startDisc : discRadius, y);
@@ -212,15 +213,15 @@ export function Debug() {
           }
           const segs = ps.slice(1).map((q, i) => [ps[i], q] as const);
           for (const [i, [p, q]] of segs.entries()) {
-            writeSegmentInstance(inst, offset + ps.length + i, p, q, width);
-            shape[offset + ps.length + i] = dash > 0 ? Math.hypot(q[0] - p[0], q[1] - p[1]) / (2 * dash) : 0;
+            writeSegmentInstance(inst, offset + discs + i, p, q, width);
+            shape[offset + discs + i] = dash > 0 ? Math.hypot(q[0] - p[0], q[1] - p[1]) / (2 * dash) : 0;
           }
-          inst.count = offset + ps.length + segs.length;
-          for (let i = 0; i < ps.length + segs.length; i++) {
+          inst.count = offset + discs + segs.length;
+          for (let i = 0; i < discs + segs.length; i++) {
             tmpColor.toArray(lineColor, (offset + i) * 4);
             lineColor[(offset + i) * 4 + 3] = opacity;
           }
-          offset += ps.length + segs.length;
+          offset += discs + segs.length;
         }
         inst.count = offset;
         inst.visible = offset > 0; // empty, it is not drawn
@@ -476,7 +477,7 @@ export type PolylinePoint = XZPoint | [number, number, number];
 export type Polyline = {
   points: PolylinePoint[];
   color: THREE.ColorRepresentation;
-  /** Each defaults to the usual: opaque, `pathWidth` wide, discs `polylineDiscRadius` */
+  /** Each defaults to the usual: opaque, `pathWidth` wide, discs `polylineDiscRadius`. No discs nor arrow: lines alone */
   opacity?: number;
   width?: number;
   discRadius?: number;
