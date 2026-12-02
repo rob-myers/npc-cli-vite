@@ -63,6 +63,7 @@ Hooks live in `.githooks/`; `pnpm install` enables them via the `prepare` script
 | [workers](workers.md) | The physics and nav web workers |
 | [web-rtc-worlds](web-rtc-worlds.md) | One World joining another over WebRTC |
 | [navcat](navcat.md) | The navmesh, the crowd and its agents, and the navcat patch |
+| [npc-moves](npc-moves.md) | How a walk runs, and pausing and resuming one |
 | [npc-outlines](npc-outlines.md) | The border drawn round npcs |
 | [page-load-perf](page-load-perf.md) | Page load measurements |
 | [screen-slideshows](screen-slideshows.md) | Turning a screen recording into a README slideshow |
