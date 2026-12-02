@@ -112,6 +112,7 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
       ),
       realTime,
       realTickSecs: 0,
+      ticking: false,
       reqAnimId: -1,
       threeReady: false,
       touchDevice,
@@ -330,12 +331,19 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
         const delta = state.gameTime.delta();
         const realDelta = state.realTime.now() - state.realTickSecs;
         state.realTickSecs += realDelta;
-        state.door.onTick(delta);
-        state.net?.onTick(delta); // mirrors move before the npc tick animates them
-        state.npc.onTick(delta);
-        state.e.postNpcTick();
-        state.speech?.onTick(delta);
-        state.bubble?.onTick(delta);
+        if (state.gameTime.held() === false) {
+          state.ticking = true;
+          try {
+            state.door.onTick(delta);
+            state.net?.onTick(delta); // mirrors move before the npc tick animates them
+            state.npc.onTick(delta);
+            state.e.postNpcTick();
+            state.speech?.onTick(delta);
+            state.bubble?.onTick(delta);
+          } finally {
+            state.ticking = false;
+          }
+        }
         state.view.followPlayer(realDelta);
       },
       onTimeScale(timeScale) {
@@ -683,6 +691,8 @@ export type State = {
   realTime: RealTime;
   realTickSecs: number;
   reqAnimId: number;
+  /** Whether a tick is running: a move asked for outside one is input, e.g. to `lockstep record` */
+  ticking: boolean;
   threeReady: boolean;
   touchDevice: boolean;
 

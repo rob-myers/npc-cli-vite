@@ -11,6 +11,7 @@ export * as debug from "./world/debug.ts";
 export * as decor from "./world/decor.ts";
 export * as demo from "./world/demo.ts";
 export * as graph from "./world/graph.ts";
+export * as lockstep from "./world/lockstep.ts";
 export * as pred from "./world/pred.ts";
 export * as separate from "./world/separate.ts";
 export * as sidestep from "./world/sidestep.ts";

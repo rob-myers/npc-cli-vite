@@ -239,7 +239,9 @@ export function WorldView(props: React.PropsWithChildren) {
         return renderer;
       },
       forceUpdate(delta = 0) {
-        if (w.npc !== null) {
+        // in lockstep, a playing World is ticked by its steps alone: a tick between them lands as a frame falls
+        const lockstepPlaying = w.gameTime.step !== null && w.disabled === false;
+        if (w.npc !== null && lockstepPlaying === false) {
           w.npc.onTick(delta);
           w.e.postNpcTick();
         }

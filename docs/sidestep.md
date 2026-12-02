@@ -173,6 +173,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 ## Per npc
 
 - An npc's own rule overrides the pane's choices for them alone, field by field, e.g. only `kind`. It is kept in `/shared/map/{mapKey}/pred` (`sidestepRules`), so per map, and outlives the npc, so a respawn keeps it.
+- A respawn otherwise starts them afresh: their home, why they were skipped and any fall are forgotten (`forget`). Each `lockstep` run starts with one, and its steps are marked `auto`, so a replay has sidestep step them again (`docs/lockstep.md`).
 - `sidestep for:rob,kate kind:wall back:home reach:2` sets it, merged into any already there. `sidestep for:rob` prints rob's choices, and `sidestep for:rob reset` drops the rule.
 - Each is read live (`choicesFor`): `kind` and `tune` by the npc making way, `back` and `returns` by the npc going back, and `chain` by the mover. So `for:` needs no restart.
 - A bare `sidestep` prints the pane's choices, then, if any, this map's rules as one object by npcKey.

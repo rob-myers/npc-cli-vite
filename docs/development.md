@@ -62,6 +62,7 @@ Hooks live in `.githooks/`; `pnpm install` enables them via the `prepare` script
 | [decorator](decorator.md) | The Decorator panel and runtime decor |
 | [workers](workers.md) | The physics and nav web workers |
 | [web-rtc-worlds](web-rtc-worlds.md) | One World joining another over WebRTC |
+| [lockstep](lockstep.md) | Repeatable runs for debugging: fixed steps, record and replay |
 | [navcat](navcat.md) | The navmesh, the crowd and its agents, and the navcat patch |
 | [npc-moves](npc-moves.md) | How a walk runs, and pausing and resuming one |
 | [separate](separate.md) | What jsh `separate` sees of walkers: head-ons, too close, jams, busy |

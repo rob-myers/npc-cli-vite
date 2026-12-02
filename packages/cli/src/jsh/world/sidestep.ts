@@ -163,6 +163,7 @@ function watchWalkers(w: JshCli.WorldState) {
     if (e.key === "map-settled") queueMicrotask(() => notifyRules(s));
     if (w.client === true) return;
     if (e.key === "npc-hurt" && e.clip === "collapsed") s.fell.set(e.npcKey, w.gameTime.now());
+    if (e.key === "spawned") forget(s, e.npcKey); // a respawn starts afresh, e.g. each `lockstep` run
     look.onEvent(e, w);
   });
   w.e.addKeyedTick("sidestep", (w) => {
@@ -219,6 +220,11 @@ type Sidestep = {
 
 /** A step under way: where to once planned, its stage and since when, and their `spawns` then, for `sidestep status` */
 type Stepping = { to: null | Geom.VectJson; stage: string; since: number; spawns: number };
+
+/** Drops what it kept of `npcKey`: where to go back to, why skipped, a fall */
+function forget(s: Sidestep, npcKey: string) {
+  for (const kept of [s.home, s.ownIdle, s.skipped, s.fell]) kept.delete(npcKey);
+}
 
 /** Whether `key` is moving by sidestep's own step or return */
 const isOwnMover = (s: Sidestep, key: string) => s.stepping.has(key) || s.home.get(key)?.returning === true;
@@ -321,7 +327,7 @@ function makeWay(
       if (to === null) return; // stood, or no room
       noteStage(w, s, npc, "reacting", to);
       const [lo, hi] = sidestepConfig.reactSecs;
-      await w.e.wait(lo + Math.random() * (hi - lo));
+      await w.e.wait(lo + w.gameTime.random() * (hi - lo));
       if (whyNot(w, npc, s, skipSettle) === null) await perform(w, npc, walker, choice, s, back);
     })
     .catch((e) => warn(`sidestep: ${e}`))
@@ -349,8 +355,8 @@ async function perform(
   back: SidestepBack,
 ) {
   const { lines, chance } = sidestepConfig.says;
-  if (lines.length > 0 && Math.random() < chance)
-    w.speech.say(npc.key, lines[Math.floor(Math.random() * lines.length)]);
+  if (lines.length > 0 && w.gameTime.random() < chance)
+    w.speech.say(npc.key, lines[Math.floor(w.gameTime.random() * lines.length)]);
   const kept = s.home.get(npc.key);
   /** Kept from their first step, else where they stand now: noted before the step, so one cut short still has it */
   const home: Home = {
@@ -374,7 +380,14 @@ async function perform(
     for (const at of via === null ? [to] : [via, to]) {
       if (at === null) continue;
       noteStage(w, s, npc, at === via ? "moving via" : "moving");
-      await w.e.moveOrThrow({ npcKey: npc.key, to: at, strafe: true, shove: true, shuffle: shuffle || undefined });
+      await w.e.moveOrThrow({
+        npcKey: npc.key,
+        to: at,
+        strafe: true,
+        shove: true,
+        shuffle: shuffle || undefined,
+        auto: true,
+      });
     }
     if (face !== null && free === true) {
       if (npc.anim.face.aim === aim) npc.anim.face.aim = null;
@@ -640,8 +653,9 @@ const tuneDefaults: WW.SidestepTune = {
 
 /** Walks them back to `from`, then a move short enough to shuffle the little a walk stops short by */
 async function returnTo(w: JshCli.WorldState, npc: JshCli.Npc, from: Geom.VectJson) {
-  await w.e.moveOrThrow({ npcKey: npc.key, to: from });
-  if (npc.distanceTo(from) > sidestepConfig.returnExact) await w.e.moveOrThrow({ npcKey: npc.key, to: from });
+  await w.e.moveOrThrow({ npcKey: npc.key, to: from, auto: true });
+  if (npc.distanceTo(from) > sidestepConfig.returnExact)
+    await w.e.moveOrThrow({ npcKey: npc.key, to: from, auto: true });
 }
 
 /** Where `npc`'s neighbours stand, bar `walker`, and where others are stepping to */

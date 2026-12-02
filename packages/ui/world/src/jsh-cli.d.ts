@@ -369,6 +369,8 @@ declare namespace JshCli {
     near?: boolean;
     /** A push, e.g. a sidestep's: it moves them even whilst stood pacified, or collapsed */
     shove?: boolean;
+    /** Asked by a behaviour, e.g. sidestep, not by input: `lockstep record` leaves it out, as the behaviour asks again */
+    auto?: boolean;
     /** Fade onto or off a doable however far. Else only within `doableLook`, walking the rest */
     far?: boolean;
     /** Shuffle however far, walking or not: else only a short move from rest does. `false` never — see `w.e.canShuffle` */
