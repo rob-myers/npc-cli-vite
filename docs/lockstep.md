@@ -29,6 +29,8 @@ kate
   replayed  16.269150  6.091453  -0.168559  0.644311  -1.354571  0.644311  -1.354571
 ```
 
+- **Its hud-toast** stays over the bar from its first run until closed: `lockstep`, green whilst on, with a power button (`lockstep on` or `off`) and close (`lockstep off`, then gone). Record and replay from jsh.
+- **Ctrl-C** ends `lockstep record` or `lockstep replay` at once, even whilst the World is paused.
 - **To debug a bad case**, record it once, then replay it whilst changing code. A change that alters the run shows as a difference at the step it first takes effect.
 - **To check something is repeatable**, replay twice. Both replays should say `identical`.
 - Only the last recording is kept, and a hot reload of `lockstep.ts` loses it.

@@ -1,4 +1,5 @@
 import { ansi } from "../../shell/const";
+import { powerToast } from "./power-toast";
 import { heading, table } from "./sidestep-lookout";
 
 /**
@@ -14,8 +15,9 @@ import { heading, table } from "./sidestep-lookout";
  * lockstep off
  * ```
  */
-export async function* lockstep({ api, args, w }: JshCli.RunArg) {
-  api.setPausable("world", false); // else it waits out a pause
+export async function* lockstep(ct: JshCli.RunArg) {
+  const { api, args, w } = ct;
+  powerToast(ct, lockstepKey, lockstep, () => w.gameTime.step !== null, true);
   const [cmd] = args;
   switch (cmd) {
     case undefined:
@@ -24,14 +26,15 @@ export async function* lockstep({ api, args, w }: JshCli.RunArg) {
       const hz = Number(args.find((arg) => arg.startsWith("hz:"))?.slice(3) ?? 64);
       if (Number.isInteger(Math.log2(hz)) === false) throw Error(`lockstep: hz must be a power of two: ${hz}`);
       w.gameTime.setStep(1 / hz);
+      w.hud?.update();
       break;
     }
     case "off":
-      stopRecording();
-      w.gameTime.setStep(null);
+      switchOff(w);
       break;
     case "record":
-      yield await record(w);
+      api.setPausable("world", false); // else it waits out a pause
+      yield await killable(api, (killed) => record(w, killed));
       return;
     case "stop": {
       const said = stopRecording();
@@ -39,7 +42,8 @@ export async function* lockstep({ api, args, w }: JshCli.RunArg) {
       return;
     }
     case "replay":
-      yield* replay(api, w);
+      api.setPausable("world", false);
+      yield* await killable(api, (killed) => replay(w, killed));
       return;
     default:
       throw Error("usage: lockstep [on [hz:64]|off|record|stop|replay]");
@@ -51,17 +55,19 @@ export async function* lockstep({ api, args, w }: JshCli.RunArg) {
 }
 
 /** Respawns everyone in place, settled, then keeps each step's state and the moves asked for between steps */
-async function record(w: JshCli.WorldState) {
+async function record(w: JshCli.WorldState, killed: Promise<void>) {
   const { step } = w.gameTime;
   if (step === null) throw Error("lockstep record: lockstep on first");
   stopRecording();
+  orphans(w);
   const start = Object.values(w.n)
     .filter((n) => n.agent !== null)
     .map((n) => ({ npcKey: n.key, x: n.position.x, y: n.position.z, angle: n.rotation.y }));
   const doors = Object.fromEntries(
     Object.values(w.door.byKey).map((d) => [d.gdKey, w.door.openRatioArray[d.instanceId]]),
   );
-  await restart(w, { start, doors });
+  if ((await restart(w, { start, doors }, killed)) === false) return null; // killed
+  if (w.gameTime.step === null) throw Error("lockstep record: switched off whilst starting");
 
   const rec: Recording = { hz: 1 / step, start, doors, npcKeys: Object.keys(w.n), moves: [], steps: [] };
   w.gameTime.resetStalls();
@@ -83,19 +89,17 @@ function stopRecording() {
   return recorded === null ? null : `lockstep recorded ${summaryOf(recorded)}`;
 }
 
-/** Ends any recording, respawns them as recorded, asks the same moves on the same steps, and compares each step with the recording */
-async function* replay(api: JshCli.RunArg["api"], w: JshCli.WorldState) {
+/** Ends any recording, respawns them as recorded, asks the same moves on the same steps, and says where it first differs */
+async function replay(w: JshCli.WorldState, killed: Promise<void>) {
   const said = stopRecording(); // a recording under way ends first
-  if (said !== null) yield* [said, stallsOf(w)];
+  const out: unknown[] = said === null ? [] : [said, stallsOf(w)];
   const rec = recorded;
   if (rec === null) throw Error("lockstep replay: nothing recorded");
   if (w.gameTime.step !== 1 / rec.hz) throw Error(`lockstep replay: recorded with lockstep on hz:${rec.hz}`);
 
-  await restart(w, rec);
-  let [steps, inputs, killed] = [0, 0, false];
+  let [steps, inputs] = [0, 0];
   let diff: null | Divergence = null;
-  const { promise: done, resolve } = Promise.withResolvers<void>();
-  const handlers = api.handleStatus({ cleanup: () => ((killed = true), resolve()) });
+  const finished = Promise.withResolvers<void>();
   const input = onInput(w, () => inputs++);
   const byStep = new Map<number, MoveOpts[]>();
   for (const { step, opts } of rec.moves) byStep.set(step, [...(byStep.get(step) ?? []), opts]);
@@ -103,48 +107,68 @@ async function* replay(api: JshCli.RunArg["api"], w: JshCli.WorldState) {
   const ask = (step: number) => {
     for (const opts of byStep.get(step) ?? []) void input.move(copyOf(opts)).catch(() => {});
   };
-
-  w.gameTime.resetStalls();
-  ask(0);
-  w.e.addKeyedTick(lockstepKey, () => {
-    steps++;
-    diff = divergenceOf(rec, steps, stateOf(w, rec.npcKeys));
-    if (diff !== null || steps >= rec.steps.length) return resolve();
-    const step = steps;
-    queueMicrotask(() => ask(step));
-  });
   try {
-    await done;
+    if ((await restart(w, rec, killed)) === false) return out; // killed
+    w.gameTime.resetStalls();
+    ask(0);
+    w.e.addKeyedTick(lockstepKey, () => {
+      steps++;
+      if (w.gameTime.step === null) return finished.resolve(); // switched off, e.g. by its hud-toast
+      diff = divergenceOf(rec, steps, stateOf(w, rec.npcKeys));
+      if (diff !== null || steps >= rec.steps.length) return finished.resolve();
+      const step = steps;
+      queueMicrotask(() => ask(step));
+    });
+    await Promise.race([finished.promise, killed]);
   } finally {
     input.unwrap();
     w.e.keyedTick.delete(lockstepKey);
   }
-  handlers.dispose();
-  if (killed) throw api.getKillError();
+  if (w.gameTime.step === null) return [...out, "lockstep replay: lockstep was switched off"];
 
-  yield stallsOf(w);
-  if (inputs > 0) yield `${ansi.Yellow}${inputs} moves asked for during the replay: it may differ by them${ansi.Reset}`;
+  out.push(stallsOf(w));
+  if (inputs > 0)
+    out.push(`${ansi.Yellow}${inputs} moves asked for during the replay: it may differ by them${ansi.Reset}`);
   if (diff === null) {
-    yield `lockstep replay ${ansi.GreenBright}identical${ansi.Reset} over ${steps} steps, ${rec.moves.length} moves`;
-    return;
+    return [
+      ...out,
+      `lockstep replay ${ansi.GreenBright}identical${ansi.Reset} over ${steps} steps, ${rec.moves.length} moves`,
+    ];
   }
   const { step, npcKey, was, now } = diff;
-  yield `lockstep replay ${ansi.Red}differs${ansi.Reset} at step ${step} (${(step / rec.hz).toFixed(2)}s): ${npcKey}`;
-  yield heading(npcKey);
-  yield* table(
-    ["", ...stateFields],
-    [
-      ["recorded", ...Array.from(was, fixed)],
-      ["replayed", ...Array.from(now, fixed)],
-    ],
+  out.push(
+    `lockstep replay ${ansi.Red}differs${ansi.Reset} at step ${step} (${(step / rec.hz).toFixed(2)}s): ${npcKey}`,
   );
+  out.push(heading(npcKey));
+  const rows = [
+    ["recorded", ...Array.from(was, fixed)],
+    ["replayed", ...Array.from(now, fixed)],
+  ];
+  return [...out, ...table(["", ...stateFields], rows)];
 }
+
+/** Ends any recording, and game time runs as it would */
+function switchOff(w: JshCli.WorldState) {
+  stopRecording();
+  orphans(w);
+  w.gameTime.setStep(null);
+  w.hud?.update();
+}
+
+/** Ends a recording a hot reload lost track of: its tick, and its wrapper round `w.e.move` */
+function orphans(w: JshCli.WorldState) {
+  w.e.keyedTick.delete(lockstepKey);
+  w.e.move = baseMove(w);
+}
+
+/** `w.e.move` as the World made it, beneath any wrapper of ours */
+const baseMove = (w: JshCli.WorldState): JshCli.WorldState["e"]["move"] => (w.e.move as Wrapped).base ?? w.e.move;
 
 /** Wraps `w.e.move` to see each move asked for outside a tick, the outermost only, and none a behaviour asks (`auto`) */
 function onInput(w: JshCli.WorldState, seen: (opts: MoveOpts) => void) {
-  const move = w.e.move;
+  const move = baseMove(w);
   let depth = 0;
-  w.e.move = (opts) => {
+  const wrapped: Wrapped = (opts) => {
     if (depth === 0 && w.ticking === false && opts.auto !== true) seen(opts);
     depth++;
     try {
@@ -153,22 +177,49 @@ function onInput(w: JshCli.WorldState, seen: (opts: MoveOpts) => void) {
       depth--;
     }
   };
+  w.e.move = Object.assign(wrapped, { base: move });
   return { move, unwrap: () => (w.e.move = move) };
 }
 
 /**
- * Puts everyone at their start, settled. Respawning one by one may push another, so once that plays out,
- * they are respawned again in place. Their moves are ended first, each time, and doors set as they were.
- * Random numbers start afresh
+ * Puts everyone at their start, settled, and starts random numbers afresh: `false` if killed meanwhile.
+ * Respawned one by one, they may push each other, so once that plays out they are respawned again in place
  */
-async function restart(w: JshCli.WorldState, { start, doors }: Pick<Recording, "start" | "doors">) {
+async function restart(
+  w: JshCli.WorldState,
+  { start, doors }: Pick<Recording, "start" | "doors">,
+  killed: Promise<void>,
+) {
+  let stopped = false;
+  void killed.then(() => (stopped = true));
   for (const settle of [true, false]) {
     for (const { npcKey } of start) w.n[npcKey]?.rejectAll(new Error("lockstep"));
-    for (const { npcKey, x, y, angle } of start) await w.npc.spawn({ npcKey, at: { x, y }, angle });
+    for (const { npcKey, x, y, angle } of start) {
+      await Promise.race([w.npc.spawn({ npcKey, at: { x, y }, angle }), killed]);
+      if (stopped) return false;
+    }
     w.door.setRatios(doors);
-    if (settle) await w.e.wait(settleSecs);
+    if (settle) await Promise.race([w.e.wait(settleSecs), killed]);
+    if (stopped) return false;
   }
   w.gameTime.setSeed(lockstepSeed);
+  return true;
+}
+
+/**
+ * Runs `run` till done, or until the command is killed, e.g. by ctrl-c: then the kill error.
+ * `run` races `killed` against any wait a kill cannot end, e.g. game time whilst paused
+ */
+async function killable<T>(api: JshCli.RunArg["api"], run: (killed: Promise<void>) => Promise<T>) {
+  const { promise: killed, resolve } = Promise.withResolvers<void>();
+  const handlers = api.handleStatus({ cleanup: () => resolve() });
+  try {
+    const out = await Promise.race([run(killed), killed.then(() => killedOut)]);
+    if (out === killedOut) throw api.getKillError();
+    return out as T;
+  } finally {
+    handlers.dispose();
+  }
 }
 
 /** Each npc's `stateFields`, in `npcKeys` order. `NaN` for one gone */
@@ -219,6 +270,8 @@ let recording: null | (() => void) = null;
 let recorded: null | Recording = null;
 
 type MoveOpts = Parameters<JshCli.WorldState["e"]["move"]>[0];
+/** Our wrapper round `w.e.move`, keeping the one it wraps */
+type Wrapped = JshCli.WorldState["e"]["move"] & { base?: JshCli.WorldState["e"]["move"] };
 
 type Recording = {
   hz: number;
@@ -242,6 +295,9 @@ const lockstepKey = "lockstep";
 
 /** Where `w.gameTime.random()` starts, each run */
 const lockstepSeed = 1;
+
+/** What `killable`'s race gives on a kill */
+const killedOut = Symbol("killed");
 
 /** Game seconds for pushes from respawning to play out */
 const settleSecs = 0.5;

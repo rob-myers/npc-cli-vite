@@ -1,10 +1,10 @@
 # Separate
 
-jsh `separate` (`packages/cli/src/jsh/world/separate.ts`, sourced by the default profile, off until asked) watches walkers for four things. Two might meet head-on, two might be jammed, one might follow another too closely, or several might crowd one spot. It only sees, as yet: nobody is moved. It is a keyed tick, not a process.
+jsh `separate` (`packages/cli/src/jsh/world/separate.ts`, sourced by the default profile, off until asked) watches walkers for four things. Two might meet head-on, two might be jammed, one might follow another too closely, or several might crowd one spot. It only sees, as yet: nobody is moved. It is a keyed tick. `separate --debug` is a process besides, running until killed: it draws what it sees, and says each sighting as it begins, and a jam as it ends, e.g. `jam kate/hazmat-0 over, 0.4s`. Killing it leaves `separate` on. From its first run, a hud-toast stays over the bar: `separate`, green whilst on, with a power button, as `sidestep`'s (`docs/sidestep.md`).
 
 ```sh
 separate on        # watch
-separate --debug   # watch, drawing what it sees in the World
+separate --debug   # watch, drawing and saying what it sees, until killed
 separate status    # tables what it saw since the last status
 separate off
 ```

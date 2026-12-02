@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
 import { npcQuery, requestDetached } from "./plan.main";
+import { powerToast } from "./power-toast";
 import { sidestepRules } from "./pred";
 import {
   type SidestepBack,
@@ -47,13 +48,8 @@ import { heading, headingOf, pathOf, SidestepLookout, table } from "./sidestep-l
  */
 export async function* sidestep(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
-  if (args[0] === "off") {
-    w.e.keyedListener.delete("sidestep");
-    w.e.keyedTick.delete("sidestep");
-    w.skipNet?.remove("sidestep");
-    watcher = null;
-    return;
-  }
+  powerToast(ct, "sidestep", sidestep, () => w.e.keyedTick.has("sidestep")); // the tick outlives a hot reload
+  if (args[0] === "off") return off(w);
   if (args[0] === "status") {
     if (watcher === null) throw Error("sidestep is not running");
     yield* watcher.look.status(w);
@@ -73,8 +69,19 @@ export async function* sidestep(ct: JshCli.RunArg) {
   if (reset !== undefined) throw Error("reset needs for:, e.g. sidestep for:rob reset");
   setChoices(picks);
   watchWalkers(w);
+  w.hud?.update();
   if (args.length === 0) yield* settings();
   if (debug !== undefined) yield* watchChoices(ct, debug === true ? [] : `${debug}`.split(","));
+}
+
+/** Stops it, and any `--debug` */
+function off(w: JshCli.WorldState) {
+  w.e.keyedListener.delete("sidestep");
+  w.e.keyedTick.delete("sidestep");
+  w.skipNet?.remove("sidestep");
+  watcher = null;
+  endDebug?.();
+  w.hud?.update();
 }
 
 /** `for:` npcs' own rules: `reset` drops them, then picks set them. With neither, each one's choices */

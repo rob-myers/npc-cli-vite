@@ -1,14 +1,16 @@
 import type { Polyline } from "@npc-cli/ui__world";
 import { ansi } from "../../shell/const";
+import { powerToast } from "./power-toast";
 import { heading, table } from "./sidestep-lookout";
 
 /**
  * Watches walkers for meetings head-on, followers too close behind, jams and busy spots. It only sees, as yet.
- * `separate --debug` draws what it sees (`docs/separate.md`). A keyed tick, not a process
+ * A keyed tick. `separate --debug` draws and says what it sees until killed (`docs/separate.md`)
  */
 export async function* separate(ct: JshCli.RunArg) {
-  const { args, w } = ct;
+  const { api, args, w } = ct;
   const [cmd] = args;
+  powerToast(ct, separateKey, separate, () => w.e.keyedTick.has(separateKey)); // the tick outlives a hot reload
   if (cmd === "off") {
     stop(w);
     yield "separate off";
@@ -18,13 +20,24 @@ export async function* separate(ct: JshCli.RunArg) {
   const debug = args.includes("--debug");
   if (cmd !== "on" && debug === false) throw Error("usage: separate on|off|status|--debug");
 
+  // `on` counts afresh, `--debug` keeps one running
+  const s = cmd === "on" || watcher === null ? start(w) : watcher;
+  w.hud?.update();
+  if (debug) yield* watchDebug(api, w, s);
+  else yield "separate on";
+}
+
+/** Its keyed tick, afresh */
+function start(w: JshCli.WorldState) {
   stop(w);
   const s: Separate = {
-    debug,
+    debug: false,
     since: w.gameTime.now(),
     nextLook: 0,
     now: [],
     seen: new Map(),
+    said: [],
+    wake: () => {},
     drawn: new Set(),
     drawnAt: 0,
     meets: new Map(),
@@ -39,7 +52,30 @@ export async function* separate(ct: JshCli.RunArg) {
     s.perf.ms += ms;
     s.perf.most = Math.max(s.perf.most, ms);
   });
-  yield `separate on${debug ? ", drawing what it sees" : ""}`;
+  return s;
+}
+
+/** Until killed, draws what it sees, and says each sighting as it begins and a jam as it ends */
+async function* watchDebug(api: JshCli.RunArg["api"], w: JshCli.WorldState, s: Separate) {
+  endDebug?.();
+  const { promise: killed, resolve: kill } = Promise.withResolvers<void>();
+  const handlers = api.handleStatus({ cleanup: () => kill() });
+  endDebug = kill;
+  s.debug = true;
+  yield "separate on, drawing and saying what it sees until killed";
+  try {
+    while (true) {
+      yield* s.said.splice(0);
+      const woken = new Promise<boolean>((resolve) => void (s.wake = () => resolve(true)));
+      if ((await Promise.race([woken, killed.then(() => false)])) === false) break;
+    }
+  } finally {
+    handlers.dispose();
+    if (endDebug === kill) endDebug = null;
+    [s.debug, s.said.length] = [false, 0];
+    undraw(w, s);
+  }
+  throw api.getKillError();
 }
 
 /** Every `lookEverySecs`, finds what the walkers are up to, and notes it. Draws it every tick */
@@ -59,7 +95,12 @@ const isWalker = (n: JshCli.Npc) => n.agent !== null && n.isMoving() && n.agent.
 /** Counts each sighting once, from when it is first seen until it is gone */
 function note(s: Separate) {
   const live = new Set(s.now.map((x) => x.key));
-  for (const [key, seen] of s.seen) if (live.has(key) === false) seen.live = false;
+  for (const [key, seen] of s.seen) {
+    if (seen.live === false || live.has(key)) continue;
+    seen.live = false;
+    if (s.debug && seen.kind === "jam")
+      s.said.push(`${ansi.Red}jam${ansi.Reset} ${seen.npcs.join("/")} over, ${seen.secs.toFixed(1)}s`);
+  }
 
   for (const x of s.now) {
     const seen = s.seen.get(x.key);
@@ -78,6 +119,23 @@ function note(s: Separate) {
       secs: 0,
       at: x.at,
     });
+    if (s.debug) s.said.push(sayOf(x));
+  }
+  if (s.said.length > 0) s.wake();
+}
+
+/** A sighting as `--debug` says it, as it begins */
+function sayOf(x: Sighting) {
+  const who = x.npcs.map((n) => n.key);
+  switch (x.kind) {
+    case "head-on":
+      return `${ansi.Orange}head-on${ansi.Reset} ${who.join("/")}, meeting in ${x.inSecs?.toFixed(1)}s, ${x.yielder?.key} yields`;
+    case "too close":
+      return `${ansi.Yellow}too close${ansi.Reset} ${who[0]} behind ${who[1]}, ${x.gap?.toFixed(2)}m`;
+    case "jam":
+      return `${ansi.Red}jam${ansi.Reset} ${who.join("/")}`;
+    case "busy":
+      return `${ansi.Purple}busy${ansi.Reset} ${who.join("/")}`;
   }
 }
 
@@ -368,13 +426,20 @@ const lifted =
 
 //#endregion
 
+/** Ends its tick and any `--debug` */
 function stop(w: JshCli.WorldState) {
   w.e.keyedTick.delete(separateKey);
-  if (watcher !== null) {
-    w.debug.setPolylines([...watcher.drawn].map((key) => [key, null] as const));
-    w.r3f?.invalidate();
-  }
+  endDebug?.();
+  if (watcher !== null) undraw(w, watcher);
   watcher = null;
+  w.hud?.update();
+}
+
+/** Clears its lines */
+function undraw(w: JshCli.WorldState, s: Separate) {
+  w.debug.setPolylines([...s.drawn].map((key) => [key, null] as const));
+  [s.drawn, s.meets] = [new Set(), new Map()];
+  w.r3f?.invalidate();
 }
 
 function* status(w: JshCli.WorldState): Generator<string> {
@@ -461,6 +526,8 @@ const routeOf = (npc: JshCli.Npc) => [
 ];
 
 let watcher: null | Separate = null;
+/** Ends the running `separate --debug`, which a new one replaces */
+let endDebug: null | (() => void) = null;
 
 type Separate = {
   debug: boolean;
@@ -472,6 +539,9 @@ type Separate = {
   now: Sighting[];
   /** By sighting key */
   seen: Map<string, Seen>;
+  /** `--debug`'s lines not yet said, and how to wake it to say them */
+  said: string[];
+  wake: () => void;
   /** Keys of the lines drawn */
   drawn: Set<string>;
   /** When last drawn, in game seconds */
