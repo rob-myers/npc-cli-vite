@@ -122,8 +122,8 @@ export const Window = memo(function Window(props: WindowProps) {
         )}
         <span
           className={cn(
-            // the session picker beside it gives way first
-            "relative min-w-0 px-2 bg-mac-title",
+            // it truncates to its minimum before the session picker beside it is clipped
+            "relative min-w-0 shrink-[10] px-2 bg-mac-title",
             win.kind === "article" ? "flex items-center gap-1 min-w-min" : "truncate",
             front ? "font-bold" : "text-mac-muted",
             big ? "text-base" : "text-sm",
@@ -188,7 +188,7 @@ export const Window = memo(function Window(props: WindowProps) {
             <span data-stack-grip className={cn(gripClass, "flex-1 min-w-0")} />
           </Tip>
         )}
-        <span className={cn("relative min-w-0 shrink-[10] flex items-center gap-1", !big && "ml-auto")}>
+        <span className={cn("relative min-w-0 overflow-hidden flex items-center gap-1", !big && "ml-auto")}>
           <span ref={frame.setTitleSlot} className="min-w-0 flex items-center gap-1 bg-mac-title" />
         </span>
         {/* Show All closes it by a badge of its own instead */}
