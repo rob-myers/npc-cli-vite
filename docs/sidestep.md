@@ -66,9 +66,11 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 ![plan](sidestep/sidestep-plan.svg)
 
 The worker works out the kind asked for: where to, else why there is no room. Failing, it tries that kind's `else`, if any, in the same op (`orElse`). Every kind starts from the same ground, worked out once:
-- `way`: the walker's heading (desired velocity, else velocity), else from the walker towards the npc.
-- `path`: the walker's path, carried on `pathAhead` (2m) along `way`. A wasd step's path ends only 0.6m ahead, so without it a spot further along the walker's line looked clear. Every test against the walker's path uses it.
-- `across`: square to `way`, towards the npc's side of the walker.
+- `heading`: the walker's heading (desired velocity, else velocity), else from the walker towards the npc.
+- `path`: where the walker stands, their next corners, then a straight leg on to where they go (`pathOnTo`), unless walking by wasd. The crowd keeps only their next four corners, so without the leg a spot on their last stretch looked clear. Then it is carried on `pathAhead` (2m) along `heading`, as a wasd step's path ends only 0.6m ahead. Every test against the walker's path uses it. Whether they come at someone at all is judged by their corners alone (`pathOf`).
+- `way`: the direction of the stretch of `path` nearest the npc (`nearestLeg`). Round a corner, that is the walker's way past them, not where they head now.
+- `across`: the normal of that stretch, towards the npc's side.
+- **The way to step**: along `across`, to its outer side. Within `bendNear` (1.5m) of a corner of `path` turning by 20° or more (`bendLeast`), that is the outside of the bend (`outOfBend`, along `a - b` for the walker coming in along `a` and out along `b`), away from the path and what it bends round. Else the npc's own side.
 - `walls`: the navmesh's edge within what this kind looks across: 2m (`reach`), `wall`'s `reach` if further, or for `back` the width `max` on.
 - `width`: the room across `way` at the npc, the distance to the edge on their side plus the other side.
 - Every step is slid along the navmesh (`slideTo`), so it stops at an edge or a door they cannot pass, and must move at least 0.2m (`minMove`) to count.
@@ -86,7 +88,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 | kind | needs | does | tuning |
 | --- | --- | --- | --- |
-| `aside` | a spot within 2m clear of the way (`MapSpots.clearOf`), not within 45° of the way ahead (`withWay`), else room across it | strafe there, facing the walker | `by` (0.8): the step across |
+| `aside` | a spot within 2m clear of the way (`MapSpots.clearOf`), within 45° of the way to step, else room along it | strafe there, facing the walker | `by` (0.8): the step across |
 | `turn` | room for a half-step | a half-step off the way, turned side-on | `by` (0.2) |
 | `shuffle` | room for a short step across, own side else far side | shuffle there (`move`'s `shuffle: true`), keeping their facing | `by` (0.3) |
 | `back` | narrow across the way, and wider within `max` | on along the walker's way, slid along the navmesh `backStep` at a time so it follows the passage, to where it widens, then `aside`'s `by` across | `narrow` (1.4), `max` (3) |
@@ -97,10 +99,10 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 **aside**
 - First, the nearest spot (`MapSpots.clearOf`, nearest first, at most 4 tried: `spotTries`) that is:
   - within 2m, in their room, and a kind one may stand at (not a doable or a doorway);
-  - not within 45° of the walker's way ahead (`withWay`), so they step across it rather than on ahead of the walker;
+  - within 45° of the way to step (`normalCos`), so they step off the walker's path, never along it nor across another stretch of it;
   - at least 0.6m from every leg of the walker's path, and from others and where others are stepping to;
   - reached without passing within 0.4m of the walker, on a straight line, and passing the route test.
-- Else a `by` slide across `way`, their own side first, then the far side, each passing the route test.
+- Else a `by` slide along the way to step, then the other way, each passing the route test.
 - They strafe there, facing the walker.
 
 **turn**

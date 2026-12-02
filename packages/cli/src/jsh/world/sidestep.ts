@@ -17,7 +17,7 @@ import {
   type SidestepRule,
   type SidestepRules,
 } from "./sidestep-debug";
-import { heading, headingOf, pathOf, SidestepLookout, table } from "./sidestep-lookout";
+import { heading, headingOf, pathOf, pathOnTo, SidestepLookout, table } from "./sidestep-lookout";
 
 /**
  * Npcs make way for a walker coming at them or held up by them
@@ -322,7 +322,7 @@ function makeWay(
         orElse: orElse[kind] ?? null,
         tune,
         npc: { ...npcQuery(w, npc), dragged: npc.anim.dragged },
-        walker: { ...npcQuery(w, walker), path: pathOf(walker), heading: headingOf(walker) },
+        walker: { ...npcQuery(w, walker), path: pathOnTo(walker), heading: headingOf(walker) },
         others: othersNear(w, npc, walker, s.stepping),
         bodies: npc.agentRadius + walker.agentRadius,
       }),

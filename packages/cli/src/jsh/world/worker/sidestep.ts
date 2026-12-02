@@ -17,12 +17,16 @@ export async function planSidestep(
   const c = sidestepConfig;
   /** Metres of navmesh edge weighed round them: what this kind looks across, so `back` the width `max` on */
   const reach = kind === "back" ? t.back.max + c.wide : Math.max(c.reach, kind === "wall" ? t.wall.reach : 0);
-  const way = unit(walker.heading ?? sub(npc.point, walker.point));
-  /** Across the walker's way, toward the npc's side of it */
-  const across = cross(way, sub(npc.point, walker.point)) >= 0 ? leftOf(way) : scale(leftOf(way), -1);
-  /** The walker's path carried on `pathAhead` along their way, since a wasd step's path stops short of where they go */
-  const path = [...walker.path, add(walker.path[walker.path.length - 1] ?? walker.point, scale(way, c.pathAhead))];
+  const heading = unit(walker.heading ?? sub(npc.point, walker.point));
+  /** The walker's path carried on `pathAhead` along their heading, since a wasd step's path stops short of where they go */
+  const path = [...walker.path, add(walker.path[walker.path.length - 1] ?? walker.point, scale(heading, c.pathAhead))];
   const legs = path.slice(1).map((b, i) => [path[i], b] as const);
+  /** The stretch of the walker's path nearest the npc: round a corner, not where the walker heads now */
+  const near = nearestLeg(legs, npc.point);
+  /** The walker's way past the npc */
+  const way = near === null ? heading : unit(sub(near[1], near[0]));
+  /** Across the walker's way, toward the npc's side of it: the normal of that stretch */
+  const across = cross(way, sub(npc.point, near?.[0] ?? walker.point)) >= 0 ? leftOf(way) : scale(leftOf(way), -1);
   const offPath = (p: Geom.VectJson) => Math.min(...legs.map(([a, b]) => geomService.getDistanceToSeg(p.x, p.y, a, b)));
   const walls = queryBoundary(npc, navMesh, reach).map(({ s }) => ({
     a: { x: s[0], y: s[2] },
@@ -38,9 +42,9 @@ export async function planSidestep(
   };
   /** Them as if stood at `p`, their poly looked up afresh */
   const at = (p: Geom.VectJson): WW.NpcQuery => ({ ...npc, point: p, nodeRef: -1 });
-  /** Metres from the walker over a step: from where they stand to `lead` on along their way */
+  /** Metres from the walker over a step: from where they stand to `lead` on along their heading */
   const fromWalker = (p: Geom.VectJson) =>
-    geomService.getDistanceToSeg(p.x, p.y, walker.point, add(walker.point, scale(way, c.lead)));
+    geomService.getDistanceToSeg(p.x, p.y, walker.point, add(walker.point, scale(heading, c.lead)));
   /** The route a step walks along the navmesh, via `via`, else `null` */
   const routeOf = (to: Geom.VectJson, via: null | Geom.VectJson = null) => {
     const route = [npc.point];
@@ -73,8 +77,6 @@ export async function planSidestep(
     const end = fromWalker(route[route.length - 1]);
     return end < c.pass && end < start + c.gain ? `ends ${end.toFixed(2)}m from ${walker.key}` : null;
   };
-  /** Whether a step to `to` heads on with the walker, within 45° of their way */
-  const withWay = (to: Geom.VectJson) => dot(unit(sub(to, npc.point)), way) > c.withWay;
   /** The route a step walks, else why it makes no way */
   const tryStep = (to: Geom.VectJson, via: null | Geom.VectJson = null) => {
     const route = routeOf(to, via);
@@ -82,6 +84,11 @@ export async function planSidestep(
   };
   const [own, far] = [roomTo(npc.point, across), roomTo(npc.point, scale(across, -1))];
   const width = own + far;
+  const out = outOfBend(path, npc.point);
+  /** The side of `across` they step to first: outward of a bend near them, away from what it bends round, else their own */
+  const first = out !== null && dot(across, out) < 0 ? -1 : 1;
+  /** Whether a spot lies within 45° of that side's normal: else it edges along the walker's path */
+  const alongNormal = (spot: Geom.VectJson) => first * dot(unit(sub(spot, npc.point)), across) >= c.normalCos;
 
   /** Each way of making way: where to, else why there is no room */
   const ways: Record<WW.SidestepYield, () => Found | Promise<Found>> = {
@@ -90,13 +97,14 @@ export async function planSidestep(
         .then(getSpots)
         .catch(() => null);
       const grKeys = npc.grKey === null ? [] : [npc.grKey];
-      const clear = spots?.clearOf({ point: npc.point, grKeys }, path, op.others) ?? [];
+      const clear = (spots?.clearOf({ point: npc.point, grKeys }, path, op.others) ?? []).filter(alongNormal);
       for (const spot of clear.slice(0, c.spotTries)) {
-        const route = withWay(spot) ? "with the way" : tryStep(spot);
+        const route = tryStep(spot);
         if (typeof route === "string") continue;
         return { ...still, to: { x: spot.x, y: spot.y }, faceWalker: true, reason: `spot ${spot.alias} clear`, route };
       }
-      for (const [sign, side] of sides) {
+      for (const sign of [first, -first]) {
+        const side = sign === 1 ? "own" : "far";
         const to = slide(npc, add(npc.point, scale(across, sign * t.aside.by)));
         const route = to === null ? "no room" : tryStep(to);
         if (to !== null && typeof route !== "string")
@@ -256,8 +264,6 @@ const sides = [
 const sidestepConfig = {
   /** Metres the walker's path is carried on along their way, past its end */
   pathAhead: 2,
-  /** A spot within 45° of the walker's way is no step aside: the cosine */
-  withWay: Math.SQRT1_2,
   /** At most this many of `aside`'s clear spots are tried, nearest first, each a path search */
   spotTries: 4,
   /** The least worth moving once slid along the navmesh. Each kind's own limits are the op's `tune` */
@@ -283,6 +289,11 @@ const sidestepConfig = {
   clear: 0.6,
   /** Metres of the line drawn for which way they face */
   faceLine: 0.4,
+  /** A spot further than this from the normal of the walker's nearest stretch is no step aside: the cosine (45°) */
+  normalCos: Math.SQRT1_2,
+  /** Near a corner of the walker's path within `bendNear`, turning by a sine of `bendLeast` (20°), they step outward */
+  bendNear: 1.5,
+  bendLeast: 0.34,
 };
 
 /** The wall nearest `p` within `within` that `keep` keeps, else `null` */
@@ -297,6 +308,33 @@ function nearestWall(p: Geom.VectJson, walls: Wall[], within: number, keep = (_q
 }
 
 type Wall = { a: Geom.VectJson; b: Geom.VectJson };
+
+/**
+ * Outward of the bend in `path` nearest `p`, within `bendNear`: along `a - b`, from `a` in to `b` out.
+ * `null` if no corner near them turns by `bendLeast`
+ */
+function outOfBend(path: Geom.VectJson[], p: Geom.VectJson) {
+  const { bendNear, bendLeast } = sidestepConfig;
+  let [found, nearest] = [null as null | Geom.VectJson, bendNear];
+  for (let i = 1; i < path.length - 1; i++) {
+    const [v, d] = [path[i], dist(p, path[i])];
+    const [a, b] = [unit(sub(v, path[i - 1])), unit(sub(path[i + 1], v))];
+    if (d > nearest || Math.abs(cross(a, b)) < bendLeast) continue;
+    [found, nearest] = [unit(sub(a, b)), d];
+  }
+  return found;
+}
+
+/** The leg of `legs` nearest `p`, of some length, else `null` */
+function nearestLeg(legs: (readonly [Geom.VectJson, Geom.VectJson])[], p: Geom.VectJson) {
+  let [best, bestD] = [null as null | readonly [Geom.VectJson, Geom.VectJson], Infinity];
+  for (const leg of legs) {
+    if (dist(leg[0], leg[1]) < 1e-6) continue;
+    const d = geomService.getDistanceToSeg(p.x, p.y, leg[0], leg[1]);
+    if (d < bestD) [best, bestD] = [leg, d];
+  }
+  return best;
+}
 
 /** How far along the ray `p + t·d` it meets the segment `ab`, else `Infinity` */
 function rayHit(p: Geom.VectJson, d: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {

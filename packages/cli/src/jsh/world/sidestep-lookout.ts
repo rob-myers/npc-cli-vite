@@ -342,10 +342,24 @@ export const lookoutConfig = {
   headingMin: 0.05,
 };
 
-/** Where `walker` is, then their next corners */
+/** Where `walker` is, then their next corners: whether they come at someone is judged by these alone */
 export function pathOf(walker: JshCli.Npc) {
   return [walker.point, ...(walker.agent?.corners ?? []).map(({ position: [x, , z] }) => ({ x, y: z }))];
 }
+
+/**
+ * `pathOf`, then a straight leg on to where they go unless by wasd, for choosing where to step: the crowd keeps
+ * their next four corners alone, so a spot on their last leg would seem clear
+ */
+export function pathOnTo(walker: JshCli.Npc) {
+  const path = pathOf(walker);
+  const [dst, end] = [walker.last.dst, path[path.length - 1]];
+  if (dst.meta?.wasd !== true && Math.hypot(dst.x - end.x, dst.y - end.y) > endSlack) path.push({ x: dst.x, y: dst.y });
+  return path;
+}
+
+/** Metres a walker's last corner may be short of where they go, before `pathOnTo` adds a leg on to it */
+const endSlack = 0.05;
 
 /** `path` carried on `metres` past its end along `heading`, as one passing through goes on */
 function carriedOn(path: Geom.VectJson[], heading: null | Geom.VectJson, metres: number) {
