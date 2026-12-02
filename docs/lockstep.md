@@ -8,10 +8,12 @@ jsh `lockstep` makes a run of the World repeatable, for debugging. Switched on, 
 lockstep on        # fixed steps of 1/64s game time
 lockstep record    # respawns everyone where they stand, then records
 # ... move npcs: jsh `move`, clicks, keys ...
-lockstep stop
+lockstep stop      # optional: a replay ends a recording first
 lockstep replay    # as often as you like
 lockstep off
 ```
+
+**The player records poorly.** Only moves are recorded, so their walks replay, but not the rest of what they do: their looks (the pointer, `r`, gaze, arrow keys, right clicks), crouching, running, strafing, the phaser and psi. Drive npcs from jsh whilst recording, and leave the player be, or out of the way.
 
 A replay ends with one of two results:
 
@@ -73,7 +75,7 @@ Recording and replaying start the same way (`restart`):
 
 ## Not covered yet
 
-- **Looks**: the player's facing follows the pointer, `r` and right clicks, which are not recorded.
+- **The player's input** besides moves: looks, crouch, gait, strafe, phaser and psi (see Using it).
 - **`Math.random()` elsewhere**, e.g. a death's fall, and anything not yet drawing from `w.gameTime.random()`.
 - **Behaviours other than sidestep and separate**, e.g. `act patrol`, until their moves are marked `auto`.
 - **Seated npcs**, who are not respawned.

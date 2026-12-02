@@ -72,7 +72,7 @@ async function record(w: JshCli.WorldState) {
     input.unwrap();
     w.e.keyedTick.delete(lockstepKey);
   };
-  return `lockstep recording ${start.length} npcs, until lockstep stop`;
+  return `lockstep recording ${start.length} npcs, until lockstep stop or replay`;
 }
 
 /** Ends a recording, saying what it kept, else `null` */
@@ -83,11 +83,12 @@ function stopRecording() {
   return recorded === null ? null : `lockstep recorded ${summaryOf(recorded)}`;
 }
 
-/** Respawns them as recorded, asks the same moves on the same steps, and compares each step with the recording */
+/** Ends any recording, respawns them as recorded, asks the same moves on the same steps, and compares each step with the recording */
 async function* replay(api: JshCli.RunArg["api"], w: JshCli.WorldState) {
+  const said = stopRecording(); // a recording under way ends first
+  if (said !== null) yield* [said, stallsOf(w)];
   const rec = recorded;
   if (rec === null) throw Error("lockstep replay: nothing recorded");
-  if (recording !== null) throw Error("lockstep replay: lockstep stop first");
   if (w.gameTime.step !== 1 / rec.hz) throw Error(`lockstep replay: recorded with lockstep on hz:${rec.hz}`);
 
   await restart(w, rec);
