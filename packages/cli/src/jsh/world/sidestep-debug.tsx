@@ -3,6 +3,17 @@
 import { cn, tw } from "@npc-cli/util";
 import { Picker } from "@npc-cli/util/picker";
 import { Fragment, useEffect, useState } from "react";
+import {
+  boxClass,
+  gridClass,
+  headingClass,
+  inputClass,
+  labelClass,
+  pickerClass,
+  pickerPopupClass,
+  rootClass,
+  sectionClass,
+} from "./pane-class";
 
 /** Sidestep's SkipNet pane: the kind npcs try next, its limits, and where and when they go back */
 export function SidestepDebug({ w, s, kinds, elses, backs, rules }: Props) {
@@ -239,29 +250,12 @@ const returnTitles: Record<string, string> = {
   idle: "debug: or once their walker has stopped this far from it",
 };
 
-/** The defaults, then this map's rules, each a tinted box in SkipNet's greys */
-const rootClass = tw("flex flex-col gap-3 w-full max-w-60 p-1 font-mono text-xs text-mac-text @sm:max-w-[34rem]");
-const sectionClass = tw("flex flex-col gap-1.5");
-const boxClass = tw("flex flex-col gap-1.5 rounded border border-mac-edge p-1.5");
 /** One column, else side by side in a wide enough container, e.g. SkipNet stacked */
 const generalClass = tw("bg-mac-text/[0.07] @sm:grid @sm:grid-cols-2 @sm:items-start @sm:gap-x-5");
 const rulesClass = tw("bg-mac-select/20");
-const headingClass = tw(
-  "flex items-center gap-1 pb-0.5 border-b border-mac-edge text-left text-[10px] uppercase tracking-widest text-mac-muted",
-);
-const gridClass = tw("grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 pl-3 mb-1");
 /** The kind's fallback and its fields, tinted */
 const elseClass = tw(
   "col-span-2 grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 -mx-1 px-1 py-1 rounded bg-mac-select/15",
-);
-const labelClass = tw("text-mac-muted");
-const pickerClass = tw("justify-self-end border-mac-edge bg-mac-window text-mac-text hover:bg-mac-select/15");
-/** As SkipNet's title pickers' popups */
-const pickerPopupClass = tw(
-  "font-mono rounded-none! border-mac-edge! bg-mac-window! text-mac-text! [&_[data-selected]]:font-bold [&_[data-highlighted]]:bg-mac-select/15!",
-);
-const inputClass = tw(
-  "w-12 rounded border border-mac-edge bg-mac-window px-1 text-right text-mac-text outline-none focus:border-mac-select [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none",
 );
 const chainClass = tw("flex items-center gap-1.5 pl-3 cursor-pointer @sm:col-span-2");
 const checkClass = tw("cursor-pointer accent-mac-select");

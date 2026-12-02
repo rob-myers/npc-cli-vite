@@ -1,10 +1,22 @@
 import type { Polyline } from "@npc-cli/ui__world";
+import { createElement } from "react";
 import { ansi } from "../../shell/const";
+import { sharedFolder } from "../../shell/session";
 import { powerToast } from "./power-toast";
+import {
+  type HeadOnAct,
+  type SeparateBack,
+  SeparateDebug,
+  type SeparateSettings,
+  type SeparateWatch,
+  type StepWhen,
+  type Yielder,
+} from "./separate-debug";
+import { sidestepApi } from "./sidestep";
 import { heading, table } from "./sidestep-lookout";
 
 /**
- * Watches walkers for meetings head-on, followers too close behind, jams and busy spots. It only sees, as yet.
+ * Watches walkers for head-ons, followers too close, jams and busy spots, responding as its SkipNet pane says.
  * A keyed tick. `separate --debug` draws and says what it sees until killed (`docs/separate.md`)
  */
 export async function* separate(ct: JshCli.RunArg) {
@@ -17,8 +29,10 @@ export async function* separate(ct: JshCli.RunArg) {
     return;
   }
   if (cmd === "status") return yield* status(w);
-  const debug = args.includes("--debug");
-  if (cmd !== "on" && debug === false) throw Error("usage: separate on|off|status|--debug");
+  const opts = api.jsArg(cmd === "on" ? args.slice(1) : args, { "--debug": "debug" }) as Record<string, unknown>;
+  const { debug, ...picks } = opts;
+  if (cmd !== "on" && debug === undefined) throw Error("usage: separate on|off|status|--debug [key:value...]");
+  setSettings(picks);
 
   // `on` counts afresh, `--debug` keeps one running
   const s = cmd === "on" || watcher === null ? start(w) : watcher;
@@ -27,7 +41,7 @@ export async function* separate(ct: JshCli.RunArg) {
   else yield "separate on";
 }
 
-/** Its keyed tick, afresh */
+/** Its keyed tick and SkipNet pane, afresh */
 function start(w: JshCli.WorldState) {
   stop(w);
   const s: Separate = {
@@ -36,6 +50,7 @@ function start(w: JshCli.WorldState) {
     nextLook: 0,
     now: [],
     seen: new Map(),
+    paused: new Map(),
     said: [],
     wake: () => {},
     drawn: new Set(),
@@ -51,6 +66,22 @@ function start(w: JshCli.WorldState) {
     s.perf.ticks++;
     s.perf.ms += ms;
     s.perf.most = Math.max(s.perf.most, ms);
+  });
+  // a respawn starts afresh, e.g. each `lockstep` run
+  w.e.addKeyedListener(separateKey, (e) => e.key === "spawned" && forget(s, e.npcKey));
+  w.skipNet?.add({
+    key: separateKey,
+    title: "separate",
+    Component: () =>
+      createElement(SeparateDebug, {
+        w,
+        s: settings,
+        counts: () => countsOf(s),
+        acts: headOnActs,
+        yielders,
+        backs,
+        steps: stepWhens,
+      }),
   });
   return s;
 }
@@ -86,6 +117,7 @@ function look(w: JshCli.WorldState, s: Separate) {
     const walkers = Object.values(w.n).filter(isWalker);
     s.now = [...headOns(w, walkers), ...tooClose(walkers), ...jams(walkers), ...busySpots(walkers)];
     note(s);
+    act(w, s, now);
   }
   if (s.debug) draw(w, s, now);
 }
@@ -118,8 +150,10 @@ function note(s: Separate) {
       least: Math.min(seen?.least ?? Infinity, x.gap ?? x.inSecs ?? Infinity),
       secs: 0,
       at: x.at,
+      acted: false,
+      actedAt: seen?.actedAt ?? Number.NEGATIVE_INFINITY,
     });
-    if (s.debug) s.said.push(sayOf(x));
+    say(s, sayOf(x));
   }
   if (s.said.length > 0) s.wake();
 }
@@ -139,6 +173,103 @@ function sayOf(x: Sighting) {
   }
 }
 
+//#region act
+
+/** Responds to what it sees as `settings` say, and ends each response once due */
+function act(w: JshCli.WorldState, s: Separate, now: number) {
+  for (const [npcKey, pause] of s.paused) endPause(w, s, npcKey, pause, now);
+  const r = settings.headOn;
+  if (r.act !== "yield") return;
+  for (const x of s.now) {
+    const seen = s.seen.get(x.key);
+    if (x.kind !== "head-on" || x.yielder === undefined || seen === undefined || seen.acted) continue;
+    if ((x.inSecs ?? 0) > r.within) continue; // seen coming, not yet near
+    seen.acted = true; // once an episode
+    // pausing ends the episode, as they are no walker: so once a meeting, not again within twice `maxSecs`
+    if (now < seen.actedAt + 2 * r.maxSecs) continue;
+    const [yielder, other] = [x.yielder, x.npcs.find((n) => n !== x.yielder)];
+    if (other === undefined || s.paused.has(yielder.key) || w.e.pauseMove(yielder.key) === false) continue;
+    const [route, speed] = [routeOf(yielder), speedOf(yielder) ?? walkSpeed];
+    s.paused.set(yielder.key, {
+      for: other.key,
+      at: yielder.point,
+      until: now + r.maxSecs,
+      back: r.back,
+      route,
+      speed,
+      stepNow: r.step === "now",
+    });
+    seen.actedAt = now;
+    say(s, `${ansi.Orange}${yielder.key} yields${ansi.Reset} to ${other.key}, meeting in ${x.inSecs?.toFixed(1)}s`);
+  }
+}
+
+/**
+ * Resumes `npcKey` once walking on would not meet the one they paused for, who may stop or go, or `until`.
+ * Retried whilst refused, e.g. stepping aside. With `back: "home"`, back to where they paused first
+ */
+function endPause(w: JshCli.WorldState, s: Separate, npcKey: string, pause: Paused, now: number) {
+  const [npc, other] = [w.n[npcKey], w.n[pause.for]];
+  if (npc === undefined || w.e.pausedMoves.has(npcKey) === false) return void s.paused.delete(npcKey); // ended elsewhere
+  // sidestep steps them aside once the other's corners reach them, rather than once near: retried until it takes it
+  if (pause.stepNow && other?.isMoving() === true && cornersReach(other, npc)) {
+    const why = sidestepApi.makeWayNow(w, npcKey, pause.for, "yields");
+    if (why === null) pause.stepNow = false;
+    else if (why !== pause.stepWhy) say(s, `${ansi.Orange}${npcKey} not stepped aside yet${ansi.Reset}: ${why}`);
+    pause.stepWhy = why;
+  }
+  if (now < pause.until && other?.isMoving() === true && safeToWalkOn(npc, pause, other) === false) return;
+  if (pause.back === "home" && pause.homing !== true && npc.distanceTo(pause.at) > homeExact) {
+    pause.homing = true; // a shove keeps the pause; `auto`, as it is not input
+    void w.e.move({ npcKey, to: pause.at, shove: true, auto: true }).catch(() => {});
+    return;
+  }
+  if (w.e.resumeMove(npcKey) === false) return;
+  s.paused.delete(npcKey);
+  say(s, `${ansi.Orange}${npcKey} walks on${ansi.Reset}`);
+}
+
+/** Drops what it kept of `npcKey`, and looks next tick, so its looks fall on the same steps each `lockstep` run */
+function forget(s: Separate, npcKey: string) {
+  s.nextLook = 0;
+  s.paused.delete(npcKey);
+  for (const [key, seen] of s.seen) if (seen.npcs.includes(npcKey)) s.seen.delete(key);
+}
+
+/** Adds `line` for `--debug` to say, if it runs */
+function say(s: Separate, line: string) {
+  if (s.debug) s.said.push(line);
+}
+
+/** Whether `walker`'s route through their corners passes within both bodies and `margin` of `npc` */
+function cornersReach(walker: JshCli.Npc, npc: JshCli.Npc) {
+  const on = alongRoute(routeOf(walker), npc.point);
+  return on !== null && on.d <= clearance(walker, npc);
+}
+
+/**
+ * Whether `npc`, walking on from where they stand along their route as it was when paused, at that speed, keeps
+ * clear of `other` going on along theirs: never within both bodies and `margin`, else nearest now, so parting
+ */
+function safeToWalkOn(npc: JshCli.Npc, pause: Paused, other: JshCli.Npc) {
+  const [mine, theirs] = [legsAlong([npc.point, ...pause.route.slice(1)], pause.speed), legsOf(other)];
+  if (mine.length === 0 || theirs.length === 0) return true;
+  const { d, t } = nearestOf(mine, theirs);
+  return t === 0 || d >= clearance(npc, other);
+}
+
+/** Each kind seen and acted on, for the pane */
+function countsOf(s: Separate) {
+  const kinds: Sighting["kind"][] = ["head-on", "too close", "jam", "busy"];
+  const seen = [...s.seen.values()];
+  return kinds.map((kind) => {
+    const of = seen.filter((x) => x.kind === kind);
+    return { kind, seen: of.reduce((sum, x) => sum + x.times, 0), acted: of.filter((x) => x.acted).length };
+  });
+}
+
+//#endregion
+
 //#region head-on
 
 /** Pairs about to meet head-on within `lookSecs`, each going on along their route */
@@ -146,7 +277,7 @@ function headOns(w: JshCli.WorldState, walkers: JshCli.Npc[]): Sighting[] {
   const legs = new Map(walkers.map((n) => [n, legsOf(n)]));
   const found: Sighting[] = [];
   for (const [a, b] of pairsOf(walkers)) {
-    if (a.distanceTo(b.point) > separateConfig.range) continue;
+    if (a.distanceTo(b.point) > settings.watch.range) continue;
     const meet = meetingOf(a, b, legs.get(a) ?? [], legs.get(b) ?? []);
     if (meet === null) continue;
     found.push({
@@ -166,7 +297,7 @@ function meetingOf(a: JshCli.Npc, b: JshCli.Npc, la: Leg[], lb: Leg[]): null | {
   if (la.length === 0 || lb.length === 0) return null;
   const { d, t } = nearestOf(la, lb);
   // nearest now: they part from here on
-  if (t === 0 || d >= radiusOf(a) + radiusOf(b) + separateConfig.margin) return null;
+  if (t === 0 || d >= clearance(a, b)) return null;
   const [qa, qb] = [stateAt(la, t), stateAt(lb, t)];
   if (comingAt(qa, qb) === false) return null;
   return { at: { x: (qa.x + qb.x) / 2, y: (qa.y + qb.y) / 2 }, t };
@@ -174,7 +305,7 @@ function meetingOf(a: JshCli.Npc, b: JshCli.Npc, la: Leg[], lb: Leg[]): null | {
 
 /** How near two walkers' legs come within `lookSecs`, and when. Exact, a span at a time, as each goes straight */
 function nearestOf(la: Leg[], lb: Leg[]) {
-  const { lookSecs } = separateConfig;
+  const { lookSecs } = settings.watch;
   const ts = [0, lookSecs, ...[...la, ...lb].map((l) => l.t1)].filter((t) => t <= lookSecs).sort((x, y) => x - y);
   let best = { d: Infinity, t: 0 };
   for (let i = 0; i < ts.length - 1; i++) {
@@ -193,14 +324,17 @@ function nearestOf(la: Leg[], lb: Leg[]) {
 
 /** Whether two velocities are over 120° apart (`facing`) */
 function comingAt(u: { vx: number; vy: number }, v: { vx: number; vy: number }) {
-  return u.vx * v.vx + u.vy * v.vy < separateConfig.facing * Math.hypot(u.vx, u.vy) * Math.hypot(v.vx, v.vy);
+  return u.vx * v.vx + u.vy * v.vy < settings.watch.facing * Math.hypot(u.vx, u.vy) * Math.hypot(v.vx, v.vy);
 }
 
 /** Along their route at their current speed. They stand still after the last corner */
 function legsOf(npc: JshCli.Npc): Leg[] {
   const speed = speedOf(npc);
-  if (speed === null) return [];
-  const route = routeOf(npc);
+  return speed === null ? [] : legsAlong(routeOf(npc), speed);
+}
+
+/** Along `route` at `speed` */
+function legsAlong(route: Geom.VectJson[], speed: number): Leg[] {
   const legs: Leg[] = [];
   let t0 = 0;
   for (let i = 0; i < route.length - 1; i++) {
@@ -230,15 +364,25 @@ function stateAt(legs: Leg[], t: number) {
 function speedOf(npc: JshCli.Npc) {
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
   const speed = Math.hypot(vx, vz);
-  return speed < separateConfig.speedMin ? null : speed;
+  return speed < settings.watch.speedMin ? null : speed;
 }
 
-/** Never the player. Else whoever has further to go */
+/** As `settings.headOn.who` says, but never a player walking by wasd, whose walks never arrive so cannot pause */
 function whoYields(w: JshCli.WorldState, a: JshCli.Npc, b: JshCli.Npc) {
-  if (a.key === w.player.key) return b;
-  if (b.key === w.player.key) return a;
-  return a.distanceTo(a.last.dst) >= b.distanceTo(b.last.dst) ? a : b;
+  if (byWasd(w, a)) return b;
+  if (byWasd(w, b)) return a;
+  const [da, db] = [a.distanceTo(a.last.dst), b.distanceTo(b.last.dst)];
+  switch (settings.headOn.who) {
+    case "further":
+      return da >= db ? a : b;
+    case "closer":
+      return da < db ? a : b;
+    case "key":
+      return a.key > b.key ? a : b;
+  }
 }
+
+const byWasd = (w: JshCli.WorldState, npc: JshCli.Npc) => npc.key === w.player.key && npc.last.dst?.meta?.wasd === true;
 
 //#endregion
 
@@ -264,7 +408,7 @@ function tooClose(walkers: JshCli.Npc[]): Sighting[] {
 
 /** The nearest walker less than `closeGap` ahead of `follower`, on their route and going their way along it */
 function leaderOf(follower: JshCli.Npc, walkers: JshCli.Npc[], routes: Map<JshCli.Npc, Geom.VectJson[]>) {
-  const c = separateConfig;
+  const c = settings.watch;
   const route = routes.get(follower) ?? [];
   let nearest: null | { leader: JshCli.Npc; gap: number } = null;
   for (const leader of walkers) {
@@ -310,11 +454,11 @@ function wayOf([a, b]: Geom.VectJson[]) {
 function jams(walkers: JshCli.Npc[]): Sighting[] {
   const found: Sighting[] = [];
   for (const [a, b] of pairsOf(walkers)) {
-    if (a.distanceTo(b.point) > radiusOf(a) + radiusOf(b) + separateConfig.jamMargin) continue;
+    if (a.distanceTo(b.point) > radiusOf(a) + radiusOf(b) + settings.watch.jamMargin) continue;
     const toB = unit(b.position.x - a.position.x, b.position.z - a.position.z);
     const [wa, wb] = [wantsOf(a), wantsOf(b)];
     if (toB === null || wa === null || wb === null) continue;
-    if (dot(wa, toB) < separateConfig.into || -dot(wb, toB) < separateConfig.into) continue;
+    if (dot(wa, toB) < settings.watch.into || -dot(wb, toB) < settings.watch.into) continue;
     found.push({ kind: "jam", key: pairKey("jam", a, b), npcs: [a, b], at: centreOf([a, b]) });
   }
   return found;
@@ -332,7 +476,7 @@ function wantsOf(npc: JshCli.Npc) {
 
 /** Clusters of `busyCount` or more walkers, each within `busyWithin` of another */
 function busySpots(walkers: JshCli.Npc[]): Sighting[] {
-  const c = separateConfig;
+  const c = settings.watch;
   const found: Sighting[] = [];
   const unclustered = new Set(walkers);
   for (const first of walkers) {
@@ -381,7 +525,7 @@ function linesOf(x: Sighting, meetAt: Geom.VectJson): [string, Polyline][] {
   const c = separateConfig;
   const [a, b] = x.npcs;
   /** Inside it, they would touch */
-  const touching = (radiusOf(a) + radiusOf(b) + c.margin) / 2;
+  const touching = clearance(a, b) / 2;
   switch (x.kind) {
     case "head-on":
       return [
@@ -408,7 +552,7 @@ function linesOf(x: Sighting, meetAt: Geom.VectJson): [string, Polyline][] {
     case "jam":
       return [[x.key, ringLine(centreOf(x.npcs), touching, c.jamLift, c.colors.jam, 0.04)]];
     case "busy":
-      return [[x.key, ringLine(centreOf(x.npcs), c.busyWithin, c.lineLift, c.colors.busy)]];
+      return [[x.key, ringLine(centreOf(x.npcs), settings.watch.busyWithin, c.lineLift, c.colors.busy)]];
   }
 }
 
@@ -426,13 +570,24 @@ const lifted =
 
 //#endregion
 
-/** Ends its tick and any `--debug` */
+/** Ends its tick, its pane and any `--debug`, and walks on whoever it paused */
 function stop(w: JshCli.WorldState) {
   w.e.keyedTick.delete(separateKey);
+  w.e.keyedListener.delete(separateKey);
+  w.skipNet?.remove(separateKey);
   endDebug?.();
-  if (watcher !== null) undraw(w, watcher);
+  if (watcher !== null) {
+    undraw(w, watcher);
+    release(w, [...watcher.paused.keys()]);
+  }
   watcher = null;
   w.hud?.update();
+}
+
+/** Resumes each of `npcKeys`, retrying a while those refused, e.g. mid-step: else they would stand paused for good */
+function release(w: JshCli.WorldState, npcKeys: string[], tries = releaseTries) {
+  const left = npcKeys.filter((key) => w.e.pausedMoves.has(key) && w.e.resumeMove(key) === false);
+  if (left.length > 0 && tries > 1) w.e.after(releaseSecs, () => release(w, left, tries - 1));
 }
 
 /** Clears its lines */
@@ -474,6 +629,11 @@ function* status(w: JshCli.WorldState): Generator<string> {
     ofKind("busy").map((x) => [x.npcs.join("/"), at(x.at), x.times, secs(x.secs)]),
   );
 
+  yield heading("paused");
+  yield* table(
+    ["npc", "for", "left", "back"],
+    [...s.paused].map(([npcKey, p]) => [npcKey, p.for, secs(Math.max(0, p.until - w.gameTime.now())), p.back]),
+  );
   yield heading("now");
   yield* table(
     ["kind", "who", "in / gap", "at", "yields"],
@@ -507,6 +667,8 @@ function* pairsOf(walkers: JshCli.Npc[]) {
 
 const pairKey = (kind: Sighting["kind"], a: JshCli.Npc, b: JshCli.Npc) => `${kind} ${[a.key, b.key].sort().join("/")}`;
 const radiusOf = (npc: JshCli.Npc) => npc.agent?.radius ?? npc.agentRadius;
+/** Both bodies and `margin`: nearer, two would touch */
+const clearance = (a: JshCli.Npc, b: JshCli.Npc) => radiusOf(a) + radiusOf(b) + settings.watch.margin;
 const mean = (xs: number[]) => xs.reduce((sum, x) => sum + x, 0) / xs.length;
 /** Where they stand, on average */
 const centreOf = (npcs: JshCli.Npc[]) => ({
@@ -539,6 +701,8 @@ type Separate = {
   now: Sighting[];
   /** By sighting key */
   seen: Map<string, Seen>;
+  /** Whom it paused, by npcKey: a paused npc is no walker, so it keeps them itself */
+  paused: Map<string, Paused>;
   /** `--debug`'s lines not yet said, and how to wake it to say them */
   said: string[];
   wake: () => void;
@@ -577,6 +741,24 @@ type Seen = {
   /** How long it lasted, this time */
   secs: number;
   at: Geom.VectJson;
+  /** Whether it was responded to, this time, and when it last was, kept from one time to the next */
+  acted: boolean;
+  actedAt: number;
+};
+
+/** A pause it made: for whom, where, until when in game seconds, and whether back there first */
+type Paused = {
+  for: string;
+  at: Geom.VectJson;
+  until: number;
+  back: SeparateSettings["headOn"]["back"];
+  homing?: boolean;
+  /** Their route and speed as they paused: a paused npc's corners lead nowhere */
+  route: Geom.VectJson[];
+  speed: number;
+  /** Still to ask sidestep to step them aside, as `step: "now"` says, and why it last would not */
+  stepNow: boolean;
+  stepWhy?: null | string;
 };
 
 /** A straight stretch: from `t0` to `t1` game seconds on, from `(x, y)` at velocity `(vx, vy)` */
@@ -585,26 +767,81 @@ type Leg = { t0: number; t1: number; x: number; y: number; vx: number; vy: numbe
 /** Its keyed tick, and the prefix of its lines */
 const separateKey = "separate";
 
+/** Its pane's settings at `/shared/separate`, so a hot reload or a page reload keeps them: else the defaults */
+function settingsOf(): SeparateSettings {
+  const saved = sharedFolder.separate as undefined | Partial<SeparateSettings>;
+  const out: SeparateSettings = {
+    headOn: { ...settingsDefaults.headOn, ...saved?.headOn },
+    watch: { ...settingsDefaults.watch, ...saved?.watch },
+    open: { ...settingsDefaults.open, ...saved?.open },
+  };
+  if (headOnActs.includes(out.headOn.act) === false) out.headOn.act = "none"; // e.g. saved before a rename
+  sharedFolder.separate = out; // the pane writes to it in place
+  return out;
+}
+
+/** Sets settings from jsh's `key:value`s, e.g. `head-on:yield who:key back:home range:3`. Only its own keys */
+function setSettings(picks: Record<string, unknown>) {
+  const h = settings.headOn;
+  for (const [key, value] of Object.entries(picks)) {
+    if (key === "head-on" && headOnActs.includes(value as never)) h.act = value as typeof h.act;
+    else if (key === "who" && yielders.includes(value as never)) h.who = value as typeof h.who;
+    else if (key === "back" && backs.includes(value as never)) h.back = value as typeof h.back;
+    else if (key === "step" && stepWhens.includes(value as never)) h.step = value as typeof h.step;
+    else if ((key === "within" || key === "maxSecs") && typeof value === "number") h[key] = value;
+    else if (key in settings.watch && typeof value === "number") settings.watch[key as keyof SeparateWatch] = value;
+    else {
+      const takes = [
+        `head-on:{${headOnActs}}`,
+        `who:{${yielders}}`,
+        `back:{${backs}}`,
+        `step:{${stepWhens}}`,
+        "within:",
+        "maxSecs:",
+        ...Object.keys(settings.watch).map((k) => `${k}:`),
+      ];
+      throw Error(`${key}:${value}? It takes ${takes.join(" ")}`);
+    }
+  }
+}
+
+const headOnActs: HeadOnAct[] = ["none", "yield"];
+const yielders: Yielder[] = ["further", "closer", "key"];
+const backs: SeparateBack[] = ["stay", "home"];
+const stepWhens: StepWhen[] = ["now", "near"];
+
+const settingsDefaults: SeparateSettings = {
+  headOn: { act: "none", who: "further", step: "now", back: "stay", within: 1, maxSecs: 3 },
+  watch: {
+    range: 2.5,
+    margin: 0.3,
+    lookSecs: 2,
+    facing: -0.5,
+    sameWay: 0.5,
+    closeGap: 1,
+    jamMargin: 0.1,
+    into: 0.5,
+    busyCount: 3,
+    busyWithin: 1.5,
+    speedMin: 0.1,
+  },
+  open: { headOn: true, watch: false },
+};
+
+/** The pane's settings, read live by the tick */
+const settings = settingsOf();
+
+/** A walker's top speed, for one paused whose speed was unknown, in m/s */
+const walkSpeed = 1.5;
+/** How near where they paused counts as back there, in metres */
+const homeExact = 0.15;
+/** Resuming those paused when it stops: how many tries, how far apart in game seconds */
+const releaseTries = 10;
+const releaseSecs = 0.2;
+
 const separateConfig = {
   /** Game seconds between looks */
   lookEverySecs: 0.1,
-  /** Walkers further apart are not paired */
-  range: 2.5,
-  /** Head-on: within both radii and this, within `lookSecs`, their directions' dot product below `facing` */
-  margin: 0.3,
-  lookSecs: 2,
-  facing: -0.5,
-  /** Too close: on the follower's route ahead, its way (directions' dot product above `sameWay`), bodies less than `closeGap` apart */
-  sameWay: 0.5,
-  closeGap: 1,
-  /** Jam: within both radii and `jamMargin`, each steered into the other (dot product above `into`) */
-  jamMargin: 0.1,
-  into: 0.5,
-  /** Busy: `busyCount` or more walkers, each within `busyWithin` of another */
-  busyCount: 3,
-  busyWithin: 1.5,
-  /** Slower than this, they are not taken to be going anywhere */
-  speedMin: 0.1,
   /** `--debug`: a head-on's ring eases to each new meeting with this time constant, in game seconds */
   meetEaseSecs: 0.1,
   /** `--debug`: each kind's colour, and how high its lines are drawn */

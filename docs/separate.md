@@ -1,9 +1,10 @@
 # Separate
 
-jsh `separate` (`packages/cli/src/jsh/world/separate.ts`, sourced by the default profile, off until asked) watches walkers for four things. Two might meet head-on, two might be jammed, one might follow another too closely, or several might crowd one spot. It only sees, as yet: nobody is moved. It is a keyed tick. `separate --debug` is a process besides, running until killed: it draws what it sees, and says each sighting as it begins, and a jam as it ends, e.g. `jam kate/hazmat-0 over, 0.4s`. Killing it leaves `separate` on. From its first run, a hud-toast stays over the bar: `separate`, green whilst on, with a power button, as `sidestep`'s (`docs/sidestep.md`).
+jsh `separate` (`packages/cli/src/jsh/world/separate.ts`, sourced by the default profile, off until asked) watches walkers for four things. Two might meet head-on, two might be jammed, one might follow another too closely, or several might crowd one spot. It responds as its SkipNet pane says (see Responses), by default not at all. It is a keyed tick. `separate --debug` is a process besides, running until killed: it draws what it sees, and says each sighting as it begins, and a jam as it ends, e.g. `jam kate/hazmat-0 over, 0.4s`. Killing it leaves `separate` on. From its first run, a hud-toast stays over the bar: `separate`, green whilst on, with a power button, as `sidestep`'s (`docs/sidestep.md`).
 
 ```sh
 separate on        # watch
+separate on head-on:yield who:key   # watch and respond, setting the pane's choices
 separate --debug   # watch, drawing and saying what it sees, until killed
 separate status    # tables what it saw since the last status
 separate off
@@ -88,6 +89,21 @@ A sighting is counted once from when it is first seen until it is gone. Seen aga
 
 A head-on seen only a little ahead was seen late, e.g. one walker turning a corner into the other.
 
+## Responses
+
+Its SkipNet pane, **separate** (`separate-debug.tsx`, mounted by `separate on`), sets how it responds to each kind of sighting, and the limits it watches by. A choice applies at once, and is saved at `/shared/separate`, so a re-run or a reload keeps it (`settingsOf`). jsh sets the same, e.g. `separate on head-on:yield who:key within:1.5 step:near back:home range:3`, refusing a key it lacks (`setSettings`). Every response starts at `none`, so `separate` changes nothing until one is chosen. The pane also counts each kind seen and acted on.
+
+**head-on: `yield`.** One of the two pauses their move (`w.e.pauseMove`) once the meeting is `within` (1s) away, though seen up to `lookSecs` ahead. They walk on (`w.e.resumeMove`, retried whilst refused, e.g. mid-step) once it is safe: walking on along their route as it was when they paused, at that speed, they would keep clear of the other, never within both bodies and `margin` (`safeToWalkOn`). Else once the other stops or goes, or after `maxSecs` (3s).
+- `who` yields: `further` from where they go (the default), `closer` to it, or the later npcKey (`key`). Never a player walking by wasd: those walks never arrive, so cannot pause.
+- `step`: when `sidestep` steps them aside. `now` (the default) asks it at once (`sidestepApi.makeWayNow`), but only once the other's corners pass within both bodies and `margin` of them (`cornersReach`), retried whilst refused. `near` leaves it to sidestep's own timing, as the other comes near.
+- `back`: with `stay` (the default) they walk on from wherever sidestep stepped them: sidestep never sends a paused npc back (`returnBack`). With `home`, they are first shoved back to where they paused.
+- A paused npc is no walker, so it keeps them itself (`s.paused`), with their route and speed as they paused, and yields one of a pair once a meeting: not again within twice `maxSecs` (`actedAt`, kept from one sighting of them to the next).
+- A respawn forgets an npc, and the next look comes at once (`forget`), so each `lockstep` run looks on the same steps.
+- `--debug` says `hazmat-1 yields to hazmat-0, meeting in 0.9s`, `hazmat-1 walks on`, and why a step was not yet taken, e.g. `not stepped aside yet: busy`.
+- `separate off` walks on whoever it paused. `separate status` tables those paused, for whom, how long is left, and `back`.
+
+**Not yet:** slowing a follower too close, waiting at a busy spot's edge, a jam's fallback pause, and redirecting a walker. A redirect could be a pause, then a shove to a detour marked `auto`, which keeps the pause, then a resume (`docs/npc-moves.md`). Never `requestMoveTarget` mid-walk: the walk would call the detour its arrival.
+
 ## Tuning
 
-All in `separateConfig`, at the foot of `separate.ts`. It hot-reloads, and `separate on` again takes the new values.
+The watching limits are the pane's (`settings.watch`), defaults in `settingsDefaults`. Colours, heights and timings of drawing are in `separateConfig`, at the foot of `separate.ts`.

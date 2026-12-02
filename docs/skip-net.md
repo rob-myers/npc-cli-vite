@@ -119,4 +119,5 @@ A window of kind `chat` shows a giscus thread: GitHub Discussions in an iframe (
 An item is a component jsh mounts on the World: `w.skipNet.add({ key, title, Component })`, keyed, and `w.skipNet.remove(key)` (`use-world-skip-net.ts`, `JshCli.SkipNetItem`). A window of kind `item` shows one by its key (`ItemPane`). The desktop icons and File menu offer each one mounted (`useSkipNetItems`). An error in one shows in its place, cleared by a new item with its key.
 
 - jsh `sidestep` mounts **sidestep** (`docs/sidestep.md`).
+- jsh `separate` mounts **separate** (`docs/separate.md`, Responses).
 - A World remount loses them: re-run what mounted them.
