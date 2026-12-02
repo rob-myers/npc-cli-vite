@@ -1095,6 +1095,7 @@ export class NpcAnimation {
 
     if (agent) {
       agent.separationWeight = agentConfig.separationWeight.idle;
+      agent.walking = false;
       agent.maxAcceleration = agentConfig.maxAcceleration.idle;
       agent.maxSpeed = agentConfig.maxSpeed.idle;
       const [vx, , vz] = agent.velocity;
@@ -1128,6 +1129,7 @@ export class NpcAnimation {
     if (agent !== null) {
       // both on release: `onTick` drops the acceleration of anyone at rest, the pinned included
       agent.maxAcceleration = agentConfig.maxAcceleration.walk;
+      agent.walking = true; // touching them, others slide to their own right: docs/navcat.md
       agent.maxSpeed = this.maxSpeedFor();
     }
     // after the turn, so a long one does not eat the stuck grace
@@ -1142,6 +1144,7 @@ export class NpcAnimation {
     if (agent !== null) {
       agent.maxAcceleration = agentConfig.maxAcceleration.idle;
       agent.maxSpeed = this.shuffleSpeed();
+      agent.walking = true;
     }
     this.npc.last.moveTime = this.w.gameTime.now();
     [this.arrive, this.backwards, this.strafe, this.strafing] = [true, false, true, false];

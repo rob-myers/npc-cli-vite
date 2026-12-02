@@ -29,8 +29,9 @@ import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
-import { aheadOf, headPointOf, isBackStep, pathCrosses, sideOfDoor } from "./npc-geometry";
+import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcReach from "./npc-reach";
+import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
 
 export default function useWorldEvents(w: UseStateRef<WorldState>) {
@@ -54,6 +55,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       litRooms: new Map(),
       movesBegun: new WeakMap(),
       pendingMoves: new WeakMap(),
+      pausedMoves: new Map(),
       timers: new Set(),
       shownRays: new Map(),
       pendingRays: new Map(),
@@ -62,6 +64,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       pendingUnreachable: {},
       roomWalkers: new Map(),
 
+      abortPausedMove(npcKey) {
+        state.pausedMoves.get(npcKey)?.resolve(false);
+      },
       addFrameCallback(cb) {
         return w.r3f.internal.subscribe({ current: cb }, 0, w.r3fStore);
       },
@@ -97,8 +102,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         state.timers.add(timer);
         return () => void state.timers.delete(timer);
       },
-      besideDoable(at, toward, grKey, decorKey, body) {
-        return besideDoable(w, at, toward, grKey, decorKey, body);
+      besideDoable(at, toward, grKey, decorKey, body, exclude) {
+        return besideDoable(w, at, toward, grKey, decorKey, body, exclude);
       },
       canAutoCloseDoor(door) {
         const closeNpcs = state.doorToNpcs[door.gdKey];
@@ -126,6 +131,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       canFade(npc, dst, groundPoint, doResult, far) {
         if (state.frontAllows(npc, dst, doResult) === false) return false;
         if (far === true) return true;
+        /** Off a doable onto the floor, they step off beside it and walk */
+        if (doResult.type === "none" && w.npc.npcToDoable[npc.key] != null) return false;
         const { doableLook, doableFade } = w.npc.config.dist;
         /** Only walk right up to doable when no other npc is close to it */
         const walkUp =
@@ -344,6 +351,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const had = state.carried[npcKey];
         return name === "psi" ? had?.psi === true : had?.items.some((def) => def.meta?.item === name) === true;
       },
+      hasNewerMove(npc) {
+        return (state.pendingMoves.get(npc) ?? 0) > 1;
+      },
       hasPendingMove(npc) {
         return (state.pendingMoves.get(npc) ?? 0) > 0;
       },
@@ -380,7 +390,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
 
         // so can resume doable or nav
         const dst = (npc.last.dst = helper.parseGroundPoint(to));
+        w.events.next({ key: "move-requested", npcKey, meta: dst.meta });
         const moveId = state.getMoveId(npc);
+        if (npc.fading != null && (await state.waitOutFade(npc, moveId)) === false) return;
+        // a move of their own ends a pause, its walk settling as interrupted. A shove does not
+        if (shove !== true) state.abortPausedMove(npcKey);
         npc.rejectAll(new Error("move again"));
         state.countPendingMoves(npc, 1);
         try {
@@ -460,7 +474,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const beside =
           fades || across || full
             ? null
-            : ((await state.besideDoable(dst, npc.point, grKey, doResult.meta.decorKey)) ??
+            : ((await state.besideDoable(dst, npc.point, grKey, doResult.meta.decorKey, null, npc.key)) ??
               // nowhere beside it: from outside its room's door, rather than from wherever they are
               (inRoom || grKey === undefined ? null : state.closestExitFrom(grKey, npc)));
         if (npc.last.dst !== dst) return;
@@ -1035,6 +1049,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "door-denied":
           case "guard-spotted":
           case "item-handled":
+          case "move-requested":
           case "npc-toggled":
           case "npc-posed":
           case "corpse-stepped":
@@ -1089,6 +1104,15 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           const gdKey = w.helper.isGmDoorKey(meta.gdKey) ? meta.gdKey : undefined; // a switch
           w.pickMenu.open({ decorKey: meta.decorKey, gdKey }, { point });
         }
+      },
+      pauseMove(npcKey) {
+        const npc = w.npc.get(npcKey);
+        if (npc.isMoving() === false || npc.anim.shuffling === true || state.pausedMoves.has(npcKey)) return false;
+        state.pausedMoves.set(npcKey, Promise.withResolvers<boolean>());
+        npc.resolve.move("paused"); // their walk then waits on `pausedMoves`
+        npc.anim.startIdle();
+        w.npc.postCrowdTickEvents.push({ key: "stopped-moving", npcKey });
+        return true;
       },
       persistCarried() {
         if (w.client === true) return;
@@ -1260,6 +1284,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           state.litRooms.delete(npc.key);
           state.insideDoorways.delete(npc.key); // their exit colliders come too late
           state.forgetNpcAtDoors(npc.key); // ...else a door they were near stays open
+          state.abortPausedMove(npc.key);
           npc.rejectAll(new Error("removed npc"));
         }
 
@@ -1437,6 +1462,14 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
         }
         w.events.next({ key: "npcs-restored" });
+      },
+      resumeMove(npcKey) {
+        const npc = w.npc.get(npcKey);
+        // a newer move, e.g. a shove setting off, would take over the walk's resolver
+        const pause = state.pausedMoves.get(npcKey);
+        if (pause === undefined || npc.isMoving() || npc.isLooking() || state.hasNewerMove(npc)) return false;
+        pause.resolve(true);
+        return true;
       },
       revokeItem(npcKey, name) {
         if (name === "psi") return state.dropItem(npcKey, name);
@@ -1657,10 +1690,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         }
         if (npc.agentId !== null) return void w.npc.setNpcDo(npc.key, null); // on the navmesh already: they walk off
         const beside =
-          (await state.besideDoable(npc.point, toward, grKey, w.npc.npcToDoable[npc.key], bodyOf(npc))) ??
+          (await state.besideDoable(npc.point, toward, grKey, w.npc.npcToDoable[npc.key], bodyOf(npc), npc.key)) ??
           (grKey === undefined ? null : state.closestExitFrom(grKey, npc)); // nowhere in the room: out of its door
         if (beside === null) throw Error("not navigable");
-        await npc.fadeSpawn({ at: beside, facing: toward });
+        const front = state.frontOf(w.npc.npcToDoable[npc.key]);
+        /** Straight out of a front-only doable's front */
+        const facing = front === null ? toward : { x: beside.x + front.x, y: beside.y + front.y };
+        await npc.fadeSpawn({ at: beside, facing });
       },
       strandNpc(npc) {
         // nowhere to stand, and no "map-settled" follows an edit to put the player back
@@ -1965,55 +2001,24 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       wait(secs) {
         return new Promise((resolve) => void state.after(secs, resolve));
       },
-      async walkTo(npc, groundPoint, result, { arrive = true, fast, backwards, backstep, strafe, turnFirst }, moveId) {
-        const { config } = w.npc;
-
+      async waitOutFade(npc, moveId) {
+        await npc.fading;
+        return w.n[npc.key] === npc && state.moveOverridden(npc, moveId) === false;
+      },
+      async walkTo(npc, groundPoint, result, opts, moveId) {
         await npc.ensureLegalPosition();
-
         try {
-          // navigation unreachable relative to locked doors?
-          const unreachableResult = await state.testTargetUnreachable(npc, w.findRoomContaining(groundPoint));
-          // else this move's resolver replaces the newer one's, which never settles
-          if (state.moveOverridden(npc, moveId)) return;
-          npc.last.unreachableResult = unreachableResult;
-
-          let blocked: null | "locked" | "room full" = null;
-          if (unreachableResult !== null) {
-            // they get no further than its door: into a full room, else locked to them
-            blocked = state.refusesWalker(unreachableResult.blockingGdKey, npc.key) ? "room full" : "locked";
-            if (npc.distanceTo(unreachableResult.nearbyPoint) < config.dist.blockedLook) {
-              // too close: look instead of walk. At a full room, they shake their head at once
-              if (blocked === "room full") throw state.roomFull(npc);
-              await npc.look({ at: unreachableResult.nearbyPoint, minMs: config.time.look * 1000 });
-              throw Error(blocked);
-            }
-            // change destination to point near eventual locked door
-            const nearDoor = w.npc.getClosestPoly(unreachableResult.nearbyPoint);
-            groundPoint = helper.parseGroundPoint(nearDoor.position);
+          const target = await npcWalk.walkTarget(w, npc, groundPoint, moveId);
+          if (target === null) return;
+          const { dst } = npc.last;
+          // after a pause, the latest id: a shove meanwhile begins moves of its own
+          for (let id = moveId, turn = opts.turnFirst; ; [id, turn] = [state.movesBegun.get(npc) ?? 0, false]) {
+            if ((await npcWalk.setOff(w, npc, target.to, result, opts, id, turn)) === false) return;
+            if ((await npcWalk.arrived(npc)) !== "paused" || (await npcWalk.resumed(w, npc)) === false) break;
+            npc.last.dst = dst; // a shove meanwhile set its own
           }
-
-          // an aim held until rest, e.g. a sidestep's, gives way to a new move
-          if (strafe !== true && npc.anim.face.aim?.untilRest === true) npc.anim.face.aim = null;
-          // collapsed, they scoot back-first and turn as they go. Else aiming, they strafe unless told not to
-          const { dragged } = npc.anim;
-          npc.anim.strafe = dragged === false && (strafe ?? Boolean(npc.anim.face.aim));
-          npc.anim.strafeFollowsAim = dragged === false && strafe === undefined; // so an npc armed mid-move strafes at once
-          npc.anim.backwards =
-            dragged ||
-            (npc.anim.strafe === false && (backwards ?? (backstep === true && isBackStep(npc, groundPoint, config))));
-          if (fast !== undefined) npc.anim.hurry = fast;
-          npc.anim.aimAt({ groundPoint, result });
-          if (dragged === false) await w.npc.turnBeforeMoving(npc, turnFirst); // a look throws "hurt"
-          if (state.moveOverridden(npc, moveId)) return;
-          npc.anim.startMoving(arrive);
-
-          w.npc.postCrowdTickEvents.push({ key: "started-moving", npcKey: npc.key });
-
-          await new Promise<string>((resolve, reject) => {
-            npc.resolve.move = resolve;
-            npc.reject.move = reject;
-          });
-          if (blocked !== null) throw blocked === "room full" ? state.roomFull(npc) : Error(blocked);
+          if (target.blocked !== null)
+            throw target.blocked === "room full" ? state.roomFull(npc) : Error(target.blocked);
         } catch (e) {
           state.moveFailed(npc, e);
         }
@@ -2128,6 +2133,8 @@ export type State = {
    * A move outlasts `isMoving()`, e.g. through a fade or a look.
    */
   pendingMoves: WeakMap<Npc, number>;
+  /** By npcKey, a walk paused by `pauseMove`: `true` walks it on (`resumeMove`), `false` ends it */
+  pausedMoves: Map<string, PromiseWithResolvers<boolean>>;
   /** Game-time timers, run after each npc tick — see `after` */
   timers: Set<{ at: number; fn: () => void }>;
   /** By key, how many rays the rays overlay draws, and how to cancel their clearing — see `showRays` */
@@ -2219,17 +2226,22 @@ export type State = {
   /** Whoever living is where `npc` falls dead steps aside, the player too — see `anim.inTheWay` */
   makeWayFor(npc: Npc): void;
   move(opts: JshCli.MoveOpts): Promise<void>;
+  /** Stops a walk as if arrived, its `move` still pending. `false` if not walking */
+  pauseMove(npcKey: string): boolean;
+  /** Walks a paused move on to its target. `false` whilst they move, look or have another move pending */
+  resumeMove(npcKey: string): boolean;
   /**
    * A navigable point of room `grKey` beside the doable at `at`, the nearest by `besideTurnCost` metres per radian off the way to `toward`.
-   * One with no wall or other obstacle between first, then one in sight. In front, if `decorKey`'s doable is `meta.front-only`.
-   * Given `body`, within `doableLook` of any part of it
+   * One with no wall or other obstacle between first, then one in sight. Straight out of its front, if `decorKey`'s doable is `meta.front-only`.
+   * Given `body`, within `doableLook` of any part of it. Clear of others in the room, bar `exclude`, where it can be
    */
   besideDoable(
     at: Geom.VectJson,
     toward: Geom.VectJson,
-    grKey?: string,
+    grKey?: Geomorph.GmRoomKey,
     decorKey?: null | string,
     body?: null | CorpseBody,
+    exclude?: string,
   ): Promise<null | Geom.VectJson>;
   /**
    * Whether a fade to `dst` keeps to the front of a `meta.front-only` doable it leaves or takes.
@@ -2276,7 +2288,7 @@ export type State = {
   ): Promise<void>;
   /**
    * Takes `npc` off their doable: out of a full room's door, else let go on the navmesh, else faded beside it on the way
-   * to `toward` (in front, if `meta.front-only`). True if faded there, or just past its doorway: no walk follows
+   * to `toward` (straight out of its front, if `meta.front-only`). True if faded there, or just past its doorway: no walk follows
    */
   stepOff(npc: Npc, toward: Geom.VectJson): Promise<void | true>;
   /** Walks them to `groundPoint`, else as near a locked door in the way as they can. Interruptible by the next move */
@@ -2309,6 +2321,10 @@ export type State = {
   countPendingMoves(npc: Npc, by: 1 | -1): void;
   /** Whether a `move` of theirs is yet to settle — see `pendingMoves` */
   hasPendingMove(npc: Npc): boolean;
+  /** Whether another `move` of theirs is pending besides the one under way, e.g. a shove setting off */
+  hasNewerMove(npc: Npc): boolean;
+  /** Ends their paused move, if any, settling it as interrupted */
+  abortPausedMove(npcKey: string): void;
   /** A side of the door is a full room they are not in: its door area is refused them */
   refusesWalker(gdKey: Geomorph.GmDoorKey, npcKey: string): boolean;
   /** Restore this map's npcs, place the player, then maybe run the intro */
@@ -2435,6 +2451,11 @@ export type State = {
   pressedDoorOf(e: Extract<JshCli.Event, { key: "picked" }>): null | Geomorph.GmDoorKey;
   /** Resolves after `secs` of game time */
   wait(secs: number): Promise<void>;
+  /**
+   * Waits for their fade under way to end, else a move would cut it off, e.g. each step of a held key off a seat.
+   * Whether move `moveId` goes on: they are still there, and no newer move has begun
+   */
+  waitOutFade(npc: Npc, moveId: number): Promise<boolean>;
   /** Puts every npc in the room they stand in, unless it has yet to arrive — see within */
   syncNpcRoomSlots(): void;
   tryCloseDoor(gdKey: Geomorph.GmDoorKey): void;

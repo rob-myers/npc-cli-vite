@@ -1,6 +1,6 @@
 # Sidestep
 
-jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep` prints its settings, and the profile's `sidestep on` doesn't. `sidestep off` removes it.
+jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep` prints its settings, and the profile's `sidestep on` doesn't. `sidestep off` removes it, and ends any `--debug`. From its first run, a hud-toast stays over the bar: `sidestep`, green whilst on, with a power button running `sidestep on` or `off` (`powerToast`, `docs/inventory.md`).
 
 ![sidestep, overall](sidestep/sidestep-overview.svg)
 
@@ -51,7 +51,7 @@ Each npc goes through the stages in turn, and their outcome is tallied for `side
 
 Like `coming`, it asks each npc once per approach. They are asked again once that walker stops, goes or passes them, or `askedSecs` (1s) on if still in the way. So a jammed walker, pushing on with almost no speed, has them make way again, and a `chain` can start. Until then `--debug` says `kate already tried for rob`.
 
-**Free** (`whyNot`) means on the navmesh, idle and stood (or stood pacified, or collapsed and dragged), `stillSecs` past stopping or collapsing (only `ownSettleSecs` past sidestep's own step aside or return), and not already stepping. It tells `moving` apart from `busy` (mid-look or fading). On their own way back, neither moving nor settling holds them (see returnBack). The player too, but only `playerStillSecs` (3s) past their own last walk, so their walking always wins. They are never sent back (see returnBack), and a hard-pinned npc at a doable (`hardPinned`) is never moved. One brushing past is neither ahead nor on their way. `--debug` says which set it off, e.g. `coming 0.4s`, `coming 0.4s, passing` (a walker passing through, see soon) or `held up`.
+**Free** (`whyNot`) means on the navmesh, idle and stood (or stood pacified, or collapsed and dragged), `stillSecs` past stopping or collapsing (only `ownSettleSecs` past sidestep's own step aside or return), and not already stepping. It tells `moving` apart from `busy` (mid-look or fading). On their own way back, neither moving nor settling holds them (see returnBack). The player too, but only `playerStillSecs` (3s) past their own last walk, so their walking always wins. Holding a walker up (`heldUp`), they skip settling, as the walker's move fails `stuck` after 0.8s jammed: so `heldUp` asks even one who has just stopped. They are never sent back (see returnBack), and a hard-pinned npc at a doable (`hardPinned`) is never moved. One brushing past is neither ahead nor on their way. `--debug` says which set it off, e.g. `coming 0.4s`, `coming 0.4s, passing` (a walker passing through, see soon) or `held up`.
 
 `sidestep status` tables what `coming` tested: see sidestep status.
 
@@ -65,7 +65,7 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 ![plan](sidestep/sidestep-plan.svg)
 
-The worker works out only the kind asked for: where to, else why there is no room. There is no fallback to another kind. Every kind starts from the same ground, worked out once:
+The worker works out the kind asked for: where to, else why there is no room. Failing, it tries that kind's `else`, if any, in the same op (`orElse`). Every kind starts from the same ground, worked out once:
 - `way`: the walker's heading (desired velocity, else velocity), else from the walker towards the npc.
 - `path`: the walker's path, carried on `pathAhead` (2m) along `way`. A wasd step's path ends only 0.6m ahead, so without it a spot further along the walker's line looked clear. Every test against the walker's path uses it.
 - `across`: square to `way`, towards the npc's side of the walker.
@@ -77,6 +77,7 @@ The worker works out only the kind asked for: where to, else why there is no roo
 - It must move somewhere: a step to nowhere, e.g. `wall` already `against the wall`, fails.
 - A navmesh route to it must exist (`routeOf`, over `pathTo`, navcat's `findPath`).
 - Along that route, sampled each 0.1m (`sampleBy`), it must keep `pass` (0.6m) from the walker, who is taken to come `lead` (0.5m) on. Already nearer, it may come no nearer than they stand, less `closer` (5cm).
+- Nor may it come nearer where the walker stands than both radii (`bodies`), or than they stand, less `closer`. So it never squeezes past them along a wall: `squeezes past rob 0.27m off`.
 - It must end at least `pass` from the walker, or else widen the gap by `gain` (0.15m). So a short step across still makes way as the walker closes, while a nudge into a corner still touching them does not.
 - Else it fails as `passes rob 0.31m off`, `ends 0.45m from rob` or `no route` (`tooNear`). So one pressed against an obstacle never walks round it past the walker.
 - `tryStep` gives the route, else why. `aside` and `shuffle` keep the route they tried, so the final check tests only the other kinds' steps.
@@ -130,6 +131,8 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 - They slide `through` it, to the far side from where they stand, which must be reached within 0.25m. Then they face the doorway's centre.
 - It fails with `no open door within 2m` if none qualifies. A shut or locked door, or one on the walker's way, never qualifies.
 
+**else**: what a kind tries when it finds no room. `none`, or another kind but `stand`. By default only `aside` has one, `back`, which fails unless the way is narrow. Only kinds with one are kept, e.g. `orElse: {aside: "back"}`. A per-npc rule's `null` overrides a default with none. So one in a cramped room or corridor, e.g. a fresher's neck between the walker and the door, backs out ahead of them. `--debug` names the kind taken, then why the first failed: `rob avoided kate: back, coming 0.1s, narrow 0.0m, wider 0.50m on; aside: no clear spot, nor room either side`. Both failing, it says both.
+
 **stand**: nothing. They hold their ground, and the crowd's avoidance takes the walker round them. It never fails, and prints as green "avoided".
 
 **Collapsed and dragged**: whatever the kind, they scoot `aside`'s `by` along a wall within 0.3m (`hug`), whichever way ends further from the walker's path. Else they go `aside`.
@@ -148,7 +151,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 `returnBack` runs each tick, sending them back as its pane's back picker says. Their first step aside notes where they stood: home. Each later step keeps it, noting where it began (`prev`) and ended (`last`), for whom, and how many. So `last` takes them back to where their latest step began, and `home` to where they first stood, however many steps aside they took. `stay` leaves them where they are.
 
-- They go back once their latest walker has gone (`walkerGone`): `clear` (1.5m) of that spot, or `idle` (1m) of it once the walker has stopped, or gone from the World. Both are tuned in its pane, under the back picker, or `sidestep clear:2 idle:1`.
+- They go back once their latest walker has gone (`walkerGone`): `clear` (1.5m) of that spot, or `idle` (1m) of it once the walker has stopped, or sat at a doable off the navmesh, e.g. a sofa, or gone from the World. Both are tuned in its pane, under the back picker, or `sidestep clear:2 idle:1`.
 - They walk back (`returnTo`). A walk stops short, so a second move to the spot shuffles the rest, if more than `returnExact` (3cm) off. A return broken off keeps home, to try again, but only `returnTries` (2) in a row. One taken over by another move, e.g. a jsh `move`, forgets it (`npc-6 forgets home: moved on`), else the next tick would walk them back over that move, before it had them moving: then they give it up, said as `npc-6 forgets home: gave up after 2 tries`. A step aside starts the count afresh. So a shuffle into place that sticks, e.g. along an edge with someone close, stops retrying.
 - A return gives way: returning counts as free, neither `moving` nor `settling` between its walk and shuffle, so a walker coming at them is avoided as usual. A step that interrupts it keeps home's `prev`.
 - Whilst `last` or `home` is on, home is kept however far their steps take them, through doorways too. They forget it only on going back, or on being moved off their last step by anything else (`returnSlack`, 0.3m), e.g. a jsh `move`. `stay` clears it.
@@ -159,16 +162,18 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 - `sidestep` mounts `SidestepDebug` (`sidestep-debug.tsx`) on the World (`w.skipNet.add`), shown by a SkipNet pane whose kind is **sidestep** (`docs/skip-net.md`). It is one column, as wide as its widest row, both pickers stretched to it:
   - a picker of the kind every npc tries next: `aside`, `turn`, `shuffle`, `back`, `wall`, `doorway`, `stand`;
   - a number field for each of that kind's tuning, e.g. `wall`'s `reach`. Its keys stay out of the World, and Enter gives the World the keys back;
+  - a picker of that kind's `else` (`orElse`), then the else kind's own fields. `stand` has none;
   - a picker of where they go back to once the walker has gone: `last` (the default), `home` or `stay`. Unless `stay`, a field each for `clear` and `idle` follows: when they go back (`returnDefaults`).
   - Each picker heads a section, "make way" and "go back", whose caret shows or hides its fields, as last left (`open`). A section without fields has no caret.
   - a `chain` checkbox, on by default: sidestep's own movers look too, so steps may chain through a crowd.
   - All are kept in `/shared/sidestep` (`debugChoices`), which the watcher and the item both read and write, so a re-run, a hot reload or a page reload keeps them. Tuning added since keeps its default (`tuneOf`).
-  - `sidestep kind:wall back:home reach:2 clear:2` sets them from jsh (`setChoices`), e.g. for the examples below. A number tunes the kind, or going back, and one neither takes says what does: `wall takes: reach, clear, idle, chain`. `kind:none` is `stand`.
+  - `sidestep kind:wall back:home reach:2 clear:2` sets them from jsh (`setChoices`), e.g. for the examples below. A number tunes the kind, or going back, and one neither takes says what does: `wall takes: reach, clear, idle, chain, else`. `kind:none` is `stand`. `else:back` sets the kind's else, `else:none` clears it.
   - A "per npc in {mapKey}" section lists each npc's own rule on this map, greyed if not spawned, each with an x to remove it. It is not edited here.
 
 ## Per npc
 
 - An npc's own rule overrides the pane's choices for them alone, field by field, e.g. only `kind`. It is kept in `/shared/map/{mapKey}/pred` (`sidestepRules`), so per map, and outlives the npc, so a respawn keeps it.
+- A respawn otherwise starts them afresh: their home, why they were skipped and any fall are forgotten (`forget`). Each `lockstep` run starts with one, and its steps are marked `auto`, so a replay has sidestep step them again (`docs/lockstep.md`).
 - `sidestep for:rob,kate kind:wall back:home reach:2` sets it, merged into any already there. `sidestep for:rob` prints rob's choices, and `sidestep for:rob reset` drops the rule.
 - Each is read live (`choicesFor`): `kind` and `tune` by the npc making way, `back` and `returns` by the npc going back, and `chain` by the mover. So `for:` needs no restart.
 - A bare `sidestep` prints the pane's choices, then, if any, this map's rules as one object by npcKey.
@@ -266,7 +271,7 @@ cost (real ms)
 
 ## Debug
 
-`sidestep --debug [npcs…]` says each choice until killed, as `kate avoided rob: wall, coming 0.4s, wall 0.28m`, else `kate didn't avoid rob: back, held up, not narrow (3.6m)`. "avoided" is green and "didn't avoid" red. Whilst it runs, the reasons none was made are said too, as they change, in faint yellow between the names (`skipSays`): `kate avoiding rob`, `kate already tried for rob`, `rob passed by kate`, `kate clear of rob`, `rob moves ignoring kate`, `kate too busy for rob`, `kate settling, ignores rob`… Each choice draws for `debugSecs`. A line names its role (`WW.SidestepRole`), and `--debug` colours it for the theme shown (`debugPalette`): the colours below are the dark theme's, vivid ones on light. Lines are wider and opaque on light too (`lineStyles`):
+`sidestep --debug [npcs…]` says each choice until killed, as `kate avoided rob: wall, coming 0.4s, wall 0.28m`, else `kate didn't avoid rob: back, held up, not narrow (3.6m)`. "avoided" is green and "didn't avoid" red. Whilst it runs, the reasons none was made are said too, as they change, in faint yellow between the names (`skipSays`): `kate avoiding rob`, `kate already tried for rob`, `rob passed near kate`, `kate clear of rob`, `rob moves ignoring kate`, `kate too busy for rob`, `kate settling, ignores rob`… Each choice draws for `debugSecs`. A line names its role (`WW.SidestepRole`), and `--debug` colours it for the theme shown (`debugPalette`): the colours below are the dark theme's, vivid ones on light. Lines are wider and opaque on light too (`lineStyles`):
 
 - blue: the walker's path, then dashed and without discs, the `pathAhead` it is taken on. A line's own `dash` and `discRadius` override `--debug`'s style. `Polyline.dash` (`Debug.tsx`) is drawn in the shader
 - grey: room across it each side, up to the boundary's reach (2m for most kinds)
@@ -275,7 +280,7 @@ cost (real ms)
 - violet: their facing after
 - held-up's skips, each with the walker's path (`skipStyles`):
   - faint green: `kate clear of rob`, the gap from them to the walker's path (`nearestOnPath`), over 0.5m so their bodies won't meet
-  - dashed amber: `rob passed by kate`, from the walker to them, level with or behind his heading
+  - dashed amber: `rob passed near kate`, from the walker to them, level with or behind his heading
 - teal: their way back, said as `kate returns: last 0.8m, rob 1.6m off` or `kate returns: home 1.2m after 2 steps, rob stopped 1.1m off`, else `kate didn't return: …` in red
 
 Each plan's lines replace that npc's last, all of a tick's drawn together in one redraw (`flush`, `w.debug.setPolylines`, where `null` removes a line). It asks only for a frame (`w.r3f.invalidate`). `w.view.forceUpdate` would run a tick, whose events queue another `flush`, freezing the page. With `chain`, skips whose walker is sidestep's own mover go unsaid and undrawn: in a crowd there are too many. For a big crowd, `sidestep --debug:rob` keeps it to what involves rob, and `--debug:rob,kate` to either. Choices are World events (`key: "sidestep"`), so `events` shows them too. One `--debug` runs at a time: a new one ends the last (`endDebug`), whose cleanup leaves the new one's listener be.

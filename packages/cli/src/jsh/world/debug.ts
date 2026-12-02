@@ -82,20 +82,22 @@ export async function debug_corners(
  * ```sh
  * debug_skins rob
  * debug_skins rob r:1.5 prefix:scp-
- * debug_skins npc:rob r:2 pre:mtf
+ * debug_skins npc:rob r:2 as:mtf-
  * ```
  */
 export async function* debug_skins(
   { api, args, w }: JshCli.RunArg,
   opts: { npcKey?: string; r?: number; prefix?: string; pre?: string } = api.jsArg(args, {
     npc: "npcKey",
+    as: "prefix",
+    pre: "prefix",
   }),
 ) {
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
   const { x: cx, z: cz } = w.npc.get(opts.npcKey).position;
   const r = opts.r ?? 1.6;
   if (!(r >= 1)) throw Error("r must be at least 1");
-  const prefix = opts.prefix ?? opts.pre ?? "";
+  const prefix = opts.prefix ?? "";
   const keys = w.npc.skin.entries.map((e) => e.key).filter((key) => key.startsWith(prefix));
   const failed = await w.e.spawnMany({
     ats: keys.map((_, i) => {

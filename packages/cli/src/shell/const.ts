@@ -43,14 +43,13 @@ export const bracesOpts: braces.Options = {
 export const EOF = Symbol.for("EOF");
 
 export const ProcessTag = {
-  /** Never paused with the Jsh pane, nor by any pause group — see `docs/jsh-pause.md` */
-  always: "always",
+  /** Its value is the localStorage key under which its process group's ptag overrides are saved */
+  ptagsStorageKey: "PTAGS_STORAGE_KEY",
   /** Interactive processes e.g. a non-background pipeline spawned from shell */
   interactive: "interactive",
 } as const;
 
 export const ProcessTagPreview = {
-  always: "a",
   interactive: "i",
 } as const;
 

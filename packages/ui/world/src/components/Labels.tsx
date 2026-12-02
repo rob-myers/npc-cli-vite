@@ -60,7 +60,9 @@ export default function Labels() {
         mesh.visible = i > 0;
         instAttr.needsUpdate = true;
         slotAttr.needsUpdate = true;
-        w.view.forceUpdate();
+        // a pause holds the frames, so a whole one is run then
+        if (w.disabled === true) w.view.forceUpdate();
+        else w.r3f?.invalidate();
       },
       layerOf(text) {
         let layer = state.layerOfText[text];

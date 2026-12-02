@@ -19,7 +19,7 @@ import {
   truncateOneLine,
 } from "@npc-cli/util/legacy/generic";
 import cliColumns from "cli-columns";
-import { ansi, EOF, type ProcessStatus, ProcessTag, toProcessStatus } from "./const";
+import { ansi, EOF, type ProcessStatus, toProcessStatus } from "./const";
 import {
   type Device,
   dataChunk,
@@ -33,7 +33,7 @@ import {
 } from "./io";
 import { jsFunctionToShellFunction } from "./js-to-shell";
 import { cloneParsed, type NamedFunction, parseService } from "./parse";
-import { createPauseGroup, pausablePtag, pauseGroupKeysOf } from "./pause-group";
+import { createPauseGroup, pausablePtag } from "./pause-group";
 import { queryClientApi } from "./query-client";
 import { type HoldReason, type ProcessMeta, type Ptags, type Session, sessionApi } from "./session";
 import { TtyShell, ttyError } from "./shell";
@@ -339,6 +339,12 @@ class CmdService {
     evalJsArg,
 
     parseFnOrStr,
+
+    /** Runs `cleanup` once our process group ends, however it ends, e.g. `move`'s marks of `pick`'s points */
+    onGroupEnd(cleanup: () => void) {
+      const leader = sessionApi.getSession(this.meta.sessionKey)?.process[this.meta.pgid];
+      if (leader !== undefined) (leader.groupCleanups ??= []).push(cleanup);
+    },
 
     pause() {
       sessionApi.kill(this.meta.sessionKey, [this.meta.pgid], {
@@ -1176,16 +1182,12 @@ class CmdService {
   setPtags(meta: JSh.BaseMeta, updates: Ptags) {
     const process = sessionApi.getProcess(meta);
     applyPtagUpdates(process.ptags, updates);
-    if (updates[ProcessTag.always] === true) {
-      sessionApi.shedHolds(process);
-    }
     for (const ptag of Object.keys(updates)) {
-      // ptags usually have value `true`
+      // ptags usually have value `true`, and its process group's override beats its own
       if (process.ptags[ptag] === true) continue;
+      if (sessionApi.getPtagOverride(meta.sessionKey, process.pgid, ptag) === true) continue;
       // pause group ptags not equal to `true` are considered removed
-      for (const key of pauseGroupKeysOf(meta.sessionKey, ptag)) {
-        if (process.holds?.has(key)) sessionApi.killProcesses([process], { CONT: true, reason: key });
-      }
+      sessionApi.releasePtagHolds(meta.sessionKey, [process], ptag);
     }
   }
 

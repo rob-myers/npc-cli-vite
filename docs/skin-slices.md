@@ -16,8 +16,8 @@ Eyes are apart from poses and clips. Nothing sets them but `setEyes` and `blink`
 
 ## Finding the eyes
 
-`detectSkinEyes` (`scripts/src/service/skin-eyes.ts`) reads a skin's 64px png and looks in the 8x8
-face front for:
+`detectSkinEyes` (`scripts/src/service/skin-eyes.ts`) reads a skin's 64px image, its svg's embedded png if it has one,
+else its png, and looks in the 8x8 face front for:
 
 - **whites**: grey pixels, with **pupils** what is neither skin nor white beside them on their rows, e.g. a pale iris;
 - failing those, **inverted eyes**: a coloured iris with dark on every side, the eye being both (robot-0);

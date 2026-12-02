@@ -218,6 +218,7 @@ function pickedBeforeToast(w: JshCli.WorldState) {
     title: p.pickedBefore.map((npcKey) => `\`${npcKey}\``).join(", "),
     end: () => pickBefore(w),
     icon: "back" as const,
+    external: true,
   };
 }
 

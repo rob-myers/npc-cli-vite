@@ -175,15 +175,15 @@
     }
   },
   "hash": {
-    "obstacles": 1902188195,
+    "obstacles": -584606555,
     "layout": {
-      "g-101--multipurpose": 2043110999,
-      "g-102--research-deck": 1262862139,
-      "g-103--cargo-bay-full": -1114027347,
-      "g-301--bridge": -1967388700,
+      "g-101--multipurpose": -1772409015,
+      "g-102--research-deck": -860898102,
+      "g-103--cargo-bay-full": -313915878,
+      "g-301--bridge": 827660471,
       "g-301--playground": 475032440,
-      "g-302--xboat-repair-bay": 1098963774,
-      "g-303--passenger-deck": -1336318758
+      "g-302--xboat-repair-bay": 1676914006,
+      "g-303--passenger-deck": -1943465504
     }
   }
 }

@@ -100,7 +100,7 @@
     <text x="46" y="370"><tspan fill="#4ec98a">kate returns</tspan>: home 0.8m after 2 steps, rob 1.6m off</text>
     <text x="560" y="316">kate <tspan fill="#d8b46a">forgets home</tspan>: pushed 0.42m off</text>
     <text x="560" y="334" fill="#e6e6e6">kate <tspan fill="#d8b46a">too busy for</tspan> rob</text>
-    <text x="560" y="352" fill="#e6e6e6">rob <tspan fill="#d8b46a">passed by</tspan> kate</text>
+    <text x="560" y="352" fill="#e6e6e6">rob <tspan fill="#d8b46a">passed near</tspan> kate</text>
   </g>
   <text x="46" y="400" fill="#9aa0a6" font-size="11">sidestep status: what the lookout tested since last asked, and each home with why it hasn't gone back</text>
 </svg>

@@ -52,15 +52,22 @@ export async function planSidestep(
     }
     return route;
   };
-  /** Why a route makes no way: it comes nearer the walker than `pass` or than they stand now, or ends near them */
+  /**
+   * Why a route makes no way: it comes nearer the walker's way than `pass` or than they stand now, or ends near them.
+   * Nor may it squeeze past their body, nearer than `bodies` or than they stand now
+   */
   const tooNear = (route: Geom.VectJson[]) => {
     const start = fromWalker(npc.point);
     const least = Math.min(c.pass, start) - c.closer;
+    const bodies = Math.min(op.bodies, dist(npc.point, walker.point)) - c.closer;
     for (const [a, b] of route.slice(1).map((p, i) => [route[i], p] as const)) {
       const n = Math.ceil(dist(a, b) / c.sampleBy);
       for (let i = 1; i <= n; i++) {
-        const d = fromWalker(add(a, scale(sub(b, a), i / n)));
+        const p = add(a, scale(sub(b, a), i / n));
+        const d = fromWalker(p);
         if (d < least) return `passes ${walker.key} ${d.toFixed(2)}m off`;
+        const body = dist(p, walker.point);
+        if (body < bodies) return `squeezes past ${walker.key} ${body.toFixed(2)}m off`;
       }
     }
     const end = fromWalker(route[route.length - 1]);
@@ -185,17 +192,29 @@ export async function planSidestep(
     return { ...still, to, reason: "collapsed, along the wall", lines: [seg(along)] };
   };
 
-  let found: Found;
-  if (npc.dragged === true) found = await scoot();
-  else {
-    found = await ways[kind]();
+  /**
+   * Plans kind `k`, then checks its step's route against the walker. Else why it makes no way.
+   * A step nowhere makes none, bar `stand`'s
+   */
+  const tryKind = async (k: WW.SidestepYield): Promise<Found> => {
+    const found = await ways[k]();
     // a step nowhere, e.g. already against the wall, makes no way
-    if (typeof found !== "string" && found.to === null && kind !== "stand") found = found.reason;
+    if (typeof found !== "string" && found.to === null && k !== "stand") return found.reason;
     // nor does one past the walker, e.g. round what they are pressed against: unless already tried
     if (typeof found !== "string" && found.to !== null && found.route === undefined) {
       const route = tryStep(found.to, found.via);
-      found = typeof route === "string" ? route : { ...found, route };
+      return typeof route === "string" ? route : { ...found, route };
     }
+    return found;
+  };
+
+  let found = await (npc.dragged === true ? scoot() : tryKind(kind));
+  let used = kind;
+  const { orElse } = op;
+  if (typeof found === "string" && npc.dragged === false && orElse !== null && orElse !== kind) {
+    const other = await tryKind(orElse);
+    if (typeof other === "string") found = `${found}; ${orElse}: ${other}`;
+    else [found, used] = [{ ...other, reason: `${other.reason}; ${kind}: ${found}` }, orElse];
   }
   const cand: Cand = typeof found === "string" ? { ...still, reason: found } : found;
 
@@ -213,7 +232,7 @@ export async function planSidestep(
   }
 
   const { to, via, faceWalker, faceFirst, face, shuffle, reason } = cand;
-  return { kind, reason, to, via, faceWalker, faceFirst, face, shuffle, draw };
+  return { kind: used, reason, to, via, faceWalker, faceFirst, face, shuffle, draw };
 }
 
 /** A way of making way, as found, and what it draws */

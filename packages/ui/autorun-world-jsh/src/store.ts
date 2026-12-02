@@ -1,3 +1,4 @@
+import { sessionApi } from "@npc-cli/cli";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -58,10 +59,11 @@ export const autorunApi = {
       byWorld: { ...byWorld, [worldKey]: { ...autorunApi.get(worldKey), ...part } },
     }));
   },
-  /** Stops it running, a default by turning it off, forgetting its replacements */
+  /** Stops it running, a default by turning it off, forgetting its replacements and saved ptag overrides */
   remove(worldKey: string, id: string) {
     const { entries, off = [] } = autorunApi.get(worldKey);
     const subs = subsWith(worldKey, id, {});
+    sessionApi.forgetPtagsStorage(ptagsStorageKeyOf(worldKey, id));
     defaultIds.has(id)
       ? autorunApi.patch(worldKey, { off: [...off.filter((x) => defaultIds.has(x)), id], subs })
       : autorunApi.patch(worldKey, { entries: entries.filter((x) => x.id !== id), subs });
@@ -85,6 +87,11 @@ export const autorunApi = {
       : autorunApi.patch(worldKey, { entries: [...entries, entry], subs: withSubs });
   },
 };
+
+/** Where an entry's process group saves its ptag overrides — see `ProcessTag.ptagsStorageKey` */
+export function ptagsStorageKeyOf(worldKey: string, id: string) {
+  return `autorun-ptags:${worldKey}:${id}`;
+}
 
 /** The World's replacements with `id`'s set to `subs`, or forgotten if none, so one patch saves both */
 function subsWith(worldKey: string, id: string, subs: Record<string, string>) {

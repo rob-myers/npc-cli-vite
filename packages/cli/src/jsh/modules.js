@@ -11,7 +11,9 @@ export * as debug from "./world/debug.ts";
 export * as decor from "./world/decor.ts";
 export * as demo from "./world/demo.ts";
 export * as graph from "./world/graph.ts";
+export * as lockstep from "./world/lockstep.ts";
 export * as pred from "./world/pred.ts";
+export * as separate from "./world/separate.ts";
 export * as sidestep from "./world/sidestep.ts";
 export * as spot from "./world/spot.ts";
 
@@ -20,7 +22,11 @@ import { worldPtag } from "./world/ptag.const";
 
 const worldPaths = Object.keys(import.meta.glob(["./world/*.ts", "!./world/*.*.ts"], { eager: true }));
 
-/** Set default ptags used by `run` -- see `docs/jsh-pause.md` */
+/**
+ * Set default ptags used by `run` -- see `docs/jsh-pause.md`, e.g.
+ * - WORLD=true
+ * - WORLD_PAUSABLE=true
+ */
 export const modulePtags = Object.fromEntries(
   worldPaths.map((path) => [path.replace(/^.*\/|\.ts$/g, ""), { [pausablePtag("world")]: true, [worldPtag]: true }]),
 );

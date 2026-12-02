@@ -137,6 +137,8 @@ export class Npc {
     unreachableResult: null,
   };
   spawns = 0;
+  /** Settles when their `fadeSpawn` under way ends, else `null` */
+  fading: null | Promise<void> = null;
   /** Held where they stand, unlike `pinTo`'s target: nothing moves them, not even a shove. See `setHardPin` */
   hardPinned = false;
 
@@ -419,6 +421,8 @@ export class Npc {
     const ringHeight = doResult.meta.y;
     const blink = this.warpSecs === 0;
     const speed = this.warpSecs === null || blink ? undefined : 2 / this.warpSecs;
+    const done = Promise.withResolvers<void>();
+    this.fading = done.promise;
 
     try {
       this.w.bubble.setShown(this.key, false);
@@ -456,6 +460,8 @@ export class Npc {
       this.material.depthWrite = true;
       this.material.needsUpdate = true;
       this.skinnedMesh.computeBoundingSphere();
+      if (this.fading === done.promise) this.fading = null;
+      done.resolve();
     }
   }
 
@@ -895,15 +901,13 @@ const legalPositionMargin = 0.05;
 
 const npcCannotLookForClip: Record<string, string | undefined> = {
   sit: "not while sitting",
-  sit_check_wrist: "not while sitting",
-  sit_look_around: "not while sitting",
   sit_rub_chin: "not while sitting",
   sit_shrug: "not while sitting",
+  sit_toilet: "not while sitting",
   sit_lean_forward: "not while sitting",
   lie: "not while lying",
   lie_stretch: "not while lying",
   lie_left: "not while lying",
-  lie_look_around: "not while lying",
   lie_right: "not while lying",
 };
 

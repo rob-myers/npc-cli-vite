@@ -18,14 +18,19 @@ export function createPauseGroup(sessionKey: string, key: string): PauseGroup {
   const group: PauseGroup = {
     key,
     ptag,
+    paused: false,
     pause() {
+      group.paused = true;
       const processes = live();
-      // whole process groups, never part of a pipeline: any with a member
-      const pgids = new Set(processes.flatMap((p) => (p.ptags[ptag] === true ? p.pgid : [])));
+      // whole process groups, never part of a pipeline
+      const pgids = new Set(
+        processes.map((p) => p.pgid).filter((pgid) => sessionApi.isGroupTagged(sessionKey, pgid, ptag)),
+      );
       const held = processes.filter((p) => pgids.has(p.pgid));
       sessionApi.killProcesses(held.reverse(), { STOP: true, reason: key });
     },
     resume() {
+      group.paused = false;
       // whoever we hold, member or no longer
       sessionApi.killProcesses(
         live().filter((p) => p.holds?.has(key)),
@@ -50,17 +55,13 @@ export function pausablePtag<K extends string>(key: K) {
   return `${key.toUpperCase()}_PAUSABLE` as `${Uppercase<K>}_PAUSABLE`;
 }
 
-/** The keys of the session's groups whose members are tagged `ptag` */
-export function pauseGroupKeysOf(sessionKey: string, ptag: string) {
-  const { pauseGroups = {} } = sessionApi.getSession(sessionKey) ?? {};
-  return Object.values(pauseGroups).flatMap((group) => (group.ptag === ptag ? group.key : []));
-}
-
 export type PauseGroup = {
   /** The hold it pauses under */
   readonly key: string;
   /** Whose jobs it holds: those with a process tagged so */
   readonly ptag: string;
+  /** Whether last paused rather than resumed */
+  paused: boolean;
   pause(): void;
   resume(): void;
   /** Run on dispose e.g. unsubscribe whatever drives it */

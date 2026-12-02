@@ -22,7 +22,8 @@ export function ask<T>(w: JshCli.WorldState, msg: WW.JshRequest | WW.PerceptionQ
   const role = roleOf(msg);
   ensureSetup(w, workers[role]);
   ensureDoorFeed(w);
-  return w.navWorker.request(msg, signal, role) as Promise<T>;
+  // in lockstep no game time passes until it answers, so the answer comes as it would at once
+  return w.gameTime.hold(w.navWorker.request(msg, signal, role) as Promise<T>);
 }
 
 /** Long ops go to `bulk`, so rays and quick queries on `fast` never wait behind them */

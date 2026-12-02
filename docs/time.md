@@ -57,3 +57,7 @@ Never `setTimeout` for game behaviour: it runs on in real time, and through a pa
 - If it is part of the game, read `w.gameTime`, or wait with `w.e.after` / `w.e.wait` / `wSleep`.
 - If the player steers it or sees through it, read `w.realTime`.
 - An r3f `useFrame` delta is real time. Scale it by `w.gameTime.scale` if it drives the game.
+
+## Lockstep
+
+A debug mode, off by default: jsh `lockstep on` advances game time in fixed steps (`GameTime.setStep`), at most one per frame. Whilst on, `w.gameTime.held()` is true on a frame no step was due, when `World.onTick` runs no tick, and `w.gameTime.delta()` is `0`. See `docs/lockstep.md`, which also covers recording and replaying a run.

@@ -121,6 +121,12 @@ declare namespace JshCli {
     | { key: "talk-tell"; threadKey: string; npcKey: string; to: string; text: string }
     | { key: "started-moving"; npcKey: string }
     | {
+        /** A move was asked of them, at once, even whilst paused: `meta` is its destination's */
+        key: "move-requested";
+        npcKey: string;
+        meta?: Meta;
+      }
+    | {
         /** `npcKey`, idle, overlaps `otherKey`, so shuffles off them */
         key: "npc-overlap";
         npcKey: string;
@@ -363,6 +369,8 @@ declare namespace JshCli {
     near?: boolean;
     /** A push, e.g. a sidestep's: it moves them even whilst stood pacified, or collapsed */
     shove?: boolean;
+    /** Asked by a behaviour, e.g. sidestep, not by input: `lockstep record` leaves it out, as the behaviour asks again */
+    auto?: boolean;
     /** Fade onto or off a doable however far. Else only within `doableLook`, walking the rest */
     far?: boolean;
     /** Shuffle however far, walking or not: else only a short move from rest does. `false` never — see `w.e.canShuffle` */
@@ -422,7 +430,7 @@ declare namespace JshCli {
 
   type NpcLast = {
     /** Target ground point */
-    dst: Geom.VectJson;
+    dst: MaybeMeta<Geom.VectJson>;
     /** Look target */
     look: Geom.VectJson | number;
     /** Seen blocking area in navmesh */

@@ -1,8 +1,16 @@
-import { ansi, type ProcessMeta, type Session, sessionApi, toProcessStatus } from "@npc-cli/cli";
+import {
+  ansi,
+  type ProcessMeta,
+  ProcessTag,
+  type Ptags,
+  type Session,
+  sessionApi,
+  toProcessStatus,
+} from "@npc-cli/cli";
 import { worldPtag } from "@npc-cli/cli/jsh/world/ptag";
 import { uiStoreApi } from "@npc-cli/ui-sdk/ui.store";
 import { error, pause, warn } from "@npc-cli/util/legacy/generic";
-import { type AutorunEntry, autorunApi, substitute } from "./store";
+import { type AutorunEntry, autorunApi, ptagsStorageKeyOf, substitute } from "./store";
 import { findTty, findTtys, worldTtyOf } from "./ttys";
 
 export { worldTtyOf };
@@ -25,7 +33,8 @@ export async function runAutorun(worldKey: string): Promise<void> {
       if (sessionKey === undefined) return warn(`autorun: ${worldKey} has no tty: skipped ${group.length}`);
       const ran: string[] = [];
       for (const entry of group) {
-        if (await runEntry(sessionKey, entry.src).catch(error)) ran.push(labelOf(entry));
+        const ptags = { [ProcessTag.ptagsStorageKey]: ptagsStorageKeyOf(worldKey, entry.id) };
+        if (await runEntry(sessionKey, entry.src, ptags).catch(error)) ran.push(labelOf(entry));
       }
       if (ran.length > 0) {
         sessionApi.writeMsg(sessionKey, `autorun ${ansi.White}${ran.join(", ")}`, "info");
@@ -112,7 +121,7 @@ function liveProcesses(session: Session) {
 }
 
 /** Runs `src` in the background, once its tty is up. Was it started? */
-async function runEntry(sessionKey: string, src: string): Promise<boolean> {
+async function runEntry(sessionKey: string, src: string, ptags: Ptags): Promise<boolean> {
   const ttyMeta = findTty(sessionKey);
   if (ttyMeta === undefined) {
     warn(`autorun: no tty ${sessionKey}: skipped: ${src}`);
@@ -137,7 +146,7 @@ async function runEntry(sessionKey: string, src: string): Promise<boolean> {
       sessionApi.getProcess({ sessionKey, pid: msg.msg.pid })?.origSrc === src && resolve();
     });
   });
-  session.ttyShell.sourceExternal(src, { background: true }).catch(error);
+  session.ttyShell.sourceExternal(src, { background: true, ptags }).catch(error);
   await Promise.race([started, timeout()]);
   unlisten();
   return true;

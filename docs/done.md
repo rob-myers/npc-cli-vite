@@ -604,6 +604,34 @@
     - uis-loaded event fires once
     - exit-or-hide event has at least 60s between firing
 
+## By Nov 30th 2026
+
+- ✅ avoid jerky max-look on turn
+  - ✅ avoid sharp turns
+  - ✅ 103 where max-look should be blocked by tall obstacles
+- ✅ selected npc more visible whilst sit/lie
+  - npc label now blueish with square brackets
+- ✅ rmb/long-press obstacle moves player to respective doable
+  - currently player wasd needs pick to enter/exit off-mesh doable
+  - `pick --right meta.do` desktop
+  - `pick --long meta.do` touch
+- ❌ try repro oscillating max-look after recent stop while semi-angled
+- ✅ initial "compiling shaders" busy message seems late on 1st boot
+- ❌ model shoulders lower?
+- ✅ cannot pick npc labels
+- ✅ can alternatively draw phaser into body rather than stop aiming
+  - blockbench animation
+  - configurable: mtf by default use it
+- ✅ try make sidestep aside faster
+  - related to `wasd_delta`?
+- ✅ scp animations
+  - scp-173 doesn't feel pain
+  - scp-173 spawns instead of walks
+- ❌ maybe only one is pickable, but support multiple "selections" via decorator or jsh
+- ✅ longPress picked npc becomes lastPicked
+- ✅ `pick n` creates World toast
+- ✅ jsh-prelude -> autorun-world-jsh
+
 ## By Nov 28th 2026
 
 - ❌ can expand/collapse all SkipNet code-fences

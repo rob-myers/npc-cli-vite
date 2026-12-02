@@ -303,6 +303,18 @@ export default function Doors() {
         if (attr) attr.needsUpdate = true;
         w.navWorker.post({ type: "set-door-ratios", ratios } satisfies WW.MsgToNavWorker, "fast");
       },
+      setRatios(ratios) {
+        for (const [gdKey, ratio] of Object.entries(ratios)) {
+          const door = state.byKey[gdKey as Geomorph.GmDoorKey];
+          if (door === undefined) continue;
+          state.cancelClose(door);
+          const moving = state.animTargets.delete(door.instanceId);
+          if (moving || state.openRatioArray[door.instanceId] !== ratio) state.onDoorChanged(door.instanceId, ratio);
+        }
+        const attr = state.box.getAttribute("openRatio") as THREE.BufferAttribute | undefined;
+        if (attr) attr.needsUpdate = true;
+        w.navWorker.post({ type: "set-door-ratios", ratios } satisfies WW.MsgToNavWorker, "fast");
+      },
       snapOpen(door) {
         if (door.sealed === true || door.open === true) return false;
         state.animTargets.delete(door.instanceId);
@@ -822,6 +834,8 @@ export type State = {
   onDoorChanged: (instanceId: number, target: number) => void;
   onTick: (delta: number) => void;
   positionInstances: () => void;
+  /** Sets doors straight to these open ratios, by gdKey, ending any animation or pending close, e.g. for `lockstep` */
+  setRatios: (ratios: { [gdKey: string]: number }) => void;
   /**
    * Opens the door with no animation, as though it had always been open — for a door that must
    * already be open on the first drawn frame. Returns `false` for a sealed or already open door

@@ -5,6 +5,7 @@ import {
   type ProcessMeta,
   type ProcessStatus,
   ProcessTag,
+  type Ptags,
   type Session,
   sessionApi,
   toProcessStatus,
@@ -17,7 +18,7 @@ import {
   CheckIcon,
   CopyIcon,
   DotsSixVerticalIcon,
-  DotsThreeIcon,
+  FloppyDiskIcon,
   PauseIcon,
   PlayIcon,
   XIcon,
@@ -25,7 +26,7 @@ import {
 import debounce from "debounce";
 import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 /**
  * Visual reinterpretation of shell CLI `jobs`, for one tty's session.
@@ -37,7 +38,6 @@ export function Jobs(props: Props) {
       copiedSrc: null,
       copiedTimeoutId: 0,
       debouncedUpdate: debounce(() => state.update(), 200, { immediate: true }),
-      expandedUids: new Set(),
       ordered: [],
       processes: [],
       reorder: throttle(() => state.set({ ordered: toOrdered(state.processes) }), 200),
@@ -48,15 +48,9 @@ export function Jobs(props: Props) {
 
       changeProcess(e) {
         const pid = Number(e.currentTarget.dataset.pid);
-        const act = e.currentTarget.dataset.act as "always" | "kill" | "pause" | "reset" | "resume";
+        const act = e.currentTarget.dataset.act as "kill" | "override" | "pause" | "reset" | "resume";
 
         switch (act) {
-          case "always": {
-            const item = state.processes[pid];
-            sessionApi.setAlways(state.sessionKey, pid, (item.always = !item.always));
-            state.update();
-            break;
-          }
           case "kill":
             if (pid === 0) {
               sessionApi.killSessionLeader(state.sessionKey);
@@ -64,6 +58,19 @@ export function Jobs(props: Props) {
               sessionApi.kill(state.sessionKey, [pid], { GROUP: true, SIGINT: true });
             }
             break;
+          case "override": {
+            const item = state.processes[pid];
+            const ptag = e.currentTarget.dataset.ptag as string;
+            // overridden goes back to its own, else is overridden
+            const value = sessionApi.isPtagOverridden(state.sessionKey, pid, ptag)
+              ? undefined
+              : !getJobPtags(state.getSession(), pid)[ptag]?.has("true");
+            if (value === undefined) delete item.overrides[ptag];
+            else item.overrides[ptag] = value;
+            sessionApi.overridePtag(state.sessionKey, pid, ptag, value);
+            state.update();
+            break;
+          }
           case "pause":
             sessionApi.kill(state.sessionKey, [pid], { GROUP: true, STOP: true });
             break;
@@ -86,7 +93,6 @@ export function Jobs(props: Props) {
         state.processes.forEach((p) => {
           if (canCleanup(p, now)) {
             removed++;
-            state.expandedUids.delete(p.uid);
           } else {
             alive[p.pid] = p;
           }
@@ -170,7 +176,7 @@ export function Jobs(props: Props) {
             if (state.resetPids.delete(msg.pid)) {
               // interactive becomes a new background item, others keep theirs
               msg.pid !== 0 && state.resetting.set(item.src, item);
-              void state.rerunProcess(item.origSrc, item.always);
+              void state.rerunProcess(item);
             }
             msg.pid === 0 ? state.debouncedUpdate() : state.update();
             break;
@@ -187,7 +193,13 @@ export function Jobs(props: Props) {
             item.status = toProcessStatus.Running;
             item.src = process.src;
             item.origSrc = process.origSrc;
-            item.always = process.ptags[ProcessTag.always] === true;
+            item.ptagsStorageKey = state.getSession()?.ptagsOverride?.[msg.pid]?.storageKey;
+            // a saved process group restored its overrides as it spawned
+            if (item.ptagsStorageKey === undefined) {
+              for (const [ptag, value] of Object.entries(item.overrides)) {
+                sessionApi.overridePtag(state.sessionKey, msg.pid, ptag, value);
+              }
+            }
             // a reset reuses the item, so its window restarts too
             item.startedAt = Date.now();
             state.debouncedUpdate();
@@ -202,8 +214,11 @@ export function Jobs(props: Props) {
         if (item === undefined) {
           return;
         }
+        // as saved now, e.g. none once its autorun entry is removed
+        const live = state.getSession()?.ptagsOverride?.[pid];
+        if (live !== undefined) item.ptagsStorageKey = live.storageKey;
         if (item.status === toProcessStatus.Killed) {
-          void state.rerunProcess(item.origSrc, item.always);
+          void state.rerunProcess(item);
           return;
         }
 
@@ -215,7 +230,7 @@ export function Jobs(props: Props) {
           sessionApi.kill(state.sessionKey, [pid], { GROUP: true, SIGINT: true });
         }
       },
-      async rerunProcess(src, always = false) {
+      async rerunProcess({ origSrc: src, ptagsStorageKey }) {
         const session = state.getSession();
         if (session === undefined || !src) {
           return;
@@ -225,16 +240,11 @@ export function Jobs(props: Props) {
           // relaunched as a background process even when interactive
           await session.ttyShell.sourceExternal(src, {
             background: true,
-            ptags: always ? { [ProcessTag.always]: true } : undefined,
+            ptags: ptagsStorageKey === undefined ? undefined : { [ProcessTag.ptagsStorageKey]: ptagsStorageKey },
           });
         } catch (e) {
           error(e);
         }
-      },
-      toggleExpanded(e) {
-        const uid = Number(e.currentTarget.dataset.uid);
-        state.expandedUids.delete(uid) === false && state.expandedUids.add(uid);
-        state.update();
       },
     }),
   );
@@ -242,7 +252,6 @@ export function Jobs(props: Props) {
   state.sessionKey = props.sessionKey;
 
   useEffect(() => {
-    state.expandedUids.clear();
     state.connectSession(); // again once a reboot makes a new session
     return () => {
       state.sessionDisconnector?.();
@@ -292,12 +301,10 @@ export function Jobs(props: Props) {
               {state.ordered.map((p) => {
                 const killed = p.status === toProcessStatus.Killed;
                 const paused = p.status === toProcessStatus.Suspended;
-                const expanded = state.expandedUids.has(p.uid);
                 return (
                   <motion.div
                     key={p.uid}
-                    // position only: a size animation would scale the card, text and all, as the
-                    // source cell grows — that cell eases its own height instead
+                    // position only: a size animation would scale the card, text and all
                     layout="position"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
@@ -349,56 +356,47 @@ export function Jobs(props: Props) {
                             )}
                           </div>
                         </Tip>
-                        <JobTags
-                          job={p}
-                          session={session}
-                          onToggle={state.changeProcess}
-                          copied={state.copiedSrc === p.src}
-                          onCopy={state.copySrc}
-                        />
                       </div>
 
-                      {/* `data-more` whilst the source scrolls on below, which the fade shows */}
-                      <div className="group relative grow basis-40 min-w-0 flex">
-                        <Tip
-                          content={
-                            // hoverable, so its copy can be pressed
-                            <span className={tipBodyCss}>
-                              <code className={tipCodeCss}>
-                                <Highlighted src={p.src} />
-                              </code>
-                              <CopyButton
-                                copied={state.copiedSrc === p.src}
-                                className={tipCopyCss}
-                                onClick={() => state.copySrc(p.src)}
-                              />
-                            </span>
+                      {/* hover shows it, a press toggles it e.g. on a phone */}
+                      <Popover.Root>
+                        <Popover.Trigger
+                          openOnHover
+                          delay={tipDelayMs}
+                          nativeButton={false}
+                          render={
+                            <div
+                              className={cn(
+                                // `min-w-0` lets it shrink past its content, so `truncate` bites
+                                "grow basis-40 min-w-0 truncate cursor-pointer px-2 py-1 bg-term-inset text-sm",
+                                "dark:border-l dark:border-term-border-subtle",
+                                killed ? "text-term-danger" : paused ? "text-term-paused" : "text-term-running",
+                              )}
+                            />
                           }
                         >
-                          <div
-                            data-uid={p.uid}
-                            onClick={state.toggleExpanded}
-                            ref={(el) => syncMoreBelow(el, expanded)}
-                            onScroll={(e) => syncMoreBelow(e.currentTarget, expanded)}
-                            onTransitionEnd={(e) => syncMoreBelow(e.currentTarget, expanded)}
-                            className={cn(
-                              // `min-w-0` lets it shrink past its content, so `truncate` bites
-                              "grow min-w-0 cursor-pointer px-2 py-1 bg-term-inset text-sm",
-                              "dark:border-l dark:border-term-border-subtle",
-                              "transition-[max-height] duration-200",
-                              expanded
-                                ? // up to two lines i.e. 2 * 1.25rem + py-1, thereafter scrolling
-                                  "max-h-12 overflow-auto scrollbar-thin break-words"
-                                : // one line, however long the source
-                                  "max-h-7 truncate",
-                              killed ? "text-term-danger" : paused ? "text-term-paused" : "text-term-running",
-                            )}
-                          >
-                            {p.src || "[empty]"}
-                          </div>
-                        </Tip>
-                        <div className={moreBelowFadeCss} />
-                      </div>
+                          {p.src || "[empty]"}
+                        </Popover.Trigger>
+                        <Popover.Portal>
+                          <Popover.Positioner side="top" sideOffset={6} className="z-10001">
+                            <Popover.Popup className={tipPopupCss}>
+                              <span className={tipBodyCss}>
+                                <span className="flex min-w-0 flex-col gap-1.5">
+                                  <code className={tipCodeCss}>
+                                    <Highlighted src={p.src} />
+                                  </code>
+                                  <JobPtags pid={p.pid} session={session} onToggle={state.changeProcess} />
+                                </span>
+                                <CopyButton
+                                  copied={state.copiedSrc === p.src}
+                                  className={tipCopyCss}
+                                  onClick={() => state.copySrc(p.src)}
+                                />
+                              </span>
+                            </Popover.Popup>
+                          </Popover.Positioner>
+                        </Popover.Portal>
+                      </Popover.Root>
                     </div>
                   </motion.div>
                 );
@@ -411,76 +409,63 @@ export function Jobs(props: Props) {
   );
 }
 
-/** A job's tags take no room in its row: an ellipsis lists them on demand, `always` as a toggle */
-/** A job's menu: copy its source, toggle `always`, and its other tags */
-function JobTags(props: {
-  job: ProcessLeader;
-  session: undefined | Session;
-  onToggle: State["changeProcess"];
-  /** Whether its source was just copied */
-  copied: boolean;
-  onCopy: State["copySrc"];
-}) {
-  const { always, pid, status, src } = props.job;
+/** A job's ptags with their values, each `*_PAUSABLE` a toggle. An override is italic */
+function JobPtags(props: { pid: number; session: undefined | Session; onToggle: State["changeProcess"] }) {
+  const { storageKey, overrides = {} } = props.session?.ptagsOverride?.[props.pid] ?? {};
+  const ptags = Object.entries(getJobPtags(props.session, props.pid));
+  /** Whether `PTAGS_STORAGE_KEY` is shown, toggled by an ellipsis by the label */
+  const [more, setMore] = useState(false);
+  const foldable = ptags.some(([key]) => key === ProcessTag.ptagsStorageKey);
+  if (ptags.length === 0) return null;
   return (
-    <Popover.Root>
-      <Tip content="process tags">
-        <Popover.Trigger
-          disabled={status === toProcessStatus.Killed}
-          className={cn(
-            controlCss,
-            always && "text-term-accent",
-            "disabled:pointer-events-none disabled:text-term-faint",
-          )}
-        >
-          <DotsThreeIcon alt="process tags" weight="bold" className="size-4" />
-        </Popover.Trigger>
-      </Tip>
-      <Popover.Portal>
-        <Popover.Positioner className="z-50" side="bottom" align="start" sideOffset={4}>
-          <Popover.Popup className={cn(popupCss, "max-w-64 flex flex-wrap gap-1 p-2")}>
-            <Tip content="copy">
-              <CopyButton
-                copied={props.copied}
-                className={cn(ptagCss, "flex items-center cursor-pointer hover:bg-term-hover-strong text-term-muted")}
-                onClick={() => props.onCopy(src)}
-              />
-            </Tip>
-            <div
+    <span className="flex items-start gap-2">
+      <span className="flex shrink-0 items-center gap-1">
+        <span className={ptagLabelCss}>ptags</span>
+        {foldable && (
+          <button
+            type="button"
+            aria-label={more ? "fewer ptags" : "all ptags"}
+            className={cn(ptagCss, "cursor-pointer leading-none text-term-muted hover:bg-term-hover-strong")}
+            onClick={() => setMore(!more)}
+          >
+            …
+          </button>
+        )}
+      </span>
+      <span className="flex flex-wrap gap-1 font-mono">
+        {ptags.flatMap(([key, values]) => {
+          if (key === ProcessTag.ptagsStorageKey && !more) return [];
+          const pausable = key.endsWith(pausableSuffix);
+          const override = overrides[key];
+          return (
+            <span
+              key={key}
               className={cn(
                 ptagCss,
-                "cursor-pointer hover:bg-term-hover-strong",
-                always ? "border-term-accent text-term-accent" : "border-dashed text-term-faint",
+                "min-w-0 break-all text-term-muted", // a long value wraps, e.g. a storage key
+                pausable && "cursor-pointer hover:bg-term-hover-strong",
+                override !== undefined && "italic",
               )}
-              onClick={props.onToggle}
-              data-act="always"
-              data-pid={pid}
+              onClick={pausable ? props.onToggle : undefined}
+              data-act={pausable ? "override" : undefined}
+              data-pid={props.pid}
+              data-ptag={key}
             >
-              {ProcessTag.always}
-            </div>
-            {Object.entries(getJobPtags(props.session, pid)).map(([key, values]) => (
-              // a popover rather than a tooltip, which a tap would not open
-              <Popover.Root key={key}>
-                <Popover.Trigger openOnHover delay={100} className={cn(ptagCss, "cursor-pointer text-term-muted")}>
-                  {key}
-                </Popover.Trigger>
-                <Popover.Portal>
-                  <Popover.Positioner className="z-50" side="top" sideOffset={4}>
-                    <Popover.Popup className={cn(popupCss, "px-1.5 py-0.5 text-term-ok")}>
-                      {[...values].join(", ")}
-                    </Popover.Popup>
-                  </Popover.Positioner>
-                </Popover.Portal>
-              </Popover.Root>
-            ))}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+              {key}
+              <span className="text-term-faint">
+                ={override !== undefined ? String(override) : [...values].join(",")}
+              </span>
+              {override !== undefined && storageKey !== undefined && (
+                <FloppyDiskIcon alt="saved" className="ml-1 inline size-3 align-[-2px] text-term-faint" />
+              )}
+            </span>
+          );
+        })}
+      </span>
+    </span>
   );
 }
 
-/** Each tag bar `always`, with its distinct values over the job: `pick | move` is `WORLD_PAUSABLE` both ways */
 /** `src` coloured by its shell tokens, as SkipNet's fences colour it */
 function Highlighted({ src }: { src: string }) {
   const tokens = useMemo(() => tokenizeShell(src), [src]);
@@ -505,39 +490,28 @@ function CopyButton(props: { copied: boolean; className: string; onClick(): void
   );
 }
 
+/** Each tag with its distinct values over the job: `pick | move` is `WORLD_PAUSABLE` both ways */
 function getJobPtags(session: undefined | Session, pgid: number) {
   const ptags: Record<string, Set<string>> = {};
   for (const p of Object.values(session?.process ?? {})) {
     if (p.pgid !== pgid) continue;
     for (const [key, value] of Object.entries(p.ptags)) {
-      if (key !== ProcessTag.always) (ptags[key] ??= new Set()).add(String(value));
+      (ptags[key] ??= new Set()).add(String(value));
     }
   }
   return ptags;
 }
 
-/** Sets `data-more` on the wrapper: whether the expanded source scrolls on below */
-function syncMoreBelow(el: null | HTMLElement, expanded: boolean) {
-  const more = expanded === true && el !== null && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
-  el?.parentElement?.setAttribute("data-more", String(more));
-}
-
-/** A fade in the cell's own colour along its foot, shown by `data-more` */
-const moreBelowFadeCss = cn(
-  "pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-linear-to-t from-term-inset to-transparent",
-  "opacity-0 transition-opacity group-data-[more=true]:opacity-100",
-);
-
 const controlCss = cn(
   "flex items-center justify-center w-7 px-2 py-0.5 cursor-pointer transition-colors hover:bg-term-hover-strong",
 );
 
+/** The "ptags" label before a job's ptags */
+const ptagLabelCss = tw("py-0.5 font-sans text-[11px] text-neutral-400");
 const ptagCss = "px-1.5 py-0.5 rounded-sm border border-term-border-subtle select-none transition-colors";
 
-const popupCss = cn(
-  "rounded-sm outline-0 font-mono text-xs",
-  "border border-term-border shadow-lg shadow-black/50 bg-term-inset",
-);
+/** A pause group's ptag ends so, e.g. `WORLD_PAUSABLE` (`pausablePtag`) */
+const pausableSuffix = "_PAUSABLE";
 
 /** How often killed processes are forgotten */
 const cleanupDeadMs = 3000;
@@ -562,17 +536,14 @@ type State = {
   resetting: Map<string, ProcessLeader>;
   /** Kill the process group of `pid`, then re-run its `src` */
   onReset: (pid: number) => void;
-  /** `always` re-tags it so, as a reset keeps what its job was tagged */
-  rerunProcess: (src: string, always?: boolean) => Promise<void>;
+  /** Its overrides are re-applied once started */
+  rerunProcess: (item: ProcessLeader) => Promise<void>;
   /** Forget killed processes */
   cleanupDead: () => void;
-  /** `uid`s whose `src` is shown over two lines, rather than one */
-  expandedUids: Set<number>;
-  toggleExpanded: (e: React.MouseEvent<HTMLDivElement>) => void;
   sessionKey: `tty-${number}`;
   /** Its session, once its tty has mounted */
   getSession: () => undefined | Session;
-  changeProcess: (e: React.PointerEvent<HTMLDivElement>) => void;
+  changeProcess: (e: React.MouseEvent<HTMLElement>) => void;
   connectSession: () => void;
   debouncedUpdate: () => void;
   sessionDisconnector: null | (() => void);
@@ -597,8 +568,10 @@ type ProcessLeader = {
   /** As given, e.g. with its comments — see `ProcessMeta.origSrc` */
   origSrc: string;
   status: ProcessStatus;
-  /** Tagged `always`, kept once it dies so a re-run can be too */
-  always: boolean;
+  /** Its process group's ptag overrides set here, kept for a re-run */
+  overrides: Ptags;
+  /** Its `PTAGS_STORAGE_KEY`, kept for a re-run */
+  ptagsStorageKey?: string;
   ptagsText: string;
   /** When the current run started, so we don't clean up too soon */
   startedAt: number;
@@ -632,13 +605,19 @@ function processMetaToProcessLeader({ key: pid, src, origSrc, status, ptags }: P
     src,
     origSrc,
     status,
-    always: ptags[ProcessTag.always] === true,
+    overrides: {},
     ptagsText: getPtagsPreview(ptags).join(""),
     startedAt: Date.now(),
   };
 }
 
-/** A job's command tooltip, at most so wide. Dark whatever the page, as the tooltip is */
+/** A job's command tooltip, as `Tip`'s */
+const tipPopupCss = tw(
+  "px-2 py-1 rounded border border-neutral-700 bg-neutral-800 font-sans text-xs text-neutral-200 shadow-lg shadow-black/50 outline-none transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0",
+);
+/** How long a pointer rests on a job's command before its tooltip shows, as `Tip`'s */
+const tipDelayMs = 300;
+/** A job's command tooltip's body, at most so wide. Dark whatever the page, as the tooltip is */
 const tipBodyCss = tw("theme-dark flex max-w-[min(22rem,80vw)] items-start gap-2");
 /** A job's command in its tooltip, as highlighted inline code */
 const tipCodeCss = tw(

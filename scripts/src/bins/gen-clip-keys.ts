@@ -763,44 +763,6 @@ const rubChin = (clip: string, base: string, arm: Triple[], foreX: number[]) =>
       ),
   });
 
-/** The left forearm across the waist, the head bowed to its wrist */
-const checkWrist = (clip: string, base: string, arm: Triple[], foreX: number[]) =>
-  recipe({
-    params: { bow: 25, aside: 5 },
-    bases: { [clip]: base },
-    tracks: ({ bow, aside }) =>
-      fidget(
-        clip,
-        base,
-        { leftarm: arm, leftforearm: bent(foreX) },
-        {
-          head: (_, w) => [-bow * w, aside * w, 0],
-        },
-      ),
-  });
-
-/** The head alone glances to their left, then their right */
-const lookAround = (clip: string, base: string) =>
-  recipe({
-    params: { yaw: 35, pitch: 4 },
-    bases: { [clip]: base },
-    tracks: ({ yaw, pitch }) => {
-      const secs = secsOf(base);
-      return fidget(
-        clip,
-        base,
-        {},
-        {
-          head: (t) => {
-            const u = t / secs;
-            const glance = held(u, 0.08, 0.48, 0.15) - held(u, 0.52, 0.92, 0.15);
-            return [pitch * Math.abs(glance), yaw * glance, 0];
-          },
-        },
-      );
-    },
-  });
-
 /** Held over the whole cycle: a pose jsh `pose` eases in and holds, as `point` */
 const always = { from: -1, to: 2, ease: 0.01 };
 
@@ -838,44 +800,6 @@ const shrug = (clip: string, base: string) =>
         },
         { over: { from: 0.25, to: 0.75, ease: 0.12 }, lifts: { rightarm: [0, lift, 0], leftarm: [0, lift, 0] } },
       ),
-  });
-
-/** Their weight onto the right leg: the hips `shift` across and `drop`, the torso tilted back over them, the feet kept */
-const shiftWeight = (clip: string) =>
-  recipe({
-    params: { shift: 1, drop: 0.3, tilt: 5 },
-    bases: { [clip]: "breathe" },
-    tracks: ({ shift, drop, tilt }) => {
-      const secs = secsOf("breathe");
-      const weight = (t: number) => held(t / secs, hold.from, hold.to, hold.ease);
-      const root = offsetIn("breathe", "skeleton-root");
-      const rootAt = (t: number): Triple => {
-        const [x, y, z] = root(t);
-        return [x + shift * weight(t), y - drop * weight(t), z];
-      };
-      const feet = restAnkles();
-      return [
-        turn(clip, "skeleton-root", () => [0, 0, 0], still), // planted feet need it unturned
-        ...steppingLegs(
-          clip,
-          rootAt,
-          { left: () => feet.left, right: () => feet.right },
-          { keys: dense, abduct: true },
-        ),
-        ...fidget(
-          clip,
-          "breathe",
-          {},
-          {
-            stomach: (_, w) => [0, 0, tilt * w],
-            chest: (_, w) => [0, 0, tilt * w],
-            head: (_, w) => [0, 0, -2 * tilt * w],
-            rightarm: (_, w) => [0, 0, -2 * tilt * w], // hanging plumb
-            leftarm: (_, w) => [0, 0, -2 * tilt * w],
-          },
-        ),
-      ];
-    },
   });
 
 /** Sat, leant forward, forearms on the thighs and hands past the knees, looking ahead */
@@ -927,6 +851,90 @@ const lieStretch = (clip: string) =>
       ),
   });
 
+/** Under the shower, held: the head tipped back, both hands scrubbing the hair, turning slowly in the water */
+const shower = (clip: string) =>
+  recipe({
+    params: { tip: 12, arch: 3, scrub: 6, hz: 2, sway: 3 },
+    bases: { [clip]: "breathe" },
+    tracks: ({ tip, arch, scrub, hz, sway }) => {
+      const secs = secsOf("breathe");
+      const turnAt = (t: number) => sway * Math.sin((2 * Math.PI * t) / secs);
+      return fidget(
+        clip,
+        "breathe",
+        {
+          rightarm: [[132.5, -2.5, -5]],
+          leftarm: mirror([[132.5, -2.5, -5]]),
+          rightforearm: bent([120]),
+          leftforearm: bent([120]),
+        },
+        {
+          rightforearm: (t, w) => [wobble(scrub, hz, t, w), 0, 0],
+          leftforearm: (t, w) => [-wobble(scrub, hz, t, w), 0, 0],
+          stomach: (_, w) => [arch * w, 0, 0],
+          chest: (t, w) => [arch * w, turnAt(t) * w, 0],
+          head: (t, w) => [tip * w, -turnAt(t) * w, 0],
+        },
+        { over: always },
+      );
+    },
+  });
+
+/** At a sink, held: leant over it, the head bowed, the hands together low in front, rubbing */
+const washHands = (clip: string) =>
+  recipe({
+    params: { stomach: 4.5, chest: 3, bow: 20, rub: 5, hz: 2 },
+    bases: { [clip]: "breathe" },
+    tracks: ({ stomach, chest, bow, rub, hz }) =>
+      fidget(
+        clip,
+        "breathe",
+        {
+          rightarm: [[30, 20, 10]],
+          leftarm: mirror([[30, 20, 10]]),
+          rightforearm: [[40, 0, -30]],
+          leftforearm: mirror([[40, 0, -30]]),
+        },
+        {
+          rightforearm: (t, w) => [wobble(rub, hz, t, w), 0, 0],
+          leftforearm: (t, w) => [-wobble(rub, hz, t, w), 0, 0],
+          stomach: (_, w) => [-stomach * w, 0, 0],
+          chest: (_, w) => [-chest * w, 0, 0],
+          head: (_, w) => [-bow * w, 0, 0],
+        },
+        { over: always },
+      ),
+  });
+
+/** On the toilet, held: leant forward, forearms on the thighs, pushing mid-breath with the head bowed and shaking */
+const sitToilet = (clip: string) =>
+  recipe({
+    params: { stomach: 14, chest: 20, look: 18, strain: 3, bow: 8, shake: 1.5, hz: 3 },
+    bases: { [clip]: "sit" },
+    tracks: (p) => {
+      const secs = secsOf("sit");
+      const push = (t: number) => held(t / secs, 0.35, 0.75, 0.12);
+      return fidget(
+        clip,
+        "sit",
+        {
+          rightarm: [[28, 25, 11]],
+          leftarm: mirror([[28, 25, 11]]),
+          rightforearm: bent([100]),
+          leftforearm: bent([100]),
+        },
+        {
+          stomach: (t, w) => [-(p.stomach + p.strain * push(t)) * w, 0, 0],
+          chest: (t, w) => [-(p.chest + p.strain * push(t)) * w, 0, 0],
+          head: (t, w) => [(p.look - p.bow * push(t)) * w, 0, wobble(p.shake, p.hz, t, push(t)) * w],
+          rightarm: (t, w) => [2 * p.strain * push(t) * w, 0, 0], // forearms kept on the thighs
+          leftarm: (t, w) => [2 * p.strain * push(t) * w, 0, 0],
+        },
+        { over: always },
+      );
+    },
+  });
+
 /**
  * Arm poses searched to reach their mark inside the base clip's box, clear of the body. Each goes by way of its
  * first pose, else the forearm swings out level in front or through the torso. A `wristPose` is eased in straight,
@@ -945,16 +953,15 @@ const fidgetClips = {
   check_wrist: wristPose("check_wrist", [40, 37.5, 15], 60, 25),
   /** Raised from `check_wrist` whilst an npc is near: drawn in, though no forearm before the chest fits the box */
   check_wrist_avoid: wristPose("check_wrist_avoid", [20, 15, 10], 120, 15),
-  look_around: lookAround("look_around", "breathe"),
   shrug: shrug("shrug", "breathe"),
-  shift_weight: shiftWeight("shift_weight"),
   sit_rub_chin: rubChin("sit_rub_chin", "sit", [[35, 52.5, 15]], [135]),
-  sit_check_wrist: checkWrist("sit_check_wrist", "sit", [[30, -30, -10]], [95]),
-  sit_look_around: lookAround("sit_look_around", "sit"),
   sit_shrug: shrug("sit_shrug", "sit"),
   sit_lean_forward: leanForward("sit_lean_forward"),
-  lie_look_around: lookAround("lie_look_around", "lie"),
   lie_stretch: lieStretch("lie_stretch"),
+  /** Idles a decor point names, e.g. `do=stand idle=shower` */
+  shower: shower("shower"),
+  wash_hands: washHands("wash_hands"),
+  sit_toilet: sitToilet("sit_toilet"),
 };
 
 /** Metres a fidget may reach out front past its base's box: forearms before the torso, which is thick */
@@ -962,8 +969,10 @@ const frontLeeway: Partial<Record<string, number>> = {
   check_wrist: 0.235,
   check_wrist_avoid: 0.165,
   rub_chin: 0.095,
-  sit_check_wrist: 0.05,
   sit_lean_forward: 0.015,
+  shower: 0.055,
+  wash_hands: 0.19,
+  sit_toilet: 0.035,
 };
 /** Metres a lain fidget may reach up past its base's box: up is their front */
 const upLeeway: Partial<Record<string, number>> = {};

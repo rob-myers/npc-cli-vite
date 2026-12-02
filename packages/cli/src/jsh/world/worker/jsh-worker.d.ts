@@ -220,6 +220,8 @@ declare namespace WW {
         /** How `npc` makes way for `walker`, as `kind` — see `worker/sidestep.ts` */
         key: "sidestep";
         kind: SidestepYield;
+        /** Tried when `kind` finds no room */
+        orElse: null | SidestepYield;
         /** Each kind's limits, as the hud's debug item tunes them */
         tune: SidestepTune;
         /** `dragged`: collapsed and scooting */
@@ -228,6 +230,8 @@ declare namespace WW {
         walker: NpcQuery & { path: Geom.VectJson[]; heading: null | Geom.VectJson };
         /** Where others stand or are stepping to */
         others: Geom.VectJson[];
+        /** Both agents' radii: a step keeps this from where the walker stands */
+        bodies: number;
       };
 
   /** How an idle npc makes way for a walker */

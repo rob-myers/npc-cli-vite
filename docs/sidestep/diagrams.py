@@ -136,7 +136,7 @@ flow(
     "heldUp: the fallback, per walker, each tick",
     [
         {"title": "1  near", "lines": ["a crowd neighbour (agent.neis) within 0.7m (dist)"], "fail": "not near: not tested"},
-        {"title": "2  ahead", "lines": ["in front of the walker's heading"], "fail": ("rob passed by kate", "yellow")},
+        {"title": "2  ahead", "lines": ["in front of the walker's heading"], "fail": ("rob passed near kate", "yellow")},
         {"title": "3  on their way", "lines": ["within both radii + 0.1m (pathMargin) of the path,", "so their bodies meet"],
          "fail": ("kate clear of rob", "yellow")},
         {"title": "4  free", "lines": ["whyNot is null, not already stepping, and not", "yet asked by that walker this approach (asked)"], "fail": ("kate too busy for rob", "yellow")},

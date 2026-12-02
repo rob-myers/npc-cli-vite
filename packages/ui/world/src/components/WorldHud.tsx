@@ -9,6 +9,7 @@ import {
   GearSixIcon,
   LockIcon,
   PlugsIcon,
+  PowerIcon,
   SpeakerHighIcon,
   SpeakerSlashIcon,
   UserFocusIcon,
@@ -952,8 +953,9 @@ function PlayerMenu({ buttonClass, iconClass }: { buttonClass: string; iconClass
   const { roomLabelsShown } = getWorldStore(w.key).read();
   /** By label, alphabetically */
   const options: { label: string; on: boolean; toggle(): void }[] = [
-    { label: "decorations", on: w.debug?.decorShown ?? false, toggle: () => w.debug?.toggleDecor() },
+    { label: "decor keys", on: w.debug?.decorShown ?? false, toggle: () => w.debug?.toggleDecor() },
     { label: "grid", on: w.debug?.gridShown ?? false, toggle: () => w.debug?.toggleGrid() },
+    { label: "navpaths", on: w.debug?.navpaths?.shown ?? false, toggle: () => w.debug?.navpaths?.toggle() },
     { label: "room labels", on: roomLabelsShown, toggle: () => w.roomLabels?.setShown(!roomLabelsShown) },
     { label: "spots", on: w.spots?.shown ?? false, toggle: () => w.spots?.toggle() },
   ];
@@ -1164,6 +1166,16 @@ const keptInnerClass = tw(
 const toastButtonClass = tw(
   "grid size-4 cursor-pointer place-items-center rounded-full border border-sky-300/50 bg-sky-950 text-sky-100 outline-none not-disabled:hover:border-red-400/70 not-disabled:hover:text-red-300 focus-visible:ring-2 focus-visible:ring-sky-300 disabled:cursor-default disabled:border-neutral-600 disabled:bg-neutral-800 disabled:text-neutral-500",
 );
+/** A jsh hud-toast's icon button, grey until lit */
+const toastIconClass = tw(
+  "grid size-4 cursor-pointer place-items-center rounded-full border border-neutral-500/60 text-neutral-400 outline-none hover:border-neutral-300 hover:text-neutral-200 focus-visible:ring-2 focus-visible:ring-sky-300",
+);
+/** A jsh hud-toast's icon button whilst lit, e.g. "on" */
+const toastIconLitClass = tw(
+  "border-green-400 bg-green-400/20 text-green-300 hover:border-green-300 hover:text-green-200",
+);
+/** A jsh hud-toast's icons by name, as jsh imports no React */
+const toastIcons = { power: PowerIcon, close: XIcon };
 /** jsh's hud-toasts are green like a tty's text, with no box */
 const jshToastClass = tw("pointer-events-auto flex items-center gap-1 py-0.5 pr-0.5 pl-2 text-green-400");
 /** A hud-toast fades and scales in and out, the others sliding along: no sudden jumps */
@@ -1440,24 +1452,43 @@ const noticeMs = 1500;
 /** `keep`: the menu stays open once it is pressed */
 type SlotMenuItem = { label: string; run(): void; keep?: boolean };
 
-/** A hud-toast jsh added: its word, then its button. A "back" arrow leads */
-function JshToast({ toast: { label, title, end, icon } }: { toast: HudToast }) {
+/** A hud-toast jsh added: its word, then its button, else its icon buttons. A "back" arrow leads */
+function JshToast({ toast: { label, title, end, icon, external, buttons, on } }: { toast: HudToast }) {
   const w = useContext(WorldContext);
+  /** Runs `act`. A key keeps its focus, its tooltip open on what changed. A click, or gone: the World's */
+  const press =
+    (act?: () => void) =>
+    ({ currentTarget: button, detail }: React.MouseEvent<HTMLButtonElement>) => {
+      act?.();
+      w.hud.update();
+      requestAnimationFrame(() => (detail === 0 && button.isConnected) || w.view.focus());
+    };
+  if (buttons !== undefined) {
+    return (
+      <div className={cn(jshToastClass, on ? "text-green-400" : "text-neutral-300")}>
+        <Tip content={withCode(title)} side="bottom" keepOnPress>
+          <span>{label}</span>
+        </Tip>
+        {buttons.map(({ icon, title, active, run }) => {
+          const Icon = toastIcons[icon];
+          return (
+            <Tip key={icon} content={withCode(title)} side="bottom" keepOnPress>
+              <button type="button" className={cn(toastIconClass, active && toastIconLitClass)} onClick={press(run)}>
+                <Icon className="size-2.5" weight={active ? "fill" : "bold"} />
+              </button>
+            </Tip>
+          );
+        })}
+      </div>
+    );
+  }
   return (
     <Tip content={withCode(title)} side="bottom" keepOnPress>
-      <div className={cn(jshToastClass, icon === "back" && "flex-row-reverse pr-2 pl-0.5")}>
+      <div
+        className={cn(jshToastClass, icon === "back" && "flex-row-reverse pr-2 pl-0.5", external && "text-neutral-300")}
+      >
         <span>{label}</span>
-        <button
-          type="button"
-          disabled={end === undefined}
-          className={toastButtonClass}
-          onClick={({ currentTarget: button, detail }) => {
-            end?.();
-            w.hud.update();
-            // a key keeps its focus, its tooltip open on what changed. A click, or gone: the World's
-            requestAnimationFrame(() => (detail === 0 && button.isConnected) || w.view.focus());
-          }}
-        >
+        <button type="button" disabled={end === undefined} className={toastButtonClass} onClick={press(end)}>
           {icon === "back" ? (
             <ArrowUUpLeftIcon className="size-3" weight="bold" />
           ) : (
@@ -1494,7 +1525,21 @@ const debugAttachments = [null, ...gunAttachments];
 type Kept = { label: string; title: string; end?: () => void };
 
 /** A hud-toast jsh adds, e.g. a bounded pick's (`addToast`): its word, then its "x", or an arrow. Its `title`'s backticks are code */
-export type HudToast = { label: string; title: string; end?: () => void; icon?: "x" | "back" };
+export type HudToast = {
+  label: string;
+  title: string;
+  end?: () => void;
+  icon?: "x" | "back";
+  /** Grey, not a tty's green, as is one with `buttons` */
+  external?: boolean;
+  /** Icon buttons in place of the "x", e.g. `lockstep`'s */
+  buttons?: HudToastButton[];
+  /** With `buttons`: its label is green whilst on, else grey */
+  on?: boolean;
+};
+
+/** A jsh hud-toast's icon button, lit whilst `active`. Its `title`'s backticks are code */
+export type HudToastButton = { icon: keyof typeof toastIcons; title: string; active?: boolean; run(): void };
 
 /** How every shot ends, cycled by the phaser's debug badge */
 const shotCycle: JshCli.ShotOutcome[] = ["hit", "down", "ghost", "static", "armour", "kill"];

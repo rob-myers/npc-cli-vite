@@ -26,6 +26,56 @@ A short move shuffles. From rest, stood, a move within `dist.shuffleTarget` (0.2
 - It lands within `arriveMin`, where a walk stops short (`canShuffle`, `shuffleTo` in `use-world-events`).
 - A move's `shuffle: true` (jsh `move --shuffle`) shuffles however far, `false` never.
 
+## Navpaths overlay
+
+The paths navcat planned, drawn over the World: each moving agent's corners, and the picks and moves still to come.
+
+### Turning it on
+
+**navpaths** in the player bar's options menu (`PlayerMenu`, `WorldHud`) turns it on or off, saved per World
+(`navpathsShown`). On, it draws whether the World is paused or playing.
+
+### What it draws
+
+`Navpaths` (`components/Navpaths.tsx`, `w.debug.navpaths`) is mounted by `Debug`. It has no mesh of its own. It draws
+through Debug's polylines (`w.debug.setPolylines`) and text labels (`w.labels`):
+
+- **Corners:** each moving agent's, in blue, from where they stand. An agent is moving whilst its target is more
+  than `stillDist` from it. A seated npc has no agent, so none. Whilst on, it keeps the npcs a move was asked of
+  (`planned`), from the World's `move-requested` until `stopped-moving`. A move whose destination has `meta.wasd`,
+  as `wasd_delta` sends, is never added: its path is tiny and renewed each step, so it would only flicker.
+- **Marks:** a small amber disc on the floor, labelled, e.g. `pick 2` or `rob 3`.
+- **Destinations:** a moving agent no mark names gets one at its target, labelled by its npcKey.
+
+### What it costs
+
+- **Off:** nothing per frame. No interval, subscription or frame callback runs, and `sync` returns at once. Turned on
+  mid-walk, an npc shows from their next move. Marks are
+  still kept, a Map write per pick or leg, so turning it on mid-move shows them.
+- **On:** `sync` writes the polylines each time, as they are cheap. It redraws the labels only when they change, as
+  each redraw of `w.labels` costs a frame.
+- **Playing:** `NavpathsLive`, mounted only whilst on, syncs each frame, so the corners keep up with a walk.
+  Nothing renders through React. `w.labels` then asks for a frame rather than running a whole one.
+- **Paused:** a pause holds the frames, so it syncs every `pausedSyncMs`, and at once on a pause or a play. A path
+  asked for whilst paused has no corners until the crowd updates, so it runs a crowd update of no time
+  (`refreshCorners`). That plans the path but moves no one, as a paused `w.view.forceUpdate` does.
+
+### Marks from jsh
+
+Marks are kept by group (`w.debug.navpaths.marks`), a process group `{sessionKey}:{pgid}`. So `pick` and `move` in
+one command share their marks. `marksOf` in `jsh/world/core.ts` adds, replaces and clears them:
+
+- **`pick`** marks each point it yields, `pick 1`, `pick 2`... They are cleared once its process group ends
+  (`api.onGroupEnd`), so a `pick 3` left alone at the prompt clears too.
+- **`move`** replaces its group's marks with its points still to come, labelled by npcKey: numbered if more than
+  one, e.g. `move rob to:$( pick 3 )` relabels `pick 1`... as `rob 1`... A mark goes once its move settles, unless
+  replaced since, and all go when `move` ends, however it ends.
+- `pick | move rob` shows the latest pick as `rob`. A point with `meta.wasd` is not marked: `wasd_delta` tags all it
+  sends so.
+
+`api.onGroupEnd(cleanup)` runs `cleanup` once the process group ends: when its leader finishes, is killed, or, at
+the prompt, when the typed command finishes (`ProcessMeta.groupCleanups`, run in `TtyShell.spawn`).
+
 ## The patch
 
 `navcat` (the recast/detour port the crowd runs on) is patched via pnpm —
@@ -95,6 +145,11 @@ at its speed; only the sampler's copy changes. The side is the lean of `dvel`, e
 (`-np`), and is kept whilst in contact (`query.foldSide`): a slide crosses lines a string-pulled
 corner comes and goes over, and re-choosing each tick would turn them back at every flip. Contact
 only (`0.02`): folding from wider, a corner just past their far side is folded away from for ever.
+
+Against a walker the side is always their own right (`+1`). A walker is an agent with `agent.walking`,
+which `startMoving` and `startShuffle` set and `startIdle` clears. Two walkers meeting head-on then
+slide opposite ways and pass. By their leans alone they could pick the same way, and slide along each
+other together for seconds (`separate --debug` shows it as a jam).
 
 ### 5. A path ending ON a mesh vertex keeps its END
 

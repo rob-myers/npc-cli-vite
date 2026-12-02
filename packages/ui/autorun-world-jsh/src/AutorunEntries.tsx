@@ -1,16 +1,20 @@
+import { type Ptags, sessionApi } from "@npc-cli/cli";
 import { tokenCss, tokenizeShell } from "@npc-cli/cli/shell/sh-tokens";
+import { ptagsOverrideStore } from "@npc-cli/cli/shell/storage";
 import type { JshUiMeta } from "@npc-cli/ui__jsh/schema";
 import { UiContext } from "@npc-cli/ui-sdk/UiContext";
 import { cn, Tip, tw } from "@npc-cli/util";
 import { CaretDownIcon, CaretUpIcon, XIcon } from "@phosphor-icons/react";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useMemo, useReducer, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { type AutorunEntry, autorunApi, substitute, useAutorun } from "./store";
+import { type AutorunEntry, autorunApi, ptagsStorageKeyOf, substitute, useAutorun } from "./store";
 import { worldTtyOf } from "./ttys";
 
 /** The commands a World autoruns, in order, each removable */
 export function AutorunEntries({ worldKey }: { worldKey: string }) {
   const { entries, subs } = useAutorun(worldKey);
+  /** Re-reads the saved ptag overrides, after one is forgotten */
+  const [, reread] = useReducer((n: number) => n + 1, 0);
   const { uiStore } = useContext(UiContext);
   const sessionKeys = uiStore(
     useShallow(({ byId }) =>
@@ -31,6 +35,11 @@ export function AutorunEntries({ worldKey }: { worldKey: string }) {
           key={entry.id}
           entry={entry}
           subs={subs?.[entry.id]}
+          ptags={ptagsOverrideStore.load(ptagsStorageKeyOf(worldKey, entry.id)).overrides}
+          onForgetPtag={(ptag) => {
+            sessionApi.forgetSavedPtag(ptagsStorageKeyOf(worldKey, entry.id), ptag);
+            reread();
+          }}
           tty={entry.sessionKey ?? worldTty}
           gone={isGone(entry.sessionKey ?? worldTty)}
           onRemove={() => autorunApi.remove(worldKey, entry.id)}
@@ -44,11 +53,14 @@ export function AutorunEntries({ worldKey }: { worldKey: string }) {
 function EntryRow(props: {
   entry: AutorunEntry;
   subs?: Record<string, string>;
+  /** Its process group's saved ptag overrides, e.g. `{ WORLD_PAUSABLE: false }` */
+  ptags?: Ptags;
+  onForgetPtag(ptag: string): void;
   tty?: JshUiMeta["sessionKey"];
   gone: boolean;
   onRemove(): void;
 }) {
-  const { entry, subs = {}, tty, gone, onRemove } = props;
+  const { entry, subs = {}, ptags = {}, tty, gone, onRemove } = props;
   const src = substitute(entry.src, subs);
   const comment = substitute(entry.comment, subs);
   /** e.g. `rob → kate` */
@@ -84,6 +96,19 @@ function EntryRow(props: {
           </button>
         </Tip>
       </span>
+      {Object.keys(ptags).length > 0 && (
+        <span className="col-span-2 mt-1.5 flex flex-wrap gap-1">
+          {Object.entries(ptags).map(([ptag, value]) => (
+            <Tip key={ptag} content="forget">
+              <button type="button" className={ptagCss} onClick={() => props.onForgetPtag(ptag)}>
+                {ptag}
+                <span className="text-term-faint">={String(value)}</span>
+                <XIcon className="size-3 ml-1" />
+              </button>
+            </Tip>
+          ))}
+        </span>
+      )}
       {expanded && (
         <code className={cn(codeCss, "col-span-2 mt-2 px-2 py-1.5 rounded bg-term-fence text-sh-text")}>
           <Highlighted src={src} />
@@ -104,4 +129,8 @@ function Highlighted({ src }: { src: string }) {
 }
 
 const codeCss = tw("block font-mono text-xs whitespace-pre-wrap wrap-break-word");
+/** A saved override of its job's ptag, italic as in the Jobs panel */
+const ptagCss = tw(
+  "flex items-center px-1.5 py-0.5 rounded-sm border border-term-border-subtle font-mono text-xs italic text-term-muted cursor-pointer hover:bg-term-hover",
+);
 const iconButtonCss = tw("p-0.5 rounded cursor-pointer text-term-muted hover:bg-term-hover hover:text-term-foreground");

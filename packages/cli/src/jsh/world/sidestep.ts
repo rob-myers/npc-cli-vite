@@ -6,11 +6,13 @@ import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
 import { npcQuery, requestDetached } from "./plan.main";
+import { powerToast } from "./power-toast";
 import { sidestepRules } from "./pred";
 import {
   type SidestepBack,
   SidestepDebug,
   type SidestepDebugState,
+  type SidestepElse,
   type SidestepReturns,
   type SidestepRule,
   type SidestepRules,
@@ -38,6 +40,7 @@ import { heading, headingOf, pathOf, SidestepLookout, table } from "./sidestep-l
  * sidestep for:rob reset
  * sidestep kind:turn back:home
  * sidestep kind:wall reach:2
+ * sidestep kind:aside else:back
  * sidestep chain:false
  * sidestep status
  * sidestep off
@@ -45,13 +48,8 @@ import { heading, headingOf, pathOf, SidestepLookout, table } from "./sidestep-l
  */
 export async function* sidestep(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
-  if (args[0] === "off") {
-    w.e.keyedListener.delete("sidestep");
-    w.e.keyedTick.delete("sidestep");
-    w.skipNet?.remove("sidestep");
-    watcher = null;
-    return;
-  }
+  powerToast(ct, "sidestep", sidestep, () => w.e.keyedTick.has("sidestep")); // the tick outlives a hot reload
+  if (args[0] === "off") return off(w);
   if (args[0] === "status") {
     if (watcher === null) throw Error("sidestep is not running");
     yield* watcher.look.status(w);
@@ -71,8 +69,19 @@ export async function* sidestep(ct: JshCli.RunArg) {
   if (reset !== undefined) throw Error("reset needs for:, e.g. sidestep for:rob reset");
   setChoices(picks);
   watchWalkers(w);
+  w.hud?.update();
   if (args.length === 0) yield* settings();
   if (debug !== undefined) yield* watchChoices(ct, debug === true ? [] : `${debug}`.split(","));
+}
+
+/** Stops it, and any `--debug` */
+function off(w: JshCli.WorldState) {
+  w.e.keyedListener.delete("sidestep");
+  w.e.keyedTick.delete("sidestep");
+  w.skipNet?.remove("sidestep");
+  watcher = null;
+  endDebug?.();
+  w.hud?.update();
 }
 
 /** `for:` npcs' own rules: `reset` drops them, then picks set them. With neither, each one's choices */
@@ -147,13 +156,21 @@ function watchWalkers(w: JshCli.WorldState) {
     key: "sidestep",
     title: "sidestep",
     Component: () =>
-      createElement(SidestepDebug, { w, s: s.choices, kinds: sidestepKinds, backs: sidestepBacks, rules }),
+      createElement(SidestepDebug, {
+        w,
+        s: s.choices,
+        kinds: sidestepKinds,
+        elses: sidestepElses,
+        backs: sidestepBacks,
+        rules,
+      }),
   });
   w.e.addKeyedListener("sidestep", (e, w) => {
     // after `pred` points at the new map's rules
     if (e.key === "map-settled") queueMicrotask(() => notifyRules(s));
     if (w.client === true) return;
     if (e.key === "npc-hurt" && e.clip === "collapsed") s.fell.set(e.npcKey, w.gameTime.now());
+    if (e.key === "spawned") forget(s, e.npcKey); // a respawn starts afresh, e.g. each `lockstep` run
     look.onEvent(e, w);
   });
   w.e.addKeyedTick("sidestep", (w) => {
@@ -164,21 +181,22 @@ function watchWalkers(w: JshCli.WorldState) {
     for (const npcKey of s.ownIdle.keys()) if (w.n[npcKey] === undefined) s.ownIdle.delete(npcKey);
     const now = w.gameTime.now();
     /** Why they cannot make way now, else `null` */
-    const isFree = (npc: JshCli.Npc) => (s.stepping.has(npc.key) ? "stepping" : whyNot(w, npc, s));
+    const isFree = (npc: JshCli.Npc, skipSettle = false) =>
+      s.stepping.has(npc.key) ? "stepping" : whyNot(w, npc, s, skipSettle);
     /** Sidestep's own steps and returns, which make way rather than ask for it */
     const ownMove = (key: string) => isOwnMover(s, key) && choicesFor(s, key).chain !== true;
 
     look.forget(w, now);
     for (const { walker, npc, eta, passing } of look.coming(w, now, isFree, ownMove)) {
       look.noteAsked(npc.key, walker.key, now);
-      makeWay(w, npc, walker, s, `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}`);
+      makeWay(w, npc, walker, s, { cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}` });
     }
     const near = new Set<string>();
-    for (const { walker, npc, why, seg } of look.heldUp(w, now, isFree, ownMove)) {
+    for (const { walker, npc, why, seg } of look.heldUp(w, now, (npc) => isFree(npc, true), ownMove)) {
       near.add(npc.key);
       if (why === null) {
         look.noteAsked(npc.key, walker.key, now);
-        makeWay(w, npc, walker, s, "held up");
+        makeWay(w, npc, walker, s, { cause: "held up", skipSettle: true });
       } else skip(w, s, npc, walker, why, seg);
     }
     for (const npcKey of s.skipped.keys()) if (near.has(npcKey) === false) s.skipped.delete(npcKey);
@@ -209,6 +227,11 @@ type Sidestep = {
 
 /** A step under way: where to once planned, its stage and since when, and their `spawns` then, for `sidestep status` */
 type Stepping = { to: null | Geom.VectJson; stage: string; since: number; spawns: number };
+
+/** Drops what it kept of `npcKey`: where to go back to, why skipped, a fall */
+function forget(s: Sidestep, npcKey: string) {
+  for (const kept of [s.home, s.ownIdle, s.skipped, s.fell]) kept.delete(npcKey);
+}
 
 /** Whether `key` is moving by sidestep's own step or return */
 const isOwnMover = (s: Sidestep, key: string) => s.stepping.has(key) || s.home.get(key)?.returning === true;
@@ -256,8 +279,11 @@ type Home = {
   fails: number;
 };
 
-/** Why they cannot make way now, else `null`. Idle for `stillSecs`, stood or collapsed. The player once still `playerStillSecs` */
-function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep) {
+/**
+ * Why they cannot make way now, else `null`. Idle for `stillSecs`, stood or collapsed. The player once still `playerStillSecs`.
+ * `skipSettle` for one holding a walker up, whose move would fail `stuck` first
+ */
+function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle = false) {
   const { hurt, dragged } = npc.anim;
   const returning = s.home.get(npc.key)?.returning === true;
   if (npc.agent === null) return "off the navmesh";
@@ -266,7 +292,8 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep) {
   if (npc.isMoving() && returning === false) return "moving";
   if (npc.isLooking() || npc.isFading()) return "busy";
   if (npc.isNotStanding()) return "not standing";
-  if (returning === true) return null; // neither a return's moves nor the pause between them hold them
+  // neither a return's moves nor the pause between them hold them
+  if (returning === true || skipSettle === true) return null;
   const since = Math.max(npc.last.idleTime, s.fell.get(npc.key) ?? -Infinity);
   const own = s.ownIdle.get(npc.key) === npc.last.idleTime;
   const { ownSettleSecs, playerStillSecs, stillSecs } = sidestepConfig;
@@ -275,21 +302,29 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep) {
 }
 
 /** Asks the worker how `npc` makes way for `walker`, as `s.choices.kind`, then has them make way after `reactSecs`, if still free to */
-function makeWay(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s: Sidestep, cause: string) {
+function makeWay(
+  w: JshCli.WorldState,
+  npc: JshCli.Npc,
+  walker: JshCli.Npc,
+  s: Sidestep,
+  { cause, skipSettle = false }: { cause: string; skipSettle?: boolean },
+) {
   s.skipped.delete(npc.key);
   noteStage(w, s, npc, "planning");
 
   const asked = performance.now();
-  const { kind, tune, back } = choicesFor(s, npc.key);
+  const { kind, tune, back, orElse } = choicesFor(s, npc.key);
   void Promise.resolve()
     .then(() =>
       requestDetached(w, {
         key: "sidestep",
         kind,
+        orElse: orElse[kind] ?? null,
         tune,
         npc: { ...npcQuery(w, npc), dragged: npc.anim.dragged },
         walker: { ...npcQuery(w, walker), path: pathOf(walker), heading: headingOf(walker) },
         others: othersNear(w, npc, walker, s.stepping),
+        bodies: npc.agentRadius + walker.agentRadius,
       }),
     )
     .then(async (choice) => {
@@ -299,8 +334,8 @@ function makeWay(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s: S
       if (to === null) return; // stood, or no room
       noteStage(w, s, npc, "reacting", to);
       const [lo, hi] = sidestepConfig.reactSecs;
-      await w.e.wait(lo + Math.random() * (hi - lo));
-      if (whyNot(w, npc, s) === null) await perform(w, npc, walker, choice, s, back);
+      await w.e.wait(lo + w.gameTime.random() * (hi - lo));
+      if (whyNot(w, npc, s, skipSettle) === null) await perform(w, npc, walker, choice, s, back);
     })
     .catch((e) => warn(`sidestep: ${e}`))
     .finally(() => s.stepping.delete(npc.key));
@@ -327,8 +362,8 @@ async function perform(
   back: SidestepBack,
 ) {
   const { lines, chance } = sidestepConfig.says;
-  if (lines.length > 0 && Math.random() < chance)
-    w.speech.say(npc.key, lines[Math.floor(Math.random() * lines.length)]);
+  if (lines.length > 0 && w.gameTime.random() < chance)
+    w.speech.say(npc.key, lines[Math.floor(w.gameTime.random() * lines.length)]);
   const kept = s.home.get(npc.key);
   /** Kept from their first step, else where they stand now: noted before the step, so one cut short still has it */
   const home: Home = {
@@ -352,7 +387,14 @@ async function perform(
     for (const at of via === null ? [to] : [via, to]) {
       if (at === null) continue;
       noteStage(w, s, npc, at === via ? "moving via" : "moving");
-      await w.e.moveOrThrow({ npcKey: npc.key, to: at, strafe: true, shove: true, shuffle: shuffle || undefined });
+      await w.e.moveOrThrow({
+        npcKey: npc.key,
+        to: at,
+        strafe: true,
+        shove: true,
+        shuffle: shuffle || undefined,
+        auto: true,
+      });
     }
     if (face !== null && free === true) {
       if (npc.anim.face.aim === aim) npc.anim.face.aim = null;
@@ -435,12 +477,13 @@ function returnOf(s: Sidestep, npcKey: string) {
 /** Where `home` goes back to as `back` says: home itself, else where their latest step began */
 const backTo = (back: SidestepBack, home: Home) => (back === "home" ? home.at : home.prev);
 
-/** Whether `walker` has gone from `to`: `clear` of it, or `idle` of it once stopped. Gone from the World counts */
+/** Whether `walker` has gone from `to`: `clear` of it, `idle` of it once stopped, or sat off the floor. Gone from the World counts */
 function walkerGone(w: JshCli.WorldState, walker: string, to: Geom.VectJson, returns: SidestepReturns) {
   const by = w.n[walker];
   const off = by?.distanceTo(to);
   const stopped = by !== undefined && by.isMoving() === false;
-  const gone = off === undefined || off >= returns.clear || (stopped && off >= returns.idle);
+  const seated = by?.agentId === null && w.npc.npcToDoable[walker] != null;
+  const gone = off === undefined || off >= returns.clear || (stopped && off >= returns.idle) || seated;
   return { off, stopped, gone };
 }
 
@@ -490,6 +533,7 @@ function debugChoices(): SidestepDebugState {
     kind: saved?.kind ?? "aside",
     back: saved?.back ?? sidestepConfig.back,
     tune: tuneOf(saved?.tune),
+    orElse: elsesOf(saved?.orElse),
     returns: { ...returnDefaults, ...saved?.returns },
     open: { tune: true, returns: true, rules: true, ...saved?.open },
     chain: saved?.chain ?? true,
@@ -508,10 +552,21 @@ function tuneOf(saved?: Partial<WW.SidestepTune>) {
 function setChoices(picks: Record<string, unknown>) {
   const choices = debugChoices();
   mergeRule(choices, ruleOf(picks, choices.kind));
+  choices.orElse = elsesOf(choices.orElse); // `else:none` left a null
+}
+
+/** Only the kinds with a fallback, else the defaults */
+function elsesOf(saved?: SidestepRule["orElse"]): SidestepDebugState["orElse"] {
+  if (saved === undefined) return { ...elseDefaults };
+  const kept = Object.entries(saved).filter(([, k]) => sidestepElses.includes(k as SidestepElse));
+  return Object.fromEntries(kept);
 }
 
 /** Picks as a rule. A number tunes the picked kind, else `current`, or going back. `kind:none` is `stand` */
-function ruleOf({ kind, back, ...rest }: Record<string, unknown>, current: WW.SidestepYield): SidestepRule {
+function ruleOf(
+  { kind, back, else: orElse, ...rest }: Record<string, unknown>,
+  current: WW.SidestepYield,
+): SidestepRule {
   const rule: SidestepRule = {};
   if (kind !== undefined) {
     const picked = kind === "none" ? "stand" : kind;
@@ -524,6 +579,11 @@ function ruleOf({ kind, back, ...rest }: Record<string, unknown>, current: WW.Si
     rule.back = back as SidestepBack;
   }
   const tuned = rule.kind ?? current;
+  if (orElse !== undefined) {
+    const others = ["none", ...sidestepElses.filter((k) => k !== tuned)];
+    if (others.includes(`${orElse}`) === false) throw Error(`${tuned} else: ${others.join(", ")}`);
+    rule.orElse = { [tuned]: orElse === "none" ? null : (orElse as SidestepElse) };
+  }
   for (const [key, value] of Object.entries(rest)) {
     if (key === "chain" && typeof value === "boolean") rule.chain = value;
     else if (typeof value === "number" && key in returnDefaults) rule.returns = { ...rule.returns, [key]: value };
@@ -531,7 +591,7 @@ function ruleOf({ kind, back, ...rest }: Record<string, unknown>, current: WW.Si
       rule.tune = { ...rule.tune, [tuned]: { ...rule.tune?.[tuned], [key]: value } };
     else
       throw Error(
-        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), "chain"].join(", ")}`,
+        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), "chain", "else"].join(", ")}`,
       );
   }
   return rule;
@@ -543,6 +603,7 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
   if (rule.back !== undefined) into.back = rule.back;
   if (rule.chain !== undefined) into.chain = rule.chain;
   if (rule.returns !== undefined) into.returns = { ...into.returns, ...rule.returns };
+  if (rule.orElse !== undefined) into.orElse = { ...into.orElse, ...rule.orElse };
   for (const [kind, tune] of Object.entries(rule.tune ?? {}))
     into.tune = { ...into.tune, [kind]: { ...into.tune?.[kind as WW.SidestepYield], ...tune } };
 }
@@ -550,7 +611,12 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
 /** The defaults with `rule` over them */
 function choicesOf(defaults: SidestepDebugState, rule?: SidestepRule): SidestepDebugState {
   if (rule === undefined) return defaults;
-  const choices = { ...defaults, tune: { ...defaults.tune }, returns: { ...defaults.returns } };
+  const choices = {
+    ...defaults,
+    tune: { ...defaults.tune },
+    returns: { ...defaults.returns },
+    orElse: { ...defaults.orElse },
+  };
   mergeRule(choices, rule);
   return choices;
 }
@@ -559,16 +625,24 @@ function choicesOf(defaults: SidestepDebugState, rule?: SidestepRule): SidestepD
 const choicesFor = (s: Sidestep, npcKey: string) => choicesOf(s.choices, sidestepRules.get().get(npcKey));
 
 /** A rule as `for:` takes it, e.g. `kind:wall reach:2`. Another kind's tuning is prefixed, e.g. `aside.by:1` */
-function ruleText({ tune = {}, returns = {}, ...rest }: SidestepRule) {
+function ruleText({ tune = {}, returns = {}, orElse = {}, ...rest }: SidestepRule) {
   const pairs = (values: object, prefix = "") =>
     Object.entries(values).map(([key, value]) => `${prefix}${key}:${value}`);
-  const tuned = Object.entries(tune).flatMap(([kind, values]) => pairs(values, kind === rest.kind ? "" : `${kind}.`));
-  return [...pairs(rest), ...tuned, ...pairs(returns)].join(" ");
+  /** Another kind's own are prefixed */
+  const of = (kind: string) => (kind === rest.kind ? "" : `${kind}.`);
+  const tuned = Object.entries(tune).flatMap(([kind, values]) => pairs(values, of(kind)));
+  const elses = Object.entries(orElse).map(([kind, k]) => `${of(kind)}else:${k ?? "none"}`);
+  return [...pairs(rest), ...tuned, ...elses, ...pairs(returns)].join(" ");
 }
 
 /** The ways of making way, and where they go back to, as the hud's item and `kind:` / `back:` take them */
 const sidestepKinds: WW.SidestepYield[] = ["aside", "turn", "shuffle", "back", "wall", "doorway", "stand"];
 const sidestepBacks: SidestepBack[] = ["last", "home", "stay"];
+/** What a kind may fall back on: `stand` would only hide its failing */
+const sidestepElses: SidestepElse[] = ["aside", "turn", "shuffle", "back", "wall", "doorway"];
+
+/** What a kind tries when it finds no room, if any. `back` itself fails unless the way is narrow */
+const elseDefaults: SidestepDebugState["orElse"] = { aside: "back" };
 
 /** Going back until tuned, in metres: once their walker is `clear` of the spot, or `idle` of it once stopped */
 const returnDefaults: SidestepReturns = { clear: 1.5, idle: 1 };
@@ -586,8 +660,9 @@ const tuneDefaults: WW.SidestepTune = {
 
 /** Walks them back to `from`, then a move short enough to shuffle the little a walk stops short by */
 async function returnTo(w: JshCli.WorldState, npc: JshCli.Npc, from: Geom.VectJson) {
-  await w.e.moveOrThrow({ npcKey: npc.key, to: from });
-  if (npc.distanceTo(from) > sidestepConfig.returnExact) await w.e.moveOrThrow({ npcKey: npc.key, to: from });
+  await w.e.moveOrThrow({ npcKey: npc.key, to: from, auto: true });
+  if (npc.distanceTo(from) > sidestepConfig.returnExact)
+    await w.e.moveOrThrow({ npcKey: npc.key, to: from, auto: true });
 }
 
 /** Where `npc`'s neighbours stand, bar `walker`, and where others are stepping to */
@@ -641,7 +716,7 @@ function skip(
 
 /** A ground point as `--debug` draws it, a little off the floor */
 const drawPoint = ({ x, y }: Geom.VectJson): [number, number, number] => [x, y, 0.05];
-/** How `skip` draws a reason's `seg`: clear of the walker's path faint green, passed by them dashed amber */
+/** How `skip` draws a reason's `seg`: clear of the walker's path faint green, passed near them dashed amber */
 const skipStyles: Record<string, { role: WW.SidestepRole; opacity?: number; dash?: number; discRadius?: number }> = {
   "path clear": { role: "clear", opacity: 0.6 },
   passed: { role: "passed", dash: 0.08, discRadius: 0 },
@@ -737,7 +812,7 @@ const skipSays: Record<string, string> = {
   moving: "{npc} moves ignoring {walker}",
   hurt: "{npc} too hurt for {walker}",
   "off the navmesh": "{npc} off the navmesh, ignores {walker}",
-  passed: "{walker} passed by {npc}",
+  passed: "{walker} passed near {npc}",
   "path clear": "{npc} clear of {walker}",
   settling: "{npc} settling, ignores {walker}",
   stepping: "{npc} avoiding {walker}",

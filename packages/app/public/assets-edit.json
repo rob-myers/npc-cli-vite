@@ -2457,6 +2457,7 @@
             "do": "stand",
             "on": true,
             "y": 0,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 0.2625, 0.8],
             "direction": {"x": 0, "y": -1},
@@ -2486,7 +2487,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0
           }
@@ -2517,6 +2518,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 0.225, 0.35],
             "direction": {"x": 0, "y": 1},
@@ -2900,15 +2902,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[0.3625, 0.65], [0.5125, 0.65], [0.5125, 0.8], [0.3625, 0.8]]
+            [
+              [0.3625, 0.4875],
+              [0.5125, 0.4875],
+              [0.5125, 0.6375],
+              [0.3625, 0.6375]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, -1, 1, 0, 0.3625, 0.8],
+            "transform": [0, -1, 1, 0, 0.3625, 0.6375],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 0
           }
@@ -2954,6 +2962,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, -1, 0, 0.325, 0.45],
             "direction": {"x": 0, "y": 1},
@@ -11084,8 +11093,15 @@
           "symbolKey": "extra--002--fresher",
           "width": 0.6,
           "height": 0.8,
-          "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 1.2125, "f": 0},
-          "meta": {"extra--002--fresher": true, "y": 0.7}
+          "transform": {
+            "a": 1,
+            "b": 0,
+            "c": 0,
+            "d": 1,
+            "e": 1.2125,
+            "f": -0.0375
+          },
+          "meta": {"extra--002--fresher": true, "y": 0.6}
         },
         {
           "symbolKey": "extra--001--fresher",
@@ -16369,6 +16385,7 @@
             "do": "stand",
             "on": true,
             "y": 0,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 0.185, 0.7375],
             "direction": {"x": 0, "y": -1},
@@ -21744,6 +21761,7 @@
             "do": "stand",
             "on": true,
             "y": 0,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 0.2625, 0.8],
             "direction": {"x": 0, "y": -1},
@@ -21773,7 +21791,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0
           }
@@ -21802,6 +21820,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 0.225, 0.35],
             "direction": {"x": 0, "y": 1},
@@ -22167,15 +22186,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[0.3625, 0.65], [0.5125, 0.65], [0.5125, 0.8], [0.3625, 0.8]]
+            [
+              [0.3625, 0.4875],
+              [0.5125, 0.4875],
+              [0.5125, 0.6375],
+              [0.3625, 0.6375]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, -1, 1, 0, 0.3625, 0.8],
+            "transform": [0, -1, 1, 0, 0.3625, 0.6375],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 0
           }
@@ -22219,6 +22244,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, -1, 0, 0.325, 0.45],
             "direction": {"x": 0, "y": 1},
@@ -24184,6 +24210,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, -1, 0, 0.8374999999999999, 0.45],
             "direction": {"x": 0, "y": 1},
@@ -24326,20 +24353,16 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [
-              [0.4375, 0.6625],
-              [0.5875, 0.6625],
-              [0.5875, 0.8125],
-              [0.4375, 0.8125]
-            ]
+            [[0.4375, 0.5], [0.5875, 0.5], [0.5875, 0.65], [0.4375, 0.65]]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, -1, 1, 0, 0.4375, 0.8125],
+            "transform": [0, -1, 1, 0, 0.4375, 0.6499999999999999],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 0,
             "y": null
@@ -24355,6 +24378,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 1.425, 0.35],
             "direction": {"x": 0, "y": 1},
@@ -24537,6 +24561,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 1.9375, 0.35],
             "direction": {"x": 0, "y": 1},
@@ -24554,6 +24579,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 2.9375, 0.35],
             "direction": {"x": 0, "y": 1},
@@ -24571,6 +24597,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 3.9375, 0.35],
             "direction": {"x": 0, "y": 1},
@@ -25386,6 +25413,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [1, 0, 0, 1, 11.2625, 12.8225],
             "direction": {"x": 1, "y": 0},
@@ -25407,6 +25435,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [-1, 0, 0, 1, 11.7875, 11.9],
             "direction": {"x": -1, "y": 0},
@@ -25429,6 +25458,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [-1, 0, 0, 1, 11.775, 10.925],
             "direction": {"x": -1, "y": 0},
@@ -26930,6 +26960,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [-1, 0, 0, -1, 0.7375, 0.6775],
             "direction": {"x": -1, "y": 0},
@@ -26946,6 +26977,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 0.21249999999999997, 1.5999999999999999],
             "direction": {"x": 1, "y": 0},
@@ -26963,6 +26995,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 0.22499999999999998, 2.5749999999999997],
             "direction": {"x": 1, "y": 0},
@@ -31105,6 +31138,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 9.5225, 6.7875000000000005],
             "direction": {"x": 0, "y": 1},
@@ -31121,6 +31155,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 10.45, 7.2625],
             "direction": {"x": 0, "y": -1},
@@ -31143,6 +31178,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 11.325, 7.2625],
             "direction": {"x": 0, "y": -1},
@@ -33117,6 +33153,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, -1, 0, 2.3375, 0.45],
             "direction": {"x": 0, "y": 1},
@@ -34256,15 +34293,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[1.4375, 0.35], [1.5875, 0.35], [1.5875, 0.5], [1.4375, 0.5]]
+            [
+              [1.4375, 0.3125],
+              [1.5875, 0.3125],
+              [1.5875, 0.4625],
+              [1.4375, 0.4625]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
-            "transform": [0, 1, 1, 0, 1.4375, 0.35],
+            "transform": [0, 1, 1, 0, 1.4375, 0.3125],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 4,
             "y": null
@@ -34281,6 +34324,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 2.3125, 0.8],
             "direction": {"x": 0, "y": -1},
@@ -34290,15 +34334,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[0.3625, 0.65], [0.5125, 0.65], [0.5125, 0.8], [0.3625, 0.8]]
+            [
+              [0.3625, 0.4875],
+              [0.5125, 0.4875],
+              [0.5125, 0.6375],
+              [0.3625, 0.6375]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, -1, 1, 0, 0.3625, 0.8],
+            "transform": [0, -1, 1, 0, 0.3625, 0.6375],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 6,
             "y": null,
@@ -34395,15 +34445,15 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [1.225, 0],
-              [1.775, 0],
-              [1.775, 0.395],
-              [1.7125, 0.5975],
-              [1.6125, 0.7875],
-              [1.5, 0.7875],
-              [1.3875, 0.7875],
-              [1.275, 0.5925],
-              [1.225, 0.395]
+              [1.225, -0.0375],
+              [1.775, -0.0375],
+              [1.775, 0.3575],
+              [1.7125, 0.56],
+              [1.6125, 0.75],
+              [1.5, 0.75],
+              [1.3875, 0.75],
+              [1.275, 0.555],
+              [1.225, 0.3575]
             ]
           ],
           "meta": {
@@ -34413,8 +34463,8 @@
             "nav-outset": 6,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
-            "y": 0.7,
-            "transform": [1, 0, 0, 1, 1.2125, 0]
+            "y": 0.6,
+            "transform": [1, 0, 0, 1, 1.2125, -0.0375]
           }
         },
         {
@@ -34437,7 +34487,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -36323,10 +36373,10 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [14.2952, 3.4127],
-              [14.2952, 3.5627],
-              [14.1452, 3.5627],
-              [14.1452, 3.4127]
+              [14.1327, 3.4127],
+              [14.1327, 3.5627],
+              [13.9827, 3.5627],
+              [13.9827, 3.4127]
             ]
           ],
           "meta": {
@@ -36334,8 +36384,9 @@
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [-1, 0, 0, 1, 14.29523, 3.41268],
+            "transform": [-1, 0, 0, 1, 14.13273, 3.41268],
             "direction": {"x": -1, "y": 0},
             "obstacleId": 50,
             "y": null
@@ -36356,6 +36407,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, 1, 13.83273, 4.40018],
             "direction": {"x": 1, "y": 0},
@@ -36799,6 +36851,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, 1, 21.417753, 18.447885],
             "direction": {"x": 1, "y": 0},
@@ -36821,6 +36874,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, 1, 21.417753, 19.447885],
             "direction": {"x": 1, "y": 0},
@@ -36843,6 +36897,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, 1, 21.417753, 20.447885],
             "direction": {"x": 1, "y": 0},
@@ -36910,6 +36965,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 21.367753, 11.602115],
             "direction": {"x": 1, "y": 0},
@@ -36932,6 +36988,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 21.367753, 10.602115],
             "direction": {"x": 1, "y": 0},
@@ -36954,6 +37011,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 21.367753, 9.602115],
             "direction": {"x": 1, "y": 0},
@@ -42776,15 +42834,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[1.4375, 0.35], [1.5875, 0.35], [1.5875, 0.5], [1.4375, 0.5]]
+            [
+              [1.4375, 0.3125],
+              [1.5875, 0.3125],
+              [1.5875, 0.4625],
+              [1.4375, 0.4625]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
-            "transform": [0, 1, 1, 0, 1.4375, 0.35],
+            "transform": [0, 1, 1, 0, 1.4375, 0.3125],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 8,
             "y": null
@@ -42801,6 +42865,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 2.3125, 0.8],
             "direction": {"x": 0, "y": -1},
@@ -42810,15 +42875,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[0.3625, 0.65], [0.5125, 0.65], [0.5125, 0.8], [0.3625, 0.8]]
+            [
+              [0.3625, 0.4875],
+              [0.5125, 0.4875],
+              [0.5125, 0.6375],
+              [0.3625, 0.6375]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, -1, 1, 0, 0.3625, 0.8],
+            "transform": [0, -1, 1, 0, 0.3625, 0.6375],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 10,
             "y": null,
@@ -43081,6 +43152,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, -1, 0, 2.3375, 11.55],
             "direction": {"x": 0, "y": -1},
@@ -43213,6 +43285,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, -1, 0, 5.3375, 11.55],
             "direction": {"x": 0, "y": -1},
@@ -43410,15 +43483,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[0.35, 13.5625], [0.35, 13.4125], [0.5, 13.4125], [0.5, 13.5625]]
+            [
+              [0.3125, 13.5625],
+              [0.3125, 13.4125],
+              [0.4625, 13.4125],
+              [0.4625, 13.5625]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
-            "transform": [1, 0, 0, -1, 0.35, 13.5625],
+            "transform": [1, 0, 0, -1, 0.3125, 13.5625],
             "direction": {"x": 1, "y": 0},
             "obstacleId": 27,
             "y": null
@@ -43435,6 +43514,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [-1, 0, 0, -1, 0.8, 12.6875],
             "direction": {"x": -1, "y": 0},
@@ -43444,15 +43524,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[0.65, 14.6375], [0.65, 14.4875], [0.8, 14.4875], [0.8, 14.6375]]
+            [
+              [0.4875, 14.6375],
+              [0.4875, 14.4875],
+              [0.6375, 14.4875],
+              [0.6375, 14.6375]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [-1, 0, 0, -1, 0.8, 14.6375],
+            "transform": [-1, 0, 0, -1, 0.6375, 14.6375],
             "direction": {"x": -1, "y": 0},
             "obstacleId": 29,
             "y": null,
@@ -44420,6 +44506,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 18.535, 8.3],
             "direction": {"x": 0, "y": 1},
@@ -44441,6 +44528,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 19.4625, 8.775],
             "direction": {"x": 0, "y": -1},
@@ -44463,6 +44551,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 20.3375, 8.775],
             "direction": {"x": 0, "y": -1},
@@ -44817,15 +44906,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[28.5625, 0.5], [28.4125, 0.5], [28.4125, 0.35], [28.5625, 0.35]]
+            [
+              [28.5625, 0.4625],
+              [28.4125, 0.4625],
+              [28.4125, 0.3125],
+              [28.5625, 0.3125]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
-            "transform": [0, 1, -1, 0, 28.5625, 0.35],
+            "transform": [0, 1, -1, 0, 28.5625, 0.3125],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 68,
             "y": null
@@ -44842,6 +44937,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, -1, -1, 0, 27.6875, 0.8],
             "direction": {"x": 0, "y": -1},
@@ -44851,15 +44947,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[29.6375, 0.8], [29.4875, 0.8], [29.4875, 0.65], [29.6375, 0.65]]
+            [
+              [29.6375, 0.6375],
+              [29.4875, 0.6375],
+              [29.4875, 0.4875],
+              [29.6375, 0.4875]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, -1, -1, 0, 29.6375, 0.8],
+            "transform": [0, -1, -1, 0, 29.6375, 0.6375],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 70,
             "y": null,
@@ -45614,15 +45716,15 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [1.225, 0],
-              [1.775, 0],
-              [1.775, 0.395],
-              [1.7125, 0.5975],
-              [1.6125, 0.7875],
-              [1.5, 0.7875],
-              [1.3875, 0.7875],
-              [1.275, 0.5925],
-              [1.225, 0.395]
+              [1.225, -0.0375],
+              [1.775, -0.0375],
+              [1.775, 0.3575],
+              [1.7125, 0.56],
+              [1.6125, 0.75],
+              [1.5, 0.75],
+              [1.3875, 0.75],
+              [1.275, 0.555],
+              [1.225, 0.3575]
             ]
           ],
           "meta": {
@@ -45632,8 +45734,8 @@
             "nav-outset": 6,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
-            "y": 0.7,
-            "transform": [1, 0, 0, 1, 1.2125, 0]
+            "y": 0.6,
+            "transform": [1, 0, 0, 1, 1.2125, -0.0375]
           }
         },
         {
@@ -45656,7 +45758,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -46006,15 +46108,15 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [0, 13.775],
-              [0, 13.225],
-              [0.395, 13.225],
-              [0.5975, 13.2875],
-              [0.7875, 13.3875],
-              [0.7875, 13.5],
-              [0.7875, 13.6125],
-              [0.5925, 13.725],
-              [0.395, 13.775]
+              [-0.0375, 13.775],
+              [-0.0375, 13.225],
+              [0.3575, 13.225],
+              [0.56, 13.2875],
+              [0.75, 13.3875],
+              [0.75, 13.5],
+              [0.75, 13.6125],
+              [0.555, 13.725],
+              [0.3575, 13.775]
             ]
           ],
           "meta": {
@@ -46024,8 +46126,8 @@
             "nav-outset": 6,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
-            "y": 0.7,
-            "transform": [0, -1, 1, 0, 0, 13.7875]
+            "y": 0.6,
+            "transform": [0, -1, 1, 0, -0.0375, 13.7875]
           }
         },
         {
@@ -46048,7 +46150,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -47048,15 +47150,15 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [28.775, 0.395],
-              [28.725, 0.5925],
-              [28.6125, 0.7875],
-              [28.5, 0.7875],
-              [28.3875, 0.7875],
-              [28.2875, 0.5975],
-              [28.225, 0.395],
-              [28.225, 0],
-              [28.775, 0]
+              [28.775, 0.3575],
+              [28.725, 0.555],
+              [28.6125, 0.75],
+              [28.5, 0.75],
+              [28.3875, 0.75],
+              [28.2875, 0.56],
+              [28.225, 0.3575],
+              [28.225, -0.0375],
+              [28.775, -0.0375]
             ]
           ],
           "meta": {
@@ -47066,8 +47168,8 @@
             "nav-outset": 6,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
-            "y": 0.7,
-            "transform": [-1, 0, 0, 1, 28.7875, 0]
+            "y": 0.6,
+            "transform": [-1, 0, 0, 1, 28.7875, -0.0375]
           }
         },
         {
@@ -47090,7 +47192,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -49744,6 +49846,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 26.4435, 14.66575],
             "direction": {"x": 0, "y": -1},
@@ -49766,6 +49869,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 27.4435, 14.66575],
             "direction": {"x": 0, "y": -1},
@@ -49788,6 +49892,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 28.4435, 14.66575],
             "direction": {"x": 0, "y": -1},
@@ -49810,6 +49915,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 29.4435, 14.66575],
             "direction": {"x": 0, "y": -1},
@@ -51667,6 +51773,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 29.209999999999997, 27.832],
             "direction": {"x": 1, "y": 0},
@@ -51688,6 +51795,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [-1, 0, 0, -1, 29.66575, 29.311750000000004],
             "direction": {"x": -1, "y": 0},
@@ -55000,7 +55108,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -57160,6 +57268,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 2.4375, 0.33425],
             "direction": {"x": 0, "y": 1},
@@ -57182,6 +57291,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 3.4375, 0.33425],
             "direction": {"x": 0, "y": 1},
@@ -57204,6 +57314,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 4.4375, 0.33425],
             "direction": {"x": 0, "y": 1},
@@ -57226,6 +57337,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 5.4375, 0.33425],
             "direction": {"x": 0, "y": 1},
@@ -61290,6 +61402,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [-1, 0, 0, -1, 0.7837500000000001, 3.82575],
             "direction": {"x": -1, "y": 0},
@@ -61306,6 +61419,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 0.32799999999999996, 5.3055],
             "direction": {"x": 1, "y": 0},
@@ -61760,7 +61874,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -61963,6 +62077,7 @@
             "do": "stand",
             "on": true,
             "y": 0,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 0.185, 0.7375],
             "direction": {"x": 0, "y": -1},
@@ -62767,10 +62882,10 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [10.4375, 14.5],
-              [10.5875, 14.5],
-              [10.5875, 14.65],
-              [10.4375, 14.65]
+              [10.4375, 14.5375],
+              [10.5875, 14.5375],
+              [10.5875, 14.6875],
+              [10.4375, 14.6875]
             ]
           ],
           "meta": {
@@ -62778,8 +62893,9 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
-            "transform": [0, -1, 1, 0, 10.4375, 14.65],
+            "transform": [0, -1, 1, 0, 10.4375, 14.6875],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 4,
             "y": null
@@ -62801,6 +62917,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 11.3125, 14.2],
             "direction": {"x": 0, "y": 1},
@@ -62810,15 +62927,21 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[9.3625, 14.2], [9.5125, 14.2], [9.5125, 14.35], [9.3625, 14.35]]
+            [
+              [9.3625, 14.3625],
+              [9.5125, 14.3625],
+              [9.5125, 14.5125],
+              [9.3625, 14.5125]
+            ]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, 1, 1, 0, 9.3625, 14.2],
+            "transform": [0, 1, 1, 0, 9.3625, 14.3625],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 6,
             "y": null,
@@ -63016,10 +63139,10 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [13.4375, 14.5],
-              [13.5875, 14.5],
-              [13.5875, 14.65],
-              [13.4375, 14.65]
+              [13.4375, 14.5375],
+              [13.5875, 14.5375],
+              [13.5875, 14.6875],
+              [13.4375, 14.6875]
             ]
           ],
           "meta": {
@@ -63027,8 +63150,9 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
-            "transform": [0, -1, 1, 0, 13.4375, 14.65],
+            "transform": [0, -1, 1, 0, 13.4375, 14.6875],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 11,
             "y": null
@@ -63050,6 +63174,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 14.3125, 14.2],
             "direction": {"x": 0, "y": 1},
@@ -63060,10 +63185,10 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [12.3625, 14.2],
-              [12.5125, 14.2],
-              [12.5125, 14.35],
-              [12.3625, 14.35]
+              [12.3625, 14.3625],
+              [12.5125, 14.3625],
+              [12.5125, 14.5125],
+              [12.3625, 14.5125]
             ]
           ],
           "meta": {
@@ -63071,8 +63196,9 @@
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, 1, 1, 0, 12.3625, 14.2],
+            "transform": [0, 1, 1, 0, 12.3625, 14.3625],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 13,
             "y": null,
@@ -63277,10 +63403,10 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [16.5625, 14.65],
-              [16.4125, 14.65],
-              [16.4125, 14.5],
-              [16.5625, 14.5]
+              [16.5625, 14.6875],
+              [16.4125, 14.6875],
+              [16.4125, 14.5375],
+              [16.5625, 14.5375]
             ]
           ],
           "meta": {
@@ -63288,8 +63414,9 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
-            "transform": [0, -1, -1, 0, 16.5625, 14.65],
+            "transform": [0, -1, -1, 0, 16.5625, 14.6875],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 18,
             "y": null
@@ -63311,6 +63438,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, 1, -1, 0, 15.6875, 14.2],
             "direction": {"x": 0, "y": 1},
@@ -63321,10 +63449,10 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [17.6375, 14.35],
-              [17.4875, 14.35],
-              [17.4875, 14.2],
-              [17.6375, 14.2]
+              [17.6375, 14.5125],
+              [17.4875, 14.5125],
+              [17.4875, 14.3625],
+              [17.6375, 14.3625]
             ]
           ],
           "meta": {
@@ -63332,8 +63460,9 @@
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, 1, -1, 0, 17.6375, 14.2],
+            "transform": [0, 1, -1, 0, 17.6375, 14.3625],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 20,
             "y": null,
@@ -63538,10 +63667,10 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [19.5625, 14.65],
-              [19.4125, 14.65],
-              [19.4125, 14.5],
-              [19.5625, 14.5]
+              [19.5625, 14.6875],
+              [19.4125, 14.6875],
+              [19.4125, 14.5375],
+              [19.5625, 14.5375]
             ]
           ],
           "meta": {
@@ -63549,8 +63678,9 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
-            "transform": [0, -1, -1, 0, 19.5625, 14.65],
+            "transform": [0, -1, -1, 0, 19.5625, 14.6875],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 25,
             "y": null
@@ -63572,6 +63702,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, 1, -1, 0, 18.6875, 14.2],
             "direction": {"x": 0, "y": 1},
@@ -63582,10 +63713,10 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [20.6375, 14.35],
-              [20.4875, 14.35],
-              [20.4875, 14.2],
-              [20.6375, 14.2]
+              [20.6375, 14.5125],
+              [20.4875, 14.5125],
+              [20.4875, 14.3625],
+              [20.6375, 14.3625]
             ]
           ],
           "meta": {
@@ -63593,8 +63724,9 @@
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, 1, -1, 0, 20.6375, 14.2],
+            "transform": [0, 1, -1, 0, 20.6375, 14.3625],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 27,
             "y": null,
@@ -64058,6 +64190,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 6.45, 3.8375],
             "direction": {"x": 1, "y": 0},
@@ -64216,6 +64349,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 9.45, 3.8375],
             "direction": {"x": 1, "y": 0},
@@ -64376,6 +64510,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 12.45, 3.8375],
             "direction": {"x": 1, "y": 0},
@@ -64541,6 +64676,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [-1, 0, 0, -1, 17.55, 3.8375],
             "direction": {"x": -1, "y": 0},
@@ -65307,6 +65443,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [-1, 0, 0, 1, 18.7825, 2.3200000000000003],
             "direction": {"x": -1, "y": 0},
@@ -65328,6 +65465,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, 1, 18.3325, 1.4425],
             "direction": {"x": 1, "y": 0},
@@ -65338,20 +65476,16 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [
-              [18.8325, 0.375],
-              [18.8325, 0.525],
-              [18.6825, 0.525],
-              [18.6825, 0.375]
-            ]
+            [[18.995, 0.375], [18.995, 0.525], [18.845, 0.525], [18.845, 0.375]]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [1, 0, 0, 1, 18.6825, 0.375],
+            "transform": [1, 0, 0, 1, 18.845, 0.375],
             "direction": {"x": 1, "y": 0},
             "obstacleId": 117,
             "y": null,
@@ -65851,15 +65985,15 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [10.225, 14.605],
-              [10.275, 14.4075],
-              [10.3875, 14.2125],
-              [10.5, 14.2125],
-              [10.6125, 14.2125],
-              [10.7125, 14.4025],
-              [10.775, 14.605],
-              [10.775, 15],
-              [10.225, 15]
+              [10.225, 14.6425],
+              [10.275, 14.445],
+              [10.3875, 14.25],
+              [10.5, 14.25],
+              [10.6125, 14.25],
+              [10.7125, 14.44],
+              [10.775, 14.6425],
+              [10.775, 15.0375],
+              [10.225, 15.0375]
             ]
           ],
           "meta": {
@@ -65869,8 +66003,8 @@
             "nav-outset": 6,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
-            "y": 0.7,
-            "transform": [1, 0, 0, -1, 10.2125, 15]
+            "y": 0.6,
+            "transform": [1, 0, 0, -1, 10.2125, 15.0375]
           }
         },
         {
@@ -65893,7 +66027,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -65989,15 +66123,15 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [13.225, 14.605],
-              [13.275, 14.4075],
-              [13.3875, 14.2125],
-              [13.5, 14.2125],
-              [13.6125, 14.2125],
-              [13.7125, 14.4025],
-              [13.775, 14.605],
-              [13.775, 15],
-              [13.225, 15]
+              [13.225, 14.6425],
+              [13.275, 14.445],
+              [13.3875, 14.25],
+              [13.5, 14.25],
+              [13.6125, 14.25],
+              [13.7125, 14.44],
+              [13.775, 14.6425],
+              [13.775, 15.0375],
+              [13.225, 15.0375]
             ]
           ],
           "meta": {
@@ -66007,8 +66141,8 @@
             "nav-outset": 6,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
-            "y": 0.7,
-            "transform": [1, 0, 0, -1, 13.2125, 15]
+            "y": 0.6,
+            "transform": [1, 0, 0, -1, 13.2125, 15.0375]
           }
         },
         {
@@ -66031,7 +66165,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -66129,15 +66263,15 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [16.775, 15],
-              [16.225, 15],
-              [16.225, 14.605],
-              [16.2875, 14.4025],
-              [16.3875, 14.2125],
-              [16.5, 14.2125],
-              [16.6125, 14.2125],
-              [16.725, 14.4075],
-              [16.775, 14.605]
+              [16.775, 15.0375],
+              [16.225, 15.0375],
+              [16.225, 14.6425],
+              [16.2875, 14.44],
+              [16.3875, 14.25],
+              [16.5, 14.25],
+              [16.6125, 14.25],
+              [16.725, 14.445],
+              [16.775, 14.6425]
             ]
           ],
           "meta": {
@@ -66147,8 +66281,8 @@
             "nav-outset": 6,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
-            "y": 0.7,
-            "transform": [-1, 0, 0, -1, 16.7875, 15]
+            "y": 0.6,
+            "transform": [-1, 0, 0, -1, 16.7875, 15.0375]
           }
         },
         {
@@ -66171,7 +66305,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -66269,15 +66403,15 @@
           "type": "Polygon",
           "coordinates": [
             [
-              [19.775, 15],
-              [19.225, 15],
-              [19.225, 14.605],
-              [19.2875, 14.4025],
-              [19.3875, 14.2125],
-              [19.5, 14.2125],
-              [19.6125, 14.2125],
-              [19.725, 14.4075],
-              [19.775, 14.605]
+              [19.775, 15.0375],
+              [19.225, 15.0375],
+              [19.225, 14.6425],
+              [19.2875, 14.44],
+              [19.3875, 14.25],
+              [19.5, 14.25],
+              [19.6125, 14.25],
+              [19.725, 14.445],
+              [19.775, 14.6425]
             ]
           ],
           "meta": {
@@ -66287,8 +66421,8 @@
             "nav-outset": 6,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
-            "y": 0.7,
-            "transform": [-1, 0, 0, -1, 19.7875, 15]
+            "y": 0.6,
+            "transform": [-1, 0, 0, -1, 19.7875, 15.0375]
           }
         },
         {
@@ -66311,7 +66445,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -68359,7 +68493,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -69475,6 +69609,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [1, 0, 0, -1, 0.45, 3.8375],
             "direction": {"x": 1, "y": 0},
@@ -71015,6 +71150,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, 1, -1, 0, 2.1799999999999997, 5.2175],
             "direction": {"x": 0, "y": 1},
@@ -71036,6 +71172,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, -1, -1, 0, 3.0575, 5.6675],
             "direction": {"x": 0, "y": -1},
@@ -71046,15 +71183,16 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[4.125, 5.3175], [3.975, 5.3175], [3.975, 5.1675], [4.125, 5.1675]]
+            [[4.125, 5.155], [3.975, 5.155], [3.975, 5.005], [4.125, 5.005]]
           ],
           "meta": {
             "decor": true,
             "point": true,
             "do": "stand",
             "on": true,
+            "idle": "shower",
             "img": "arrow",
-            "transform": [0, -1, -1, 0, 4.125, 5.3175],
+            "transform": [0, -1, -1, 0, 4.125, 5.155],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 11,
             "y": null,
@@ -71260,7 +71398,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -72236,6 +72374,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 27.6675, 0.38749999999999996],
             "direction": {"x": 0, "y": 1},
@@ -72259,6 +72398,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 29.1925, 0.8375],
             "direction": {"x": 0, "y": -1},
@@ -72962,7 +73102,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,
@@ -73522,6 +73662,7 @@
             "point": true,
             "do": "sit",
             "on": true,
+            "idle": "sit_toilet",
             "img": "arrow",
             "transform": [0, 1, 1, 0, 0.6675, 0.38749999999999996],
             "direction": {"x": 0, "y": 1},
@@ -73545,6 +73686,7 @@
             "do": "stand",
             "on": true,
             "y": 0.01,
+            "idle": "wash_hands",
             "img": "arrow",
             "transform": [0, -1, 1, 0, 2.1925, 0.8375],
             "direction": {"x": 0, "y": -1},
@@ -73718,7 +73860,7 @@
             "sink": true,
             "h": 0.2,
             "inset": 0.025,
-            "nav-outset": 4,
+            "nav-outset": 6,
             "symKey": "extra--001--fresher",
             "origObstacleId": 0,
             "y": 0.65,

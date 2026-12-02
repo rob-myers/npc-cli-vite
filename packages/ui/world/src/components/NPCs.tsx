@@ -59,7 +59,7 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { emptyAnimationClip, type HitOutcome } from "./npc-animation";
+import { emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
 import useNearbyNpcs from "./use-nearby-npcs";
@@ -395,8 +395,17 @@ export default function NPCs() {
           // like a jerk
           npc.anim.face.rate =
             speed > 0.05 && npc.anim.strafe !== true ? Math.min(1, speed / agentConfig.maxSpeed.walk) : 0; // strafing holds it
-          // backing away they face whence they go
-          if (speed > 0.05) npc.anim.face.target = Math.atan2(vx, vz) + (npc.anim.backwards === true ? 0 : Math.PI);
+          const [dvx, , dvz] = agent.desiredVelocity;
+          // pushed back against their way, e.g. by a walker met head-on, they keep their facing
+          if (speed > 0.05 && vx * dvx + vz * dvz >= 0) {
+            const along = Math.atan2(vx, vz);
+            /** Their way, else where they go */
+            const way = Math.hypot(dvx, dvz) > 0.05 ? Math.atan2(dvx, dvz) : along;
+            const max = npcConfig.angle.swerveFace;
+            const off = THREE.MathUtils.clamp(deltaAngle(way, along), -max, max);
+            // backing away they face whence they go
+            npc.anim.face.target = way + off + (npc.anim.backwards === true ? 0 : Math.PI);
+          }
 
           const [tx, , tz] = agent.targetPosition;
           const targetDist = Math.hypot(tx - npc.position.x, tz - npc.position.z);
@@ -604,7 +613,10 @@ export default function NPCs() {
           state.doableToNpc[decorKey] = npcKey;
         }
         state.npcToDoable[npcKey] = decorKey;
-        state.npc[npcKey]?.setHardPin(decorKey !== null); // at a doable on the navmesh, they keep their place
+        const npc = state.npc[npcKey];
+        npc?.setHardPin(decorKey !== null); // at a doable on the navmesh, they keep their place
+        const left = typeof currentDecorKey === "string" ? w.decor.byKey[currentDecorKey] : undefined;
+        if (npc && decorKey === null && left) leaveDoableIdle(npc, left.meta); // e.g. walking off a shower
         w.events.next({ key: "npc-do", npcKey, decorKey });
         // only a bed, left or taken, can change whose label clears a bunk
         const isBed = (key: unknown) => typeof key === "string" && w.decor.byKey[key]?.meta.do === "lie";
@@ -1249,16 +1261,22 @@ function getAgentParams(): crowd.AgentParams {
   };
 }
 
+/** A doable's rest clip: its `meta.idle` if a clip of the same posture, e.g. `do=sit idle=sit_toilet` */
 function metaToIdleAnimationClipKey(meta: Meta): AnimationClipKey {
-  switch (meta.do) {
-    case "sit":
-      return "sit";
-    case "lie":
-      return "lie";
-    case "stand":
-      return "breathe";
-    default:
-      return defaultIdleAnimationClipKey;
+  const base = meta.do === "sit" ? "sit" : meta.do === "lie" ? "lie" : meta.do === "stand" ? "breathe" : null;
+  if (base === null) return defaultIdleAnimationClipKey;
+  const { idle } = meta;
+  return isClipKey(idle) && postureOf(idle) === postureOf(base) ? idle : base;
+}
+
+function isClipKey(key: unknown): key is AnimationClipKey {
+  return typeof key === "string" && key in fromAnimationClipKey;
+}
+
+/** Back to the default idle on leaving a doable, unless their idle has changed since, e.g. drawn */
+function leaveDoableIdle(npc: Npc, meta: Meta) {
+  if (npc.anim.idleClip === npc.clips[metaToIdleAnimationClipKey(meta)]) {
+    npc.anim.idleClip = npc.clips[defaultIdleAnimationClipKey];
   }
 }
 

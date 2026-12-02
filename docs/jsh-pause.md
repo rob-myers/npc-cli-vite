@@ -44,21 +44,6 @@ The reasons in use:
 
 It is typed `HoldReason` (`session.ts`): `"jsh-pane"`, `"manual"`, else any string, i.e. a pause group's key.
 
-## The `always` ptag
-
-A process tagged `always: true` (`ProcessTag.always`) is only ever paused by hand: `killProcesses` skips it
-for any STOP with a reason, so neither the Jsh pane nor any pause group holds it, and one spawned
-whilst the pane is paused starts running. Unlike `setPausable`, which leaves one group, it leaves them all
-— and stays out, where a plain CONT lasts only until the next pause.
-
-- **A job**: `sessionApi.setAlways(sessionKey, pgid, always)` tags every process of it, as the tags
-  popover of `<Jobs>` does (the row's ellipsis, which also lists the job's other ptags).
-- **A process**: `ptags always` or `api.setPtags({ always: true })`, inherited by children spawned
-  later; `ptags always=false` or `always=undefined` undoes it — only `true` counts, as with `WORLD_PAUSABLE`.
-- Gaining it sheds every hold bar `"manual"` (`sessionApi.shedHolds`), so a job paused by the World
-  resumes at once. Losing it pauses nothing until the next pause.
-- Per process, so tag the whole job: in `pick | move` tagging `move` alone leaves `pick` to pause.
-
 ## The Jsh pane's pause
 
 Pausing the pane (`<Tty disabled>`) does not pause the terminal: it suspends whatever is running at
@@ -101,6 +86,20 @@ later descendants.
   `false`. An inherited `false` beats a module default, so an opted-out process's descendants stay out.
   A job keeps running only if none of its processes is a member: in `pick | move`, `move` makes the
   whole job pause, `pick` included.
+- **A whole process group, by hand:** `sessionApi.overridePtag(sessionKey, pgid, ptag, value)` overrides the ptag
+  for the process group, over its processes' own, which stay as they are. It is kept per pgid (`session.ptagsOverride`),
+  so it covers processes spawned later and beats their `setPausable`. `undefined` drops it.
+  - `sessionApi.isGroupTagged` says whether a process group is a member: as overridden, else if any process is.
+    `sessionApi.isPtagOverridden` says whether it overrides the ptag at all.
+  - Setting or dropping one releases the group at once, or holds it if the pause group is paused (`PauseGroup.paused`).
+  - In `<Jobs>`, a job's ptags show in its source's tooltip as `KEY=values`. A `*_PAUSABLE` one toggles between
+    an override, in italics, and the group's own values. A reset re-applies it.
+  - **Saved:** a background process group started with `PTAGS_STORAGE_KEY={storageKey}` (`ProcessTag.ptagsStorageKey`)
+    restores `{ storageKey, overrides }` from localStorage as it spawns (`sessionApi.restorePtagsOverride`), and
+    `overridePtag` saves it back. A storage error is warned of and ignored (`shell/storage.ts`).
+    `sessionApi.forgetSavedPtag` drops one saved override, from running groups too. `sessionApi.forgetPtagsStorage`
+    forgets them all, running groups keeping theirs unsaved. `<Jobs>` marks a saved override with a floppy disk
+    icon. Autorun passes one per entry (`docs/autorun.md`).
 
 Opted out today, because each must work whilst the World is paused (e.g. `phaser rob --raise`):
 

@@ -77,15 +77,15 @@
         },
         {
           "id": "371cc26c-ae97-4c5a-ab44-8af4063fcf9a",
-          "name": "extra--002--fresher y=0.7",
+          "name": "extra--002--fresher y=0.6",
           "locked": true,
           "visible": true,
-          "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 48.5, "f": 0},
+          "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 48.5, "f": -1.5},
           "type": "symbol",
           "srcKey": "extra--002--fresher",
           "baseRect": {"width": 24, "height": 32},
           "offset": {"x": 0, "y": 0},
-          "cssTransform": "matrix(1, 0, 0, 1, 48.5, 0)"
+          "cssTransform": "matrix(1, 0, 0, 1, 48.5, -1.5)"
         },
         {
           "id": "903360e1-2170-43f3-b5d8-ed237e0f04af",

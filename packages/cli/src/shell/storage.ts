@@ -1,6 +1,7 @@
-import type { LocalStore } from "@npc-cli/util/local-store";
 import { jsStringify, restoreFromPersistedJsStringify, warn } from "@npc-cli/util/legacy/generic";
+import type { LocalStore } from "@npc-cli/util/local-store";
 import { createLocalStore, removeLocalStorageKeys } from "@npc-cli/util/local-store";
+import type { Ptags } from "./session";
 
 /**
  * Everything a tty persists lives under one key per session, plus one for `/shared`:
@@ -54,6 +55,42 @@ export function forgetBootstrapVars(sessionKey: string) {
     warn(`forgetBootstrapVars: failed for ${sessionKey}`);
   }
 }
+
+/** A process group's ptag overrides, saved under `storageKey` if it has one — see `ProcessTag.ptagsStorageKey` */
+export type PtagsOverride = { storageKey?: string; overrides: Ptags };
+
+/** Process groups' ptag overrides in localStorage, each under its `storageKey`. A storage error is warned of and ignored */
+export const ptagsOverrideStore = {
+  /** Removes the overrides saved under `storageKey` */
+  forget(storageKey: string) {
+    try {
+      localStorage.removeItem(storageKey);
+    } catch (e) {
+      warn(`ptagsOverrideStore.forget: ${storageKey}: ${e}`);
+    }
+  },
+  /** The overrides saved under `storageKey`, else none */
+  load(storageKey: string): PtagsOverride {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null") as null | PtagsOverride;
+      const overrides = typeof saved?.overrides === "object" ? saved.overrides : {};
+      return { storageKey, overrides: { ...overrides } };
+    } catch (e) {
+      warn(`ptagsOverrideStore.load: ${storageKey}: ${e}`);
+      return { storageKey, overrides: {} };
+    }
+  },
+  /** Saves the overrides under their `storageKey`, removed if none */
+  save({ storageKey, overrides }: PtagsOverride) {
+    if (storageKey === undefined) return;
+    if (Object.keys(overrides).length === 0) return ptagsOverrideStore.forget(storageKey);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ storageKey, overrides }));
+    } catch (e) {
+      warn(`ptagsOverrideStore.save: ${storageKey}: ${e}`);
+    }
+  },
+};
 
 let sharedStore: undefined | LocalStore<SharedState>;
 
