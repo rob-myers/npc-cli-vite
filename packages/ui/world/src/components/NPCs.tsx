@@ -661,7 +661,6 @@ export default function NPCs() {
         } else if (error !== null) throw Error(error);
         if (gmRoomId === null) throw Error("must be in some room");
 
-        const prevIdleClip = w.n[npcKey]?.anim.idleClip;
         const playerExisted = w.player.exists();
 
         const npc = state.rawSpawn({ npcKey, doResult, groundPoint: groundAt, angle, as, closePolyResult, facing });
@@ -677,8 +676,7 @@ export default function NPCs() {
           });
         } else {
           if (as) npc.setSkin(as);
-          if (prevIdleClip !== npc.anim.idleClip)
-            npc.anim.setPose(npc.anim.idleClip.name as AnimationClipKey, { fade: 0 });
+          npc.anim.snapStill(); // else a walk cut short fades out here, its feet held where it stopped
           w.view.forceUpdate(0.01);
         }
         if (dead !== false) npc.anim.restoreDead(dead === true ? undefined : (dead as AnimationClipKey));
