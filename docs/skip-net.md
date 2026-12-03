@@ -23,7 +23,7 @@ A dithered desk with a floating toolbar, icons and windows (`desktop/Desktop.tsx
 - **Windowshade** rolls a window up to its bar, keeping its height in `shadedH`. Its box rolls it up. Rolled up, its box is greyed: a tap on its bar, not a drag, rolls it down. With a mouse, a double-click on its bar rolls it up or down instead, a single click only fronting it. A rolled-up bar overflows its one row, past the gap below.
 - **Resizing.** A window resizes from any edge or corner. Only the bottom-right grow box is drawn, larger on touch. The rest are invisible strips (`desktop/desktop.css`).
 - **Session picker.** An article window picks its tty in its title bar (`SessionPicker`, through `InTitle`), with a spinner whilst a run starts and "awaits {world}" whilst its World is not open.
-- **Opening.** A new window is cascaded from the last opened (`newWindow`), sized by its kind. An article window is then fitted to its article once loaded (`fit`, `FitWindow`), between 6 rows and `articleRows`. An item window is fitted to its item likewise, its width too, at most `itemCols`. One opened before its item is mounted keeps its default size. Picking another article in its bar fits it again. In that picker each row starts with its doc or video icon, yellow if any of its commands autoruns (`docs/autorun.md`).
+- **Opening.** A new window is cascaded from the last opened (`newWindow`), sized by its kind. An article window is then fitted to its article once loaded (`fit`, `FitWindow`), between 6 rows and `articleRows`. An item window is fitted to its item likewise, its width too, at most `itemCols`, measured at the item's own width. After that the item is as wide as its window, a container its layout follows (`ItemPane`), so it scales as the window is resized. One opened before its item is mounted keeps its default size. Picking another article in its bar fits it again. In that picker each row starts with its doc or video icon, yellow if any of its commands autoruns (`docs/autorun.md`).
 - **Opened from outside.** `meta.opening` is a window to open once SkipNet is shown, then cleared. A new one is centred in the desk's view (`open`'s `centre`), and `distractionFree` turns that mode on. The app's `openArticle` sets it (`intro-service.ts`), focusing the tab: the intro toast and the GlobalMenu's Intro video open `video/demo` this way.
 - **Sessions.** An article window runs in one session (`useWindowSession`). By default it is the first tty whose `WORLD_KEY` is SkipNet's World, else the first of all. Another may be picked, saved as the window's `sessionKey`. A picked session since removed gives way to the default.
 
@@ -65,7 +65,7 @@ Each file is shown in a frame of its own. Its sections share its key, so one win
 - `@mdx-js/rollup` in `packages/app/vite.config.ts` compiles them with no highlighter, so their fences stay raw.
 - `articleComponents` are in scope in each:
   - `pre` is `ShellFence`: see [Code fences](#code-fences).
-  - `<Item itemKey="sidestep" />` shows a World item in place (`npc-sidestep`).
+  - `<Item itemKey="avoidance" />` shows a World item in place (`npc-sidestep`).
   - `<Video id="…" />` is a YouTube video loaded on click (`article/Video.tsx`, lazy, so its library loads only with it), e.g. `video/demo`.
   - `<SideNote>…</SideNote>` is an info icon in the text, showing the note on hover or press (a base-ui Popover with `openOnHover`, since a Tooltip ignores presses).
   - `<ActivationProcedures>…</ActivationProcedures>` and `<Description>…</Description>` are sections under a label-maker tape heading (`<TapeTitle title="…" />`). `<FileSection title="…">` is one with any title (`article/FileSection.tsx`). Inside each, a blank line follows the opening tag and precedes the closing one, so MDX reads fences.
@@ -118,5 +118,5 @@ A window of kind `chat` shows a giscus thread: GitHub Discussions in an iframe (
 
 An item is a component jsh mounts on the World: `w.skipNet.add({ key, title, Component })`, keyed, and `w.skipNet.remove(key)` (`use-world-skip-net.ts`, `JshCli.SkipNetItem`). A window of kind `item` shows one by its key (`ItemPane`). The desktop icons and File menu offer each one mounted (`useSkipNetItems`). An error in one shows in its place, cleared by a new item with its key.
 
-- jsh `sidestep` mounts **sidestep** (`docs/sidestep.md`).
+- jsh `sidestep` and `separate` share one item, **avoidance**, a tab for each that is on (`avoidance.tsx`, `addAvoidance`, `removeAvoidance`). It goes once neither is (`docs/sidestep.md`, `docs/separate.md`, Responses).
 - A World remount loses them: re-run what mounted them.

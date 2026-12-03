@@ -1,4 +1,7 @@
 import type { UseStateRef } from "@npc-cli/util";
+import { geomService } from "@npc-cli/util/geom-service";
+import { crowd as crowdApi } from "navcat/blocks";
+import { agentConfig } from "../const.npc";
 import { helper } from "../service/helper";
 import type { Npc } from "./npc";
 import { isBackStep } from "./npc-geometry";
@@ -74,4 +77,45 @@ export async function resumed(w: UseStateRef<WorldState>, npc: Npc) {
   const go = await pause.promise;
   w.e.pausedMoves.delete(npc.key);
   return go;
+}
+
+/**
+ * Their walk goes via `at`, then on as it was once past it towards `next`, or once their way to `next` keeps clear of `off`.
+ * Its move stays pending. `false` unless walking, not shuffling nor paused
+ */
+export function walkVia(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  at: Geom.VectJson,
+  next: Geom.VectJson,
+  off: NonNullable<Npc["via"]>["off"],
+) {
+  const { agent, agentId } = npc;
+  if (agent === null || agentId === null || agent.targetRef === null || npc.via != null) return false;
+  if (npc.isMoving() === false || npc.anim.shuffling === true || w.e.pausedMoves.has(npc.key)) return false; // busy
+  const result = w.npc.getClosestPoly(at, 0.1);
+  if (result.success === false) return false;
+  const [x, y, z] = agent.targetPosition;
+  const on = { ref: agent.targetRef, position: [x, y, z] as [number, number, number] };
+  if (crowdApi.requestMoveTarget(w.npc.crowd, agentId, result.nodeRef, result.position) === false) return false;
+  npc.via = {
+    from: { x: npc.position.x, y: npc.position.z },
+    at: { x: at.x, y: at.y },
+    next: { x: next.x, y: next.y },
+    off,
+    on,
+  };
+  agent.glide = true; // through the corner at their pace: navcat slows them into a path's end
+  return true;
+}
+
+/**
+ * Whether they are done with their walk's corner: within `viaReach`, past it along their way in from `from`,
+ * or with a straight way to `next` keeping clear of `off`, which needs it no longer
+ */
+export function pastVia(npc: Npc, { from, at, next, off }: NonNullable<Npc["via"]>) {
+  const [dx, dz] = [npc.position.x - at.x, npc.position.z - at.y];
+  if (Math.hypot(dx, dz) <= agentConfig.viaReach || dx * (at.x - from.x) + dz * (at.y - from.y) >= 0) return true;
+  const here = { x: npc.position.x, y: npc.position.z };
+  return geomService.getDistanceToSeg(off.at.x, off.at.y, here, next) >= off.by;
 }

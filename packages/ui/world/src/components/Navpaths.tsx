@@ -64,7 +64,7 @@ export function Navpaths() {
             const points = [[x, z], ...agent.corners.map(({ position: p }) => [p[0], p[2]])] as [number, number][];
             // lines alone, no disc per corner, as each takes an instance of Debug's shared mesh
             // biome-ignore format: succint
-            polylines.set(`navpaths-corners:${npc.key}`, { points, color: cornersColor, discRadius: 0, width: cornerWidth });
+            polylines.set(`navpaths-corners:${npc.key}`, { points, color: cornersColor[w.themeKey], discRadius: 0, width: cornerWidth[w.themeKey] });
             if (marked.has(npc.key)) continue;
             polylines.set(`navpaths-dst:${npc.key}`, { points: [[tx, tz]], color: markColor, discRadius });
             labels.set(`navpaths-dst:${npc.key}`, { x: tx, y: tz, text: npc.key });
@@ -111,6 +111,9 @@ export function Navpaths() {
           // a wasd key's moves are never drawn
           if (e.meta?.wasd === true) state.planned.delete(e.npcKey);
           else state.planned.add(e.npcKey);
+        } else if (e.key === "started-moving") {
+          // a paused move walking on says only this, e.g. one `separate` paused
+          if (w.n[e.npcKey]?.last.dst.meta?.wasd !== true) state.planned.add(e.npcKey);
         } else if (e.key === "stopped-moving") {
           state.planned.delete(e.npcKey);
         } else if (e.key === "removed-npcs") {
@@ -158,10 +161,11 @@ const pausedSyncMs = 250;
 /** Within this of their target, in metres, an agent is not moving */
 const stillDist = 0.05;
 const discRadius = 0.05;
-/** A corners line's width, in metres */
-const cornerWidth = 0.012;
+/** A corners line's width, in metres: wider on a light floor */
+const cornerWidth = { "dark-theme": 0.012, "light-theme": 0.024 } as const;
 const markColor = "#fbbf24";
-const cornersColor = "dodgerblue";
+/** Darker on a light floor */
+const cornersColor = { "dark-theme": "dodgerblue", "light-theme": "#0a1f80" } as const;
 
 /** A point on the floor, labelled */
 export type NavpathsMark = {

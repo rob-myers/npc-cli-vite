@@ -243,7 +243,7 @@ patchedDependencies:
     hash: b11198b442eff5565c6f59c98fa445722bef7d14ffc9aecc1f691d0b1fb38e80
     path: patches/javascript-stringify@2.1.0.patch
   navcat@0.4.1:
-    hash: 50e4a2020cda8168dc59ffcdb919bbc9ef16b6bba04f84ed1e1e079c5a8fc7ac
+    hash: c313f1c539b5ef49692e86e250b157bad46eb5c82f006f953cec18d6b3c1c629
     path: patches/navcat@0.4.1.patch
   three@0.184.0:
     hash: 5c983cc3bdba1221b430b92cec50e3666964fae1c6ac32110acb27cf42b761eb
@@ -439,7 +439,7 @@ importers:
         version: 12.23.26(react-dom@19.2.1(react@19.2.1))(react@19.2.1)
       navcat:
         specifier: 'catalog:'
-        version: 0.4.1(patch_hash=50e4a2020cda8168dc59ffcdb919bbc9ef16b6bba04f84ed1e1e079c5a8fc7ac)(three@0.184.0(patch_hash=5c983cc3bdba1221b430b92cec50e3666964fae1c6ac32110acb27cf42b761eb))
+        version: 0.4.1(patch_hash=c313f1c539b5ef49692e86e250b157bad46eb5c82f006f953cec18d6b3c1c629)(three@0.184.0(patch_hash=5c983cc3bdba1221b430b92cec50e3666964fae1c6ac32110acb27cf42b761eb))
       react:
         specifier: 'catalog:'
         version: 19.2.1
@@ -956,7 +956,7 @@ importers:
         version: 12.23.26(react-dom@19.2.1(react@19.2.1))(react@19.2.1)
       navcat:
         specifier: 'catalog:'
-        version: 0.4.1(patch_hash=50e4a2020cda8168dc59ffcdb919bbc9ef16b6bba04f84ed1e1e079c5a8fc7ac)(three@0.184.0(patch_hash=5c983cc3bdba1221b430b92cec50e3666964fae1c6ac32110acb27cf42b761eb))
+        version: 0.4.1(patch_hash=c313f1c539b5ef49692e86e250b157bad46eb5c82f006f953cec18d6b3c1c629)(three@0.184.0(patch_hash=5c983cc3bdba1221b430b92cec50e3666964fae1c6ac32110acb27cf42b761eb))
       react:
         specifier: 'catalog:'
         version: 19.2.1
@@ -6936,7 +6936,7 @@ snapshots:
 
   nanoid@3.3.11: {}
 
-  navcat@0.4.1(patch_hash=50e4a2020cda8168dc59ffcdb919bbc9ef16b6bba04f84ed1e1e079c5a8fc7ac)(three@0.184.0(patch_hash=5c983cc3bdba1221b430b92cec50e3666964fae1c6ac32110acb27cf42b761eb)):
+  navcat@0.4.1(patch_hash=c313f1c539b5ef49692e86e250b157bad46eb5c82f006f953cec18d6b3c1c629)(three@0.184.0(patch_hash=5c983cc3bdba1221b430b92cec50e3666964fae1c6ac32110acb27cf42b761eb)):
     dependencies:
       mathcat: 0.0.12
     optionalDependencies:

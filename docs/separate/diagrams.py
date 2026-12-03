@@ -1,5 +1,7 @@
-"""Writes the separate diagrams, seen from above at 100px a metre, to the folder it is run from."""
+"""Writes the separate diagrams, seen from above at 100px a metre, and its response flow, to the folder it is run from."""
+import sys
 from html import escape
+from pathlib import Path
 
 BG, TEXT, MUTED, DIM = "#1b1d22", "#e6e6e6", "#9aa0a6", "#7a8290"
 BLUE, GREEN, AMBER, RED, PURPLE, GREY = "#39f", "#3c6", "#f90", "#f33", "#a5f", "#8a8f98"
@@ -177,4 +179,40 @@ svg(
         (PURPLE, "1 to 4 chain: each within 1.5m of another, centre to centre, so one cluster"),
         (GREY, "5 is over 1.5m from all of them, so it is not in it"),
     ],
+)
+
+
+# The head-on response as a flow, drawn by sidestep's `flow`, so it looks like sidestep's
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "sidestep"))
+from diagrams import flow  # noqa: E402  sidestep's, first on the path
+
+flow(
+    "headon-response",
+    "a head-on: how separate responds, each look (act, redirectHeadOns, endPause)",
+    [
+        {"title": "head-on seen", "style": "blue",
+         "lines": ["their legs come within both radii and margin, within", "lookSecs, headings over 120° apart (facing)"]},
+        {"title": "redirect: one about to stop?", "lines": ["redirect is corner, one's route left under stillWithin,",
+                                                          "the other not by wasd, meeting at least soonest off"],
+         "fail": ("no: on to the act", "yellow")},
+        {"title": "redirect: a clear corner?", "lines": ["cornerPast within detour, the rest of the route clear,",
+                                                       "then the fast worker's detour op. Found: they bend, done"],
+         "fail": ("refused: on to the act", "yellow")},
+        {"title": "act: yield?", "lines": ["act is yield. who yields: further, closer or key.", "Never a wasd walker, nor to one about to stop"],
+         "fail": ("none: nothing", "yellow")},
+        {"title": "within?", "lines": ["the meeting is within `within` (1s), and this pair", "was not yielded within twice maxSecs"],
+         "fail": ("not yet: next look", "yellow")},
+        {"title": "pause", "lines": ["w.e.pauseMove: idle, their move still pending,", "their route, pace and destination kept"]},
+        {"title": "step aside", "lines": ["step now: once the other's corners reach them, else", "near: sidestep's own timing. side: own or any"],
+         "fail": ("refused: retried each look", "yellow")},
+        {"title": "route refreshed", "lines": ["stepped off where their route began: the fast", "worker's corners op, a bounded search to Paused.dst"]},
+        {"title": "walk on", "style": "green",
+         "lines": ["once walking on would meet no walker (slack), or", "after maxSecs unless a meeting is within `within`"]},
+    ],
+    notes=[
+        "back: home first shoves them back to where they paused, then walks them on (w.e.resumeMove, retried whilst refused).",
+        "Paused, they are no walker, so separate keeps them itself (s.paused). separate off walks on whoever it paused.",
+        "--debug says each: head-on rob/kate, rob bends past kate, rob yields to kate, rob walks on, clear.",
+    ],
+    brackets=[(1, 2, "redirect"), (3, 8, "yield")],
 )

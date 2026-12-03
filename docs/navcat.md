@@ -42,8 +42,9 @@ through Debug's polylines (`w.debug.setPolylines`) and text labels (`w.labels`):
 
 - **Corners:** each moving agent's, in blue, from where they stand. An agent is moving whilst its target is more
   than `stillDist` from it. A seated npc has no agent, so none. Whilst on, it keeps the npcs a move was asked of
-  (`planned`), from the World's `move-requested` until `stopped-moving`. A move whose destination has `meta.wasd`,
-  as `wasd_delta` sends, is never added: its path is tiny and renewed each step, so it would only flicker.
+  (`planned`), from the World's `move-requested` until `stopped-moving`, and again from `started-moving`, as a
+  paused move walking on says only that. A move whose destination has `meta.wasd`, as `wasd_delta` sends, is never
+  added: its path is tiny and renewed each step, so it would only flicker.
 - **Marks:** a small amber disc on the floor, labelled, e.g. `pick 2` or `rob 3`.
 - **Destinations:** a moving agent no mark names gets one at its target, labelled by its npcKey.
 
@@ -79,8 +80,8 @@ the prompt, when the typed command finishes (`ProcessMeta.groupCleanups`, run in
 ## The patch
 
 `navcat` (the recast/detour port the crowd runs on) is patched via pnpm —
-`patches/navcat@0.4.1.patch`, under `patchedDependencies` in `pnpm-workspace.yaml`. Four changes
-in `dist/blocks.js`, with types in `dist/blocks/agents/crowd.d.ts`, and one in `dist/index.js`.
+`patches/navcat@0.4.1.patch`, under `patchedDependencies` in `pnpm-workspace.yaml`. Five changes
+in `dist/blocks.js`, with types in `dist/blocks/agents/crowd.d.ts`, and one in `dist/index.js` (5).
 
 ### 1. Four corners, not three
 
@@ -167,6 +168,16 @@ and ended `stuck` rather than arriving:
 
 `w.e.move` does its part too: a target off the mesh is aimed at the mesh nearest it, as nothing could
 arrive at the point itself.
+
+### 6. An agent's pace: `speedScale` and `glide`
+
+In `dist/blocks.js`, two agent fields that `addAgent` sets, typed in `crowd.d.ts`.
+
+- **`speedScale`** (`1`) scales `maxSpeed` wherever the crowd reads it: steering, `desiredSpeed`
+  and the fastest velocity obstacle avoidance samples. So code setting `maxSpeed`, e.g. a
+  gait or a walk-in, needs no knowledge of it. `separate`'s `slow` sets it for a follower too close.
+- **`glide`** (`false`) skips `updateSteering`'s slowing within two radii of the path's end. A walk bent via a
+  corner (`w.e.redirect`, `docs/npc-moves.md`) aims their agent at the corner, so they glide until sent on.
 
 ### Editing the patch
 

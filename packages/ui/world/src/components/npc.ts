@@ -161,6 +161,15 @@ export class Npc {
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
   /** Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncIdleAvoid` */
   idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
+  /** A corner their walk goes via, then on to their agent's old target (`on`). See `walkVia` */
+  via: null | {
+    /** Where they were as the bend began */
+    from: Geom.VectJson;
+    at: Geom.VectJson;
+    next: Geom.VectJson;
+    off: { at: Geom.VectJson; by: number };
+    on: { ref: number; position: [number, number, number] };
+  } = null;
   /** Their skin's `move=warp` meta: every move fades straight there in `warpSecs`, `0` a blink. Else `null`, they walk */
   warpSecs: null | number = null;
   /** Their skin's `ignoreHits` meta, e.g. `ignoreHits=hit,armour`: shot so, they play nothing */
@@ -466,12 +475,14 @@ export class Npc {
   }
 
   /**
-   * An npc with an agent and a target has corners.
-   * We provide: `[currentGroundPoint, ...cornerGroundPoints]`
+   * Where they stand, then their corners, else `null` without corners.
+   * Bending (`via`), their corners end at the bend, so it goes on to the corner past it
    */
   getCornersPath(): Geom.VectJson[] | null {
     const cornerGroundPoints = (this.agent?.corners ?? []).map(({ position }) => ({ x: position[0], y: position[2] }));
-    return cornerGroundPoints.length > 0 ? [this.point, ...cornerGroundPoints] : null;
+    if (cornerGroundPoints.length === 0) return null;
+    if (this.via !== null) cornerGroundPoints.push({ x: this.via.next.x, y: this.via.next.y });
+    return [this.point, ...cornerGroundPoints];
   }
 
   /** Just below the middle of their label's text, as `camera` sees it: the label faces it, so is offset along its up */
@@ -652,6 +663,12 @@ export class Npc {
     }
   }
 
+  /** Ends a walk's corner, if any: they no longer glide — see `walkVia` */
+  endVia() {
+    this.via = null;
+    if (this.agent !== null) this.agent.glide = false;
+  }
+
   rejectAll(err: Error) {
     const { reject } = this;
     this.reject = {
@@ -661,6 +678,7 @@ export class Npc {
       look: rejectNoop,
       worker: rejectNoop,
     };
+    this.endVia();
     // synchronously stop scale or look
     this.anim.fadeState.delta = 0;
     this.anim.face.turn = null;

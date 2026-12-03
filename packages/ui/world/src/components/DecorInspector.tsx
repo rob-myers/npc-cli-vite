@@ -1,7 +1,7 @@
 import { useContext, useEffect } from "react";
 import { WorldContext } from "./world-context";
 
-/** Decorating, i.e. whilst the **decor keys** toggle is on: every runtime decor is labelled. See `docs/decorator.md` */
+/** Decorating, i.e. whilst the **decor** option is on: every runtime decor is labelled. See `docs/decorator.md` */
 export function DecorInspector() {
   const w = useContext(WorldContext);
 

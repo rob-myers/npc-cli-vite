@@ -750,6 +750,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             break;
           case "door-open":
             state.doorOpen[e.gdKey] = true;
+            state.inView.byRoom.clear(); // opened at once by `setRatios` or `snapOpen`, with no door-opening
             state.syncFadeRooms();
             w.player?.extendFarLook(e.gdKey); // it may see further now. A door shut changes nothing
             break;
@@ -1372,6 +1373,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           // `at` overrides unless their floor went, when the nearest that remains takes them
           const result = onNav.success === true ? onNav : w.npc.getClosestPoly(at, 4);
           w.npc.placeNpcAt(npc, result, onNav.success === true || result.success === false ? at : undefined);
+          npc.endVia(); // a bend's node refs are the old navmesh's
 
           if (result.success === false) {
             state.strandNpc(npc); // left agentless where they stood
@@ -1462,6 +1464,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
         }
         w.events.next({ key: "npcs-restored" });
+      },
+      redirect(npcKey, via, next, off) {
+        return npcWalk.walkVia(w, w.npc.get(npcKey), via, next, off);
       },
       resumeMove(npcKey) {
         const npc = w.npc.get(npcKey);
@@ -2228,6 +2233,8 @@ export type State = {
   move(opts: JshCli.MoveOpts): Promise<void>;
   /** Stops a walk as if arrived, its `move` still pending. `false` if not walking */
   pauseMove(npcKey: string): boolean;
+  /** Their walk goes via `via` towards `next`, keeping clear of `off`, then on, as one move. `false` if not walking */
+  redirect(npcKey: string, via: Geom.VectJson, next: Geom.VectJson, off: NonNullable<Npc["via"]>["off"]): boolean;
   /** Walks a paused move on to its target. `false` whilst they move, look or have another move pending */
   resumeMove(npcKey: string): boolean;
   /**

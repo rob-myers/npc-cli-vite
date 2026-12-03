@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 800" width="760" height="800" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">
+<defs><marker id="down" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a8290"/></marker><marker id="red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e06c6c"/></marker><marker id="yellow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#d8b46a"/></marker></defs>
+<rect width="760" height="800" rx="10" fill="#1b1d22"/>
+<text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">a head-on: how separate responds, each look (act, redirectHeadOns, endPause)</text>
+<rect x="60" y="56" width="400" height="58" rx="8" fill="#1f2d42" stroke="#5aa0f0"/>
+<text x="76" y="75" fill="#8cc0ff" font-weight="600">head-on seen</text>
+<text x="76" y="92" fill="#9aa0a6" font-size="12">their legs come within both radii and margin, within</text>
+<text x="76" y="107" fill="#9aa0a6" font-size="12">lookSecs, headings over 120° apart (facing)</text>
+<line x1="260.0" y1="114" x2="260.0" y2="130" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
+<rect x="60" y="132" width="400" height="58" rx="8" fill="#262a31" stroke="#3a404a"/>
+<text x="76" y="151" fill="#e6e6e6" font-weight="600">redirect: one about to stop?</text>
+<text x="76" y="168" fill="#9aa0a6" font-size="12">redirect is corner, one&#x27;s route left under stillWithin,</text>
+<text x="76" y="183" fill="#9aa0a6" font-size="12">the other not by wasd, meeting at least soonest off</text>
+<line x1="460" y1="155.0" x2="518" y2="155.0" stroke="#d8b46a" stroke-width="1.5" marker-end="url(#yellow)"/>
+<rect x="524" y="143.0" width="212" height="24" rx="12" fill="#2a2618"/>
+<text x="536" y="159.0" fill="#e8c880" font-size="12">no: on to the act</text>
+<line x1="260.0" y1="190" x2="260.0" y2="206" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
+<rect x="60" y="208" width="400" height="58" rx="8" fill="#262a31" stroke="#3a404a"/>
+<text x="76" y="227" fill="#e6e6e6" font-weight="600">redirect: a clear corner?</text>
+<text x="76" y="244" fill="#9aa0a6" font-size="12">cornerPast within detour, the rest of the route clear,</text>
+<text x="76" y="259" fill="#9aa0a6" font-size="12">then the fast worker&#x27;s detour op. Found: they bend, done</text>
+<line x1="460" y1="231.0" x2="518" y2="231.0" stroke="#d8b46a" stroke-width="1.5" marker-end="url(#yellow)"/>
+<rect x="524" y="219.0" width="212" height="24" rx="12" fill="#2a2618"/>
+<text x="536" y="235.0" fill="#e8c880" font-size="12">refused: on to the act</text>
+<line x1="260.0" y1="266" x2="260.0" y2="282" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
+<rect x="60" y="284" width="400" height="58" rx="8" fill="#262a31" stroke="#3a404a"/>
+<text x="76" y="303" fill="#e6e6e6" font-weight="600">act: yield?</text>
+<text x="76" y="320" fill="#9aa0a6" font-size="12">act is yield. who yields: further, closer or key.</text>
+<text x="76" y="335" fill="#9aa0a6" font-size="12">Never a wasd walker, nor to one about to stop</text>
+<line x1="460" y1="307.0" x2="518" y2="307.0" stroke="#d8b46a" stroke-width="1.5" marker-end="url(#yellow)"/>
+<rect x="524" y="295.0" width="212" height="24" rx="12" fill="#2a2618"/>
+<text x="536" y="311.0" fill="#e8c880" font-size="12">none: nothing</text>
+<line x1="260.0" y1="342" x2="260.0" y2="358" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
+<rect x="60" y="360" width="400" height="58" rx="8" fill="#262a31" stroke="#3a404a"/>
+<text x="76" y="379" fill="#e6e6e6" font-weight="600">within?</text>
+<text x="76" y="396" fill="#9aa0a6" font-size="12">the meeting is within `within` (1s), and this pair</text>
+<text x="76" y="411" fill="#9aa0a6" font-size="12">was not yielded within twice maxSecs</text>
+<line x1="460" y1="383.0" x2="518" y2="383.0" stroke="#d8b46a" stroke-width="1.5" marker-end="url(#yellow)"/>
+<rect x="524" y="371.0" width="212" height="24" rx="12" fill="#2a2618"/>
+<text x="536" y="387.0" fill="#e8c880" font-size="12">not yet: next look</text>
+<line x1="260.0" y1="418" x2="260.0" y2="434" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
+<rect x="60" y="436" width="400" height="58" rx="8" fill="#262a31" stroke="#3a404a"/>
+<text x="76" y="455" fill="#e6e6e6" font-weight="600">pause</text>
+<text x="76" y="472" fill="#9aa0a6" font-size="12">w.e.pauseMove: idle, their move still pending,</text>
+<text x="76" y="487" fill="#9aa0a6" font-size="12">their route, pace and destination kept</text>
+<line x1="260.0" y1="494" x2="260.0" y2="510" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
+<rect x="60" y="512" width="400" height="58" rx="8" fill="#262a31" stroke="#3a404a"/>
+<text x="76" y="531" fill="#e6e6e6" font-weight="600">step aside</text>
+<text x="76" y="548" fill="#9aa0a6" font-size="12">step now: once the other&#x27;s corners reach them, else</text>
+<text x="76" y="563" fill="#9aa0a6" font-size="12">near: sidestep&#x27;s own timing. side: own or any</text>
+<line x1="460" y1="535.0" x2="518" y2="535.0" stroke="#d8b46a" stroke-width="1.5" marker-end="url(#yellow)"/>
+<rect x="524" y="523.0" width="212" height="24" rx="12" fill="#2a2618"/>
+<text x="536" y="539.0" fill="#e8c880" font-size="12">refused: retried each look</text>
+<line x1="260.0" y1="570" x2="260.0" y2="586" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
+<rect x="60" y="588" width="400" height="58" rx="8" fill="#262a31" stroke="#3a404a"/>
+<text x="76" y="607" fill="#e6e6e6" font-weight="600">route refreshed</text>
+<text x="76" y="624" fill="#9aa0a6" font-size="12">stepped off where their route began: the fast</text>
+<text x="76" y="639" fill="#9aa0a6" font-size="12">worker&#x27;s corners op, a bounded search to Paused.dst</text>
+<line x1="260.0" y1="646" x2="260.0" y2="662" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
+<rect x="60" y="664" width="400" height="58" rx="8" fill="#1f3a2c" stroke="#4ec98a"/>
+<text x="76" y="683" fill="#4ec98a" font-weight="600">walk on</text>
+<text x="76" y="700" fill="#9aa0a6" font-size="12">once walking on would meet no walker (slack), or</text>
+<text x="76" y="715" fill="#9aa0a6" font-size="12">after maxSecs unless a meeting is within `within`</text>
+<path d="M48,134 L36,134 L36,264 L48,264" fill="none" stroke="#9aa0a6" stroke-width="1.5"/>
+<text x="28" y="199.0" fill="#9aa0a6" font-size="12" text-anchor="middle" transform="rotate(-90 28 199.0)">redirect</text>
+<path d="M48,286 L36,286 L36,720 L48,720" fill="none" stroke="#9aa0a6" stroke-width="1.5"/>
+<text x="28" y="503.0" fill="#9aa0a6" font-size="12" text-anchor="middle" transform="rotate(-90 28 503.0)">yield</text>
+<text x="24" y="744" fill="#9aa0a6" font-size="12">back: home first shoves them back to where they paused, then walks them on (w.e.resumeMove, retried whilst refused).</text>
+<text x="24" y="760" fill="#9aa0a6" font-size="12">Paused, they are no walker, so separate keeps them itself (s.paused). separate off walks on whoever it paused.</text>
+<text x="24" y="776" fill="#9aa0a6" font-size="12">--debug says each: head-on rob/kate, rob bends past kate, rob yields to kate, rob walks on, clear.</text>
+</svg>

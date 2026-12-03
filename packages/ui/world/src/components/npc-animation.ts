@@ -1056,6 +1056,12 @@ export class NpcAnimation {
     this.w.r3f?.invalidate();
   }
 
+  /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
+  snapStill() {
+    this.setPose(this.idleClip.name as AnimationClipKey, { fade: 0, force: true });
+    if (this.stance.held === true) letGo(this.stance);
+  }
+
   /** Show the move's gait unless on show: a walk runs on into a move's next leg, a strafe let go eases out in `syncStrafe` */
   showGait() {
     const [ahead, , back] = this.gaitKeys;
@@ -1079,6 +1085,7 @@ export class NpcAnimation {
 
   startIdle({ force = false } = {}) {
     this.npc.resolve.move("idle");
+    this.npc.endVia();
     if (this.shuffling === true) [this.shuffling, this.strafe] = [false, false];
 
     const skip = !this.arrive && !force;

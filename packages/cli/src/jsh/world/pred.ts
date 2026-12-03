@@ -214,7 +214,7 @@ function pickedBeforeToast(w: JshCli.WorldState) {
   const p = pred.get();
   if (p.pickedBefore.length === 0 || isPickedAlone(p, p.pickedBefore)) return null;
   return {
-    label: "picked",
+    label: "prev pick",
     title: p.pickedBefore.map((npcKey) => `\`${npcKey}\``).join(", "),
     end: () => pickBefore(w),
     icon: "back" as const,

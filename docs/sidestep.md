@@ -1,6 +1,6 @@
 # Sidestep
 
-jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep` prints its settings, and the profile's `sidestep on` doesn't. `sidestep off` removes it, and ends any `--debug`. From its first run, a hud-toast stays over the bar: `sidestep`, green whilst on, with a power button running `sidestep on` or `off` (`powerToast`, `docs/inventory.md`).
+jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep` prints its settings, and the profile's `sidestep on` doesn't. `sidestep off` removes it, and ends any `--debug`. From its first run, the bar's options menu has a **sidestep** option, checked whilst on, running `sidestep on` or `off` (`powerOption`, `docs/inventory.md`).
 
 ![sidestep, overall](sidestep/sidestep-overview.svg)
 
@@ -32,7 +32,7 @@ Each npc goes through the stages in turn, and their outcome is tallied for `side
 3. **box:** `|dx|` and `|dz|` within `reach`, a cheap square test before any distance or path work.
 4. **ahead** of them. Someone behind the walker never needs to move.
 5. **free**, and not yet made way for them this approach (`asked`, forgotten once that walker stops, goes or passes them, or after `askedSecs`).
-6. **on course:** their path, not just their heading, within `collideNear` (0.3m) of them. So a walker turning a corner is judged by where they will go.
+6. **on course:** their path, not just their heading, within `collideNear` (0.3m) of them. So a walker turning a corner is judged by where they will go. Or within both radii and `pathMargin`, where the walker is pressed to the navmesh's edge: under `swerveRoom` (0.2m) beyond their path there, away from the npc (`pressedPast`, one ray). Such a walker cannot swerve, so would graze them, held up.
 7. **soon:** reached within `anticipateSecs` (0.7s), the gap between their bodies over the walker's speed, and before the walker arrives where they are going.
    - A walker passing through, not arriving (`anim.arrive` false, e.g. a wasd step), has no arrival test. Their path is carried on `reach` along their heading (`carriedOn`), as a wasd step's ends 0.6m ahead. Else stages 6 and 7 failed until they nearly met.
 8. **next look:** no sooner than they could reach the nearest candidate, measured as in the box, between `lookSecs` (0.1s) and `lookMaxSecs` (1s). Anyone stopping or going has every walker look at once.
@@ -53,7 +53,20 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 **Free** (`whyNot`) means on the navmesh, idle and stood (or stood pacified, or collapsed and dragged), `stillSecs` past stopping or collapsing (only `ownSettleSecs` past sidestep's own step aside or return), and not already stepping. It tells `moving` apart from `busy` (mid-look or fading). On their own way back, neither moving nor settling holds them (see returnBack). The player too, but only `playerStillSecs` (3s) past their own last walk, so their walking always wins. Holding a walker up (`heldUp`), they skip settling, as the walker's move fails `stuck` after 0.8s jammed: so `heldUp` asks even one who has just stopped. They are never sent back (see returnBack), and a hard-pinned npc at a doable (`hardPinned`) is never moved. One brushing past is neither ahead nor on their way. `--debug` says which set it off, e.g. `coming 0.4s`, `coming 0.4s, passing` (a walker passing through, see soon) or `held up`.
 
+**A paused move** (`w.e.pausedMoves`, e.g. `separate`'s yield) is their own way of giving way. They skip settling, so may step aside at once, and `returnBack` never walks them home whilst their move is under way, paused or resumed (`w.e.hasPendingMove`): their move takes them on. Other jsh asks for a step at once by `sidestepApi.makeWayNow(w, npcKey, walkerKey, cause, ownSide)`, as the lookout would, which says why not when refused, e.g. `stepping` or `sidestep is off`. With `ownSide`, their step keeps to their side of their room's doors, as if shut (the op's `ownSide`), e.g. as `separate` asks of a yielder.
+
 `sidestep status` tables what `coming` tested: see sidestep status.
+
+**Bend** (`bendable`): a walker bends round an idle npc on their way via one corner, as one walk (`w.e.redirect`, `docs/npc-moves.md`), so the npc need not step aside. Each walker's own `bend` says whether (`corner`, else `none`, the default), from the pane's **bend** picker or `sidestep bend:corner ahead:2.5`, per npc by `for:`.
+
+![a bend's corner, from above](sidestep/redirect-corner.svg)
+
+- **Who:** every `lookSecs`, before `coming`, an idle npc within `ahead` (3m) of the walker, ahead of them, their corners passing nearer than both radii and `pass` (0.15m), and free. They need not have settled: a bend moves the walker, never them. Never a walker by wasd.
+- **The corner:** `redirect.ts`'s `cornerPast`, as `separate`'s redirect. Beside where the npc stands, towards the walker's route, pushed out until both lines through it clear them by both radii and `pass`. It may add at most `longer` (1m), and the rest of the route must clear them too. The fast worker checks the straight lines reach it (`bendVia`, the `detour` op). It checks the crowd's own corners there and on clear them too: into a doorway they may hug its edge.
+- **Meanwhile** the npc counts as asked, so `coming` leaves them be. Refused, sidestep goes on as it would.
+- **Once** a walk for each npc. `--debug` says `rob bends past hazmat-2: 0.08m further`, else why not, e.g. `doesn't bend past hazmat-0: their way on passes 0.45m off`.
+
+**Brushed** (`brushed`), each tick, whatever the kind: a walker's arm passing at least `brushDepth` (3cm) into an idle npc's. Each npc's arms are a line on the floor, hand, elbow, shoulder, across to the other shoulder and down the other arm, from their bones as drawn last frame. Arms are `armHalf` (6cm) either side of it. Each brush is noted once, as it begins, and again only once they part by `brushApart` (5cm). `--debug` says `rob's arm brushed hazmat-0`. The pane's **brushed** picker, or `sidestep brush:turn`, has one not stepping aside at that moment, asked or not, turn towards side-on to their way, the shorter way round, by at most `angle` (π/4, `sidestep angle:0.5`), unless busy or the player. A look under way, e.g. a step's last, gives way to it. That is the default: `brush:none` leaves them be.
 
 ## makeWay
 
@@ -66,9 +79,11 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 ![plan](sidestep/sidestep-plan.svg)
 
 The worker works out the kind asked for: where to, else why there is no room. Failing, it tries that kind's `else`, if any, in the same op (`orElse`). Every kind starts from the same ground, worked out once:
-- `way`: the walker's heading (desired velocity, else velocity), else from the walker towards the npc.
-- `path`: the walker's path, carried on `pathAhead` (2m) along `way`. A wasd step's path ends only 0.6m ahead, so without it a spot further along the walker's line looked clear. Every test against the walker's path uses it.
-- `across`: square to `way`, towards the npc's side of the walker.
+- `heading`: the walker's heading (desired velocity, else velocity), else from the walker towards the npc.
+- `path`: where the walker stands, their next corners, then a straight leg on to where they go (`pathOnTo`), unless walking by wasd. The crowd keeps only their next four corners, so without the leg a spot on their last stretch looked clear. Then it is carried on `pathAhead` (2m) along `heading`, as a wasd step's path ends only 0.6m ahead. Every test against the walker's path uses it. Whether they come at someone at all is judged by their corners alone (`pathOf`).
+- `way`: the direction of the stretch of `path` nearest the npc (`nearestLeg`). Round a corner, that is the walker's way past them, not where they head now.
+- `across`: the normal of that stretch, towards the npc's side.
+- **The way to step**: along `across`, to its outer side. Within `bendNear` (1.5m) of a corner of `path` turning by 20° or more (`bendLeast`), that is the outside of the bend (`outOfBend`, along `a - b` for the walker coming in along `a` and out along `b`), away from the path and what it bends round. Else the npc's own side.
 - `walls`: the navmesh's edge within what this kind looks across: 2m (`reach`), `wall`'s `reach` if further, or for `back` the width `max` on.
 - `width`: the room across `way` at the npc, the distance to the edge on their side plus the other side.
 - Every step is slid along the navmesh (`slideTo`), so it stops at an edge or a door they cannot pass, and must move at least 0.2m (`minMove`) to count.
@@ -86,7 +101,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 | kind | needs | does | tuning |
 | --- | --- | --- | --- |
-| `aside` | a spot within 2m clear of the way (`MapSpots.clearOf`), not within 45° of the way ahead (`withWay`), else room across it | strafe there, facing the walker | `by` (0.8): the step across |
+| `aside` | a spot within 2m clear of the way (`MapSpots.clearOf`), within 45° of the way to step, else room along it | strafe there, facing the walker | `by` (0.8): the step across. `detour` (0.5): the most a route to a spot may add to the straight line |
 | `turn` | room for a half-step | a half-step off the way, turned side-on | `by` (0.2) |
 | `shuffle` | room for a short step across, own side else far side | shuffle there (`move`'s `shuffle: true`), keeping their facing | `by` (0.3) |
 | `back` | narrow across the way, and wider within `max` | on along the walker's way, slid along the navmesh `backStep` at a time so it follows the passage, to where it widens, then `aside`'s `by` across | `narrow` (1.4), `max` (3) |
@@ -97,10 +112,11 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 **aside**
 - First, the nearest spot (`MapSpots.clearOf`, nearest first, at most 4 tried: `spotTries`) that is:
   - within 2m, in their room, and a kind one may stand at (not a doable or a doorway);
-  - not within 45° of the walker's way ahead (`withWay`), so they step across it rather than on ahead of the walker;
+  - within 45° of the way to step (`normalCos`), so they step off the walker's path, never along it nor across another stretch of it;
   - at least 0.6m from every leg of the walker's path, and from others and where others are stepping to;
-  - reached without passing within 0.4m of the walker, on a straight line, and passing the route test.
-- Else a `by` slide across `way`, their own side first, then the far side, each passing the route test.
+  - reached without passing within 0.4m of the walker, on a straight line, and passing the route test;
+  - reached by a short search (`cornersTo`, at most `spotCorners` corners) whose route is at most `detour` (0.5m) longer than the straight line. So a corner into a doorway or a gap passes, but not the way round a sofa.
+- Else a `by` slide along the way to step, then the other way, each passing the route test.
 - They strafe there, facing the walker.
 
 **turn**
@@ -159,12 +175,14 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 ## Config and its SkipNet pane
 
-- `sidestep` mounts `SidestepDebug` (`sidestep-debug.tsx`) on the World (`w.skipNet.add`), shown by a SkipNet pane whose kind is **sidestep** (`docs/skip-net.md`). It is one column, as wide as its widest row, both pickers stretched to it:
+- `sidestep` shows `SidestepDebug` (`sidestep-debug.tsx`) as the **sidestep** tab of SkipNet's **avoidance** window (`addAvoidance`, `docs/skip-net.md`), beside `separate`'s. It is one column, as wide as its widest row, both pickers stretched to it:
   - a picker of the kind every npc tries next: `aside`, `turn`, `shuffle`, `back`, `wall`, `doorway`, `stand`;
   - a number field for each of that kind's tuning, e.g. `wall`'s `reach`. Its keys stay out of the World, and Enter gives the World the keys back;
   - a picker of that kind's `else` (`orElse`), then the else kind's own fields. `stand` has none;
   - a picker of where they go back to once the walker has gone: `last` (the default), `home` or `stay`. Unless `stay`, a field each for `clear` and `idle` follows: when they go back (`returnDefaults`).
   - Each picker heads a section, "make way" and "go back", whose caret shows or hides its fields, as last left (`open`). A section without fields has no caret.
+  - a picker of whether a walker bends round an idle npc, under "bend": `none` (the default) or `corner`. With `corner`, fields for `ahead`, `pass` and `longer`. See Bend;
+  - a picker of what one brushed does, under "brushed": `turn` (the default) or `none`. With `turn`, a field for its `angle`, in radians (`brushTurnDefaults`). See Brushed;
   - a `chain` checkbox, on by default: sidestep's own movers look too, so steps may chain through a crowd.
   - All are kept in `/shared/sidestep` (`debugChoices`), which the watcher and the item both read and write, so a re-run, a hot reload or a page reload keeps them. Tuning added since keeps its default (`tuneOf`).
   - `sidestep kind:wall back:home reach:2 clear:2` sets them from jsh (`setChoices`), e.g. for the examples below. A number tunes the kind, or going back, and one neither takes says what does: `wall takes: reach, clear, idle, chain, else`. `kind:none` is `stand`. `else:back` sets the kind's else, `else:none` clears it.

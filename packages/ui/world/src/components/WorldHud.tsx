@@ -38,6 +38,7 @@ export default function WorldHud() {
   const state = useStateRef(
     (): State => ({
       toasts: new Map(),
+      options: new Map(),
       barEl: null,
       colEl: null,
       compassEl: null,
@@ -54,6 +55,9 @@ export default function WorldHud() {
       selected: null,
       y: null as any,
 
+      addOption(key, get) {
+        state.options.set(key, get);
+      },
       addToast(key, get) {
         state.toasts.set(key, get);
         state.update();
@@ -951,14 +955,37 @@ function PlayerMenu({ buttonClass, iconClass }: { buttonClass: string; iconClass
   /** Each option is read afresh, so this redraws once one is toggled */
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const { roomLabelsShown } = getWorldStore(w.key).read();
-  /** By label, alphabetically */
-  const options: { label: string; on: boolean; toggle(): void }[] = [
-    { label: "decor keys", on: w.debug?.decorShown ?? false, toggle: () => w.debug?.toggleDecor() },
-    { label: "grid", on: w.debug?.gridShown ?? false, toggle: () => w.debug?.toggleGrid() },
-    { label: "navpaths", on: w.debug?.navpaths?.shown ?? false, toggle: () => w.debug?.navpaths?.toggle() },
-    { label: "room labels", on: roomLabelsShown, toggle: () => w.roomLabels?.setShown(!roomLabelsShown) },
-    { label: "spots", on: w.spots?.shown ?? false, toggle: () => w.spots?.toggle() },
+  /** By label, alphabetically, jsh's among them */
+  const builtIn: HudOption[] = [
+    {
+      label: "decor",
+      title: "dynamic decor bounds and keys",
+      on: w.debug?.decorShown ?? false,
+      toggle: () => w.debug?.toggleDecor(),
+    },
+    { label: "grid", title: "floor grid", on: w.debug?.gridShown ?? false, toggle: () => w.debug?.toggleGrid() },
+    {
+      label: "navpaths",
+      title: "agents' corners and moves still to come",
+      on: w.debug?.navpaths?.shown ?? false,
+      toggle: () => w.debug?.navpaths?.toggle(),
+    },
+    {
+      label: "rooms",
+      title: "room labels",
+      on: roomLabelsShown,
+      toggle: () => w.roomLabels?.setShown(!roomLabelsShown),
+    },
+    {
+      label: "spots",
+      title: "spots npcs might stand, coloured by sight",
+      on: w.spots?.shown ?? false,
+      toggle: () => w.spots?.toggle(),
+    },
   ];
+  const options = [...builtIn, ...[...(w.hud?.options.values() ?? [])].map((get) => get())].sort((a, b) =>
+    a.label.localeCompare(b.label),
+  );
   const side = tipSideOf(w.hud?.getLayout() ?? "bar");
   /** Its button whilst open: opened by a click, so a drag of the bar begun on it opens nothing */
   const [anchor, setAnchor] = useState<null | HTMLDivElement>(null);
@@ -983,22 +1010,23 @@ function PlayerMenu({ buttonClass, iconClass }: { buttonClass: string; iconClass
         <Menu.Portal container={w.rootEl}>
           <Menu.Positioner anchor={anchor} side={side} sideOffset={6} className="z-50">
             <Menu.Popup className="pointer-events-auto select-none rounded-md border border-neutral-700 overflow-hidden bg-neutral-800/90 text-xs shadow-lg">
-              {options.map(({ label, on, toggle }) => (
-                <Menu.CheckboxItem
-                  key={label}
-                  className={cn(
-                    "flex cursor-pointer items-center px-3 py-1 text-neutral-500 hover:bg-neutral-700 data-checked:text-amber-200",
-                    w.touchDevice && "py-2 text-sm",
-                  )}
-                  checked={on}
-                  closeOnClick={false}
-                  onCheckedChange={() => {
-                    toggle();
-                    redraw();
-                  }}
-                >
-                  {label}
-                </Menu.CheckboxItem>
+              {options.map(({ label, title, on, toggle }) => (
+                <Tip key={label} content={title && withCode(title)} side={side}>
+                  <Menu.CheckboxItem
+                    className={cn(
+                      "flex cursor-pointer items-center px-3 py-1 text-neutral-500 hover:bg-neutral-700 data-checked:text-amber-200",
+                      w.touchDevice && "py-2 text-sm",
+                    )}
+                    checked={on}
+                    closeOnClick={false}
+                    onCheckedChange={() => {
+                      toggle();
+                      redraw();
+                    }}
+                  >
+                    {label}
+                  </Menu.CheckboxItem>
+                </Tip>
               ))}
             </Menu.Popup>
           </Menu.Positioner>
@@ -1538,6 +1566,9 @@ export type HudToast = {
   on?: boolean;
 };
 
+/** An option jsh adds to the bar's options menu (`addOption`), e.g. `sidestep`: checked whilst `on` */
+export type HudOption = { label: string; title: string; on: boolean; toggle(): void };
+
 /** A jsh hud-toast's icon button, lit whilst `active`. Its `title`'s backticks are code */
 export type HudToastButton = { icon: keyof typeof toastIcons; title: string; active?: boolean; run(): void };
 
@@ -1563,6 +1594,8 @@ type SlotOpts = {
 };
 
 export type State = {
+  /** An option jsh adds to the bar's options menu, keyed, so a re-run replaces its own */
+  addOption(key: string, get: () => HudOption): void;
   /** Keyed, so a re-run replaces its own */
   addToast(key: string, get: () => null | HudToast): void;
   barEl: null | HTMLDivElement;
@@ -1621,6 +1654,8 @@ export type State = {
   getKept(): Kept[];
   /** As a click on that slot, from `0`: psi, phaser, keys, then items */
   press(index: number): void;
+  /** Options jsh added to the bar's options menu, by key */
+  options: Map<string, () => HudOption>;
   removeToast(key: string): void;
   /** Hud-toasts jsh added, by key: `null` hides one */
   toasts: Map<string, () => null | HudToast>;

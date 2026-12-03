@@ -122,19 +122,18 @@ export const Window = memo(function Window(props: WindowProps) {
         )}
         <span
           className={cn(
-            // the session picker beside it gives way first
-            "relative min-w-0 px-2 bg-mac-title",
-            win.kind === "article" ? "flex items-center gap-1 min-w-min" : "truncate",
+            // it truncates to its minimum before the session picker beside it is clipped
+            "relative min-w-0 shrink-[10] px-2 bg-mac-title",
+            win.kind === "article" ? articleTitleClass : "truncate",
             front ? "font-bold" : "text-mac-muted",
             big ? "text-base" : "text-sm",
           )}
+          // at least its first 8 characters, e.g. scp-1000
+          style={{ "--title-min": `${Math.min(8, title.length)}ch` } as React.CSSProperties}
         >
           {win.kind === "article" ? (
             <>
-              {/* at least its first 8 characters, e.g. scp-1000 */}
-              <span className="truncate" style={{ minWidth: `${Math.min(8, title.length)}ch` }}>
-                {title}
-              </span>
+              <span className="truncate">{title}</span>
               <Picker
                 chevronOnly
                 disabled={shaded}
@@ -188,7 +187,7 @@ export const Window = memo(function Window(props: WindowProps) {
             <span data-stack-grip className={cn(gripClass, "flex-1 min-w-0")} />
           </Tip>
         )}
-        <span className={cn("relative min-w-0 shrink-[10] flex items-center gap-1", !big && "ml-auto")}>
+        <span className={cn("relative min-w-0 overflow-hidden flex items-center gap-1", !big && "ml-auto")}>
           <span ref={frame.setTitleSlot} className="min-w-0 flex items-center gap-1 bg-mac-title" />
         </span>
         {/* Show All closes it by a badge of its own instead */}
@@ -356,6 +355,8 @@ const boxClass = tw(
 const bigBoxClass = tw(
   "size-6 rounded-sm border-mac-edge/40 dark:border-mac-text/15 shadow-[inset_1px_1px_0_rgb(255_255_255/0.12),inset_-1px_-1px_0_rgb(0_0_0/0.35)]",
 );
+/** A grid track, as a flex item's text would count wholly towards `min-w-min` */
+const articleTitleClass = tw("grid grid-cols-[minmax(var(--title-min),max-content)_auto] items-center gap-1 min-w-min");
 /** The chevron beside an article's title, which alone picks another */
 const articlePickerClass = tw(
   "skip-net-no-drag h-5 px-1.5 py-0 rounded-sm border-0 bg-transparent text-current font-[inherit] text-[length:inherit] leading-none [&_svg]:text-current hover:bg-mac-select/15 data-popup-open:bg-mac-select/15",

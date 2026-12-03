@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" width="760" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4ec98a"/>
+    </marker>
+    <marker id="dim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/>
+    </marker>
+  </defs>
+  <rect width="760" height="440" rx="10" fill="#1b1d22"/>
+  <text x="24" y="30" fill="#e6e6e6" font-size="15" font-weight="600">a bend's corner, from above (redirect.ts cornerPast, w.e.redirect)</text>
+
+  <!-- the walker's route as it was: straight past where the other stands -->
+  <line x1="100" y1="250" x2="660" y2="250" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="6 6"/>
+  <text x="470" y="272" fill="#9aa0a6" font-size="12">their route as it was</text>
+
+  <!-- the other: where they stand or stop, and the clearance round them -->
+  <circle cx="380" cy="268" r="70" fill="none" stroke="#e06c6c" stroke-dasharray="4 5"/>
+  <circle cx="380" cy="268" r="13" fill="#3a2426" stroke="#e06c6c" stroke-width="2"/>
+  <text x="380" y="273" fill="#f0a0a0" font-size="12" font-weight="600" text-anchor="middle">E</text>
+  <text x="380" y="358" fill="#f0a0a0" font-size="12" text-anchor="middle">E: where the other stands, or stops</text>
+  <text x="380" y="374" fill="#9aa0a6" font-size="12" text-anchor="middle">clear by `by`: both radii and `pass`</text>
+
+  <!-- P, the route's nearest point to E, and the push out from E through P -->
+  <circle cx="380" cy="250" r="3.5" fill="#d8b46a"/>
+  <text x="366" y="244" fill="#e8c880" font-size="12">P</text>
+  <line x1="380" y1="254" x2="380" y2="142" stroke="#9aa0a6" stroke-width="1.5" stroke-dasharray="3 4" marker-end="url(#dim)"/>
+  <text x="364" y="182" fill="#9aa0a6" font-size="12" text-anchor="end">pushed out from E, via P,</text>
+  <text x="364" y="198" fill="#9aa0a6" font-size="12" text-anchor="end">till both lines clear E</text>
+
+  <!-- the bent walk: W to the corner D, then on to the next corner C -->
+  <polyline points="100,250 380,130 660,250" fill="none" stroke="#4ec98a" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <circle cx="380" cy="130" r="16" fill="none" stroke="#4ec98a" stroke-dasharray="3 3"/>
+  <circle cx="380" cy="130" r="4.5" fill="#4ec98a"/>
+  <text x="380" y="104" fill="#4ec98a" font-size="12" font-weight="600" text-anchor="middle">D: the corner (via)</text>
+  <text x="402" y="126" fill="#9aa0a6" font-size="12">ring: `viaReach`</text>
+
+  <circle cx="100" cy="250" r="13" fill="#1f2d42" stroke="#5aa0f0" stroke-width="2"/>
+  <text x="100" y="255" fill="#8cc0ff" font-size="12" font-weight="600" text-anchor="middle">W</text>
+  <text x="100" y="286" fill="#8cc0ff" font-size="12" text-anchor="middle">the walker</text>
+
+  <circle cx="660" cy="250" r="5" fill="#e6e6e6"/>
+  <text x="660" y="236" fill="#e6e6e6" font-size="12" font-weight="600" text-anchor="middle">C</text>
+  <text x="660" y="286" fill="#e6e6e6" font-size="12" text-anchor="middle">C: their next corner (`next`)</text>
+
+  <!-- the rules, at the side -->
+  <text x="24" y="408" fill="#e6e6e6" font-size="12">Refused if the corner adds over `longer` / `detour`, or the rest of their route passes within `by` of E.</text>
+  <text x="24" y="424" fill="#e6e6e6" font-size="12">Sent on to their target once within `viaReach`, past D towards C, or once a straight line to C clears E by `by`.</text>
+</svg>

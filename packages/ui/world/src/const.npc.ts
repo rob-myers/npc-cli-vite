@@ -48,6 +48,8 @@ export const agentConfig = {
    * only brakes within two radii, 0.15 s at a run: run -> idle, with no time for the gait to follow
    */
   walkIn: { from: 1.8, to: 0.9 },
+  /** Within this of a walk's corner (`npc.via`), or past it, they head on to their target */
+  viaReach: 0.2,
   /**
    * Under this speed, close to the target, they have settled — arrived, even short of the arrival
    * radius: a neighbour's separation can hold them off it, stepping on the spot until `stuck`

@@ -1,4 +1,4 @@
-import { cn, tw } from "@npc-cli/util";
+import { tw } from "@npc-cli/util";
 import { Component, type ReactNode, useContext, useRef } from "react";
 import { SkipNetContext } from "./context";
 import { FitWindow } from "./desktop/FitWindow";
@@ -16,13 +16,14 @@ export function ItemPane(props: {
   const contentRef = useRef<HTMLDivElement>(null);
   const { narrow } = useContext(SkipNetContext);
   return (
-    // stacked, a container its item may lay out by, as wide as the panel
-    <div className={cn("size-full overflow-auto p-2", narrow && "@container")}>
+    // a container its item lays out by, as wide as its window or the panel, so it scales with it
+    <div className="@container size-full overflow-auto p-2">
       {item === undefined ? (
-        <div className="text-mac-muted">{`run \`${itemKey}\` in a ${worldKey} session`}</div>
+        <div className="text-mac-muted">{`run ${commandsOf(itemKey ?? "")} in a ${worldKey} session`}</div>
       ) : (
         <ItemBoundary item={item}>
-          <div ref={contentRef} className={win && !narrow ? "w-max" : undefined}>
+          {/* its own width only whilst a window fits to it, else the window's */}
+          <div ref={contentRef} className={win?.fit && !narrow ? "w-max" : undefined}>
             <item.Component />
           </div>
         </ItemBoundary>
@@ -51,7 +52,7 @@ class ItemBoundary extends Component<{ item: JshCli.SkipNetItem; children: React
     return (
       <div className={errorClass}>
         <div className="text-red-300">{`${key} failed: ${error.message}`}</div>
-        <div className="text-mac-muted">{`after a hot reload, re-run \`${key}\`. Stack in the console`}</div>
+        <div className="text-mac-muted">{`after a hot reload, re-run ${commandsOf(key)}. Stack in the console`}</div>
         <button type="button" className={retryClass} onClick={() => this.setState({ error: null })}>
           retry
         </button>
@@ -59,6 +60,11 @@ class ItemBoundary extends Component<{ item: JshCli.SkipNetItem; children: React
     );
   }
 }
+
+/** The jsh that mounts an item, as said: its own key, unless mounted by others, e.g. avoidance */
+const commandsOf = (itemKey: string) => (mountedBy[itemKey] ?? [itemKey]).map((cmd) => `\`${cmd}\``).join(" or ");
+/** Items mounted by commands of other names */
+const mountedBy: Record<string, string[]> = { avoidance: ["sidestep", "separate"] };
 
 /** Outside the fitted content, so it wraps at the window's width */
 const errorClass = tw("flex flex-col items-start gap-1 whitespace-pre-wrap break-words font-mono text-xs");

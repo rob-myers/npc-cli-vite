@@ -6,10 +6,10 @@ jsh `lockstep` makes a run of the World repeatable, for debugging. Switched on, 
 
 ```sh
 lockstep on        # fixed steps of 1/64s game time
-lockstep record    # respawns everyone where they stand, then records
+lockstep record    # switches it on if off, respawns everyone where they stand, then records
 # ... move npcs: jsh `move`, clicks, keys ...
 lockstep stop      # optional: a replay ends a recording first
-lockstep replay    # as often as you like
+lockstep replay    # as often as you like. `rec` and `play` are short for `record` and `replay`
 lockstep off
 ```
 
@@ -33,7 +33,8 @@ kate
 - **Ctrl-C** ends `lockstep record` or `lockstep replay` at once, even whilst the World is paused.
 - **To debug a bad case**, record it once, then replay it whilst changing code. A change that alters the run shows as a difference at the step it first takes effect.
 - **To check something is repeatable**, replay twice. Both replays should say `identical`.
-- Only the last recording is kept, and a hot reload of `lockstep.ts` loses it.
+- Only the last recording is kept, in localStorage (`lockstep:last`), so it outlives a hot reload or a page load. One over 2M characters as JSON (`maxSavedChars`) is kept in memory alone. A replay refuses one recorded on another map.
+- Idle steps are trimmed as a recording stops: all but `leadSecs` (0.25s) before the first change, and all but `tailSecs` (0.5s) after the last. A restart has everyone long stood (see below), so nothing waits on the time since it.
 - A move asked for during a replay, e.g. a click, is counted and reported, as it may make the replay differ.
 
 ## Fixed steps
@@ -56,6 +57,8 @@ jsh behaviours, e.g. `sidestep` and `separate`, may stay on: a run with both rep
 
 A behaviour must also forget an npc when they respawn, as each run starts with one. Sidestep forgets their home, why it skipped them, and any fall.
 
+A behaviour looking every so often waits whilst no one walks, and looks as the first walk begins. So its looks keep time with the moves, though the idle start is trimmed. Separate's looks and sidestep's bends do.
+
 ## Recording
 
 `lockstep record` first restarts everyone where they stand (see below), then keeps, per step:
@@ -67,13 +70,14 @@ It keeps each door's open ratio too.
 
 ## Replaying
 
-`lockstep replay` restarts everyone as recorded, asks each move after the same step, and compares every step with the recording. It stops at the first difference.
+`lockstep replay` restarts everyone as recorded, asks each move after the same step, and compares every step with the recording. It stops at the first difference. It switches lockstep on at the recording's hz, e.g. after a page load.
 
 Recording and replaying start the same way (`restart`):
 
 1. Everyone's moves are ended (`npc.rejectAll`), and they are respawned one by one. One respawned beside another may push them.
 2. Each door is set to its recorded open ratio, ending any animation or pending close (`w.door.setRatios`). An auto door left open by the last run would otherwise change the next.
 3. After `0.5`s for pushes to play out, steps 1 and 2 again, in place.
+4. Each is taken to have stood still `stoodSecs` (10s), as idle npcs mostly have (`last.idleTime`). So no behaviour waits out their settling, e.g. sidestep's `stillSecs`, and runs behave as in play.
 
 ## Not covered yet
 

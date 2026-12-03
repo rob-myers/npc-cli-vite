@@ -62,6 +62,7 @@ import { Npc, type NpcInit } from "./npc";
 import { emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
+import { pastVia } from "./npc-walk";
 import useNearbyNpcs from "./use-nearby-npcs";
 import { WorldContext } from "./world-context";
 
@@ -366,7 +367,7 @@ export default function NPCs() {
             continue;
           }
           // ignore obstacles when nearly arrived to avoid slow-down near nav-edges
-          const arriving = crowdApi.isAgentAtTarget(state.crowd, npc.agentId, agent.radius * 2);
+          const arriving = npc.via == null && crowdApi.isAgentAtTarget(state.crowd, npc.agentId, agent.radius * 2);
           agent.updateFlags = arriving === true ? arrivingUpdateFlags : movingUpdateFlags;
 
           npc.position.x = agent.position[0];
@@ -407,6 +408,12 @@ export default function NPCs() {
             npc.anim.face.target = way + off + (npc.anim.backwards === true ? 0 : Math.PI);
           }
 
+          const { via } = npc;
+          if (via != null && pastVia(npc, via)) {
+            crowdApi.requestMoveTarget(state.crowd, npc.agentId, via.on.ref, via.on.position);
+            npc.endVia();
+          }
+
           const [tx, , tz] = agent.targetPosition;
           const targetDist = Math.hypot(tx - npc.position.x, tz - npc.position.z);
           const stuck = updateStuck(npc, delta, worldSeconds, targetDist);
@@ -414,7 +421,8 @@ export default function NPCs() {
           if (npc.anim.fast === true) {
             // to arrive they walk in — see `walkIn`; gliding through, they keep running
             const { maxSpeed, walkIn } = agentConfig;
-            const t = npc.anim.arrive === true ? (targetDist - walkIn.to) / (walkIn.from - walkIn.to) : 1;
+            const t =
+              npc.anim.arrive === true && npc.via == null ? (targetDist - walkIn.to) / (walkIn.from - walkIn.to) : 1;
             // strafing, as fast as this heading allows
             const strafing = npc.anim.strafing === true;
             const walk = strafing ? npc.anim.strafeTop.walk : maxSpeed.walk;
@@ -426,6 +434,7 @@ export default function NPCs() {
           if (stuck === "still" || (stuck === "circling" && isTargetOccupied(agent, state.crowd))) {
             npc.rejectAll(new Error("stuck"));
           } else if (
+            npc.via == null &&
             moveClipFadedIn(npc) === true &&
             (crowdApi.isAgentAtTarget(state.crowd, npc.agentId, getArriveDistance(npc)) === true ||
               // ...or settled close by: past the grace, else a short move starts arrived
@@ -661,7 +670,6 @@ export default function NPCs() {
         } else if (error !== null) throw Error(error);
         if (gmRoomId === null) throw Error("must be in some room");
 
-        const prevIdleClip = w.n[npcKey]?.anim.idleClip;
         const playerExisted = w.player.exists();
 
         const npc = state.rawSpawn({ npcKey, doResult, groundPoint: groundAt, angle, as, closePolyResult, facing });
@@ -677,8 +685,7 @@ export default function NPCs() {
           });
         } else {
           if (as) npc.setSkin(as);
-          if (prevIdleClip !== npc.anim.idleClip)
-            npc.anim.setPose(npc.anim.idleClip.name as AnimationClipKey, { fade: 0 });
+          npc.anim.snapStill(); // else a walk cut short fades out here, its feet held where it stopped
           w.view.forceUpdate(0.01);
         }
         if (dead !== false) npc.anim.restoreDead(dead === true ? undefined : (dead as AnimationClipKey));

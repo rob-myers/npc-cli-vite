@@ -5,11 +5,15 @@ import { warn } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
+import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
-import { powerToast } from "./power-toast";
+import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
+import { bendVia, cornerPast, radiusOf } from "./redirect";
 import {
   type SidestepBack,
+  type SidestepBend,
+  type SidestepBrush,
   SidestepDebug,
   type SidestepDebugState,
   type SidestepElse,
@@ -17,7 +21,7 @@ import {
   type SidestepRule,
   type SidestepRules,
 } from "./sidestep-debug";
-import { heading, headingOf, pathOf, SidestepLookout, table } from "./sidestep-lookout";
+import { heading, headingOf, pathOf, pathOnTo, SidestepLookout, table } from "./sidestep-lookout";
 
 /**
  * Npcs make way for a walker coming at them or held up by them
@@ -48,7 +52,7 @@ import { heading, headingOf, pathOf, SidestepLookout, table } from "./sidestep-l
  */
 export async function* sidestep(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
-  powerToast(ct, "sidestep", sidestep, () => w.e.keyedTick.has("sidestep")); // the tick outlives a hot reload
+  powerOption(ct, "sidestep", "enable sidestepping", sidestep, () => w.e.keyedTick.has("sidestep")); // the tick outlives a hot reload
   if (args[0] === "off") return off(w);
   if (args[0] === "status") {
     if (watcher === null) throw Error("sidestep is not running");
@@ -78,7 +82,7 @@ export async function* sidestep(ct: JshCli.RunArg) {
 function off(w: JshCli.WorldState) {
   w.e.keyedListener.delete("sidestep");
   w.e.keyedTick.delete("sidestep");
-  w.skipNet?.remove("sidestep");
+  removeAvoidance(w, "sidestep");
   watcher = null;
   endDebug?.();
   w.hud?.update();
@@ -119,6 +123,30 @@ function* settings(): Generator<unknown> {
   if (rules.size > 0) yield Object.fromEntries(rules);
 }
 
+/** Why they cannot make way now, else `null`: stepping already, else `whyNot` */
+function notFree(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle = false) {
+  return s.stepping.has(npc.key) ? "stepping" : whyNot(w, npc, s, skipSettle);
+}
+
+/** For other jsh, e.g. `separate`: an object, so no command */
+export const sidestepApi = {
+  /**
+   * `npcKey` makes way for `walkerKey` now, as the lookout would: `null`, else why not, e.g. sidestep is off.
+   * With `ownSide`, the step keeps to their side of their room's doors
+   */
+  makeWayNow(w: JshCli.WorldState, npcKey: string, walkerKey: string, cause: string, ownSide = false): null | string {
+    const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
+    if (watcher === null) return "sidestep is off";
+    if (npc === undefined || walker === undefined) return "gone";
+    const { look, s } = watcher;
+    const why = notFree(w, npc, s);
+    if (why !== null) return why;
+    look.noteAsked(npcKey, walkerKey, w.gameTime.now());
+    makeWay(w, npc, walker, s, { cause, ownSide });
+    return null;
+  },
+};
+
 /** The running watcher's lookout and state, for `sidestep status` */
 let watcher: null | { look: SidestepLookout; s: Sidestep } = null;
 
@@ -152,9 +180,9 @@ function watchWalkers(w: JshCli.WorldState) {
     },
     remove: (npcKey) => void sidestepRules.get().delete(npcKey),
   };
-  w.skipNet?.add({
+  addAvoidance(w, {
     key: "sidestep",
-    title: "sidestep",
+    title: "sidestep: how idle npcs make way for walkers, and walkers bend round them",
     Component: () =>
       createElement(SidestepDebug, {
         w,
@@ -162,6 +190,8 @@ function watchWalkers(w: JshCli.WorldState) {
         kinds: sidestepKinds,
         elses: sidestepElses,
         backs: sidestepBacks,
+        brushes: sidestepBrushes,
+        bends: sidestepBends,
         rules,
       }),
   });
@@ -180,19 +210,27 @@ function watchWalkers(w: JshCli.WorldState) {
     for (const npcKey of s.fell.keys()) if (w.n[npcKey]?.anim.hurt == null) s.fell.delete(npcKey);
     for (const npcKey of s.ownIdle.keys()) if (w.n[npcKey] === undefined) s.ownIdle.delete(npcKey);
     const now = w.gameTime.now();
-    /** Why they cannot make way now, else `null` */
-    const isFree = (npc: JshCli.Npc, skipSettle = false) =>
-      s.stepping.has(npc.key) ? "stepping" : whyNot(w, npc, s, skipSettle);
+    const isFree = (npc: JshCli.Npc, skipSettle = false) => notFree(w, npc, s, skipSettle);
     /** Sidestep's own steps and returns, which make way rather than ask for it */
     const ownMove = (key: string) => isOwnMover(s, key) && choicesFor(s, key).chain !== true;
 
     look.forget(w, now);
+    // a bend moves the walker, never the npc, so one just stopped need not settle first
+    for (const { walker, npc } of look.bendable(
+      w,
+      now,
+      (npc) => isFree(npc, true),
+      ownMove,
+      (key) => bendOf(s, key),
+    ))
+      bendPast(w, s, look, walker, npc, now);
     for (const { walker, npc, eta, passing } of look.coming(w, now, isFree, ownMove)) {
       look.noteAsked(npc.key, walker.key, now);
       makeWay(w, npc, walker, s, { cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}` });
     }
+    const besides = look.besides(w, ownMove);
     const near = new Set<string>();
-    for (const { walker, npc, why, seg } of look.heldUp(w, now, (npc) => isFree(npc, true), ownMove)) {
+    for (const { walker, npc, why, seg } of look.heldUp(besides, now, (npc) => isFree(npc, true))) {
       near.add(npc.key);
       if (why === null) {
         look.noteAsked(npc.key, walker.key, now);
@@ -200,6 +238,12 @@ function watchWalkers(w: JshCli.WorldState) {
       } else skip(w, s, npc, walker, why, seg);
     }
     for (const npcKey of s.skipped.keys()) if (near.has(npcKey) === false) s.skipped.delete(npcKey);
+    const debugging = w.e.keyedListener.has(debugKey);
+    for (const { npcKey, walker, asked } of look.brushed(besides)) {
+      if (debugging) emit(w, npcKey, walker, "brush", false, asked ? "though asked to make way" : "");
+      // asked or not, as a step taken may still leave them in the way: `turnSideOn` skips one mid-step
+      if (choicesFor(s, npcKey).brush === "turn") turnSideOn(w, s, npcKey, walker);
+    }
     returnBack(w, s);
     notePerf(s.perf, "tick", performance.now() - started);
   });
@@ -292,8 +336,8 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle =
   if (npc.isMoving() && returning === false) return "moving";
   if (npc.isLooking() || npc.isFading()) return "busy";
   if (npc.isNotStanding()) return "not standing";
-  // neither a return's moves nor the pause between them hold them
-  if (returning === true || skipSettle === true) return null;
+  // neither a return's moves nor the pause between them hold them, nor a paused move: they stopped to give way
+  if (returning === true || skipSettle === true || w.e.pausedMoves.has(npc.key)) return null;
   const since = Math.max(npc.last.idleTime, s.fell.get(npc.key) ?? -Infinity);
   const own = s.ownIdle.get(npc.key) === npc.last.idleTime;
   const { ownSettleSecs, playerStillSecs, stillSecs } = sidestepConfig;
@@ -301,13 +345,13 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle =
   return w.gameTime.now() - since < settle ? "settling" : null;
 }
 
-/** Asks the worker how `npc` makes way for `walker`, as `s.choices.kind`, then has them make way after `reactSecs`, if still free to */
+/** Asks the worker how `npc` makes way for `walker`, as their choices' `kind`, then has them make way after `reactSecs`, if still free to */
 function makeWay(
   w: JshCli.WorldState,
   npc: JshCli.Npc,
   walker: JshCli.Npc,
   s: Sidestep,
-  { cause, skipSettle = false }: { cause: string; skipSettle?: boolean },
+  { cause, skipSettle = false, ownSide = false }: { cause: string; skipSettle?: boolean; ownSide?: boolean },
 ) {
   s.skipped.delete(npc.key);
   noteStage(w, s, npc, "planning");
@@ -322,9 +366,10 @@ function makeWay(
         orElse: orElse[kind] ?? null,
         tune,
         npc: { ...npcQuery(w, npc), dragged: npc.anim.dragged },
-        walker: { ...npcQuery(w, walker), path: pathOf(walker), heading: headingOf(walker) },
+        walker: { ...npcQuery(w, walker), path: pathOnTo(walker), heading: headingOf(walker) },
         others: othersNear(w, npc, walker, s.stepping),
         bodies: npc.agentRadius + walker.agentRadius,
+        ownSide,
       }),
     )
     .then(async (choice) => {
@@ -427,7 +472,8 @@ function returnBack(w: JshCli.WorldState, s: Sidestep) {
       s.home.delete(npcKey);
       continue;
     }
-    if (home.returning === true || s.stepping.has(npcKey) || npc.isMoving() === true) continue;
+    // a move of their own takes them on, paused or resumed, e.g. by `separate`
+    if (home.returning === true || s.stepping.has(npcKey) || npc.isMoving() || w.e.hasPendingMove(npc)) continue;
     const to = backTo(back, home);
     const pushed = npc.distanceTo(home.last);
     const forgets = pushed > returnSlack ? `pushed ${pushed.toFixed(2)}m off` : null;
@@ -535,8 +581,12 @@ function debugChoices(): SidestepDebugState {
     tune: tuneOf(saved?.tune),
     orElse: elsesOf(saved?.orElse),
     returns: { ...returnDefaults, ...saved?.returns },
-    open: { tune: true, returns: true, rules: true, ...saved?.open },
+    open: { tune: true, returns: true, rules: true, brush: true, bend: true, ...saved?.open },
     chain: saved?.chain ?? true,
+    brush: saved?.brush ?? "turn",
+    brushTurn: { ...brushTurnDefaults, ...saved?.brushTurn },
+    bend: saved?.bend ?? "none",
+    bendTune: { ...bendDefaults, ...saved?.bendTune },
   };
   sharedFolder.sidestep = choices; // the pane writes to it as they are picked
   return choices;
@@ -564,7 +614,7 @@ function elsesOf(saved?: SidestepRule["orElse"]): SidestepDebugState["orElse"] {
 
 /** Picks as a rule. A number tunes the picked kind, else `current`, or going back. `kind:none` is `stand` */
 function ruleOf(
-  { kind, back, else: orElse, ...rest }: Record<string, unknown>,
+  { kind, back, brush, bend, else: orElse, ...rest }: Record<string, unknown>,
   current: WW.SidestepYield,
 ): SidestepRule {
   const rule: SidestepRule = {};
@@ -578,6 +628,14 @@ function ruleOf(
     if (sidestepBacks.includes(back as SidestepBack) === false) throw Error(`back: ${sidestepBacks.join(", ")}`);
     rule.back = back as SidestepBack;
   }
+  if (brush !== undefined) {
+    if (sidestepBrushes.includes(brush as SidestepBrush) === false) throw Error(`brush: ${sidestepBrushes.join(", ")}`);
+    rule.brush = brush as SidestepBrush;
+  }
+  if (bend !== undefined) {
+    if (sidestepBends.includes(bend as SidestepBend) === false) throw Error(`bend: ${sidestepBends.join(", ")}`);
+    rule.bend = bend as SidestepBend;
+  }
   const tuned = rule.kind ?? current;
   if (orElse !== undefined) {
     const others = ["none", ...sidestepElses.filter((k) => k !== tuned)];
@@ -587,11 +645,14 @@ function ruleOf(
   for (const [key, value] of Object.entries(rest)) {
     if (key === "chain" && typeof value === "boolean") rule.chain = value;
     else if (typeof value === "number" && key in returnDefaults) rule.returns = { ...rule.returns, [key]: value };
+    else if (typeof value === "number" && key in brushTurnDefaults)
+      rule.brushTurn = { ...rule.brushTurn, [key]: value };
+    else if (typeof value === "number" && key in bendDefaults) rule.bendTune = { ...rule.bendTune, [key]: value };
     else if (typeof value === "number" && key in tuneDefaults[tuned])
       rule.tune = { ...rule.tune, [tuned]: { ...rule.tune?.[tuned], [key]: value } };
     else
       throw Error(
-        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), "chain", "else"].join(", ")}`,
+        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), ...Object.keys(brushTurnDefaults), ...Object.keys(bendDefaults), "chain", "brush", "bend", "else"].join(", ")}`,
       );
   }
   return rule;
@@ -602,6 +663,10 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
   if (rule.kind !== undefined) into.kind = rule.kind;
   if (rule.back !== undefined) into.back = rule.back;
   if (rule.chain !== undefined) into.chain = rule.chain;
+  if (rule.brush !== undefined) into.brush = rule.brush;
+  if (rule.brushTurn !== undefined) into.brushTurn = { ...into.brushTurn, ...rule.brushTurn };
+  if (rule.bend !== undefined) into.bend = rule.bend;
+  if (rule.bendTune !== undefined) into.bendTune = { ...into.bendTune, ...rule.bendTune };
   if (rule.returns !== undefined) into.returns = { ...into.returns, ...rule.returns };
   if (rule.orElse !== undefined) into.orElse = { ...into.orElse, ...rule.orElse };
   for (const [kind, tune] of Object.entries(rule.tune ?? {}))
@@ -623,21 +688,32 @@ function choicesOf(defaults: SidestepDebugState, rule?: SidestepRule): SidestepD
 
 /** How `npcKey` makes way and goes back: their rule on this map over the pane's */
 const choicesFor = (s: Sidestep, npcKey: string) => choicesOf(s.choices, sidestepRules.get().get(npcKey));
+/** A walker's bend tuning, by their own choices, else `null` if they bend round no one */
+const bendOf = (s: Sidestep, walkerKey: string) => {
+  const { bend, bendTune } = choicesFor(s, walkerKey);
+  return bend === "corner" ? bendTune : null;
+};
 
 /** A rule as `for:` takes it, e.g. `kind:wall reach:2`. Another kind's tuning is prefixed, e.g. `aside.by:1` */
-function ruleText({ tune = {}, returns = {}, orElse = {}, ...rest }: SidestepRule) {
+function ruleText({ tune = {}, returns = {}, orElse = {}, brushTurn = {}, bendTune = {}, ...rest }: SidestepRule) {
   const pairs = (values: object, prefix = "") =>
     Object.entries(values).map(([key, value]) => `${prefix}${key}:${value}`);
   /** Another kind's own are prefixed */
   const of = (kind: string) => (kind === rest.kind ? "" : `${kind}.`);
   const tuned = Object.entries(tune).flatMap(([kind, values]) => pairs(values, of(kind)));
   const elses = Object.entries(orElse).map(([kind, k]) => `${of(kind)}else:${k ?? "none"}`);
-  return [...pairs(rest), ...tuned, ...elses, ...pairs(returns)].join(" ");
+  return [...pairs(rest), ...tuned, ...elses, ...pairs(returns), ...pairs(brushTurn), ...pairs(bendTune)].join(" ");
 }
 
 /** The ways of making way, and where they go back to, as the hud's item and `kind:` / `back:` take them */
 const sidestepKinds: WW.SidestepYield[] = ["aside", "turn", "shuffle", "back", "wall", "doorway", "stand"];
 const sidestepBacks: SidestepBack[] = ["last", "home", "stay"];
+const sidestepBrushes: SidestepBrush[] = ["none", "turn"];
+const sidestepBends: SidestepBend[] = ["none", "corner"];
+/** A walker's bend until tuned: round idle npcs within `ahead` of them, clearing their bodies by `pass`, adding at most `longer` */
+const bendDefaults: SidestepDebugState["bendTune"] = { ahead: 3, pass: 0.15, longer: 1 };
+/** A brush's turn until tuned: at most an eighth of a turn towards side-on */
+const brushTurnDefaults: SidestepDebugState["brushTurn"] = { angle: Math.PI / 4 };
 /** What a kind may fall back on: `stand` would only hide its failing */
 const sidestepElses: SidestepElse[] = ["aside", "turn", "shuffle", "back", "wall", "doorway"];
 
@@ -649,7 +725,7 @@ const returnDefaults: SidestepReturns = { clear: 1.5, idle: 1 };
 
 /** Each kind's limits until tuned, in metres: how far they step, or how far they look for room */
 const tuneDefaults: WW.SidestepTune = {
-  aside: { by: 0.8 },
+  aside: { by: 0.8, detour: 0.5 },
   turn: { by: 0.2 },
   shuffle: { by: 0.3 },
   back: { narrow: 1.4, max: 3 },
@@ -671,6 +747,57 @@ function othersNear(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s
     ...w.npc.near.beside(npc.key, Infinity).flatMap(({ npc: other }) => (other === walker ? [] : [other.point])),
     ...[...stepping.values()].flatMap(({ to }) => to ?? []),
   ];
+}
+
+/**
+ * Turns `npcKey` towards side-on to `walkerKey`'s way, the shorter way round, by at most `brushTurn.angle`.
+ * Not whilst making way or busy, nor the player
+ */
+function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey: string) {
+  const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
+  if (npc === undefined || walker === undefined || npcKey === w.player?.key) return;
+  const why = notFree(w, npc, s, true);
+  const way = headingOf(walker);
+  // a look under way, e.g. a step's last, gives way to this one
+  const looking = why === "busy" && npc.isLooking() && npc.isFading() === false;
+  if ((why !== null && looking === false) || way === null)
+    return void emit(w, npcKey, walkerKey, "none", false, why ?? "path clear");
+  const from = npc.rotation.y;
+  /** To a side-on facing, wrapped within a half turn, then the nearer of the two within a quarter */
+  const d = npc.anim.bearingOf({ x: npc.point.x + way.x, y: npc.point.y + way.y }) + Math.PI / 2 - from;
+  const wrapped = Math.atan2(Math.sin(d), Math.cos(d));
+  const turn = wrapped - Math.sign(wrapped) * (Math.abs(wrapped) > Math.PI / 2 ? Math.PI : 0);
+  const { angle } = choicesFor(s, npcKey).brushTurn;
+  const by = Math.max(-angle, Math.min(angle, turn));
+  emit(w, npcKey, walkerKey, "side-on", true, `brushed, turns ${((by * 180) / Math.PI).toFixed(0)}°`);
+  void npc.look({ at: from + by }).catch(() => {});
+}
+
+/**
+ * `walker` bends round idle `npc` via one corner, rather than `npc` stepping aside, which it is asked not to meanwhile.
+ * Refused, sidestep goes on as it would
+ */
+function bendPast(
+  w: JshCli.WorldState,
+  s: Sidestep,
+  look: SidestepLookout,
+  walker: JshCli.Npc,
+  npc: JshCli.Npc,
+  now: number,
+) {
+  const { pass, longer } = choicesFor(s, walker.key).bendTune;
+  const corner = cornerPast(walker, pathOf(walker), npc.point, radiusOf(npc), {
+    pass,
+    detour: longer,
+  });
+  if (typeof corner === "string") return void emit(w, npc.key, walker.key, "bend", false, corner);
+  look.noteAsked(npc.key, walker.key, now);
+  void bendVia(w, walker, corner)
+    .then((why) => {
+      if (why !== null) look.asked.delete(npc.key);
+      emit(w, npc.key, walker.key, "bend", why === null, why ?? `${corner.detour.toFixed(2)}m further`);
+    })
+    .catch((e) => emit(w, npc.key, walker.key, "bend", false, `${e}`));
 }
 
 /** Tells the World, and so `--debug`, what `npcKey` did for `walker` or didn't, and why */
@@ -793,6 +920,14 @@ function sayChoice(ansi: JshCli.RunArg["api"]["ansi"], e: SidestepEvent) {
     return (
       said.map((part) => (part in names ? ansi.White + names[part] : ansi.YellowFaint + part)).join("") + ansi.Reset
     );
+  }
+  if (e.kind === "bend") {
+    const bends = e.ok ? `${ansi.GreenBright}bends past` : `${ansi.Red}doesn't bend past`;
+    return `${ansi.White}${e.walker} ${bends} ${ansi.White}${e.npcKey}${ansi.White}:${ansi.Reset} ${e.reason}`;
+  }
+  if (e.kind === "brush") {
+    const why = e.reason === "" ? "" : `, ${e.reason}`;
+    return `${ansi.White}${e.walker}${ansi.YellowFaint}'s arm brushed ${ansi.White}${e.npcKey}${ansi.YellowFaint}${why}${ansi.Reset}`;
   }
   if (e.kind === "forget") {
     return `${ansi.White}${e.npcKey} ${ansi.YellowFaint}forgets home${ansi.White}:${ansi.Reset} ${e.reason}`;
