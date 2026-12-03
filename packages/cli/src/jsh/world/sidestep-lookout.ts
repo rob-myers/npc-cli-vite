@@ -450,7 +450,9 @@ export const lookoutConfig = {
 };
 
 /** Where `walker` is, then their next corners past any bend: whether they come at someone is judged by these alone */
-export const pathOf = (walker: JshCli.Npc) => walker.getCornersPath() ?? [walker.point];
+export function pathOf(walker: JshCli.Npc) {
+  return walker.getCornersPath() ?? [walker.point];
+}
 
 /**
  * `pathOf`, then a straight leg on to where they go unless by wasd, for choosing where to step: the crowd keeps

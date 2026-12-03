@@ -243,6 +243,10 @@ See `docs/workers.md`.
   - Name the node type rather than have it inferred: `varyingAs<"vec3">(node, name)` and `selectAs<"vec4">(cond, a, b)` (`service/tsl.ts`). Use them for a shader's every `varying`, not just the line reported.
   - Check with `pnpm types --force`: a plain `pnpm types` may reuse a stale build.
 
+**TS2883, "inferred type cannot be named"**
+- An exported arrow `const` taking e.g. `JshCli.Npc` fails `pnpm types`. Its whole type is inferred, and the alias resolves to a path no package `exports`.
+- Export a `function` instead. Its parameter types are kept as written.
+
 **Scripts importing the World**
 - A script in `scripts/` imports World code by a package subpath, e.g. `@npc-cli/ui__world/phaser-icon`, added to `exports` in its `package.json`. A relative path into `packages/ui/world/src` is TS6307: the file is not in the scripts project.
 

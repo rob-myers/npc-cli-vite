@@ -65,7 +65,9 @@ function segDist(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
 
 const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
 /** Their body's radius: their agent's, else their skin's */
-export const radiusOf = (npc: JshCli.Npc) => npc.agent?.radius ?? npc.agentRadius;
+export function radiusOf(npc: JshCli.Npc) {
+  return npc.agent?.radius ?? npc.agentRadius;
+}
 /** `(x, y)` of length 1, else `null` if too short to say */
 export function unit(x: number, y: number) {
   const len = Math.hypot(x, y);
