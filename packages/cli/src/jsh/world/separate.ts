@@ -120,11 +120,13 @@ async function* watchDebug(api: JshCli.RunArg["api"], w: JshCli.WorldState, s: S
 function look(w: JshCli.WorldState, s: Separate) {
   const now = w.gameTime.now();
   if (now >= s.nextLook) {
-    s.nextLook = now + separateConfig.lookEverySecs;
     const walkers = Object.values(w.n).filter(isWalker);
     s.now = [...headOns(w, walkers), ...tooClose(walkers), ...jams(walkers), ...busySpots(walkers)];
     note(s);
     act(w, s, now, walkers);
+    // idle, it looks again next tick, so its looks keep time with the first walk, e.g. in a `lockstep` replay
+    const idle = walkers.length === 0 && s.paused.size === 0 && s.slowed.size === 0;
+    s.nextLook = idle ? now : now + separateConfig.lookEverySecs;
   }
   if (s.debug) draw(w, s, now);
 }

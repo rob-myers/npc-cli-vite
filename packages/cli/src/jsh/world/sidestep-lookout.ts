@@ -125,7 +125,8 @@ export class SidestepLookout {
     ignore: Ignore,
     tuneOf: (walkerKey: string) => null | { ahead: number; pass: number },
   ): Generator<{ walker: JshCli.Npc; npc: JshCli.Npc }> {
-    if (now < this.nextBend) return;
+    // with no walker it waits for one, so its looks keep time with the first walk, e.g. in a `lockstep` replay
+    if (now < this.nextBend || this.walkers.size === 0) return;
     this.nextBend = now + lookoutConfig.lookSecs;
     for (const [pair, walker] of this.bent) if (w.n[walker]?.isMoving() !== true) this.bent.delete(pair);
     for (const [key, walker] of this.walkers) {
@@ -258,6 +259,15 @@ export class SidestepLookout {
       case "enter-room":
         if (this.walkers.has(e.npcKey)) this.walkers.set(e.npcKey, this.place(w, e.npcKey));
         break;
+      case "spawned": {
+        // a respawn starts afresh, e.g. each `lockstep` run
+        const { npcKey } = e;
+        this.walkers.delete(npcKey);
+        for (const [key, { walker }] of this.asked) if (key === npcKey || walker === npcKey) this.asked.delete(key);
+        for (const [pair, walker] of this.bent)
+          if (walker === npcKey || pair.startsWith(`${npcKey} `)) this.bent.delete(pair);
+        break;
+      }
       case "stopped-moving":
       case "removed-npcs":
         for (const npcKey of e.key === "removed-npcs" ? e.npcKeys : [e.npcKey]) this.walkers.delete(npcKey);

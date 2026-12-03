@@ -57,6 +57,8 @@ jsh behaviours, e.g. `sidestep` and `separate`, may stay on: a run with both rep
 
 A behaviour must also forget an npc when they respawn, as each run starts with one. Sidestep forgets their home, why it skipped them, and any fall.
 
+A behaviour looking every so often waits whilst no one walks, and looks as the first walk begins. So its looks keep time with the moves, though the idle start is trimmed. Separate's looks and sidestep's bends do.
+
 ## Recording
 
 `lockstep record` first restarts everyone where they stand (see below), then keeps, per step:
