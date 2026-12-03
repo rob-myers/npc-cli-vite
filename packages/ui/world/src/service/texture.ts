@@ -297,7 +297,7 @@ const deckInks = {
     plate: {
       seamInk: "rgba(25, 35, 50, 0.55)",
       lipInk: "rgba(255, 255, 255, 0.2)",
-      chequerInk: "rgba(25, 40, 65, 0.12)",
+      chequerInk: "rgba(25, 40, 65, 0.22)",
       shadeInks: ["rgba(255, 255, 255, 0.25)", "rgba(25, 35, 50, 0.3)"] as [string, string],
     },
     rivet: { ink: "rgba(25, 35, 50, 0.45)", lipInk: "rgba(255, 255, 255, 0.4)" },
