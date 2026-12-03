@@ -90,7 +90,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 | kind | needs | does | tuning |
 | --- | --- | --- | --- |
-| `aside` | a spot within 2m clear of the way (`MapSpots.clearOf`), within 45° of the way to step, else room along it | strafe there, facing the walker | `by` (0.8): the step across |
+| `aside` | a spot within 2m clear of the way (`MapSpots.clearOf`), within 45° of the way to step, else room along it | strafe there, facing the walker | `by` (0.8): the step across. `detour` (0.5): the most a route to a spot may add to the straight line |
 | `turn` | room for a half-step | a half-step off the way, turned side-on | `by` (0.2) |
 | `shuffle` | room for a short step across, own side else far side | shuffle there (`move`'s `shuffle: true`), keeping their facing | `by` (0.3) |
 | `back` | narrow across the way, and wider within `max` | on along the walker's way, slid along the navmesh `backStep` at a time so it follows the passage, to where it widens, then `aside`'s `by` across | `narrow` (1.4), `max` (3) |
@@ -103,7 +103,8 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
   - within 2m, in their room, and a kind one may stand at (not a doable or a doorway);
   - within 45° of the way to step (`normalCos`), so they step off the walker's path, never along it nor across another stretch of it;
   - at least 0.6m from every leg of the walker's path, and from others and where others are stepping to;
-  - reached without passing within 0.4m of the walker, on a straight line, and passing the route test.
+  - reached without passing within 0.4m of the walker, on a straight line, and passing the route test;
+  - reached by a short search (`cornersTo`, at most `spotCorners` corners) whose route is at most `detour` (0.5m) longer than the straight line. So a corner into a doorway or a gap passes, but not the way round a sofa.
 - Else a `by` slide along the way to step, then the other way, each passing the route test.
 - They strafe there, facing the walker.
 

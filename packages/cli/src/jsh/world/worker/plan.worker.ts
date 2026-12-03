@@ -4,16 +4,21 @@ import {
   ANY_QUERY_FILTER,
   createDefaultQueryFilter,
   createFindNearestPolyResult,
+  createSlicedNodePathQuery,
+  finalizeSlicedFindNodePath,
   findLocalNeighbourhood,
   findNearestPoly,
   findPath,
+  findStraightPath,
   getNodeByRef,
   getPolyWallSegments,
   getTileAndPolyByRef,
+  initSlicedFindNodePath,
   isValidNodeRef,
   moveAlongSurface,
   type NavMesh,
   type QueryFilter,
+  updateSlicedFindNodePath,
 } from "navcat";
 import { planSidestep } from "./sidestep";
 
@@ -187,6 +192,32 @@ export function pathTo(navMesh: NavMesh, npc: WW.NpcQuery, to: Geom.VectJson) {
   const filter = createParkFilter(new Set(npc.blockedGdKeys), nodeRef);
   const found = findPath(navMesh, [npc.point.x, 0, npc.point.y], [to.x, 0, to.y], placementHalfExtents, filter);
   return found.success === true ? found.path.map(({ position: p }) => ({ x: p[0], y: p[2] })) : null;
+}
+
+/**
+ * Their first `most` corners toward `to`, by a search of at most `cornersIterations`, so never a full one.
+ * `null` off the mesh, or short of `to`: a partial path may lead the wrong way round, e.g. a table
+ */
+export function cornersTo(navMesh: NavMesh, npc: WW.NpcQuery, to: Geom.VectJson, most = maxCorners) {
+  const startRef = resolveNodeRef(navMesh, npc);
+  if (startRef === null) return null;
+  const end = findNearestPoly(
+    createFindNearestPolyResult(),
+    navMesh,
+    [to.x, 0, to.y],
+    placementHalfExtents,
+    ANY_QUERY_FILTER,
+  );
+  if (end.success === false) return null;
+  const start: [number, number, number] = [npc.point.x, 0, npc.point.y];
+  const query = createSlicedNodePathQuery();
+  const filter = createParkFilter(new Set(npc.blockedGdKeys), startRef);
+  initSlicedFindNodePath(navMesh, query, startRef, end.nodeRef, start, end.position, filter);
+  updateSlicedFindNodePath(navMesh, query, cornersIterations);
+  const { path } = finalizeSlicedFindNodePath(navMesh, query);
+  if (path[path.length - 1] !== end.nodeRef) return null;
+  const straight = findStraightPath(navMesh, start, end.position, path, most + 1);
+  return straight.success === true ? straight.path.slice(1).map(({ position: p }) => ({ x: p[0], y: p[2] })) : null;
 }
 
 type OpResult<T> = T | Promise<T> | Generator<void, T> | AsyncGenerator<void, T>;
@@ -552,6 +583,10 @@ const parkQueryRange: StandConfig["parkQueryRange"] = 2;
 const padQueryRange: StandConfig["padQueryRange"] = 3;
 /** The crowd's `agentPlacementHalfExtents` */
 const placementHalfExtents: [number, number, number] = [0.5, 0.5, 0.5];
+/** `cornersTo`'s search budget: the table's way round took 28, the crowd's quick search 20 */
+const cornersIterations = 64;
+/** `cornersTo` gives as many as an agent's corners (navcat patched to 4) */
+const maxCorners = 4;
 
 /** How far a parked npc keeps from parked npcs ACROSS from them, centre to centre */
 const parkNpcClearance = 6.5 * agentRadius;

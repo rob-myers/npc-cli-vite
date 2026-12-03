@@ -1,7 +1,7 @@
 import { geomService } from "@npc-cli/util/geom-service";
 import type { NavMesh } from "navcat";
 import { isDoorOpen } from "./handle-perception";
-import { pathTo, queryBoundary, slideTo } from "./plan.worker";
+import { cornersTo, pathTo, queryBoundary, slideTo } from "./plan.worker";
 import { getSpots } from "./spots";
 
 /**
@@ -82,6 +82,15 @@ export async function planSidestep(
     const route = routeOf(to, via);
     return route === null ? "no route" : (tooNear(route) ?? route);
   };
+  /** A spot's route by a short search, else why not. One `detour` longer than the straight line is no step aside */
+  const spotRoute = (spot: Geom.VectJson) => {
+    const corners = cornersTo(navMesh, npc, spot, c.spotCorners);
+    if (corners === null) return "no near route";
+    const route = [npc.point, ...corners];
+    if (dist(route[route.length - 1], spot) > c.reached) return `over ${c.spotCorners} corners`;
+    const detour = route.slice(1).reduce((sum, p, i) => sum + dist(route[i], p), 0) - dist(npc.point, spot);
+    return detour > t.aside.detour ? `detour ${detour.toFixed(2)}m` : (tooNear(route) ?? route);
+  };
   const [own, far] = [roomTo(npc.point, across), roomTo(npc.point, scale(across, -1))];
   const width = own + far;
   const out = outOfBend(path, npc.point);
@@ -98,19 +107,25 @@ export async function planSidestep(
         .catch(() => null);
       const grKeys = npc.grKey === null ? [] : [npc.grKey];
       const clear = (spots?.clearOf({ point: npc.point, grKeys }, path, op.others) ?? []).filter(alongNormal);
+      /** Why each spot tried was refused, for `--debug` */
+      const refused: string[] = [];
       for (const spot of clear.slice(0, c.spotTries)) {
-        const route = tryStep(spot);
-        if (typeof route === "string") continue;
+        const route = spotRoute(spot);
+        if (typeof route === "string") {
+          refused.push(`${spot.alias} ${route}`);
+          continue;
+        }
         return { ...still, to: { x: spot.x, y: spot.y }, faceWalker: true, reason: `spot ${spot.alias} clear`, route };
       }
+      const spotsSaid = `no clear spot${refused.length === 0 ? "" : ` (${refused.join(", ")})`}`;
       for (const sign of [first, -first]) {
         const side = sign === 1 ? "own" : "far";
         const to = slide(npc, add(npc.point, scale(across, sign * t.aside.by)));
         const route = to === null ? "no room" : tryStep(to);
         if (to !== null && typeof route !== "string")
-          return { ...still, to, faceWalker: true, reason: `across, ${side} side`, route };
+          return { ...still, to, faceWalker: true, reason: `across, ${side} side, ${spotsSaid}`, route };
       }
-      return "no clear spot, nor room either side";
+      return `${spotsSaid}, nor room either side`;
     },
     back() {
       if (width >= t.back.narrow) return `not narrow (${width.toFixed(1)}m)`;
@@ -264,8 +279,10 @@ const sides = [
 const sidestepConfig = {
   /** Metres the walker's path is carried on along their way, past its end */
   pathAhead: 2,
-  /** At most this many of `aside`'s clear spots are tried, nearest first, each a path search */
+  /** At most this many of `aside`'s clear spots are tried, nearest first, each a short path search */
   spotTries: 4,
+  /** A route to a spot with more corners than this is no step aside */
+  spotCorners: 6,
   /** The least worth moving once slid along the navmesh. Each kind's own limits are the op's `tune` */
   minMove: 0.2,
   /** Metres of navmesh boundary weighed round them, at least: the room across the walker's way */

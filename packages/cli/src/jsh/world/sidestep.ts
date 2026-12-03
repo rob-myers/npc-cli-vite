@@ -669,7 +669,7 @@ const returnDefaults: SidestepReturns = { clear: 1.5, idle: 1 };
 
 /** Each kind's limits until tuned, in metres: how far they step, or how far they look for room */
 const tuneDefaults: WW.SidestepTune = {
-  aside: { by: 0.8 },
+  aside: { by: 0.8, detour: 0.5 },
   turn: { by: 0.2 },
   shuffle: { by: 0.3 },
   back: { narrow: 1.4, max: 3 },
