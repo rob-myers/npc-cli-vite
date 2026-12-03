@@ -97,6 +97,7 @@ export function walkVia(
   if (result.success === false) return false;
   const [x, y, z] = agent.targetPosition;
   npc.via = {
+    from: { x: npc.position.x, y: npc.position.z },
     at: { x: at.x, y: at.y },
     next: { x: next.x, y: next.y },
     off,
@@ -107,12 +108,12 @@ export function walkVia(
 }
 
 /**
- * Whether they are done with their walk's corner: within `viaReach`, past it towards its `next`,
+ * Whether they are done with their walk's corner: within `viaReach`, past it along their way in from `from`,
  * or with a straight way to `next` keeping clear of `off`, which needs it no longer
  */
-export function pastVia(npc: Npc, { at, next, off }: NonNullable<Npc["via"]>) {
+export function pastVia(npc: Npc, { from, at, next, off }: NonNullable<Npc["via"]>) {
   const [dx, dz] = [npc.position.x - at.x, npc.position.z - at.y];
-  if (Math.hypot(dx, dz) <= agentConfig.viaReach || dx * (next.x - at.x) + dz * (next.y - at.y) >= 0) return true;
+  if (Math.hypot(dx, dz) <= agentConfig.viaReach || dx * (at.x - from.x) + dz * (at.y - from.y) >= 0) return true;
   const here = { x: npc.position.x, y: npc.position.z };
   return geomService.getDistanceToSeg(off.at.x, off.at.y, here, next) >= off.by;
 }

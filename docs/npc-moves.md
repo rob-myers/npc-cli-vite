@@ -36,7 +36,7 @@ Anything else ends the pause (`abortPausedMove`): a new move of theirs bar a sho
 
 ![a bend's corner, from above](sidestep/redirect-corner.svg)
 
-- Their agent heads for `via`. Once past it towards `next`, within `viaReach` (0.2m), or with a straight way to `next` keeping clear of `off`, it heads for their own target again (`pastVia`, in the crowd tick). Turning back sooner, navcat's own path would cut back past whom they bend round.
+- Their agent heads for `via`. Once past it along their way in, within `viaReach` (0.2m), or with a straight way to `next` keeping clear of `off`, it heads for their own target again (`pastVia`, in the crowd tick). Turning back sooner, navcat's own path would cut back past whom they bend round.
 - Navcat slows an agent within two radii of its path's end, which the corner is. So their agent glides (`agent.glide`, patched, `docs/navcat.md`) whilst `via` is set, and they keep their pace.
 - Meanwhile there is no arrival, nor a fast move's walk-in.
 - It refuses unless they are walking, not shuffling nor paused. A new move, a pause, `rejectAll` or an arrival forgets `via`.

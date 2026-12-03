@@ -163,6 +163,8 @@ export class Npc {
   idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
   /** A corner their walk goes via, then on to their agent's old target (`on`). See `walkVia` */
   via: null | {
+    /** Where they were as the bend began */
+    from: Geom.VectJson;
     at: Geom.VectJson;
     next: Geom.VectJson;
     off: { at: Geom.VectJson; by: number };
