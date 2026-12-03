@@ -176,6 +176,13 @@ export const ops: {
   corners({ npc, to }, navMesh) {
     return cornersTo(navMesh, npc, to);
   },
+  detour({ npc, via, on }, navMesh) {
+    const reaches = (p: null | Geom.VectJson, q: Geom.VectJson) =>
+      p !== null && Math.hypot(p.x - q.x, p.y - q.y) <= 0.05;
+    const at = slideTo(navMesh, npc, via);
+    if (at === null || reaches(at, via) === false) return null;
+    return reaches(slideTo(navMesh, { ...npc, point: at, nodeRef: -1 }, on), on) ? at : null;
+  },
   sidestep: planSidestep,
 };
 

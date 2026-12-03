@@ -61,93 +61,94 @@ def flow(name, title, steps, notes=(), brackets=()):
     open(f"{name}.svg", "w").write(svg)
 
 
-flow(
-    "sidestep-makeway",
-    "makeWay: one npc making way, asynchronously",
-    [
-        {"title": "mark stepping", "lines": ["the lookout passes them by until it's over"]},
-        {"title": "ask the worker: op sidestep", "style": "blue",
-         "lines": ["the kind from the hud, the npc, the walker's path", "and heading, and others near: see plan"]},
-        {"title": "emit", "lines": ["the choice as a sidestep event, for --debug.", "No step: stand, or no room for the kind"],
-         "fail": ("no step: done", "yellow")},
-        {"title": "react", "lines": ["wait 0.05 … 0.15s of game time (reactSecs)"]},
-        {"title": "still free?", "lines": ["whyNot again: they may have moved or turned"], "fail": "not free: done"},
-        {"title": "note home", "lines": ["unless back is stay: where they stand, or the", "home already kept from an earlier step"]},
-        {"title": "perform", "style": "green",
-         "lines": ["strafe to via, then to, facing the walker (shove)", "then look the way the choice faces"],
-         "fail": "cut short: a red event"},
-        {"title": "after the step",
-         "lines": ["home's last = where they stopped, steps + 1", "settle only 0.3s before making way again"]},
-        {"title": "finally", "lines": ["no longer stepping"]},
-    ],
-    notes=[
-        "Cut short by stuck, it still counts as their step: where they stopped is last.",
-        "Cut short by another move (move again), last is left, so that move pushing them off forgets home.",
-    ],
-)
+if __name__ == "__main__":
+    flow(
+        "sidestep-makeway",
+        "makeWay: one npc making way, asynchronously",
+        [
+            {"title": "mark stepping", "lines": ["the lookout passes them by until it's over"]},
+            {"title": "ask the worker: op sidestep", "style": "blue",
+             "lines": ["the kind from the hud, the npc, the walker's path", "and heading, and others near: see plan"]},
+            {"title": "emit", "lines": ["the choice as a sidestep event, for --debug.", "No step: stand, or no room for the kind"],
+             "fail": ("no step: done", "yellow")},
+            {"title": "react", "lines": ["wait 0.05 … 0.15s of game time (reactSecs)"]},
+            {"title": "still free?", "lines": ["whyNot again: they may have moved or turned"], "fail": "not free: done"},
+            {"title": "note home", "lines": ["unless back is stay: where they stand, or the", "home already kept from an earlier step"]},
+            {"title": "perform", "style": "green",
+             "lines": ["strafe to via, then to, facing the walker (shove)", "then look the way the choice faces"],
+             "fail": "cut short: a red event"},
+            {"title": "after the step",
+             "lines": ["home's last = where they stopped, steps + 1", "settle only 0.3s before making way again"]},
+            {"title": "finally", "lines": ["no longer stepping"]},
+        ],
+        notes=[
+            "Cut short by stuck, it still counts as their step: where they stopped is last.",
+            "Cut short by another move (move again), last is left, so that move pushing them off forgets home.",
+        ],
+    )
 
-flow(
-    "sidestep-plan",
-    "plan: the worker plans the kind asked (worker/sidestep.ts, planSidestep)",
-    [
-        {"title": "the ground", "lines": ["way: the walker's heading. across: square to it,",
-                                        "toward the npc. walls within 5m. width across way"]},
-        {"title": "find the kind's step", "lines": ["the kind and its tuning from the hud's debug item,", "slid along the navmesh"],
-         "fail": "no room: they stay put"},
-        {"title": "moves somewhere?", "lines": ["at least 0.2m (0.1m for turn). stand never moves"], "fail": "no: they stay put"},
-        {"title": "a route there?", "lines": ["the navmesh route the crowd would walk (pathTo)"], "fail": "no route: stay put"},
-        {"title": "clear of the walker?", "lines": ["each 0.1m keeps 0.6m from them, as they come", "0.5m on. Already nearer: comes no nearer"],
-         "fail": "passes rob: stay put"},
-        {"title": "ends clear?", "lines": ["at least 0.6m from the walker, or 0.15m further", "from them than they stood"], "fail": "ends near: stay put"},
-        {"title": "take it", "style": "green", "lines": ["the step, its reason, the route drawn"]},
-    ],
-    notes=[
-        "Staying put, --debug says why in red: kate didn't avoid rob: wall, held up, against the wall.",
-        "The walker's path is carried on 2m along their way, so a spot further along their line isn't clear.",
-        "aside: a clear spot within 2m, not within 45° of the way ahead, else 0.8m across.",
-        "turn: a 0.2m half-step, turned side-on.   shuffle: a 0.3m shuffle across.   wall: an edge within 1m.",
-        "doorway: an open door within 2m, 0.5m through.   back: in a way under 1.4m wide, on to where it is 2m.",
-        "stand: they hold their ground.   Collapsed and dragged: they scoot along a wall, whatever the kind.",
-        "Each limit is tuned per kind in the hud's debug item, or by jsh, e.g. sidestep kind:wall reach:2.",
-    ],
-)
+    flow(
+        "sidestep-plan",
+        "plan: the worker plans the kind asked (worker/sidestep.ts, planSidestep)",
+        [
+            {"title": "the ground", "lines": ["way: the walker's heading. across: square to it,",
+                                            "toward the npc. walls within 5m. width across way"]},
+            {"title": "find the kind's step", "lines": ["the kind and its tuning from the hud's debug item,", "slid along the navmesh"],
+             "fail": "no room: they stay put"},
+            {"title": "moves somewhere?", "lines": ["at least 0.2m (0.1m for turn). stand never moves"], "fail": "no: they stay put"},
+            {"title": "a route there?", "lines": ["the navmesh route the crowd would walk (pathTo)"], "fail": "no route: stay put"},
+            {"title": "clear of the walker?", "lines": ["each 0.1m keeps 0.6m from them, as they come", "0.5m on. Already nearer: comes no nearer"],
+             "fail": "passes rob: stay put"},
+            {"title": "ends clear?", "lines": ["at least 0.6m from the walker, or 0.15m further", "from them than they stood"], "fail": "ends near: stay put"},
+            {"title": "take it", "style": "green", "lines": ["the step, its reason, the route drawn"]},
+        ],
+        notes=[
+            "Staying put, --debug says why in red: kate didn't avoid rob: wall, held up, against the wall.",
+            "The walker's path is carried on 2m along their way, so a spot further along their line isn't clear.",
+            "aside: a clear spot within 2m, not within 45° of the way ahead, else 0.8m across.",
+            "turn: a 0.2m half-step, turned side-on.   shuffle: a 0.3m shuffle across.   wall: an edge within 1m.",
+            "doorway: an open door within 2m, 0.5m through.   back: in a way under 1.4m wide, on to where it is 2m.",
+            "stand: they hold their ground.   Collapsed and dragged: they scoot along a wall, whatever the kind.",
+            "Each limit is tuned per kind in the hud's debug item, or by jsh, e.g. sidestep kind:wall reach:2.",
+        ],
+    )
 
-flow(
-    "sidestep-return",
-    "returnBack: each tick, each home",
-    [
-        {"title": "back: stay?", "lines": ["the hud's back choice"], "fail": ("stay: homes dropped", "yellow")},
-        {"title": "busy?", "lines": ["already returning, stepping, or moving"], "fail": "skip this tick"},
-        {"title": "pushed off?", "lines": ["over 0.3m from their last step (returnSlack)"], "fail": ("forgets home", "yellow")},
-        {"title": "already there?", "lines": ["within 3cm of the spot"], "fail": ("home dropped", "yellow")},
-        {"title": "walker gone, and free?", "lines": ["their walker clear (1.5m) of the spot, or idle (1m)", "of it once stopped, or gone. And whyNot is null"], "fail": "wait"},
-        {"title": "return", "style": "green",
-         "lines": ["a returns event. Walk to prev (last) or to home's", "at (home), then shuffle in if over 3cm off"]},
-        {"title": "after", "lines": ["there: home dropped, settle 0.3s"], "fail": "broken off: retried, twice"},
-    ],
-    notes=[
-        "A home is where they stood before their first step aside. Later steps keep it,",
-        "noting where each began (prev) and ended (last), however far, through doorways too.",
-    ],
-)
+    flow(
+        "sidestep-return",
+        "returnBack: each tick, each home",
+        [
+            {"title": "back: stay?", "lines": ["the hud's back choice"], "fail": ("stay: homes dropped", "yellow")},
+            {"title": "busy?", "lines": ["already returning, stepping, or moving"], "fail": "skip this tick"},
+            {"title": "pushed off?", "lines": ["over 0.3m from their last step (returnSlack)"], "fail": ("forgets home", "yellow")},
+            {"title": "already there?", "lines": ["within 3cm of the spot"], "fail": ("home dropped", "yellow")},
+            {"title": "walker gone, and free?", "lines": ["their walker clear (1.5m) of the spot, or idle (1m)", "of it once stopped, or gone. And whyNot is null"], "fail": "wait"},
+            {"title": "return", "style": "green",
+             "lines": ["a returns event. Walk to prev (last) or to home's", "at (home), then shuffle in if over 3cm off"]},
+            {"title": "after", "lines": ["there: home dropped, settle 0.3s"], "fail": "broken off: retried, twice"},
+        ],
+        notes=[
+            "A home is where they stood before their first step aside. Later steps keep it,",
+            "noting where each began (prev) and ended (last), however far, through doorways too.",
+        ],
+    )
 
-flow(
-    "heldup-stages",
-    "heldUp: the fallback, per walker, each tick",
-    [
-        {"title": "1  near", "lines": ["a crowd neighbour (agent.neis) within 0.7m (dist)"], "fail": "not near: not tested"},
-        {"title": "2  ahead", "lines": ["in front of the walker's heading"], "fail": ("rob passed near kate", "yellow")},
-        {"title": "3  on their way", "lines": ["within both radii + 0.1m (pathMargin) of the path,", "so their bodies meet"],
-         "fail": ("kate clear of rob", "yellow")},
-        {"title": "4  free", "lines": ["whyNot is null, not already stepping, and not", "yet asked by that walker this approach (asked)"], "fail": ("kate too busy for rob", "yellow")},
-        {"title": "5  slowed", "lines": ["the walker below half their top speed (slowShare)", "for 0.05s (lingerSecs)"],
-         "fail": "timed afresh"},
-        {"title": "yield { walker, npc, why: null }", "style": "green", "lines": ["makeWay, its cause held up: see makeWay"]},
-    ],
-    notes=[
-        "Each tick, for each moving walker bar sidestep's own movers: no due look. Only the crowd's neighbours are tested.",
-        "A yellow reason is said by --debug in faint yellow, once each time it changes (skip, skipped).",
-        "Like coming, it asks once per approach: a stepless plan is not asked again whilst that walker presses on.",
-    ],
-    brackets=[(0, 4, "for each neighbour")],
-)
+    flow(
+        "heldup-stages",
+        "heldUp: the fallback, per walker, each tick",
+        [
+            {"title": "1  near", "lines": ["a crowd neighbour (agent.neis) within 0.7m (dist)"], "fail": "not near: not tested"},
+            {"title": "2  ahead", "lines": ["in front of the walker's heading"], "fail": ("rob passed near kate", "yellow")},
+            {"title": "3  on their way", "lines": ["within both radii + 0.1m (pathMargin) of the path,", "so their bodies meet"],
+             "fail": ("kate clear of rob", "yellow")},
+            {"title": "4  free", "lines": ["whyNot is null, not already stepping, and not", "yet asked by that walker this approach (asked)"], "fail": ("kate too busy for rob", "yellow")},
+            {"title": "5  slowed", "lines": ["the walker below half their top speed (slowShare)", "for 0.05s (lingerSecs)"],
+             "fail": "timed afresh"},
+            {"title": "yield { walker, npc, why: null }", "style": "green", "lines": ["makeWay, its cause held up: see makeWay"]},
+        ],
+        notes=[
+            "Each tick, for each moving walker bar sidestep's own movers: no due look. Only the crowd's neighbours are tested.",
+            "A yellow reason is said by --debug in faint yellow, once each time it changes (skip, skipped).",
+            "Like coming, it asks once per approach: a stepless plan is not asked again whilst that walker presses on.",
+        ],
+        brackets=[(0, 4, "for each neighbour")],
+    )

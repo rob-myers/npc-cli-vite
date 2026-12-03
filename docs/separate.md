@@ -3,7 +3,7 @@
 jsh `separate` (`packages/cli/src/jsh/world/separate.ts`, sourced by the default profile, off until asked) watches walkers for four things. Two might meet head-on, two might be jammed, one might follow another too closely, or several might crowd one spot. It responds as its SkipNet pane says (see Responses), by default not at all. It is a keyed tick. `separate --debug` is a process besides, running until killed: it draws what it sees, and says each sighting as it begins, and a jam as it ends, e.g. `jam kate/hazmat-0 over, 0.4s`. Killing it leaves `separate` on. From its first run, a hud-toast stays over the bar: `separate`, green whilst on, with a power button, as `sidestep`'s (`docs/sidestep.md`).
 
 ```sh
-separate on        # watch
+separate           # watch, as separate on
 separate on head-on:yield who:key   # watch and respond, setting the pane's choices
 separate --debug   # watch, drawing and saying what it sees, until killed
 separate status    # tables what it saw since the last status
@@ -91,9 +91,12 @@ A head-on seen only a little ahead was seen late, e.g. one walker turning a corn
 
 ## Responses
 
-Its SkipNet pane, **separate** (`separate-debug.tsx`, mounted by `separate on`), sets how it responds to each kind of sighting, and the limits it watches by. A choice applies at once, and is saved at `/shared/separate`, so a re-run or a reload keeps it (`settingsOf`). jsh sets the same, e.g. `separate on head-on:yield who:key within:1.5 step:near back:home range:3`, refusing a key it lacks (`setSettings`). Every response starts at `none`, so `separate` changes nothing until one is chosen. The pane also counts each kind seen and acted on.
+Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debug.tsx`, shown by `separate` or `separate on`, `addAvoidance`), sets how it responds to each kind of sighting, and the limits it watches by. A choice applies at once, and is saved at `/shared/separate`, so a re-run or a reload keeps it (`settingsOf`). jsh sets the same, e.g. `separate on head-on:yield who:key within:1.5 step:near back:home range:3`, refusing a key it lacks (`setSettings`). Every response starts at `none`, so `separate` changes nothing until one is chosen. The pane also counts each kind seen and acted on.
+
+![a head-on: how separate responds](separate/headon-response.svg)
 
 **head-on: `yield`.** One of the two pauses their move (`w.e.pauseMove`) once the meeting is `within` (1s) away, though seen up to `lookSecs` ahead. They walk on (`w.e.resumeMove`, retried whilst refused, e.g. mid-step) once clear: walking on along their route at their move's pace, they would meet no walker coming at them (`meetsWalkingOn`), not just the one they paused for. Meeting is coming within both bodies, `margin` and `slack` (0.2m), unless going their way. Those walking on this look count, so two paused never set off into each other. After `maxSecs` (3s) they go anyway, but never into a meeting `within` away.
+- None yields to one about to stop (their route left under the redirect's `stillWithin`, 0.3m), e.g. finishing a walk with a short correction across another's way. The crowd's avoidance suffices, else a redirect.
 - `who` yields: `further` from where they go (the default), `closer` to it, or the later npcKey (`key`). Never a player walking by wasd: those walks never arrive, so cannot pause.
 - `step`: when `sidestep` steps them aside. `now` (the default) asks it at once (`sidestepApi.makeWayNow`), but only once the other's corners pass within both bodies and `margin` of them (`cornersReach`), retried whilst refused. `near` leaves it to sidestep's own timing, as the other comes near.
 - `side`: `own` (the default) keeps their step to their side of their room's doors (`makeWayNow`'s `ownSide`), else `any`.
@@ -106,7 +109,17 @@ Its SkipNet pane, **separate** (`separate-debug.tsx`, mounted by `separate on`),
 
 **too close: `slow`.** A follower too close behind a leader going their way slows, to `least` (0.4) of their top speed at no gap, full speed at `closeGap`, eased over `easeSecs` (0.3s) (their agent's `speedScale`, patched into navcat, `docs/navcat.md`). Side by side, each is behind the other, so only the one `who` yields slows. Never a player walking by wasd. They ease back once clear. `--debug` says `hazmat-0 slows behind hazmat-2`.
 
-**Not yet:** waiting at a busy spot's edge, a jam's fallback pause, and redirecting a walker.
+**head-on: `redirect`**, its own picker beside the act, `none` by default. If one of the pair is about to stop (their route left under `stillWithin`, 0.3m), the other bends via one corner round where they stop, as one walk (`w.e.redirect`, `docs/npc-moves.md`), before the act:
+
+![a redirect's corner, from above](sidestep/redirect-corner.svg)
+
+- The corner is both radii and `pass` (0.15m) from where they stop, towards the walker's route, so the bend is small.
+- It must add at most `detour` (1m) to the walker's way to their next corner, and the meeting must be at least `soonest` (0.3s) off.
+- The fast worker's `detour` op checks straight lines reach it and on from it (`slideTo`). Meanwhile the act waits. Shared with sidestep's bend: `redirect.ts` (`cornerPast`, `bendVia`).
+- Tried once a head-on. Refused, the act runs. `--debug` says `rob bends past hazmat-2, 0.40m further`, else why not, e.g. `not redirected past hazmat-2: detour 1.40m`.
+- jsh: `separate on redirect:corner detour:0.8`.
+
+**Not yet:** waiting at a busy spot's edge, and a jam's fallback pause.
 
 ## Tuning
 

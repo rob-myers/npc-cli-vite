@@ -15,6 +15,10 @@ export class SidestepLookout {
   touching = new Set<string>();
   /** `besides`' answer, refilled each tick */
   private near: Beside[] = [];
+  /** Each idle npc and walker `bendable` gave, by `{npcKey} {walker}`, to the walker, whilst they walk */
+  bent = new Map<string, string>();
+  /** When `bendable` next looks, in world seconds */
+  private nextBend = 0;
   /** What `coming` tested since the last `status` */
   tally: Tally;
   /** The moving npcs, by npcKey */
@@ -108,6 +112,40 @@ export class SidestepLookout {
       if (crossesWithin(path, door, reach) === true) rooms.push(door.beyond);
     }
     yield* w.npc.near.inRooms(rooms, self);
+  }
+
+  /**
+   * Each idle npc within `ahead` of a walker, their way passing nearer than both radii and `pass`, given once a walk.
+   * Each walker's own `tuneOf`, else they bend round no one. Not walkers by wasd. Looked at every `lookSecs`
+   */
+  *bendable(
+    w: JshCli.WorldState,
+    now: number,
+    isFree: IsFree,
+    ignore: Ignore,
+    tuneOf: (walkerKey: string) => null | { ahead: number; pass: number },
+  ): Generator<{ walker: JshCli.Npc; npc: JshCli.Npc }> {
+    if (now < this.nextBend) return;
+    this.nextBend = now + lookoutConfig.lookSecs;
+    for (const [pair, walker] of this.bent) if (w.n[walker]?.isMoving() !== true) this.bent.delete(pair);
+    for (const [key, walker] of this.walkers) {
+      const by = w.n[key];
+      if (by?.agent == null || by.isMoving() === false || ignore(key) || by.last.dst.meta?.wasd === true) continue;
+      const tune = tuneOf(key);
+      if (tune === null) continue;
+      const { ahead, pass } = tune;
+      const [heading, path] = [headingOf(by), pathOf(by)];
+      if (heading === null) continue;
+      for (const npc of this.candidates(w, walker, key, path, ahead)) {
+        const [dx, dy, pair] = [npc.position.x - by.position.x, npc.position.z - by.position.z, `${npc.key} ${key}`];
+        if (npc.isMoving() || Math.hypot(dx, dy) > ahead || heading.x * dx + heading.y * dy <= 0) continue;
+        if (this.bent.has(pair) || this.asked.get(npc.key)?.walker === key) continue;
+        if (offPath(npc.point, path) > by.agent.radius + (npc.agent?.radius ?? 0) + pass || isFree(npc) !== null)
+          continue;
+        this.bent.set(pair, key);
+        yield { walker: by, npc };
+      }
+    }
   }
 
   /** Forgets whom each made way for, once that walker has stopped, gone or passed them, or `askedSecs` on */

@@ -5,11 +5,14 @@ import { warn } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
+import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerToast } from "./power-toast";
 import { sidestepRules } from "./pred";
+import { bendVia, cornerPast, radiusOf } from "./redirect";
 import {
   type SidestepBack,
+  type SidestepBend,
   type SidestepBrush,
   SidestepDebug,
   type SidestepDebugState,
@@ -79,7 +82,7 @@ export async function* sidestep(ct: JshCli.RunArg) {
 function off(w: JshCli.WorldState) {
   w.e.keyedListener.delete("sidestep");
   w.e.keyedTick.delete("sidestep");
-  w.skipNet?.remove("sidestep");
+  removeAvoidance(w, "sidestep");
   watcher = null;
   endDebug?.();
   w.hud?.update();
@@ -177,9 +180,9 @@ function watchWalkers(w: JshCli.WorldState) {
     },
     remove: (npcKey) => void sidestepRules.get().delete(npcKey),
   };
-  w.skipNet?.add({
+  addAvoidance(w, {
     key: "sidestep",
-    title: "sidestep",
+    title: "sidestep: how idle npcs make way for walkers, and walkers bend round them",
     Component: () =>
       createElement(SidestepDebug, {
         w,
@@ -188,6 +191,7 @@ function watchWalkers(w: JshCli.WorldState) {
         elses: sidestepElses,
         backs: sidestepBacks,
         brushes: sidestepBrushes,
+        bends: sidestepBends,
         rules,
       }),
   });
@@ -211,6 +215,15 @@ function watchWalkers(w: JshCli.WorldState) {
     const ownMove = (key: string) => isOwnMover(s, key) && choicesFor(s, key).chain !== true;
 
     look.forget(w, now);
+    // a bend moves the walker, never the npc, so one just stopped need not settle first
+    for (const { walker, npc } of look.bendable(
+      w,
+      now,
+      (npc) => isFree(npc, true),
+      ownMove,
+      (key) => bendOf(s, key),
+    ))
+      bendPast(w, s, look, walker, npc, now);
     for (const { walker, npc, eta, passing } of look.coming(w, now, isFree, ownMove)) {
       look.noteAsked(npc.key, walker.key, now);
       makeWay(w, npc, walker, s, { cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}` });
@@ -332,7 +345,7 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle =
   return w.gameTime.now() - since < settle ? "settling" : null;
 }
 
-/** Asks the worker how `npc` makes way for `walker`, as `s.choices.kind`, then has them make way after `reactSecs`, if still free to */
+/** Asks the worker how `npc` makes way for `walker`, as their choices' `kind`, then has them make way after `reactSecs`, if still free to */
 function makeWay(
   w: JshCli.WorldState,
   npc: JshCli.Npc,
@@ -568,10 +581,12 @@ function debugChoices(): SidestepDebugState {
     tune: tuneOf(saved?.tune),
     orElse: elsesOf(saved?.orElse),
     returns: { ...returnDefaults, ...saved?.returns },
-    open: { tune: true, returns: true, rules: true, brush: true, ...saved?.open },
+    open: { tune: true, returns: true, rules: true, brush: true, bend: true, ...saved?.open },
     chain: saved?.chain ?? true,
     brush: saved?.brush ?? "turn",
     brushTurn: { ...brushTurnDefaults, ...saved?.brushTurn },
+    bend: saved?.bend ?? "none",
+    bendTune: { ...bendDefaults, ...saved?.bendTune },
   };
   sharedFolder.sidestep = choices; // the pane writes to it as they are picked
   return choices;
@@ -599,7 +614,7 @@ function elsesOf(saved?: SidestepRule["orElse"]): SidestepDebugState["orElse"] {
 
 /** Picks as a rule. A number tunes the picked kind, else `current`, or going back. `kind:none` is `stand` */
 function ruleOf(
-  { kind, back, brush, else: orElse, ...rest }: Record<string, unknown>,
+  { kind, back, brush, bend, else: orElse, ...rest }: Record<string, unknown>,
   current: WW.SidestepYield,
 ): SidestepRule {
   const rule: SidestepRule = {};
@@ -617,6 +632,10 @@ function ruleOf(
     if (sidestepBrushes.includes(brush as SidestepBrush) === false) throw Error(`brush: ${sidestepBrushes.join(", ")}`);
     rule.brush = brush as SidestepBrush;
   }
+  if (bend !== undefined) {
+    if (sidestepBends.includes(bend as SidestepBend) === false) throw Error(`bend: ${sidestepBends.join(", ")}`);
+    rule.bend = bend as SidestepBend;
+  }
   const tuned = rule.kind ?? current;
   if (orElse !== undefined) {
     const others = ["none", ...sidestepElses.filter((k) => k !== tuned)];
@@ -628,11 +647,12 @@ function ruleOf(
     else if (typeof value === "number" && key in returnDefaults) rule.returns = { ...rule.returns, [key]: value };
     else if (typeof value === "number" && key in brushTurnDefaults)
       rule.brushTurn = { ...rule.brushTurn, [key]: value };
+    else if (typeof value === "number" && key in bendDefaults) rule.bendTune = { ...rule.bendTune, [key]: value };
     else if (typeof value === "number" && key in tuneDefaults[tuned])
       rule.tune = { ...rule.tune, [tuned]: { ...rule.tune?.[tuned], [key]: value } };
     else
       throw Error(
-        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), ...Object.keys(brushTurnDefaults), "chain", "brush", "else"].join(", ")}`,
+        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), ...Object.keys(brushTurnDefaults), ...Object.keys(bendDefaults), "chain", "brush", "bend", "else"].join(", ")}`,
       );
   }
   return rule;
@@ -645,6 +665,8 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
   if (rule.chain !== undefined) into.chain = rule.chain;
   if (rule.brush !== undefined) into.brush = rule.brush;
   if (rule.brushTurn !== undefined) into.brushTurn = { ...into.brushTurn, ...rule.brushTurn };
+  if (rule.bend !== undefined) into.bend = rule.bend;
+  if (rule.bendTune !== undefined) into.bendTune = { ...into.bendTune, ...rule.bendTune };
   if (rule.returns !== undefined) into.returns = { ...into.returns, ...rule.returns };
   if (rule.orElse !== undefined) into.orElse = { ...into.orElse, ...rule.orElse };
   for (const [kind, tune] of Object.entries(rule.tune ?? {}))
@@ -666,22 +688,30 @@ function choicesOf(defaults: SidestepDebugState, rule?: SidestepRule): SidestepD
 
 /** How `npcKey` makes way and goes back: their rule on this map over the pane's */
 const choicesFor = (s: Sidestep, npcKey: string) => choicesOf(s.choices, sidestepRules.get().get(npcKey));
+/** A walker's bend tuning, by their own choices, else `null` if they bend round no one */
+const bendOf = (s: Sidestep, walkerKey: string) => {
+  const { bend, bendTune } = choicesFor(s, walkerKey);
+  return bend === "corner" ? bendTune : null;
+};
 
 /** A rule as `for:` takes it, e.g. `kind:wall reach:2`. Another kind's tuning is prefixed, e.g. `aside.by:1` */
-function ruleText({ tune = {}, returns = {}, orElse = {}, brushTurn = {}, ...rest }: SidestepRule) {
+function ruleText({ tune = {}, returns = {}, orElse = {}, brushTurn = {}, bendTune = {}, ...rest }: SidestepRule) {
   const pairs = (values: object, prefix = "") =>
     Object.entries(values).map(([key, value]) => `${prefix}${key}:${value}`);
   /** Another kind's own are prefixed */
   const of = (kind: string) => (kind === rest.kind ? "" : `${kind}.`);
   const tuned = Object.entries(tune).flatMap(([kind, values]) => pairs(values, of(kind)));
   const elses = Object.entries(orElse).map(([kind, k]) => `${of(kind)}else:${k ?? "none"}`);
-  return [...pairs(rest), ...tuned, ...elses, ...pairs(returns), ...pairs(brushTurn)].join(" ");
+  return [...pairs(rest), ...tuned, ...elses, ...pairs(returns), ...pairs(brushTurn), ...pairs(bendTune)].join(" ");
 }
 
 /** The ways of making way, and where they go back to, as the hud's item and `kind:` / `back:` take them */
 const sidestepKinds: WW.SidestepYield[] = ["aside", "turn", "shuffle", "back", "wall", "doorway", "stand"];
 const sidestepBacks: SidestepBack[] = ["last", "home", "stay"];
 const sidestepBrushes: SidestepBrush[] = ["none", "turn"];
+const sidestepBends: SidestepBend[] = ["none", "corner"];
+/** A walker's bend until tuned: round idle npcs within `ahead` of them, clearing their bodies by `pass`, adding at most `longer` */
+const bendDefaults: SidestepDebugState["bendTune"] = { ahead: 3, pass: 0.15, longer: 1 };
 /** A brush's turn until tuned: at most an eighth of a turn towards side-on */
 const brushTurnDefaults: SidestepDebugState["brushTurn"] = { angle: Math.PI / 4 };
 /** What a kind may fall back on: `stand` would only hide its failing */
@@ -741,6 +771,33 @@ function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey
   const by = Math.max(-angle, Math.min(angle, turn));
   emit(w, npcKey, walkerKey, "side-on", true, `brushed, turns ${((by * 180) / Math.PI).toFixed(0)}°`);
   void npc.look({ at: from + by }).catch(() => {});
+}
+
+/**
+ * `walker` bends round idle `npc` via one corner, rather than `npc` stepping aside, which it is asked not to meanwhile.
+ * Refused, sidestep goes on as it would
+ */
+function bendPast(
+  w: JshCli.WorldState,
+  s: Sidestep,
+  look: SidestepLookout,
+  walker: JshCli.Npc,
+  npc: JshCli.Npc,
+  now: number,
+) {
+  const { pass, longer } = choicesFor(s, walker.key).bendTune;
+  const corner = cornerPast(walker, pathOf(walker), npc.point, radiusOf(npc), {
+    pass,
+    detour: longer,
+  });
+  if (typeof corner === "string") return void emit(w, npc.key, walker.key, "bend", false, corner);
+  look.noteAsked(npc.key, walker.key, now);
+  void bendVia(w, walker, corner)
+    .then((why) => {
+      if (why !== null) look.asked.delete(npc.key);
+      emit(w, npc.key, walker.key, "bend", why === null, why ?? `${corner.detour.toFixed(2)}m further`);
+    })
+    .catch((e) => emit(w, npc.key, walker.key, "bend", false, `${e}`));
 }
 
 /** Tells the World, and so `--debug`, what `npcKey` did for `walker` or didn't, and why */
@@ -863,6 +920,10 @@ function sayChoice(ansi: JshCli.RunArg["api"]["ansi"], e: SidestepEvent) {
     return (
       said.map((part) => (part in names ? ansi.White + names[part] : ansi.YellowFaint + part)).join("") + ansi.Reset
     );
+  }
+  if (e.kind === "bend") {
+    const bends = e.ok ? `${ansi.GreenBright}bends past` : `${ansi.Red}doesn't bend past`;
+    return `${ansi.White}${e.walker} ${bends} ${ansi.White}${e.npcKey}${ansi.White}:${ansi.Reset} ${e.reason}`;
   }
   if (e.kind === "brush") {
     const why = e.reason === "" ? "" : `, ${e.reason}`;

@@ -14,7 +14,7 @@ import {
 } from "./pane-class";
 
 /** Separate's SkipNet pane: each sighting's response, the watching limits, and what it has seen and done */
-export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, sides, slows }: Props) {
+export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, sides, slows, redirects }: Props) {
   const [, setTick] = useState(0);
   // the counts change as walkers move: a cheap redraw, as React never hears of them
   useEffect(() => {
@@ -32,7 +32,7 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, side
     <button
       type="button"
       className={cn(headingClass, "cursor-pointer hover:text-mac-text")}
-      title={`debug: ${s.open[name] ? "hide" : "show"} ${label}`}
+      title={`debug: ${sectionTitles[name]}. Click to ${s.open[name] ? "hide" : "show"} it`}
       onClick={() => {
         s.open[name] = !s.open[name];
         touch();
@@ -82,7 +82,9 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, side
     set: (v: T) => void,
   ) => (
     <>
-      <span className={labelClass}>{label}</span>
+      <span className={labelClass} title={`debug: ${title}`}>
+        {label}
+      </span>
       <Picker
         value={value}
         options={options}
@@ -106,40 +108,55 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, side
           {heading("headOn", "head-on")}
           {s.open.headOn && (
             <div className={gridClass}>
-              {pick("act", h.act, acts, "what one of two meeting head-on does", (v) => (h.act = v))}
+              {pick(
+                "act",
+                h.act,
+                acts,
+                "what one of two meeting head-on does: nothing (none), or one pauses until clear (yield)",
+                (v) => (h.act = v),
+              )}
               {h.act === "yield" && (
                 <>
                   {pick(
                     "who",
                     h.who,
                     yielders,
-                    "who yields: further from, or closer to, where they go, else the later npcKey",
+                    "who yields: further from where they go (further), closer to it (closer), or the later npcKey (key)",
                     (v) => (h.who = v),
                   )}
                   {pick(
                     "step",
                     h.step,
                     steps,
-                    "sidestep steps them aside once the other's corners reach them, else as the other comes near",
+                    "when sidestep steps a yielder aside: once the other's corners reach them (now), or by its own timing as the other comes near (near)",
                     (v) => (h.step = v),
                   )}
                   {pick(
                     "side",
                     h.side,
                     sides,
-                    "their step keeps to their side of their room's doors, else may pass through one",
+                    "where a yielder may step: kept to their side of their room's doors (own), or through one too (any)",
                     (v) => (h.side = v),
                   )}
                   {pick(
                     "back",
                     h.back,
                     backs,
-                    "stepped aside whilst yielding: walk on from there, or back first",
+                    "stepped aside whilst yielding: walk on from there (stay), or go back to where they paused first (home)",
                     (v) => (h.back = v),
                   )}
                   {fields(h, ["within", "maxSecs", "slack"], "headOn", headOnTitles)}
                 </>
               )}
+              {pick(
+                "redirect",
+                s.redirect.act,
+                redirects,
+                "before the act: a walker bends via one corner round one about to stop (corner), or doesn't (none)",
+                (v) => (s.redirect.act = v),
+              )}
+              {s.redirect.act === "corner" &&
+                fields(s.redirect, ["stillWithin", "pass", "detour", "soonest"], "redirect", redirectTitles)}
             </div>
           )}
         </div>
@@ -149,7 +166,13 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, side
           {heading("tooClose", "too close")}
           {s.open.tooClose && (
             <div className={gridClass}>
-              {pick("act", c.act, slows, "what a walker too close behind another does", (v) => (c.act = v))}
+              {pick(
+                "act",
+                c.act,
+                slows,
+                "what a walker too close behind another going their way does: nothing (none), or slows (slow)",
+                (v) => (c.act = v),
+              )}
               {c.act === "slow" && fields(c, ["least", "easeSecs"], "tooClose", tooCloseTitles)}
             </div>
           )}
@@ -167,15 +190,19 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, side
       </div>
       <div className={boxClass}>
         <div className={sectionClass}>
-          <div className={headingClass}>
+          <div className={headingClass} title={`debug: ${countsTitle}`}>
             <span className="w-2" />
             {`seen, acted${w.gameTime.step === null ? "" : " (lockstep)"}`}
           </div>
           <div className={gridClass}>
             {seen.map(({ kind, seen, acted }) => (
               <Fragment key={kind}>
-                <span className={labelClass}>{kind}</span>
-                <span className="justify-self-end">{`${seen}, ${acted}`}</span>
+                <span className={labelClass} title={`debug: ${kind}: seen ${seen} times, acted on ${acted}`}>
+                  {kind}
+                </span>
+                <span className="justify-self-end" title={`debug: ${kind}: seen ${seen} times, acted on ${acted}`}>
+                  {`${seen}, ${acted}`}
+                </span>
               </Fragment>
             ))}
           </div>
@@ -196,11 +223,13 @@ type Props = {
   steps: readonly StepWhen[];
   sides: readonly StepSide[];
   slows: readonly TooCloseAct[];
+  redirects: readonly RedirectAct[];
 };
 
 /** What separate's pane reads and sets, saved at `/shared/separate` */
 export type SeparateSettings = {
   headOn: HeadOnResponse;
+  redirect: RedirectResponse;
   tooClose: TooCloseResponse;
   /** The limits it watches walkers by: see `docs/separate.md` */
   watch: SeparateWatch;
@@ -221,6 +250,15 @@ export type HeadOnResponse = {
   slack: number;
 };
 export type HeadOnAct = "none" | "yield";
+/** A head-on's walker bends via one corner round one about to stop, else the act runs — see `docs/separate.md` */
+export type RedirectResponse = {
+  act: RedirectAct;
+  stillWithin: number;
+  pass: number;
+  detour: number;
+  soonest: number;
+};
+export type RedirectAct = "none" | "corner";
 /** Further from where they go, closer to it, or the later npcKey */
 export type Yielder = "further" | "closer" | "key";
 /** When sidestep steps a yielder aside: `now`, once the other's corners reach them, else `near`, sidestep's own timing */
@@ -250,10 +288,26 @@ export type SeparateWatch = {
 
 export type SeparateOpen = { headOn: boolean; tooClose: boolean; watch: boolean };
 
+/** What each section is for, for its heading's tooltip */
+const sectionTitles: Record<keyof SeparateOpen, string> = {
+  headOn: "two walkers about to meet, coming at each other: who yields, how, and a redirect round one stopping",
+  tooClose: "a walker too close behind another going their way",
+  watch: "the limits it watches walkers by",
+};
+const countsTitle =
+  "each kind of sighting since separate on or the last separate status: how many began, and how many were acted on";
+
 const headOnTitles = {
   within: "they yield once they would meet within this, in game seconds",
   maxSecs: "the longest they yield, in game seconds",
   slack: "they walk on only if they would pass this much wider than a head-on's margin, in metres",
+};
+
+const redirectTitles = {
+  stillWithin: "the other's route left under this counts as about to stop, in metres",
+  pass: "the corner clears their bodies by this, in metres",
+  detour: "the most the corner may add to the walker's way, in metres",
+  soonest: "not redirected if meeting sooner than this, in game seconds",
 };
 
 const tooCloseTitles = {

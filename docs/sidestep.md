@@ -57,6 +57,15 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 `sidestep status` tables what `coming` tested: see sidestep status.
 
+**Bend** (`bendable`): a walker bends round an idle npc on their way via one corner, as one walk (`w.e.redirect`, `docs/npc-moves.md`), so the npc need not step aside. Each walker's own `bend` says whether (`corner`, else `none`, the default), from the pane's **bend** picker or `sidestep bend:corner ahead:2.5`, per npc by `for:`.
+
+![a bend's corner, from above](sidestep/redirect-corner.svg)
+
+- **Who:** every `lookSecs`, before `coming`, an idle npc within `ahead` (3m) of the walker, ahead of them, their corners passing nearer than both radii and `pass` (0.15m), and free. They need not have settled: a bend moves the walker, never them. Never a walker by wasd.
+- **The corner:** `redirect.ts`'s `cornerPast`, as `separate`'s redirect. Beside where the npc stands, towards the walker's route, pushed out until both lines through it clear them by both radii and `pass`. It may add at most `longer` (1m), and the rest of the route must clear them too. The fast worker checks the straight lines reach it (`bendVia`, the `detour` op).
+- **Meanwhile** the npc counts as asked, so `coming` leaves them be. Refused, sidestep goes on as it would.
+- **Once** a walk for each npc. `--debug` says `rob bends past hazmat-2: 0.08m further`, else why not, e.g. `doesn't bend past hazmat-0: their way on passes 0.45m off`.
+
 **Brushed** (`brushed`), each tick, whatever the kind: a walker's arm passing at least `brushDepth` (3cm) into an idle npc's. Each npc's arms are a line on the floor, hand, elbow, shoulder, across to the other shoulder and down the other arm, from their bones as drawn last frame. Arms are `armHalf` (6cm) either side of it. Each brush is noted once, as it begins, and again only once they part by `brushApart` (5cm). `--debug` says `rob's arm brushed hazmat-0`. The pane's **brushed** picker, or `sidestep brush:turn`, has one not stepping aside at that moment, asked or not, turn towards side-on to their way, the shorter way round, by at most `angle` (π/4, `sidestep angle:0.5`), unless busy or the player. A look under way, e.g. a step's last, gives way to it. That is the default: `brush:none` leaves them be.
 
 ## makeWay
@@ -166,12 +175,13 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 ## Config and its SkipNet pane
 
-- `sidestep` mounts `SidestepDebug` (`sidestep-debug.tsx`) on the World (`w.skipNet.add`), shown by a SkipNet pane whose kind is **sidestep** (`docs/skip-net.md`). It is one column, as wide as its widest row, both pickers stretched to it:
+- `sidestep` shows `SidestepDebug` (`sidestep-debug.tsx`) as the **sidestep** tab of SkipNet's **avoidance** window (`addAvoidance`, `docs/skip-net.md`), beside `separate`'s. It is one column, as wide as its widest row, both pickers stretched to it:
   - a picker of the kind every npc tries next: `aside`, `turn`, `shuffle`, `back`, `wall`, `doorway`, `stand`;
   - a number field for each of that kind's tuning, e.g. `wall`'s `reach`. Its keys stay out of the World, and Enter gives the World the keys back;
   - a picker of that kind's `else` (`orElse`), then the else kind's own fields. `stand` has none;
   - a picker of where they go back to once the walker has gone: `last` (the default), `home` or `stay`. Unless `stay`, a field each for `clear` and `idle` follows: when they go back (`returnDefaults`).
   - Each picker heads a section, "make way" and "go back", whose caret shows or hides its fields, as last left (`open`). A section without fields has no caret.
+  - a picker of whether a walker bends round an idle npc, under "bend": `none` (the default) or `corner`. With `corner`, fields for `ahead`, `pass` and `longer`. See Bend;
   - a picker of what one brushed does, under "brushed": `turn` (the default) or `none`. With `turn`, a field for its `angle`, in radians (`brushTurnDefaults`). See Brushed;
   - a `chain` checkbox, on by default: sidestep's own movers look too, so steps may chain through a crowd.
   - All are kept in `/shared/sidestep` (`debugChoices`), which the watcher and the item both read and write, so a re-run, a hot reload or a page reload keeps them. Tuning added since keeps its default (`tuneOf`).

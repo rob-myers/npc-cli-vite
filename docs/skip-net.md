@@ -65,7 +65,7 @@ Each file is shown in a frame of its own. Its sections share its key, so one win
 - `@mdx-js/rollup` in `packages/app/vite.config.ts` compiles them with no highlighter, so their fences stay raw.
 - `articleComponents` are in scope in each:
   - `pre` is `ShellFence`: see [Code fences](#code-fences).
-  - `<Item itemKey="sidestep" />` shows a World item in place (`npc-sidestep`).
+  - `<Item itemKey="avoidance" />` shows a World item in place (`npc-sidestep`).
   - `<Video id="…" />` is a YouTube video loaded on click (`article/Video.tsx`, lazy, so its library loads only with it), e.g. `video/demo`.
   - `<SideNote>…</SideNote>` is an info icon in the text, showing the note on hover or press (a base-ui Popover with `openOnHover`, since a Tooltip ignores presses).
   - `<ActivationProcedures>…</ActivationProcedures>` and `<Description>…</Description>` are sections under a label-maker tape heading (`<TapeTitle title="…" />`). `<FileSection title="…">` is one with any title (`article/FileSection.tsx`). Inside each, a blank line follows the opening tag and precedes the closing one, so MDX reads fences.
@@ -118,6 +118,5 @@ A window of kind `chat` shows a giscus thread: GitHub Discussions in an iframe (
 
 An item is a component jsh mounts on the World: `w.skipNet.add({ key, title, Component })`, keyed, and `w.skipNet.remove(key)` (`use-world-skip-net.ts`, `JshCli.SkipNetItem`). A window of kind `item` shows one by its key (`ItemPane`). The desktop icons and File menu offer each one mounted (`useSkipNetItems`). An error in one shows in its place, cleared by a new item with its key.
 
-- jsh `sidestep` mounts **sidestep** (`docs/sidestep.md`).
-- jsh `separate` mounts **separate** (`docs/separate.md`, Responses).
+- jsh `sidestep` and `separate` share one item, **avoidance**, a tab for each that is on (`avoidance.tsx`, `addAvoidance`, `removeAvoidance`). It goes once neither is (`docs/sidestep.md`, `docs/separate.md`, Responses).
 - A World remount loses them: re-run what mounted them.
