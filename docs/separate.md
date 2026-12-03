@@ -116,7 +116,7 @@ Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debu
 
 - The corner is both radii and `pass` (0.15m) from where they stop, towards the walker's route, so the bend is small.
 - It must add at most `detour` (1m) to the walker's way to their next corner, and the meeting must be at least `soonest` (0.3s) off.
-- The fast worker's `detour` op checks straight lines reach it and on from it (`slideTo`). Meanwhile the act waits. Shared with sidestep's bend: `redirect.ts` (`cornerPast`, `bendVia`).
+- The fast worker's `detour` op checks straight lines reach it and on from it (`slideTo`), and that the crowd's corners there and on clear the other (`cornersTo`). Meanwhile the act waits. Shared with sidestep's bend: `redirect.ts` (`cornerPast`, `bendVia`).
 - Tried once a head-on. Refused, the act runs. `--debug` says `rob bends past hazmat-2, 0.40m further`, else why not, e.g. `not redirected past hazmat-2: detour 1.40m`.
 - jsh: `separate on redirect:corner detour:0.8`.
 

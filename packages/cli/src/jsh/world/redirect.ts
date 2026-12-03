@@ -31,8 +31,8 @@ export function cornerPast(
 
 /** Checks `corner` on the fast worker, then bends `walker` via it: `null`, else why not */
 export async function bendVia(w: JshCli.WorldState, walker: JshCli.Npc, { via, next, off }: Corner) {
-  const at = await requestDetached(w, { key: "detour", npc: npcQuery(w, walker), via, on: next });
-  if (at === null) return "no straight way";
+  const at = await requestDetached(w, { key: "detour", npc: npcQuery(w, walker), via, on: next, off });
+  if (typeof at === "string") return at;
   return w.e.redirect(walker.key, at, next, off) ? null : "not walking";
 }
 

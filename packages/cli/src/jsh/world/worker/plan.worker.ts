@@ -176,12 +176,29 @@ export const ops: {
   corners({ npc, to }, navMesh) {
     return cornersTo(navMesh, npc, to);
   },
-  detour({ npc, via, on }, navMesh) {
+  detour({ npc, via, on, off }, navMesh) {
     const reaches = (p: null | Geom.VectJson, q: Geom.VectJson) =>
       p !== null && Math.hypot(p.x - q.x, p.y - q.y) <= 0.05;
     const at = slideTo(navMesh, npc, via);
-    if (at === null || reaches(at, via) === false) return null;
-    return reaches(slideTo(navMesh, { ...npc, point: at, nodeRef: -1 }, on), on) ? at : null;
+    if (at === null || reaches(at, via) === false) return "no straight way";
+    const fromAt = { ...npc, point: at, nodeRef: -1 };
+    if (reaches(slideTo(navMesh, fromAt, on), on) === false) return "no straight way on";
+    // the crowd walks navcat's corners, which may hug a door's edge rather than the straight line
+    const legs = [
+      [npc, at],
+      [fromAt, on],
+    ] as const;
+    for (const [from, to] of legs) {
+      const corners = cornersTo(navMesh, from, to);
+      if (corners === null) return "no corners";
+      let p = from.point;
+      for (const q of corners) {
+        const d = geomService.getDistanceToSeg(off.at.x, off.at.y, p, q);
+        if (d < off.by) return `its corners pass ${d.toFixed(2)}m off`;
+        p = q;
+      }
+    }
+    return at;
   },
   sidestep: planSidestep,
 };

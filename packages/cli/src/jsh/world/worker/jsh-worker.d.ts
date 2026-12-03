@@ -217,7 +217,14 @@ declare namespace WW {
       }
     | { key: "nudge"; npc: NpcQuery; to: Geom.VectJson }
     | { key: "corners"; npc: NpcQuery; to: Geom.VectJson }
-    | { key: "detour"; npc: NpcQuery; via: Geom.VectJson; on: Geom.VectJson }
+    | {
+        key: "detour";
+        npc: NpcQuery;
+        via: Geom.VectJson;
+        on: Geom.VectJson;
+        /** What their way must keep clear of, and by how much */
+        off: { at: Geom.VectJson; by: number };
+      }
     | {
         /** How `npc` makes way for `walker`, as `kind` — see `worker/sidestep.ts` */
         key: "sidestep";
@@ -313,8 +320,8 @@ declare namespace WW {
     nudge: null | Geom.VectJson;
     /** Their first corners toward `to`, as an agent's: `null` off the mesh, or not found within a bounded search */
     corners: null | Geom.VectJson[];
-    /** `via` slid to from where they stand, if straight lines reach it and on from it to `on`, else `null` */
-    detour: null | Geom.VectJson;
+    /** `via` slid to, if straight lines reach it and on to `on`, and the crowd's corners keep clear of `off`. Else why not */
+    detour: string | Geom.VectJson;
     sidestep: SidestepPlan;
   };
 
