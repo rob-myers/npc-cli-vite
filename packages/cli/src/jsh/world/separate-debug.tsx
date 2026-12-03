@@ -60,6 +60,10 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, side
             type="number"
             step={0.1}
             defaultValue={value}
+            ref={(el) => {
+              // jsh may change it meanwhile, e.g. `separate on range:3`: shown unless being typed in
+              if (el !== null && el !== document.activeElement && el.valueAsNumber !== value) el.value = `${value}`;
+            }}
             aria-label={key}
             className={cn(inputClass, "justify-self-end")}
             onChange={(e) => {

@@ -355,9 +355,9 @@ const boxClass = tw(
 const bigBoxClass = tw(
   "size-6 rounded-sm border-mac-edge/40 dark:border-mac-text/15 shadow-[inset_1px_1px_0_rgb(255_255_255/0.12),inset_-1px_-1px_0_rgb(0_0_0/0.35)]",
 );
-/** The chevron beside an article's title, which alone picks another */
 /** A grid track, as a flex item's text would count wholly towards `min-w-min` */
 const articleTitleClass = tw("grid grid-cols-[minmax(var(--title-min),max-content)_auto] items-center gap-1 min-w-min");
+/** The chevron beside an article's title, which alone picks another */
 const articlePickerClass = tw(
   "skip-net-no-drag h-5 px-1.5 py-0 rounded-sm border-0 bg-transparent text-current font-[inherit] text-[length:inherit] leading-none [&_svg]:text-current hover:bg-mac-select/15 data-popup-open:bg-mac-select/15",
 );

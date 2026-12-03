@@ -114,6 +114,7 @@ function trim(rec: Recording) {
   const same = (a: Float64Array, b: Float64Array) => a.every((x, i) => Object.is(x, b[i]));
   let first = Math.min(moves[0]?.step ?? steps.length, steps.length);
   for (let i = 1; i < first; i++) if (same(steps[i], steps[0]) === false) first = i;
+  if (first === steps.length) return [0, 0]; // nothing changed, so all of it is kept
   let last = moves[moves.length - 1]?.step ?? 0;
   for (let i = steps.length - 1; i > last; i--) if (same(steps[i], steps[i - 1]) === false) last = i;
   const lead = Math.max(0, first - Math.round(leadSecs * hz));
@@ -134,9 +135,10 @@ function save(rec: Recording) {
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   const json = JSON.stringify({ ...rec, steps: btoa(binary), width: rec.steps[0]?.length ?? 0 });
   const size = `${(json.length / 1e6).toFixed(2)}M chars`;
-  localStorage.removeItem(storageKey);
-  if (json.length > maxSavedChars) return `${ansi.Yellow}not saved: ${size}, over ${maxSavedChars / 1e6}M${ansi.Reset}`;
   try {
+    localStorage.removeItem(storageKey);
+    if (json.length > maxSavedChars)
+      return `${ansi.Yellow}not saved: ${size}, over ${maxSavedChars / 1e6}M${ansi.Reset}`;
     localStorage.setItem(storageKey, json);
     return `saved, ${size}`;
   } catch (e) {

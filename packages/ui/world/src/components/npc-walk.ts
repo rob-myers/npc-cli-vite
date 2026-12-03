@@ -96,15 +96,17 @@ export function walkVia(
   const result = w.npc.getClosestPoly(at, 0.1);
   if (result.success === false) return false;
   const [x, y, z] = agent.targetPosition;
+  const on = { ref: agent.targetRef, position: [x, y, z] as [number, number, number] };
+  if (crowdApi.requestMoveTarget(w.npc.crowd, agentId, result.nodeRef, result.position) === false) return false;
   npc.via = {
     from: { x: npc.position.x, y: npc.position.z },
     at: { x: at.x, y: at.y },
     next: { x: next.x, y: next.y },
     off,
-    on: { ref: agent.targetRef, position: [x, y, z] },
+    on,
   };
   agent.glide = true; // through the corner at their pace: navcat slows them into a path's end
-  return crowdApi.requestMoveTarget(w.npc.crowd, agentId, result.nodeRef, result.position);
+  return true;
 }
 
 /**
