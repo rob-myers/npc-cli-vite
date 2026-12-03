@@ -1373,6 +1373,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           // `at` overrides unless their floor went, when the nearest that remains takes them
           const result = onNav.success === true ? onNav : w.npc.getClosestPoly(at, 4);
           w.npc.placeNpcAt(npc, result, onNav.success === true || result.success === false ? at : undefined);
+          npc.endVia(); // a bend's node refs are the old navmesh's
 
           if (result.success === false) {
             state.strandNpc(npc); // left agentless where they stood
