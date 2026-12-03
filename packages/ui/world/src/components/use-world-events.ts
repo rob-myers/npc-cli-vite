@@ -750,6 +750,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             break;
           case "door-open":
             state.doorOpen[e.gdKey] = true;
+            state.inView.byRoom.clear(); // opened at once by `setRatios` or `snapOpen`, with no door-opening
             state.syncFadeRooms();
             w.player?.extendFarLook(e.gdKey); // it may see further now. A door shut changes nothing
             break;
