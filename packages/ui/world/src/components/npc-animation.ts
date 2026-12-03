@@ -126,6 +126,8 @@ export class NpcAnimation {
   arrive = true;
   /** How fast they are going, which paces the gait */
   speed = 0;
+  /** Under `1`, their top speed is scaled by it, e.g. by jsh `separate` behind another */
+  speedFactor = 1;
 
   /** The colour fade of `Npc.fadeIn`/`fadeOut`: `delta` per second towards `target`, `0` at rest */
   fadeState = { delta: 0, target: 1 };

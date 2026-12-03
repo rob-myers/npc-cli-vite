@@ -173,6 +173,9 @@ export const ops: {
   nudge({ npc, to }, navMesh) {
     return slideTo(navMesh, npc, to);
   },
+  corners({ npc, to }, navMesh) {
+    return cornersTo(navMesh, npc, to);
+  },
   sidestep: planSidestep,
 };
 

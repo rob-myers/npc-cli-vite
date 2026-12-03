@@ -14,7 +14,7 @@ import {
 } from "./pane-class";
 
 /** Separate's SkipNet pane: each sighting's response, the watching limits, and what it has seen and done */
-export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps }: Props) {
+export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, sides, slows }: Props) {
   const [, setTick] = useState(0);
   // the counts change as walkers move: a cheap redraw, as React never hears of them
   useEffect(() => {
@@ -97,7 +97,7 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps }: Pr
     </>
   );
 
-  const h = s.headOn;
+  const [h, c] = [s.headOn, s.tooClose];
   const seen = counts();
   return (
     <div className={rootClass}>
@@ -124,15 +124,33 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps }: Pr
                     (v) => (h.step = v),
                   )}
                   {pick(
+                    "side",
+                    h.side,
+                    sides,
+                    "their step keeps to their side of their room's doors, else may pass through one",
+                    (v) => (h.side = v),
+                  )}
+                  {pick(
                     "back",
                     h.back,
                     backs,
                     "stepped aside whilst yielding: walk on from there, or back first",
                     (v) => (h.back = v),
                   )}
-                  {fields(h, ["within", "maxSecs"], "headOn", headOnTitles)}
+                  {fields(h, ["within", "maxSecs", "slack"], "headOn", headOnTitles)}
                 </>
               )}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className={cn(boxClass, "bg-mac-text/[0.07]")}>
+        <div className={sectionClass}>
+          {heading("tooClose", "too close")}
+          {s.open.tooClose && (
+            <div className={gridClass}>
+              {pick("act", c.act, slows, "what a walker too close behind another does", (v) => (c.act = v))}
+              {c.act === "slow" && fields(c, ["least", "easeSecs"], "tooClose", tooCloseTitles)}
             </div>
           )}
         </div>
@@ -176,11 +194,14 @@ type Props = {
   yielders: readonly Yielder[];
   backs: readonly SeparateBack[];
   steps: readonly StepWhen[];
+  sides: readonly StepSide[];
+  slows: readonly TooCloseAct[];
 };
 
 /** What separate's pane reads and sets, saved at `/shared/separate` */
 export type SeparateSettings = {
   headOn: HeadOnResponse;
+  tooClose: TooCloseResponse;
   /** The limits it watches walkers by: see `docs/separate.md` */
   watch: SeparateWatch;
   /** Which sections are open */
@@ -192,17 +213,26 @@ export type HeadOnResponse = {
   act: HeadOnAct;
   who: Yielder;
   step: StepWhen;
+  side: StepSide;
   back: SeparateBack;
   within: number;
   maxSecs: number;
+  /** Walking on needs this much more than `margin` between their bodies, so a borderline gap keeps them waiting */
+  slack: number;
 };
 export type HeadOnAct = "none" | "yield";
 /** Further from where they go, closer to it, or the later npcKey */
 export type Yielder = "further" | "closer" | "key";
 /** When sidestep steps a yielder aside: `now`, once the other's corners reach them, else `near`, sidestep's own timing */
 export type StepWhen = "now" | "near";
+/** Whether a yielder's step keeps to their side of their room's doors, as if shut */
+export type StepSide = "own" | "any";
 /** Stepped aside whilst yielding: walk on from there, or go back to where they paused first */
 export type SeparateBack = "stay" | "home";
+
+/** A follower too close behind slows: to `least` of their top speed at no gap, eased over `easeSecs` */
+export type TooCloseResponse = { act: TooCloseAct; least: number; easeSecs: number };
+export type TooCloseAct = "none" | "slow";
 
 export type SeparateWatch = {
   range: number;
@@ -218,11 +248,17 @@ export type SeparateWatch = {
   speedMin: number;
 };
 
-export type SeparateOpen = { headOn: boolean; watch: boolean };
+export type SeparateOpen = { headOn: boolean; tooClose: boolean; watch: boolean };
 
 const headOnTitles = {
   within: "they yield once they would meet within this, in game seconds",
   maxSecs: "the longest they yield, in game seconds",
+  slack: "they walk on only if they would pass this much wider than a head-on's margin, in metres",
+};
+
+const tooCloseTitles = {
+  least: "their slowest, a share of top speed, at no gap: full speed at closeGap",
+  easeSecs: "their speed eases to its target with this time constant, in game seconds",
 };
 
 const watchTitles: Record<keyof SeparateWatch, string> = {

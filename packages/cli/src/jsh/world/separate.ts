@@ -2,6 +2,7 @@ import type { Polyline } from "@npc-cli/ui__world";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
+import { npcQuery, requestDetached } from "./plan.main";
 import { powerToast } from "./power-toast";
 import {
   type HeadOnAct,
@@ -9,7 +10,9 @@ import {
   SeparateDebug,
   type SeparateSettings,
   type SeparateWatch,
+  type StepSide,
   type StepWhen,
+  type TooCloseAct,
   type Yielder,
 } from "./separate-debug";
 import { sidestepApi } from "./sidestep";
@@ -51,6 +54,7 @@ function start(w: JshCli.WorldState) {
     now: [],
     seen: new Map(),
     paused: new Map(),
+    slowed: new Map(),
     said: [],
     wake: () => {},
     drawn: new Set(),
@@ -68,7 +72,7 @@ function start(w: JshCli.WorldState) {
     s.perf.most = Math.max(s.perf.most, ms);
   });
   // a respawn starts afresh, e.g. each `lockstep` run
-  w.e.addKeyedListener(separateKey, (e) => e.key === "spawned" && forget(s, e.npcKey));
+  w.e.addKeyedListener(separateKey, (e) => e.key === "spawned" && forget(w, s, e.npcKey));
   w.skipNet?.add({
     key: separateKey,
     title: "separate",
@@ -81,6 +85,8 @@ function start(w: JshCli.WorldState) {
         yielders,
         backs,
         steps: stepWhens,
+        sides: stepSides,
+        slows: tooCloseActs,
       }),
   });
   return s;
@@ -117,7 +123,7 @@ function look(w: JshCli.WorldState, s: Separate) {
     const walkers = Object.values(w.n).filter(isWalker);
     s.now = [...headOns(w, walkers), ...tooClose(walkers), ...jams(walkers), ...busySpots(walkers)];
     note(s);
-    act(w, s, now);
+    act(w, s, now, walkers);
   }
   if (s.debug) draw(w, s, now);
 }
@@ -176,8 +182,10 @@ function sayOf(x: Sighting) {
 //#region act
 
 /** Responds to what it sees as `settings` say, and ends each response once due */
-function act(w: JshCli.WorldState, s: Separate, now: number) {
-  for (const [npcKey, pause] of s.paused) endPause(w, s, npcKey, pause, now);
+function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc[]) {
+  const going = walkers.map((npc): Going => ({ npc, legs: legsOf(npc) }));
+  for (const [npcKey, pause] of s.paused) endPause(w, s, npcKey, pause, now, going);
+  slowFollowers(w, s);
   const r = settings.headOn;
   if (r.act !== "yield") return;
   for (const x of s.now) {
@@ -188,8 +196,10 @@ function act(w: JshCli.WorldState, s: Separate, now: number) {
     // pausing ends the episode, as they are no walker: so once a meeting, not again within twice `maxSecs`
     if (now < seen.actedAt + 2 * r.maxSecs) continue;
     const [yielder, other] = [x.yielder, x.npcs.find((n) => n !== x.yielder)];
-    if (other === undefined || s.paused.has(yielder.key) || w.e.pauseMove(yielder.key) === false) continue;
-    const [route, speed] = [routeOf(yielder), speedOf(yielder) ?? walkSpeed];
+    if (other === undefined || s.paused.has(yielder.key)) continue;
+    // their move's pace, as they walk on at it, not their agent's: just set off, it is still an idle one
+    const [route, speed] = [routeOf(yielder), yielder.anim.maxSpeedFor() || walkSpeed];
+    if (w.e.pauseMove(yielder.key) === false) continue;
     s.paused.set(yielder.key, {
       for: other.key,
       at: yielder.point,
@@ -197,6 +207,7 @@ function act(w: JshCli.WorldState, s: Separate, now: number) {
       back: r.back,
       route,
       speed,
+      dst: { x: yielder.last.dst.x, y: yielder.last.dst.y },
       stepNow: r.step === "now",
     });
     seen.actedAt = now;
@@ -205,20 +216,24 @@ function act(w: JshCli.WorldState, s: Separate, now: number) {
 }
 
 /**
- * Resumes `npcKey` once walking on would not meet the one they paused for, who may stop or go, or `until`.
+ * Resumes `npcKey` once walking on would meet no walker coming at them, else at `until`.
  * Retried whilst refused, e.g. stepping aside. With `back: "home"`, back to where they paused first
  */
-function endPause(w: JshCli.WorldState, s: Separate, npcKey: string, pause: Paused, now: number) {
+function endPause(w: JshCli.WorldState, s: Separate, npcKey: string, pause: Paused, now: number, going: Going[]) {
   const [npc, other] = [w.n[npcKey], w.n[pause.for]];
   if (npc === undefined || w.e.pausedMoves.has(npcKey) === false) return void s.paused.delete(npcKey); // ended elsewhere
   // sidestep steps them aside once the other's corners reach them, rather than once near: retried until it takes it
   if (pause.stepNow && other?.isMoving() === true && cornersReach(other, npc)) {
-    const why = sidestepApi.makeWayNow(w, npcKey, pause.for, "yields");
+    const why = sidestepApi.makeWayNow(w, npcKey, pause.for, "yields", settings.headOn.side === "own");
     if (why === null) pause.stepNow = false;
     else if (why !== pause.stepWhy) say(s, `${ansi.Orange}${npcKey} not stepped aside yet${ansi.Reset}: ${why}`);
     pause.stepWhy = why;
   }
-  if (now < pause.until && other?.isMoving() === true && safeToWalkOn(npc, pause, other) === false) return;
+  const asking = refreshRoute(w, npc, pause);
+  const mine = walkOnLegs(npc, pause);
+  const soonest = Math.min(...going.map((o) => (o.npc === npc ? Infinity : meetsWalkingOn(npc, mine, o))));
+  // after `maxSecs` they go anyway, but never into a meeting `within` seconds off
+  if (now < pause.until ? asking || soonest < Infinity : soonest <= settings.headOn.within) return;
   if (pause.back === "home" && pause.homing !== true && npc.distanceTo(pause.at) > homeExact) {
     pause.homing = true; // a shove keeps the pause; `auto`, as it is not input
     void w.e.move({ npcKey, to: pause.at, shove: true, auto: true }).catch(() => {});
@@ -226,13 +241,65 @@ function endPause(w: JshCli.WorldState, s: Separate, npcKey: string, pause: Paus
   }
   if (w.e.resumeMove(npcKey) === false) return;
   s.paused.delete(npcKey);
-  say(s, `${ansi.Orange}${npcKey} walks on${ansi.Reset}`);
+  going.push({ npc, legs: mine }); // others paused, checked after them this look, see them go
+  say(s, `${ansi.Orange}${npcKey} walks on${ansi.Reset}, ${now < pause.until ? "clear" : "after maxSecs"}`);
+}
+
+/**
+ * Whether it is asking the worker for their corners: once a step has moved them off where their route starts, and
+ * they stand still. A step aside leaves the old route behind, so they wait for the new one
+ */
+function refreshRoute(w: JshCli.WorldState, npc: JshCli.Npc, pause: Paused) {
+  if (pause.asking === true) return true;
+  if (npc.isMoving() || npc.distanceTo(pause.route[0]) <= routeSlack) return false;
+  const [from, { x, y }] = [{ ...npc.point }, pause.dst];
+  pause.asking = true;
+  void Promise.resolve()
+    .then(() => requestDetached(w, { key: "corners", npc: npcQuery(w, npc), to: { x, y } }))
+    .then((corners) => void (pause.route = [from, ...(corners ?? pause.route.slice(1))]))
+    .catch(() => void (pause.route = [from, ...pause.route.slice(1)]))
+    .finally(() => void (pause.asking = false));
+  return true;
+}
+
+/**
+ * Slows each follower too close behind a leader, as `settings.tooClose` says: to `least` at no gap, eased.
+ * Eases them back once clear. Side by side, each is behind the other, so only the one `whoYields` slows
+ */
+function slowFollowers(w: JshCli.WorldState, s: Separate) {
+  const r = settings.tooClose;
+  const targets = new Map<string, number>();
+  const behind = r.act === "slow" ? s.now.filter((x) => x.kind === "too close") : [];
+  for (const x of behind) {
+    const [follower, leader] = x.npcs;
+    const mutual = behind.some((y) => y.npcs[0] === leader && y.npcs[1] === follower);
+    if (byWasd(w, follower) || (mutual && whoYields(w, follower, leader) !== follower)) continue;
+    const share = Math.max(0, Math.min(1, (x.gap ?? 0) / settings.watch.closeGap));
+    targets.set(follower.key, r.least + (1 - r.least) * share);
+    const seen = s.seen.get(x.key);
+    if (seen !== undefined) seen.acted = true;
+    if (s.slowed.has(follower.key) === false)
+      say(s, `${ansi.Yellow}${follower.key} slows${ansi.Reset} behind ${leader.key}`);
+  }
+
+  const ease = 1 - Math.exp(-separateConfig.lookEverySecs / r.easeSecs);
+  for (const npcKey of new Set([...s.slowed.keys(), ...targets.keys()])) {
+    const [npc, to] = [w.n[npcKey], targets.get(npcKey) ?? 1];
+    const was = s.slowed.get(npcKey) ?? 1;
+    const next = was + (to - was) * ease;
+    const done = to === 1 && next > 1 - slowDone;
+    if (npc !== undefined) npc.anim.speedFactor = done ? 1 : next;
+    if (npc === undefined || done) s.slowed.delete(npcKey);
+    else s.slowed.set(npcKey, next);
+  }
 }
 
 /** Drops what it kept of `npcKey`, and looks next tick, so its looks fall on the same steps each `lockstep` run */
-function forget(s: Separate, npcKey: string) {
+function forget(w: JshCli.WorldState, s: Separate, npcKey: string) {
   s.nextLook = 0;
   s.paused.delete(npcKey);
+  s.slowed.delete(npcKey);
+  if (w.n[npcKey] !== undefined) w.n[npcKey].anim.speedFactor = 1;
   for (const [key, seen] of s.seen) if (seen.npcs.includes(npcKey)) s.seen.delete(key);
 }
 
@@ -248,14 +315,19 @@ function cornersReach(walker: JshCli.Npc, npc: JshCli.Npc) {
 }
 
 /**
- * Whether `npc`, walking on from where they stand along their route as it was when paused, at that speed, keeps
- * clear of `other` going on along theirs: never within both bodies and `margin`, else nearest now, so parting
+ * In how many seconds `npc`, walking on along `mine`, would meet `other` going on along theirs, else `Infinity`.
+ * Meeting is coming within both bodies, `margin` and `slack`, later than now, unless going their way, which `slow` handles
  */
-function safeToWalkOn(npc: JshCli.Npc, pause: Paused, other: JshCli.Npc) {
-  const [mine, theirs] = [legsAlong([npc.point, ...pause.route.slice(1)], pause.speed), legsOf(other)];
-  if (mine.length === 0 || theirs.length === 0) return true;
-  const { d, t } = nearestOf(mine, theirs);
-  return t === 0 || d >= clearance(npc, other);
+function meetsWalkingOn(npc: JshCli.Npc, mine: Leg[], other: Going) {
+  if (mine.length === 0 || other.legs.length === 0) return Infinity;
+  const { d, t } = nearestOf(mine, other.legs);
+  const clear = d >= clearance(npc, other.npc) + settings.headOn.slack;
+  return t === 0 || clear || goingAlong(stateAt(mine, t), stateAt(other.legs, t)) ? Infinity : t;
+}
+
+/** Their legs walking on from where they stand, along their route as it was when paused, at their move's pace */
+function walkOnLegs(npc: JshCli.Npc, pause: Paused) {
+  return legsAlong([npc.point, ...pause.route.slice(1)], pause.speed);
 }
 
 /** Each kind seen and acted on, for the pane */
@@ -325,6 +397,11 @@ function nearestOf(la: Leg[], lb: Leg[]) {
 /** Whether two velocities are over 120° apart (`facing`) */
 function comingAt(u: { vx: number; vy: number }, v: { vx: number; vy: number }) {
   return u.vx * v.vx + u.vy * v.vy < settings.watch.facing * Math.hypot(u.vx, u.vy) * Math.hypot(v.vx, v.vy);
+}
+
+/** Whether two velocities go one way, their dot product over `sameWay` */
+function goingAlong(u: { vx: number; vy: number }, v: { vx: number; vy: number }) {
+  return u.vx * v.vx + u.vy * v.vy > settings.watch.sameWay * Math.hypot(u.vx, u.vy) * Math.hypot(v.vx, v.vy);
 }
 
 /** Along their route at their current speed. They stand still after the last corner */
@@ -570,12 +647,14 @@ const lifted =
 
 //#endregion
 
-/** Ends its tick, its pane and any `--debug`, and walks on whoever it paused */
+/** Ends its tick, its pane and any `--debug`, walks on whoever it paused, and lets everyone walk at speed */
 function stop(w: JshCli.WorldState) {
   w.e.keyedTick.delete(separateKey);
   w.e.keyedListener.delete(separateKey);
   w.skipNet?.remove(separateKey);
   endDebug?.();
+  // everyone, as a hot reload loses whom it slowed
+  for (const npc of Object.values(w.n)) npc.anim.speedFactor = 1;
   if (watcher !== null) {
     undraw(w, watcher);
     release(w, [...watcher.paused.keys()]);
@@ -703,6 +782,8 @@ type Separate = {
   seen: Map<string, Seen>;
   /** Whom it paused, by npcKey: a paused npc is no walker, so it keeps them itself */
   paused: Map<string, Paused>;
+  /** Whom it slowed, by npcKey: their speed factor now */
+  slowed: Map<string, number>;
   /** `--debug`'s lines not yet said, and how to wake it to say them */
   said: string[];
   wake: () => void;
@@ -750,16 +831,23 @@ type Seen = {
 type Paused = {
   for: string;
   at: Geom.VectJson;
+  /** Where their paused move goes: a step aside is a move too, so `last.dst` becomes the step's */
+  dst: Geom.VectJson;
   until: number;
   back: SeparateSettings["headOn"]["back"];
   homing?: boolean;
-  /** Their route and speed as they paused: a paused npc's corners lead nowhere */
+  /** Their route as they paused, and their move's top speed: a paused npc's corners lead nowhere */
   route: Geom.VectJson[];
   speed: number;
   /** Still to ask sidestep to step them aside, as `step: "now"` says, and why it last would not */
   stepNow: boolean;
   stepWhy?: null | string;
+  /** Whilst the worker finds their corners afresh — see `refreshRoute` */
+  asking?: boolean;
 };
+
+/** A walker, or one walking on this look, and their legs ahead */
+type Going = { npc: JshCli.Npc; legs: Leg[] };
 
 /** A straight stretch: from `t0` to `t1` game seconds on, from `(x, y)` at velocity `(vx, vy)` */
 type Leg = { t0: number; t1: number; x: number; y: number; vx: number; vy: number };
@@ -772,23 +860,28 @@ function settingsOf(): SeparateSettings {
   const saved = sharedFolder.separate as undefined | Partial<SeparateSettings>;
   const out: SeparateSettings = {
     headOn: { ...settingsDefaults.headOn, ...saved?.headOn },
+    tooClose: { ...settingsDefaults.tooClose, ...saved?.tooClose },
     watch: { ...settingsDefaults.watch, ...saved?.watch },
     open: { ...settingsDefaults.open, ...saved?.open },
   };
   if (headOnActs.includes(out.headOn.act) === false) out.headOn.act = "none"; // e.g. saved before a rename
+  if (tooCloseActs.includes(out.tooClose.act) === false) out.tooClose.act = "none";
   sharedFolder.separate = out; // the pane writes to it in place
   return out;
 }
 
-/** Sets settings from jsh's `key:value`s, e.g. `head-on:yield who:key back:home range:3`. Only its own keys */
+/** Sets settings from jsh's `key:value`s, e.g. `head-on:yield who:key too-close:slow range:3`. Only its own keys */
 function setSettings(picks: Record<string, unknown>) {
-  const h = settings.headOn;
+  const [h, c] = [settings.headOn, settings.tooClose];
   for (const [key, value] of Object.entries(picks)) {
     if (key === "head-on" && headOnActs.includes(value as never)) h.act = value as typeof h.act;
+    else if (key === "too-close" && tooCloseActs.includes(value as never)) c.act = value as typeof c.act;
+    else if ((key === "least" || key === "easeSecs") && typeof value === "number") c[key] = value;
     else if (key === "who" && yielders.includes(value as never)) h.who = value as typeof h.who;
     else if (key === "back" && backs.includes(value as never)) h.back = value as typeof h.back;
     else if (key === "step" && stepWhens.includes(value as never)) h.step = value as typeof h.step;
-    else if ((key === "within" || key === "maxSecs") && typeof value === "number") h[key] = value;
+    else if (key === "side" && stepSides.includes(value as never)) h.side = value as typeof h.side;
+    else if ((key === "within" || key === "maxSecs" || key === "slack") && typeof value === "number") h[key] = value;
     else if (key in settings.watch && typeof value === "number") settings.watch[key as keyof SeparateWatch] = value;
     else {
       const takes = [
@@ -796,8 +889,13 @@ function setSettings(picks: Record<string, unknown>) {
         `who:{${yielders}}`,
         `back:{${backs}}`,
         `step:{${stepWhens}}`,
+        `side:{${stepSides}}`,
         "within:",
         "maxSecs:",
+        "slack:",
+        `too-close:{${tooCloseActs}}`,
+        "least:",
+        "easeSecs:",
         ...Object.keys(settings.watch).map((k) => `${k}:`),
       ];
       throw Error(`${key}:${value}? It takes ${takes.join(" ")}`);
@@ -809,9 +907,12 @@ const headOnActs: HeadOnAct[] = ["none", "yield"];
 const yielders: Yielder[] = ["further", "closer", "key"];
 const backs: SeparateBack[] = ["stay", "home"];
 const stepWhens: StepWhen[] = ["now", "near"];
+const stepSides: StepSide[] = ["own", "any"];
+const tooCloseActs: TooCloseAct[] = ["none", "slow"];
 
 const settingsDefaults: SeparateSettings = {
-  headOn: { act: "none", who: "further", step: "now", back: "stay", within: 1, maxSecs: 3 },
+  headOn: { act: "none", who: "further", step: "now", side: "own", back: "stay", within: 1, maxSecs: 3, slack: 0.2 },
+  tooClose: { act: "none", least: 0.4, easeSecs: 0.3 },
   watch: {
     range: 2.5,
     margin: 0.3,
@@ -825,7 +926,7 @@ const settingsDefaults: SeparateSettings = {
     busyWithin: 1.5,
     speedMin: 0.1,
   },
-  open: { headOn: true, watch: false },
+  open: { headOn: true, tooClose: true, watch: false },
 };
 
 /** The pane's settings, read live by the tick */
@@ -838,6 +939,10 @@ const homeExact = 0.15;
 /** Resuming those paused when it stops: how many tries, how far apart in game seconds */
 const releaseTries = 10;
 const releaseSecs = 0.2;
+/** A paused npc moved further than this from where their route starts asks for it afresh, in metres */
+const routeSlack = 0.1;
+/** A slowed walker this near full speed, and clear, is let go */
+const slowDone = 0.01;
 
 const separateConfig = {
   /** Game seconds between looks */

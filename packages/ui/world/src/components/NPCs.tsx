@@ -342,7 +342,7 @@ export default function NPCs() {
         return new Promise<void>((resolve) => state.tickResolvers.push(resolve));
       },
       onTick(delta) {
-        if (w.client === false) crowdApi.update(state.crowd, w.nav.navMesh, delta);
+        if (w.client === false) state.updateCrowd(delta);
         const { positions } = state.physics;
         const worldSeconds = w.gameTime.now();
 
@@ -774,6 +774,14 @@ export default function NPCs() {
           await npc.look({ at });
         }
       },
+      updateCrowd(delta) {
+        // a slowed agent's top speed is scaled for this step alone, so no setter need know of it
+        const slowed = Object.values(state.npc).filter(({ agent, anim }) => agent !== null && anim.speedFactor < 1);
+        const kept = slowed.map(({ agent }) => agent?.maxSpeed ?? 0);
+        for (const { agent, anim } of slowed) if (agent !== null) agent.maxSpeed *= anim.speedFactor;
+        crowdApi.update(state.crowd, w.nav.navMesh, delta);
+        slowed.forEach(({ agent }, i) => void (agent !== null && (agent.maxSpeed = kept[i])));
+      },
       updateIdleOverlap(npc, delta) {
         const { last } = npc;
         const { overlap } = npcConfig.dist;
@@ -1118,6 +1126,8 @@ export type State = {
    * (see `onTick`), so the opening turn would otherwise be spent spinning on the spot. `always` turns them anyway
    */
   turnBeforeMoving(npc: Npc, always?: boolean): Promise<void>;
+  /** Steps the crowd, each agent's top speed scaled by their `anim.speedFactor` */
+  updateCrowd(delta: number): void;
   /** Both idle, `npc` overlapping another for `overlapDuration` makes way if it yields: `npc-overlap`, once per spell */
   updateIdleOverlap(npc: Npc, delta: number): void;
   /** Walks a throwaway agent whilst the map loads, so nobody pays for a cold search — see within */

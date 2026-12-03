@@ -216,6 +216,7 @@ declare namespace WW {
         by: { walls: number; npcs: number };
       }
     | { key: "nudge"; npc: NpcQuery; to: Geom.VectJson }
+    | { key: "corners"; npc: NpcQuery; to: Geom.VectJson }
     | {
         /** How `npc` makes way for `walker`, as `kind` — see `worker/sidestep.ts` */
         key: "sidestep";
@@ -309,6 +310,8 @@ declare namespace WW {
     pad: (null | PadPlan)[];
     /** `to`, slid along the navmesh from where they stand — `null` off the mesh */
     nudge: null | Geom.VectJson;
+    /** Their first corners toward `to`, as an agent's: `null` off the mesh, or not found within a bounded search */
+    corners: null | Geom.VectJson[];
     sidestep: SidestepPlan;
   };
 

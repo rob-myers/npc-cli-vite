@@ -93,16 +93,20 @@ A head-on seen only a little ahead was seen late, e.g. one walker turning a corn
 
 Its SkipNet pane, **separate** (`separate-debug.tsx`, mounted by `separate on`), sets how it responds to each kind of sighting, and the limits it watches by. A choice applies at once, and is saved at `/shared/separate`, so a re-run or a reload keeps it (`settingsOf`). jsh sets the same, e.g. `separate on head-on:yield who:key within:1.5 step:near back:home range:3`, refusing a key it lacks (`setSettings`). Every response starts at `none`, so `separate` changes nothing until one is chosen. The pane also counts each kind seen and acted on.
 
-**head-on: `yield`.** One of the two pauses their move (`w.e.pauseMove`) once the meeting is `within` (1s) away, though seen up to `lookSecs` ahead. They walk on (`w.e.resumeMove`, retried whilst refused, e.g. mid-step) once it is safe: walking on along their route as it was when they paused, at that speed, they would keep clear of the other, never within both bodies and `margin` (`safeToWalkOn`). Else once the other stops or goes, or after `maxSecs` (3s).
+**head-on: `yield`.** One of the two pauses their move (`w.e.pauseMove`) once the meeting is `within` (1s) away, though seen up to `lookSecs` ahead. They walk on (`w.e.resumeMove`, retried whilst refused, e.g. mid-step) once clear: walking on along their route at their move's pace, they would meet no walker coming at them (`meetsWalkingOn`), not just the one they paused for. Meeting is coming within both bodies, `margin` and `slack` (0.2m), unless going their way. Those walking on this look count, so two paused never set off into each other. After `maxSecs` (3s) they go anyway, but never into a meeting `within` away.
 - `who` yields: `further` from where they go (the default), `closer` to it, or the later npcKey (`key`). Never a player walking by wasd: those walks never arrive, so cannot pause.
 - `step`: when `sidestep` steps them aside. `now` (the default) asks it at once (`sidestepApi.makeWayNow`), but only once the other's corners pass within both bodies and `margin` of them (`cornersReach`), retried whilst refused. `near` leaves it to sidestep's own timing, as the other comes near.
+- `side`: `own` (the default) keeps their step to their side of their room's doors (`makeWayNow`'s `ownSide`), else `any`.
+- Stepped aside, their old route starts where they no longer stand. So, still, they ask the fast worker for their first corners afresh (`corners` op, `refreshRoute`), a bounded search to where their move goes (`Paused.dst`), and wait for it.
 - `back`: with `stay` (the default) they walk on from wherever sidestep stepped them: sidestep never sends a paused npc back (`returnBack`). With `home`, they are first shoved back to where they paused.
 - A paused npc is no walker, so it keeps them itself (`s.paused`), with their route and speed as they paused, and yields one of a pair once a meeting: not again within twice `maxSecs` (`actedAt`, kept from one sighting of them to the next).
 - A respawn forgets an npc, and the next look comes at once (`forget`), so each `lockstep` run looks on the same steps.
 - `--debug` says `hazmat-1 yields to hazmat-0, meeting in 0.9s`, `hazmat-1 walks on`, and why a step was not yet taken, e.g. `not stepped aside yet: busy`.
 - `separate off` walks on whoever it paused. `separate status` tables those paused, for whom, how long is left, and `back`.
 
-**Not yet:** slowing a follower too close, waiting at a busy spot's edge, a jam's fallback pause, and redirecting a walker. A redirect could be a pause, then a shove to a detour marked `auto`, which keeps the pause, then a resume (`docs/npc-moves.md`). Never `requestMoveTarget` mid-walk: the walk would call the detour its arrival.
+**too close: `slow`.** A follower too close behind a leader going their way slows, to `least` (0.4) of their top speed at no gap, full speed at `closeGap`, eased over `easeSecs` (0.3s) (`anim.speedFactor`, applied by `NPCs`' `updateCrowd` for each step alone). Side by side, each is behind the other, so only the one `who` yields slows. Never a player walking by wasd. They ease back once clear. `--debug` says `hazmat-0 slows behind hazmat-2`.
+
+**Not yet:** waiting at a busy spot's edge, a jam's fallback pause, and redirecting a walker.
 
 ## Tuning
 
