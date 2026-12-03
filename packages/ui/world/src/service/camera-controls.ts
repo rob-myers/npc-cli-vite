@@ -727,6 +727,11 @@ export class CameraControls extends EventDispatcher<ControlsEventMap> {
   onPointerDown = (event: PointerEvent) => {
     if (this.enabled === false) return;
 
+    // a pointer no longer captured was released unseen: kept, every press would be a second finger
+    for (const p of [...this.pointers]) {
+      if (this.domElement.hasPointerCapture(p.pointerId) === false) this.removePointer(p);
+    }
+
     if (this.pointers.length === 0) {
       this.domElement?.ownerDocument.addEventListener("pointermove", this.onPointerMove);
       this.domElement?.ownerDocument.addEventListener("pointerup", this.onPointerUp);
