@@ -64,8 +64,9 @@ export class SidestepLookout {
           this.note(npc.key, "failed-ahead");
           continue;
         }
-        // 5. free, and not yet asked this approach
-        if (this.asked.get(npc.key)?.walker === key || isFree(npc) !== null) {
+        // 5. free, and not yet asked this approach. Hemmed in by another idle npc, they need not have settled
+        const hem = hemmed(w, by, npc, path);
+        if (this.asked.get(npc.key)?.walker === key || isFree(npc, hem) !== null) {
           this.note(npc.key, "failed-free");
           continue;
         }
@@ -87,7 +88,7 @@ export class SidestepLookout {
           continue;
         }
         this.note(npc.key, "passed-coming");
-        yield { walker: by, npc, eta, passing };
+        yield { walker: by, npc, eta, passing, hemmed: hem };
       }
 
       // 8. next look: no sooner than they could be in reach of the nearest
@@ -329,14 +330,15 @@ export class SidestepLookout {
 }
 
 /** Why they cannot make way now, else `null` */
-type IsFree = (npc: JshCli.Npc) => null | string;
+type IsFree = (npc: JshCli.Npc, skipSettle?: boolean) => null | string;
 
 /** Walkers passed over: sidestep's own steps and returns, which make way rather than ask for it */
 type Ignore = (walkerKey: string) => boolean;
 
 /** A walker coming at an npc, and in how many seconds they reach them */
 /** `passing`: the walker passes through, e.g. a wasd step, so their path was carried on */
-type Coming = { walker: JshCli.Npc; npc: JshCli.Npc; eta: number; passing: boolean };
+/** `hemmed`: by another idle npc, so they make way unsettled */
+type Coming = { walker: JshCli.Npc; npc: JshCli.Npc; eta: number; passing: boolean; hemmed: boolean };
 
 /** A walker and their crowd neighbours */
 type Beside = {
@@ -490,6 +492,15 @@ function pressedPast(w: JshCli.WorldState, walker: JshCli.Npc, npc: JshCli.Npc, 
   const away = { x: (q.x - npc.point.x) / len, y: (q.y - npc.point.y) / len };
   const { swerveRoom } = lookoutConfig;
   return walker.roomAhead(q, poly.nodeRef, swerveRoom, away, away).room < swerveRoom;
+}
+
+/** Whether `walker`'s `path` heads between `npc` and another idle npc, too close together to pass */
+function hemmed(w: JshCli.WorldState, walker: JshCli.Npc, npc: JshCli.Npc, path: Geom.VectJson[]) {
+  const within = 4 * (walker.agent?.radius ?? 0) + lookoutConfig.pathMargin;
+  return w.npc.near.beside(npc.key, within).some(({ npc: o, dist }) => {
+    const mid = { x: (npc.point.x + o.point.x) / 2, y: (npc.point.y + o.point.y) / 2 };
+    return o !== walker && o.isMoving() === false && offPath(mid, path) < dist / 2;
+  });
 }
 
 /** The point of `path` nearest `p`, on any leg */

@@ -224,9 +224,13 @@ function watchWalkers(w: JshCli.WorldState) {
       (key) => bendOf(s, key),
     ))
       bendPast(w, s, look, walker, npc, now);
-    for (const { walker, npc, eta, passing } of look.coming(w, now, isFree, ownMove)) {
+    for (const { walker, npc, eta, passing, hemmed } of look.coming(w, now, isFree, ownMove)) {
       look.noteAsked(npc.key, walker.key, now);
-      makeWay(w, npc, walker, s, { cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}` });
+      makeWay(w, npc, walker, s, {
+        cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}`,
+        skipSettle: hemmed,
+        only: hemmed ? "turn" : undefined, // a half-step widens the gap enough
+      });
     }
     const besides = look.besides(w, ownMove);
     const near = new Set<string>();
@@ -351,13 +355,20 @@ function makeWay(
   npc: JshCli.Npc,
   walker: JshCli.Npc,
   s: Sidestep,
-  { cause, skipSettle = false, ownSide = false }: { cause: string; skipSettle?: boolean; ownSide?: boolean },
+  {
+    cause,
+    skipSettle = false,
+    ownSide = false,
+    only,
+  }: { cause: string; skipSettle?: boolean; ownSide?: boolean; only?: ReturnType<typeof choicesFor>["kind"] },
 ) {
   s.skipped.delete(npc.key);
   noteStage(w, s, npc, "planning");
 
   const asked = performance.now();
-  const { kind, tune, back, orElse } = choicesFor(s, npc.key);
+  const { kind: chosen, tune, back, orElse } = choicesFor(s, npc.key);
+  /** `only`, e.g. a hemmed npc's `turn`, else their pane's */
+  const kind = only ?? chosen;
   void Promise.resolve()
     .then(() =>
       requestDetached(w, {
