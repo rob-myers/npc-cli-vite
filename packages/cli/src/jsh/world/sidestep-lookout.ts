@@ -128,7 +128,6 @@ export class SidestepLookout {
     // with no walker it waits for one, so its looks keep time with the first walk, e.g. in a `lockstep` replay
     if (now < this.nextBend || this.walkers.size === 0) return;
     this.nextBend = now + lookoutConfig.lookSecs;
-    for (const [pair, walker] of this.bent) if (w.n[walker]?.isMoving() !== true) this.bent.delete(pair);
     for (const [key, walker] of this.walkers) {
       const by = w.n[key];
       if (by?.agent == null || by.isMoving() === false || ignore(key) || by.last.dst.meta?.wasd === true) continue;
@@ -270,7 +269,10 @@ export class SidestepLookout {
       }
       case "stopped-moving":
       case "removed-npcs":
-        for (const npcKey of e.key === "removed-npcs" ? e.npcKeys : [e.npcKey]) this.walkers.delete(npcKey);
+        for (const npcKey of e.key === "removed-npcs" ? e.npcKeys : [e.npcKey]) {
+          this.walkers.delete(npcKey);
+          for (const [pair, walker] of this.bent) if (walker === npcKey) this.bent.delete(pair); // once a walk
+        }
         // someone new may stand in anyone's way
         for (const walker of this.walkers.values()) walker.nextLook = -Infinity;
         break;
