@@ -169,7 +169,10 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>) {
   const rec = lastRecording();
   if (rec === null) throw Error("lockstep replay: nothing recorded");
   if (rec.mapKey !== w.mapKey) throw Error(`lockstep replay: recorded on ${rec.mapKey}`);
-  if (w.gameTime.step !== 1 / rec.hz) throw Error(`lockstep replay: recorded with lockstep on hz:${rec.hz}`);
+  if (w.gameTime.step !== 1 / rec.hz) {
+    w.gameTime.setStep(1 / rec.hz); // on at the recording's hz, as `record` switches it on
+    w.hud?.update();
+  }
 
   let [steps, inputs] = [0, 0];
   let diff: null | Divergence = null;

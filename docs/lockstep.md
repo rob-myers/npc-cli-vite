@@ -68,7 +68,7 @@ It keeps each door's open ratio too.
 
 ## Replaying
 
-`lockstep replay` restarts everyone as recorded, asks each move after the same step, and compares every step with the recording. It stops at the first difference.
+`lockstep replay` restarts everyone as recorded, asks each move after the same step, and compares every step with the recording. It stops at the first difference. It switches lockstep on at the recording's hz, e.g. after a page load.
 
 Recording and replaying start the same way (`restart`):
 
