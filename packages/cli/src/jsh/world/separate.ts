@@ -19,7 +19,7 @@ import {
   type Yielder,
 } from "./separate-debug";
 import { sidestepApi } from "./sidestep";
-import { heading, table } from "./sidestep-lookout";
+import { heading, pathOf, table } from "./sidestep-lookout";
 
 /**
  * Watches walkers for head-ons, followers too close, jams and busy spots, responding as its SkipNet pane says.
@@ -804,11 +804,8 @@ const centreOf = (npcs: JshCli.Npc[]) => ({
 const dot = (u: Geom.VectJson, v: Geom.VectJson) => u.x * v.x + u.y * v.y;
 /** Whether their route left is under the redirect's `stillWithin`: about to stop */
 const aboutToStop = (npc: JshCli.Npc) => lengthOf(routeOf(npc)) < settings.redirect.stillWithin;
-/** Where they stand, then their corners */
-const routeOf = (npc: JshCli.Npc) => [
-  npc.point,
-  ...(npc.agent?.corners ?? []).map(({ position: p }) => ({ x: p[0], y: p[2] })),
-];
+/** Where they stand, then their corners, past any bend. */
+const routeOf = pathOf;
 
 let watcher: null | Separate = null;
 /** Ends the running `separate --debug`, which a new one replaces */

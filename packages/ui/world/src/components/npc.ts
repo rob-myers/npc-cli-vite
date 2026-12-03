@@ -473,12 +473,14 @@ export class Npc {
   }
 
   /**
-   * An npc with an agent and a target has corners.
-   * We provide: `[currentGroundPoint, ...cornerGroundPoints]`
+   * Where they stand, then their corners, else `null` without corners.
+   * Bending (`via`), their corners end at the bend, so it goes on to the corner past it
    */
   getCornersPath(): Geom.VectJson[] | null {
     const cornerGroundPoints = (this.agent?.corners ?? []).map(({ position }) => ({ x: position[0], y: position[2] }));
-    return cornerGroundPoints.length > 0 ? [this.point, ...cornerGroundPoints] : null;
+    if (cornerGroundPoints.length === 0) return null;
+    if (this.via !== null) cornerGroundPoints.push({ x: this.via.next.x, y: this.via.next.y });
+    return [this.point, ...cornerGroundPoints];
   }
 
   /** Just below the middle of their label's text, as `camera` sees it: the label faces it, so is offset along its up */
