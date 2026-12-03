@@ -154,12 +154,12 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, side
               )}
               {pick(
                 "redirect",
-                s.redirect.act,
+                s.redirect.acts.join(",") || "none",
                 redirects,
-                "before the act: a walker bends via one corner round one about to stop (corner), or doesn't (none)",
-                (v) => (s.redirect.act = v),
+                "before the act: a walker bends via one corner round one about to stop, met head-on (head-on), or ahead of a follower (stopper)",
+                (v) => (s.redirect.acts = v === "none" ? [] : (v.split(",") as RedirectAct[])),
               )}
-              {s.redirect.act === "corner" &&
+              {s.redirect.acts.length > 0 &&
                 fields(s.redirect, ["stillWithin", "pass", "detour", "soonest"], "redirect", redirectTitles)}
             </div>
           )}
@@ -227,7 +227,8 @@ type Props = {
   steps: readonly StepWhen[];
   sides: readonly StepSide[];
   slows: readonly TooCloseAct[];
-  redirects: readonly RedirectAct[];
+  /** The picker's choices: `none`, each act, and both comma-separated */
+  redirects: readonly string[];
 };
 
 /** What separate's pane reads and sets, saved at `/shared/separate` */
@@ -254,15 +255,15 @@ export type HeadOnResponse = {
   slack: number;
 };
 export type HeadOnAct = "none" | "yield";
-/** A head-on's walker bends via one corner round one about to stop, else the act runs — see `docs/separate.md` */
+/** A walker bends via one corner round one stopping, in a head-on or behind them, else the act runs — see `docs/separate.md` */
 export type RedirectResponse = {
-  act: RedirectAct;
+  acts: RedirectAct[];
   stillWithin: number;
   pass: number;
   detour: number;
   soonest: number;
 };
-export type RedirectAct = "none" | "corner";
+export type RedirectAct = "head-on" | "stopper";
 /** Further from where they go, closer to it, or the later npcKey */
 export type Yielder = "further" | "closer" | "key";
 /** When sidestep steps a yielder aside: `now`, once the other's corners reach them, else `near`, sidestep's own timing */

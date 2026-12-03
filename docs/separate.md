@@ -110,15 +110,18 @@ Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debu
 
 **too close: `slow`.** A follower too close behind a leader going their way slows, to `least` (0.4) of their top speed at no gap, full speed at `closeGap`, eased over `easeSecs` (0.3s) (their agent's `speedScale`, patched into navcat, `docs/navcat.md`). Side by side, each is behind the other, so only the one `who` yields slows. Never a player walking by wasd. They ease back once clear. `--debug` says `hazmat-0 slows behind hazmat-2`.
 
-**head-on: `redirect`**, its own picker beside the act, `none` by default. If one of the pair is about to stop (their route left under `stillWithin`, 0.3m), the other bends via one corner round where they stop, as one walk (`w.e.redirect`, `docs/npc-moves.md`), before the act:
+**head-on: `redirect`**, its own picker beside the act, takes either or both, both by default:
+
+- `head-on`: if one of a head-on pair is about to stop (their route left under `stillWithin`, 0.3m), the other bends via one corner round where they stop, as one walk (`w.e.redirect`, `docs/npc-moves.md`), before the act.
+- `stopper`: a follower too close bends likewise round a leader whose stop is on their route (`stopsInWay`), else they would shove past them. Only if they would get there before the leader has stood `stoppedSecs` (0.5s), and once a move.
 
 ![a redirect's corner, from above](sidestep/redirect-corner.svg)
 
 - The corner is both radii and `pass` (0.15m) from where they stop, towards the walker's route, so the bend is small.
 - It must add at most `detour` (1m) to the walker's way to their next corner, and the meeting must be at least `soonest` (0.3s) off.
 - The fast worker's `detour` op checks straight lines reach it and on from it (`slideTo`), and that the crowd's corners there and on clear the other (`cornersTo`). Meanwhile the act waits. Shared with sidestep's bend: `redirect.ts` (`cornerPast`, `bendVia`).
-- Tried once a head-on. Refused, the act runs. `--debug` says `rob bends past hazmat-2, 0.40m further`, else why not, e.g. `not redirected past hazmat-2: detour 1.40m`.
-- jsh: `separate on redirect:corner detour:0.8`.
+- Tried once a sighting. Refused, the act runs. `--debug` says `rob bends past hazmat-2, 0.40m further`, else why not, e.g. `not redirected past hazmat-2: detour 1.40m`.
+- jsh: `separate on redirect:head-on,stopper detour:0.8`, `redirect:stopper` for one alone, `redirect:none` for neither.
 
 **Not yet:** waiting at a busy spot's edge, and a jam's fallback pause.
 

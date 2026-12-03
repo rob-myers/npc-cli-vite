@@ -87,7 +87,7 @@ function start(w: JshCli.WorldState) {
         steps: stepWhens,
         sides: stepSides,
         slows: tooCloseActs,
-        redirects: redirectActs,
+        redirects: redirectPicks,
       }),
   });
   return s;
@@ -161,6 +161,7 @@ function note(s: Separate) {
       at: x.at,
       acted: false,
       actedAt: seen?.actedAt ?? Number.NEGATIVE_INFINITY,
+      bentTo: seen?.bentTo,
     });
     say(s, sayOf(x));
   }
@@ -188,8 +189,8 @@ function sayOf(x: Sighting) {
 function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc[]) {
   const going = walkers.map((npc): Going => ({ npc, legs: legsOf(npc) }));
   for (const [npcKey, pause] of s.paused) endPause(w, s, npcKey, pause, now, going);
+  redirectHeadOns(w, s); // before `slow` marks a follower acted
   slowFollowers(w, s);
-  redirectHeadOns(w, s);
   const r = settings.headOn;
   if (r.act !== "yield") return;
   for (const x of s.now) {
@@ -223,24 +224,35 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
 }
 
 /**
- * Bends a head-on's walker via one corner round the other, about to stop, as `settings.redirect` says.
- * Tried once a head-on, the corner checked on the worker. Refused, the head-on's act runs
+ * Bends a head-on's walker round the other, about to stop, or a follower round a leader stopping in their way, via one corner.
+ * Tried once a sighting, the corner checked on the worker. Refused, the head-on's act runs
  */
 function redirectHeadOns(w: JshCli.WorldState, s: Separate) {
   const r = settings.redirect;
-  if (r.act !== "corner") return;
+  if (r.acts.length === 0) return;
   for (const x of s.now) {
     const seen = s.seen.get(x.key);
-    if (x.kind !== "head-on" || seen === undefined || seen.acted || seen.redirect !== undefined) continue;
+    const act = x.kind === "head-on" ? "head-on" : x.kind === "too close" ? "stopper" : null;
+    if (act === null || r.acts.includes(act) === false) continue;
+    if (seen === undefined || seen.acted || seen.redirect !== undefined) continue;
     const stopping = x.npcs.filter(aboutToStop);
-    const [other, walker] = stopping.length === 1 ? [stopping[0], x.npcs.find((n) => n !== stopping[0])] : [];
+    const [other, walker] =
+      x.kind === "too close"
+        ? stopsInWay(x.npcs[0], x.npcs[1])
+          ? [x.npcs[1], x.npcs[0]]
+          : []
+        : stopping.length === 1
+          ? [stopping[0], x.npcs.find((n) => n !== stopping[0])]
+          : [];
     if (other === undefined || walker === undefined) continue;
+    const { dst } = walker.last;
+    if (seen.bentTo?.x === dst.x && seen.bentTo.y === dst.y) continue; // bent already, this move
     const refuse = (why: string) => {
       seen.redirect = "refused";
       say(s, `${ansi.Orange}${walker.key} not redirected${ansi.Reset} past ${other.key}: ${why}`);
     };
     if (byWasd(w, walker)) continue;
-    if ((x.inSecs ?? 0) < r.soonest) {
+    if (x.inSecs !== undefined && x.inSecs < r.soonest) {
       refuse(`meeting in ${x.inSecs?.toFixed(1)}s`);
       continue;
     }
@@ -254,7 +266,7 @@ function redirectHeadOns(w: JshCli.WorldState, s: Separate) {
     void bendVia(w, walker, corner)
       .then((why) => {
         if (why !== null) return refuse(why);
-        [seen.redirect, seen.acted] = ["done", true];
+        [seen.redirect, seen.acted, seen.bentTo] = ["done", true, { x: dst.x, y: dst.y }];
         say(
           s,
           `${ansi.Orange}${walker.key} bends past ${other.key}${ansi.Reset}, ${corner.detour.toFixed(2)}m further`,
@@ -356,6 +368,18 @@ function forget(w: JshCli.WorldState, s: Separate, npcKey: string) {
 /** Adds `line` for `--debug` to say, if it runs */
 function say(s: Separate, line: string) {
   if (s.debug) s.said.push(line);
+}
+
+/** Whether `leader` stops in `follower`'s way, as the follower gets there: else it passes one stood still */
+function stopsInWay(follower: JshCli.Npc, leader: JshCli.Npc) {
+  const route = routeOf(leader);
+  const stop = route.at(-1);
+  const on = stop === undefined ? null : alongRoute(routeOf(follower), stop);
+  if (on === null || on.d > clearance(follower, leader)) return false;
+  // at their move's pace: just set off, they are still slow
+  const reach = on.arc / (follower.anim.maxSpeedFor() || walkSpeed);
+  const stops = lengthOf(route) / (leader.anim.maxSpeedFor() || walkSpeed);
+  return reach < stops + separateConfig.stoppedSecs;
 }
 
 /** Whether `walker`'s route through their corners passes within both bodies and `margin` of `npc` */
@@ -870,6 +894,8 @@ type Seen = {
   actedAt: number;
   /** Head-on: whether a redirect is being checked, was made, or was refused, this time */
   redirect?: "asking" | "done" | "refused";
+  /** Where the walker's move went when last bent, kept from one time to the next: once a move */
+  bentTo?: Geom.VectJson;
 };
 
 /** A pause it made: for whom, where, until when in game seconds, and whether back there first */
@@ -912,7 +938,9 @@ function settingsOf(): SeparateSettings {
   };
   if (headOnActs.includes(out.headOn.act) === false) out.headOn.act = "none"; // e.g. saved before a rename
   if (tooCloseActs.includes(out.tooClose.act) === false) out.tooClose.act = "none";
-  if (redirectActs.includes(out.redirect.act) === false) out.redirect.act = "none";
+  // saved before it took several, as `act`: the default instead
+  out.redirect.acts = redirectsOf(out.redirect.acts) ?? [...settingsDefaults.redirect.acts];
+  delete (out.redirect as { act?: unknown }).act;
   sharedFolder.separate = out; // the pane writes to it in place
   return out;
 }
@@ -923,8 +951,8 @@ function setSettings(picks: Record<string, unknown>) {
   for (const [key, value] of Object.entries(picks)) {
     if (key === "head-on" && headOnActs.includes(value as never)) h.act = value as typeof h.act;
     else if (key === "too-close" && tooCloseActs.includes(value as never)) c.act = value as typeof c.act;
-    else if (key === "redirect" && redirectActs.includes(value as never)) r.act = value as typeof r.act;
-    else if (key in r && key !== "act" && typeof value === "number") r[key as Exclude<keyof typeof r, "act">] = value;
+    else if (key === "redirect" && redirectsOf(value) !== null) r.acts = redirectsOf(value) ?? [];
+    else if (key in r && key !== "acts" && typeof value === "number") r[key as Exclude<keyof typeof r, "acts">] = value;
     else if ((key === "least" || key === "easeSecs") && typeof value === "number") c[key] = value;
     else if (key === "who" && yielders.includes(value as never)) h.who = value as typeof h.who;
     else if (key === "back" && backs.includes(value as never)) h.back = value as typeof h.back;
@@ -942,7 +970,7 @@ function setSettings(picks: Record<string, unknown>) {
         "within:",
         "maxSecs:",
         "slack:",
-        `redirect:{${redirectActs}}`,
+        `redirect:{none,${redirectActs}} (comma-separated)`,
         "stillWithin:",
         "pass:",
         "detour:",
@@ -963,11 +991,20 @@ const backs: SeparateBack[] = ["stay", "home"];
 const stepWhens: StepWhen[] = ["now", "near"];
 const stepSides: StepSide[] = ["own", "any"];
 const tooCloseActs: TooCloseAct[] = ["none", "slow"];
-const redirectActs: RedirectAct[] = ["none", "corner"];
+const redirectActs: RedirectAct[] = ["head-on", "stopper"];
+/** The pane's redirect choices */
+const redirectPicks = ["none", ...redirectActs, redirectActs.join(",")];
+
+/** `redirect:head-on,stopper` as its acts, `none` as none, else `null` */
+function redirectsOf(value: unknown) {
+  if (value === "none") return [];
+  const acts = Array.isArray(value) ? value.map(String) : String(value).split(",");
+  return acts.every((act) => redirectActs.includes(act as RedirectAct)) ? (acts as RedirectAct[]) : null;
+}
 
 const settingsDefaults: SeparateSettings = {
   headOn: { act: "none", who: "further", step: "now", side: "own", back: "stay", within: 1, maxSecs: 3, slack: 0.2 },
-  redirect: { act: "none", stillWithin: 0.3, pass: 0.15, detour: 1, soonest: 0.3 },
+  redirect: { acts: ["head-on", "stopper"], stillWithin: 0.3, pass: 0.15, detour: 1, soonest: 0.3 },
   tooClose: { act: "none", least: 0.4, easeSecs: 0.3 },
   watch: {
     range: 2.5,
@@ -1003,6 +1040,8 @@ const slowDone = 0.01;
 const separateConfig = {
   /** Game seconds between looks */
   lookEverySecs: 0.1,
+  /** A leader stopped this long before a follower gets there is stood still, so not bent round */
+  stoppedSecs: 0.5,
   /** `--debug`: a head-on's ring eases to each new meeting with this time constant, in game seconds */
   meetEaseSecs: 0.1,
   /** `--debug`: each kind's colour, and how high its lines are drawn */
