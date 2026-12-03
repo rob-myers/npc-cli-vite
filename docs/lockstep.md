@@ -10,6 +10,9 @@ lockstep record    # switches it on if off, respawns everyone where they stand, 
 # ... move npcs: jsh `move`, clicks, keys ...
 lockstep stop      # optional: a replay ends a recording first
 lockstep replay    # as often as you like. `rec` and `play` are short for `record` and `replay`
+lockstep save foo  # keeps the last recording as foo
+lockstep play foo  # replays foo, which becomes the last recording
+lockstep saved     # lists those kept
 lockstep off
 ```
 
@@ -33,7 +36,8 @@ kate
 - **Ctrl-C** ends `lockstep record` or `lockstep replay` at once, even whilst the World is paused.
 - **To debug a bad case**, record it once, then replay it whilst changing code. A change that alters the run shows as a difference at the step it first takes effect.
 - **To check something is repeatable**, replay twice. Both replays should say `identical`.
-- Only the last recording is kept, in localStorage (`lockstep:last`), so it outlives a hot reload or a page load. One over 2M characters as JSON (`maxSavedChars`) is kept in memory alone. A replay refuses one recorded on another map.
+- The last recording is kept in localStorage (`lockstep:last`), so it outlives a hot reload or a page load. One over 2M characters as JSON (`maxSavedChars`) is kept in memory alone. A replay refuses one recorded on another map.
+- `lockstep save {name}` keeps it under `lockstep:saved:{name}` too, e.g. one repro per bug.
 - Idle steps are trimmed as a recording stops: all but `leadSecs` (0.25s) before the first change, and all but `tailSecs` (0.5s) after the last. A restart has everyone long stood (see below), so nothing waits on the time since it.
 - A move asked for during a replay, e.g. a click, is counted and reported, as it may make the replay differ.
 

@@ -14,6 +14,9 @@ import { heading, table } from "./sidestep-lookout";
  * lockstep stop
  * lockstep replay
  * lockstep play
+ * lockstep save issue-1
+ * lockstep play issue-1
+ * lockstep saved
  * lockstep off
  * ```
  */
@@ -45,12 +48,36 @@ export async function* lockstep(ct: JshCli.RunArg) {
       return;
     }
     case "replay":
-    case "play":
+    case "play": {
+      const name = args[1];
+      if (name !== undefined) {
+        const rec = load(`${savedPrefix}${name}`);
+        if (rec === null) throw Error(`lockstep ${cmd}: none saved as ${name}`);
+        stopRecording();
+        recorded = rec; // the last recording now
+        save(rec);
+      }
       api.setPausable("world", false);
       yield* await killable(api, (killed) => replay(w, killed));
       return;
+    }
+    case "save": {
+      const name = args[1];
+      if (name === undefined) throw Error("usage: lockstep save {name}");
+      stopRecording();
+      const rec = lastRecording();
+      if (rec === null) throw Error("lockstep save: nothing recorded");
+      yield `lockstep ${name}: ${summaryOf(rec)}, ${save(rec, `${savedPrefix}${name}`)}`;
+      return;
+    }
+    case "saved":
+      for (const name of savedNames()) {
+        const rec = load(`${savedPrefix}${name}`);
+        yield `${name}${rec === null ? "" : `${ansi.Grey} ${summaryOf(rec)}, on ${rec.mapKey}${ansi.Reset}`}`;
+      }
+      return;
     default:
-      throw Error("usage: lockstep [on [hz:64]|off|record|rec|stop|replay|play]");
+      throw Error("usage: lockstep [on [hz:64]|off|record|rec|stop|replay|play [{name}]|save {name}|saved]");
   }
   const { step } = w.gameTime;
   yield step === null ? "lockstep off" : `lockstep on, steps of 1/${1 / step}s game time`;
@@ -126,7 +153,7 @@ function trim(rec: Recording) {
 }
 
 /** Keeps `rec` in localStorage unless over `maxSavedChars`, saying which */
-function save(rec: Recording) {
+function save(rec: Recording, key = storageKey) {
   const bytes = new Uint8Array(rec.steps.length * (rec.steps[0]?.length ?? 0) * 8);
   rec.steps.forEach((step, i) =>
     bytes.set(new Uint8Array(step.buffer, step.byteOffset, step.byteLength), i * step.byteLength),
@@ -136,10 +163,10 @@ function save(rec: Recording) {
   const json = JSON.stringify({ ...rec, steps: btoa(binary), width: rec.steps[0]?.length ?? 0 });
   const size = `${(json.length / 1e6).toFixed(2)}M chars`;
   try {
-    localStorage.removeItem(storageKey);
+    localStorage.removeItem(key);
     if (json.length > maxSavedChars)
       return `${ansi.Yellow}not saved: ${size}, over ${maxSavedChars / 1e6}M${ansi.Reset}`;
-    localStorage.setItem(storageKey, json);
+    localStorage.setItem(key, json);
     return `saved, ${size}`;
   } catch (e) {
     return `${ansi.Yellow}not saved: ${e}${ansi.Reset}`;
@@ -149,19 +176,32 @@ function save(rec: Recording) {
 /** The last recording, from localStorage once a reload has lost it, else `null` */
 function lastRecording() {
   if (recorded !== undefined) return recorded;
+  return (recorded = load(storageKey));
+}
+
+/** A recording kept in localStorage under `key`, else `null` */
+function load(key: string): null | Recording {
   try {
-    const json = localStorage.getItem(storageKey);
-    if (json === null) return (recorded = null);
+    const json = localStorage.getItem(key);
+    if (json === null) return null;
     const { steps, width, ...rec } = JSON.parse(json) as Omit<Recording, "steps"> & { steps: string; width: number };
     const binary = atob(steps);
     const all = new Float64Array(Uint8Array.from(binary, (c) => c.charCodeAt(0)).buffer);
     const split = Array.from({ length: width === 0 ? 0 : all.length / width }, (_, i) =>
       all.slice(i * width, (i + 1) * width),
     );
-    return (recorded = { ...rec, steps: split });
+    return { ...rec, steps: split };
   } catch {
-    return (recorded = null);
+    return null;
   }
+}
+
+/** The names `lockstep save` kept recordings under */
+function savedNames() {
+  return Object.keys(localStorage)
+    .filter((key) => key.startsWith(savedPrefix))
+    .map((key) => key.slice(savedPrefix.length))
+    .sort();
 }
 
 /** Ends any recording, respawns them as recorded, asks the same moves on the same steps, and says where it first differs */
@@ -388,6 +428,8 @@ const tailSecs = 0.5;
 
 /** The last recording's localStorage key */
 const storageKey = "lockstep:last";
+/** A named recording's localStorage key, before its name */
+const savedPrefix = "lockstep:saved:";
 /** A recording longer than this, as JSON, is kept in memory alone */
 const maxSavedChars = 2e6;
 
