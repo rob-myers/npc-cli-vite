@@ -9,7 +9,7 @@ lockstep on        # fixed steps of 1/64s game time
 lockstep record    # switches it on if off, respawns everyone where they stand, then records
 # ... move npcs: jsh `move`, clicks, keys ...
 lockstep stop      # optional: a replay ends a recording first
-lockstep replay    # as often as you like
+lockstep replay    # as often as you like. `rec` and `play` are short for `record` and `replay`
 lockstep off
 ```
 
@@ -34,7 +34,7 @@ kate
 - **To debug a bad case**, record it once, then replay it whilst changing code. A change that alters the run shows as a difference at the step it first takes effect.
 - **To check something is repeatable**, replay twice. Both replays should say `identical`.
 - Only the last recording is kept, in localStorage (`lockstep:last`), so it outlives a hot reload or a page load. One over 2M characters as JSON (`maxSavedChars`) is kept in memory alone. A replay refuses one recorded on another map.
-- Idle steps are trimmed as a recording stops: all but `leadSecs` (3s) before the first change, as sidestep leaves one just respawned be for up to 3s, and all but `tailSecs` (0.5s) after the last.
+- Idle steps are trimmed as a recording stops: all but `leadSecs` (0.25s) before the first change, and all but `tailSecs` (0.5s) after the last. A restart has everyone long stood (see below), so nothing waits on the time since it.
 - A move asked for during a replay, e.g. a click, is counted and reported, as it may make the replay differ.
 
 ## Fixed steps
@@ -75,6 +75,7 @@ Recording and replaying start the same way (`restart`):
 1. Everyone's moves are ended (`npc.rejectAll`), and they are respawned one by one. One respawned beside another may push them.
 2. Each door is set to its recorded open ratio, ending any animation or pending close (`w.door.setRatios`). An auto door left open by the last run would otherwise change the next.
 3. After `0.5`s for pushes to play out, steps 1 and 2 again, in place.
+4. Each is taken to have stood still `stoodSecs` (10s), as idle npcs mostly have (`last.idleTime`). So no behaviour waits out their settling, e.g. sidestep's `stillSecs`, and runs behave as in play.
 
 ## Not covered yet
 

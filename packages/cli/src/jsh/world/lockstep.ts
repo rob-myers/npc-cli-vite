@@ -10,8 +10,10 @@ import { heading, table } from "./sidestep-lookout";
  * lockstep on
  * lockstep on hz:128
  * lockstep record
+ * lockstep rec
  * lockstep stop
  * lockstep replay
+ * lockstep play
  * lockstep off
  * ```
  */
@@ -33,6 +35,7 @@ export async function* lockstep(ct: JshCli.RunArg) {
       switchOff(w);
       break;
     case "record":
+    case "rec":
       api.setPausable("world", false); // else it waits out a pause
       yield await killable(api, (killed) => record(w, killed));
       return;
@@ -42,11 +45,12 @@ export async function* lockstep(ct: JshCli.RunArg) {
       return;
     }
     case "replay":
+    case "play":
       api.setPausable("world", false);
       yield* await killable(api, (killed) => replay(w, killed));
       return;
     default:
-      throw Error("usage: lockstep [on [hz:64]|off|record|stop|replay]");
+      throw Error("usage: lockstep [on [hz:64]|off|record|rec|stop|replay|play]");
   }
   const { step } = w.gameTime;
   yield step === null ? "lockstep off" : `lockstep on, steps of 1/${1 / step}s game time`;
@@ -272,6 +276,9 @@ async function restart(
     if (settle) await Promise.race([w.e.wait(settleSecs), killed]);
     if (stopped) return false;
   }
+  // as if long stood, as idle npcs mostly are: no behaviour waits out their settling, so idle steps can be trimmed
+  for (const { npcKey } of start)
+    if (w.n[npcKey] !== undefined) w.n[npcKey].last.idleTime = w.gameTime.now() - stoodSecs;
   w.gameTime.setSeed(lockstepSeed);
   return true;
 }
@@ -367,8 +374,10 @@ const lockstepKey = "lockstep";
 /** Steps per second of game time, unless `hz:` says otherwise */
 const defaultHz = 64;
 
-/** Kept before the first change, as sidestep leaves one just respawned alone for up to 3s (`playerStillSecs`) */
-const leadSecs = 3;
+/** Kept before the first change */
+const leadSecs = 0.25;
+/** How long ago a restart has each have stopped, in game seconds: longer than any settling, e.g. sidestep's 3s */
+const stoodSecs = 10;
 /** Kept after the last change */
 const tailSecs = 0.5;
 
