@@ -223,6 +223,9 @@ See `docs/workers.md`.
 - Unpause the World freely, without asking, e.g. before a test moves or turns anyone. Re-pause it after if it was paused.
   - Check `w.disabled` before EVERY run, a `lockstep replay` included. The user often pauses between runs.
 - Test it yourself rather than asking the user to repro, and say what you are thinking as you go.
+- Debugging `sidestep` or `separate`, hand the user a repeatable example: a `lockstep record` they can `lockstep play`.
+  - Say what is staged by hand, the npcs' start places and moves, and what to watch for.
+  - Make the case arise as in play, e.g. a bend from `sidestep bend:corner`, not `w.e.redirect` called directly.
 - A result ending `[user input since last call: …]` means the user is using the page. Wait a few seconds and call again, at most twice: once a result has none, carry on, re-reading any state the test relies on first. Still busy after that, stop and ask.
 - If state seems off mid-test, ask whether they interacted before calling it a bug.
 
