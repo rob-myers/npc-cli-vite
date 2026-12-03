@@ -6,7 +6,7 @@ jsh `lockstep` makes a run of the World repeatable, for debugging. Switched on, 
 
 ```sh
 lockstep on        # fixed steps of 1/64s game time
-lockstep record    # respawns everyone where they stand, then records
+lockstep record    # switches it on if off, respawns everyone where they stand, then records
 # ... move npcs: jsh `move`, clicks, keys ...
 lockstep stop      # optional: a replay ends a recording first
 lockstep replay    # as often as you like
@@ -33,7 +33,8 @@ kate
 - **Ctrl-C** ends `lockstep record` or `lockstep replay` at once, even whilst the World is paused.
 - **To debug a bad case**, record it once, then replay it whilst changing code. A change that alters the run shows as a difference at the step it first takes effect.
 - **To check something is repeatable**, replay twice. Both replays should say `identical`.
-- Only the last recording is kept, and a hot reload of `lockstep.ts` loses it.
+- Only the last recording is kept, in localStorage (`lockstep:last`), so it outlives a hot reload or a page load. One over 2M characters as JSON (`maxSavedChars`) is kept in memory alone. A replay refuses one recorded on another map.
+- Idle steps are trimmed as a recording stops: all but `leadSecs` (3s) before the first change, as sidestep leaves one just respawned be for up to 3s, and all but `tailSecs` (0.5s) after the last.
 - A move asked for during a replay, e.g. a click, is counted and reported, as it may make the replay differ.
 
 ## Fixed steps

@@ -23,7 +23,7 @@ export async function* lockstep(ct: JshCli.RunArg) {
     case undefined:
       break;
     case "on": {
-      const hz = Number(args.find((arg) => arg.startsWith("hz:"))?.slice(3) ?? 64);
+      const hz = Number(args.find((arg) => arg.startsWith("hz:"))?.slice(3) ?? defaultHz);
       if (Number.isInteger(Math.log2(hz)) === false) throw Error(`lockstep: hz must be a power of two: ${hz}`);
       w.gameTime.setStep(1 / hz);
       w.hud?.update();
@@ -50,14 +50,18 @@ export async function* lockstep(ct: JshCli.RunArg) {
   }
   const { step } = w.gameTime;
   yield step === null ? "lockstep off" : `lockstep on, steps of 1/${1 / step}s game time`;
-  if (recorded !== null) yield `${ansi.Grey}recorded: ${summaryOf(recorded)}${ansi.Reset}`;
+  const rec = lastRecording();
+  if (rec !== null) yield `${ansi.Grey}recorded: ${summaryOf(rec)}, on ${rec.mapKey}${ansi.Reset}`;
   if (step !== null) yield stallsOf(w);
 }
 
-/** Respawns everyone in place, settled, then keeps each step's state and the moves asked for between steps */
+/** Switches lockstep on if off, respawns everyone in place, settled, then keeps each step's state and the moves asked for between steps */
 async function record(w: JshCli.WorldState, killed: Promise<void>) {
-  const { step } = w.gameTime;
-  if (step === null) throw Error("lockstep record: lockstep on first");
+  if (w.gameTime.step === null) {
+    w.gameTime.setStep(1 / defaultHz);
+    w.hud?.update();
+  }
+  const step = w.gameTime.step ?? 1 / defaultHz;
   stopRecording();
   orphans(w);
   const start = Object.values(w.n)
@@ -69,7 +73,11 @@ async function record(w: JshCli.WorldState, killed: Promise<void>) {
   if ((await restart(w, { start, doors }, killed)) === false) return null; // killed
   if (w.gameTime.step === null) throw Error("lockstep record: switched off whilst starting");
 
-  const rec: Recording = { hz: 1 / step, start, doors, npcKeys: Object.keys(w.n), moves: [], steps: [] };
+  const rec: Recording = {
+    mapKey: w.mapKey,
+    hz: 1 / step,
+    ...{ start, doors, npcKeys: Object.keys(w.n), moves: [], steps: [] },
+  };
   w.gameTime.resetStalls();
   recorded = rec;
   const input = onInput(w, (opts) => rec.moves.push({ step: rec.steps.length, opts: copyOf(opts) }));
@@ -81,20 +89,82 @@ async function record(w: JshCli.WorldState, killed: Promise<void>) {
   return `lockstep recording ${start.length} npcs, until lockstep stop or replay`;
 }
 
-/** Ends a recording, saying what it kept, else `null` */
+/** Ends a recording, trims and saves it, saying what it kept, else `null` */
 function stopRecording() {
   if (recording === null) return null;
   recording();
   recording = null;
-  return recorded === null ? null : `lockstep recorded ${summaryOf(recorded)}`;
+  if (recorded == null) return null;
+  const [lead, tail] = trim(recorded);
+  const cut =
+    lead + tail === 0 ? "" : `, trimmed ${(lead / recorded.hz).toFixed(1)}s + ${(tail / recorded.hz).toFixed(1)}s idle`;
+  return `lockstep recorded ${summaryOf(recorded)}${cut}, ${save(recorded)}`;
+}
+
+/**
+ * Drops idle steps: those before `leadSecs` ahead of the first change, and after `tailSecs` past the last.
+ * Returns how many went from each end
+ */
+function trim(rec: Recording) {
+  const { steps, moves, hz } = rec;
+  const same = (a: Float64Array, b: Float64Array) => a.every((x, i) => Object.is(x, b[i]));
+  let first = Math.min(moves[0]?.step ?? steps.length, steps.length);
+  for (let i = 1; i < first; i++) if (same(steps[i], steps[0]) === false) first = i;
+  let last = moves[moves.length - 1]?.step ?? 0;
+  for (let i = steps.length - 1; i > last; i--) if (same(steps[i], steps[i - 1]) === false) last = i;
+  const lead = Math.max(0, first - Math.round(leadSecs * hz));
+  const kept = Math.min(steps.length, last + 1 + Math.round(tailSecs * hz));
+  const tail = steps.length - kept;
+  rec.steps = steps.slice(lead, kept);
+  for (const move of moves) move.step -= lead;
+  return [lead, tail];
+}
+
+/** Keeps `rec` in localStorage unless over `maxSavedChars`, saying which */
+function save(rec: Recording) {
+  const bytes = new Uint8Array(rec.steps.length * (rec.steps[0]?.length ?? 0) * 8);
+  rec.steps.forEach((step, i) =>
+    bytes.set(new Uint8Array(step.buffer, step.byteOffset, step.byteLength), i * step.byteLength),
+  );
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const json = JSON.stringify({ ...rec, steps: btoa(binary), width: rec.steps[0]?.length ?? 0 });
+  const size = `${(json.length / 1e6).toFixed(2)}M chars`;
+  localStorage.removeItem(storageKey);
+  if (json.length > maxSavedChars) return `${ansi.Yellow}not saved: ${size}, over ${maxSavedChars / 1e6}M${ansi.Reset}`;
+  try {
+    localStorage.setItem(storageKey, json);
+    return `saved, ${size}`;
+  } catch (e) {
+    return `${ansi.Yellow}not saved: ${e}${ansi.Reset}`;
+  }
+}
+
+/** The last recording, from localStorage once a reload has lost it, else `null` */
+function lastRecording() {
+  if (recorded !== undefined) return recorded;
+  try {
+    const json = localStorage.getItem(storageKey);
+    if (json === null) return (recorded = null);
+    const { steps, width, ...rec } = JSON.parse(json) as Omit<Recording, "steps"> & { steps: string; width: number };
+    const binary = atob(steps);
+    const all = new Float64Array(Uint8Array.from(binary, (c) => c.charCodeAt(0)).buffer);
+    const split = Array.from({ length: width === 0 ? 0 : all.length / width }, (_, i) =>
+      all.slice(i * width, (i + 1) * width),
+    );
+    return (recorded = { ...rec, steps: split });
+  } catch {
+    return (recorded = null);
+  }
 }
 
 /** Ends any recording, respawns them as recorded, asks the same moves on the same steps, and says where it first differs */
 async function replay(w: JshCli.WorldState, killed: Promise<void>) {
   const said = stopRecording(); // a recording under way ends first
   const out: unknown[] = said === null ? [] : [said, stallsOf(w)];
-  const rec = recorded;
+  const rec = lastRecording();
   if (rec === null) throw Error("lockstep replay: nothing recorded");
+  if (rec.mapKey !== w.mapKey) throw Error(`lockstep replay: recorded on ${rec.mapKey}`);
   if (w.gameTime.step !== 1 / rec.hz) throw Error(`lockstep replay: recorded with lockstep on hz:${rec.hz}`);
 
   let [steps, inputs] = [0, 0];
@@ -266,14 +336,15 @@ const fixed = (x: number) => (Number.isNaN(x) ? "-" : x.toFixed(6));
 
 /** Ends the recording running, else `null` */
 let recording: null | (() => void) = null;
-/** The last recording */
-let recorded: null | Recording = null;
+/** The last recording, `undefined` until read back from localStorage */
+let recorded: undefined | null | Recording;
 
 type MoveOpts = Parameters<JshCli.WorldState["e"]["move"]>[0];
 /** Our wrapper round `w.e.move`, keeping the one it wraps */
 type Wrapped = JshCli.WorldState["e"]["move"] & { base?: JshCli.WorldState["e"]["move"] };
 
 type Recording = {
+  mapKey: string;
   hz: number;
   /** Where each npc on the navmesh stood and faced */
   start: { npcKey: string; x: number; y: number; angle: number }[];
@@ -292,6 +363,19 @@ type Divergence = { step: number; npcKey: string; was: Float64Array; now: Float6
 const stateFields = ["x", "z", "angle", "vx", "vz", "want x", "want z"];
 
 const lockstepKey = "lockstep";
+
+/** Steps per second of game time, unless `hz:` says otherwise */
+const defaultHz = 64;
+
+/** Kept before the first change, as sidestep leaves one just respawned alone for up to 3s (`playerStillSecs`) */
+const leadSecs = 3;
+/** Kept after the last change */
+const tailSecs = 0.5;
+
+/** The last recording's localStorage key */
+const storageKey = "lockstep:last";
+/** A recording longer than this, as JSON, is kept in memory alone */
+const maxSavedChars = 2e6;
 
 /** Where `w.gameTime.random()` starts, each run */
 const lockstepSeed = 1;
