@@ -228,7 +228,8 @@ function watchWalkers(w: JshCli.WorldState) {
     const debugging = w.e.keyedListener.has(debugKey);
     for (const { npcKey, walker, asked } of look.brushed(besides)) {
       if (debugging) emit(w, npcKey, walker, "brush", false, asked ? "though asked to make way" : "");
-      if (asked === false && choicesFor(s, npcKey).brush === "turn") turnSideOn(w, s, npcKey, walker);
+      // asked or not, as a step taken may still leave them in the way: `turnSideOn` skips one mid-step
+      if (choicesFor(s, npcKey).brush === "turn") turnSideOn(w, s, npcKey, walker);
     }
     returnBack(w, s);
     notePerf(s.perf, "tick", performance.now() - started);
@@ -727,7 +728,10 @@ function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey
   if (npc === undefined || walker === undefined || npcKey === w.player?.key) return;
   const why = notFree(w, npc, s, true);
   const way = headingOf(walker);
-  if (why !== null || way === null) return void emit(w, npcKey, walkerKey, "none", false, why ?? "path clear");
+  // a look under way, e.g. a step's last, gives way to this one
+  const looking = why === "busy" && npc.isLooking() && npc.isFading() === false;
+  if ((why !== null && looking === false) || way === null)
+    return void emit(w, npcKey, walkerKey, "none", false, why ?? "path clear");
   const from = npc.rotation.y;
   /** To a side-on facing, wrapped within a half turn, then the nearer of the two within a quarter */
   const d = npc.anim.bearingOf({ x: npc.point.x + way.x, y: npc.point.y + way.y }) + Math.PI / 2 - from;

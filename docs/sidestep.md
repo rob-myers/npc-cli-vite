@@ -57,7 +57,7 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 `sidestep status` tables what `coming` tested: see sidestep status.
 
-**Brushed** (`brushed`), each tick, whatever the kind: a walker's arm passing at least `brushDepth` (3cm) into an idle npc's. Each npc's arms are a line on the floor, hand, elbow, shoulder, across to the other shoulder and down the other arm, from their bones as drawn last frame. Arms are `armHalf` (6cm) either side of it. Each brush is noted once, as it begins, and again only once they part by `brushApart` (5cm). `--debug` says `rob's arm brushed hazmat-0`. The pane's **brushed** picker, or `sidestep brush:turn`, has one not making way for that walker turn towards side-on to their way, the shorter way round, by at most `angle` (π/4, `sidestep angle:0.5`), unless busy or the player. That is the default: `brush:none` leaves them be.
+**Brushed** (`brushed`), each tick, whatever the kind: a walker's arm passing at least `brushDepth` (3cm) into an idle npc's. Each npc's arms are a line on the floor, hand, elbow, shoulder, across to the other shoulder and down the other arm, from their bones as drawn last frame. Arms are `armHalf` (6cm) either side of it. Each brush is noted once, as it begins, and again only once they part by `brushApart` (5cm). `--debug` says `rob's arm brushed hazmat-0`. The pane's **brushed** picker, or `sidestep brush:turn`, has one not stepping aside at that moment, asked or not, turn towards side-on to their way, the shorter way round, by at most `angle` (π/4, `sidestep angle:0.5`), unless busy or the player. A look under way, e.g. a step's last, gives way to it. That is the default: `brush:none` leaves them be.
 
 ## makeWay
 
