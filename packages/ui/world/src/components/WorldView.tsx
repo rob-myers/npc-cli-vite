@@ -40,6 +40,7 @@ import {
 } from "../service/camera-controls";
 import {
   cameraPresetStepByKey,
+  distanceOfView,
   getDefaultCameraView,
   getPresetCameraView,
   getZoomStops,
@@ -2481,7 +2482,13 @@ function PostProcessing() {
     ],
   );
   // the border is measured in device pixels, and a window can change screens — see `syncNpcOutlineWidth`
-  useFrame(({ gl }) => syncNpcOutlineWidth(gl.getPixelRatio()), -2);
+  useFrame(({ gl, camera, size }) => {
+    const target = w.view.controls?.target;
+    const fov = (camera as THREE.PerspectiveCamera).fov;
+    const pxPerMetre =
+      target === undefined ? Infinity : (size.height * distanceOfView(1, fov)) / camera.position.distanceTo(target);
+    syncNpcOutlineWidth(gl.getPixelRatio(), pxPerMetre);
+  }, -2);
   return null;
 }
 
