@@ -80,8 +80,8 @@ the prompt, when the typed command finishes (`ProcessMeta.groupCleanups`, run in
 ## The patch
 
 `navcat` (the recast/detour port the crowd runs on) is patched via pnpm —
-`patches/navcat@0.4.1.patch`, under `patchedDependencies` in `pnpm-workspace.yaml`. Four changes
-in `dist/blocks.js`, with types in `dist/blocks/agents/crowd.d.ts`, and one in `dist/index.js`.
+`patches/navcat@0.4.1.patch`, under `patchedDependencies` in `pnpm-workspace.yaml`. Five changes
+in `dist/blocks.js`, with types in `dist/blocks/agents/crowd.d.ts`, and one in `dist/index.js` (5).
 
 ### 1. Four corners, not three
 
@@ -168,6 +168,16 @@ and ended `stuck` rather than arriving:
 
 `w.e.move` does its part too: a target off the mesh is aimed at the mesh nearest it, as nothing could
 arrive at the point itself.
+
+### 6. An agent's pace: `speedScale` and `glide`
+
+In `dist/blocks.js`, two agent fields that `addAgent` sets, typed in `crowd.d.ts`.
+
+- **`speedScale`** (`1`) scales `maxSpeed` wherever the crowd reads it: steering, `desiredSpeed`
+  and the fastest velocity obstacle avoidance samples. So code setting `maxSpeed`, e.g. a
+  gait or a walk-in, needs no knowledge of it. `separate`'s `slow` sets it for a follower too close.
+- **`glide`** (`false`) skips `updateSteering`'s slowing within two radii of the path's end. A walk bent via a
+  corner (`w.e.redirect`, `docs/npc-moves.md`) aims their agent at the corner, so they glide until sent on.
 
 ### Editing the patch
 

@@ -288,7 +288,7 @@ function slowFollowers(w: JshCli.WorldState, s: Separate) {
     const was = s.slowed.get(npcKey) ?? 1;
     const next = was + (to - was) * ease;
     const done = to === 1 && next > 1 - slowDone;
-    if (npc !== undefined) npc.anim.speedFactor = done ? 1 : next;
+    if (npc?.agent != null) npc.agent.speedScale = done ? 1 : next;
     if (npc === undefined || done) s.slowed.delete(npcKey);
     else s.slowed.set(npcKey, next);
   }
@@ -299,7 +299,8 @@ function forget(w: JshCli.WorldState, s: Separate, npcKey: string) {
   s.nextLook = 0;
   s.paused.delete(npcKey);
   s.slowed.delete(npcKey);
-  if (w.n[npcKey] !== undefined) w.n[npcKey].anim.speedFactor = 1;
+  const agent = w.n[npcKey]?.agent;
+  if (agent != null) agent.speedScale = 1;
   for (const [key, seen] of s.seen) if (seen.npcs.includes(npcKey)) s.seen.delete(key);
 }
 
@@ -654,7 +655,7 @@ function stop(w: JshCli.WorldState) {
   w.skipNet?.remove(separateKey);
   endDebug?.();
   // everyone, as a hot reload loses whom it slowed
-  for (const npc of Object.values(w.n)) npc.anim.speedFactor = 1;
+  for (const { agent } of Object.values(w.n)) if (agent !== null) agent.speedScale = 1;
   if (watcher !== null) {
     undraw(w, watcher);
     release(w, [...watcher.paused.keys()]);

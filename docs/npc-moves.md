@@ -29,3 +29,12 @@ A shove whilst paused, e.g. a sidestep's, is a move of its own, and the pause ou
 Anything else ends the pause (`abortPausedMove`): a new move of theirs bar a shove, or their removal. The paused `move` then settles as interrupted, as an overridden move does.
 
 **How.** `pausedMoves` holds a `Promise.withResolvers<boolean>()` per paused npc. `pauseMove` settles the walk's arrival with `"paused"`, so only the walk under way waits on it. `resumeMove` resolves it `true`, an abort `false`. `resumed` awaits it, then removes it.
+
+## Via a corner
+
+`w.e.redirect(npcKey, via, next, off)` bends a walk through one corner, `via`, as one move: their `move` stays pending and `last.dst` is kept (`npcWalk.walkVia`, `npc.via`). `next` is their next corner past it, and `off` is what it keeps them clear of, and by how much. Sidestep's bend and `separate`'s redirect use it (`docs/sidestep.md`, `docs/separate.md`).
+
+- Their agent heads for `via`. Once past it towards `next`, within `viaReach` (0.2m), or with a straight way to `next` keeping clear of `off`, it heads for their own target again (`pastVia`, in the crowd tick). Turning back sooner, navcat's own path would cut back past whom they bend round.
+- Navcat slows an agent within two radii of its path's end, which the corner is. So their agent glides (`agent.glide`, patched, `docs/navcat.md`) whilst `via` is set, and they keep their pace.
+- Meanwhile there is no arrival, nor a fast move's walk-in.
+- It refuses unless they are walking, not shuffling nor paused. A new move, a pause, `rejectAll` or an arrival forgets `via`.

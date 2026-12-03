@@ -161,6 +161,13 @@ export class Npc {
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
   /** Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncIdleAvoid` */
   idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
+  /** A corner their walk goes via, then on to their agent's old target (`on`). See `walkVia` */
+  via: null | {
+    at: Geom.VectJson;
+    next: Geom.VectJson;
+    off: { at: Geom.VectJson; by: number };
+    on: { ref: number; position: [number, number, number] };
+  } = null;
   /** Their skin's `move=warp` meta: every move fades straight there in `warpSecs`, `0` a blink. Else `null`, they walk */
   warpSecs: null | number = null;
   /** Their skin's `ignoreHits` meta, e.g. `ignoreHits=hit,armour`: shot so, they play nothing */
@@ -652,6 +659,12 @@ export class Npc {
     }
   }
 
+  /** Ends a walk's corner, if any: they no longer glide — see `walkVia` */
+  endVia() {
+    this.via = null;
+    if (this.agent !== null) this.agent.glide = false;
+  }
+
   rejectAll(err: Error) {
     const { reject } = this;
     this.reject = {
@@ -661,6 +674,7 @@ export class Npc {
       look: rejectNoop,
       worker: rejectNoop,
     };
+    this.endVia();
     // synchronously stop scale or look
     this.anim.fadeState.delta = 0;
     this.anim.face.turn = null;

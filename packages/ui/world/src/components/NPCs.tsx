@@ -62,6 +62,7 @@ import { Npc, type NpcInit } from "./npc";
 import { emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
+import { pastVia } from "./npc-walk";
 import useNearbyNpcs from "./use-nearby-npcs";
 import { WorldContext } from "./world-context";
 
@@ -342,7 +343,7 @@ export default function NPCs() {
         return new Promise<void>((resolve) => state.tickResolvers.push(resolve));
       },
       onTick(delta) {
-        if (w.client === false) state.updateCrowd(delta);
+        if (w.client === false) crowdApi.update(state.crowd, w.nav.navMesh, delta);
         const { positions } = state.physics;
         const worldSeconds = w.gameTime.now();
 
@@ -366,7 +367,7 @@ export default function NPCs() {
             continue;
           }
           // ignore obstacles when nearly arrived to avoid slow-down near nav-edges
-          const arriving = crowdApi.isAgentAtTarget(state.crowd, npc.agentId, agent.radius * 2);
+          const arriving = npc.via == null && crowdApi.isAgentAtTarget(state.crowd, npc.agentId, agent.radius * 2);
           agent.updateFlags = arriving === true ? arrivingUpdateFlags : movingUpdateFlags;
 
           npc.position.x = agent.position[0];
@@ -407,6 +408,12 @@ export default function NPCs() {
             npc.anim.face.target = way + off + (npc.anim.backwards === true ? 0 : Math.PI);
           }
 
+          const { via } = npc;
+          if (via != null && pastVia(npc, via)) {
+            crowdApi.requestMoveTarget(state.crowd, npc.agentId, via.on.ref, via.on.position);
+            npc.endVia();
+          }
+
           const [tx, , tz] = agent.targetPosition;
           const targetDist = Math.hypot(tx - npc.position.x, tz - npc.position.z);
           const stuck = updateStuck(npc, delta, worldSeconds, targetDist);
@@ -414,7 +421,8 @@ export default function NPCs() {
           if (npc.anim.fast === true) {
             // to arrive they walk in — see `walkIn`; gliding through, they keep running
             const { maxSpeed, walkIn } = agentConfig;
-            const t = npc.anim.arrive === true ? (targetDist - walkIn.to) / (walkIn.from - walkIn.to) : 1;
+            const t =
+              npc.anim.arrive === true && npc.via == null ? (targetDist - walkIn.to) / (walkIn.from - walkIn.to) : 1;
             // strafing, as fast as this heading allows
             const strafing = npc.anim.strafing === true;
             const walk = strafing ? npc.anim.strafeTop.walk : maxSpeed.walk;
@@ -426,6 +434,7 @@ export default function NPCs() {
           if (stuck === "still" || (stuck === "circling" && isTargetOccupied(agent, state.crowd))) {
             npc.rejectAll(new Error("stuck"));
           } else if (
+            npc.via == null &&
             moveClipFadedIn(npc) === true &&
             (crowdApi.isAgentAtTarget(state.crowd, npc.agentId, getArriveDistance(npc)) === true ||
               // ...or settled close by: past the grace, else a short move starts arrived
@@ -774,14 +783,6 @@ export default function NPCs() {
           await npc.look({ at });
         }
       },
-      updateCrowd(delta) {
-        // a slowed agent's top speed is scaled for this step alone, so no setter need know of it
-        const slowed = Object.values(state.npc).filter(({ agent, anim }) => agent !== null && anim.speedFactor < 1);
-        const kept = slowed.map(({ agent }) => agent?.maxSpeed ?? 0);
-        for (const { agent, anim } of slowed) if (agent !== null) agent.maxSpeed *= anim.speedFactor;
-        crowdApi.update(state.crowd, w.nav.navMesh, delta);
-        slowed.forEach(({ agent }, i) => void (agent !== null && (agent.maxSpeed = kept[i])));
-      },
       updateIdleOverlap(npc, delta) {
         const { last } = npc;
         const { overlap } = npcConfig.dist;
@@ -1126,8 +1127,6 @@ export type State = {
    * (see `onTick`), so the opening turn would otherwise be spent spinning on the spot. `always` turns them anyway
    */
   turnBeforeMoving(npc: Npc, always?: boolean): Promise<void>;
-  /** Steps the crowd, each agent's top speed scaled by their `anim.speedFactor` */
-  updateCrowd(delta: number): void;
   /** Both idle, `npc` overlapping another for `overlapDuration` makes way if it yields: `npc-overlap`, once per spell */
   updateIdleOverlap(npc: Npc, delta: number): void;
   /** Walks a throwaway agent whilst the map loads, so nobody pays for a cold search — see within */

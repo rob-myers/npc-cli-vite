@@ -104,7 +104,7 @@ Its SkipNet pane, **separate** (`separate-debug.tsx`, mounted by `separate on`),
 - `--debug` says `hazmat-1 yields to hazmat-0, meeting in 0.9s`, `hazmat-1 walks on`, and why a step was not yet taken, e.g. `not stepped aside yet: busy`.
 - `separate off` walks on whoever it paused. `separate status` tables those paused, for whom, how long is left, and `back`.
 
-**too close: `slow`.** A follower too close behind a leader going their way slows, to `least` (0.4) of their top speed at no gap, full speed at `closeGap`, eased over `easeSecs` (0.3s) (`anim.speedFactor`, applied by `NPCs`' `updateCrowd` for each step alone). Side by side, each is behind the other, so only the one `who` yields slows. Never a player walking by wasd. They ease back once clear. `--debug` says `hazmat-0 slows behind hazmat-2`.
+**too close: `slow`.** A follower too close behind a leader going their way slows, to `least` (0.4) of their top speed at no gap, full speed at `closeGap`, eased over `easeSecs` (0.3s) (their agent's `speedScale`, patched into navcat, `docs/navcat.md`). Side by side, each is behind the other, so only the one `who` yields slows. Never a player walking by wasd. They ease back once clear. `--debug` says `hazmat-0 slows behind hazmat-2`.
 
 **Not yet:** waiting at a busy spot's edge, a jam's fallback pause, and redirecting a walker.
 

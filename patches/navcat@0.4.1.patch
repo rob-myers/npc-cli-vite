@@ -1,5 +1,5 @@
 diff --git a/dist/blocks/agents/crowd.d.ts b/dist/blocks/agents/crowd.d.ts
-index 4b57e18ae02c827999727c574ece1bab54107c9e..b6cca32df2cecdf37bf2b438327d7d06623d78ea 100644
+index 4b57e18ae02c827999727c574ece1bab54107c9e..5cffddab928195f5e30bd3d62b78221fb84fe15a 100644
 --- a/dist/blocks/agents/crowd.d.ts
 +++ b/dist/blocks/agents/crowd.d.ts
 @@ -35,6 +35,8 @@ export type AgentParams = {
@@ -11,12 +11,16 @@ index 4b57e18ae02c827999727c574ece1bab54107c9e..b6cca32df2cecdf37bf2b438327d7d06
      /**
       * Path visibility optimization range (in world units), the maximum distance to raycast for path shortcuts.
       * @default radius * 30.0
-@@ -80,10 +82,17 @@ export type Agent = {
+@@ -80,10 +82,21 @@ export type Agent = {
      maxSpeed: number;
      /** The agent collision query range */
      collisionQueryRange: number;
 +    /** The agent wall query range, `collisionQueryRange` when unset */
 +    boundaryQueryRange?: number;
++    /** No slowing into their path's end, e.g. a corner walked via. `false` by default */
++    glide: boolean;
++    /** Their top speed's scale, `1` by default: the crowd steers and avoids by `maxSpeed` times it */
++    speedScale: number;
 +    /** The corner they steer at, and the nearest they have been to it, squared */
 +    cornerTracked: Vec3 | null;
 +    cornerNearestSqr: number;
@@ -52,7 +56,7 @@ index c6d1918b74deeebaec798000764b46d1995cc1f4..3583ef833f63813e2de674f5117d075f
   * Adds a segment obstacle to the query.
   */
 diff --git a/dist/blocks.js b/dist/blocks.js
-index 4cd9cfc8a1c95402ebfda2dd0b646ff109e25b0c..dd3d879ab3224853fa887d53522b939debbc6a2f 100644
+index 4cd9cfc8a1c95402ebfda2dd0b646ff109e25b0c..9de1887261f14dda3777406f7be1107440b21b2b 100644
 --- a/dist/blocks.js
 +++ b/dist/blocks.js
 @@ -223,7 +223,7 @@ const resetObstacleAvoidanceDebugData = (debug) => {
@@ -101,11 +105,13 @@ index 4cd9cfc8a1c95402ebfda2dd0b646ff109e25b0c..dd3d879ab3224853fa887d53522b939d
      copyParams(query.params, params);
      query.invHorizTime = 1.0 / query.params.horizTime;
      query.vmax = vmax;
-@@ -1079,8 +1097,12 @@ const addAgent = (crowd, navMesh, position, agentParams) => {
+@@ -1079,8 +1097,14 @@ const addAgent = (crowd, navMesh, position, agentParams) => {
          maxAcceleration: agentParams.maxAcceleration,
          maxSpeed: agentParams.maxSpeed,
          collisionQueryRange: agentParams.collisionQueryRange,
 +        boundaryQueryRange: agentParams.boundaryQueryRange,
++        glide: false,
++        speedScale: 1,
 +        cornerTracked: null,
 +        cornerNearestSqr: Number.POSITIVE_INFINITY,
          pathOptimizationRange: agentParams.pathOptimizationRange ?? agentParams.radius * 30.0,
@@ -114,7 +120,7 @@ index 4cd9cfc8a1c95402ebfda2dd0b646ff109e25b0c..dd3d879ab3224853fa887d53522b939d
          updateFlags: agentParams.updateFlags,
          queryFilter: agentParams.queryFilter,
          obstacleAvoidance: agentParams.obstacleAvoidance ?? DEFAULT_OBSTACLE_AVOIDANCE_PARAMS,
-@@ -1164,6 +1186,9 @@ const requestMoveTarget = (crowd, agentId, targetRef, targetPos) => {
+@@ -1164,6 +1188,9 @@ const requestMoveTarget = (crowd, agentId, targetRef, targetPos) => {
      agent.targetState = AgentTargetState.REQUESTING;
      agent.targetPathIsPartial = false;
      agent.targetPathfindingTime = 0; // Reset timer for new request
@@ -124,7 +130,7 @@ index 4cd9cfc8a1c95402ebfda2dd0b646ff109e25b0c..dd3d879ab3224853fa887d53522b939d
      return true;
  };
  const requestMoveTargetReplan = (crowd, agentId, targetRef, targetPos) => {
-@@ -1563,10 +1588,11 @@ const updateLocalBoundaries = (crowd, navMesh) => {
+@@ -1563,10 +1590,11 @@ const updateLocalBoundaries = (crowd, navMesh) => {
              continue;
          }
          // update boundary if agent has moved significantly or if boundary is invalid
@@ -138,7 +144,7 @@ index 4cd9cfc8a1c95402ebfda2dd0b646ff109e25b0c..dd3d879ab3224853fa887d53522b939d
          }
      }
  };
-@@ -1584,11 +1610,35 @@ const updateCorners = (crowd, navMesh) => {
+@@ -1584,11 +1612,35 @@ const updateCorners = (crowd, navMesh) => {
              continue;
          }
          // get corridor corners for steering
@@ -175,7 +181,37 @@ index 4cd9cfc8a1c95402ebfda2dd0b646ff109e25b0c..dd3d879ab3224853fa887d53522b939d
          agent.corners = corners;
          // check to see if the corner after the next corner is directly visible, and short cut to there
          if ((agent.updateFlags & CrowdUpdateFlags.OPTIMIZE_VIS) !== 0 && agent.corners.length > 0) {
-@@ -1802,7 +1852,7 @@ const updateVelocityPlanning = (crowd) => {
+@@ -1680,7 +1732,7 @@ const calcStraightSteerDirection = (agent, corners) => {
+     const direction = vec3.subtract(_calcStraightSteerDirection_direction, corners[0].position, agent.position);
+     direction[1] = 0; // Keep movement on XZ plane
+     vec3.normalize(direction, direction);
+-    const speed = agent.maxSpeed;
++    const speed = agent.maxSpeed * agent.speedScale;
+     vec3.scale(agent.desiredVelocity, direction, speed);
+ };
+ const _calcSmoothSteerDirection_dir0 = vec3.create();
+@@ -1713,7 +1765,7 @@ const calcSmoothSteerDirection = (agent, corners) => {
+     direction[1] = 0;
+     direction[2] = dir0[2] - dir1[2] * len0 * 0.5;
+     vec3.normalize(direction, direction);
+-    const speed = agent.maxSpeed;
++    const speed = agent.maxSpeed * agent.speedScale;
+     vec3.scale(agent.desiredVelocity, direction, speed);
+ };
+ const _getDistanceToGoalStart = vec2.create();
+@@ -1749,8 +1801,9 @@ const updateSteering = (crowd) => {
+         }
+         // calculate speed scale, handles slowdown at the end of the path
+         const slowDownRadius = agent.radius * 2;
+-        const speedScale = getDistanceToGoal(agent, slowDownRadius) / slowDownRadius;
+-        agent.desiredSpeed = agent.maxSpeed;
++        // gliding through a path's end, e.g. a corner walked via, they keep their pace
++        const speedScale = agent.glide ? 1 : getDistanceToGoal(agent, slowDownRadius) / slowDownRadius;
++        agent.desiredSpeed = agent.maxSpeed * agent.speedScale;
+         vec3.scale(agent.desiredVelocity, agent.desiredVelocity, speedScale);
+         // separation
+         if ((agent.updateFlags & CrowdUpdateFlags.SEPARATION) !== 0) {
+@@ -1802,7 +1855,7 @@ const updateVelocityPlanning = (crowd) => {
              // add neighboring agents as circular obstacles
              for (const neighbor of agent.neis) {
                  const neighborAgent = crowd.agents[neighbor.agentId];
@@ -184,6 +220,15 @@ index 4cd9cfc8a1c95402ebfda2dd0b646ff109e25b0c..dd3d879ab3224853fa887d53522b939d
              }
              // add boundary segments as obstacles
              for (const segment of agent.boundary.segments) {
+@@ -1817,7 +1870,7 @@ const updateVelocityPlanning = (crowd) => {
+                 addSegmentObstacle(agent.obstacleAvoidanceQuery, p1, p2);
+             }
+             // sample safe velocity using adaptive sampling
+-            sampleVelocityAdaptive(agent.obstacleAvoidanceQuery, agent.position, agent.radius, agent.maxSpeed, agent.velocity, agent.desiredVelocity, agent.obstacleAvoidance, agent.newVelocity, agent.obstacleAvoidanceDebugData);
++            sampleVelocityAdaptive(agent.obstacleAvoidanceQuery, agent.position, agent.radius, agent.maxSpeed * agent.speedScale, agent.velocity, agent.desiredVelocity, agent.obstacleAvoidance, agent.newVelocity, agent.obstacleAvoidanceDebugData);
+         }
+         else {
+             // not using obstacle avoidance, set newVelocity to desiredVelocity
 diff --git a/dist/index.js b/dist/index.js
 index 93583b74389691ae1a484313806ba14c22823d0d..fc6d163809b30283cb15bd8d45f90a7a5eb8da11 100644
 --- a/dist/index.js

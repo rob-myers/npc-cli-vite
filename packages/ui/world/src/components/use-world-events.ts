@@ -1464,6 +1464,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         }
         w.events.next({ key: "npcs-restored" });
       },
+      redirect(npcKey, via, next, off) {
+        return npcWalk.walkVia(w, w.npc.get(npcKey), via, next, off);
+      },
       resumeMove(npcKey) {
         const npc = w.npc.get(npcKey);
         // a newer move, e.g. a shove setting off, would take over the walk's resolver
@@ -2229,6 +2232,8 @@ export type State = {
   move(opts: JshCli.MoveOpts): Promise<void>;
   /** Stops a walk as if arrived, its `move` still pending. `false` if not walking */
   pauseMove(npcKey: string): boolean;
+  /** Their walk goes via `via` towards `next`, keeping clear of `off`, then on, as one move. `false` if not walking */
+  redirect(npcKey: string, via: Geom.VectJson, next: Geom.VectJson, off: NonNullable<Npc["via"]>["off"]): boolean;
   /** Walks a paused move on to its target. `false` whilst they move, look or have another move pending */
   resumeMove(npcKey: string): boolean;
   /**
