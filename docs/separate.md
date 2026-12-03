@@ -113,12 +113,13 @@ Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debu
 **head-on: `redirect`**, its own picker beside the act, takes either or both, both by default:
 
 - `head-on`: if one of a head-on pair is about to stop (their route left under `stillWithin`, 0.3m), the other bends via one corner round where they stop, as one walk (`w.e.redirect`, `docs/npc-moves.md`), before the act.
-- `stopper`: a follower too close bends likewise round a leader whose stop is on their route (`stopsInWay`), else they would shove past them. Only if they would get there before the leader has stood `stoppedSecs` (0.5s), and once a move.
+- `stopper`: a follower too close bends likewise round a leader whose stop is on their route (`stopsInWay`), else they would shove past them. Only if they would get there before the leader has stood `stoppedSecs` (0.5s), each at their move's pace: a leader long stood is idle, and the crowd steers round them. Once a move (`bentTo`, the walker's goal as bent, kept from one sighting of the pair to the next).
+- Both run in `redirectPast`, before `slow`, which would mark a follower acted.
 
 ![a redirect's corner, from above](sidestep/redirect-corner.svg)
 
 - The corner is both radii and `pass` (0.15m) from where they stop, towards the walker's route, so the bend is small.
-- It must add at most `detour` (1m) to the walker's way to their next corner, and the meeting must be at least `soonest` (0.3s) off.
+- It must add at most `detour` (1m) to the walker's way to their next corner, and a head-on's meeting must be at least `soonest` (0.3s) off.
 - The fast worker's `detour` op checks straight lines reach it and on from it (`slideTo`), and that the crowd's corners there and on clear the other (`cornersTo`). Meanwhile the act waits. Shared with sidestep's bend: `redirect.ts` (`cornerPast`, `bendVia`).
 - Tried once a sighting. Refused, the act runs. `--debug` says `rob bends past hazmat-2, 0.40m further`, else why not, e.g. `not redirected past hazmat-2: detour 1.40m`.
 - jsh: `separate on redirect:head-on,stopper detour:0.8`, `redirect:stopper` for one alone, `redirect:none` for neither.

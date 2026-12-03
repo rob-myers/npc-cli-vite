@@ -11,6 +11,12 @@
 - `arrived`: settles as they arrive (`"idle"`), or as `pauseMove` stops them (`"paused"`).
 - `resumed`: for a paused walk, whether it goes on.
 
+**The opening turn.** `setOff` waits on a look (`turnBeforeMoving`), a timed turn on the spot (`face.turn`). Another look may take it over, e.g. sidestep's brush (`docs/sidestep.md`, Brushed). The first then returns at once, and the walk starts with the second still turning.
+
+- `startMoving` ends any turn still running (`npc.anim.endTurn`), resolving its look as if landed.
+- Else it went on as they walked. `face.turn` outranks steering, so it turned them to its bearing, not their way. Landing, it faded to the idle pose mid-walk, so they slid in it, never passed `moveClipFadedIn`, and ended `stuck` at their goal. A follower walked in place behind them, then weaved round them.
+- Walking, they turn into their way by steering (`face.target`, `face.rate`), as ever.
+
 ## Pausing
 
 `w.e.pauseMove(npcKey)` stops a walk as if they had arrived. Their `move` stays pending, so whoever awaits it, e.g. jsh `move`, sees one longer move.

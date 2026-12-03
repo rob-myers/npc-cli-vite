@@ -613,6 +613,13 @@ export class NpcAnimation {
     }
   }
 
+  /** Ends a look's turn still running, as if landed: else, walking on, its landing fades the walk out */
+  endTurn() {
+    if (this.face.turn === null) return;
+    [this.face.turn, this.face.rate] = [null, 0];
+    this.npc.resolve.look("lookAt");
+  }
+
   /** Lain, look towards `at` as a phaser aims: rolled to the pose that reaches it, the head lifting to it, and held there */
   lookLain(at: Geom.VectJson) {
     if (this.posture !== "lie" || this.dead === true) return; // a corpse never rolls to look
@@ -1132,6 +1139,7 @@ export class NpcAnimation {
    */
   startMoving(arrive = true) {
     this.shuffling = false; // e.g. a walk taking over a shuffle
+    this.endTurn(); // e.g. a look that took over `turnBeforeMoving`'s
     const agent = this.npc.agent;
     if (agent !== null) {
       // both on release: `onTick` drops the acceleration of anyone at rest, the pinned included
