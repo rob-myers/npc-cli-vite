@@ -136,7 +136,6 @@ export const Window = memo(function Window(props: WindowProps) {
               <span className="truncate">{title}</span>
               <Picker
                 chevronOnly
-                disabled={shaded}
                 value={title}
                 options={articleKeys.filter((x) => !hiddenFolders.includes(articleFolderOf(x) ?? ""))}
                 header={
@@ -151,7 +150,8 @@ export const Window = memo(function Window(props: WindowProps) {
                     }
                   />
                 }
-                onChange={(articleKey) => state.setWindow(win.id, { articleKey, fit: true })}
+                // shaded, it has no body to fit, which would leave it hidden
+                onChange={(articleKey) => state.setWindow(win.id, { articleKey, fit: shaded ? undefined : true })}
                 optionIcon={(articleKey) => {
                   const Icon = articleFolderOf(articleKey) === "video" ? PlayCircleIcon : FileTextIcon;
                   const autoruns = autorunKeys.has(articleKey);
