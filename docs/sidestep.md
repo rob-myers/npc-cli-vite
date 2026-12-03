@@ -1,6 +1,6 @@
 # Sidestep
 
-jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep` prints its settings, and the profile's `sidestep on` doesn't. `sidestep off` removes it, and ends any `--debug`. From its first run, a hud-toast stays over the bar: `sidestep`, green whilst on, with a power button running `sidestep on` or `off` (`powerToast`, `docs/inventory.md`).
+jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep` prints its settings, and the profile's `sidestep on` doesn't. `sidestep off` removes it, and ends any `--debug`. From its first run, the bar's options menu has a **sidestep** option, checked whilst on, running `sidestep on` or `off` (`powerOption`, `docs/inventory.md`).
 
 ![sidestep, overall](sidestep/sidestep-overview.svg)
 

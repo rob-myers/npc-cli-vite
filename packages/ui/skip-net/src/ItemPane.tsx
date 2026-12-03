@@ -1,4 +1,4 @@
-import { cn, tw } from "@npc-cli/util";
+import { tw } from "@npc-cli/util";
 import { Component, type ReactNode, useContext, useRef } from "react";
 import { SkipNetContext } from "./context";
 import { FitWindow } from "./desktop/FitWindow";
@@ -16,13 +16,14 @@ export function ItemPane(props: {
   const contentRef = useRef<HTMLDivElement>(null);
   const { narrow } = useContext(SkipNetContext);
   return (
-    // stacked, a container its item may lay out by, as wide as the panel
-    <div className={cn("size-full overflow-auto p-2", narrow && "@container")}>
+    // a container its item lays out by, as wide as its window or the panel, so it scales with it
+    <div className="@container size-full overflow-auto p-2">
       {item === undefined ? (
         <div className="text-mac-muted">{`run ${commandsOf(itemKey ?? "")} in a ${worldKey} session`}</div>
       ) : (
         <ItemBoundary item={item}>
-          <div ref={contentRef} className={win && !narrow ? "w-max" : undefined}>
+          {/* its own width only whilst a window fits to it, else the window's */}
+          <div ref={contentRef} className={win?.fit && !narrow ? "w-max" : undefined}>
             <item.Component />
           </div>
         </ItemBoundary>

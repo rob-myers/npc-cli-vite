@@ -1,6 +1,6 @@
 # Separate
 
-jsh `separate` (`packages/cli/src/jsh/world/separate.ts`, sourced by the default profile, off until asked) watches walkers for four things. Two might meet head-on, two might be jammed, one might follow another too closely, or several might crowd one spot. It responds as its SkipNet pane says (see Responses), by default not at all. It is a keyed tick. `separate --debug` is a process besides, running until killed: it draws what it sees, and says each sighting as it begins, and a jam as it ends, e.g. `jam kate/hazmat-0 over, 0.4s`. Killing it leaves `separate` on. From its first run, a hud-toast stays over the bar: `separate`, green whilst on, with a power button, as `sidestep`'s (`docs/sidestep.md`).
+jsh `separate` (`packages/cli/src/jsh/world/separate.ts`, sourced and run by the default profile, as `separate on`, as is `sidestep on`) watches walkers for four things. Two might meet head-on, two might be jammed, one might follow another too closely, or several might crowd one spot. It responds as its SkipNet pane says (see Responses), by default not at all. It is a keyed tick. `separate --debug` is a process besides, running until killed: it draws what it sees, and says each sighting as it begins, and a jam as it ends, e.g. `jam kate/hazmat-0 over, 0.4s`. Killing it leaves `separate` on. From its first run, a hud-toast stays over the bar: `separate`, green whilst on, with a power button, as `sidestep`'s (`docs/sidestep.md`).
 
 ```sh
 separate           # watch, as separate on
@@ -105,6 +105,7 @@ Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debu
 - A paused npc is no walker, so it keeps them itself (`s.paused`), with their route and speed as they paused, and yields one of a pair once a meeting: not again within twice `maxSecs` (`actedAt`, kept from one sighting of them to the next).
 - A respawn forgets an npc, and the next look comes at once (`forget`), so each `lockstep` run looks on the same steps.
 - `--debug` says `hazmat-1 yields to hazmat-0, meeting in 0.9s`, `hazmat-1 walks on`, and why a step was not yet taken, e.g. `not stepped aside yet: busy`.
+- The bar's options menu has a **separate** option from its first run, checked whilst on, running `separate on` or `off` (`powerOption`).
 - `separate off` walks on whoever it paused. `separate status` tables those paused, for whom, how long is left, and `back`.
 
 **too close: `slow`.** A follower too close behind a leader going their way slows, to `least` (0.4) of their top speed at no gap, full speed at `closeGap`, eased over `easeSecs` (0.3s) (their agent's `speedScale`, patched into navcat, `docs/navcat.md`). Side by side, each is behind the other, so only the one `who` yields slows. Never a player walking by wasd. They ease back once clear. `--debug` says `hazmat-0 slows behind hazmat-2`.

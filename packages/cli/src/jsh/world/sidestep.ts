@@ -7,7 +7,7 @@ import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
 import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
-import { powerToast } from "./power-toast";
+import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
 import { bendVia, cornerPast, radiusOf } from "./redirect";
 import {
@@ -52,7 +52,7 @@ import { heading, headingOf, pathOf, pathOnTo, SidestepLookout, table } from "./
  */
 export async function* sidestep(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
-  powerToast(ct, "sidestep", sidestep, () => w.e.keyedTick.has("sidestep")); // the tick outlives a hot reload
+  powerOption(ct, "sidestep", "enable sidestepping", sidestep, () => w.e.keyedTick.has("sidestep")); // the tick outlives a hot reload
   if (args[0] === "off") return off(w);
   if (args[0] === "status") {
     if (watcher === null) throw Error("sidestep is not running");

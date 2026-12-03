@@ -1,5 +1,5 @@
 import { ansi } from "../../shell/const";
-import { powerToast } from "./power-toast";
+import { powerToast } from "./power";
 import { heading, table } from "./sidestep-lookout";
 
 /**

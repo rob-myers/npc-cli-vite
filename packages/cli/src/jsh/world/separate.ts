@@ -4,7 +4,7 @@ import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
 import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
-import { powerToast } from "./power-toast";
+import { powerOption } from "./power";
 import { bendVia, cornerPast, lengthOf, radiusOf, unit } from "./redirect";
 import {
   type HeadOnAct,
@@ -28,10 +28,9 @@ import { heading, table } from "./sidestep-lookout";
 export async function* separate(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
   const [cmd] = args;
-  powerToast(ct, separateKey, separate, () => w.e.keyedTick.has(separateKey)); // the tick outlives a hot reload
+  powerOption(ct, separateKey, "enable separating walkers", separate, () => w.e.keyedTick.has(separateKey)); // the tick outlives a hot reload
   if (cmd === "off") {
     stop(w);
-    yield "separate off";
     return;
   }
   if (cmd === "status") return yield* status(w);
@@ -43,7 +42,6 @@ export async function* separate(ct: JshCli.RunArg) {
   const s = cmd === "on" || watcher === null ? start(w) : watcher;
   w.hud?.update();
   if (debug) yield* watchDebug(api, w, s);
-  else yield "separate on";
 }
 
 /** Its keyed tick and SkipNet pane, afresh */

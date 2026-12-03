@@ -1,9 +1,7 @@
 import { tw } from "@npc-cli/util";
 
-/** A SkipNet pane jsh mounts, e.g. `sidestep`'s or `separate`'s: boxes in a column, in SkipNet's greys */
-export const rootClass = tw(
-  "flex flex-col gap-3 w-full max-w-60 p-1 font-mono text-xs text-mac-text @sm:max-w-[34rem]",
-);
+/** A SkipNet pane jsh mounts, e.g. `sidestep`'s or `separate`'s: boxes in a column, in SkipNet's greys, as wide as its window */
+export const rootClass = tw("flex flex-col gap-3 w-full p-1 font-mono text-xs text-mac-text");
 export const sectionClass = tw("flex flex-col gap-1.5");
 export const boxClass = tw("flex flex-col gap-1.5 rounded border border-mac-edge p-1.5");
 export const headingClass = tw(

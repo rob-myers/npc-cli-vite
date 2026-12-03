@@ -8,6 +8,7 @@ predicates
 inventory
 comms
 sidestep on
+separate on
 sounds
 spots auto
 
