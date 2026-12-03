@@ -232,6 +232,8 @@ declare namespace WW {
         others: Geom.VectJson[];
         /** Both agents' radii: a step keeps this from where the walker stands */
         bodies: number;
+        /** A step keeps to their side of their room's doors, as if shut, e.g. as `separate` asks of a yielder */
+        ownSide: boolean;
       };
 
   /** How an idle npc makes way for a walker */

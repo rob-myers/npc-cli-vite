@@ -127,8 +127,11 @@ function notFree(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle 
 
 /** For other jsh, e.g. `separate`: an object, so no command */
 export const sidestepApi = {
-  /** `npcKey` makes way for `walkerKey` now, as the lookout would: `null`, else why not, e.g. sidestep is off */
-  makeWayNow(w: JshCli.WorldState, npcKey: string, walkerKey: string, cause: string): null | string {
+  /**
+   * `npcKey` makes way for `walkerKey` now, as the lookout would: `null`, else why not, e.g. sidestep is off.
+   * With `ownSide`, the step keeps to their side of their room's doors
+   */
+  makeWayNow(w: JshCli.WorldState, npcKey: string, walkerKey: string, cause: string, ownSide = false): null | string {
     const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
     if (watcher === null) return "sidestep is off";
     if (npc === undefined || walker === undefined) return "gone";
@@ -136,7 +139,7 @@ export const sidestepApi = {
     const why = notFree(w, npc, s);
     if (why !== null) return why;
     look.noteAsked(npcKey, walkerKey, w.gameTime.now());
-    makeWay(w, npc, walker, s, { cause });
+    makeWay(w, npc, walker, s, { cause, ownSide });
     return null;
   },
 };
@@ -334,7 +337,7 @@ function makeWay(
   npc: JshCli.Npc,
   walker: JshCli.Npc,
   s: Sidestep,
-  { cause, skipSettle = false }: { cause: string; skipSettle?: boolean },
+  { cause, skipSettle = false, ownSide = false }: { cause: string; skipSettle?: boolean; ownSide?: boolean },
 ) {
   s.skipped.delete(npc.key);
   noteStage(w, s, npc, "planning");
@@ -352,6 +355,7 @@ function makeWay(
         walker: { ...npcQuery(w, walker), path: pathOnTo(walker), heading: headingOf(walker) },
         others: othersNear(w, npc, walker, s.stepping),
         bodies: npc.agentRadius + walker.agentRadius,
+        ownSide,
       }),
     )
     .then(async (choice) => {

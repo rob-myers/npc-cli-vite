@@ -13,7 +13,9 @@ export async function planSidestep(
   navMesh: NavMesh,
   map: WW.JshMapSetup,
 ): Promise<WW.SidestepPlan> {
-  const { npc, walker, kind, tune: t } = op;
+  const { walker, kind, tune: t } = op;
+  const roomDoors = map.roomDoors[op.npc.grKey ?? ""] ?? [];
+  const npc = op.ownSide ? { ...op.npc, blockedGdKeys: [...op.npc.blockedGdKeys, ...roomDoors] } : op.npc;
   const c = sidestepConfig;
   /** Metres of navmesh edge weighed round them: what this kind looks across, so `back` the width `max` on */
   const reach = kind === "back" ? t.back.max + c.wide : Math.max(c.reach, kind === "wall" ? t.wall.reach : 0);
@@ -149,7 +151,7 @@ export async function planSidestep(
       const blocked = new Set(npc.blockedGdKeys);
       let found: Found = `no open door within ${t.doorway.reach}m`;
       let nearest = t.doorway.reach;
-      for (const gdKey of map.roomDoors[npc.grKey ?? ""] ?? []) {
+      for (const gdKey of roomDoors) {
         const frame = map.doorFrames[gdKey];
         if (frame === undefined || blocked.has(gdKey) || isDoorOpen(gdKey) === false) continue;
         const centre = scale(add(frame.src, frame.dst), 0.5);
