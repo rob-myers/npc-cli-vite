@@ -11,6 +11,10 @@ export class SidestepLookout {
   asked = new Map<string, { walker: string; at: number }>();
   /** By npcKey, the walker slowed beside them, and since when in world seconds */
   beside = new Map<string, { walker: string; since: number }>();
+  /** Each idle npc and walker whose arms touch, by `{npcKey} {walker}` */
+  touching = new Set<string>();
+  /** `besides`' answer, refilled each tick */
+  private near: Beside[] = [];
   /** What `coming` tested since the last `status` */
   tally: Tally;
   /** The moving npcs, by npcKey */
@@ -110,20 +114,29 @@ export class SidestepLookout {
     }
   }
 
-  /**
-   * The fallback, each tick: whom each walker is held up by, among their crowd neighbours.
-   * `why` says why a neighbour is not, else is `null`
-   */
-  *heldUp(w: JshCli.WorldState, now: number, isFree: IsFree, ignore: Ignore): Generator<HeldUp> {
-    const c = lookoutConfig;
-    const seen = new Set<string>();
+  /** Each walker with crowd neighbours within `dist`, and those neighbours: once a tick, for `heldUp` and `brushed` */
+  besides(w: JshCli.WorldState, ignore: Ignore): Beside[] {
+    this.near.length = 0;
     for (const key of this.walkers.keys()) {
       const by = w.n[key];
-      if (by?.agent == null || by.isMoving() === false || ignore(key)) continue;
-      // 1. near: the crowd's own neighbours
-      const beside = w.npc.near.beside(key, c.dist);
-      if (beside.length === 0) continue;
-      const { agent } = by;
+      // most have no neighbours at all, and allocate nothing
+      if (by?.agent == null || by.agent.neis.length === 0 || by.isMoving() === false || ignore(key)) continue;
+      const beside = w.npc.near.beside(key, lookoutConfig.dist);
+      if (beside.length > 0) this.near.push({ by, agent: by.agent, beside });
+    }
+    return this.near;
+  }
+
+  /**
+   * The fallback, each tick: whom each walker is held up by, among their crowd neighbours (`besides`).
+   * `why` says why a neighbour is not, else is `null`
+   */
+  *heldUp(near: Beside[], now: number, isFree: IsFree): Generator<HeldUp> {
+    const c = lookoutConfig;
+    const seen = new Set<string>();
+    // 1. near: the crowd's own neighbours
+    for (const { by, agent, beside } of near) {
+      const key = by.key;
       const [heading, path] = [headingOf(by), pathOf(by)]; // once per walker with someone near
       for (const { npc } of beside) {
         seen.add(npc.key);
@@ -158,6 +171,27 @@ export class SidestepLookout {
       }
     }
     for (const npcKey of this.beside.keys()) if (seen.has(npcKey) === false) this.beside.delete(npcKey);
+  }
+
+  /** Each idle npc a walker's arms pass into by `brushDepth`, as they first do. Again only once parted by `brushApart` */
+  *brushed(near: Beside[]): Generator<Brush> {
+    const { armHalf, brushDepth, brushApart } = lookoutConfig;
+    const still = new Set<string>();
+    for (const { by, beside } of near) {
+      const idle = beside.filter(({ npc }) => npc.isMoving() === false);
+      if (idle.length === 0) continue;
+      const [key, arms] = [by.key, armsOf(by)];
+      for (const { npc } of idle) {
+        const pair = `${npc.key} ${key}`;
+        const gap = linesDist(arms, armsOf(npc)) - 2 * armHalf;
+        if (gap > (this.touching.has(pair) ? brushApart : -brushDepth)) continue;
+        still.add(pair);
+        if (this.touching.has(pair)) continue;
+        this.touching.add(pair);
+        yield { npcKey: npc.key, walker: key, asked: this.asked.get(npc.key)?.walker === key };
+      }
+    }
+    for (const pair of this.touching) if (still.has(pair) === false) this.touching.delete(pair);
   }
 
   /** Counts `npcKey`'s `outcome` in `coming`, for `status` */
@@ -249,6 +283,16 @@ type Ignore = (walkerKey: string) => boolean;
 /** `passing`: the walker passes through, e.g. a wasd step, so their path was carried on */
 type Coming = { walker: JshCli.Npc; npc: JshCli.Npc; eta: number; passing: boolean };
 
+/** A walker and their crowd neighbours */
+type Beside = {
+  by: JshCli.Npc;
+  agent: NonNullable<JshCli.Npc["agent"]>;
+  beside: ReturnType<JshCli.WorldState["npc"]["near"]["beside"]>;
+};
+
+/** An idle npc a walker's arms touched, and whether they were asked to make way */
+type Brush = { npcKey: string; walker: string; asked: boolean };
+
 /**
  * A walker's crowd neighbour, holding them up when `why` is `null`. `seg` shows why not, for `--debug`:
  * from the walker to them once passed, else from them to the walker's path once clear of it
@@ -338,6 +382,12 @@ export const lookoutConfig = {
   /** Coming: reached within this many seconds, the walker's way within `collideNear` metres of them */
   anticipateSecs: 0.7,
   collideNear: 0.3,
+  /** Half an arm's thickness: arms touch once their centre lines are twice this apart */
+  armHalf: 0.06,
+  /** Arms brush once they pass this far into each other */
+  brushDepth: 0.03,
+  /** Arms that brushed are said to brush again only once this far apart */
+  brushApart: 0.05,
   /** Below this speed, desired or actual, a walker's heading is unknown */
   headingMin: 0.05,
 };
@@ -388,6 +438,44 @@ export function nearestOnPath(p: Geom.VectJson, path: Geom.VectJson[]) {
 }
 
 const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
+
+/**
+ * Their arms on the ground plane as drawn last frame: hand, elbow and shoulder, then the other's in reverse.
+ * A hand is as far past the elbow as the elbow is from the shoulder. Their middle alone without a skeleton
+ */
+function armsOf(npc: JshCli.Npc): Geom.VectJson[] {
+  const [left, right] = (["left", "right"] as const).map((side) => {
+    const [upper, fore] = npc.anim.upperOf(side).bones;
+    if (upper === undefined || fore === undefined) return [];
+    const [s, e] = [upper.bone.matrixWorld.elements, fore.bone.matrixWorld.elements];
+    /** The forearm points down its bone's `-y` */
+    const down = Math.hypot(e[4], e[5], e[6]) || 1;
+    const len = Math.hypot(e[12] - s[12], e[13] - s[13], e[14] - s[14]) / down;
+    const hand = { x: e[12] - e[4] * len, y: e[14] - e[6] * len };
+    return [hand, { x: e[12], y: e[14] }, { x: s[12], y: s[14] }];
+  });
+  const arms = [...left, ...right.reverse()];
+  return arms.length === 0 ? [npc.point] : arms;
+}
+
+/** Metres between two polylines on the ground plane, each a point at least */
+function linesDist(u: Geom.VectJson[], v: Geom.VectJson[]) {
+  const segs = (p: Geom.VectJson[]) =>
+    p.length === 1 ? [[p[0], p[0]] as const] : p.slice(1).map((b, i) => [p[i], b] as const);
+  const [us, vs] = [segs(u), segs(v)];
+  let least = Infinity;
+  for (const a of us) for (const b of vs) least = Math.min(least, segsDist(a, b));
+  return least;
+}
+
+/** Metres between two segments on the ground plane: `0` if they cross */
+function segsDist([a, b]: readonly [Geom.VectJson, Geom.VectJson], [c, d]: readonly [Geom.VectJson, Geom.VectJson]) {
+  const side = (p: Geom.VectJson, q: Geom.VectJson, r: Geom.VectJson) =>
+    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return 0;
+  const toSeg = (p: Geom.VectJson, u: Geom.VectJson, v: Geom.VectJson) => geomService.getDistanceToSeg(p.x, p.y, u, v);
+  return Math.min(toSeg(a, c, d), toSeg(b, c, d), toSeg(c, a, b), toSeg(d, a, b));
+}
 
 /** Which way `walker` means to go, their desired velocity, else as they move. Held up, they barely move */
 export function headingOf({ agent }: JshCli.Npc) {

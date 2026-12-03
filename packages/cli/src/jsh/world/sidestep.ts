@@ -10,6 +10,7 @@ import { powerToast } from "./power-toast";
 import { sidestepRules } from "./pred";
 import {
   type SidestepBack,
+  type SidestepBrush,
   SidestepDebug,
   type SidestepDebugState,
   type SidestepElse,
@@ -183,6 +184,7 @@ function watchWalkers(w: JshCli.WorldState) {
         kinds: sidestepKinds,
         elses: sidestepElses,
         backs: sidestepBacks,
+        brushes: sidestepBrushes,
         rules,
       }),
   });
@@ -210,8 +212,9 @@ function watchWalkers(w: JshCli.WorldState) {
       look.noteAsked(npc.key, walker.key, now);
       makeWay(w, npc, walker, s, { cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}` });
     }
+    const besides = look.besides(w, ownMove);
     const near = new Set<string>();
-    for (const { walker, npc, why, seg } of look.heldUp(w, now, (npc) => isFree(npc, true), ownMove)) {
+    for (const { walker, npc, why, seg } of look.heldUp(besides, now, (npc) => isFree(npc, true))) {
       near.add(npc.key);
       if (why === null) {
         look.noteAsked(npc.key, walker.key, now);
@@ -219,6 +222,11 @@ function watchWalkers(w: JshCli.WorldState) {
       } else skip(w, s, npc, walker, why, seg);
     }
     for (const npcKey of s.skipped.keys()) if (near.has(npcKey) === false) s.skipped.delete(npcKey);
+    const debugging = w.e.keyedListener.has(debugKey);
+    for (const { npcKey, walker, asked } of look.brushed(besides)) {
+      if (debugging) emit(w, npcKey, walker, "brush", false, asked ? "though asked to make way" : "");
+      if (asked === false && choicesFor(s, npcKey).brush === "turn") turnSideOn(w, s, npcKey, walker);
+    }
     returnBack(w, s);
     notePerf(s.perf, "tick", performance.now() - started);
   });
@@ -555,8 +563,10 @@ function debugChoices(): SidestepDebugState {
     tune: tuneOf(saved?.tune),
     orElse: elsesOf(saved?.orElse),
     returns: { ...returnDefaults, ...saved?.returns },
-    open: { tune: true, returns: true, rules: true, ...saved?.open },
+    open: { tune: true, returns: true, rules: true, brush: true, ...saved?.open },
     chain: saved?.chain ?? true,
+    brush: saved?.brush ?? "turn",
+    brushTurn: { ...brushTurnDefaults, ...saved?.brushTurn },
   };
   sharedFolder.sidestep = choices; // the pane writes to it as they are picked
   return choices;
@@ -584,7 +594,7 @@ function elsesOf(saved?: SidestepRule["orElse"]): SidestepDebugState["orElse"] {
 
 /** Picks as a rule. A number tunes the picked kind, else `current`, or going back. `kind:none` is `stand` */
 function ruleOf(
-  { kind, back, else: orElse, ...rest }: Record<string, unknown>,
+  { kind, back, brush, else: orElse, ...rest }: Record<string, unknown>,
   current: WW.SidestepYield,
 ): SidestepRule {
   const rule: SidestepRule = {};
@@ -598,6 +608,10 @@ function ruleOf(
     if (sidestepBacks.includes(back as SidestepBack) === false) throw Error(`back: ${sidestepBacks.join(", ")}`);
     rule.back = back as SidestepBack;
   }
+  if (brush !== undefined) {
+    if (sidestepBrushes.includes(brush as SidestepBrush) === false) throw Error(`brush: ${sidestepBrushes.join(", ")}`);
+    rule.brush = brush as SidestepBrush;
+  }
   const tuned = rule.kind ?? current;
   if (orElse !== undefined) {
     const others = ["none", ...sidestepElses.filter((k) => k !== tuned)];
@@ -607,11 +621,13 @@ function ruleOf(
   for (const [key, value] of Object.entries(rest)) {
     if (key === "chain" && typeof value === "boolean") rule.chain = value;
     else if (typeof value === "number" && key in returnDefaults) rule.returns = { ...rule.returns, [key]: value };
+    else if (typeof value === "number" && key in brushTurnDefaults)
+      rule.brushTurn = { ...rule.brushTurn, [key]: value };
     else if (typeof value === "number" && key in tuneDefaults[tuned])
       rule.tune = { ...rule.tune, [tuned]: { ...rule.tune?.[tuned], [key]: value } };
     else
       throw Error(
-        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), "chain", "else"].join(", ")}`,
+        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), ...Object.keys(brushTurnDefaults), "chain", "brush", "else"].join(", ")}`,
       );
   }
   return rule;
@@ -622,6 +638,8 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
   if (rule.kind !== undefined) into.kind = rule.kind;
   if (rule.back !== undefined) into.back = rule.back;
   if (rule.chain !== undefined) into.chain = rule.chain;
+  if (rule.brush !== undefined) into.brush = rule.brush;
+  if (rule.brushTurn !== undefined) into.brushTurn = { ...into.brushTurn, ...rule.brushTurn };
   if (rule.returns !== undefined) into.returns = { ...into.returns, ...rule.returns };
   if (rule.orElse !== undefined) into.orElse = { ...into.orElse, ...rule.orElse };
   for (const [kind, tune] of Object.entries(rule.tune ?? {}))
@@ -645,19 +663,22 @@ function choicesOf(defaults: SidestepDebugState, rule?: SidestepRule): SidestepD
 const choicesFor = (s: Sidestep, npcKey: string) => choicesOf(s.choices, sidestepRules.get().get(npcKey));
 
 /** A rule as `for:` takes it, e.g. `kind:wall reach:2`. Another kind's tuning is prefixed, e.g. `aside.by:1` */
-function ruleText({ tune = {}, returns = {}, orElse = {}, ...rest }: SidestepRule) {
+function ruleText({ tune = {}, returns = {}, orElse = {}, brushTurn = {}, ...rest }: SidestepRule) {
   const pairs = (values: object, prefix = "") =>
     Object.entries(values).map(([key, value]) => `${prefix}${key}:${value}`);
   /** Another kind's own are prefixed */
   const of = (kind: string) => (kind === rest.kind ? "" : `${kind}.`);
   const tuned = Object.entries(tune).flatMap(([kind, values]) => pairs(values, of(kind)));
   const elses = Object.entries(orElse).map(([kind, k]) => `${of(kind)}else:${k ?? "none"}`);
-  return [...pairs(rest), ...tuned, ...elses, ...pairs(returns)].join(" ");
+  return [...pairs(rest), ...tuned, ...elses, ...pairs(returns), ...pairs(brushTurn)].join(" ");
 }
 
 /** The ways of making way, and where they go back to, as the hud's item and `kind:` / `back:` take them */
 const sidestepKinds: WW.SidestepYield[] = ["aside", "turn", "shuffle", "back", "wall", "doorway", "stand"];
 const sidestepBacks: SidestepBack[] = ["last", "home", "stay"];
+const sidestepBrushes: SidestepBrush[] = ["none", "turn"];
+/** A brush's turn until tuned: at most an eighth of a turn towards side-on */
+const brushTurnDefaults: SidestepDebugState["brushTurn"] = { angle: Math.PI / 4 };
 /** What a kind may fall back on: `stand` would only hide its failing */
 const sidestepElses: SidestepElse[] = ["aside", "turn", "shuffle", "back", "wall", "doorway"];
 
@@ -691,6 +712,27 @@ function othersNear(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s
     ...w.npc.near.beside(npc.key, Infinity).flatMap(({ npc: other }) => (other === walker ? [] : [other.point])),
     ...[...stepping.values()].flatMap(({ to }) => to ?? []),
   ];
+}
+
+/**
+ * Turns `npcKey` towards side-on to `walkerKey`'s way, the shorter way round, by at most `brushTurn.angle`.
+ * Not whilst making way or busy, nor the player
+ */
+function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey: string) {
+  const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
+  if (npc === undefined || walker === undefined || npcKey === w.player?.key) return;
+  const why = notFree(w, npc, s, true);
+  const way = headingOf(walker);
+  if (why !== null || way === null) return void emit(w, npcKey, walkerKey, "none", false, why ?? "path clear");
+  const from = npc.rotation.y;
+  /** To a side-on facing, wrapped within a half turn, then the nearer of the two within a quarter */
+  const d = npc.anim.bearingOf({ x: npc.point.x + way.x, y: npc.point.y + way.y }) + Math.PI / 2 - from;
+  const wrapped = Math.atan2(Math.sin(d), Math.cos(d));
+  const turn = wrapped - Math.sign(wrapped) * (Math.abs(wrapped) > Math.PI / 2 ? Math.PI : 0);
+  const { angle } = choicesFor(s, npcKey).brushTurn;
+  const by = Math.max(-angle, Math.min(angle, turn));
+  emit(w, npcKey, walkerKey, "side-on", true, `brushed, turns ${((by * 180) / Math.PI).toFixed(0)}°`);
+  void npc.look({ at: from + by }).catch(() => {});
 }
 
 /** Tells the World, and so `--debug`, what `npcKey` did for `walker` or didn't, and why */
@@ -813,6 +855,10 @@ function sayChoice(ansi: JshCli.RunArg["api"]["ansi"], e: SidestepEvent) {
     return (
       said.map((part) => (part in names ? ansi.White + names[part] : ansi.YellowFaint + part)).join("") + ansi.Reset
     );
+  }
+  if (e.kind === "brush") {
+    const why = e.reason === "" ? "" : `, ${e.reason}`;
+    return `${ansi.White}${e.walker}${ansi.YellowFaint}'s arm brushed ${ansi.White}${e.npcKey}${ansi.YellowFaint}${why}${ansi.Reset}`;
   }
   if (e.kind === "forget") {
     return `${ansi.White}${e.npcKey} ${ansi.YellowFaint}forgets home${ansi.White}:${ansi.Reset} ${e.reason}`;

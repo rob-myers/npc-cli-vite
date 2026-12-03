@@ -57,6 +57,8 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 `sidestep status` tables what `coming` tested: see sidestep status.
 
+**Brushed** (`brushed`), each tick, whatever the kind: a walker's arm passing at least `brushDepth` (3cm) into an idle npc's. Each npc's arms are a line on the floor, hand, elbow, shoulder, across to the other shoulder and down the other arm, from their bones as drawn last frame. Arms are `armHalf` (6cm) either side of it. Each brush is noted once, as it begins, and again only once they part by `brushApart` (5cm). `--debug` says `rob's arm brushed hazmat-0`. The pane's **brushed** picker, or `sidestep brush:turn`, has one not making way for that walker turn towards side-on to their way, the shorter way round, by at most `angle` (π/4, `sidestep angle:0.5`), unless busy or the player. That is the default: `brush:none` leaves them be.
+
 ## makeWay
 
 ![makeWay](sidestep/sidestep-makeway.svg)
@@ -170,6 +172,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
   - a picker of that kind's `else` (`orElse`), then the else kind's own fields. `stand` has none;
   - a picker of where they go back to once the walker has gone: `last` (the default), `home` or `stay`. Unless `stay`, a field each for `clear` and `idle` follows: when they go back (`returnDefaults`).
   - Each picker heads a section, "make way" and "go back", whose caret shows or hides its fields, as last left (`open`). A section without fields has no caret.
+  - a picker of what one brushed does, under "brushed": `turn` (the default) or `none`. With `turn`, a field for its `angle`, in radians (`brushTurnDefaults`). See Brushed;
   - a `chain` checkbox, on by default: sidestep's own movers look too, so steps may chain through a crowd.
   - All are kept in `/shared/sidestep` (`debugChoices`), which the watcher and the item both read and write, so a re-run, a hot reload or a page reload keeps them. Tuning added since keeps its default (`tuneOf`).
   - `sidestep kind:wall back:home reach:2 clear:2` sets them from jsh (`setChoices`), e.g. for the examples below. A number tunes the kind, or going back, and one neither takes says what does: `wall takes: reach, clear, idle, chain, else`. `kind:none` is `stand`. `else:back` sets the kind's else, `else:none` clears it.

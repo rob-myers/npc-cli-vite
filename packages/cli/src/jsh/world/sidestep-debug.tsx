@@ -16,7 +16,7 @@ import {
 } from "./pane-class";
 
 /** Sidestep's SkipNet pane: the kind npcs try next, its limits, and where and when they go back */
-export function SidestepDebug({ w, s, kinds, elses, backs, rules }: Props) {
+export function SidestepDebug({ w, s, kinds, elses, backs, brushes, rules }: Props) {
   const [, setTick] = useState(0);
   useEffect(() => rules.listen(() => setTick((n) => n + 1)), [rules]);
   /** Redraws, and gives the keys back to the World */
@@ -46,8 +46,8 @@ export function SidestepDebug({ w, s, kinds, elses, backs, rules }: Props) {
         {label}
       </div>
     );
-  /** A row per value, in metres, written straight into `values` */
-  const fields = (values: Record<string, number>, scope: string, titleOf: (key: string) => string) =>
+  /** A row per value, in metres unless `unit` says, written straight into `values` */
+  const fields = (values: Record<string, number>, scope: string, titleOf: (key: string) => string, unit = "m") =>
     Object.entries(values).map(([key, value]) => (
       <Fragment key={`${scope}.${key}`}>
         <span className={labelClass} title={titleOf(key)}>
@@ -58,7 +58,7 @@ export function SidestepDebug({ w, s, kinds, elses, backs, rules }: Props) {
             type="number"
             step={0.1}
             min={0}
-            defaultValue={value}
+            defaultValue={Number(value.toFixed(3))}
             aria-label={key}
             className={inputClass}
             onChange={(e) => {
@@ -70,7 +70,7 @@ export function SidestepDebug({ w, s, kinds, elses, backs, rules }: Props) {
               if (e.key === "Enter") w.view.focus();
             }}
           />
-          <span className={labelClass}>m</span>
+          <span className={labelClass}>{unit}</span>
         </span>
       </Fragment>
     ));
@@ -142,6 +142,27 @@ export function SidestepDebug({ w, s, kinds, elses, backs, rules }: Props) {
           </div>
         </div>
 
+        <div className={sectionClass}>
+          {heading("brush", "brushed", s.brush === "turn")}
+          <div className={gridClass}>
+            <span className={labelClass}>then</span>
+            <Picker
+              value={s.brush}
+              options={brushes}
+              title="debug: an idle npc a walker's arm brushes, not making way, turns side-on to them or not"
+              className={pickerClass}
+              popupClassName={pickerPopupClass}
+              onChange={(brush) => {
+                s.brush = brush;
+                touch();
+              }}
+            />
+            {s.brush === "turn" &&
+              s.open.brush &&
+              fields(s.brushTurn, "brush", () => "debug: the most they turn towards side-on, in radians", "rad")}
+          </div>
+        </div>
+
         <label
           className={chainClass}
           title="debug: npcs stepping aside or going back look too, so one's step may set others off"
@@ -201,15 +222,17 @@ type Props = {
   kinds: WW.SidestepYield[];
   elses: SidestepElse[];
   backs: SidestepBack[];
+  brushes: SidestepBrush[];
   rules: SidestepRules;
 };
 
 /** One npc's own sidestep over the defaults: only the fields it sets */
-export type SidestepRule = Partial<Pick<SidestepDebugState, "kind" | "back" | "chain">> & {
+export type SidestepRule = Partial<Pick<SidestepDebugState, "kind" | "back" | "chain" | "brush">> & {
   tune?: Partial<Record<WW.SidestepYield, Record<string, number>>>;
   /** `null` overrides a default fallback with none */
   orElse?: Partial<Record<WW.SidestepYield, SidestepElse | null>>;
   returns?: Partial<SidestepReturns>;
+  brushTurn?: Partial<SidestepDebugState["brushTurn"]>;
 };
 
 /** The per-npc rules as the pane lists them, greyed if not spawned, each removable */
@@ -231,16 +254,23 @@ export type SidestepDebugState = {
   open: SidestepOpen;
   /** Npcs stepping aside or going back look too, as walkers: crowds may chain */
   chain: boolean;
+  /** What an idle npc a walker's arm brushes does, unless making way */
+  brush: SidestepBrush;
+  /** `angle`: the most they turn towards side-on, in radians */
+  brushTurn: { angle: number };
 };
 
 /** The item's sections of fields: the kind's tuning, when they go back, and per-npc rules */
-export type SidestepOpen = { tune: boolean; returns: boolean; rules: boolean };
+export type SidestepOpen = { tune: boolean; returns: boolean; rules: boolean; brush: boolean };
 
 /** A kind's fallback */
 export type SidestepElse = Exclude<WW.SidestepYield, "stand">;
 
 /** Metres their walker must be from the spot before they go back: `clear`, else `idle` once the walker has stopped */
 export type SidestepReturns = { clear: number; idle: number };
+
+/** Brushed by a walker's arm: turn side-on to their way, or nothing */
+export type SidestepBrush = "none" | "turn";
 
 /** Once the walker has gone: back to where their latest step began, to where they stood before the first, or stay */
 export type SidestepBack = "last" | "home" | "stay";
