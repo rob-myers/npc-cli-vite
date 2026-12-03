@@ -189,7 +189,7 @@ function sayOf(x: Sighting) {
 function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc[]) {
   const going = walkers.map((npc): Going => ({ npc, legs: legsOf(npc) }));
   for (const [npcKey, pause] of s.paused) endPause(w, s, npcKey, pause, now, going);
-  redirectHeadOns(w, s); // before `slow` marks a follower acted
+  redirectPast(w, s); // before `slow` marks a follower acted
   slowFollowers(w, s);
   const r = settings.headOn;
   if (r.act !== "yield") return;
@@ -227,7 +227,7 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
  * Bends a head-on's walker round the other, about to stop, or a follower round a leader stopping in their way, via one corner.
  * Tried once a sighting, the corner checked on the worker. Refused, the head-on's act runs
  */
-function redirectHeadOns(w: JshCli.WorldState, s: Separate) {
+function redirectPast(w: JshCli.WorldState, s: Separate) {
   const r = settings.redirect;
   if (r.acts.length === 0) return;
   for (const x of s.now) {
@@ -235,15 +235,10 @@ function redirectHeadOns(w: JshCli.WorldState, s: Separate) {
     const act = x.kind === "head-on" ? "head-on" : x.kind === "too close" ? "stopper" : null;
     if (act === null || r.acts.includes(act) === false) continue;
     if (seen === undefined || seen.acted || seen.redirect !== undefined) continue;
-    const stopping = x.npcs.filter(aboutToStop);
-    const [other, walker] =
-      x.kind === "too close"
-        ? stopsInWay(x.npcs[0], x.npcs[1])
-          ? [x.npcs[1], x.npcs[0]]
-          : []
-        : stopping.length === 1
-          ? [stopping[0], x.npcs.find((n) => n !== stopping[0])]
-          : [];
+    // a head-on's one about to stop, else a too-close leader stopping in their follower's way
+    const [a, b] = x.npcs;
+    const stopping = act === "head-on" ? x.npcs.filter(aboutToStop) : stopsInWay(a, b) ? [b] : [];
+    const [other, walker] = stopping.length === 1 ? [stopping[0], x.npcs.find((n) => n !== stopping[0])] : [];
     if (other === undefined || walker === undefined) continue;
     const { dst } = walker.last;
     if (seen.bentTo?.x === dst.x && seen.bentTo.y === dst.y) continue; // bent already, this move
@@ -253,7 +248,7 @@ function redirectHeadOns(w: JshCli.WorldState, s: Separate) {
     };
     if (byWasd(w, walker)) continue;
     if (x.inSecs !== undefined && x.inSecs < r.soonest) {
-      refuse(`meeting in ${x.inSecs?.toFixed(1)}s`);
+      refuse(`meeting in ${x.inSecs.toFixed(1)}s`);
       continue;
     }
     const stop = routeOf(other).at(-1);
@@ -938,9 +933,7 @@ function settingsOf(): SeparateSettings {
   };
   if (headOnActs.includes(out.headOn.act) === false) out.headOn.act = "none"; // e.g. saved before a rename
   if (tooCloseActs.includes(out.tooClose.act) === false) out.tooClose.act = "none";
-  // saved before it took several, as `act`: the default instead
-  out.redirect.acts = redirectsOf(out.redirect.acts) ?? [...settingsDefaults.redirect.acts];
-  delete (out.redirect as { act?: unknown }).act;
+  out.redirect.acts = redirectsOf(out.redirect.acts) ?? [...settingsDefaults.redirect.acts]; // e.g. saved as one `act`
   sharedFolder.separate = out; // the pane writes to it in place
   return out;
 }
@@ -997,8 +990,7 @@ const redirectPicks = ["none", ...redirectActs, redirectActs.join(",")];
 
 /** `redirect:head-on,stopper` as its acts, `none` as none, else `null` */
 function redirectsOf(value: unknown) {
-  if (value === "none") return [];
-  const acts = Array.isArray(value) ? value.map(String) : String(value).split(",");
+  const acts = value === "none" ? [] : String(value).split(",");
   return acts.every((act) => redirectActs.includes(act as RedirectAct)) ? (acts as RedirectAct[]) : null;
 }
 
