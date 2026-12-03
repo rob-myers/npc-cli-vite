@@ -446,8 +446,8 @@ function returnBack(w: JshCli.WorldState, s: Sidestep) {
       s.home.delete(npcKey);
       continue;
     }
-    // a paused move takes them on itself, e.g. one `separate` paused
-    if (home.returning === true || s.stepping.has(npcKey) || npc.isMoving() || w.e.pausedMoves.has(npcKey)) continue;
+    // a move of their own takes them on, paused or resumed, e.g. by `separate`
+    if (home.returning === true || s.stepping.has(npcKey) || npc.isMoving() || w.e.hasPendingMove(npc)) continue;
     const to = backTo(back, home);
     const pushed = npc.distanceTo(home.last);
     const forgets = pushed > returnSlack ? `pushed ${pushed.toFixed(2)}m off` : null;
