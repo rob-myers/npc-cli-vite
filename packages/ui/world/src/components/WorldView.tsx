@@ -659,9 +659,10 @@ export function WorldView(props: React.PropsWithChildren) {
 
         // where the w-key heads: held whilst a move key is down, else up the screen, snapped near an axis
         const heading = state.syncWasdHeading() ?? snapHeading(spherical.theta);
-        const compassPoint = Math.round(heading / halfPi) & 3;
-        // in coarse steps, so a turn redraws the compass a few times rather than every frame
-        const wasdSkew = Math.round(deltaAngle(heading, spherical.theta) / compassSkewStep) * compassSkewStep;
+        const quarter = Math.round(heading / halfPi);
+        const compassPoint = quarter & 3;
+        // the point's true bearing on screen, so the compass never jumps as the w-key snaps. In coarse steps, redrawn a few times a turn
+        const wasdSkew = Math.round(deltaAngle(quarter * halfPi, spherical.theta) / compassSkewStep) * compassSkewStep;
         if (compassPoint !== state.compassPoint || wasdSkew !== state.wasdSkew) {
           Object.assign(state, { compassPoint, wasdSkew });
           w.hud?.syncCompass();
@@ -2091,7 +2092,7 @@ export type State = {
   alignWasdAzimuth(spherical: THREE.Spherical): void;
   /** Takes `wasdHeading` as the first move key goes down, and drops it once none is held. Returns it */
   syncWasdHeading(): null | number;
-  /** How far the view is turned off where the w-key heads, in radians, in steps of `compassSkewStep`: `0` unless snapped */
+  /** How far the view is turned off `compassPoint`, in radians, in steps of `compassSkewStep` */
   wasdSkew: number;
   /** Whether a turn let go also snaps to a compass point — see `detentEmbodiedAzimuth`. Off: nothing sets it */
   compassSnap: boolean;

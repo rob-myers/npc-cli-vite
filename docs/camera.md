@@ -125,7 +125,7 @@ Whilst a `wasd_delta` runs (`isWasdDriven`: it asked `getWasdDirection` within `
 - A drag or a `lookAt` comes first. Letting go stops the turn where it got to.
 
 The HUD:
-- The compass, desktop and touch, names `compassPoint`, the point nearest the w-key's heading (N is -z). A white marker on its rim shows where the w-key heads on screen (`wasdSkew`).
+- The compass, desktop and touch, names `compassPoint`, the point nearest the w-key's heading (N is -z). A white marker on its rim shows where that point truly lies on screen (`wasdSkew`), so it never jumps as the w-key snaps.
 
 ## Following the player
 
