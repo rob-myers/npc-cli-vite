@@ -32,7 +32,7 @@ Each npc goes through the stages in turn, and their outcome is tallied for `side
 3. **box:** `|dx|` and `|dz|` within `reach`, a cheap square test before any distance or path work.
 4. **ahead** of them. Someone behind the walker never needs to move.
 5. **free**, and not yet made way for them this approach (`asked`, forgotten once that walker stops, goes or passes them, or after `askedSecs`).
-6. **on course:** their path, not just their heading, within `collideNear` (0.3m) of them. So a walker turning a corner is judged by where they will go.
+6. **on course:** their path, not just their heading, within `collideNear` (0.3m) of them. So a walker turning a corner is judged by where they will go. Or within both radii and `pathMargin`, where the walker is pressed to the navmesh's edge: under `swerveRoom` (0.2m) beyond their path there, away from the npc (`pressedPast`, one ray). Such a walker cannot swerve, so would graze them, held up.
 7. **soon:** reached within `anticipateSecs` (0.7s), the gap between their bodies over the walker's speed, and before the walker arrives where they are going.
    - A walker passing through, not arriving (`anim.arrive` false, e.g. a wasd step), has no arrival test. Their path is carried on `reach` along their heading (`carriedOn`), as a wasd step's ends 0.6m ahead. Else stages 6 and 7 failed until they nearly met.
 8. **next look:** no sooner than they could reach the nearest candidate, measured as in the box, between `lookSecs` (0.1s) and `lookMaxSecs` (1s). Anyone stopping or going has every walker look at once.

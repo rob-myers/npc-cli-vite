@@ -65,8 +65,13 @@ export class SidestepLookout {
           this.note(npc.key, "failed-free");
           continue;
         }
-        // 6. on course: the walker's body would meet theirs
-        if (offPath(npc.point, path) > c.collideNear) {
+        // 6. on course: the walker's body would meet theirs, or graze them pressed to the navmesh's edge
+        const off = offPath(npc.point, path);
+        const grazes =
+          off > c.collideNear &&
+          off <= agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin &&
+          pressedPast(w, by, npc, path);
+        if (off > c.collideNear && grazes === false) {
           this.note(npc.key, "failed-course");
           continue;
         }
@@ -382,6 +387,8 @@ export const lookoutConfig = {
   /** Coming: reached within this many seconds, the walker's way within `collideNear` metres of them */
   anticipateSecs: 0.7,
   collideNear: 0.3,
+  /** Coming: a way passing within both radii and `pathMargin`, with under this of navmesh beyond it, is on course too */
+  swerveRoom: 0.2,
   /** Half an arm's thickness: arms touch once their centre lines are twice this apart */
   armHalf: 0.06,
   /** Arms brush once they pass this far into each other */
@@ -422,6 +429,17 @@ function carriedOn(path: Geom.VectJson[], heading: null | Geom.VectJson, metres:
 /** Metres from `p` to the nearest leg of `path` */
 export function offPath(p: Geom.VectJson, path: Geom.VectJson[]) {
   return Math.min(...path.map((a, i) => geomService.getDistanceToSeg(p.x, p.y, a, path[i + 1] ?? a)));
+}
+
+/** Whether `walker`'s `path`, where nearest `npc`, has under `swerveRoom` of navmesh beyond it, away from `npc` */
+function pressedPast(w: JshCli.WorldState, walker: JshCli.Npc, npc: JshCli.Npc, path: Geom.VectJson[]) {
+  const q = nearestOnPath(npc.point, path);
+  const len = dist(q, npc.point);
+  const poly = w.npc.getClosestPoly(q, 0.1);
+  if (len < 1e-6 || poly.success === false) return false;
+  const away = { x: (q.x - npc.point.x) / len, y: (q.y - npc.point.y) / len };
+  const { swerveRoom } = lookoutConfig;
+  return walker.roomAhead(q, poly.nodeRef, swerveRoom, away, away).room < swerveRoom;
 }
 
 /** The point of `path` nearest `p`, on any leg */
