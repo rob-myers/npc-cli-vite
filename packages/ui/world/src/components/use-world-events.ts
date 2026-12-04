@@ -858,18 +858,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (contextPress && e.meta.type === "spot") {
               w.events.next({ key: "spot-chosen", spotKey: e.meta.spotKey });
             }
-            // a long press is how you get at an npc: they say "...", its npcKey in the history the
-            // handle onto everything else — see `WorldSpeech`. Clients skip: the pick is
-            // forwarded, and the server's mirrored speech comes back instead
-            if (
-              e.longDown === true &&
-              firing === false &&
-              e.meta.type === "npc" &&
-              typeof e.meta.npcKey === "string" &&
-              w.client === false
-            ) {
-              w.speech.say(e.meta.npcKey, "...");
-            }
             // a right click has the player look there, as a tap of fingers does on touch
             if (e.rightDown === true && ours && !menu) w.player?.lookAtPick(e);
             break;
