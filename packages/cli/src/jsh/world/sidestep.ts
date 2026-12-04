@@ -768,7 +768,8 @@ function othersNear(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s
  */
 function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey: string) {
   const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
-  if (npc === undefined || walker === undefined || npcKey === w.player?.key) return;
+  // still slowing to a stop, e.g. paused mid-stride, they run into the walker rather than are brushed
+  if (npc === undefined || walker === undefined || npcKey === w.player?.key || npc.anim.stopSecs > 0) return;
   const why = notFree(w, npc, s, true);
   // where they go: their wanted velocity folds round whom they touch, which may flip the side
   const [vx, , vz] = walker.agent?.velocity ?? [0, 0, 0];
