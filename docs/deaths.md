@@ -82,15 +82,19 @@ Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`
 - **Its sensor.** A rect round the hull, `margin` wider, is posted to the physics worker as `corpse-{npcKey}`
   (`postCorpseCollider`).
   - Its `enter-collider` and `exit-collider` carry `meta.corpse`, and fill a walker's `overBody.on`.
-  - It goes when they are revived or removed (`removeCorpseCollider`). That fires no exits, so whoever was on it is
-    let off directly.
+  - A sensor made round someone still reports them entering, e.g. on a page load (`stepWithin` in the physics worker).
+    Anyone not walking is lifted onto it at once, so it shows whilst paused (`liftOverBody`).
+  - It goes when they are revived or removed (`removeCorpseCollider`). Its exits come from the worker
+    (`exitWithin`), but whoever was on it is let off at once.
   - A physics rebuild loses it, so `w.npc.syncCorpseColliders` posts each again.
 - **Feet.** Whilst `on` holds a corpse, each foot lifts so its sole's heel, middle and toe clear the parts under them
   by `clear` (`footLift`).
-  - The knee bends to lift it: the thigh forward, the shin back twice as far, the foot level again. Their hips stay.
-    The turn is solved from the leg as posed (`kneeTurn`), since a bent knee lifts faster.
+  - The leg is solved side on to lift its ankle straight up (`legTurns`), from the leg as posed, its knee bent the
+    way it was and the foot kept level. Their hips stay.
   - With both feet on it, their root rises towards the lower foot's lift, at `speed` either way. So they stand on it.
     Running, one foot at most is down, so it rises towards the higher instead, and they rise over it.
+  - Fully crouched it rises towards the higher too, since a squat's knee bends no further. The lower foot reaches
+    down.
   - Their label rises with their root (`npc.syncLabelLift`).
   - It runs after the stance, before the flinch, writing over what the pose left and putting it back next tick.
 - **A jolt.** A foot planted on a body, as its pose has it, after not, jolts the corpse by its nearest part

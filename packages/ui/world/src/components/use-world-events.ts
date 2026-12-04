@@ -948,8 +948,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               state.trackDoorway(npc.key, e.meta.gdKey);
             }
             // a corpse's own body lies on its sensor
-            if (typeof e.meta.corpse === "string" && e.meta.corpse !== npc.key)
+            if (typeof e.meta.corpse === "string" && e.meta.corpse !== npc.key) {
               npc.anim.overBody?.on.add(e.meta.corpse);
+              if (npc.anim.moving !== true) npc.anim.liftOverBody?.(); // a walker eases up instead
+            }
 
             state.onEnterCollider(e, npc);
             break;

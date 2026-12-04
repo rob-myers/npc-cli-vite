@@ -101,7 +101,9 @@ export function upRamp(hull: THREE.Vector2[], at: THREE.Vector2) {
     const [a, b] = [hull[i], hull[(i + 1) % hull.length]];
     const [ex, ey] = [b.x - a.x, b.y - a.y];
     // anticlockwise, so its inside is on each edge's left
-    depth = Math.min(depth, (ex * (at.y - a.y) - ey * (at.x - a.x)) / Math.hypot(ex, ey));
+    const d = (ex * (at.y - a.y) - ey * (at.x - a.x)) / Math.hypot(ex, ey);
+    if (d <= 0) return 0; // outside, as most points are
+    depth = Math.min(depth, d);
   }
   const u = THREE.MathUtils.clamp(depth / corpseConfig.ramp, 0, 1);
   return u * u * (3 - 2 * u);

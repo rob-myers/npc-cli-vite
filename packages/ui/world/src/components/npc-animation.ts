@@ -59,7 +59,7 @@ import {
   tickRise,
 } from "./npc-death";
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
-import { newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
+import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
 
 const emptyMixer = new THREE.AnimationMixer({} as THREE.Object3D);
@@ -497,6 +497,11 @@ export class NpcAnimation {
       this.fall.body = bodyOf(this.npc);
       if (this.fall.body !== null) this.w.physics.worker.postMessage(corpseCollider(this.npc.key, this.fall.body));
     }
+  }
+
+  /** Stood on a corpse already, e.g. a sensor made round them: lifted onto it at once */
+  liftOverBody() {
+    liftOverBody(this);
   }
 
   /**
