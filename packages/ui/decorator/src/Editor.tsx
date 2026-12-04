@@ -523,14 +523,14 @@ export function Editor(props: { w: WorldState; meta: DecoratorUiMeta }) {
 
       <div ref={(el) => void (state.mapEl = el)} className="relative flex-1 min-h-0 flex">
         {meta.sidebarOpen && (
-          // over the map: dark smoked glass, the map behind blurred and greyed
+          // over the map: smoked glass, the map behind blurred and greyed
           <div
-            className="absolute inset-y-0 left-0 z-10 flex flex-col bg-neutral-900/45 text-zinc-300 backdrop-blur-sm backdrop-saturate-0"
+            className="absolute inset-y-0 left-0 z-10 flex flex-col bg-(--deco-glass) text-zinc-300 backdrop-blur-sm backdrop-saturate-0"
             style={{ width: sidebarWidth }}
           >
             <div className="shrink-0 flex items-center gap-1 m-1.5">
               {/* a segmented control: the chosen tab a raised pill */}
-              <div className="flex-1 flex gap-0.5 p-0.5 rounded-md bg-zinc-900/70">
+              <div className="flex-1 flex gap-0.5 p-0.5 rounded-md bg-(--deco-glass-track)">
                 {sidebarTabs.map((tab) => (
                   <button
                     key={tab}
