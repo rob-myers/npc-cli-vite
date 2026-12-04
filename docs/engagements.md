@@ -191,9 +191,10 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - It has no effect on the outcome yet.
 - **Anyone may target**, through jsh: `aim rob` raises it and targets, `fire rob` fires (aiming first if need be), `lower rob` and `stow rob` put it down or away. Each takes several npcs. An npc's ends when fired or lowered.
 - **Decor** stops a shot, as an obstacle does: a quad, bar a switch or a keycard, e.g. a screen or a box on a table (`stopsShots`). Its box is the cuboid drawn. A shot ending on one reports `what: "decor"` and its `decorKey`, in `phaser-struck` too. So a box between hides whoever is behind it from a phaser's target.
-- **Aiming at a part.** jsh `aim at:rob kate part:leftarm` targets, and aims kate at the middle of that part (`w.phasers.aimAt`). `at:` a point turns her to it instead.
+- **Aiming at a part.** jsh `aim at:rob kate part:leftarm` targets, and keeps kate aimed at the middle of that part (`w.phasers.aimAt`). `at:` a point turns her to it once instead.
   - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after).
-  - It is let go of once aimed (`aimedRad`, else `aimSecs`), and the command then ends. With `--hold` it follows them until killed, a tilt, a cancel or lowering, and firing keeps her targeting. Either pauses with the World.
+  - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. It pauses with the World. `pose kate as:aim at:rob` and `fire` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
+  - `aim at:rob kate with:hand` points instead, as she walks too, drawn in by a neighbour or a wall.
   - The ray still decides what is met, so a forearm in front takes it.
   - `fire at:rob kate` aims so, then fires once raised. Drawn in, e.g. by a neighbour, it refuses.
 - **A laser** gives an npc the player's laser dot (`showsDot`): a target icon in their menu (`PickMenu`, joined to "phaser") or "sight" in their speech menu, disabled without a phaser. Or jsh `give laser to:kate` (`take laser from:kate`). Theirs then targets whilst raised, and stays after firing, as the player's does (`w.npcFocus.setLaser`, `lasers`). It is not saved.

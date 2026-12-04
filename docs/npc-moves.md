@@ -52,7 +52,7 @@ Anything else ends the pause (`abortPausedMove`): a new move of theirs bar a sho
 A move a behaviour asks for, not input, is marked `auto: true` (`JshCli.MoveOpts`). `started-moving` carries it.
 
 - `lockstep record` leaves it out, as a replay has the behaviour ask again (`docs/lockstep.md`).
-- A jsh `pose` is kept through it. Any other move ends the pose.
+- A jsh `pose` is kept through it. Any other move ends the pose. A tracking `aim` carries on through any move.
 
 Only these are `auto`:
 - Sidestep's step aside, and its walk back home (`docs/sidestep.md`).

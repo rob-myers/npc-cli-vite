@@ -30,6 +30,7 @@ import {
   npcMaterialConfig,
   npcScale,
   otherNpcLabelColor,
+  poseConfig,
 } from "../const.npc";
 import { bodyShapeOf, setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
@@ -808,7 +809,7 @@ export class Npc {
     const tuck = meta.tuck === true;
     /** The key of the clip played in place of `key` */
     const ownKeyOf = (key: string) =>
-      (tuck && key === "phaser_aim_avoid" ? "phaser_aim_tuck" : `${prefix}_${key}`) as AnimationClipKey;
+      (tuck && key === poseConfig.poses.aim.avoid ? "phaser_aim_tuck" : `${prefix}_${key}`) as AnimationClipKey;
     this.skinClips =
       prefix !== null || tuck
         ? mapValues(base, (clip, key) => {

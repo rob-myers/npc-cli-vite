@@ -805,12 +805,19 @@ export const breathConfig = {
 /** What an npc may be posed as — see jsh `pose` */
 export type PoseKey = keyof typeof poseConfig.poses;
 
+/** An arm's clip, and the one drawn in to whilst someone is near: `null` for none */
+type PoseClips = { upper: keyof typeof fromAnimationClipKey; avoid: null | keyof typeof fromAnimationClipKey };
+
+/** A pose of one arm. `sit` and `lie` override its clips for those postures */
+export type PoseEntry = PoseClips & { side: "left" | "right"; sit?: PoseClips; lie?: PoseClips };
+
 /**
- * jsh `pose`: each one's upper clip, its arm, and the one drawn in to whilst a crowd neighbour is within `near` metres.
- * A right arm's pose also points at whom it is `at`
+ * jsh `pose` and `aim`: each one's upper clip, its arm, and the one drawn in to whilst a crowd neighbour is within `near` metres.
+ * A right arm's pose also points at whom it is `at`. `aim` is the phaser's, also read by `Phasers`
  */
 export const poseConfig = {
   poses: {
+    aim: { upper: "phaser_aim", avoid: "phaser_aim_avoid", side: "right" },
     point: { upper: "point", avoid: "point_avoid", side: "right" },
     check_wrist: { upper: "check_wrist", avoid: null, side: "right" },
     talk_left: { upper: "talk_left", avoid: null, side: "left" },

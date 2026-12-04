@@ -15,6 +15,7 @@ import {
   type ArmShot,
   type ArmSight,
   acrossStop,
+  aimClips,
   armAimAt,
   armBearingOf,
   armEnds,
@@ -1018,7 +1019,7 @@ export default function Phasers() {
           // drawn in, it gives way to the pose as that swaps in, and takes over again as it swaps back
           const { key, swap } = anim.upper;
           const s = swap * swap * (3 - 2 * swap);
-          Object.assign(arm.armAim, { at, weight: key === phaserConfig.avoid ? 1 - s : s, maxRad: Math.PI });
+          Object.assign(arm.armAim, { at, weight: key === aimClips(anim.posture).avoid ? 1 - s : s, maxRad: Math.PI });
         } else if (tilted !== null) {
           // tilted, along its pitched aim, as far as tilted: level, the pose's own
           const at = tilted.at(phaserConfig.aimAhead, (arm.tiltAt ??= new THREE.Vector3()));
@@ -1031,7 +1032,7 @@ export default function Phasers() {
         arm.armAim.head = sat === true ? 0 : undefined; // sat, their turn has the head on them already
         // stood, the muzzle held on the aim's line, as the red dot is
         const stood = sat === false && lain === false;
-        const holding = armed === true && stood && anim.upper.key !== phaserConfig.avoid; // not drawn in
+        const holding = armed === true && stood && anim.upper.key !== aimClips(anim.posture).avoid; // not drawn in
         const hold = (arm.hold ??= { line: new THREE.Ray(), ramp: 0, weight: 0 });
         /** Drawn in by a wall, it lets go as quickly as the pose swaps in */
         const rampSecs = holding === false && arm.armHit === true ? phaserConfig.wallDrawInSecs : upperFadeSecs;
@@ -1057,7 +1058,7 @@ export default function Phasers() {
         } else if (beam.gun.target === 1 && beam.gun.presence === 0) beam.gun.presence = 1; // e.g. armed throughout
         const locking = (target !== undefined && arm.sight.inSight === true && inReach) || free?.at != null;
         /** The arm is all the way up: no beam on its way there, nor any left as it comes down */
-        const raised = armed === true && anim.upper.key === phaserConfig.pose && anim.upper.blend === 1;
+        const raised = armed === true && anim.upper.key === aimClips(anim.posture).pose && anim.upper.blend === 1;
         // a shot at no one looks along their aim once raised, so it fires where they then face
         if (free !== null && free.at === null && free.casting === false && raised === true && avoid === false) {
           void state.castAlong(npc, arm, free);
@@ -1177,18 +1178,13 @@ export default function Phasers() {
         const { anim } = npc;
         const { armed } = arm;
         const lain = anim.posture === "lie";
+        const clips = aimClips(anim.posture);
         // the pose, over their right arm — only ours, never another's e.g. a reach
         /** Lain, rested instead of drawn in: unless the arm is on top, free to draw in */
         const rested = avoid && lain && lieAim[anim.pose]?.drawIn !== true;
         /** Crouched and not raised, the gun is held up out of the way */
         const tucked = armed === false && anim.crouched && state.holds(npc.key);
-        const goal = tucked
-          ? phaserConfig.avoid
-          : armed === false || rested
-            ? null
-            : avoid
-              ? phaserConfig.avoid
-              : phaserConfig.pose;
+        const goal = tucked ? clips.avoid : armed === false || rested ? null : avoid ? clips.avoid : clips.pose;
         const sat = anim.posture === "sit";
         const shown = anim.upper.target === 1 ? anim.upper.key : null;
         const shownLeft = anim.upperLeft.target === 1 ? anim.upperLeft.key : null;
@@ -1200,8 +1196,8 @@ export default function Phasers() {
         const via = swingHit && anim.posture === "stand" && tucked === false;
         // raised from rest only once a cast says which way
         const waiting =
-          armed === true && goal === phaserConfig.pose && shown === null && arm.casting === true && arm.snap !== true;
-        const pose = waiting ? null : via ? byAvoid(goal, shown, settled) : goal;
+          armed === true && goal === clips.pose && shown === null && arm.casting === true && arm.snap !== true;
+        const pose = waiting ? null : via ? byAvoid(goal, shown, settled, clips) : goal;
         if (pose === null) {
           // raised still, lain, it is rested slowly. Lowered stood still, by `sitArmVia`, its arc kept in. Not an arm `setNearWall` drew in
           if (isPhaserPose(shown) && shown !== anim.armIn)
@@ -1212,7 +1208,7 @@ export default function Phasers() {
         } else if (pose !== shown && (shown === null || isPhaserPose(shown))) {
           // in before the hand goes through — and a raise from rest keeps the clip's own pace
           const swapSecs =
-            pose === phaserConfig.avoid
+            pose === clips.avoid
               ? phaserConfig[arm.armHit ? "wallDrawInSecs" : anim.crouched ? "quickDrawInSecs" : "drawInSecs"]
               : shown === null
                 ? undefined
@@ -1220,7 +1216,7 @@ export default function Phasers() {
           anim.setUpper(pose, { swapSecs, past: sat, byWall: arm.armHit, snap: arm.snap });
         }
         // the left arm drawn in with the right, so a run's guard keeps off the wall: only ours, never psi's or a reach
-        const leftPose = pose === phaserConfig.avoid && tucked === false ? pose : null;
+        const leftPose = pose === clips.avoid && tucked === false ? pose : null;
         if (leftPose !== shownLeft && (shownLeft === null || isPhaserPose(shownLeft))) {
           anim.setUpper(leftPose, { side: "left", fadeSecs: phaserConfig.drawInSecs, snap: arm.snap });
         }
@@ -1255,7 +1251,9 @@ export default function Phasers() {
         if (armed === false && arm.ownIdle === null) return; // lowered, none of ours to put back
         // the stance — theirs to stand in, and only ours to put back. Sat, lain or crouched, the seat's, bed's or crouch's
         const stance =
-          armed === true && anim.posture === "stand" && anim.crouched === false && armUp ? phaserConfig.pose : null;
+          armed === true && anim.posture === "stand" && anim.crouched === false && armUp
+            ? aimClips("stand").pose
+            : null;
         if (stance !== arm.ownIdle) {
           const from = anim.idleClip.name as AnimationClipKey;
           if (arm.ownIdle === null) arm.idleBefore = from;

@@ -1,6 +1,14 @@
 import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both";
 import { type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
-import { agentConfig, npcConfig, npcFxKinds, type PoseKey, poseConfig, psiActions } from "@npc-cli/ui__world/const.npc";
+import {
+  agentConfig,
+  npcConfig,
+  npcFxKinds,
+  type PoseEntry,
+  type PoseKey,
+  poseConfig,
+  psiActions,
+} from "@npc-cli/ui__world/const.npc";
 import { mapGroupsOf } from "@npc-cli/ui__world/geomorph";
 import { type GunAttachment, gunAttachments } from "@npc-cli/ui__world/phaser-gun";
 import { Task } from "@npc-cli/util";
@@ -8,38 +16,48 @@ import { isStringInt, keys, listOf } from "@npc-cli/util/legacy/generic";
 
 /**
  * Raises their phaser and targets whoever its line crosses, as the player's raised phaser does.
- * `at` aims at an npc's `part` (default chest), or turns them to a point. `--hold` keeps aiming at an npc until killed.
- * `tilt` is down, level or up. Several npcs aim alike. See `docs/engagements.md`
+ * `at` an npc tracks their `part` (default chest) until killed, lowered or replaced, or until either dies.
+ * `at` a point turns them to it once. `with:hand` points instead, as they walk too. `tilt` is down, level or up.
+ * Several npcs aim alike. `pose … as:aim` aims once. See `docs/engagements.md`
  * ```sh
  * aim kate
- * aim at:rob kate
- * aim at:rob kate part:head --hold &
+ * aim at:rob kate &
+ * aim at:rob kate part:head &
+ * aim at:rob kate with:hand &
  * aim at:$( pick 1 ) kate
  * aim kate tilt:down
- * aim at:rob guard-{0..2}
+ * aim at:rob guard-{0..2} &
  * ```
  */
-export async function aim(
-  { api, args, w }: JshCli.RunArg,
-  opts: AimOpts = api.jsArg(args, { npc: "npcKey", "--hold": "hold" }),
-) {
+export async function aim({ api, args, w }: JshCli.RunArg, opts: AimOpts = api.jsArg(args, { npc: "npcKey" })) {
   if (opts.at === undefined) api.setPausable("world", false); // raises whilst paused
-  const npcKeys = namedNpcs({ api, args, w }, opts, true);
-  await Promise.all(npcKeys.map((npcKey) => aimOne({ api, w }, npcKey, opts)));
+  if (opts.with !== undefined && opts.with !== "phaser" && opts.with !== "hand")
+    throw Error("with: expected phaser or hand");
+  const npcKeys = namedNpcs({ api, args, w }, opts);
+  if (opts.with === "hand") {
+    if (typeof opts.at !== "string") throw Error("with:hand: expected at:npcKey");
+    const target = w.npc.get(opts.at);
+    return void (await Promise.all(npcKeys.map((key) => poseUpper(api, w, w.npc.get(key), "point", target, true))));
+  }
+  for (const key of npcKeys)
+    if (w.e.hasItem(key, "phaser") === false)
+      throw Error(`${key} carries no phaser: give phaser to:${key}, or with:hand`);
+  await Promise.all(npcKeys.map((npcKey) => aimOne({ api, w }, npcKey, opts, true)));
 }
 
 type AimOpts = {
   npcKey?: string | string[];
   at?: number | string | JshCli.PointAnyFormat;
   part?: string;
-  hold?: boolean;
   tilt?: number | string;
+  with?: string;
 };
 
-/** Raises their phaser and targets with it, then aims as `aim` asks */
-async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string, opts: AimOpts) {
+/** Raises their phaser and targets with it, then aims as `aim` asks: tracking an npc, else once */
+async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string, opts: AimOpts, track: boolean) {
   const { at } = opts;
   if (at === npcKey) throw Error(`${npcKey}: cannot aim at themself`);
+  const raised = w.phasers.isArmed(npcKey) === false;
   w.npcFocus.target(npcKey);
   if (w.npcFocus.phasers.has(npcKey) === false) throw Error(`${npcKey}: cannot aim`);
   if (opts.tilt !== undefined) w.phasers.tilt(npcKey, tiltOf(opts.tilt));
@@ -47,7 +65,8 @@ async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: stri
     return aimAtPart({ api, w }, npcKey, {
       npcKey: w.npc.get(at).key,
       part: opts.part ?? "chest",
-      held: opts.hold === true,
+      held: track,
+      raised,
     });
   if (at !== undefined)
     await w.npc.get(npcKey).look({ at: typeof at === "number" ? at : w.helper.parseGroundPoint(at) });
@@ -288,7 +307,7 @@ export async function fire({ api, args, w }: JshCli.RunArg, opts: AimOpts = api.
   const npcKeys = namedNpcs({ api, args, w }, opts, true);
   await Promise.all(
     npcKeys.map(async (npcKey) => {
-      await aimOne({ api, w }, npcKey, { ...opts, hold: false });
+      await aimOne({ api, w }, npcKey, opts, false);
       await untilRaised({ api, w }, npcKey);
       if (w.npcFocus.fire(npcKey) === false) throw Error(`${npcKey}: cannot fire`);
     }),
@@ -690,7 +709,10 @@ export function lock(
  * look rob at:1.57 --fixate
  * look rob --strafe
  * pick --right | look rob --strafe
+ * look at:kate rob with:head &
+ * look at:kate rob,sue with:head &
  * ```
+ * `with:head` turns their head alone, their body left as it is: following an npc until killed or replaced, else once.
  */
 export async function look(
   ct: JshCli.RunArg,
@@ -703,6 +725,7 @@ export async function look(
     "--strafe": "strafe",
   }),
 ) {
+  if (opts.with === "head") return lookWithHead(ct, opts);
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
   if (opts.strafe === true) {
     return lookStrafe(ct, opts);
@@ -742,7 +765,17 @@ type LookCmdOpts = {
   force?: boolean;
   strafe?: boolean;
   rate?: number;
+  with?: string;
 };
+
+/** `look … with:head`: each npc's head alone, following an npc, else turned once to a point */
+async function lookWithHead({ api, args, w }: JshCli.RunArg, opts: LookCmdOpts) {
+  const { at } = opts;
+  if (at === undefined || typeof at === "number") throw Error("with:head: expected at:npcKey or a point");
+  const head = typeof at === "string" ? w.npc.get(at).key : (at as Geom.VectJson);
+  const npcKeys = namedNpcs({ api, args, w }, opts);
+  await Promise.all(npcKeys.map((key) => poseHead(api, w, w.npc.get(key), head, typeof head === "string")));
+}
 
 /** `look --strafe`: sets `npc.anim.face.aim`, so they face it moving or not, and any move strafes */
 async function lookStrafe({ api, w }: JshCli.RunArg, opts: LookCmdOpts) {
@@ -1341,24 +1374,30 @@ export async function* pick(ct: JshCli.RunArg) {
   }
 }
 
-/** Aims `npcKey` at a part (`w.phasers.aimAt`) until let go of: once aimed, else by a tilt, a cancel or lowering. A kill lets go */
+/**
+ * Aims `npcKey` at a part (`w.phasers.aimAt`) until let go of: once aimed, else by a tilt, a cancel or lowering.
+ * The target dying or going lets go. A kill lets go too, lowering the phaser if `raised` by this aim
+ */
 async function aimAtPart(
   { api, w }: Pick<JshCli.RunArg, "api" | "w">,
   npcKey: string,
-  at: { npcKey: string; part: string; held: boolean },
+  at: { npcKey: string; part: string; held: boolean; raised: boolean },
 ) {
   w.phasers.aimAt(npcKey, at);
   const aimed = w.phasers.arms.get(npcKey)?.aimAt;
+  const target = w.n[at.npcKey];
+  const gone = () => w.n[at.npcKey] !== target || target.anim.dead === true;
   const task = new Task();
   const handlers = api.handleStatus({ cleanup: () => task.cancel() });
   try {
-    await task.run(() => task.until(() => w.phasers.arms.get(npcKey)?.aimAt !== aimed));
+    await task.run(() => task.until(() => w.phasers.arms.get(npcKey)?.aimAt !== aimed || gone()));
   } finally {
     handlers.dispose();
   }
-  if (task.isCancelled === false) return;
-  if (w.phasers.arms.get(npcKey)?.aimAt === aimed) w.phasers.aimAt(npcKey, null);
-  throw api.getKillError();
+  const ours = w.phasers.arms.get(npcKey)?.aimAt === aimed;
+  if (ours && (task.isCancelled || gone())) w.phasers.aimAt(npcKey, null);
+  if (task.isCancelled && ours && at.raised) w.phasers.disarm(npcKey); // put back as found
+  if (task.isCancelled) throw api.getKillError();
 }
 
 export function play({ api, w }: JshCli.RunArg) {
@@ -1367,24 +1406,25 @@ export function play({ api, w }: JshCli.RunArg) {
 }
 
 /**
- * Pose an npc `as` something, facing and pointing `at` an npc — until they move, are armed, something else takes
- * that arm, they die, or it is killed. A behaviour's move, e.g. a sidestep, keeps it. Drawn in whilst another npc is too close. `talk_left` gestures with the left arm, beside
- * a right arm's pose. `shake` is a one-off "no" of the head.
+ * Pose an npc `as` something, facing and pointing `at` where an npc stands now. A pose never tracks: see `aim` and `look`.
+ * It is held until they move, are armed, something else takes that arm, they die, or it is killed.
+ * A behaviour's move, e.g. a sidestep, keeps it. Drawn in whilst another npc or a wall is too close.
+ * `aim` raises their phaser and aims once. `talk_left` gestures with the left arm, beside a right arm's pose.
+ * `shake` is a one-off "no" of the head.
  * A clip's own name shows it whole, releasing one in pain or pacified. A crouch, `crouch_half` or `crouch_cover`, is
  * kept, moving too, until another clip is shown.
  * `head` turns their head alone to an npc or point once, their body left as it is, until a bare `pose` lets it go.
- * `look` follows an npc so, within the neck's reach, until killed or replaced.
  * Several npcs are posed alike, skipping any who do not exist
  * ```sh
  * pose rob as:point
  * pose rob as:point at:npc-0
+ * pose rob as:aim at:npc-0
  * pose rob as:talk_left at:npc-0
  * pose rob as:shake
  * pose rob as:crouch_cover
  * pose npc-0 as:breathe
  * pose rob head:npc-0
  * pose rob head:[3,0,4]
- * pose rob look:npc-0
  * pose rob
  * pose npc-{0..10} as:breathe
  * pose $( w n | keys | split ) as:breathe
@@ -1393,9 +1433,7 @@ export function play({ api, w }: JshCli.RunArg) {
 export async function pose({ api, args, w }: JshCli.RunArg, opts: PoseOpts = api.jsArg(args)) {
   const npcKeys = api.getJsOperands(args, opts);
   if (npcKeys.length === 0)
-    throw Error(
-      "usage: pose npcKey… [as:pose] [at:npcKey] [eyes:look] [blink:count] [head:npcKey|point] [look:npcKey]",
-    );
+    throw Error("usage: pose npcKey… [as:pose] [at:npcKey] [eyes:look] [blink:count] [head:npcKey|point]");
   const npcs = npcKeys.length === 1 ? [w.npc.get(npcKeys[0])] : npcKeys.flatMap((key) => w.n[key] ?? []);
   await Promise.all(npcs.map((npc) => poseOne(api, w, npc, opts)));
 }
@@ -1403,14 +1441,11 @@ export async function pose({ api, args, w }: JshCli.RunArg, opts: PoseOpts = api
 /** `pose` for one npc */
 async function poseOne(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshCli.Npc, opts: PoseOpts) {
   // bare, their head is let go
-  if ((opts.as ?? opts.eyes ?? opts.blink ?? opts.head ?? opts.look) === undefined)
-    return void poseHead(api, w, npc, null, false);
+  if ((opts.as ?? opts.eyes ?? opts.blink ?? opts.head) === undefined) return void poseHead(api, w, npc, null, false);
   if (opts.eyes !== undefined) poseEyes(npc, opts.eyes);
   if (opts.blink !== undefined) npc.anim.blink(opts.blink);
   await Promise.all([
-    (opts.look ?? opts.head) === undefined
-      ? undefined
-      : poseHead(api, w, npc, opts.look ?? opts.head ?? null, opts.look !== undefined),
+    opts.head === undefined ? undefined : poseHead(api, w, npc, opts.head, false),
     opts.as === undefined ? undefined : poseAs(api, w, npc, opts.as, opts.at),
   ]);
 }
@@ -1421,7 +1456,6 @@ type PoseOpts = {
   eyes?: EyesKey;
   blink?: number;
   head?: null | string | Geom.VectJson;
-  look?: string;
 };
 
 /** Their eyes, apart from any pose — see `docs/skin-slices.md` */
@@ -1473,29 +1507,43 @@ async function poseHead(
 /** By npcKey, how to end their head's tracking: a new `head` or `look` replaces it */
 const heads = new Map<string, () => void>();
 
-/** `pose … as:`: a shake, a clip shown whole, else an upper-body pose held — see `poseUpper` */
+/** `pose … as:`: a shake, their phaser aimed once, a clip shown whole, else an upper-body pose held — see `poseUpper` */
 async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshCli.Npc, as: string, at?: string) {
   if (as === "shake") return npc.anim.shakeHead(); // over any pose
+  if (as === "aim") {
+    needPhaser(w, npc.key);
+    return aimOne({ api, w }, npc.key, { at }, false);
+  }
   if (!(as in poseConfig.poses) && as in w.npc.clips) return npc.anim.showClip(as as keyof typeof w.npc.clips);
   if (!(as in poseConfig.poses)) throw Error(`as: expected one of: ${[...keys(poseConfig.poses), "shake"]}, or a clip`);
   const target = at === undefined || at === npc.key ? undefined : w.npc.get(at);
-  return poseUpper(api, w, npc, as as PoseKey, target);
+  return poseUpper(api, w, npc, as as PoseKey, target, false);
 }
 
-/** An upper-body pose of one arm, facing and pointing at `target`, held until they move, are armed, die, or it is killed or replaced */
+/**
+ * An upper-body pose of one arm, facing and pointing at `target`: where they stand now, or wherever they go if `track`.
+ * Held until they are armed, die, or it is killed or replaced. Untracked, until they move. Tracked, until `target` dies.
+ * Drawn in by a neighbour or a wall
+ */
 async function poseUpper(
   api: JshCli.RunArg["api"],
   w: JshCli.WorldState,
   npc: JshCli.Npc,
   as: PoseKey,
   target: undefined | JshCli.Npc,
+  track: boolean,
 ) {
-  const { upper: clipKey, avoid, side } = poseConfig.poses[as];
+  const entry: PoseEntry = poseConfig.poses[as];
+  const { side } = entry;
   const { face } = npc.anim;
   const upper = npc.anim.upperOf(side);
-  const mine = () => upper.target === 1 && (upper.key === clipKey || upper.key === avoid);
+  /** Its clips in any posture */
+  const clips = new Set(postures.flatMap((p) => Object.values(poseClipsOf(entry, p))));
+  const mine = () => upper.target === 1 && clips.has(upper.key);
+  /** Where they point: on `target`'s head, kept as it is now unless tracked */
+  const fixed = target === undefined ? null : { point: { ...target.point }, y: target.position.y + target.anim.headY };
   /** A gun held up whilst crouched, not raised, gives way */
-  const tucked = upper.key === "phaser_aim_avoid" && w.phasers.isArmed(npc.key) === false;
+  const tucked = upper.key === poseConfig.poses.aim.avoid && w.phasers.isArmed(npc.key) === false;
   if (upper.target === 1 && mine() === false && tucked === false)
     throw Error(`${npc.key}: their ${side} arm is taken: ${upper.key}`);
 
@@ -1513,8 +1561,9 @@ async function poseUpper(
   posing.set(poseKey, end);
   const sub = w.events.subscribe({
     next(e) {
-      if (e.key === "started-moving" && e.npcKey === npc.key && e.auto !== true) end("moved");
-      if (e.key === "npc-hurt" && e.npcKey === npc.key && e.dead === true) end("died");
+      if (e.key === "started-moving" && e.npcKey === npc.key && e.auto !== true && track === false) end("moved");
+      if (e.key === "npc-hurt" && e.dead === true && (e.npcKey === npc.key || (track && e.npcKey === target?.key)))
+        end("died");
       if (e.key === "phasers" && e.armed === true && e.npcKeys.includes(npc.key)) {
         if (mine()) npc.anim.setUpper(null, { side }); // at once, for theirs to take
         end("replaced");
@@ -1529,26 +1578,31 @@ async function poseUpper(
   let holdUntil = 0;
   let secs = w.gameTime.now();
   try {
-    if (npc.isMoving()) end("moved");
-    else npc.anim.setUpper(clipKey, { side });
+    if (npc.isMoving() && track === false) end("moved");
+    else npc.anim.setUpper(poseClipsOf(entry, npc.anim.posture).upper, { side });
     while (ended === undefined && w.n[npc.key] === npc && mine()) {
+      if (track && target !== undefined && w.n[target.key] !== target) break; // gone
       const delta = w.gameTime.now() - secs;
       secs += delta;
-      if (avoid !== null && w.npc.near.beside(npc.key, poseConfig.near).length > 0)
+      const { upper: clipKey, avoid } = poseClipsOf(entry, npc.anim.posture);
+      // a neighbour or a wall: drawn in, it is never walked through, nor through a wall
+      if (avoid !== null && (w.npc.near.beside(npc.key, poseConfig.near).length > 0 || npc.anim.isWallByArm()))
         holdUntil = secs + poseConfig.holdSecs;
       const next = avoid !== null && holdUntil > secs ? avoid : clipKey;
       if (upper.key !== next) {
         npc.anim.setUpper(next, { side, swapSecs: next === avoid ? poseConfig.drawInSecs : undefined });
       }
 
-      const aimed = target !== undefined && w.n[target.key] === target;
-      if (aimed && (face.aim === null || face.aim === ownAim)) {
-        face.aim = ownAim = { at: target.point, rate: 1, untilRest: false };
+      if (track && target !== undefined && fixed !== null) {
+        Object.assign(fixed.point, target.point);
+        fixed.y = target.position.y + target.anim.headY;
+      }
+      if (fixed !== null && (face.aim === null || face.aim === ownAim)) {
+        face.aim = ownAim = { at: fixed.point, rate: 1, untilRest: false };
       }
       // the arm aims from the right forearm's frame
-      if (aimed && side === "right" && (upper.aim === null || upper.aim === armAim)) {
-        const { x, y, z } = target.position;
-        armAim.at.set(x, y + target.anim.headY, z);
+      if (fixed !== null && side === "right" && (upper.aim === null || upper.aim === armAim)) {
+        armAim.at.set(fixed.point.x, fixed.y, fixed.point.y);
         const step = delta / poseConfig.aimSecs;
         armAim.weight = Math.max(0, Math.min(1, armAim.weight + (next === avoid ? -step : step)));
         upper.aim = armAim;
@@ -1568,6 +1622,14 @@ async function poseUpper(
 
 /** By npcKey and arm, how to end their pose: a new one replaces it */
 const posing = new Map<string, (why: "replaced") => void>();
+
+/** A pose's clips as they stand, sit or lie */
+function poseClipsOf(entry: PoseEntry, posture: (typeof postures)[number]) {
+  const { upper, avoid } = posture === "stand" ? entry : (entry[posture] ?? entry);
+  return { upper, avoid };
+}
+
+const postures = ["stand", "sit", "lie"] as const;
 
 /**
  * Psi on, or `off`: their hand goes to their temple. The player's, unless npcs are named. See `w.e.setPsi`.

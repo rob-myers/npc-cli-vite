@@ -28,6 +28,7 @@ import {
   npcConfig,
   npcMaterialConfig,
   npcScale,
+  poseConfig,
   sitArmVia,
   sitTurn,
   stanceConfig,
@@ -891,7 +892,7 @@ export class NpcAnimation {
       this.setUpper(null, { byWall: false }); // no wall near by now: at rest by one, `startIdle` keeps it in
       this.armIn = null;
     } else if (this.upper.target === 0) {
-      this.armIn = "phaser_aim_avoid";
+      this.armIn = poseConfig.poses.aim.avoid;
       // the player's folds at the elbow first, else the gun swings out into the wall
       this.setUpper(this.armIn, { byWall: false, fold: this.w.player?.is(this.npc.key) === true });
     }

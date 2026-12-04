@@ -205,6 +205,8 @@ See `docs/workers.md`.
 - A wait on World state, e.g. until a flag clears, runs as a `Task` the command keeps: see `docs/tasks.md`.
 - Examples: `events` in `core.ts` (async iterable) and `demo_corners` in `demo.ts` (frame callback).
 
+**`pose` never tracks.** It turns them once, to where its `at:` stands, and holds until they move. `aim at:` tracks: the phaser, else `with:hand` points. `look … with:head` tracks with the head alone. Each draws an arm in near others (`avoid`), as it must never be walked through.
+
 **A list argument is read by `listOf`** (`@npc-cli/util/legacy/generic`): `to:kate,rob`, `to:"kate rob"` or `to:'["kate","rob"]'`. An unquoted `$( … )` splits into words, as in bash, so a command also takes loose npc keys, e.g. `give phaser to:$( echo medic-{0..5} )`.
 
 **An error ends its process**, as bash's `set -e`, so the statements after it never run. `set +e` lets it run on, `$?` holding the code. Subprocesses inherit it (`process.errexit`).

@@ -273,6 +273,8 @@ export default function NpcFocus() {
         else if (e.key === "phasers" && e.armed === true) {
           // the player's, and those with a laser, target whilst raised
           for (const npcKey of e.npcKeys) if (state.showsDot(npcKey) === true) state.target(npcKey);
+        } else if (e.key === "phasers" && e.armed === false) {
+          for (const npcKey of e.npcKeys) state.cancel(npcKey); // lowered, none targets
         } else if (e.key === "enter-room" && e.npcKey === state.psis.get(w.player.key)?.npcKey) {
           state.syncLit(e.gmRoomId.grKey);
         } else if (e.key === "removed-npcs") state.removed(e.npcKeys);

@@ -7,8 +7,8 @@ import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
 import type { AnimationClipKey } from "../components/NPCs";
 import type { Npc } from "../components/npc";
-import type { UpperAim } from "../components/npc-animation";
-import { hitConfig } from "../const.npc";
+import type { NpcAnimation, UpperAim } from "../components/npc-animation";
+import { hitConfig, type PoseEntry, poseConfig } from "../const.npc";
 import { aimToRay } from "./aim-target";
 import { eased } from "./fade";
 import { type Beam, type BeamTarget, bodyPartPoint, type Leg, type NpcTarget, targetPoint } from "./phaser-beam";
@@ -361,9 +361,6 @@ export function lockPoint(target: Npc, arm: ArmEntry) {
 }
 
 export const phaserConfig = {
-  /** The pose they stand in and aim with, and the one drawn in to whenever the arm would touch someone or something */
-  pose: "phaser_aim",
-  avoid: "phaser_aim_avoid",
   /** Metres ahead a wall or closed door blocks — just past the gun at arm's length, so it is drawn in in time */
   reach: 0.75,
   /** Seconds of their velocity a wall is looked for ahead of, so the arm is drawn in before it gets there */
@@ -450,10 +447,25 @@ export const phaserConfig = {
   sputterHz: 6,
 } as const;
 
+/**
+ * Their phaser's clips as they stand, sit or lie: the pose they aim with, and the one drawn in to whenever the arm
+ * would touch someone or something. See `poseConfig.poses.aim`
+ */
+export function aimClips(posture: NpcAnimation["posture"]) {
+  const entry: PoseEntry = poseConfig.poses.aim;
+  const { upper, avoid } = posture === "stand" ? entry : (entry[posture] ?? entry);
+  return { pose: upper, avoid: avoid ?? upper };
+}
+
 /** The arm's next pose towards `goal`, never straight between rest and the aim: by `avoid`, and on once that is in */
-export function byAvoid(goal: null | AnimationClipKey, shown: null | AnimationClipKey, settled: boolean) {
-  const crossing = goal !== shown && goal !== phaserConfig.avoid && (shown === null || shown === phaserConfig.pose);
-  return crossing || (shown === phaserConfig.avoid && settled === false) ? phaserConfig.avoid : goal;
+export function byAvoid(
+  goal: null | AnimationClipKey,
+  shown: null | AnimationClipKey,
+  settled: boolean,
+  { pose, avoid }: ReturnType<typeof aimClips>,
+) {
+  const crossing = goal !== shown && goal !== avoid && (shown === null || shown === pose);
+  return crossing || (shown === avoid && settled === false) ? avoid : goal;
 }
 
 /** A charge's level at game `now`, `0` to `1` over `chargeSecs`: `0` for none */
@@ -482,8 +494,11 @@ export function lower(arm: ArmEntry) {
 /** Faded right out, mid-teleport: in their hand until then, and again as they fade back in */
 export const leaving = (npc: Npc) => npc.colorScale.value === 0;
 
-/** Ours to clear: never another's upper pose e.g. psi's hands */
-export const isPhaserPose = (key: null | string) => key === phaserConfig.pose || key === phaserConfig.avoid;
+/** Ours to clear, in any posture: never another's upper pose e.g. psi's hands */
+export const isPhaserPose = (key: null | string) => key !== null && phaserPoses.has(key);
+
+/** Every posture's aim clips */
+const phaserPoses = new Set<string>((["stand", "sit", "lie"] as const).flatMap((p) => Object.values(aimClips(p))));
 
 /** Turns them not at all, at `rate` `0`, but is an aim: a move strafes */
 export const heldAim = { at: 0, rate: 0, untilRest: false };
@@ -505,7 +520,7 @@ export function gunRoll(npc: Npc, hand: THREE.Object3D) {
   const { upper } = npc.anim;
   const { restRoll } = phaserConfig;
   // drawn in, by the blend instead
-  if (upper.key === phaserConfig.avoid) return (1 - eased(upper.blend)) * restRoll;
+  if (upper.key === aimClips(npc.anim.posture).avoid) return (1 - eased(upper.blend)) * restRoll;
   const twist = 2 * Math.atan2(hand.quaternion.y, hand.quaternion.w);
   return THREE.MathUtils.clamp(restRoll - Math.abs(deltaAngle(0, twist)), 0, restRoll);
 }
