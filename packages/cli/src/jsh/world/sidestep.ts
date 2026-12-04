@@ -84,6 +84,7 @@ function off(w: JshCli.WorldState) {
   w.e.keyedTick.delete("sidestep");
   removeAvoidance(w, "sidestep");
   watcher = null;
+  w.npc.fold = true;
   endDebug?.();
   w.hud?.update();
 }
@@ -166,6 +167,7 @@ let endDebug: null | (() => void) = null;
 
 /** Keyed on the World: each tick, whom the lookout finds in a walker's way, and who steps back once a walker has gone */
 function watchWalkers(w: JshCli.WorldState) {
+  w.npc.fold = false; // it makes way itself: folding round whom they touch, walkers circle them
   const s: Sidestep = {
     fell: new Map(),
     home: new Map(),
