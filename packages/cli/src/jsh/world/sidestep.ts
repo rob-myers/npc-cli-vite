@@ -21,7 +21,7 @@ import {
   type SidestepRule,
   type SidestepRules,
 } from "./sidestep-debug";
-import { heading, headingOf, pathOf, pathOnTo, SidestepLookout, table } from "./sidestep-lookout";
+import { heading, headingOf, offPath, pathOf, pathOnTo, SidestepLookout, table } from "./sidestep-lookout";
 
 /**
  * Npcs make way for a walker coming at them or held up by them
@@ -807,6 +807,12 @@ function bendPast(
     detour: longer,
   });
   if (typeof corner === "string") return void emit(w, npc.key, walker.key, "bend", false, corner);
+  // a corner into where another is stepping aside walks them into each other
+  const legs = [walker.point, corner.via, corner.next];
+  const into = [...s.stepping].find(
+    ([key, { to }]) => key !== npc.key && to != null && offPath(to, legs) < corner.off.by,
+  );
+  if (into !== undefined) return void emit(w, npc.key, walker.key, "bend", false, `${into[0]} steps aside there`);
   look.noteAsked(npc.key, walker.key, now);
   void bendVia(w, walker, corner)
     .then((why) => {
