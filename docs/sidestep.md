@@ -63,7 +63,7 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 - **Who:** every `lookSecs`, before `coming`, an idle npc within `ahead` (3m) of the walker, ahead of them, their corners passing nearer than both radii and `pass` (0.15m), and free. They need not have settled: a bend moves the walker, never them. Never a walker by wasd.
 - **The corner:** `redirect.ts`'s `cornerPast`, as `separate`'s redirect. Beside where the npc stands, towards the walker's route, pushed out until both lines through it clear them by both radii and `pass`. It may add at most `longer` (1m), and the rest of the route must clear them too. The fast worker checks the straight lines reach it (`bendVia`, the `detour` op). It checks the crowd's own corners there and on clear them too: into a doorway they may hug its edge.
-- **Not into a step aside:** refused if its lines pass within that clearance of where another npc is being stepped aside to (`stepping`'s `to`), else the walker follows them into it. `--debug` says `t4 doesn't bend past t1: t2 steps aside there`.
+- **Not into a step aside:** refused if its lines pass within that clearance of where another npc is being stepped aside to (`stepping`'s `to`), else the walker follows them into it. `--debug` says `t4 doesn't bend past t1: t2 steps aside there`. Nor into a walker coming the other way: refused if they stand within both radii of its lines, e.g. `t0 doesn't bend past t2: t3 walks there`, else the two walk into each other.
 - **Meanwhile** the npc counts as asked, so `coming` leaves them be. Refused, sidestep goes on as it would.
 - **Once** a walk for each npc. `--debug` says `rob bends past hazmat-2: 0.08m further`, else why not, e.g. `doesn't bend past hazmat-0: their way on passes 0.45m off`.
 

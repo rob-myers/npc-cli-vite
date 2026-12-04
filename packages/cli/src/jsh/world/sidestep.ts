@@ -9,7 +9,7 @@ import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
-import { bendVia, cornerPast, radiusOf } from "./redirect";
+import { bendVia, cornerPast, lengthOf, radiusOf } from "./redirect";
 import {
   type SidestepBack,
   type SidestepBend,
@@ -832,6 +832,20 @@ function bendPast(
     ([key, { to }]) => key !== npc.key && to != null && offPath(to, legs) < corner.off.by,
   );
   if (into !== undefined) return void emit(w, npc.key, walker.key, "bend", false, `${into[0]} steps aside there`);
+  // nor into a walker coming the other way, among those the legs could reach
+  const [way, reach] = [headingOf(walker), lengthOf(legs)];
+  let meets: string | undefined;
+  for (const key of look.walkers.keys()) {
+    const o = w.n[key];
+    const bodies = walker.agentRadius + (o?.agentRadius ?? 0);
+    if (way === null || key === walker.key || o === undefined || walker.distanceTo(o.point) > reach + bodies) continue;
+    const h = headingOf(o);
+    if (h !== null && h.x * way.x + h.y * way.y < 0 && offPath(o.point, legs) < bodies) {
+      meets = key;
+      break;
+    }
+  }
+  if (meets !== undefined) return void emit(w, npc.key, walker.key, "bend", false, `${meets} walks there`);
   look.noteAsked(npc.key, walker.key, now);
   void bendVia(w, walker, corner)
     .then((why) => {
