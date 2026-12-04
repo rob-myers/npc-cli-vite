@@ -745,16 +745,29 @@ export class Npc {
     this.setLabelYShift(this.labelShift ?? this.labelYShiftUniform.value);
   }
 
+  /** Raises their label by their rise over a corpse, at once, or the end of its glide */
+  syncLabelLift() {
+    if (this.labelShift === undefined) return;
+    const to = this.labelShiftTo(this.labelShift);
+    if (this.labelMove !== null) this.labelMove.to = to;
+    else this.labelYShiftUniform.value = to;
+  }
+
   /** Snaps their label to `shift`, else glides it over `secs` if `ease`, whilst they are seen and the World runs */
   setLabelYShift(shift: number, ease = false, secs = labelMoveSecs) {
     const glide = ease && this.labelShift !== undefined && !this.w.disabled && this.colorScale.value !== 0;
     this.labelShift = shift;
-    // no lower than its floor, e.g. above a top bunk over them
-    const to = Math.max(shift, ((this.labelFloor ?? -Infinity) - this.position.y) / npcScale);
+    const to = this.labelShiftTo(shift);
     const u = this.labelYShiftUniform;
     this.labelMove = glide ? { from: u.value, to, t: 0, secs } : null;
     if (!glide) u.value = to;
     this.w.r3f?.invalidate();
+  }
+
+  /** The uniform's value for a pose's `shift`: raised over a corpse, and no lower than its floor, e.g. a top bunk */
+  private labelShiftTo(shift: number) {
+    const lifted = shift + (this.anim.overBody?.rise ?? 0) / npcScale; // no `overBody` on an npc from before hmr
+    return Math.max(lifted, ((this.labelFloor ?? -Infinity) - this.position.y) / npcScale);
   }
 
   /** Selector ring, whose colour their label takes, bracketed */

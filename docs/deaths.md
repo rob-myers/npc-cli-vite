@@ -75,20 +75,23 @@ A fall must fit (`fitDeath`).
 Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`).
 
 - **Its body.** Once its die clip is held, a corpse keeps where it lies (`fall.body`, `service/corpse-body.ts`).
-  - Its footprint is a convex hull of its parts' boxes, head to shins, arms included.
-  - Its height `top` is its torso's, since the big head would have them stand high on it.
-  - Its height ramps up over `ramp` from the hull's edge (`upRamp`).
+  - Its footprint `hull` is a convex hull of its parts' boxes, head to shins, arms included.
+  - Each part keeps its own hull and height (`parts`), so the gaps between limbs are floor.
+  - The head is no higher than the highest other part, since the big head would have them stand high on it.
+  - A part's height ramps up over `ramp` from its hull's edge (`upRamp`).
 - **Its sensor.** A rect round the hull, `margin` wider, is posted to the physics worker as `corpse-{npcKey}`
   (`postCorpseCollider`).
   - Its `enter-collider` and `exit-collider` carry `meta.corpse`, and fill a walker's `overBody.on`.
   - It goes when they are revived or removed (`removeCorpseCollider`). That fires no exits, so whoever was on it is
     let off directly.
   - A physics rebuild loses it, so `w.npc.syncCorpseColliders` posts each again.
-- **Feet.** Whilst `on` holds a corpse, each foot lifts so the middle of its sole clears the body under it by `clear`
-  (`footLift`).
+- **Feet.** Whilst `on` holds a corpse, each foot lifts so its sole's heel, middle and toe clear the parts under them
+  by `clear` (`footLift`).
   - The knee bends to lift it: the thigh forward, the shin back twice as far, the foot level again. Their hips stay.
+    The turn is solved from the leg as posed (`kneeTurn`), since a bent knee lifts faster.
   - With both feet on it, their root rises towards the lower foot's lift, at `speed` either way. So they stand on it.
     Running, one foot at most is down, so it rises towards the higher instead, and they rise over it.
+  - Their label rises with their root (`npc.syncLabelLift`).
   - It runs after the stance, before the flinch, writing over what the pose left and putting it back next tick.
 - **A jolt.** A foot planted on a body, as its pose has it, after not, jolts the corpse by its nearest part
   (`flinch` with `stepFlinchConfig`, pushed down). It emits `corpse-stepped`, for a soft tread (`docs/audio.md`).
