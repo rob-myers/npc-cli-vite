@@ -24,7 +24,7 @@ A walker's **route** is where they stand, then their corners (up to four, `docs/
 
 ![head-on](separate/head-on.svg)
 
-Two walkers are about to meet, coming at each other (`headOns`). Each pair within `range` (2.5m) is tested:
+Two walkers are about to meet, coming at each other (`headOns`). Each pair within `range` (2.5m) is tested, or further for a pair closing fast: as far as their two speeds take them in 0.85s, so a yield is seen in time:
 
 1. Each walks on along their route at their current speed, standing still after the last corner. Under `speedMin` (0.1 m/s) they are not taken to be going anywhere.
 2. Where they come nearest within `lookSecs` (2s) is found in closed form, one straight stretch at a time (`meetingOf`).

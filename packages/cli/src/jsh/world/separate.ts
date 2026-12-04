@@ -432,7 +432,9 @@ function headOns(w: JshCli.WorldState, walkers: JshCli.Npc[]): Sighting[] {
   const legs = new Map(walkers.map((n) => [n, legsOf(n)]));
   const found: Sighting[] = [];
   for (const [a, b] of pairsOf(walkers)) {
-    if (a.distanceTo(b.point) > settings.watch.range) continue;
+    // further for a pair closing fast, so a yield is seen in time: 0.85s ahead
+    const range = Math.max(settings.watch.range, (a.anim.speed + b.anim.speed) * 0.85);
+    if (a.distanceTo(b.point) > range) continue;
     const meet = meetingOf(a, b, legs.get(a) ?? [], legs.get(b) ?? []);
     if (meet === null) continue;
     found.push({
