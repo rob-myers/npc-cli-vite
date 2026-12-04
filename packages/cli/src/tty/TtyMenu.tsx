@@ -1,12 +1,18 @@
 import { cn, useStateRef } from "@npc-cli/util";
 import { isTouchDevice } from "@npc-cli/util/legacy/dom";
+import { Picker } from "@npc-cli/util/picker";
 import {
   ArrowArcLeftIcon,
   ArrowDownIcon,
   ArrowUpIcon,
+  BracketsCurlyIcon,
   CaretRightIcon,
+  CheckIcon,
   ClipboardTextIcon,
+  DotsThreeVerticalIcon,
   EraserIcon,
+  type Icon,
+  type IconWeight,
   KeyReturnIcon,
   PauseIcon,
   PlayIcon,
@@ -14,7 +20,7 @@ import {
 } from "@phosphor-icons/react";
 import { type MotionValue, motion, useMotionValue } from "motion/react";
 import React from "react";
-import { spawnBgPausedDefault } from "../shell/const";
+import { spawnBgPausedDefault, type ValueSyntax } from "../shell/const";
 import type { Session } from "../shell/session";
 import { sessionApi } from "../shell/session";
 import { getTtyStore } from "../shell/storage";
@@ -97,9 +103,17 @@ export function TtyMenu(props: Props & { stateRef?: React.RefObject<State | null
         // on mobile avoid close keyboard
         state.xterm.xterm.focus();
       },
+      setSyntax(syntax) {
+        store.patch({ syntax });
+        state.update();
+      },
       setSpawnBgPaused(next = !state.spawnBgPaused) {
         state.spawnBgPaused = next;
         props.session.ttyShell.spawnBgPaused = state.spawnBgPaused;
+        state.update();
+      },
+      toggleKeys() {
+        store.patch({ menuKeysOpen: !store.read().menuKeysOpen });
         state.update();
       },
       toggleTouchMenu() {
@@ -121,6 +135,8 @@ export function TtyMenu(props: Props & { stateRef?: React.RefObject<State | null
     state.xterm.setCanType(true);
     state.touchMenuOpen = store.read().menuOpen;
   }, []);
+
+  const { menuKeysOpen: keysOpen, syntax } = store.read();
 
   return (
     <motion.div
@@ -218,27 +234,33 @@ export function TtyMenu(props: Props & { stateRef?: React.RefObject<State | null
             "*:pointer-events-auto touch-none",
           )}
         >
-          <div className={itemCss} data-act="paste" title="paste (Cmd+V)">
-            <ClipboardTextIcon className={iconSizeCss} />
+          <Picker
+            title="how a returned value prints"
+            titleSide="left"
+            value={syntax}
+            options={syntaxes}
+            optionIcon={(x) => <CheckIcon className={cn("size-3", x !== syntax && "invisible")} weight="bold" />}
+            shown={() => <BracketsCurlyIcon className={iconSizeCss} weight="bold" />}
+            className={cn(itemCss, "rounded-none border-0 bg-transparent px-0 py-0")}
+            popupClassName="font-mono"
+            onChange={state.setSyntax}
+          />
+          <div
+            className={cn(itemCss, keysOpen && "text-term-foreground")}
+            title={keysOpen ? "hide keys" : "show keys"}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!state.dragged) state.toggleKeys();
+            }}
+          >
+            <DotsThreeVerticalIcon className={iconSizeCss} weight="bold" />
           </div>
-          <div className={itemCss} data-act="enter" title="or press Enter">
-            <KeyReturnIcon className={iconSizeCss} weight="fill" />
-          </div>
-          <div className={itemCss} data-act="up" title="or press Up">
-            <ArrowUpIcon className={iconSizeCss} weight="bold" />
-          </div>
-          <div className={itemCss} data-act="down" title="or press Down">
-            <ArrowDownIcon className={iconSizeCss} weight="bold" />
-          </div>
-          <div className={itemCss} data-act="delete" title="or press Backspace">
-            <EraserIcon className={iconSizeCss} weight="fill" />
-          </div>
-          <div className={itemCss} data-act="clear" title="or press Ctrl+L">
-            <ArrowArcLeftIcon className={iconSizeCss} weight="fill" />
-          </div>
-          <div className={cn(itemCss, "text-term-danger")} data-act="ctrl-c" title="or press Ctrl+C">
-            <SkullIcon className={iconSizeCss} weight="fill" />
-          </div>
+          {keysOpen &&
+            keys.map(({ act, title, Icon, weight, className }) => (
+              <div key={act} className={cn(itemCss, className)} data-act={act} title={title}>
+                <Icon className={iconSizeCss} weight={weight} />
+              </div>
+            ))}
         </div>
       </div>
     </motion.div>
@@ -269,8 +291,23 @@ export type State = {
   contOrStopInteractive(): void;
   onClickMenu(e: React.MouseEvent): Promise<void>;
   setSpawnBgPaused(next?: boolean): void;
+  setSyntax(syntax: ValueSyntax): void;
+  toggleKeys(): void;
   toggleTouchMenu(): void;
 };
+
+const syntaxes: ValueSyntax[] = ["full", "shallow", "single"];
+
+/** The buttons under the ellipsis, each a key's `data-act` */
+const keys: { act: string; title: string; Icon: Icon; weight?: IconWeight; className?: string }[] = [
+  { act: "paste", title: "paste (Cmd+V)", Icon: ClipboardTextIcon },
+  { act: "enter", title: "or press Enter", Icon: KeyReturnIcon, weight: "fill" },
+  { act: "up", title: "or press Up", Icon: ArrowUpIcon, weight: "bold" },
+  { act: "down", title: "or press Down", Icon: ArrowDownIcon, weight: "bold" },
+  { act: "delete", title: "or press Backspace", Icon: EraserIcon, weight: "fill" },
+  { act: "clear", title: "or press Ctrl+L", Icon: ArrowArcLeftIcon, weight: "fill" },
+  { act: "ctrl-c", title: "or press Ctrl+C", Icon: SkullIcon, weight: "fill", className: "text-term-danger" },
+];
 
 /** One square button, sized by `--menu-width` so touch devices get bigger targets */
 const itemCss = cn(

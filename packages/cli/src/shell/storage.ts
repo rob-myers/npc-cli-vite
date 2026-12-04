@@ -1,6 +1,7 @@
 import { jsStringify, restoreFromPersistedJsStringify, warn } from "@npc-cli/util/legacy/generic";
 import type { LocalStore } from "@npc-cli/util/local-store";
 import { createLocalStore, removeLocalStorageKeys } from "@npc-cli/util/local-store";
+import type { ValueSyntax } from "./const";
 import type { Ptags } from "./session";
 
 /**
@@ -21,6 +22,10 @@ export type TtyState = {
   vars: null | string;
   menuY: number;
   menuOpen: boolean;
+  /** The menu's buttons under its ellipsis are shown */
+  menuKeysOpen: boolean;
+  /** How a returned value prints */
+  syntax: ValueSyntax;
 };
 
 const defaultTtyState: TtyState = {
@@ -28,6 +33,8 @@ const defaultTtyState: TtyState = {
   vars: null,
   menuY: 0,
   menuOpen: false,
+  menuKeysOpen: false,
+  syntax: "full",
 };
 
 /** `/shared`, one per origin rather than per session */

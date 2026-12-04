@@ -68,3 +68,6 @@ export const toProcessStatus = {
 export type ProcessStatus = (typeof toProcessStatus)[keyof typeof toProcessStatus];
 
 export const scrollback = 2000;
+
+/** How a tty prints a returned value: in full, its inner objects as `{...}`, or one line */
+export type ValueSyntax = "full" | "shallow" | "single";
