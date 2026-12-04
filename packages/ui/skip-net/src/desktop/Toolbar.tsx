@@ -1,14 +1,18 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Menu } from "@base-ui/react/menu";
 import { Menubar } from "@base-ui/react/menubar";
-import { cn, Tip, tw } from "@npc-cli/util";
+import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { isTouchDevice } from "@npc-cli/util/legacy/dom";
-import { FlashlightIcon, SquaresFourIcon, TrashIcon } from "@phosphor-icons/react";
+import { FlashlightIcon, MonitorIcon, SquaresFourIcon, TrashIcon } from "@phosphor-icons/react";
+import type React from "react";
 import { type ReactNode, useContext } from "react";
-import { SkipNetContext } from "../context";
+import { SkipNetContext, type State } from "../context";
 import { frontOf } from "./windows";
 
-/** SkipNet's toolbar: Show All, distraction-free, Clear, and the ◆ menu, portalled into SkipNet */
+/**
+ * SkipNet's toolbar: Show All, Show Desktop, distraction-free, Clear, and the ◆ menu, portalled into SkipNet.
+ * It drags along its edge, as GlobalMenu does along its own.
+ */
 export function Toolbar() {
   const state = useContext(SkipNetContext);
   const { windows, worldKey } = state.meta;
@@ -16,9 +20,57 @@ export function Toolbar() {
   /** Distraction-free has nothing to show: no front window, or it is folded */
   const frontFolded = front === undefined || front.shadedH !== undefined;
 
+  const bar = useStateRef(
+    (): ToolbarState => ({
+      dragged: false,
+      el: null,
+      menuOpen: false,
+
+      onClickCapture(e) {
+        if (bar.dragged === false) return;
+        bar.dragged = false;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      onPointerDown(e) {
+        bar.dragged = false;
+        const [el, root] = [bar.el, state.rootEl];
+        if (e.button !== 0 || el === null || root === null) return;
+        const free = root.getBoundingClientRect().width - 2 * edgePx - el.getBoundingClientRect().width;
+        const [startX, from] = [e.clientX, toolbarAtOf(state)];
+        let at = from;
+        const onMove = (e: PointerEvent) => {
+          const dx = e.clientX - startX;
+          if (bar.dragged === false && Math.abs(dx) < dragThresholdPx) return;
+          if (bar.dragged === false) bar.set({ dragged: true, menuOpen: false });
+          at = free > 0 ? Math.min(Math.max(from + dx / free, 0), 1) : from;
+          Object.assign(el.style, placeOf(at));
+        };
+        const onUp = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          window.removeEventListener("pointercancel", onUp);
+          if (bar.dragged) state.setToolbarAt(at);
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onUp);
+      },
+      setMenuOpen(menuOpen) {
+        if (bar.dragged === false || menuOpen === false) bar.set({ menuOpen });
+      },
+    }),
+  );
+
   return (
     <>
-      <Menubar className={cn(toolbarClass, state.narrow ? stackedClass : "top-1 right-1")}>
+      <Menubar
+        ref={bar.ref("el")}
+        className={cn(toolbarClass, state.narrow ? stackedClass : "top-1")}
+        style={placeOf(toolbarAtOf(state))}
+        onPointerDown={bar.onPointerDown}
+        onClickCapture={bar.onClickCapture}
+      >
         {!state.narrow && (
           <Tip content="show all windows (`), Escape ends it" side="bottom">
             <button
@@ -31,6 +83,16 @@ export function Toolbar() {
             </button>
           </Tip>
         )}
+        <Tip content="show desktop: hides every window. Escape ends it" side={state.narrow ? "top" : "bottom"}>
+          <button
+            type="button"
+            className={cn(barButtonClass, state.showDesktop && "bg-mac-select text-mac-on-select")}
+            disabled={windows.length === 0}
+            onClick={() => state.toggleShowDesktop()}
+          >
+            <MonitorIcon weight="bold" className="size-4" />
+          </button>
+        </Tip>
         <Tip
           content="distraction-free: dims all but the front window. Escape, or a press on the desk, ends it"
           side="bottom"
@@ -55,7 +117,7 @@ export function Toolbar() {
             <TrashIcon weight="bold" className="size-4" />
           </button>
         </Tip>
-        <BarMenu label="◆" side={state.narrow ? "top" : "bottom"}>
+        <BarMenu label="◆" open={bar.menuOpen} side={state.narrow ? "top" : "bottom"} onOpenChange={bar.setMenuOpen}>
           <Menu.Item className={itemClass} disabled>
             SkipNet · {worldKey}
           </Menu.Item>
@@ -66,10 +128,15 @@ export function Toolbar() {
   );
 }
 
-function BarMenu({ children, label, side }: { children: ReactNode; label: string; side: "top" | "bottom" }) {
+function BarMenu({
+  children,
+  label,
+  side,
+  ...root
+}: Pick<Menu.Root.Props, "open" | "onOpenChange"> & { children: ReactNode; label: string; side: "top" | "bottom" }) {
   const state = useContext(SkipNetContext);
   return (
-    <Menu.Root>
+    <Menu.Root {...root}>
       <Menu.Trigger className="px-2.5 text-sm font-bold cursor-default outline-none data-popup-open:bg-mac-select data-popup-open:text-mac-on-select">
         {label}
       </Menu.Trigger>
@@ -112,12 +179,39 @@ function ClearAlert() {
   );
 }
 
-/** Floats over the desk's top-right, above every window. Stacked, in the last bar: see `stackedClass` */
+type ToolbarState = {
+  /** The last press dragged it, so its click is dropped */
+  dragged: boolean;
+  el: null | HTMLDivElement;
+  /** The ◆ menu is open */
+  menuOpen: boolean;
+  onClickCapture(e: React.MouseEvent): void;
+  /** Drags it along its edge once moved `dragThresholdPx`, saving its place on release */
+  onPointerDown(e: React.PointerEvent): void;
+  setMenuOpen(menuOpen: boolean): void;
+};
+
+/** Its saved place along its edge, else top-right, or centred when stacked */
+function toolbarAtOf({ meta, narrow }: State) {
+  return narrow ? (meta.toolbarAt?.stack ?? 0.5) : (meta.toolbarAt?.desk ?? 1);
+}
+
+/** At `at` of the free span between its edge margins, so it keeps its place as SkipNet resizes */
+function placeOf(at: number) {
+  return { left: `calc(${edgePx}px + ${at} * (100% - ${2 * edgePx}px))`, transform: `translateX(${-100 * at}%)` };
+}
+
+/** Its margin from SkipNet's sides */
+const edgePx = 4;
+/** How far a press moves before it drags, as GlobalMenu's */
+const dragThresholdPx = 3;
+
+/** Floats over the desk's top, above every window. Stacked, in the last bar: see `stackedClass` */
 const toolbarClass = tw(
-  "absolute z-2000 flex items-stretch h-7 bg-mac-window text-mac-text border border-mac-edge shadow-[1px_1px_0_var(--color-mac-shadow)] select-none",
+  "absolute z-2000 flex items-stretch h-7 bg-mac-window text-mac-text border border-mac-edge shadow-[1px_1px_0_var(--color-mac-shadow)] select-none touch-none",
 );
-/** Stacked, centred in the last bar, often folded: clear of its title and close box. A mouse's bar is shorter */
-const stackedClass = cn("left-1/2 -translate-x-1/2", isTouchDevice() ? "bottom-[9px]" : "bottom-px h-6");
+/** Stacked, in the last bar, often folded. A mouse's bar is shorter */
+const stackedClass = isTouchDevice() ? "bottom-[9px]" : "bottom-px h-6";
 
 /** A toolbar button: Show All, as macOS's Mission Control, or Clear */
 const barButtonClass = tw(

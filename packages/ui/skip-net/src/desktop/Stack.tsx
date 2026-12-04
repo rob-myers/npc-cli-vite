@@ -300,7 +300,12 @@ export function Stack() {
             transition={moveTransition}
             data-stack-id={win.id}
             data-open={open}
-            className={cn("relative", open ? "flex-1 min-h-32" : "shrink-0", foldingClass)}
+            className={cn(
+              "relative",
+              open ? "flex-1 min-h-32" : "shrink-0",
+              foldingClass,
+              state.showDesktop && "hidden",
+            )}
             style={open ? { flexGrow: win.stackFlex ?? win.h } : undefined}
             onPointerDownCapture={() => state.bringToFront(win.id)}
           >
@@ -338,7 +343,7 @@ export function Stack() {
         )}
       </AnimatePresence>
       {/* with every window folded, the desk shows below their bars */}
-      {ordered.every((win) => win.shadedH !== undefined) && <DesktopIcons layout="row" />}
+      {(state.showDesktop || ordered.every((win) => win.shadedH !== undefined)) && <DesktopIcons layout="row" />}
     </motion.div>
   );
 }

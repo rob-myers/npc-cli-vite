@@ -29,9 +29,12 @@ A dithered desk with a floating toolbar, icons and windows (`desktop/Desktop.tsx
 
 ## Toolbar
 
-A small base-ui `Menubar` floating over the desk's top-right, above every window, so the desk takes the panel's full height (`desktop/Toolbar.tsx`). Stacked, it floats centred in the last window's bar, often folded, clear of its title and close box (`stackedClass`, sized to the bar). Windows are opened from the desktop icons, which sit below it.
+A small base-ui `Menubar` floating over the desk's top-right, above every window, so the desk takes the panel's full height (`desktop/Toolbar.tsx`). Stacked, it floats centred in the last window's bar, often folded (`stackedClass`, sized to the bar). Windows are opened from the desktop icons, which sit below it.
+
+It drags along its edge, as GlobalMenu does along its own, once moved 3px, and the click is then dropped. Its place is a fraction of the free width, saved per layout in `meta.toolbarAt` (`desk`, `stack`), so it keeps it as the panel resizes.
 
 - Show All Windows (`` ` ``, hidden whilst stacked)
+- Show Desktop: every window is hidden, faded out on the desk, and stacked the icons show in a row (`state.showDesktop`). The button, Escape whilst over SkipNet, or opening a window ends it
 - Distraction-free: the front window is shown over the rest, which its shadow dims (`state.distractionFree`). Fronting another lights it instead. The button, Escape whilst over SkipNet, or a press on the bare desk ends it
 - Clear, which asks first in a classic alert box (`ClearAlert`)
 - **◆**, a menu portalled into SkipNet: the World's key

@@ -10,6 +10,8 @@ export type State = {
   distractionFree: boolean;
   /** Every window is shown at once, tiled and shrunk, as macOS's Mission Control */
   showAll: boolean;
+  /** Every window is hidden, showing the desk and its icons */
+  showDesktop: boolean;
   /** What jsh mounted on our World, read once for every window */
   items: JshCli.SkipNetItem[];
   meta: SkipNetUiMeta;
@@ -27,7 +29,7 @@ export type State = {
   close(id: string): void;
   /** Swaps it with its neighbour in the stack, above on `-1`, below on `1`, saving `flexById` as each one's share too */
   moveInStack(id: string, by: -1 | 1, flexById?: Record<string, number>): void;
-  /** Escape ends distraction-free, a backtick over it toggles Show All */
+  /** Escape ends distraction-free and Show Desktop, a backtick over it toggles Show All */
   onKeyDown(e: KeyboardEvent): void;
   /**
    * A new window, else fronts the one already showing that folder, article or item. `fresh` always opens one.
@@ -39,6 +41,8 @@ export type State = {
   setClearAsked(clearAsked: boolean): void;
   /** Each stacked window's share of the height, by id, unfolding `unfoldId` if given */
   setStackFlex(flexById: Record<string, number>, unfoldId?: string): void;
+  /** Saves the toolbar's place along its edge, `0` to `1`, for the layout shown */
+  setToolbarAt(at: number): void;
   /** Its root's ref, returning its cleanup */
   setupRoot(el: null | HTMLDivElement): void | (() => void);
   setWindow(id: string, patch: Partial<SkipNetWindow>): void;
@@ -49,6 +53,8 @@ export type State = {
   toggleShade(id: string): void;
   /** Turns Show All on or off, else flips it */
   toggleShowAll(on?: boolean): void;
+  /** Turns Show Desktop on or off, else flips it */
+  toggleShowDesktop(on?: boolean): void;
 };
 
 export const SkipNetContext = createContext<UseStateRef<State>>(null as never);
