@@ -24,11 +24,11 @@ A walker's **route** is where they stand, then their corners (up to four, `docs/
 
 ![head-on](separate/head-on.svg)
 
-Two walkers are about to meet, coming at each other (`headOns`). Each pair within `range` (2.5m) is tested:
+Two walkers are about to meet, coming at each other (`headOns`). Each pair within `range` (2.5m) is tested, or further for a pair closing fast: as far as their two speeds take them in 0.85s, so a yield is seen in time:
 
 1. Each walks on along their route at their current speed, standing still after the last corner. Under `speedMin` (0.1 m/s) they are not taken to be going anywhere.
 2. Where they come nearest within `lookSecs` (2s) is found in closed form, one straight stretch at a time (`meetingOf`).
-3. It is head-on if that is later than now, their centres are within both radii plus `margin` (0.3m) of each other, and there they go more than 120° apart (`facing`, a dot product under -0.5).
+3. It is head-on if that is later than now, their centres are within both radii of each other, so their bodies would meet, and there they go more than 120° apart (`facing`, a dot product under -0.5). Nearer than both radii plus `margin` (0.3m), they just brush past, left to the crowd and sidestep's brush.
 
 Nearest now means they are already parting, so it is not one.
 
@@ -96,8 +96,9 @@ Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debu
 ![a head-on: how separate responds](separate/headon-response.svg)
 
 **head-on: `yield`.** One of the two pauses their move (`w.e.pauseMove`) once the meeting is `within` (1s) away, though seen up to `lookSecs` ahead. They walk on (`w.e.resumeMove`, retried whilst refused, e.g. mid-step) once clear: walking on along their route at their move's pace, they would meet no walker coming at them (`meetsWalkingOn`), not just the one they paused for. Meeting is coming within both bodies, `margin` and `slack` (0.2m), unless going their way. Those walking on this look count, so two paused never set off into each other. After `maxSecs` (3s) they go anyway, but never into a meeting `within` away.
-- None yields to one about to stop (their route left under the redirect's `stillWithin`, 0.3m), e.g. finishing a walk with a short correction across another's way. The crowd's avoidance suffices, else a redirect.
+- None yields to one about to stop (their route left under the redirect's `stillWithin`, 0.3m), e.g. finishing a walk with a short correction across another's way. The crowd's avoidance suffices, else a redirect. Nor to one stepping aside (`sidestepApi.isStepping`): they make way already.
 - `who` yields: `further` from where they go (the default), `closer` to it, or the later npcKey (`key`). Never a player walking by wasd: those walks never arrive, so cannot pause.
+- One who cannot stop before the meeting (their speed over `maxAcceleration.idle`, e.g. a runner) does not yield if the other can: the other yields in their place. If neither can, the one chosen still yields and brakes, and their step aside is a `turn`, side-on (`makeWayNow`'s `only`).
 - `step`: when `sidestep` steps them aside. `now` (the default) asks it at once (`sidestepApi.makeWayNow`), but only once the other's corners pass within both bodies and `margin` of them (`cornersReach`), retried whilst refused. `near` leaves it to sidestep's own timing, as the other comes near.
 - `side`: `own` (the default) keeps their step to their side of their room's doors (`makeWayNow`'s `ownSide`), else `any`.
 - Stepped aside, their old route starts where they no longer stand. So, still, they ask the fast worker for their first corners afresh (`corners` op, `refreshRoute`), a bounded search to where their move goes (`Paused.dst`), and wait for it.
@@ -110,15 +111,19 @@ Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debu
 
 **too close: `slow`.** A follower too close behind a leader going their way slows, to `least` (0.4) of their top speed at no gap, full speed at `closeGap`, eased over `easeSecs` (0.3s) (their agent's `speedScale`, patched into navcat, `docs/navcat.md`). Side by side, each is behind the other, so only the one `who` yields slows. Never a player walking by wasd. They ease back once clear. `--debug` says `hazmat-0 slows behind hazmat-2`.
 
-**head-on: `redirect`**, its own picker beside the act, `none` by default. If one of the pair is about to stop (their route left under `stillWithin`, 0.3m), the other bends via one corner round where they stop, as one walk (`w.e.redirect`, `docs/npc-moves.md`), before the act:
+**head-on: `redirect`**, its own picker beside the act, takes either or both, both by default:
+
+- `head-on`: if one of a head-on pair is about to stop (their route left under `stillWithin`, 0.3m), the other bends via one corner round where they stop, as one walk (`w.e.redirect`, `docs/npc-moves.md`), before the act.
+- `stopper`: a follower too close bends likewise round a leader whose stop is on their route (`stopsInWay`), else they would shove past them. Only if they would get there before the leader has stood `stoppedSecs` (0.5s), each at their move's pace: a leader long stood is idle, and the crowd steers round them. Once a move (`bentTo`, the walker's goal as bent, kept from one sighting of the pair to the next).
+- Both run in `redirectPast`, before `slow`, which would mark a follower acted.
 
 ![a redirect's corner, from above](sidestep/redirect-corner.svg)
 
 - The corner is both radii and `pass` (0.15m) from where they stop, towards the walker's route, so the bend is small.
-- It must add at most `detour` (1m) to the walker's way to their next corner, and the meeting must be at least `soonest` (0.3s) off.
+- It must add at most `detour` (1m) to the walker's way to their next corner, and a head-on's meeting must be at least `soonest` (0.3s) off.
 - The fast worker's `detour` op checks straight lines reach it and on from it (`slideTo`), and that the crowd's corners there and on clear the other (`cornersTo`). Meanwhile the act waits. Shared with sidestep's bend: `redirect.ts` (`cornerPast`, `bendVia`).
-- Tried once a head-on. Refused, the act runs. `--debug` says `rob bends past hazmat-2, 0.40m further`, else why not, e.g. `not redirected past hazmat-2: detour 1.40m`.
-- jsh: `separate on redirect:corner detour:0.8`.
+- Tried once a sighting. Refused, the act runs. `--debug` says `rob bends past hazmat-2, 0.40m further`, else why not, e.g. `not redirected past hazmat-2: detour 1.40m`.
+- jsh: `separate on redirect:head-on,stopper detour:0.8`, `redirect:stopper` for one alone, `redirect:none` for neither.
 
 **Not yet:** waiting at a busy spot's edge, and a jam's fallback pause.
 

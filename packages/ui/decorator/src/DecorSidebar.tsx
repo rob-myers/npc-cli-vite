@@ -134,7 +134,7 @@ function Row({ decor: d, isSelected, dragKeys, onClick, onRename, onLocate, onTo
           title={isCollider ? "a collider: senses whoever stands in it" : "make it a collider"}
           className={cn(
             "grid place-items-center size-5 rounded hover:bg-zinc-700 cursor-pointer",
-            isCollider ? "text-amber-300" : "text-zinc-500 opacity-0 group-hover:opacity-100",
+            isCollider ? "text-amber-300" : "text-zinc-300 hover:text-zinc-100",
           )}
           onClick={(e) => {
             e.stopPropagation();

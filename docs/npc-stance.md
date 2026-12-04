@@ -66,9 +66,10 @@ Each of these was a bug first.
 - **The hips move, so feet are placed on the ground.** `skeleton-root` rises, sways and pitches
   with the pose, and pivots at head height. A foot fixed relative to the hips slides across the
   floor. Positions are therefore in the npc's own frame, and the hips' pitch is undone.
-- **A hold cut short is dropped, not rescaled.** Turning or walking off in the first frames ends
-  the hold whilst its weight is near zero. Dividing by that weight to carry on made huge offsets,
-  and the legs bent back to reach them.
+- **A hold cut short eases out from where it holds the feet.** Walking off before it settles, e.g.
+  a resume within `fadeSecs` of stopping, takes where each ankle is held as its offsets (`offY`
+  too), scales the hips' shift to match, and sets the weight to 1. Dropping it jumped the legs up to
+  14° in one frame. Dividing by the weight instead made huge offsets near zero.
 - **The mixer only writes a bone whose value changed.** A still pose would leave our rotations in
   place for ever. `letGo` writes the pose's own back. `base` and `written` on each bone tell the
   pose's value from ours, as `UpperBone` does for the arms.

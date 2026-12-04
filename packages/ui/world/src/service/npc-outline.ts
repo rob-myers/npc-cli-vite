@@ -95,16 +95,24 @@ export function applyNpcOutline(
   })();
 }
 
-/** The border's width in device px. Scaled by `pixelRatio`, else a 1x screen wears twice the border of a 2x one */
-export function syncNpcOutlineWidth(pixelRatio: number): void {
-  outlineWidth.value = outlineWidthPx * pixelRatio;
+/**
+ * The border's width in device px. Scaled by `pixelRatio`, else a 1x screen wears twice the border of a 2x one.
+ * Thinner where npcs are small on screen, e.g. a phone zoomed out.
+ */
+export function syncNpcOutlineWidth(pixelRatio: number, pxPerMetre: number): void {
+  const px = Math.max(outlineMinPx, outlineWidthPx * Math.min(1, pxPerMetre / outlineFullPxPerMetre));
+  outlineWidth.value = px * pixelRatio;
 }
 
 const outlineColor = /* @__PURE__ */ color("#000");
 /** How opaque the border is — part-transparent, so what it sits on still reads through it */
 const outlineAlpha = 0.8;
-/** Half-width (CSS px) of the border, i.e. how far out we look for npc pixels. Not by zoom: following, the stops move */
+/** Half-width (CSS px) of the border, i.e. how far out we look for npc pixels */
 const outlineWidthPx = 2;
+/** The least half-width (CSS px) */
+const outlineMinPx = 1;
+/** CSS px per metre at which the border is full width */
+const outlineFullPxPerMetre = 100;
 /** In device px */
 const outlineWidth = /* @__PURE__ */ uniform(outlineWidthPx);
 /** How much fainter the mask must be here than nearby to count as outside an npc */

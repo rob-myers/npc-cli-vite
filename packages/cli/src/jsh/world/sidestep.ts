@@ -9,7 +9,7 @@ import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
-import { bendVia, cornerPast, radiusOf } from "./redirect";
+import { bendVia, cornerPast, lengthOf, radiusOf } from "./redirect";
 import {
   type SidestepBack,
   type SidestepBend,
@@ -21,7 +21,7 @@ import {
   type SidestepRule,
   type SidestepRules,
 } from "./sidestep-debug";
-import { heading, headingOf, pathOf, pathOnTo, SidestepLookout, table } from "./sidestep-lookout";
+import { heading, headingOf, offPath, pathOf, pathOnTo, SidestepLookout, table } from "./sidestep-lookout";
 
 /**
  * Npcs make way for a walker coming at them or held up by them
@@ -84,6 +84,7 @@ function off(w: JshCli.WorldState) {
   w.e.keyedTick.delete("sidestep");
   removeAvoidance(w, "sidestep");
   watcher = null;
+  w.npc.fold = true;
   endDebug?.();
   w.hud?.update();
 }
@@ -130,19 +131,30 @@ function notFree(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle 
 
 /** For other jsh, e.g. `separate`: an object, so no command */
 export const sidestepApi = {
+  /** Whether `npcKey` is stepping aside, from planning it on */
+  isStepping: (npcKey: string) => watcher?.s.stepping.has(npcKey) === true,
   /**
    * `npcKey` makes way for `walkerKey` now, as the lookout would: `null`, else why not, e.g. sidestep is off.
-   * With `ownSide`, the step keeps to their side of their room's doors
+   * With `ownSide`, the step keeps to their side of their room's doors. With `only`, it is that kind, e.g. `turn`
    */
-  makeWayNow(w: JshCli.WorldState, npcKey: string, walkerKey: string, cause: string, ownSide = false): null | string {
+  makeWayNow(
+    w: JshCli.WorldState,
+    npcKey: string,
+    walkerKey: string,
+    cause: string,
+    ownSide = false,
+    only?: ReturnType<typeof choicesFor>["kind"],
+  ): null | string {
     const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
     if (watcher === null) return "sidestep is off";
     if (npc === undefined || walker === undefined) return "gone";
     const { look, s } = watcher;
     const why = notFree(w, npc, s);
     if (why !== null) return why;
+    const by = look.asked.get(npcKey)?.walker;
+    if (by !== undefined && w.n[by]?.via != null) return `${by} bends past`; // else they step into the bend
     look.noteAsked(npcKey, walkerKey, w.gameTime.now());
-    makeWay(w, npc, walker, s, { cause, ownSide });
+    makeWay(w, npc, walker, s, { cause, ownSide, only });
     return null;
   },
 };
@@ -155,6 +167,7 @@ let endDebug: null | (() => void) = null;
 
 /** Keyed on the World: each tick, whom the lookout finds in a walker's way, and who steps back once a walker has gone */
 function watchWalkers(w: JshCli.WorldState) {
+  w.npc.fold = false; // it makes way itself: folding round whom they touch, walkers circle them
   const s: Sidestep = {
     fell: new Map(),
     home: new Map(),
@@ -211,6 +224,9 @@ function watchWalkers(w: JshCli.WorldState) {
     for (const npcKey of s.ownIdle.keys()) if (w.n[npcKey] === undefined) s.ownIdle.delete(npcKey);
     const now = w.gameTime.now();
     const isFree = (npc: JshCli.Npc, skipSettle = false) => notFree(w, npc, s, skipSettle);
+    /** Free, and not paused: separate steps a yielder aside itself (`makeWayNow`) */
+    const askable = (npc: JshCli.Npc, skipSettle = false) =>
+      w.e.pausedMoves.has(npc.key) ? "paused" : isFree(npc, skipSettle);
     /** Sidestep's own steps and returns, which make way rather than ask for it */
     const ownMove = (key: string) => isOwnMover(s, key) && choicesFor(s, key).chain !== true;
 
@@ -224,13 +240,17 @@ function watchWalkers(w: JshCli.WorldState) {
       (key) => bendOf(s, key),
     ))
       bendPast(w, s, look, walker, npc, now);
-    for (const { walker, npc, eta, passing } of look.coming(w, now, isFree, ownMove)) {
+    for (const { walker, npc, eta, passing, hemmed } of look.coming(w, now, askable, ownMove)) {
       look.noteAsked(npc.key, walker.key, now);
-      makeWay(w, npc, walker, s, { cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}` });
+      makeWay(w, npc, walker, s, {
+        cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}`,
+        skipSettle: hemmed,
+        only: hemmed ? "turn" : undefined, // a half-step widens the gap enough
+      });
     }
     const besides = look.besides(w, ownMove);
     const near = new Set<string>();
-    for (const { walker, npc, why, seg } of look.heldUp(besides, now, (npc) => isFree(npc, true))) {
+    for (const { walker, npc, why, seg } of look.heldUp(besides, now, (npc) => askable(npc, true))) {
       near.add(npc.key);
       if (why === null) {
         look.noteAsked(npc.key, walker.key, now);
@@ -351,13 +371,20 @@ function makeWay(
   npc: JshCli.Npc,
   walker: JshCli.Npc,
   s: Sidestep,
-  { cause, skipSettle = false, ownSide = false }: { cause: string; skipSettle?: boolean; ownSide?: boolean },
+  {
+    cause,
+    skipSettle = false,
+    ownSide = false,
+    only,
+  }: { cause: string; skipSettle?: boolean; ownSide?: boolean; only?: ReturnType<typeof choicesFor>["kind"] },
 ) {
   s.skipped.delete(npc.key);
   noteStage(w, s, npc, "planning");
 
   const asked = performance.now();
-  const { kind, tune, back, orElse } = choicesFor(s, npc.key);
+  const { kind: chosen, tune, back, orElse } = choicesFor(s, npc.key);
+  /** `only`, e.g. a hemmed npc's `turn`, else their pane's */
+  const kind = only ?? chosen;
   void Promise.resolve()
     .then(() =>
       requestDetached(w, {
@@ -365,7 +392,7 @@ function makeWay(
         kind,
         orElse: orElse[kind] ?? null,
         tune,
-        npc: { ...npcQuery(w, npc), dragged: npc.anim.dragged },
+        npc: { ...npcQuery(w, npc), ...restOf(npc), dragged: npc.anim.dragged },
         walker: { ...npcQuery(w, walker), path: pathOnTo(walker), heading: headingOf(walker) },
         others: othersNear(w, npc, walker, s.stepping),
         bodies: npc.agentRadius + walker.agentRadius,
@@ -384,6 +411,13 @@ function makeWay(
     })
     .catch((e) => warn(`sidestep: ${e}`))
     .finally(() => s.stepping.delete(npc.key));
+}
+
+/** Where a slowing `npc` comes to rest, its poly looked up afresh, else nothing. Easing to rest, they cover half their speed's way */
+function restOf(npc: JshCli.Npc) {
+  const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
+  const t = npc.anim.stopSecs / 2;
+  return t <= 0 ? {} : { point: { x: npc.point.x + vx * t, y: npc.point.y + vz * t }, nodeRef: -1 };
 }
 
 /** Notes how far `npc`'s step has got, keeping where to once planned */
@@ -755,9 +789,12 @@ function othersNear(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s
  */
 function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey: string) {
   const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
-  if (npc === undefined || walker === undefined || npcKey === w.player?.key) return;
+  // still slowing to a stop, e.g. paused mid-stride, they run into the walker rather than are brushed
+  if (npc === undefined || walker === undefined || npcKey === w.player?.key || npc.anim.stopSecs > 0) return;
   const why = notFree(w, npc, s, true);
-  const way = headingOf(walker);
+  // where they go: their wanted velocity folds round whom they touch, which may flip the side
+  const [vx, , vz] = walker.agent?.velocity ?? [0, 0, 0];
+  const way = Math.hypot(vx, vz) > 0.1 ? { x: vx, y: vz } : null;
   // a look under way, e.g. a step's last, gives way to this one
   const looking = why === "busy" && npc.isLooking() && npc.isFading() === false;
   if ((why !== null && looking === false) || way === null)
@@ -791,6 +828,26 @@ function bendPast(
     detour: longer,
   });
   if (typeof corner === "string") return void emit(w, npc.key, walker.key, "bend", false, corner);
+  // a corner into where another is stepping aside walks them into each other
+  const legs = [walker.point, corner.via, corner.next];
+  const into = [...s.stepping].find(
+    ([key, { to }]) => key !== npc.key && to != null && offPath(to, legs) < corner.off.by,
+  );
+  if (into !== undefined) return void emit(w, npc.key, walker.key, "bend", false, `${into[0]} steps aside there`);
+  // nor into a walker coming the other way, among those the legs could reach
+  const [way, reach] = [headingOf(walker), lengthOf(legs)];
+  let meets: string | undefined;
+  for (const key of look.walkers.keys()) {
+    const o = w.n[key];
+    const bodies = walker.agentRadius + (o?.agentRadius ?? 0);
+    if (way === null || key === walker.key || o === undefined || walker.distanceTo(o.point) > reach + bodies) continue;
+    const h = headingOf(o);
+    if (h !== null && h.x * way.x + h.y * way.y < 0 && offPath(o.point, legs) < bodies) {
+      meets = key;
+      break;
+    }
+  }
+  if (meets !== undefined) return void emit(w, npc.key, walker.key, "bend", false, `${meets} walks there`);
   look.noteAsked(npc.key, walker.key, now);
   void bendVia(w, walker, corner)
     .then((why) => {

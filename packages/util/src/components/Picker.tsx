@@ -13,6 +13,8 @@ export function Picker<T extends string>(props: {
   disabled?: boolean;
   /** Only its chevron opens it, so what is chosen is shown elsewhere */
   chevronOnly?: boolean;
+  /** The trigger shows this alone, in place of the label and chevron, e.g. an icon */
+  shown?(value: T): ReactNode;
   /** Something to do with an option besides choosing it, closing the popup: a button after it, on touch a long press */
   optionAction?: { title: string; icon(value: T): ReactNode; onAction(value: T): void };
   /** An icon before an option, not a button */
@@ -69,8 +71,14 @@ export function Picker<T extends string>(props: {
             props.className,
           )}
         >
-          {!props.chevronOnly && <span className="truncate">{label}</span>}
-          <CaretDownIcon className="size-3 shrink-0 text-zinc-500" />
+          {props.shown ? (
+            props.shown(props.value)
+          ) : (
+            <>
+              {!props.chevronOnly && <span className="truncate">{label}</span>}
+              <CaretDownIcon className="size-3 shrink-0 text-zinc-500" />
+            </>
+          )}
         </Select.Trigger>
       </Tip>
       <Select.Portal>

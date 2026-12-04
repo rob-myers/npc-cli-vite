@@ -170,6 +170,7 @@ export default function Phasers() {
         arm.hitAt = null;
         const secs = w.gameTime.now();
         arm.lowerAt = opts.once === true ? secs + phaserConfig.onceSecs : null;
+        arm.snap = opts.snap === true;
         const drawn = arm.armed === false;
         arm.armed = true;
         state.sync();
@@ -364,6 +365,7 @@ export default function Phasers() {
             reach: { obstacles: [], wallHit: false },
             shielded: false,
             shot: null,
+            snap: false,
             sight: { across: [], from: { x: 0, y: 0 }, inSight: false, shields: [] },
             steady: false,
             struck: null,
@@ -979,6 +981,7 @@ export default function Phasers() {
           w.hud?.say("phaser blocked");
         }
         state.wieldStance(npc, arm, state.wieldPose(npc, arm, avoid, swingHit));
+        arm.snap = false;
         const heldAt = state.wieldFacing(npc, arm, target, free);
         state.wieldPitch(npc, arm, heldAt, delta, secs);
         state.wieldAim(npc, arm, on, inReach, delta);
@@ -1196,7 +1199,8 @@ export default function Phasers() {
         /** Stood before an obstacle its swing would meet, the arm goes by `avoid` */
         const via = swingHit && anim.posture === "stand" && tucked === false;
         // raised from rest only once a cast says which way
-        const waiting = armed === true && goal === phaserConfig.pose && shown === null && arm.casting === true;
+        const waiting =
+          armed === true && goal === phaserConfig.pose && shown === null && arm.casting === true && arm.snap !== true;
         const pose = waiting ? null : via ? byAvoid(goal, shown, settled) : goal;
         if (pose === null) {
           // raised still, lain, it is rested slowly. Lowered stood still, by `sitArmVia`, its arc kept in. Not an arm `setNearWall` drew in
@@ -1213,12 +1217,12 @@ export default function Phasers() {
               : shown === null
                 ? undefined
                 : phaserConfig.drawOutSecs;
-          anim.setUpper(pose, { swapSecs, past: sat, byWall: arm.armHit });
+          anim.setUpper(pose, { swapSecs, past: sat, byWall: arm.armHit, snap: arm.snap });
         }
         // the left arm drawn in with the right, so a run's guard keeps off the wall: only ours, never psi's or a reach
         const leftPose = pose === phaserConfig.avoid && tucked === false ? pose : null;
         if (leftPose !== shownLeft && (shownLeft === null || isPhaserPose(shownLeft))) {
-          anim.setUpper(leftPose, { side: "left", fadeSecs: phaserConfig.drawInSecs });
+          anim.setUpper(leftPose, { side: "left", fadeSecs: phaserConfig.drawInSecs, snap: arm.snap });
         }
         /**
          * Past an obstacle or by a wall, not before the arm is up: the stance's own arm would swing the gun through it.
@@ -1258,7 +1262,7 @@ export default function Phasers() {
           const to = stance ?? arm.idleBefore ?? from;
           if (arm.ownIdle === null || arm.ownIdle === from) {
             anim.idleClip = npc.clips[to]; // else another's since, e.g. they sat
-            if (anim.moving === false && anim.pose === from) anim.setPose(to);
+            if (anim.moving === false && anim.pose === from) anim.setPose(to, { fade: arm.snap ? 0 : undefined });
           }
           arm.ownIdle = stance;
         }
@@ -1464,10 +1468,17 @@ export type State = PhaserUniforms & {
   tilt(npcKey: string, tilt: Tilt): void;
   /** Arm them, locked on `at` an npc's `part` — no `at` unlocks */
   /** `once`: lowered again once the shot is over. `toward`: sat or lain, whom they point at without locking on */
-  /** `local`: where on the part it lands, in its bone's frame */
+  /** `local`: where on the part it lands, in its bone's frame. `snap`: raised at once, e.g. as restored */
   arm(
     npcKey: string,
-    opts?: { at?: null | string; part?: null | string; local?: null | THREE.Vector3; once?: boolean; toward?: string },
+    opts?: {
+      at?: null | string;
+      part?: null | string;
+      local?: null | THREE.Vector3;
+      once?: boolean;
+      toward?: string;
+      snap?: boolean;
+    },
   ): void;
   /**
    * Does their gun at full aim meet someone in their room: their body or shoulders, or their arm whilst raised? Not one lying down, or dead.

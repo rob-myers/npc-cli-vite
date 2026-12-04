@@ -485,7 +485,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
             as: saved.skinKey,
           });
           w.e.restoreAccess(saved);
-          if (saved.phaser === "armed") w.phasers?.arm(state.key);
+          if (saved.crouch !== undefined) w.npc.npc[state.key]?.anim.setCrouch(saved.crouch === "full" ? 2 : 1, true);
+          if (saved.phaser === "armed") w.phasers?.arm(state.key, { snap: true });
           return true;
         } catch (e) {
           error(e); // e.g. no longer placable

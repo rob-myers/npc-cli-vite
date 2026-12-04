@@ -1070,7 +1070,7 @@ const buttonIcon = (on: boolean) =>
   cn("relative drop-shadow-[0_1px_3px_rgb(0_0_0/0.9)]", on ? "text-white" : "text-neutral-500");
 
 /**
- * The compass, button sized: the cardinal point nearest where `w` heads, and a marker on its rim where it heads on screen.
+ * The compass, button sized: the cardinal point nearest where `w` heads, and a marker on its rim where that point lies on screen.
  * Drawn once, and again once `ready`, i.e. r3f is up. A camera turn redraws it through `w.hud.syncCompass`, never a render
  */
 const CompassRose = memo(function CompassRose({ ready }: { ready: boolean }) {
@@ -1087,7 +1087,7 @@ const CompassRose = memo(function CompassRose({ ready }: { ready: boolean }) {
       >
         {compassLetters[compassPoint]}
       </text>
-      {/* where the w-key heads on screen */}
+      {/* where that point lies on screen */}
       <path
         d="M0 -17.5L3.5 -11.5L-3.5 -11.5Z"
         transform={`rotate(${(wasdSkew * 180) / Math.PI})`}

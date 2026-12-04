@@ -3,7 +3,7 @@ import { jsStringify, safeJsonCompact, shownLength, warn } from "@npc-cli/util/l
 import type { Terminal } from "@xterm/xterm";
 import cliColumns from "cli-columns";
 import debounce from "debounce";
-import { ansi, scrollback } from "./const";
+import { ansi, scrollback, type ValueSyntax } from "./const";
 import { highlight } from "./highlight";
 import {
   type DataChunk,
@@ -14,6 +14,7 @@ import {
   type SendCompletion,
   type ShellIo,
 } from "./io";
+import { getTtyStore } from "./storage";
 import { formatMessage } from "./util";
 
 export class TtyXterm {
@@ -604,7 +605,9 @@ export class TtyXterm {
             },
           ]);
         } else {
-          const stringified = stringifyForTty(other, this.xterm.cols) || safeJsonCompact(other);
+          const stringified =
+            stringifyForTty(other, this.xterm.cols, getTtyStore(this.session.key).read().syntax) ||
+            safeJsonCompact(other);
           const head = stringified.slice(0, this.maxStringifyLength);
           const highlighted =
             head.length > this.maxHighlightLength
@@ -934,9 +937,17 @@ export class TtyXterm {
   }
 }
 
-/** One line if it fits the terminal's width and goes as deep, else one property per line within `maxDisplayLines`. */
-function stringifyForTty(value: unknown, cols: number) {
+/**
+ * In full: one line if it fits the terminal's width and goes as deep, else one property per line within `maxDisplayLines`.
+ * Shallow: likewise, but no deeper than its own entries. Single: one line, cut to the width.
+ */
+function stringifyForTty(value: unknown, cols: number, syntax: ValueSyntax) {
+  if (syntax === "shallow") {
+    const oneLine = jsStringify(value, false, false, 1, cols);
+    return shownLength(oneLine) <= cols ? oneLine : jsStringify(value, true, false, 1, cols);
+  }
   const oneLine = stringifyToFit(value, false, cols, (text) => shownLength(text) <= cols);
+  if (syntax === "single") return cutToWidth(oneLine.text, cols);
   if (oneLine.whole && shownLength(oneLine.text) <= cols) return oneLine.text;
   const pretty = stringifyToFit(value, true, cols, (text) => countLines(text) <= maxDisplayLines);
   return shownLength(oneLine.text) <= cols && oneLine.depth >= pretty.depth ? oneLine.text : pretty.text;
@@ -957,6 +968,14 @@ function stringifyToFit(value: unknown, pretty: boolean, cols: number, fits: (te
     depth++;
   }
   return { text, depth, whole: false };
+}
+
+/** Cut to at most `cols` shown columns, ending `…` if cut */
+function cutToWidth(text: string, cols: number) {
+  if (shownLength(text) <= cols) return text;
+  let end = Math.min(text.length, cols);
+  while (end > 0 && shownLength(text.slice(0, end)) > cols - 1) end--;
+  return `${text.slice(0, end)}…`;
 }
 
 function countLines(text: string) {

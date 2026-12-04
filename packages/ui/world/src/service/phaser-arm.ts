@@ -37,6 +37,8 @@ export type ArmEntry = {
   armed: boolean;
   /** Aimed in earnest, Space held: see `isSteadied` */
   steady: boolean;
+  /** Raised at once on the next wield, e.g. as restored */
+  snap: boolean;
   /** Charging since game `since` — see `charge` */
   charge: null | { since: number };
   /** Cancelled at `from`, draining since game `since` */

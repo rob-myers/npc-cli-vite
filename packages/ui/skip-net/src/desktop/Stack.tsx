@@ -31,20 +31,20 @@ export function Stack() {
       unfoldingId: null,
 
       choiceAt(drag, e, dir) {
-        const box = drag.container.getBoundingClientRect();
-        const [x, y] = [e.clientX - box.left, e.clientY - box.top];
-        const side = x > box.width / 2 ? -1 : 1;
-        const { choicePx, choiceHPx, choiceGapPx, choiceInsetPx } = stackConfig;
-        /** The row's reach from the finger: towards "move", and away */
-        const [far, near] = [(3 * choicePx) / 2 + choiceGapPx + choiceInsetPx, choicePx / 2 + choiceInsetPx];
-        const [minX, maxX] = side > 0 ? [near, box.width - far] : [far, box.width - near];
-        const minY = choiceHPx / 2 + choiceInsetPx;
+        const { container } = drag;
+        const half = stackConfig.foldColumnPx / 2;
+        const box = container.getBoundingClientRect();
+        const x = e.clientX - box.left;
+        // from where dragging back dismisses them, on to the view's edge
+        const back = Math.min(Math.max(e.clientY - box.top - dir * stackConfig.cancelPx, 0), container.clientHeight);
+        const [from, to] = dir > 0 ? [back, container.clientHeight] : [0, back];
         return {
-          x: Math.min(Math.max(x, minX), maxX),
-          y: Math.min(Math.max(y, minY), box.height - minY) + drag.container.scrollTop,
           dir,
           over: "fold",
-          side,
+          x: Math.min(Math.max(x, half), container.clientWidth - half),
+          top: container.scrollTop + from,
+          height: to - from,
+          width: container.clientWidth,
         };
       },
       close(id) {
@@ -98,12 +98,12 @@ export function Stack() {
       },
       hoverChoice(e) {
         const { choice, drag } = stack;
-        if (choice === null) return;
-        const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-stack-choice]");
-        const over = el?.dataset.stackChoice === "move" ? "move" : "fold"; // collapse unless over "move"
+        if (choice === null || drag === null) return;
+        const x = e.clientX - drag.container.getBoundingClientRect().left;
+        const over = Math.abs(x - choice.x) > stackConfig.foldColumnPx / 2 ? "move" : "fold";
         if (over === choice.over) return;
         stack.set({ choice: { ...choice, over } });
-        drag?.folding?.toggleAttribute("data-folding", over === "fold"); // dimmed, as it would fold
+        drag.folding?.toggleAttribute("data-folding", over === "fold"); // dimmed, as it would fold
       },
       isEdge(drag, dir) {
         const ordered = stackOrdered(state.meta.windows);
@@ -327,28 +327,13 @@ export function Stack() {
           <motion.div
             key="choices"
             className={choicesClass}
-            style={{ left: stack.choice.x, top: stack.choice.y }}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
+            style={{ top: stack.choice.top, height: stack.choice.height }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
           >
-            <span
-              data-stack-choice="fold"
-              className={cn(choiceClass, "-translate-x-1/2", stack.choice.over === "fold" && choiceOverClass)}
-            >
-              collapse
-            </span>
-            <span
-              data-stack-choice="move"
-              className={cn(
-                choiceClass,
-                stack.choice.side > 0 ? "left-18" : "right-18", // half a choice and a gap
-                stack.choice.over === "move" && choiceOverClass,
-              )}
-            >
-              {stack.choice.dir > 0 ? "move down" : "move up"}
-            </span>
+            <Choices choice={stack.choice} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -361,7 +346,7 @@ export function Stack() {
 type StackState = {
   /** Offered once a drag passes the fold point: collapse the window it would fold, or move the bar's own that way */
   choice: null | Choice;
-  /** The choices at the finger, kept within the stack. "move" goes on the side with more room */
+  /** The choices' columns, from the finger to the view's edge: "collapse" under it, "move" either side */
   choiceAt(drag: Drag, e: PointerEvent, dir: -1 | 1): Choice;
   /** Eases a window's frame away, then closes it, as its close box asks */
   close(id: string): void;
@@ -375,7 +360,7 @@ type StackState = {
   expand(id: string): void;
   /** Whether the dragged bar's window is first in the stack, `dir` up, or last, down: it has nowhere to move that way */
   isEdge(drag: Drag, dir: -1 | 1): boolean;
-  /** Notes the choice under the finger: "move", else "collapse", which dims the window it would fold */
+  /** Notes the choice under the finger: "move" beside the "collapse" column, which dims the window it would fold */
   hoverChoice(e: PointerEvent): void;
   /** A bar being dragged: the open windows either side of it, and each open window's height at the start */
   drag: null | {
@@ -428,19 +413,37 @@ function sharesOf(els: HTMLElement[]): Record<string, number> {
 
 type Drag = NonNullable<StackState["drag"]>;
 
-/** Where "collapse" is centred, in the stack's scrolled pixels. "move" is to its right on `side` 1 */
-type Choice = { x: number; y: number; dir: -1 | 1; over: "fold" | "move"; side: -1 | 1 };
+/** A column under the finger collapses, those beside it move. A label shows where it fits */
+function Choices({ choice }: { choice: Choice }) {
+  const { x, width, over } = choice;
+  const half = stackConfig.foldColumnPx / 2;
+  const move = choice.dir > 0 ? "move down" : "move up";
+  const columns = [
+    { left: 0, w: x - half, on: over === "move", label: move },
+    { left: x - half, w: 2 * half, on: over === "fold", label: "collapse" },
+    { left: x + half, w: width - x - half, on: over === "move", label: move },
+  ];
+  return columns.map(({ left, w, on, label }) => (
+    <div key={left} className={cn(choiceAreaClass, on && "bg-mac-select/15")} style={{ left, width: w }}>
+      {w >= stackConfig.choicePx && <span className={cn(choiceClass, on && choiceOverClass)}>{label}</span>}
+    </div>
+  ));
+}
+
+/** In the stack's pixels: the "collapse" column's centre `x`, and the columns' `top`, `height` and `width` */
+type Choice = { dir: -1 | 1; over: "fold" | "move"; x: number; top: number; height: number; width: number };
 
 /** `sign` is the way it opens: down for the window above, up for the bar's own */
 type Unfold = { el: HTMLElement; from: number; grow: number; shrink: null | HTMLElement; sign: 1 | -1 };
 
 /** A stacked window, dimmed whilst it would collapse, or whilst dragged open too little to stay */
 const foldingClass = tw("transition-opacity data-folding:opacity-50");
-/** A point at the finger, which the choices are placed about */
-const choicesClass = tw("absolute z-20 size-0");
-/** Fixed in size, so `choiceAt` can keep them in the stack */
+/** Over the stack, holding the choices' areas */
+const choicesClass = tw("pointer-events-none absolute inset-x-0 z-20");
+const choiceAreaClass = tw("absolute inset-y-0 grid place-items-center transition-colors");
+/** A choice's label */
 const choiceClass = tw(
-  "absolute top-0 w-28 -translate-y-1/2 inline-flex items-center justify-center h-9 whitespace-nowrap rounded-full border border-mac-edge bg-mac-window text-mac-text text-sm leading-none font-bold shadow select-none",
+  "w-28 inline-flex items-center justify-center h-9 whitespace-nowrap rounded-full border border-mac-edge bg-mac-window text-mac-text text-sm leading-none font-bold shadow select-none",
 );
 /** The choice under the finger */
 const choiceOverClass = tw("bg-mac-select text-mac-on-select");
@@ -459,13 +462,10 @@ const stackConfig = {
   foldPx: 40,
   /** Pixels the finger moves back, away from the choices, to dismiss them */
   cancelPx: 24,
-  /** A choice's width and height, as its `w-28` and `h-9` */
+  /** The "collapse" column's width, a little over its label's */
+  foldColumnPx: 128,
+  /** A label's width, as its `w-28` */
   choicePx: 112,
-  choiceHPx: 36,
-  /** Between "collapse" and "move", as the latter's `left-18` less half a choice */
-  choiceGapPx: 16,
-  /** Least pixels between a choice and the stack's edge */
-  choiceInsetPx: 8,
   /** How long a window takes to ease to or from its bar */
   easeMs: 300,
 } as const;

@@ -858,18 +858,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (contextPress && e.meta.type === "spot") {
               w.events.next({ key: "spot-chosen", spotKey: e.meta.spotKey });
             }
-            // a long press is how you get at an npc: they say "...", its npcKey in the history the
-            // handle onto everything else — see `WorldSpeech`. Clients skip: the pick is
-            // forwarded, and the server's mirrored speech comes back instead
-            if (
-              e.longDown === true &&
-              firing === false &&
-              e.meta.type === "npc" &&
-              typeof e.meta.npcKey === "string" &&
-              w.client === false
-            ) {
-              w.speech.say(e.meta.npcKey, "...");
-            }
             // a right click has the player look there, as a tap of fingers does on touch
             if (e.rightDown === true && ours && !menu) w.player?.lookAtPick(e);
             break;
@@ -948,8 +936,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               state.trackDoorway(npc.key, e.meta.gdKey);
             }
             // a corpse's own body lies on its sensor
-            if (typeof e.meta.corpse === "string" && e.meta.corpse !== npc.key)
+            if (typeof e.meta.corpse === "string" && e.meta.corpse !== npc.key) {
               npc.anim.overBody?.on.add(e.meta.corpse);
+              if (npc.anim.moving !== true) npc.anim.liftOverBody?.(); // a walker eases up instead
+            }
 
             state.onEnterCollider(e, npc);
             break;
@@ -1143,6 +1133,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               access: state.getHeldDoors(npc.key),
               dead: npc.anim.dead === true ? npc.anim.hurt?.key : undefined,
               phaser: state.phaserStateOf(npc.key),
+              crouch: npc.anim.dead === true ? undefined : ([undefined, "half", "full"] as const)[npc.anim.crouchLevel],
             })),
           },
         });
@@ -1440,7 +1431,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.view.forceUpdate();
       },
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
-        for (const { key, at, angle, skinKey, decorKey, lit, access, dead, phaser } of saved?.npcs ?? []) {
+        for (const { key, at, angle, skinKey, decorKey, lit, access, dead, phaser, crouch } of saved?.npcs ?? []) {
           if (key === w.player.key || w.n[key] !== undefined) {
             continue;
           }
@@ -1457,7 +1448,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             });
             const spawned = w.npc.npc[key];
             if (lit === true && spawned !== undefined) state.setNpcLit(spawned, true);
-            if (phaser === "armed") w.phasers?.arm(key);
+            if (crouch !== undefined) spawned?.anim.setCrouch(crouch === "full" ? 2 : 1, true);
+            if (phaser === "armed") w.phasers?.arm(key, { snap: true });
             state.restoreAccess({ key, access });
           } catch (e) {
             warn(`${key}: could not restore`, e); // e.g. no longer placable

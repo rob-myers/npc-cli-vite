@@ -75,6 +75,7 @@ export default function NPCs() {
       headYByPose: mapValues(fromAnimationClipKey, () => 0),
       shapeCache: new Map(),
       crowd: crowdApi.create(npcDims.maxAgentRadius),
+      fold: true,
       defaultSkinKey: "medic-0",
       breathTune: { ...defaultBreathTune, ...getWorldStore(w.key).read().breathTune },
       // ONE uniform every npc material reads, so the slider is a value write rather than a rebuild
@@ -369,6 +370,7 @@ export default function NPCs() {
           // ignore obstacles when nearly arrived to avoid slow-down near nav-edges
           const arriving = npc.via == null && crowdApi.isAgentAtTarget(state.crowd, npc.agentId, agent.radius * 2);
           agent.updateFlags = arriving === true ? arrivingUpdateFlags : movingUpdateFlags;
+          agent.obstacleAvoidanceQuery.fold = state.fold;
 
           npc.position.x = agent.position[0];
           npc.position.z = agent.position[2];
@@ -967,6 +969,8 @@ export type State = {
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
   shapeCache: Map<string, Float32Array>;
   crowd: crowdApi.Crowd;
+  /** Whether walkers fold round whom they touch: jsh `sidestep` turns it off, making way itself (`docs/navcat.md`) */
+  fold: boolean;
   /** The skin an npc wears unless given another */
   readonly defaultSkinKey: string;
   /** How the player breathes, persisted — see `BreathControls` */

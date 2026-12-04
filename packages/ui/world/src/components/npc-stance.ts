@@ -55,8 +55,9 @@ type Leg = {
   stopX: number;
   stopY: number;
   stopZ: number;
-  /** How far from the pose's place the ankle is held */
+  /** How far from the pose's place the ankle is held. Up only once a hold is cut short */
   offX: number;
+  offY: number;
   offZ: number;
   /** Where the ankle is held this frame, from its hip */
   toX: number;
@@ -71,7 +72,7 @@ const held = (bone?: THREE.Object3D): null | Held =>
 
 const newLeg = (thigh: Held, shin: Held, foot: Held): Leg => ({
   ...{ thigh, shin, foot, x: 0, u1: 0, v1: 0, u2: 0, v2: 0, poseX: 0, poseY: 0, poseZ: 0 },
-  ...{ stopX: 0, stopY: 0, stopZ: 0, offX: 0, offZ: 0, toX: 0, toU: 0, toV: 0, reach: 0 },
+  ...{ stopX: 0, stopY: 0, stopZ: 0, offX: 0, offY: 0, offZ: 0, toX: 0, toU: 0, toV: 0, reach: 0 },
 });
 
 function bind(stance: Stance, group: THREE.Object3D) {
@@ -139,6 +140,7 @@ export function takeStance(stance: Stance, group: THREE.Object3D, body: Body) {
     leg.stopX = leg.poseX;
     leg.stopY = leg.poseY;
     leg.stopZ = leg.poseZ;
+    leg.offY = 0;
   }
   // the lower foot bears their weight. Level, it is the one ahead
   const [left, right] = legs;
@@ -219,7 +221,7 @@ export function tickStance(stance: Stance, group: THREE.Object3D, on: boolean, d
   let sink = 0;
   for (const leg of legs) {
     let x = leg.poseX + leg.offX * eased;
-    let y = leg.poseY;
+    let y = leg.poseY + leg.offY * eased;
     let z = leg.poseZ + leg.offZ * eased;
     if (settling === true) {
       // eased from where the foot stopped on the ground, to where it is held
@@ -266,8 +268,16 @@ export function tickStance(stance: Stance, group: THREE.Object3D, on: boolean, d
 
   if (settling === true && (on === false || weight === 1)) {
     stance.settling = false;
-    // cut short, the hold is let go: its offsets were never reached, so easing back to them would jump
-    if (weight < 1) return letGo(stance);
+    if (weight < 1) {
+      // cut short, it eases out from where the feet are held, as if fully held there: else they jump to the pose
+      for (const leg of legs) {
+        leg.offX = THREE.MathUtils.lerp(leg.stopX - slidX, leg.poseX + leg.offX, eased) - leg.poseX;
+        leg.offY = THREE.MathUtils.lerp(leg.stopY, leg.poseY, eased) - leg.poseY;
+        leg.offZ = THREE.MathUtils.lerp(leg.stopZ - slidZ, leg.poseZ + leg.offZ, eased) - leg.poseZ;
+      }
+      [stance.shiftX, stance.shiftZ, stance.weight] = [stance.shiftX * eased, stance.shiftZ * eased, 1];
+      return;
+    }
     // feet that stopped where the pose has them need no holding
     if (legs.every((leg) => Math.hypot(leg.offX, leg.offZ) < minOff)) return letGo(stance);
   }

@@ -147,6 +147,13 @@ at its speed; only the sampler's copy changes. The side is the lean of `dvel`, e
 corner comes and goes over, and re-choosing each tick would turn them back at every flip. Contact
 only (`0.02`): folding from wider, a corner just past their far side is folded away from for ever.
 
+So pressed against an npc, a walker's `agent.velocity` slides round them at full speed, whilst `agent.desiredVelocity`
+still points along their route, through them. Speed is then no sign of headway, nor velocity of their way.
+
+`agent.obstacleAvoidanceQuery.fold = false` turns the fold off for that agent. Folding round an npc whose far side
+their next corner is just past, they circle them: off, they brush past. `NPCs` sets it each tick to `w.npc.fold`,
+which jsh `sidestep on` sets false (`off` sets it back). Sidestep makes way itself, and a fold flipping side swung walkers about.
+
 Against a walker the side is always their own right (`+1`). A walker is an agent with `agent.walking`,
 which `startMoving` and `startShuffle` set and `startIdle` clears. Two walkers meeting head-on then
 slide opposite ways and pass. By their leans alone they could pick the same way, and slide along each
