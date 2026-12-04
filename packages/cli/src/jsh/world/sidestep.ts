@@ -222,6 +222,9 @@ function watchWalkers(w: JshCli.WorldState) {
     for (const npcKey of s.ownIdle.keys()) if (w.n[npcKey] === undefined) s.ownIdle.delete(npcKey);
     const now = w.gameTime.now();
     const isFree = (npc: JshCli.Npc, skipSettle = false) => notFree(w, npc, s, skipSettle);
+    /** Free, and not paused: separate steps a yielder aside itself (`makeWayNow`) */
+    const askable = (npc: JshCli.Npc, skipSettle = false) =>
+      w.e.pausedMoves.has(npc.key) ? "paused" : isFree(npc, skipSettle);
     /** Sidestep's own steps and returns, which make way rather than ask for it */
     const ownMove = (key: string) => isOwnMover(s, key) && choicesFor(s, key).chain !== true;
 
@@ -235,7 +238,7 @@ function watchWalkers(w: JshCli.WorldState) {
       (key) => bendOf(s, key),
     ))
       bendPast(w, s, look, walker, npc, now);
-    for (const { walker, npc, eta, passing, hemmed } of look.coming(w, now, isFree, ownMove)) {
+    for (const { walker, npc, eta, passing, hemmed } of look.coming(w, now, askable, ownMove)) {
       look.noteAsked(npc.key, walker.key, now);
       makeWay(w, npc, walker, s, {
         cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}`,
@@ -245,7 +248,7 @@ function watchWalkers(w: JshCli.WorldState) {
     }
     const besides = look.besides(w, ownMove);
     const near = new Set<string>();
-    for (const { walker, npc, why, seg } of look.heldUp(besides, now, (npc) => isFree(npc, true))) {
+    for (const { walker, npc, why, seg } of look.heldUp(besides, now, (npc) => askable(npc, true))) {
       near.add(npc.key);
       if (why === null) {
         look.noteAsked(npc.key, walker.key, now);
