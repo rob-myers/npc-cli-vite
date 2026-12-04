@@ -221,6 +221,8 @@ export type PersistedNpc = {
   dead?: string;
   /** Their phaser, if they carry one: put away (`w.phasers.stow`), lowered (`disarm`) or raised (`arm`) */
   phaser?: "stowed" | "disarmed" | "armed";
+  /** Set whilst they crouched */
+  crouch?: "half" | "full";
 };
 
 /** How the camera frames the floor: its vertical fov, and the metres of floor seen at each zoom stop */

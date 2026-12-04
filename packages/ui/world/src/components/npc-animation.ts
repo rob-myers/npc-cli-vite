@@ -752,12 +752,15 @@ export class NpcAnimation {
     this.duck.on = on;
   }
 
-  /** Crouch to `level`, or stand back up into the default idle with `0`. Only from standing, never sat or lain */
-  setCrouch(level: CrouchLevel) {
+  /**
+   * Crouch to `level`, or stand back up into the default idle with `0`. Only from standing, never sat or lain.
+   * `snap`: at once, e.g. as restored
+   */
+  setCrouch(level: CrouchLevel, snap = false) {
     if (level === this.crouchLevel) return;
     if (level > 0 && (this.posture !== "stand" || this.w.npc.npcToDoable[this.npc.key] != null)) return;
     this.idleClip = this.npc.clips[crouchIdleKeys[level]];
-    if (this.moving === false) return this.setPose(this.restKey);
+    if (this.moving === false) return this.setPose(this.restKey, { fade: snap ? 0 : undefined });
     this.showGait(); // mid-move, the other gaits
     this.syncMaxSpeed();
   }
@@ -1004,7 +1007,8 @@ export class NpcAnimation {
    * `past`: sat at a table (`isUnderTable`), the arm goes up and comes down by way of `sitArmVia`, past its edge.
    * `byWall`: stood, likewise, so the hand keeps in. Kept until given again, a lowering included.
    * `fold`: by Euler angles (`foldMix`), so the elbow bends before the forearm swings in. Kept until another key, a lowering included.
-   * `onHead`: its hand is at their head, and stays there as the head turns — see `tickTurn`
+   * `onHead`: its hand is at their head, and stays there as the head turns — see `tickTurn`.
+   * `snap`: shown or gone at once, e.g. as restored
    */
   setUpper(
     key: null | AnimationClipKey,
@@ -1017,6 +1021,7 @@ export class NpcAnimation {
       onHead = false,
       byWall = undefined as undefined | boolean,
       fold = false,
+      snap = false,
     } = {},
   ) {
     const u = this.upperOf(side);
@@ -1032,6 +1037,7 @@ export class NpcAnimation {
     }
     if (key !== null) u.key = key;
     u.target = key === null ? 0 : 1;
+    if (snap === true) [u.blend, u.swap] = [u.target, 1];
   }
 
   /**

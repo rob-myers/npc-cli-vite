@@ -1145,6 +1145,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               access: state.getHeldDoors(npc.key),
               dead: npc.anim.dead === true ? npc.anim.hurt?.key : undefined,
               phaser: state.phaserStateOf(npc.key),
+              crouch: npc.anim.dead === true ? undefined : ([undefined, "half", "full"] as const)[npc.anim.crouchLevel],
             })),
           },
         });
@@ -1442,7 +1443,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.view.forceUpdate();
       },
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
-        for (const { key, at, angle, skinKey, decorKey, lit, access, dead, phaser } of saved?.npcs ?? []) {
+        for (const { key, at, angle, skinKey, decorKey, lit, access, dead, phaser, crouch } of saved?.npcs ?? []) {
           if (key === w.player.key || w.n[key] !== undefined) {
             continue;
           }
@@ -1459,7 +1460,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             });
             const spawned = w.npc.npc[key];
             if (lit === true && spawned !== undefined) state.setNpcLit(spawned, true);
-            if (phaser === "armed") w.phasers?.arm(key);
+            if (crouch !== undefined) spawned?.anim.setCrouch(crouch === "full" ? 2 : 1, true);
+            if (phaser === "armed") w.phasers?.arm(key, { snap: true });
             state.restoreAccess({ key, access });
           } catch (e) {
             warn(`${key}: could not restore`, e); // e.g. no longer placable
