@@ -195,7 +195,6 @@ export const fromAnimationClipKey = {
   backwards: true,
   breathe: true,
   check_wrist: true,
-  check_wrist_avoid: true,
   collapse: true,
   collapsed: true,
   collapsed_drag: true,
@@ -623,7 +622,6 @@ export const fadeSecs: Record<
   backwards: { crouch_half_backwards: halfCrouchFadeSecs },
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
   check_wrist: {},
-  check_wrist_avoid: {},
   collapse: { collapsed: 0 },
   collapsed: {},
   collapsed_drag: {},
@@ -814,7 +812,7 @@ export type PoseKey = keyof typeof poseConfig.poses;
 export const poseConfig = {
   poses: {
     point: { upper: "point", avoid: "point_avoid", side: "right" },
-    check_wrist: { upper: "check_wrist", avoid: "check_wrist_avoid", side: "right" },
+    check_wrist: { upper: "check_wrist", avoid: null, side: "right" },
     talk_left: { upper: "talk_left", avoid: null, side: "left" },
   },
   near: 0.65,

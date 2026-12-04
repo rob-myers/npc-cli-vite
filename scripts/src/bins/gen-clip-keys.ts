@@ -950,9 +950,8 @@ const fidgetClips = {
     ],
     [150, 130],
   ),
-  check_wrist: wristPose("check_wrist", [40, 37.5, 15], 60, 25),
-  /** Raised from `check_wrist` whilst an npc is near: drawn in, though no forearm before the chest fits the box */
-  check_wrist_avoid: wristPose("check_wrist_avoid", [20, 15, 10], 120, 15),
+  /** The forearm level across the stomach, close to it: flexed 30, twisted in 90, bent 90 */
+  check_wrist: wristPose("check_wrist", [90, 60, 90], 90, 25),
   shrug: shrug("shrug", "breathe"),
   sit_rub_chin: rubChin("sit_rub_chin", "sit", [[35, 52.5, 15]], [135]),
   sit_shrug: shrug("sit_shrug", "sit"),
@@ -966,8 +965,6 @@ const fidgetClips = {
 
 /** Metres a fidget may reach out front past its base's box: forearms before the torso, which is thick */
 const frontLeeway: Partial<Record<string, number>> = {
-  check_wrist: 0.235,
-  check_wrist_avoid: 0.165,
   rub_chin: 0.095,
   sit_lean_forward: 0.015,
   shower: 0.055,

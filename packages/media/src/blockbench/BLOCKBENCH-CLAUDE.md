@@ -419,12 +419,15 @@ Each re-keyed bone eases along its path of poses over `hold` of the cycle (`over
 - **They never take more room than their base.** `gen-clip-keys` skins every frame and writes nothing if a
   fidget's box leaves its base's. The head's own vertices are left out, since a look turns it anyway.
 - **Except out front, by `frontLeeway`.** The torso is thick, so a forearm before it reaches past the face:
-  `check_wrist` 23.5cm, `check_wrist_avoid` 16.5cm, `rub_chin` 9.5cm, `wash_hands` 19cm, `shower` 5.5cm, `sit_toilet` 3.5cm, `sit_lean_forward` 1.5cm. Lain, up is their
+  `rub_chin` 9.5cm, `wash_hands` 19cm, `shower` 5.5cm, `sit_toilet` 3.5cm, `sit_lean_forward` 1.5cm. Lain, up is their
   front (`upLeeway`).
 - **A forearm stays clear of the torso, head and thighs**, along its whole path. Search against each bone's own
   box in its frame, leaving out the arms' overlap with the torso's sides at rest. A rough box misses it.
-- **`check_wrist` is eased in straight** by `setUpper`, with no waypoint, so its two poses were searched for clear
-  straight paths from rest and between them. That is why it needs the most leeway.
+- **`check_wrist` is eased in straight** by `setUpper`, with no waypoint, so its pose was searched for a clear
+  straight path from rest.
+  - Its forearm lies across the torso, about 0.2 px off it. That needs the upper arm twisted in along its own
+    length: flexed 30, twisted 90, then turned into ZYX keys. A ZYX `y` alone swings the elbow across the chest.
+  - So it reaches no further out than `breathe`, and needs no avoid pose.
 - So no hand reaches the head above the jaw. The elbow pokes out at least 7cm stood, 3.5cm sat, 5cm lain.
 - Stood, a hand to the chin goes by way of the hand folded up by the shoulder, else it swings out in front.
 - **The arms are stumps.** Nothing reads that needs hands, e.g. rubbing them. Lean on shoulders, weight and head.
@@ -433,8 +436,7 @@ Each re-keyed bone eases along its path of poses over `hold` of the cycle (`over
 |---|---|---|
 | `rub_chin` | right hand at the chin, rubbing | arm via [0,0,10] to [35,52.5,15], forearm 150, 130 |
 | `sit_rub_chin` | likewise | [35,52.5,15], 135 |
-| `check_wrist` | jsh `pose`, as `point`: right forearm level before the waist, held, head bowed 25 | [40,37.5,15], 60 |
-| `check_wrist_avoid` | its drawn-in pair whilst an npc is near: the wrist raised before the chest, head bowed 15 | [20,15,10], 120 |
+| `check_wrist` | jsh `pose`, as `point`: right forearm level across the stomach, close to it, held, head bowed 25 | [90,60,90], 90 |
 | `shrug` / `sit_` | shoulders lifted 0.7, forearms up 15, arms tucked 3, head tipped 8 | `over` 0.25 to 0.75 |
 | `sit_lean_forward` | leant 14 + 20, forearms on the thighs, looking ahead | arms [28,25,11] mirrored, 100 |
 | `lie_stretch` | shoulders pushed 0.5 down the bed, arms and legs straight, toes pointed 20, back arched 3 + 3 | |
