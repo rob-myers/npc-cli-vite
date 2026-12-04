@@ -115,6 +115,8 @@ export class NpcAnimation {
   gaitSecs = 0;
   /** true iff moving via agent in navmesh */
   moving = false;
+  /** Stopped mid-stride, their gait goes on this many seconds more, as they slow — see `startIdle` */
+  stopSecs = 0;
   /** Whilst a move short of `dist.shuffleTarget` steps on the spot — see `startShuffle` */
   shuffling = false;
   /** Whilst shuffling, the rest clip's upper body played on, as the shuffle keys the legs alone */
@@ -889,6 +891,7 @@ export class NpcAnimation {
 
   /** The ONLY way the clip on show changes: everything else fades out as `next` fades in */
   setPose(next: AnimationClipKey, { fade = fadeSecs[this.pose]?.[next] ?? defaultFadeSecs, force = false } = {}) {
+    this.stopSecs = 0; // any pose asked for, e.g. walking on, takes over
     if (next === this.pose && force === false) {
       return;
     }
@@ -1127,7 +1130,9 @@ export class NpcAnimation {
     this.face.rate = 0;
     const { aim } = this.face;
     if (aim?.untilRest === true) this.face.aim = null;
-    this.setPose(this.restKey, { force: this.moving });
+    // still fast, e.g. paused mid-stride: their gait goes on until slowed, else they slide in the rest pose
+    if (this.moving === true && this.speed > stopBelow) this.stopSecs = this.speed / agentConfig.maxAcceleration.idle;
+    else this.setPose(this.restKey, { force: this.moving });
     this.moving = false;
     // a look on the move they arrived before finishing: the rest of it on the spot
     if (aim?.untilRest === true) this.lookAt(this.bearingOf(aim.at), 0, aim.rate);
@@ -1316,8 +1321,9 @@ export class NpcAnimation {
     }
     this.tickRoomLit(delta);
 
-    if (this.moving === true) {
-      if (this.shuffling === false) this.syncGait(delta);
+    if (this.stopSecs > 0 && (this.stopSecs -= delta) <= 0) this.setPose(this.restKey);
+    if (this.moving === true || this.stopSecs > 0) {
+      if (this.moving === true && this.shuffling === false) this.syncGait(delta);
       const key = keyOf(this.moveClip);
       const action = this.mixer.clipAction(this.moveClip);
       if (this.shuffling === true) {
@@ -2134,6 +2140,8 @@ const longLookAngle = 30 * (Math.PI / 180);
  * and it meets that curve exactly at `arc = 0.3π`, so nothing jumps at the crossover.
  */
 const minLookSecs = 0.3;
+/** Slowing to a stop, their gait gives way to the rest pose under this speed */
+const stopBelow = 0.3;
 /** The least a superseding look takes, so a turn under way is slowed rather than stopped dead */
 const minStopSecs = 0.15;
 /**

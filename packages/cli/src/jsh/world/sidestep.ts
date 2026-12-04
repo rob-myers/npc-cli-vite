@@ -770,7 +770,9 @@ function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey
   const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
   if (npc === undefined || walker === undefined || npcKey === w.player?.key) return;
   const why = notFree(w, npc, s, true);
-  const way = headingOf(walker);
+  // where they go: their wanted velocity folds round whom they touch, which may flip the side
+  const [vx, , vz] = walker.agent?.velocity ?? [0, 0, 0];
+  const way = Math.hypot(vx, vz) > 0.1 ? { x: vx, y: vz } : null;
   // a look under way, e.g. a step's last, gives way to this one
   const looking = why === "busy" && npc.isLooking() && npc.isFading() === false;
   if ((why !== null && looking === false) || way === null)
