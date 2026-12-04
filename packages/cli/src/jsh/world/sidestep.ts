@@ -378,7 +378,7 @@ function makeWay(
         kind,
         orElse: orElse[kind] ?? null,
         tune,
-        npc: { ...npcQuery(w, npc), dragged: npc.anim.dragged },
+        npc: { ...npcQuery(w, npc), ...restOf(npc), dragged: npc.anim.dragged },
         walker: { ...npcQuery(w, walker), path: pathOnTo(walker), heading: headingOf(walker) },
         others: othersNear(w, npc, walker, s.stepping),
         bodies: npc.agentRadius + walker.agentRadius,
@@ -397,6 +397,13 @@ function makeWay(
     })
     .catch((e) => warn(`sidestep: ${e}`))
     .finally(() => s.stepping.delete(npc.key));
+}
+
+/** Where a slowing `npc` comes to rest, its poly looked up afresh, else nothing. Easing to rest, they cover half their speed's way */
+function restOf(npc: JshCli.Npc) {
+  const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
+  const t = npc.anim.stopSecs / 2;
+  return t <= 0 ? {} : { point: { x: npc.point.x + vx * t, y: npc.point.y + vz * t }, nodeRef: -1 };
 }
 
 /** Notes how far `npc`'s step has got, keeping where to once planned */

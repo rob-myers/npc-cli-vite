@@ -73,7 +73,7 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 ![makeWay](sidestep/sidestep-makeway.svg)
 
-`makeWay` runs for each npc the lookout finds, once per approach. It marks them stepping, so the lookout passes them by until it is over. It sends one `sidestep` plan op to the `fast` nav worker (`worker/sidestep.ts`, `planSidestep`), with the kind and every kind's tuning (`tune`) as its pane says, and emits the plan as a `sidestep` World event. With a step, it pauses `reactSecs` (0.05 to 0.15s) so they seem to react, checks `whyNot` again, as they may have been moved or turned meanwhile, and if still free has them `perform` it. The walker walks on.
+`makeWay` runs for each npc the lookout finds, once per approach. It marks them stepping, so the lookout passes them by until it is over. It sends one `sidestep` plan op to the `fast` nav worker (`worker/sidestep.ts`, `planSidestep`), with the kind and every kind's tuning (`tune`) as its pane says. One still slowing, e.g. a yield paused mid-walk, is planned from where they will stop (`restOf`), else they would step back to where they were. It emits the plan as a `sidestep` World event. With a step, it pauses `reactSecs` (0.05 to 0.15s) so they seem to react, checks `whyNot` again, as they may have been moved or turned meanwhile, and if still free has them `perform` it. The walker walks on.
 
 ## plan
 
