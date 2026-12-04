@@ -102,7 +102,7 @@ import { WorldContext } from "./world-context";
  * Npcs' phasers: whilst armed they stand and aim (`phaser_aim`, over the right arm on the move), drawn in to
  * `phaser_aim_avoid` whenever the arm would touch someone, a wall, a closed door or a live shield. The gun is in their
  * right hand whenever they carry one and stand, and a beam runs from it to the middle of a body part of their target whilst nothing is between
- * them. Theirs, not a process's: see `w.phasers`, jsh `phaser`, `service/phaser-beam` for the fades, and `docs/engagements.md`
+ * them. Theirs, not a process's: see `w.phasers`, jsh `aim` and `fire`, `service/phaser-beam` for the fades, and `docs/engagements.md`
  */
 export default function Phasers() {
   const w = useContext(WorldContext);
@@ -1444,7 +1444,7 @@ export type State = PhaserUniforms & {
   writeImpacts(): void;
   /** By npcKey: whoever is armed, or whose gun or beam still fades */
   arms: Map<string, ArmEntry>;
-  /** By npcKey: how jsh `phaser` overrides their phaser's look. Not saved */
+  /** By npcKey: how jsh `give` overrides their phaser's look. Not saved */
   looks: Map<string, Partial<PhaserLook>>;
   /** Overrides each npc's outcome as a shot meets them, e.g. set from jsh. `undefined` leaves it to the debug badge */
   decide: null | ShotDecide;

@@ -23,7 +23,7 @@ export type ArmEntry = {
   pitch: number;
   /** Where the arm points whilst tilted with no beam, along the pitched aim */
   tiltAt: THREE.Vector3;
-  /** Whose part they aim at, untargeted, since game `secs`: jsh `phaser kate at:rob part:head` */
+  /** Whose part they aim at, untargeted, since game `secs`: jsh `aim at:rob kate part:head` */
   /** Not `held`, it is let go of once aimed */
   aimAt: null | { npcKey: string; part: string; held: boolean; secs: number };
   /** The pitch kept in place of the detent: the last an aim at a part asked for */

@@ -9,7 +9,7 @@ A shield is a see-through panel that stops phaser fire. Anyone can walk through 
 | `ui/world/src/components/Phasers.tsx` | where a beam asks the shields to stop it |
 | `ui/world/src/worker/ray-cast.ts` | the nav worker's raycast, which reports the shields a ray passes (`docs/workers.md`) |
 | `ui/world/src/service/worker-data.ts` | `isColliderDecor`: a shield is a collider without being tagged one |
-| `cli/src/jsh/world/core.ts` | `shield`, `phaser` |
+| `cli/src/jsh/world/core.ts` | `shield`, `grant`, `revoke`, `inventory` |
 | `cli/src/jsh/world/decor.ts` | `decor`, which makes one |
 
 ## Making one
@@ -51,10 +51,10 @@ persist and travel with it when dropped. An npc must carry one to be granted any
 shield                              # shield-0 freq:1 (on)
 shield shield-0 --off               # or --on: off, it does nothing, and is drawn faintly
 shield shield-0 freq:3              # or freq:null, written to its meta
-phaser rob                          # { freqs, dead }
-phaser rob grant:"1 2 3"            # adds to what it knows
-phaser npc:rob revoke:"[1, 2]"      # takes from it
-phaser rob shoot:npc-0              # raises it, locked on; --raise for no target, --lower to put it away
+inventory rob | map phaser          # { freqs, dead, ... }
+grant rob 1 2 3                     # adds to what it knows: a number is a frequency
+grant rob exactly 1 2               # only these
+revoke rob 1 2                      # takes from it
 ```
 
 `--on` / `--off` is an override held by `w.shields`, lost when the shield is next made. A frequency

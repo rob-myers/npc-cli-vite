@@ -6,7 +6,7 @@ import { type GunAttachment, gunAttachments } from "./phaser-gun";
 export const beamStyles = ["plain", "lightning", "tesla", "static", "bolts"] as const;
 type BeamStyle = (typeof beamStyles)[number];
 
-/** How a phaser's beam looks: its item's meta, overridden by jsh `phaser` */
+/** How a phaser's beam looks: its item's meta, overridden by jsh `give` */
 export type PhaserLook = {
   style: BeamStyle;
   /** Any css colour three reads, e.g. `#4cf` or `orange` */

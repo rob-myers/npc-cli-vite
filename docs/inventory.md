@@ -54,7 +54,7 @@ After the slots come buttons for the player themself. A client gets only these. 
 
 Rules:
 
-- Turning psi or the phaser ON needs it. So does jsh `phaser`, which throws without one. Turning either off never does.
+- Turning psi or the phaser ON needs it. So do jsh `aim` and `fire`, which throw without one. Turning either off never does.
 - A phaser can be DEAD, and then cannot be raised: see `docs/shields.md`.
 - The first three slots are grouped apart from the items. Only psi and the phaser have keys (`q`, `e`). The rest are clicked.
 - `r` held turns the player to the pointer, phaser raised or not.
@@ -155,7 +155,14 @@ give phaser to:rob
 take rob item:phaser # gone outright, as `drop` puts it down
 take phaser from:rob
 drop rob items:phaser
+give shotgun to:rob   # a fitting: an attachment, or laser
+give phaser to:kate,rob   # several, also to:"kate rob" or to:$( echo medic-{0..5} )
+take shotgun from:rob
+inventory rob         # items, door keys, the phaser's look, fittings and frequencies
+has rob phaser && echo armed
 ```
+
+`give` and `take` tell a fitting from an item by name: `gunAttachments` and `laser`. `has` fails quietly, for `&&`.
 
 ### Keycards
 

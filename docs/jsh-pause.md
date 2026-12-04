@@ -101,11 +101,11 @@ later descendants.
     forgets them all, running groups keeping theirs unsaved. `<Jobs>` marks a saved override with a floppy disk
     icon. Autorun passes one per entry (`docs/autorun.md`).
 
-Opted out today, because each must work whilst the World is paused (e.g. `phaser rob --raise`):
+Opted out today, because each must work whilst the World is paused (e.g. `aim rob`):
 
 - `pick` (picking whilst paused),
 - `events` (it reports the pause itself),
-- `psi`, `phaser`, `give` and `drop` (each switches whilst paused) — `pose` pauses, though a kill still ends it,
+- `psi`, `aim` without `at:`, `lower`, `stow`, `give` and `drop` (each switches whilst paused) — `pose` pauses, though a kill still ends it,
 - `spawn` (spawning whilst paused),
 - `pause` and `play` (else `pause` would pause itself, and `play` start paused),
 - `awaitWorld` (it sets up the group).

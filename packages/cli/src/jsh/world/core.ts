@@ -2,8 +2,66 @@ import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both"
 import { type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
 import { agentConfig, npcConfig, npcFxKinds, type PoseKey, poseConfig, psiActions } from "@npc-cli/ui__world/const.npc";
 import { mapGroupsOf } from "@npc-cli/ui__world/geomorph";
+import { type GunAttachment, gunAttachments } from "@npc-cli/ui__world/phaser-gun";
 import { Task } from "@npc-cli/util";
-import { isStringInt, keys } from "@npc-cli/util/legacy/generic";
+import { isStringInt, keys, listOf } from "@npc-cli/util/legacy/generic";
+
+/**
+ * Raises their phaser and targets whoever its line crosses, as the player's raised phaser does.
+ * `at` aims at an npc's `part` (default chest), or turns them to a point. `--hold` keeps aiming at an npc until killed.
+ * `tilt` is down, level or up. Several npcs aim alike. See `docs/engagements.md`
+ * ```sh
+ * aim kate
+ * aim at:rob kate
+ * aim at:rob kate part:head --hold &
+ * aim at:$( pick 1 ) kate
+ * aim kate tilt:down
+ * aim at:rob guard-{0..2}
+ * ```
+ */
+export async function aim(
+  { api, args, w }: JshCli.RunArg,
+  opts: AimOpts = api.jsArg(args, { npc: "npcKey", "--hold": "hold" }),
+) {
+  if (opts.at === undefined) api.setPausable("world", false); // raises whilst paused
+  const npcKeys = namedNpcs({ api, args, w }, opts, true);
+  await Promise.all(npcKeys.map((npcKey) => aimOne({ api, w }, npcKey, opts)));
+}
+
+type AimOpts = {
+  npcKey?: string | string[];
+  at?: number | string | JshCli.PointAnyFormat;
+  part?: string;
+  hold?: boolean;
+  tilt?: number | string;
+};
+
+/** Raises their phaser and targets with it, then aims as `aim` asks */
+async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string, opts: AimOpts) {
+  const { at } = opts;
+  if (at === npcKey) throw Error(`${npcKey}: cannot aim at themself`);
+  w.npcFocus.target(npcKey);
+  if (w.npcFocus.phasers.has(npcKey) === false) throw Error(`${npcKey}: cannot aim`);
+  if (opts.tilt !== undefined) w.phasers.tilt(npcKey, tiltOf(opts.tilt));
+  if (typeof at === "string")
+    return aimAtPart({ api, w }, npcKey, {
+      npcKey: w.npc.get(at).key,
+      part: opts.part ?? "chest",
+      held: opts.hold === true,
+    });
+  if (at !== undefined)
+    await w.npc.get(npcKey).look({ at: typeof at === "number" ? at : w.helper.parseGroundPoint(at) });
+}
+
+/** A tilt by name, or as its detent: `-1`, `0` or `1` */
+function tiltOf(tilt: number | string) {
+  const detent =
+    typeof tilt === "string" && tilt in tiltByName ? tiltByName[tilt as keyof typeof tiltByName] : Number(tilt);
+  if (detent !== -1 && detent !== 0 && detent !== 1) throw Error("tilt: expected down, level or up");
+  return detent;
+}
+
+const tiltByName = { down: -1, level: 0, up: 1 } as const;
 
 /**
  * Get at most one decor containing a given point.
@@ -175,14 +233,11 @@ export function drop(
   opts: CarryOpts = api.jsArg(args, { npc: "npcKey" }, { array: { items: true } }),
 ) {
   api.setPausable("world", false);
-
-  opts.npcKey ??= getFirstUnknownNaked(opts) as string;
-  opts.items ??= [];
-
-  const npc = w.npc.get(opts.npcKey);
-  for (const name of opts.items) {
-    if (w.e.dropItem(npc.key, name) === false) throw Error(`${npc.key} has no ${name}, or no surface in reach`);
-  }
+  const { npcKeys, items } = carryOf(w, opts);
+  for (const npcKey of npcKeys)
+    for (const name of items) {
+      if (w.e.dropItem(npcKey, name) === false) throw Error(`${npcKey} has no ${name}, or no surface in reach`);
+    }
   w.view.forceUpdate();
 }
 
@@ -221,6 +276,42 @@ export async function* events<T extends JshCli.Event = JshCli.Event>(
 }
 
 /**
+ * Fires their phaser, raised and targeting first if need be: at whom its line crosses, else along it.
+ * `at` aims first, as `aim` does. It stays raised after. See `docs/engagements.md`
+ * ```sh
+ * fire kate
+ * fire at:rob kate
+ * fire at:rob kate part:head
+ * ```
+ */
+export async function fire({ api, args, w }: JshCli.RunArg, opts: AimOpts = api.jsArg(args, { npc: "npcKey" })) {
+  const npcKeys = namedNpcs({ api, args, w }, opts, true);
+  await Promise.all(
+    npcKeys.map(async (npcKey) => {
+      await aimOne({ api, w }, npcKey, { ...opts, hold: false });
+      await untilRaised({ api, w }, npcKey);
+      if (w.npcFocus.fire(npcKey) === false) throw Error(`${npcKey}: cannot fire`);
+    }),
+  );
+}
+
+/** Waits until their phaser is all the way up, or drawn in. A kill throws */
+async function untilRaised({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string) {
+  const task = new Task();
+  const handlers = api.handleStatus({ cleanup: () => task.cancel() });
+  try {
+    await task.run(() =>
+      task.until(
+        () => w.phasers.isRaised(npcKey) || w.phasers.isDrawnIn(npcKey) || w.phasers.isArmed(npcKey) === false,
+      ),
+    );
+  } finally {
+    handlers.dispose();
+  }
+  if (task.isCancelled === true) throw api.getKillError();
+}
+
+/**
  * Lists the npc effects, or shows one on an npc, from `0` to `1` of it — see `docs/skins.md`
  * ```sh
  * fx
@@ -244,12 +335,19 @@ export async function* fx({ args, w }: JshCli.RunArg) {
 }
 
 /**
- * `psi`, or items out of nothing — see `docs/inventory.md`
+ * `psi`, items out of nothing, or fittings for their phaser: an attachment, e.g. `shotgun`, or a `laser` sight.
+ * `beam` and `color` restyle their phaser, and `--plain` restores its own look. See `docs/inventory.md`
  * ```sh
  * give rob items:psi
  * give rob items:"psi phaser"
  * give npc:rob items:'["phaser","book","box"]'
  * give phaser to:rob
+ * give phaser to:kate,rob
+ * give phaser to:$( echo medic-{0..5} )
+ * give phaser to:kate beam:lightning color:#4cf
+ * give shotgun to:kate
+ * give laser to:kate
+ * give phaser to:kate --plain
  * ```
  */
 export function give(
@@ -257,61 +355,146 @@ export function give(
   opts: CarryOpts = api.jsArg(args, { npc: "npcKey", to: "npcKey", item: "items" }, { array: { items: true } }),
 ) {
   api.setPausable("world", false);
-  const { npcKey, items } = parseCarryOpts(opts);
+  const { npcKeys, items } = carryOf(w, opts);
+  const look = {
+    ...(opts.beam !== undefined && { style: opts.beam }),
+    ...(opts.color !== undefined && { color: String(opts.color) }),
+  } as NonNullable<Parameters<typeof w.phasers.setLook>[1]>;
+  const restyled = Object.keys(look).length > 0;
 
-  const npc = w.npc.get(npcKey);
-  for (const name of items) {
-    if (name !== "psi" && inventoryConfig.kinds.includes(name as ItemKind) === false)
-      throw Error(`unknown item: ${name}`);
-    if (w.e.giveItem(npc.key, name as ItemKind) === false) throw Error(`${npc.key} has no room for ${name}`);
+  for (const npcKey of npcKeys) {
+    for (const name of items) {
+      if (name === "laser" || isAttachment(name)) needPhaser(w, npcKey);
+      if (name === "laser") w.npcFocus.setLaser(npcKey, true);
+      else if (isAttachment(name)) w.phasers.setLook(npcKey, { attachment: name });
+      else if (name === "phaser" && w.e.hasItem(npcKey, "phaser"))
+        continue; // theirs is kept, maybe restyled
+      else if (name !== "psi" && inventoryConfig.kinds.includes(name as ItemKind) === false)
+        throw Error(`unknown item: ${name}`);
+      else if (w.e.giveItem(npcKey, name as ItemKind) === false) throw Error(`${npcKey} has no room for ${name}`);
+    }
+    if (opts["--plain"] === true || restyled) needPhaser(w, npcKey);
+    if (opts["--plain"] === true) w.phasers.setLook(npcKey, null);
+    if (restyled) w.phasers.setLook(npcKey, look);
   }
 }
 
-type CarryOpts = { npcKey?: string; items?: string[] };
+type CarryOpts = {
+  npcKey?: string | string[];
+  items?: string | string[];
+  beam?: string;
+  color?: string;
+  "--plain"?: boolean;
+};
 
-/** Naked args are items, after the npc's unless `to:` or `from:` names them */
-function parseCarryOpts(opts: CarryOpts) {
-  const naked = getUnknownNakeds(opts);
-  const npcKey = opts.npcKey ?? (naked.shift() as string);
-  return { npcKey, items: [...(opts.items ?? []), ...naked] };
+/** Throws unless they carry a phaser */
+function needPhaser(w: JshCli.WorldState, npcKey: string) {
+  if (w.e.hasItem(npcKey, "phaser") === false) throw Error(`${npcKey} carries no phaser: give phaser to:${npcKey}`);
+}
+
+/** Whom and what: `to:` or `from:` lists npcs, as does any word naming one. Any other word is an item */
+function carryOf(w: JshCli.WorldState, opts: CarryOpts) {
+  const words = getUnknownNakeds(opts);
+  const npcKeys = [...listOf(opts.npcKey), ...words.filter((word) => word in w.n)].map((key) => w.npc.get(key).key);
+  if (npcKeys.length === 0) throw Error("expected an npc, e.g. to:kate");
+  return { npcKeys, items: [...listOf(opts.items), ...words.filter((word) => !(word in w.n))] };
 }
 
 /**
+ * Door keys, or shield frequencies for their phaser: a number is a frequency. `exactly` revokes the rest of each kind
+ * given. See `docs/shields.md`
  * ```sh
- * grant npc:rob g0d29
- * grant npc:rob g0d{0..5}
+ * grant rob g0d29
  * grant rob g0d{0..5}
  * grant npc:rob all
+ * grant kate 1 2 3
+ * grant kate exactly 1 2
+ * grant kate exactly g0d3
  * ```
  */
-export function grant(
-  { api, args, w }: JshCli.RunArg,
-  opts: { npcKey: string; all?: boolean; doors?: Geomorph.GmDoorKey[] } = api.jsArg(args, { npc: "npcKey" }),
-) {
-  const npcKey = opts.npcKey ?? getFirstUnknownNaked(opts);
-  const npc = w.npc.get(npcKey);
-  const gdKeys =
-    opts.all === true
-      ? keys(w.door.byKey)
-      : (opts.doors ?? api.getJsOperands(args, opts).filter((op) => op !== npcKey));
+export function grant({ api, args, w }: JshCli.RunArg, opts: AccessOpts = api.jsArg(args, { npc: "npcKey" })) {
+  setAccess({ api, args, w }, opts, true);
+}
 
-  for (const gdKey of gdKeys) {
-    if (w.helper.isGmDoorKey(gdKey)) w.e.setAccess(npc.key, gdKey, true);
-    else throw Error(`invalid gdKey: ${gdKey}`);
-  }
+type AccessOpts = { npcKey?: string; all?: boolean; exactly?: boolean; doors?: Geomorph.GmDoorKey[] };
+
+/** `grant` or `revoke`: the words after the npc's are door keys and frequencies */
+function setAccess({ api, args, w }: Pick<JshCli.RunArg, "api" | "args" | "w">, opts: AccessOpts, held: boolean) {
+  const words = api.getJsOperands(args, opts).filter((word) => word !== "all" && word !== "exactly");
+  const npcName = opts.npcKey ?? words.shift();
+  if (npcName === undefined) throw Error("expected an npc, e.g. kate");
+  const { key } = w.npc.get(npcName);
+  const freqs = words.filter(isStringInt).map(Number);
+  const gdKeys =
+    opts.all === true ? keys(w.door.byKey) : [...(opts.doors ?? []), ...words.filter((x) => !isStringInt(x))];
+  for (const gdKey of gdKeys) if (w.helper.isGmDoorKey(gdKey) === false) throw Error(`invalid gdKey: ${gdKey}`);
+  const exactly = held === true && opts.exactly === true;
+
+  if (exactly && gdKeys.length > 0) for (const gdKey of w.e.getHeldDoors(key) ?? []) w.e.setAccess(key, gdKey, false);
+  for (const gdKey of gdKeys) w.e.setAccess(key, gdKey as Geomorph.GmDoorKey, held);
+  if (freqs.length === 0) return;
+  needPhaser(w, key);
+  const known = new Set(exactly ? [] : w.shields.freqsOf(key));
+  for (const freq of freqs) held ? known.add(freq) : known.delete(freq);
+  w.shields.tune(key, [...known]);
 }
 
 /**
- * What the player's presses do: an item is walked to and taken, whilst their phaser is out an npc
+ * Succeeds if they carry everything named, else fails quietly, for `&&`. A fitting counts: an attachment, or `laser`
+ * ```sh
+ * has kate phaser && fire at:rob kate
+ * has kate psi
+ * has kate phaser shotgun
+ * ```
+ */
+export function has({ api, args, w }: JshCli.RunArg) {
+  api.setPausable("world", false);
+  const [npcName, ...names] = args;
+  const { key } = w.npc.get(npcName);
+  if (names.every((name) => carries(w, key, name)) === false) throw api.getShError("", 1);
+}
+
+/** Whether they carry `name`: an item, `psi`, or a fitting of their phaser */
+function carries(w: JshCli.WorldState, npcKey: string, name: string) {
+  if (name === "laser") return w.npcFocus.lasers.has(npcKey);
+  if (isAttachment(name)) return w.e.hasItem(npcKey, "phaser") && w.phasers.lookOf(npcKey).attachment === name;
+  return w.e.hasItem(npcKey, name as ItemKind);
+}
+
+function isAttachment(name: string): name is GunAttachment {
+  return gunAttachments.includes(name as GunAttachment);
+}
+
+/**
+ * Given an npc, what they carry: items, door keys, and their phaser's look, fittings and frequencies.
+ * Bare, what the player's presses do: an item is walked to and taken, whilst their phaser is out an npc
  * is its target, and whilst psi is raised an npc's thought is read. Idempotent, as `predicates` — see `docs/inventory.md`
  * ```sh
+ * inventory kate
  * inventory
  * inventory off
  * ```
  */
 export function inventory({ args, w }: JshCli.RunArg) {
   if (args[0] === "off") w.e.keyedListener.delete("inventory");
+  else if (args[0] !== undefined) return carriedBy(w, w.npc.get(args[0]).key);
   else w.e.addKeyedListener("inventory", onInventoryEvent);
+}
+
+/** What they carry, as `inventory kate` prints it */
+function carriedBy(w: JshCli.WorldState, npcKey: string) {
+  const items = (w.e.carried[npcKey]?.items ?? []).map((def) => def.meta?.item as string);
+  const phaser = w.e.hasItem(npcKey, "phaser") && {
+    ...w.phasers.lookOf(npcKey),
+    laser: w.npcFocus.lasers.has(npcKey),
+    freqs: [...w.shields.freqsOf(npcKey)],
+    dead: w.shields.phaserOf(npcKey)?.meta?.dead ?? [],
+  };
+  return {
+    items: w.e.hasItem(npcKey, "psi") ? ["psi", ...items] : items,
+    doors: w.e.getHeldDoors(npcKey) ?? [],
+    ...(phaser !== false && { phaser }),
+  };
 }
 
 /** Metres past an item's reach it is still taken from: a walk up to it stops a little short */
@@ -726,6 +909,18 @@ function marksOf({ api, w }: Pick<JshCli.RunArg, "api" | "w">) {
       return () => void (navpaths?.marks.get(group) === marks && navpaths.clearMarks(group));
     },
   };
+}
+
+/**
+ * Lowers their phaser, kept in hand. See `stow`
+ * ```sh
+ * lower kate
+ * lower guard-{0..2}
+ * ```
+ */
+export function lower({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
+  api.setPausable("world", false);
+  w.phasers.disarm(...namedNpcs({ api, args, w }, opts));
 }
 
 /**
@@ -1146,113 +1341,6 @@ export async function* pick(ct: JshCli.RunArg) {
   }
 }
 
-/**
- * An npc's phaser: `shoot` raises it, locked on an npc through a body `part`; `grant` and `revoke` are the shield
- * frequencies it knows — bare, what it knows. Theirs, so it returns at once: see `docs/shields.md`.
- * `--target` targets whoever its line crosses, as the player's raised phaser does, until `--fire` or `--cancel`.
- * `at` targets, aiming at another's `part` (default chest): `--held` keeps aiming until killed. It pauses with the World.
- * `tilt` is a detent: -1 down, 0 level, 1 up. `--laser` shows a laser dot, as the player's does, and `laser:false` stops it.
- * `--lower` keeps the gun in hand. `--stow` puts it away, until raised again.
- * See `docs/engagements.md`
- * ```sh
- * phaser rob
- * phaser rob shoot:npc-0
- * phaser rob shoot:npc-0 part:hips
- * phaser rob --raise
- * phaser rob --lower
- * phaser rob --stow
- * phaser rob --target tilt:-1
- * phaser kate at:rob part:leftarm
- * phaser kate at:rob part:head --held &
- * phaser rob --fire
- * phaser rob --cancel
- * phaser rob --laser
- * phaser rob grant:"1 2 3"
- * phaser npc:rob revoke:"[1, 2]"
- * phaser rob beam:lightning color:#4cf
- * phaser rob attachment:shotgun
- * phaser rob attachment:none
- * phaser rob --reset-look
- * ```
- */
-export async function phaser(
-  { api, args, w }: JshCli.RunArg,
-  opts: PhaserOpts = api.jsArg(
-    args,
-    {
-      npc: "npcKey",
-      "--raise": "raise",
-      "--lower": "lower",
-      "--stow": "stow",
-      "--target": "target",
-      "--fire": "fire",
-      "--cancel": "cancel",
-      "--laser": "laser",
-      "--held": "held",
-      "--reset-look": "resetLook",
-    },
-    { array: { grant: true, revoke: true } },
-  ),
-): Promise<unknown> {
-  if (opts.at === undefined) api.setPausable("world", false); // raises whilst paused
-  opts.npcKey ??= getFirstUnknownNaked(opts) as string;
-  const { key } = w.npc.get(opts.npcKey);
-  if (opts.lower === true) return void w.phasers.disarm(key); // which needs no phaser
-  if (opts.stow === true) return void w.phasers.stow(key);
-  if (opts.cancel === true) return void w.npcFocus.cancel(key);
-  if (opts.laser !== undefined) return void w.npcFocus.setLaser(key, opts.laser !== false && opts.laser !== "false");
-  if (w.e.hasItem(key, "phaser") === false) throw Error(`${key} carries no phaser: give ${key} item:phaser`);
-
-  if (opts.resetLook === true) w.phasers.setLook(key, null);
-  const look = {
-    ...(opts.beam !== undefined && { style: opts.beam }),
-    ...(opts.color !== undefined && { color: String(opts.color) }),
-    ...(opts.attachment !== undefined && { attachment: opts.attachment === "none" ? null : opts.attachment }),
-  } as Parameters<typeof w.phasers.setLook>[1];
-  if (Object.keys(look ?? {}).length > 0) w.phasers.setLook(key, look);
-  const acts = [opts.shoot, opts.at, opts.tilt, opts.grant, opts.revoke].some((x) => x !== undefined);
-  if (
-    (opts.resetLook === true || Object.keys(look ?? {}).length > 0) &&
-    !acts &&
-    !opts.raise &&
-    !opts.target &&
-    !opts.fire
-  )
-    return w.phasers.lookOf(key);
-
-  if (opts.grant !== undefined || opts.revoke !== undefined) {
-    const [grant, revoke] = [opts.grant ?? [], opts.revoke ?? []].map((freqs) => freqs.map(Number));
-    if ([...grant, ...revoke].some(Number.isNaN)) throw Error("grant, revoke: expected numbers");
-    const known = new Set([...w.shields.freqsOf(key), ...grant]);
-    for (const freq of revoke) known.delete(freq);
-    w.shields.tune(key, [...known]);
-  }
-  if (opts.tilt !== undefined) {
-    const tilt = Number(opts.tilt);
-    if (tilt !== -1 && tilt !== 0 && tilt !== 1) throw Error("tilt: expected -1, 0 or 1");
-    w.phasers.tilt(key, tilt);
-    if (opts.target !== true && opts.fire !== true) return;
-  }
-  if (opts.at !== undefined) {
-    const at = w.npc.get(opts.at).key;
-    w.npcFocus.target(key);
-    if (w.npcFocus.phasers.has(key) === false) throw Error(`${key}: cannot target`);
-    return aimAtPart({ api, w }, key, { npcKey: at, part: opts.part ?? "chest", held: opts.held === true });
-  }
-  if (opts.target === true || opts.fire === true) {
-    if (opts.target === true) w.npcFocus.target(key);
-    if (w.npcFocus.phasers.has(key) === false) throw Error(`${key}: not targeting: phaser ${key} --target`);
-    if (opts.fire === true && w.npcFocus.fire(key) === false) throw Error(`${key}: cannot fire`);
-    return;
-  }
-  if (opts.shoot !== undefined || opts.raise === true) {
-    const at = opts.shoot === undefined ? null : w.npc.get(opts.shoot).key;
-    return void w.phasers.arm(key, { at, part: opts.part ?? "head" });
-  }
-  const { freqs = [], dead = [] } = w.shields.phaserOf(key)?.meta ?? {};
-  return { freqs, dead, look: w.phasers.lookOf(key) };
-}
-
 /** Aims `npcKey` at a part (`w.phasers.aimAt`) until let go of: once aimed, else by a tilt, a cancel or lowering. A kill lets go */
 async function aimAtPart(
   { api, w }: Pick<JshCli.RunArg, "api" | "w">,
@@ -1272,29 +1360,6 @@ async function aimAtPart(
   if (w.phasers.arms.get(npcKey)?.aimAt === aimed) w.phasers.aimAt(npcKey, null);
   throw api.getKillError();
 }
-
-type PhaserOpts = {
-  npcKey?: string;
-  at?: string;
-  held?: boolean;
-  shoot?: string;
-  part?: string;
-  raise?: boolean;
-  lower?: boolean;
-  stow?: boolean;
-  target?: boolean;
-  fire?: boolean;
-  cancel?: boolean;
-  laser?: boolean | string;
-  tilt?: number | string;
-  grant?: (number | string)[];
-  revoke?: (number | string)[];
-  /** The look: see `w.phasers.setLook` */
-  beam?: string;
-  color?: string;
-  attachment?: string;
-  resetLook?: boolean;
-};
 
 export function play({ api, w }: JshCli.RunArg) {
   api.setPausable("world", false); // else it starts paused
@@ -1507,7 +1572,7 @@ const posing = new Map<string, (why: "replaced") => void>();
 /**
  * Psi on, or `off`: their hand goes to their temple. The player's, unless npcs are named. See `w.e.setPsi`.
  * `on` focuses it on someone, raising it if need be, and `act` acts on them. See `docs/psi.md`.
- * It is theirs, not a process's, so like `phaser` it returns at once
+ * It is theirs, not a process's, so like `aim` it returns at once
  * ```sh
  * psi
  * psi off
@@ -1649,28 +1714,16 @@ export async function remove(
 }
 
 /**
+ * The inverse of `grant`: door keys, or shield frequencies of their phaser
  * ```sh
- * revoke npc:rob g0d29
- * revoke npc:rob g0d{0..5}
+ * revoke rob g0d29
  * revoke rob g0d{0..5}
  * revoke npc:rob all
+ * revoke kate 3
  * ```
  */
-export function revoke(
-  { api, args, w }: JshCli.RunArg,
-  opts: { npcKey: string; all?: boolean; doors?: Geomorph.GmDoorKey[] } = api.jsArg(args, { npc: "npcKey" }),
-) {
-  const npcKey = opts.npcKey ?? getFirstUnknownNaked(opts);
-  const npc = w.npc.get(npcKey);
-  const gdKeys =
-    opts.all === true
-      ? keys(w.door.byKey)
-      : (opts.doors ?? api.getJsOperands(args, opts).filter((op) => op !== npcKey));
-
-  for (const gdKey of gdKeys) {
-    if (w.helper.isGmDoorKey(gdKey)) w.e.setAccess(npc.key, gdKey, false);
-    else throw Error(`invalid gdKey: ${gdKey}`);
-  }
+export function revoke({ api, args, w }: JshCli.RunArg, opts: AccessOpts = api.jsArg(args, { npc: "npcKey" })) {
+  setAccess({ api, args, w }, opts, false);
 }
 
 /**
@@ -1732,7 +1785,7 @@ export async function say(
 
 /**
  * Switch shields on/off, define their frequency, or just list them all.
- * A shield is a decor rect with `meta.shield`, see `w.shields` and `phaser`.
+ * A shield is a decor rect with `meta.shield`, see `w.shields` and `grant`.
  * ```sh
  * shield
  * shield shield-1 --off
@@ -1896,11 +1949,25 @@ export async function spawn(
 }
 
 /**
- * The inverse of `give`: `psi`, or items taken away outright, not put down
+ * Puts their phaser away, lowered and out of hand, until `aim` draws it again
+ * ```sh
+ * stow kate
+ * ```
+ */
+export function stow({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
+  api.setPausable("world", false);
+  w.phasers.stow(...namedNpcs({ api, args, w }, opts));
+}
+
+/**
+ * The inverse of `give`: `psi`, items taken away outright, not put down, or fittings off their phaser
  * ```sh
  * take rob item:phaser
  * take rob items:"psi phaser"
  * take phaser from:rob
+ * take phaser from:kate,rob
+ * take shotgun from:kate
+ * take laser from:kate
  * ```
  */
 export function take(
@@ -1908,12 +1975,15 @@ export function take(
   opts: CarryOpts = api.jsArg(args, { npc: "npcKey", from: "npcKey", item: "items" }, { array: { items: true } }),
 ) {
   api.setPausable("world", false);
-  const { npcKey, items } = parseCarryOpts(opts);
+  const { npcKeys, items } = carryOf(w, opts);
 
-  const npc = w.npc.get(npcKey);
-  for (const name of items) {
-    if (w.e.revokeItem(npc.key, name as ItemKind) === false) throw Error(`${npc.key} has no ${name}`);
-  }
+  for (const npcKey of npcKeys)
+    for (const name of items) {
+      if (carries(w, npcKey, name) === false) throw Error(`${npcKey} has no ${name}`);
+      if (name === "laser") w.npcFocus.setLaser(npcKey, false);
+      else if (isAttachment(name)) w.phasers.setLook(npcKey, { attachment: null });
+      else w.e.revokeItem(npcKey, name as ItemKind);
+    }
 }
 
 /**
@@ -2007,7 +2077,7 @@ export async function* w(ct: JshCli.RunArg) {
 /** Skins to cycle through: those listed, else one by its exact key, else those starting with it, else `undefined` */
 function skinsOf(w: JshCli.WorldState, as: undefined | string | string[]): undefined | string[] {
   if (as === undefined) return undefined;
-  if (Array.isArray(as) || as.includes(",")) return (Array.isArray(as) ? as : as.split(",")).filter(Boolean);
+  if (Array.isArray(as) || /[\s,]/.test(as)) return listOf(as);
   const keys = w.npc.skin.entries.map((e) => e.key);
   if (keys.includes(as)) return [as];
   const matched = keys.filter((key) => key.startsWith(as));
@@ -2167,6 +2237,21 @@ function isArrayOfPoints(x: unknown): x is JshCli.PointAnyFormat[] {
   return Array.isArray(x) && typeof x[0] !== "number";
 }
 
+/** The npcs named, by `npc:` or as words, each a list, e.g. `kate,rob`. With `phaser`, each must carry one */
+function namedNpcs(
+  { api, args, w }: Pick<JshCli.RunArg, "api" | "args" | "w">,
+  opts: { npcKey?: string | string[] },
+  phaser = false,
+) {
+  const named = [...listOf(opts.npcKey), ...api.getJsOperands(args, opts).flatMap(listOf)];
+  if (named.length === 0) throw Error("expected an npc, e.g. kate");
+  return named.map((name) => {
+    const { key } = w.npc.get(name);
+    if (phaser === true) needPhaser(w, key);
+    return key;
+  });
+}
+
 /**
  * Get first naked arg (no colon, no hyphen prefix) not in `booleanJsOptSomewhere`
  * @see {booleanJsOptSomewhere}
@@ -2208,16 +2293,11 @@ const booleanJsOptSomewhere = {
   facing: true,
   far: true,
   fast: true,
-  fire: true,
   force: true,
-  laser: true,
   held: true,
-  lower: true,
   nav: true,
   near: true,
   point: true,
-  raise: true,
   shuffle: true,
   strafe: true,
-  target: true,
 };

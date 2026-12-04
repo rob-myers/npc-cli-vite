@@ -7,7 +7,7 @@ The ONLY doc for it. Carrying, raising and aiming the phaser are in `docs/invent
 
 ![a shot: fire, lock on, strike, and where each npc met is given an outcome](engagements/shot-flow.svg)
 
-1. **Fire.** The player's `m`, jsh `phaser rob --fire`, or `w.phasers.fireAlong`. It emits `phaser-fired` (`by`, `charge`).
+1. **Fire.** The player's `m`, jsh `fire rob`, or `w.phasers.fireAlong`. It emits `phaser-fired` (`by`, `charge`).
 2. **Lock on.** Once the raised phaser's muzzle is on target, the beam locks on (`w.phasers.shoot`). Each npc it will meet is given an **outcome** here or as it lands.
 3. **Strike.** A frame or two later the beam arrives (`strike`). Each npc met emits `npc-shot` (`by`, `npcKey`, `part`, `outcome`) and the outcome takes effect.
 
@@ -162,7 +162,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 
 ## Targeting
 
-`NpcFocus` (`w.npcFocus`) holds who targets whom. An npc's phaser shows as a red dot over its target's head, several side by side. The player's, and any with a laser, has its laser dot on them instead: pulsing whilst on whom it meets (`laser-pulse` in `world.css`). Psi shows no mark.
+`NpcFocus` (`w.npcFocus`) holds who targets whom. The player's phaser, and any with a laser, shows a laser dot on whom it targets: pulsing whilst on whom it meets (`laser-pulse` in `world.css`). Psi shows no mark.
 
 **The phaser.** Whilst the player's phaser is raised it targets (`w.npcFocus.target`, on its `phasers` event). So does one with a laser.
 
@@ -174,7 +174,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - One it passes over or beside is not targeted, so whoever is behind them may be.
   - It is found each frame on the main thread (`syncTarget`), so a strafe or `r` sweeps it. A wall between is never crossed.
 - **Height.** The aim's ray (`w.phasers.aimRay`) starts at the muzzle, so it follows stand, half crouch and full crouch.
-  - jsh `phaser rob tilt:-1` tilts anyone a detent up or down (`tilt`): −8°, level, +8° (`tiltRad`). The arm pitches to suit, easing over `tiltSecs`, and aims fully along it past `pitchFullRad`. Lowering levels it.
+  - jsh `aim rob tilt:down` tilts anyone a detent up or down (`tilt`: `down`, `level`, `up`): −8°, level, +8° (`tiltRad`). The arm pitches to suit, easing over `tiltSecs`, and aims fully along it past `pitchFullRad`. Lowering levels it.
   - The player has no key for it: detents were hard to aim with.
 - **The dot.** On someone, the red dot pulses, and is where that ray meets their parts (`placeOn`, the entry's `met`), by the same box test a shot makes (`partOnRay`), each frame. It culls first: missing a cylinder `cullRadius` about them in plan, nothing is tested, else only bones within reach of the ray's heights across them.
 - With no one met, a small red dot marks where a shot at no one would land (`placeEnd`), drawn along the live aim. The player's alone. None is drawn where nothing stops it (`what: "nothing"`), e.g. out of a hull window.
@@ -189,13 +189,14 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - `e` whilst charging cancels it (`cancelCharge`): it sputters out over `coolSecs`, the phaser left raised, and none charges meanwhile. Focus leaving the World cancels too.
   - On touch, raised, hold a finger anywhere, then put a second down at least `fireTouchDelayMs` later: it charges where they face, without turning them, and letting it go fires. Letting go of the first cancels (`onFireTouch`). The camera ignores both meanwhile, and a long press opens no menu whilst armed.
   - It has no effect on the outcome yet.
-- **Anyone may target**, through jsh: `phaser rob --target`, `tilt:1`, `--fire`, `--cancel`. An npc's ends when fired or cancelled, and shows a dot over whom it targets.
+- **Anyone may target**, through jsh: `aim rob` raises it and targets, `fire rob` fires (aiming first if need be), `lower rob` and `stow rob` put it down or away. Each takes several npcs. An npc's ends when fired or lowered.
 - **Decor** stops a shot, as an obstacle does: a quad, bar a switch or a keycard, e.g. a screen or a box on a table (`stopsShots`). Its box is the cuboid drawn. A shot ending on one reports `what: "decor"` and its `decorKey`, in `phaser-struck` too. So a box between hides whoever is behind it from a phaser's target.
-- **Aiming at a part.** jsh `phaser kate at:rob part:leftarm` targets, and aims kate at the middle of that part (`w.phasers.aimAt`).
+- **Aiming at a part.** jsh `aim at:rob kate part:leftarm` targets, and aims kate at the middle of that part (`w.phasers.aimAt`). `at:` a point turns her to it instead.
   - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after).
-  - It is let go of once aimed (`aimedRad`, else `aimSecs`), and the command then ends. With `--held` it follows them until killed, a tilt, a cancel or lowering, and firing keeps her targeting. Either pauses with the World.
-  - The ray still decides what is met, so a forearm in front takes it. `shoot:` names a part with no ray at all.
-- **A laser** gives an npc the player's laser dot (`showsDot`): a target icon in their menu (`PickMenu`, joined to "phaser") or "sight" in their speech menu, disabled without a phaser. Or jsh `phaser kate --laser` (`laser:false` takes it). Theirs then targets whilst raised, and stays after firing, as the player's does (`w.npcFocus.setLaser`, `lasers`). It is not saved.
+  - It is let go of once aimed (`aimedRad`, else `aimSecs`), and the command then ends. With `--hold` it follows them until killed, a tilt, a cancel or lowering, and firing keeps her targeting. Either pauses with the World.
+  - The ray still decides what is met, so a forearm in front takes it.
+  - `fire at:rob kate` aims so, then fires once raised. Drawn in, e.g. by a neighbour, it refuses.
+- **A laser** gives an npc the player's laser dot (`showsDot`): a target icon in their menu (`PickMenu`, joined to "phaser") or "sight" in their speech menu, disabled without a phaser. Or jsh `give laser to:kate` (`take laser from:kate`). Theirs then targets whilst raised, and stays after firing, as the player's does (`w.npcFocus.setLaser`, `lasers`). It is not saved.
 
 **Psi** focuses on someone to act on them: see `docs/psi.md`.
 
@@ -204,10 +205,10 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 A phaser's look is its beam's style and colour, and its attachment (`PhaserLook`, `service/phaser-look.ts`).
 
 - It comes from its item's meta, saved with the map: `beam`, `beam-color`, `attachment`. A bad value is ignored.
-- jsh `phaser` overrides it until the page reloads (`w.phasers.setLook`, `lookOf`):
-  - `phaser rob beam:lightning color:#4cf`, `phaser rob attachment:shotgun`
-  - `attachment:none` takes the attachment off, and `--reset-look` drops the override.
-  - Given only these, it prints the look.
+- jsh `give` overrides it until the page reloads (`w.phasers.setLook`, `lookOf`):
+  - `give phaser to:rob beam:lightning color:#4cf`, `give shotgun to:rob`
+  - `take shotgun from:rob` takes the attachment off, and `give phaser to:rob --plain` drops the override.
+  - `inventory rob` prints it, with their laser and frequencies.
 - With the bar's phaser debug shown, the phaser slot's right-click menu does the same for the player: each of beam, color and attachment cycles on a press, the menu kept open (`lookMenu` in `WorldHud`).
 - Changing a look recasts.
 - Each gun and each beam segment carries its own colour (`gunTint`, `beamColor`). Over a pale deck it is drawn as its hue, fully saturated at `phaserLook.paleLightness` (`beamRgb`).
