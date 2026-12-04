@@ -134,9 +134,16 @@ export const sidestepApi = {
   isStepping: (npcKey: string) => watcher?.s.stepping.has(npcKey) === true,
   /**
    * `npcKey` makes way for `walkerKey` now, as the lookout would: `null`, else why not, e.g. sidestep is off.
-   * With `ownSide`, the step keeps to their side of their room's doors
+   * With `ownSide`, the step keeps to their side of their room's doors. With `only`, it is that kind, e.g. `turn`
    */
-  makeWayNow(w: JshCli.WorldState, npcKey: string, walkerKey: string, cause: string, ownSide = false): null | string {
+  makeWayNow(
+    w: JshCli.WorldState,
+    npcKey: string,
+    walkerKey: string,
+    cause: string,
+    ownSide = false,
+    only?: ReturnType<typeof choicesFor>["kind"],
+  ): null | string {
     const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
     if (watcher === null) return "sidestep is off";
     if (npc === undefined || walker === undefined) return "gone";
@@ -146,7 +153,7 @@ export const sidestepApi = {
     const by = look.asked.get(npcKey)?.walker;
     if (by !== undefined && w.n[by]?.via != null) return `${by} bends past`; // else they step into the bend
     look.noteAsked(npcKey, walkerKey, w.gameTime.now());
-    makeWay(w, npc, walker, s, { cause, ownSide });
+    makeWay(w, npc, walker, s, { cause, ownSide, only });
     return null;
   },
 };

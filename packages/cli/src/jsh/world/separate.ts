@@ -1,4 +1,5 @@
 import type { Polyline } from "@npc-cli/ui__world";
+import { agentConfig } from "@npc-cli/ui__world/const.npc";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
@@ -201,10 +202,15 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
     seen.acted = true; // once an episode
     // pausing ends the episode, as they are no walker: so once a meeting, not again within twice `maxSecs`
     if (now < seen.actedAt + 2 * r.maxSecs) continue;
-    const [yielder, other] = [x.yielder, x.npcs.find((n) => n !== x.yielder)];
+    /** Whether `n` can stop before the meeting */
+    const canStop = (n: JshCli.Npc) => n.anim.speed / agentConfig.maxAcceleration.idle <= (x.inSecs ?? 0);
+    const [chosen, rest] = [x.yielder, x.npcs.find((n) => n !== x.yielder)];
+    // the other yields in their place if only they can stop in time. Neither can, the one chosen still brakes
+    const swap = rest !== undefined && canStop(chosen) === false && canStop(rest);
+    const [yielder, other] = swap ? [rest, chosen] : [chosen, rest];
     if (other === undefined || s.paused.has(yielder.key)) continue;
     // one about to stop, or stepping aside, is passed, not yielded to: the crowd's avoidance suffices, else a redirect
-    if (aboutToStop(other) || sidestepApi.isStepping(other.key)) continue;
+    if (aboutToStop(other) || sidestepApi.isStepping(other.key) || byWasd(w, yielder)) continue;
     // their move's pace, as they walk on at it, not their agent's: just set off, it is still an idle one
     const [route, speed] = [routeOf(yielder), yielder.anim.maxSpeedFor() || walkSpeed];
     if (w.e.pauseMove(yielder.key) === false) continue;
@@ -217,6 +223,7 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
       speed,
       dst: { x: yielder.last.dst.x, y: yielder.last.dst.y },
       stepNow: r.step === "now",
+      turn: canStop(yielder) === false,
     });
     seen.actedAt = now;
     say(s, `${ansi.Orange}${yielder.key} yields${ansi.Reset} to ${other.key}, meeting in ${x.inSecs?.toFixed(1)}s`);
@@ -280,7 +287,14 @@ function endPause(w: JshCli.WorldState, s: Separate, npcKey: string, pause: Paus
   if (npc === undefined || w.e.pausedMoves.has(npcKey) === false) return void s.paused.delete(npcKey); // ended elsewhere
   // sidestep steps them aside once the other's corners reach them, rather than once near: retried until it takes it
   if (pause.stepNow && other?.isMoving() === true && cornersReach(other, npc)) {
-    const why = sidestepApi.makeWayNow(w, npcKey, pause.for, "yields", settings.headOn.side === "own");
+    const why = sidestepApi.makeWayNow(
+      w,
+      npcKey,
+      pause.for,
+      "yields",
+      settings.headOn.side === "own",
+      pause.turn ? "turn" : undefined,
+    );
     if (why === null) pause.stepNow = false;
     else if (why !== pause.stepWhy) say(s, `${ansi.Orange}${npcKey} not stepped aside yet${ansi.Reset}: ${why}`);
     pause.stepWhy = why;
@@ -908,6 +922,8 @@ type Paused = {
   /** Still to ask sidestep to step them aside, as `step: "now"` says, and why it last would not */
   stepNow: boolean;
   stepWhy?: null | string;
+  /** Neither could stop before the meeting, so their step is a `turn`, side-on */
+  turn: boolean;
   /** Whilst the worker finds their corners afresh — see `refreshRoute` */
   asking?: boolean;
 };
