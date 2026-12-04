@@ -1,156 +1,168 @@
 <?xml version="1.0" encoding="utf-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-<defs>
-<clipPath id="cloth"><path d="M16 64h16v4h-16zM80 64h64v4h-64zM176 64h32v4h-32zM16 68h16v4h-16zM80 68h64v4h-64zM176 68h32v4h-32zM16 72h8v4h-8zM80 72h64v4h-64zM176 72h32v4h-32zM16 76h8v4h-8zM80 76h64v4h-64zM176 76h32v4h-32zM0 80h24v4h-24zM40 80h184v4h-184zM0 84h24v4h-24zM40 84h184v4h-184zM0 88h24v4h-24zM40 88h184v4h-184zM0 92h24v4h-24zM40 92h184v4h-184zM0 96h24v4h-24zM40 96h184v4h-184zM40 100h16v4h-16zM64 100h160v4h-160zM64 104h160v4h-160zM64 108h160v4h-160zM64 112h160v4h-160zM64 116h160v4h-160zM64 120h160v4h-160zM64 124h160v4h-160zM116 140h4v4h-4zM136 140h4v4h-4zM160 152h28v4h-28zM212 152h12v4h-12zM20 156h4v4h-4zM160 156h28v4h-28zM212 156h12v4h-12zM0 160h24v4h-24zM40 160h4v4h-4zM52 160h12v4h-12zM160 160h28v4h-28zM212 160h12v4h-12zM40 164h16v4h-16zM212 168h4v4h-4zM160 176h64v4h-64zM160 180h64v4h-64zM80 192h16v4h-16zM144 192h32v4h-32zM80 196h16v4h-16zM144 196h32v4h-32zM88 200h8v4h-8zM144 200h32v4h-32zM88 204h8v4h-8zM144 204h32v4h-32zM64 208h8v4h-8zM88 208h104v4h-104zM64 212h8v4h-8zM88 212h104v4h-104zM64 216h8v4h-8zM88 216h104v4h-104zM212 216h40v4h-40zM24 220h4v4h-4zM64 220h8v4h-8zM88 220h104v4h-104zM212 220h40v4h-40zM4 224h4v4h-4zM24 224h36v4h-36zM64 224h8v4h-8zM88 224h104v4h-104zM212 224h40v4h-40zM0 228h8v4h-8zM56 228h16v4h-16zM120 228h72v4h-72zM128 232h64v4h-64zM248 232h4v4h-4zM128 236h64v4h-64zM128 240h128v4h-128zM128 244h128v4h-128zM128 248h64v4h-64zM128 252h64v4h-64z"/></clipPath>
-<linearGradient id="cloth-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: #ffffff;"/><stop offset="1" style="stop-color: #969696;"/></linearGradient>
-<linearGradient id="cloth-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: #bcbcbc;"/><stop offset="1" style="stop-color: #7a7a7a;"/></linearGradient>
-<linearGradient id="cloth-back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: #cacaca;"/><stop offset="1" style="stop-color: #888888;"/></linearGradient>
-<filter id="punch" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
-<feComponentTransfer>
-<feFuncR type="linear" slope="1.3" intercept="-0.15"/>
-<feFuncG type="linear" slope="1.3" intercept="-0.15"/>
-<feFuncB type="linear" slope="1.3" intercept="-0.15"/>
-</feComponentTransfer>
-<feColorMatrix type="saturate" values="1.2"/>
-</filter>
-<filter id="cloth-folds" filterUnits="userSpaceOnUse" x="0" y="0" width="256" height="256" color-interpolation-filters="sRGB">
-<feTurbulence type="fractalNoise" baseFrequency="0.04 0.12" numOctaves="2" seed="14" result="n"/>
-<feColorMatrix in="n" type="matrix" values="0 0 0 0 0.24  0 0 0 0 0.27  0 0 0 0 0.34  5 0 0 0 -2.4"/>
-</filter>
-<filter id="cloth-weave" filterUnits="userSpaceOnUse" x="0" y="0" width="256" height="256" color-interpolation-filters="sRGB">
-<feTurbulence type="fractalNoise" baseFrequency="0.9 0.25" numOctaves="1" seed="64" result="n"/>
-<feColorMatrix in="n" type="matrix" values="0 0 0 0 0.3  0 0 0 0 0.33  0 0 0 0 0.4  0 0 0 0.9 -0.3"/>
-</filter>
-<radialGradient id="face-shade" cx="0.5" cy="0.55" r="0.6">
-<stop offset="0.25" style="stop-color: #ecc8ae;"/>
-<stop offset="1" style="stop-color: #7a5442;"/>
-</radialGradient>
-<linearGradient id="fringe-shadow" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" style="stop-color: #2a1a12; stop-opacity: 0.7;"/>
-<stop offset="1" style="stop-color: #2a1a12; stop-opacity: 0;"/>
-</linearGradient>
-<linearGradient id="chin-shadow" x1="0" y1="1" x2="0" y2="0">
-<stop offset="0" style="stop-color: #2a1a12; stop-opacity: 0.45;"/>
-<stop offset="1" style="stop-color: #2a1a12; stop-opacity: 0;"/>
-</linearGradient>
-<clipPath id="head-skin"><path d="M0 60h4v4h-4zM4 60h4v4h-4zM8 60h4v4h-4zM12 60h4v4h-4zM16 60h4v4h-4zM20 52h4v4h-4zM20 56h4v4h-4zM20 60h4v4h-4zM24 52h4v4h-4zM24 56h4v4h-4zM24 60h4v4h-4zM28 56h4v4h-4zM28 60h4v4h-4zM64 56h4v4h-4zM64 60h4v4h-4zM68 52h4v4h-4zM68 56h4v4h-4zM68 60h4v4h-4zM72 52h4v4h-4zM72 56h4v4h-4zM72 60h4v4h-4zM76 60h4v4h-4zM80 60h4v4h-4zM84 60h4v4h-4zM88 60h4v4h-4zM92 60h4v4h-4zM96 60h4v4h-4zM124 60h4v4h-4z"/></clipPath>
-<linearGradient id="jaw-shade" x1="0" x2="0" y1="44" y2="64" gradientUnits="userSpaceOnUse">
-<stop offset="0" style="stop-color: #e6c0a4;"/>
-<stop offset="1" style="stop-color: #b0806a;"/>
-</linearGradient>
-</defs>
-<g style="pointer-events: none;">
-<title>meta prefix=medic</title>
-<image href="data:image/png;base64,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" width="256" height="256" style="image-rendering: pixelated; filter: url(&quot;#punch&quot;);">
-<title>medic-4--377631a97d922e6a</title>
-</image>
-</g>
-<g style="pointer-events: none;">
-<title>refined</title>
-<defs>
-<clipPath id="shirt"><path d="M88 84h16v4h-16zM88 88h16v4h-16zM88 92h16v4h-16zM88 96h16v4h-16zM88 100h16v4h-16zM88 104h16v4h-16zM88 108h16v4h-16zM88 112h16v4h-16zM88 116h16v4h-16zM88 120h16v4h-16zM88 124h16v4h-16z"/></clipPath>
-<clipPath id="coat"><path d="M16 64h16v4h-16zM80 64h64v4h-64zM176 64h16v4h-16zM16 68h16v4h-16zM80 68h64v4h-64zM176 68h16v4h-16zM16 72h8v4h-8zM80 72h8v4h-8zM104 72h40v4h-40zM176 72h16v4h-16zM16 76h8v4h-8zM80 76h8v4h-8zM104 76h40v4h-40zM176 76h16v4h-16zM0 80h24v4h-24zM40 80h48v4h-48zM104 80h120v4h-120zM0 84h24v4h-24zM40 84h48v4h-48zM104 84h120v4h-120zM0 88h24v4h-24zM40 88h48v4h-48zM104 88h120v4h-120zM0 92h24v4h-24zM40 92h48v4h-48zM104 92h120v4h-120zM0 96h24v4h-24zM40 96h48v4h-48zM104 96h120v4h-120zM40 100h16v4h-16zM64 100h24v4h-24zM104 100h120v4h-120zM64 104h24v4h-24zM104 104h120v4h-120zM64 108h24v4h-24zM104 108h120v4h-120zM64 112h24v4h-24zM104 112h120v4h-120zM64 116h24v4h-24zM104 116h56v4h-56zM64 120h24v4h-24zM104 120h56v4h-56zM64 124h24v4h-24zM104 124h56v4h-56zM116 140h4v4h-4zM136 140h4v4h-4zM160 152h28v4h-28zM212 152h12v4h-12zM20 156h4v4h-4zM160 156h28v4h-28zM212 156h12v4h-12zM0 160h24v4h-24zM40 160h4v4h-4zM52 160h12v4h-12zM160 160h28v4h-28zM212 160h12v4h-12zM40 164h16v4h-16zM212 168h4v4h-4zM160 176h64v4h-64zM160 180h64v4h-64zM80 192h16v4h-16zM144 192h16v4h-16zM80 196h16v4h-16zM144 196h16v4h-16zM88 200h8v4h-8zM144 200h16v4h-16zM88 204h8v4h-8zM144 204h16v4h-16zM64 208h8v4h-8zM88 208h104v4h-104zM64 212h8v4h-8zM88 212h104v4h-104zM64 216h8v4h-8zM88 216h104v4h-104zM212 216h40v4h-40zM24 220h4v4h-4zM64 220h8v4h-8zM88 220h104v4h-104zM212 220h40v4h-40zM4 224h4v4h-4zM24 224h36v4h-36zM64 224h8v4h-8zM88 224h104v4h-104zM212 224h40v4h-40zM0 228h8v4h-8zM56 228h16v4h-16zM120 228h72v4h-72zM128 232h64v4h-64zM248 232h4v4h-4zM128 236h64v4h-64zM128 240h128v4h-128zM192 244h64v4h-64z"/></clipPath>
-<linearGradient id="shirt-tone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: #3e5276;"/><stop offset="1" style="stop-color: #25324c;"/></linearGradient>
-</defs>
-<rect width="256" height="256" style="fill: #8798b4; clip-path: url(&quot;#coat&quot;);">
-<title>even coat</title>
-</rect>
-<g style="clip-path: url(&quot;#shirt&quot;);">
-<title>shirt</title>
-<rect width="256" height="128" style="fill: url(&quot;#shirt-tone&quot;);"/>
-<path d="M96 84V128" style="fill: none; stroke: #6a80a8; stroke-width: 0.9px;"/>
-<path d="M88 84L94 90L96 85M104 84L98 90L96 85" style="fill: #4a6088; stroke: #6a80a8; stroke-width: 0.6px;"/>
-<circle cx="97.6" cy="96" r="0.8" style="fill: #eef2f8;"/><circle cx="97.6" cy="106" r="0.8" style="fill: #eef2f8;"/><circle cx="97.6" cy="116" r="0.8" style="fill: #eef2f8;"/><circle cx="97.6" cy="125" r="0.8" style="fill: #eef2f8;"/>
-</g>
-<path d="M88 84L86.5 104L88 128M104 84L105.5 104L104 128" style="fill: none; stroke: #8f8d8d; stroke-width: 0.8px;">
-<title>lapels</title>
-</path>
-<rect x="107.2" y="90" width="1.5" height="7" rx="0.6" style="fill: #2a3a6a;">
-<title>pen</title>
-</rect>
-</g>
-<g style="pointer-events: none; mix-blend-mode: multiply; clip-path: url(&quot;#cloth&quot;);">
-<title>cloth form</title>
-<rect x="80" y="64" width="32" height="16" style="fill: #f2f2f2;"/>
-<rect x="112" y="64" width="32" height="16" style="fill: #6e6e6e;"/>
-<rect x="64" y="80" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="80" y="80" width="32" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="112" y="80" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="128" y="80" width="32" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-<rect x="80" y="128" width="32" height="16" style="fill: #f2f2f2;"/>
-<rect x="112" y="128" width="32" height="16" style="fill: #6e6e6e;"/>
-<rect x="64" y="144" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="80" y="144" width="32" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="112" y="144" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="128" y="144" width="32" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-<rect x="176" y="64" width="16" height="16" style="fill: #f2f2f2;"/>
-<rect x="192" y="64" width="16" height="16" style="fill: #6e6e6e;"/>
-<rect x="160" y="80" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="176" y="80" width="16" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="192" y="80" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="208" y="80" width="16" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-<rect x="176" y="128" width="16" height="16" style="fill: #f2f2f2;"/>
-<rect x="192" y="128" width="16" height="16" style="fill: #6e6e6e;"/>
-<rect x="160" y="144" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="176" y="144" width="16" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="192" y="144" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="208" y="144" width="16" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-<rect x="16" y="64" width="16" height="16" style="fill: #f2f2f2;"/>
-<rect x="32" y="64" width="16" height="16" style="fill: #6e6e6e;"/>
-<rect x="0" y="80" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="16" y="80" width="16" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="32" y="80" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="48" y="80" width="16" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-<rect x="16" y="128" width="16" height="16" style="fill: #f2f2f2;"/>
-<rect x="32" y="128" width="16" height="16" style="fill: #6e6e6e;"/>
-<rect x="0" y="144" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="16" y="144" width="16" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="32" y="144" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="48" y="144" width="16" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-<rect x="144" y="192" width="16" height="16" style="fill: #f2f2f2;"/>
-<rect x="160" y="192" width="16" height="16" style="fill: #6e6e6e;"/>
-<rect x="128" y="208" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="144" y="208" width="16" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="160" y="208" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="176" y="208" width="16" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-<rect x="208" y="192" width="16" height="16" style="fill: #f2f2f2;"/>
-<rect x="224" y="192" width="16" height="16" style="fill: #6e6e6e;"/>
-<rect x="192" y="208" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="208" y="208" width="16" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="224" y="208" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="240" y="208" width="16" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-<rect x="80" y="192" width="16" height="16" style="fill: #f2f2f2;"/>
-<rect x="96" y="192" width="16" height="16" style="fill: #6e6e6e;"/>
-<rect x="64" y="208" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="80" y="208" width="16" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="96" y="208" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="112" y="208" width="16" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-<rect x="16" y="192" width="16" height="16" style="fill: #f2f2f2;"/>
-<rect x="32" y="192" width="16" height="16" style="fill: #6e6e6e;"/>
-<rect x="0" y="208" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="16" y="208" width="16" height="48" style="fill: url(&quot;#cloth-front&quot;);"/>
-<rect x="32" y="208" width="16" height="48" style="fill: url(&quot;#cloth-side&quot;);"/>
-<rect x="48" y="208" width="16" height="48" style="fill: url(&quot;#cloth-back&quot;);"/>
-</g>
-<rect width="256" height="256" style="pointer-events: none; filter: url(&quot;#cloth-folds&quot;); opacity: 0.25; clip-path: url(&quot;#cloth&quot;);">
-<title>cloth folds</title>
-</rect>
-<rect width="256" height="256" style="pointer-events: none; filter: url(&quot;#cloth-weave&quot;); opacity: 0.3; clip-path: url(&quot;#cloth&quot;);">
-<title>cloth weave</title>
-</rect>
-<rect width="256" height="64" style="pointer-events: none; fill: url(&quot;#jaw-shade&quot;); mix-blend-mode: multiply; clip-path: url(&quot;#head-skin&quot;);">
-<title>jaw and neck</title>
-</rect>
-<g style="pointer-events: none;">
-<title>face shadows</title>
-<rect x="32" y="32" width="32" height="32" style="fill: url(&quot;#face-shade&quot;); mix-blend-mode: multiply;">
-<title>warmth and sides</title>
-</rect>
-<rect x="32" y="40" width="32" height="7" style="fill: url(&quot;#fringe-shadow&quot;);">
-<title>under fringe</title>
-</rect>
-<rect x="32" y="59" width="32" height="5" style="fill: url(&quot;#chin-shadow&quot;);">
-<title>chin</title>
-</rect>
-</g>
+  <defs>
+    <filter id="punch" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+      <feComponentTransfer>
+        <feFuncR type="linear" slope="1.3" intercept="-0.15"/>
+        <feFuncG type="linear" slope="1.3" intercept="-0.15"/>
+        <feFuncB type="linear" slope="1.3" intercept="-0.15"/>
+      </feComponentTransfer>
+      <feColorMatrix type="saturate" values="1.2"/>
+    </filter>
+    <radialGradient id="face-shade" cx="0.5" cy="0.55" r="0.6">
+      <stop offset="0.25" style="stop-color: #ecc8ae;"/>
+      <stop offset="1" style="stop-color: #7a5442;"/>
+    </radialGradient>
+    <linearGradient id="fringe-shadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" style="stop-color: #2a1a12; stop-opacity: 0.7;"/>
+      <stop offset="1" style="stop-color: #2a1a12; stop-opacity: 0;"/>
+    </linearGradient>
+    <linearGradient id="chin-shadow" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" style="stop-color: #2a1a12; stop-opacity: 0.45;"/>
+      <stop offset="1" style="stop-color: #2a1a12; stop-opacity: 0;"/>
+    </linearGradient>
+    <clipPath id="head-skin">
+      <path d="M0 60h4v4h-4zM4 60h4v4h-4zM8 60h4v4h-4zM12 60h4v4h-4zM16 60h4v4h-4zM20 52h4v4h-4zM20 56h4v4h-4zM20 60h4v4h-4zM24 52h4v4h-4zM24 56h4v4h-4zM24 60h4v4h-4zM28 56h4v4h-4zM28 60h4v4h-4zM64 56h4v4h-4zM64 60h4v4h-4zM68 52h4v4h-4zM68 56h4v4h-4zM68 60h4v4h-4zM72 52h4v4h-4zM72 56h4v4h-4zM72 60h4v4h-4zM76 60h4v4h-4zM80 60h4v4h-4zM84 60h4v4h-4zM88 60h4v4h-4zM92 60h4v4h-4zM96 60h4v4h-4zM124 60h4v4h-4z"/>
+    </clipPath>
+    <linearGradient id="jaw-shade" x1="0" x2="0" y1="44" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" style="stop-color: #e6c0a4;"/>
+      <stop offset="1" style="stop-color: #b0806a;"/>
+    </linearGradient>
+    <clipPath id="coat-cells-cells">
+      <path d="M80 64h64v4h-64zM176 64h16v4h-16zM80 68h64v4h-64zM176 68h16v4h-16zM80 72h8v4h-8zM104 72h40v4h-40zM176 72h16v4h-16zM80 76h8v4h-8zM104 76h40v4h-40zM176 76h16v4h-16zM64 80h24v4h-24zM104 80h120v4h-120zM64 84h24v4h-24zM104 84h120v4h-120zM64 88h24v4h-24zM104 88h120v4h-120zM64 92h24v4h-24zM104 92h120v4h-120zM64 96h24v4h-24zM104 96h120v4h-120zM64 100h24v4h-24zM104 100h120v4h-120zM64 104h24v4h-24zM104 104h120v4h-120zM64 108h24v4h-24zM104 108h120v4h-120zM64 112h24v4h-24zM104 112h120v4h-120zM64 116h24v4h-24zM104 116h56v4h-56zM64 120h24v4h-24zM104 120h56v4h-56zM64 124h24v4h-24zM104 124h56v4h-56zM116 140h4v4h-4zM136 140h4v4h-4zM144 192h16v4h-16zM144 196h16v4h-16zM144 200h16v4h-16zM144 204h16v4h-16zM128 208h64v4h-64zM128 212h64v4h-64zM128 216h64v4h-64zM128 220h64v4h-64zM128 224h64v4h-64zM128 228h64v4h-64zM128 232h64v4h-64zM128 236h64v4h-64zM128 240h64v4h-64zM0 80h64v20h-64zM64 208h64v20h-64zM16 64h16v16h-16zM80 192h16v16h-16z"/>
+    </clipPath>
+    <clipPath id="hand-cells">
+      <path d="M192 64h16v4h-16zM192 68h16v4h-16zM88 72h16v4h-16zM192 72h16v4h-16zM88 76h16v4h-16zM192 76h16v4h-16zM88 80h16v4h-16zM160 116h64v4h-64zM160 120h64v4h-64zM160 124h64v4h-64zM160 192h16v4h-16zM160 196h16v4h-16zM160 200h16v4h-16zM160 204h16v4h-16zM128 244h64v4h-64zM128 248h64v4h-64zM128 252h64v4h-64z"/>
+    </clipPath>
+    <clipPath id="trousers-cells">
+      <path d="M0 100h64v20h-64zM64 228h64v20h-64z"/>
+    </clipPath>
+    <clipPath id="shoes-cells">
+      <path d="M0 120h64v8h-64zM64 248h64v8h-64zM32 64h16v16h-16zM96 192h16v16h-16z"/>
+    </clipPath>
+    <clipPath id="hair">
+      <path d="M32 0h32v4h-32zM32 4h32v4h-32zM32 8h32v4h-32zM32 12h32v4h-32zM32 16h32v4h-32zM32 20h32v4h-32zM32 24h32v4h-32zM168 24h8v4h-8zM184 24h4v4h-4zM32 28h32v4h-32zM164 28h4v4h-4zM172 28h4v4h-4zM180 28h4v4h-4zM0 32h128v4h-128zM164 32h4v4h-4zM172 32h4v4h-4zM180 32h4v4h-4zM0 36h128v4h-128zM160 36h8v4h-8zM172 36h4v4h-4zM180 36h12v4h-12zM0 40h40v4h-40zM56 40h72v4h-72zM156 40h8v4h-8zM188 40h4v4h-4zM0 44h36v4h-36zM60 44h68v4h-68zM156 44h4v4h-4zM0 48h32v4h-32zM36 48h8v4h-8zM52 48h8v4h-8zM64 48h64v4h-64zM156 48h4v4h-4zM0 52h20v4h-20zM28 52h4v4h-4zM64 52h4v4h-4zM76 52h52v4h-52zM0 56h20v4h-20zM76 56h52v4h-52zM100 60h24v4h-24z"/>
+    </clipPath>
+  </defs>
+  <g style="pointer-events: none;">
+    <title>meta prefix=medic limbs=0.75 height=1.05</title>
+    <image href="data:image/png;base64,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" width="256" height="256" style="image-rendering: pixelated; filter: url(&quot;#punch&quot;);">
+      <title>medic-4--377631a97d922e6a</title>
+    </image>
+  </g>
+  <g style="pointer-events: none;">
+    <title>flat</title>
+    <path d="M80 64h64v4h-64zM176 64h16v4h-16zM80 68h64v4h-64zM176 68h16v4h-16zM80 72h8v4h-8zM104 72h40v4h-40zM176 72h16v4h-16zM80 76h8v4h-8zM104 76h40v4h-40zM176 76h16v4h-16zM64 80h24v4h-24zM104 80h120v4h-120zM64 84h24v4h-24zM104 84h120v4h-120zM64 88h24v4h-24zM104 88h120v4h-120zM64 92h24v4h-24zM104 92h120v4h-120zM64 96h24v4h-24zM104 96h120v4h-120zM64 100h24v4h-24zM104 100h120v4h-120zM64 104h24v4h-24zM104 104h120v4h-120zM64 108h24v4h-24zM104 108h120v4h-120zM64 112h24v4h-24zM104 112h120v4h-120zM64 116h24v4h-24zM104 116h56v4h-56zM64 120h24v4h-24zM104 120h56v4h-56zM64 124h24v4h-24zM104 124h56v4h-56zM116 140h4v4h-4zM136 140h4v4h-4zM144 192h16v4h-16zM144 196h16v4h-16zM144 200h16v4h-16zM144 204h16v4h-16zM128 208h64v4h-64zM128 212h64v4h-64zM128 216h64v4h-64zM128 220h64v4h-64zM128 224h64v4h-64zM128 228h64v4h-64zM128 232h64v4h-64zM128 236h64v4h-64zM128 240h64v4h-64zM0 80h64v20h-64zM64 208h64v20h-64zM16 64h16v16h-16zM80 192h16v16h-16z" style="fill: #8798b4;"/>
+    <path d="M192 64h16v4h-16zM192 68h16v4h-16zM88 72h16v4h-16zM192 72h16v4h-16zM88 76h16v4h-16zM192 76h16v4h-16zM88 80h16v4h-16zM160 116h64v4h-64zM160 120h64v4h-64zM160 124h64v4h-64zM160 192h16v4h-16zM160 196h16v4h-16zM160 200h16v4h-16zM160 204h16v4h-16zM128 244h64v4h-64zM128 248h64v4h-64zM128 252h64v4h-64z" style="fill: #e6c9b6;"/>
+    <path d="M0 100h64v20h-64zM64 228h64v20h-64z" style="fill: #343842;"/>
+    <path d="M0 120h64v8h-64zM64 248h64v8h-64zM32 64h16v16h-16zM96 192h16v16h-16z" style="fill: #1d1d20;"/>
+  </g>
+  <g style="pointer-events: none;">
+    <title>refined</title>
+    <defs>
+      <clipPath id="shirt">
+        <path d="M88 84h16v4h-16zM88 88h16v4h-16zM88 92h16v4h-16zM88 96h16v4h-16zM88 100h16v4h-16zM88 104h16v4h-16zM88 108h16v4h-16zM88 112h16v4h-16zM88 116h16v4h-16zM88 120h16v4h-16zM88 124h16v4h-16z"/>
+      </clipPath>
+      <linearGradient id="shirt-tone" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style="stop-color: #34476a;"/>
+        <stop offset="1" style="stop-color: #34476a;"/>
+      </linearGradient>
+    </defs>
+    <g style="clip-path: url(&quot;#shirt&quot;);">
+      <title>shirt</title>
+      <rect width="256" height="128" style="fill: url(&quot;#shirt-tone&quot;);"/>
+      <path d="M96 84V128" style="fill: none; stroke: #6a80a8; stroke-width: 0.9px;"/>
+      <path d="M88 84L94 90L96 85M104 84L98 90L96 85" style="fill: #4a6088; stroke: #6a80a8; stroke-width: 0.6px;"/>
+      <circle cx="97.6" cy="96" r="0.8" style="fill: #eef2f8;"/>
+      <circle cx="97.6" cy="106" r="0.8" style="fill: #eef2f8;"/>
+      <circle cx="97.6" cy="116" r="0.8" style="fill: #eef2f8;"/>
+      <circle cx="97.6" cy="125" r="0.8" style="fill: #eef2f8;"/>
+    </g>
+    <path d="M88 84L86.5 104L88 128M104 84L105.5 104L104 128" style="fill: none; stroke: #8f8d8d; stroke-width: 0.8px;">
+      <title>lapels</title>
+    </path>
+    <rect x="107.2" y="90" width="1.5" height="7" rx="0.6" style="fill: #2a3a6a;">
+      <title>pen</title>
+    </rect>
+  </g>
+  <g style="pointer-events: none;">
+    <title>shade</title>
+    <path d="M64 125h16v3h-16zM80 125h32v3h-32zM112 125h16v3h-16zM128 125h32v3h-32zM112 64h32v16h-32zM64 189h16v3h-16zM80 189h32v3h-32zM112 189h16v3h-16zM128 189h32v3h-32zM112 128h32v16h-32zM160 125h16v3h-16zM176 125h16v3h-16zM178 103h12v1h-12zM192 80h16v48h-16zM208 125h16v3h-16zM192 64h16v16h-16zM160 189h16v3h-16zM176 189h16v3h-16zM178 167h12v1h-12zM192 144h16v48h-16zM208 189h16v3h-16zM192 128h16v16h-16zM0 125h16v3h-16zM16 125h16v3h-16zM18 103h12v1h-12zM32 80h16v48h-16zM48 125h16v3h-16zM32 64h16v16h-16zM0 189h16v3h-16zM16 189h16v3h-16zM18 167h12v1h-12zM32 144h16v48h-16zM48 189h16v3h-16zM32 128h16v16h-16zM128 208h16v48h-16zM144 253h16v3h-16zM146 231h12v1h-12zM160 253h16v3h-16zM176 253h16v3h-16zM160 192h16v16h-16zM192 208h16v48h-16zM208 253h16v3h-16zM210 231h12v1h-12zM224 253h16v3h-16zM240 253h16v3h-16zM224 192h16v16h-16zM64 208h16v48h-16zM80 253h16v3h-16zM82 231h12v1h-12zM96 253h16v3h-16zM112 253h16v3h-16zM96 192h16v16h-16zM0 208h16v48h-16zM16 253h16v3h-16zM18 231h12v1h-12zM32 253h16v3h-16zM48 253h16v3h-16zM32 192h16v16h-16z" style="fill: #66789a; clip-path: url(&quot;#coat-cells-cells&quot;);"/>
+    <path d="M64 125h16v3h-16zM80 125h32v3h-32zM112 125h16v3h-16zM128 125h32v3h-32zM112 64h32v16h-32zM64 189h16v3h-16zM80 189h32v3h-32zM112 189h16v3h-16zM128 189h32v3h-32zM112 128h32v16h-32zM160 125h16v3h-16zM176 125h16v3h-16zM178 103h12v1h-12zM192 80h16v48h-16zM208 125h16v3h-16zM192 64h16v16h-16zM160 189h16v3h-16zM176 189h16v3h-16zM178 167h12v1h-12zM192 144h16v48h-16zM208 189h16v3h-16zM192 128h16v16h-16zM0 125h16v3h-16zM16 125h16v3h-16zM18 103h12v1h-12zM32 80h16v48h-16zM48 125h16v3h-16zM32 64h16v16h-16zM0 189h16v3h-16zM16 189h16v3h-16zM18 167h12v1h-12zM32 144h16v48h-16zM48 189h16v3h-16zM32 128h16v16h-16zM128 208h16v48h-16zM144 253h16v3h-16zM146 231h12v1h-12zM160 253h16v3h-16zM176 253h16v3h-16zM160 192h16v16h-16zM192 208h16v48h-16zM208 253h16v3h-16zM210 231h12v1h-12zM224 253h16v3h-16zM240 253h16v3h-16zM224 192h16v16h-16zM64 208h16v48h-16zM80 253h16v3h-16zM82 231h12v1h-12zM96 253h16v3h-16zM112 253h16v3h-16zM96 192h16v16h-16zM0 208h16v48h-16zM16 253h16v3h-16zM18 231h12v1h-12zM32 253h16v3h-16zM48 253h16v3h-16zM32 192h16v16h-16z" style="fill: #c9a690; clip-path: url(&quot;#hand-cells&quot;);"/>
+    <path d="M64 125h16v3h-16zM80 125h32v3h-32zM112 125h16v3h-16zM128 125h32v3h-32zM112 64h32v16h-32zM64 189h16v3h-16zM80 189h32v3h-32zM112 189h16v3h-16zM128 189h32v3h-32zM112 128h32v16h-32zM160 125h16v3h-16zM176 125h16v3h-16zM178 103h12v1h-12zM192 80h16v48h-16zM208 125h16v3h-16zM192 64h16v16h-16zM160 189h16v3h-16zM176 189h16v3h-16zM178 167h12v1h-12zM192 144h16v48h-16zM208 189h16v3h-16zM192 128h16v16h-16zM0 125h16v3h-16zM16 125h16v3h-16zM18 103h12v1h-12zM32 80h16v48h-16zM48 125h16v3h-16zM32 64h16v16h-16zM0 189h16v3h-16zM16 189h16v3h-16zM18 167h12v1h-12zM32 144h16v48h-16zM48 189h16v3h-16zM32 128h16v16h-16zM128 208h16v48h-16zM144 253h16v3h-16zM146 231h12v1h-12zM160 253h16v3h-16zM176 253h16v3h-16zM160 192h16v16h-16zM192 208h16v48h-16zM208 253h16v3h-16zM210 231h12v1h-12zM224 253h16v3h-16zM240 253h16v3h-16zM224 192h16v16h-16zM64 208h16v48h-16zM80 253h16v3h-16zM82 231h12v1h-12zM96 253h16v3h-16zM112 253h16v3h-16zM96 192h16v16h-16zM0 208h16v48h-16zM16 253h16v3h-16zM18 231h12v1h-12zM32 253h16v3h-16zM48 253h16v3h-16zM32 192h16v16h-16z" style="fill: #22252d; clip-path: url(&quot;#trousers-cells&quot;);"/>
+    <path d="M64 125h16v3h-16zM80 125h32v3h-32zM112 125h16v3h-16zM128 125h32v3h-32zM112 64h32v16h-32zM64 189h16v3h-16zM80 189h32v3h-32zM112 189h16v3h-16zM128 189h32v3h-32zM112 128h32v16h-32zM160 125h16v3h-16zM176 125h16v3h-16zM178 103h12v1h-12zM192 80h16v48h-16zM208 125h16v3h-16zM192 64h16v16h-16zM160 189h16v3h-16zM176 189h16v3h-16zM178 167h12v1h-12zM192 144h16v48h-16zM208 189h16v3h-16zM192 128h16v16h-16zM0 125h16v3h-16zM16 125h16v3h-16zM18 103h12v1h-12zM32 80h16v48h-16zM48 125h16v3h-16zM32 64h16v16h-16zM0 189h16v3h-16zM16 189h16v3h-16zM18 167h12v1h-12zM32 144h16v48h-16zM48 189h16v3h-16zM32 128h16v16h-16zM128 208h16v48h-16zM144 253h16v3h-16zM146 231h12v1h-12zM160 253h16v3h-16zM176 253h16v3h-16zM160 192h16v16h-16zM192 208h16v48h-16zM208 253h16v3h-16zM210 231h12v1h-12zM224 253h16v3h-16zM240 253h16v3h-16zM224 192h16v16h-16zM64 208h16v48h-16zM80 253h16v3h-16zM82 231h12v1h-12zM96 253h16v3h-16zM112 253h16v3h-16zM96 192h16v16h-16zM0 208h16v48h-16zM16 253h16v3h-16zM18 231h12v1h-12zM32 253h16v3h-16zM48 253h16v3h-16zM32 192h16v16h-16z" style="fill: #101012; clip-path: url(&quot;#shoes-cells&quot;);"/>
+  </g>
+  <g style="pointer-events: none;">
+    <title>sleeves</title>
+    <path d="M176 128L192 128L192 144L176 144Z" style="fill: #8798b4;"/>
+    <path d="M160 144L176 144L176 180L160 183Z" style="fill: #8798b4;"/>
+    <path d="M160 181L176 178L176 180L160 183Z" style="fill: #66789a;"/>
+    <path d="M176 144L192 144L192 176L176 180Z" style="fill: #8798b4;"/>
+    <path d="M176 178L192 174L192 176L176 180Z" style="fill: #66789a;"/>
+    <path d="M192 144L208 144L208 180L192 176Z" style="fill: #66789a;"/>
+    <path d="M192 174L208 178L208 180L192 176Z" style="fill: #66789a;"/>
+    <path d="M208 144L224 144L224 183L208 180Z" style="fill: #8798b4;"/>
+    <path d="M208 178L224 181L224 183L208 180Z" style="fill: #66789a;"/>
+    <path d="M160 157L176 162L176 164L160 159Z" style="fill: #66789a;"/>
+    <path d="M208 192L224 192L224 208L208 208Z" style="fill: #8798b4;"/>
+    <path d="M192 208L208 208L208 240L192 244Z" style="fill: #66789a;"/>
+    <path d="M192 242L208 238L208 240L192 244Z" style="fill: #66789a;"/>
+    <path d="M208 208L224 208L224 244L208 240Z" style="fill: #8798b4;"/>
+    <path d="M208 238L224 242L224 244L208 240Z" style="fill: #66789a;"/>
+    <path d="M224 208L240 208L240 247L224 244Z" style="fill: #8798b4;"/>
+    <path d="M224 242L240 245L240 247L224 244Z" style="fill: #66789a;"/>
+    <path d="M240 208L256 208L256 244L240 247Z" style="fill: #8798b4;"/>
+    <path d="M240 245L256 242L256 244L240 247Z" style="fill: #66789a;"/>
+    <path d="M240 221L224 226L224 228L240 223Z" style="fill: #66789a;"/>
+  </g>
+  <g style="pointer-events: none;">
+    <title>face</title>
+    <rect x="36" y="48" width="24" height="4" style="fill: #ddc2b1;"/>
+    <path d="M32 32H64V48H60.6Q59.8 43.4 56.6 41Q52.4 39.2 47.2 40Q41.8 40.8 38.8 43.4Q36 45.6 35.4 48H32Z" style="fill: #141414;"/>
+    <g style="clip-path: url(&quot;#hair&quot;);">
+      <path d="M0.0 28.6q-0.9 3.1 -0.3 6.2M120.9 18.0q0.4 2.8 0.1 5.5M98.0 5.4q0.5 2.8 0.1 5.5M78.8 51.0q-0.6 2.0 -0.2 4.1M227.1 33.4q0.2 2.3 0.1 4.7M183.7 51.7q-0.4 5.3 -0.2 10.6M256.0 51.2q-0.5 3.5 -0.2 7.0M90.0 56.0q0.3 2.0 0.1 4.0M218.4 27.8q1.0 5.2 0.3 10.5M12.3 3.3q-0.8 4.9 -0.2 9.8M27.1 24.3q0.1 2.6 0.0 5.2M254.5 49.6q-0.3 4.0 -0.1 8.0M136.4 16.4q0.1 5.4 0.0 10.7M176.9 18.4q-0.3 4.9 -0.1 9.8M25.7 51.1q-0.5 5.1 -0.2 10.1M0.2 1.3q0.1 2.1 0.0 4.2M253.4 31.5q-0.7 4.6 -0.2 9.3M127.3 39.9q-0.4 3.6 -0.2 7.2M209.0 31.8q-0.6 4.0 -0.2 7.9M98.9 12.6q0.8 3.8 0.3 7.6M185.9 15.4q-0.5 3.0 -0.2 6.0M108.1 32.9q0.5 3.6 0.2 7.1M200.6 31.1q-1.0 4.2 -0.3 8.3M43.0 23.5q1.0 3.7 0.3 7.3M154.7 63.6q-0.8 3.1 -0.3 6.2M148.2 46.4q-0.0 5.0 -0.0 10.0M35.3 35.5q0.3 3.2 0.1 6.4M206.8 49.4q-0.6 2.6 -0.2 5.1M217.0 24.2q0.0 3.2 0.0 6.4M251.8 34.0q0.8 5.3 0.3 10.7M178.3 53.6q0.7 2.5 0.3 5.0M239.5 49.9q-1.0 2.0 -0.4 4.0M129.9 31.1q-0.6 2.9 -0.2 5.8M103.4 59.2q-0.3 3.2 -0.1 6.5M73.8 61.5q-0.8 4.1 -0.3 8.3M34.2 8.0q0.6 2.4 0.2 4.8M156.4 60.5q0.5 2.4 0.2 4.8M105.9 62.8q0.5 4.3 0.2 8.6M158.9 37.1q0.0 3.7 0.0 7.5M23.8 29.9q0.5 4.2 0.1 8.4M242.2 8.0q-0.0 2.5 -0.0 4.9M178.9 47.3q-0.9 5.0 -0.3 9.9M18.5 55.1q0.6 2.2 0.2 4.5M237.7 25.1q-0.3 2.2 -0.1 4.5M107.6 42.4q0.3 5.0 0.1 10.0M31.1 10.5q-0.9 2.1 -0.3 4.1M182.8 18.2q-1.0 4.2 -0.3 8.4M201.2 51.4q-0.5 3.4 -0.2 6.8M226.0 3.0q0.8 3.6 0.2 7.2M205.0 4.5q0.4 3.5 0.1 7.0M62.3 57.3q0.6 2.9 0.2 5.7M140.1 26.4q-0.7 2.4 -0.2 4.7M198.9 48.8q-0.5 5.4 -0.2 10.7M233.3 41.8q-0.7 2.5 -0.3 5.0M161.9 54.8q-1.0 5.4 -0.4 10.8" style="fill: none; stroke: #3d3d46; stroke-width: 0.5px; stroke-linecap: round;"/>
+      <path d="M220.3 26.1q-0.1 3.8 -0.0 7.6M36.0 24.3q0.7 4.1 0.2 8.1M151.6 35.5q-0.5 3.7 -0.2 7.4M147.5 45.6q-0.2 2.0 -0.1 4.1M245.5 20.5q-1.0 5.2 -0.3 10.3M42.7 51.2q0.5 5.3 0.2 10.6M157.6 1.5q0.7 5.3 0.2 10.7M243.5 35.2q0.0 4.4 0.0 8.8M108.9 51.9q-0.5 3.8 -0.2 7.6M89.8 35.3q-0.1 3.3 -0.0 6.6M141.0 59.2q1.0 2.3 0.4 4.7M220.5 41.3q-0.4 3.8 -0.2 7.5M233.0 9.4q0.9 2.6 0.3 5.1M225.0 30.9q-0.5 3.8 -0.2 7.6M193.9 21.8q-0.1 5.0 -0.0 10.0M75.7 51.7q0.3 3.1 0.1 6.2M167.3 31.7q-0.5 2.9 -0.1 5.7M125.7 32.6q0.3 2.4 0.1 4.8M198.0 23.9q0.1 2.4 0.0 4.7M100.8 10.5q0.7 4.9 0.2 9.9M79.9 58.8q0.1 4.4 0.0 8.8M3.6 50.2q-1.0 4.7 -0.4 9.5M216.3 62.4q-0.5 5.1 -0.2 10.3M192.4 30.0q0.1 2.6 0.0 5.3M119.1 61.4q-0.9 4.9 -0.3 9.8M93.2 11.7q0.3 5.2 0.1 10.4M215.1 1.7q0.7 4.0 0.2 7.9M191.1 49.6q0.4 2.3 0.2 4.7M49.9 5.3q0.6 3.8 0.2 7.7M94.9 58.0q0.3 3.7 0.1 7.3M4.3 20.9q0.4 5.5 0.1 10.9M129.8 0.0q0.2 3.8 0.1 7.6M204.3 7.4q0.8 2.1 0.2 4.3M228.3 17.7q-0.2 3.7 -0.0 7.3M139.7 39.8q-0.8 4.3 -0.3 8.5M175.3 1.1q-0.2 3.8 -0.1 7.5M222.0 53.0q-0.8 4.0 -0.3 8.0M168.6 18.1q0.9 3.3 0.3 6.6M178.7 18.7q0.6 3.4 0.2 6.7M146.8 49.8q-0.1 3.2 -0.0 6.4M125.1 52.1q-0.1 3.5 -0.0 6.9M82.7 58.6q-0.5 2.8 -0.2 5.6M99.7 28.1q-1.0 4.3 -0.3 8.6M137.5 4.1q-0.5 4.4 -0.1 8.8M95.0 50.0q0.5 5.4 0.2 10.7M1.9 6.2q0.3 5.3 0.1 10.5M253.0 15.5q0.6 4.7 0.2 9.4M232.2 41.8q-0.4 2.3 -0.2 4.5M203.2 59.9q-0.6 4.1 -0.2 8.3M188.2 63.0q-0.3 3.0 -0.1 6.0M236.9 5.3q-0.8 5.4 -0.2 10.8M187.0 34.2q0.2 3.5 0.1 7.0M142.5 16.4q0.4 2.1 0.1 4.2M166.9 22.8q0.3 3.7 0.1 7.4M107.0 20.7q-0.2 2.5 -0.1 5.1" style="fill: none; stroke: #050505; stroke-width: 0.5px; stroke-linecap: round;"/>
+    </g>
+    <path d="M44 32.5Q41 37 36.6 44.4M47 32.5Q45.6 37.6 40.4 42.6M50.5 33Q50.4 37.4 47.2 40.4M53.5 33Q55.4 37.4 56.6 41.2M57.5 33Q60.2 38.4 60.2 45.6" style="fill: none; stroke: #3d3d46; stroke-width: 0.55px; stroke-linecap: round;"/>
+    <path d="M36.2 49.4Q40 48.2 43.8 48.9M52.2 48.9Q56 48.2 59.8 49.4" style="fill: none; stroke: #1c1514; stroke-width: 1.4px; stroke-linecap: square;">
+      <title>brows</title>
+    </path>
+    <path d="M36 52.3Q40 51.6 44 52.2M52 52.2Q56 51.6 60 52.3" style="fill: none; stroke: #2a1d18; stroke-width: 0.9px; stroke-linecap: round;">
+      <title>lids</title>
+    </path>
+    <path d="M49.4 55.2Q50.2 57.4 49.4 58.4" style="fill: none; stroke: #c4947e; stroke-width: 0.8px; stroke-linecap: round;"/>
+    <path d="M46.6 58.7Q48 59.6 49.4 58.7" style="fill: none; stroke: #a8705c; stroke-width: 0.9px; stroke-linecap: round;">
+      <title>nose</title>
+    </path>
+    <path d="M45.4 61.4Q48 61.9 50.6 61.4" style="fill: none; stroke: #8f5a4e; stroke-width: 1px; stroke-linecap: round;">
+      <title>mouth</title>
+    </path>
+  </g>
+  <rect width="256" height="64" style="fill: url(&quot;#jaw-shade&quot;); mix-blend-mode: multiply; clip-path: url(&quot;#head-skin&quot;); pointer-events: none;">
+    <title>jaw and neck</title>
+  </rect>
+  <g style="pointer-events: none;">
+    <title>face shadows</title>
+    <rect x="32" y="32" width="32" height="32" style="fill: url(&quot;#face-shade&quot;); mix-blend-mode: multiply;">
+      <title>warmth and sides</title>
+    </rect>
+    <rect x="32" y="40" width="32" height="7" style="fill: url(&quot;#fringe-shadow&quot;);">
+      <title>under fringe</title>
+    </rect>
+    <rect x="32" y="59" width="32" height="5" style="fill: url(&quot;#chin-shadow&quot;);">
+      <title>chin</title>
+    </rect>
+  </g>
+  <g style="pointer-events: none;">
+    <title>eyes</title>
+    <rect x="36" y="52" width="4" height="4" style="fill: #ece6e2;"/>
+    <rect x="56" y="52" width="4" height="4" style="fill: #ece6e2;"/>
+    <rect x="40" y="52" width="4" height="4" style="fill: #2b5590;"/>
+    <rect x="52" y="52" width="4" height="4" style="fill: #2b5590;"/>
+    <rect x="41" y="53" width="2" height="3" style="fill: #10182a;"/>
+    <rect x="53" y="53" width="2" height="3" style="fill: #10182a;"/>
+    <rect x="41" y="53" width="1" height="1" style="fill: #f4f6fa;"/>
+    <rect x="53" y="53" width="1" height="1" style="fill: #f4f6fa;"/>
+    <path d="M36 52.4Q40 51.7 44 52.3M52 52.3Q56 51.7 60 52.4" style="fill: none; stroke: #2a1d18; stroke-width: 0.9px; stroke-linecap: round;"/>
+  </g>
 </svg>
