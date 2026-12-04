@@ -141,6 +141,8 @@ export const sidestepApi = {
     const { look, s } = watcher;
     const why = notFree(w, npc, s);
     if (why !== null) return why;
+    const by = look.asked.get(npcKey)?.walker;
+    if (by !== undefined && w.n[by]?.via != null) return `${by} bends past`; // else they step into the bend
     look.noteAsked(npcKey, walkerKey, w.gameTime.now());
     makeWay(w, npc, walker, s, { cause, ownSide });
     return null;
