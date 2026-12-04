@@ -266,4 +266,36 @@ export function stepWorld(state: WorkerStoreState) {
       collisionEnd,
     } satisfies WW.MsgFromWorker);
   }
+  return collisionStart;
+}
+
+/** Steps, then reports each npc already inside a new sensor as entering it: rapier never does */
+export function stepWithin(state: WorkerStoreState, sensors: RAPIER.RigidBody[]) {
+  const started = stepWorld(state);
+  const collisionStart = npcsWithin(state, sensors).filter(
+    (p) => started.some((s) => s.npcKey === p.npcKey && s.otherKey === p.otherKey) === false,
+  );
+  if (collisionStart.length > 0)
+    self.postMessage({ type: "npc-collisions", collisionStart, collisionEnd: [] } satisfies WW.MsgFromWorker);
+}
+
+/** Reports each npc inside a sensor about to be removed as leaving it: rapier never does */
+export function exitWithin(state: WorkerStoreState, sensors: RAPIER.RigidBody[]) {
+  const collisionEnd = npcsWithin(state, sensors);
+  if (collisionEnd.length > 0)
+    self.postMessage({ type: "npc-collisions", collisionStart: [], collisionEnd } satisfies WW.MsgFromWorker);
+}
+
+/** Each npc inside one of `sensors`, as rapier last stepped them */
+function npcsWithin(state: WorkerStoreState, sensors: RAPIER.RigidBody[]) {
+  const within = [] as WW.NpcCollisionResponse["collisionStart"];
+  for (const sensor of sensors) {
+    const otherKey = state.bodyHandleToKey.get(sensor.handle);
+    if (otherKey === undefined) continue;
+    state.world.intersectionPairsWith(sensor.collider(0), (collider) => {
+      const bodyKey = state.bodyHandleToKey.get(collider.parent()?.handle ?? -1);
+      if (bodyKey?.startsWith("npc ") === true) within.push({ npcKey: bodyKey.slice("npc ".length), otherKey });
+    });
+  }
+  return within;
 }

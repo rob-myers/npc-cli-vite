@@ -5,9 +5,11 @@ import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijectio
 import {
   createRigidBody,
   createRuntimeCollider,
+  exitWithin,
   getColliderDefBodyKey,
   sendPhysicsDebugData,
   setupOrRebuildWorld,
+  stepWithin,
   stepWorld,
 } from "./physics";
 import { workerStore } from "./physics.store";
@@ -22,15 +24,16 @@ const onMessage = async (e: MessageEvent<WW.MsgToWorker>) => {
 
   switch (msg.type) {
     case "add-physics-colliders": {
+      const added = [] as RAPIER.RigidBody[];
       for (const colliderDef of msg.colliders) {
         const bodyKey = getColliderDefBodyKey(colliderDef);
         if (state.bodyKeyToBody.has(bodyKey)) {
           warn(`🤖 worker: ${msg.type}: cannot re-add body: ${bodyKey}`);
           continue;
         }
-        const _body = createRuntimeCollider(colliderDef);
+        added.push(createRuntimeCollider(colliderDef));
       }
-
+      if (added.length > 0) stepWithin(state, added);
       break;
     }
     case "add-physics-npcs": {
@@ -72,7 +75,12 @@ const onMessage = async (e: MessageEvent<WW.MsgToWorker>) => {
     case "remove-physics-bodies":
     case "remove-physics-colliders": {
       if (msg.type === "remove-physics-colliders") {
-        for (const bodyKey of msg.colliders.map((c) => getColliderDefBodyKey(c))) {
+        const bodyKeys = msg.colliders.map((c) => getColliderDefBodyKey(c));
+        exitWithin(
+          state,
+          bodyKeys.flatMap((bodyKey) => state.bodyKeyToBody.get(bodyKey) ?? []),
+        );
+        for (const bodyKey of bodyKeys) {
           const body = state.bodyKeyToBody.get(bodyKey);
           if (body === undefined) {
             continue;
