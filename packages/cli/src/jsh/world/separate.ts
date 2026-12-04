@@ -203,8 +203,8 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
     if (now < seen.actedAt + 2 * r.maxSecs) continue;
     const [yielder, other] = [x.yielder, x.npcs.find((n) => n !== x.yielder)];
     if (other === undefined || s.paused.has(yielder.key)) continue;
-    // one about to stop is passed, not yielded to: the crowd's avoidance suffices, else a redirect
-    if (aboutToStop(other)) continue;
+    // one about to stop, or stepping aside, is passed, not yielded to: the crowd's avoidance suffices, else a redirect
+    if (aboutToStop(other) || sidestepApi.isStepping(other.key)) continue;
     // their move's pace, as they walk on at it, not their agent's: just set off, it is still an idle one
     const [route, speed] = [routeOf(yielder), yielder.anim.maxSpeedFor() || walkSpeed];
     if (w.e.pauseMove(yielder.key) === false) continue;

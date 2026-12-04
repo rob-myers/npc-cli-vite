@@ -130,6 +130,8 @@ function notFree(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle 
 
 /** For other jsh, e.g. `separate`: an object, so no command */
 export const sidestepApi = {
+  /** Whether `npcKey` is stepping aside, from planning it on */
+  isStepping: (npcKey: string) => watcher?.s.stepping.has(npcKey) === true,
   /**
    * `npcKey` makes way for `walkerKey` now, as the lookout would: `null`, else why not, e.g. sidestep is off.
    * With `ownSide`, the step keeps to their side of their room's doors
