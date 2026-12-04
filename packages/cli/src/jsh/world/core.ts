@@ -1303,7 +1303,7 @@ export function play({ api, w }: JshCli.RunArg) {
 
 /**
  * Pose an npc `as` something, facing and pointing `at` an npc — until they move, are armed, something else takes
- * that arm, or it is killed. Drawn in whilst another npc is too close. `talk_left` gestures with the left arm, beside
+ * that arm, or it is killed. A behaviour's move, e.g. a sidestep, keeps it. Drawn in whilst another npc is too close. `talk_left` gestures with the left arm, beside
  * a right arm's pose. `shake` is a one-off "no" of the head.
  * A clip's own name shows it whole, releasing one in pain or pacified. A crouch, `crouch_half` or `crouch_cover`, is
  * kept, moving too, until another clip is shown.
@@ -1448,7 +1448,7 @@ async function poseUpper(
   posing.set(poseKey, end);
   const sub = w.events.subscribe({
     next(e) {
-      if (e.key === "started-moving" && e.npcKey === npc.key) end("moved");
+      if (e.key === "started-moving" && e.npcKey === npc.key && e.auto !== true) end("moved");
       if (e.key === "phasers" && e.armed === true && e.npcKeys.includes(npc.key)) {
         if (mine()) npc.anim.setUpper(null, { side }); // at once, for theirs to take
         end("replaced");

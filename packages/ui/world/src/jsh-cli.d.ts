@@ -119,7 +119,8 @@ declare namespace JshCli {
         choice: string;
       }
     | { key: "talk-tell"; threadKey: string; npcKey: string; to: string; text: string }
-    | { key: "started-moving"; npcKey: string }
+    /** `auto` when a behaviour asked for the move, e.g. sidestep */
+    | { key: "started-moving"; npcKey: string; auto?: boolean }
     | {
         /** A move was asked of them, at once, even whilst paused: `meta` is its destination's */
         key: "move-requested";

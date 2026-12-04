@@ -46,3 +46,16 @@ Anything else ends the pause (`abortPausedMove`): a new move of theirs bar a sho
 - Navcat slows an agent within two radii of its path's end, which the corner is. So their agent glides (`agent.glide`, patched, `docs/navcat.md`) whilst `via` is set, and they keep their pace.
 - Meanwhile there is no arrival, nor a fast move's walk-in.
 - It refuses unless they are walking, not shuffling nor paused. A new move, a pause, `rejectAll` or an arrival forgets `via`.
+
+## Behaviour moves
+
+A move a behaviour asks for, not input, is marked `auto: true` (`JshCli.MoveOpts`). `started-moving` carries it.
+
+- `lockstep record` leaves it out, as a replay has the behaviour ask again (`docs/lockstep.md`).
+- A jsh `pose` is kept through it. Any other move ends the pose.
+
+Only these are `auto`:
+- Sidestep's step aside, and its walk back home (`docs/sidestep.md`).
+- `separate`'s yielder walking back to where they paused (`docs/separate.md`).
+
+A redirect is no move of its own. It bends a walk already under way, sending no `started-moving` (Via a corner). A paused move resumed is its own move walked on, `auto` as it was. `act`'s moves, e.g. `act patrol`, are not yet `auto`, so they end a pose.

@@ -40,7 +40,7 @@ export async function setOff(
   npc: Npc,
   to: Geom.VectJson,
   result: ReturnType<WorldState["npc"]["getClosestPoly"]>,
-  { arrive = true, fast, backwards, backstep, strafe }: JshCli.MoveOpts,
+  { arrive = true, auto, fast, backwards, backstep, strafe }: JshCli.MoveOpts,
   id: number,
   turn?: boolean,
 ) {
@@ -58,7 +58,7 @@ export async function setOff(
   if (dragged === false) await w.npc.turnBeforeMoving(npc, turn); // a look throws "hurt"
   if (w.e.moveOverridden(npc, id)) return false;
   anim.startMoving(arrive);
-  w.npc.postCrowdTickEvents.push({ key: "started-moving", npcKey: npc.key });
+  w.npc.postCrowdTickEvents.push({ key: "started-moving", npcKey: npc.key, auto });
   return true;
 }
 

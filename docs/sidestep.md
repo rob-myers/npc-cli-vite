@@ -159,6 +159,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 `perform` takes the planned step, maybe saying a line first (`says`).
 - Home is noted before the step (unless `stay`), so one cut short keeps it. See returnBack.
 - They strafe to `via`, then `to`, with `shove`, eased round as they go: to face the walker if the plan says (`faceWalker`), else to its `face` from the start (`faceFirst`, `turn`'s). A `shuffle` plan moves with `move`'s `shuffle: true` instead, keeping their facing. Then they look the way the plan faces (`face`).
+- A jsh `pose`, e.g. `as:point at:rob`, is kept through the step and the return, as both are `auto` (`docs/npc-moves.md`, Behaviour moves).
 - After the step, home's `last` is where they stopped, and its `steps` one more. They settle only `ownSettleSecs` (0.3s) before they may make way again (`ownIdle`). Any other arrival settles `stillSecs` (2s).
 - A step cut short says so in red, e.g. `npc-0 didn't avoid rob: turn, step cut short: stuck`. Cut short by `stuck` it still counts: where they stopped is its end. One taken over by another move (`move again`) leaves `last`, so home is forgotten as for any push.
 
