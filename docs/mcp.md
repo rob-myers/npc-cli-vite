@@ -113,7 +113,7 @@ About ttys:
 - A tty opens as a tab beside `tty-0` the first time it is used.
 - A tty busy with a foreground command refuses a typed line. Read its output, or interrupt it.
 - Run a long command as a background job (`… &`) to keep the tty free.
-- Use another tty, e.g. `tty-2`, when one's output would bury another's.
+- Use `tty-1` alone. Never open more, e.g. for a debug process: run it there in the background.
 - Each tty has its own `~` (`/home`). Data that two ttys share goes in `/shared`.
 
 ## Working

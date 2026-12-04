@@ -215,8 +215,9 @@ See `docs/workers.md`.
 
 ## MCP server
 
-`scripts/src/mcp/server.ts` (in `.mcp.json`) drives the `pnpm dev` page over CDP, through `window.__devMcp` (`packages/app/src/dev-mcp-hooks.ts`). It covers jsh lines in `tty-1` and beyond, their output, pointer presses on the World, the console and screenshots. See `docs/mcp.md`.
+`scripts/src/mcp/server.ts` (in `.mcp.json`) drives the `pnpm dev` page over CDP, through `window.__devMcp` (`packages/app/src/dev-mcp-hooks.ts`). It covers jsh lines in a tty, their output, pointer presses on the World, the console and screenshots. See `docs/mcp.md`.
 
+- Use `tty-1` alone, never more ttys, debug processes included.
 - Prototype in a tty. Keep what is reusable as exports of `packages/cli/src/jsh/world/*_mcp.ts`.
 - Separately, `web-mcp-tools.ts` offers the ttys to a browser agent through WebMCP, once switched on in the main menu (`docs/mcp.md`, WebMCP).
 - Whilst Claude drives it, a banner at the top of the page says "mcp testing".
