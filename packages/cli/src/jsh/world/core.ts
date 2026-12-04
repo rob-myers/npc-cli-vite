@@ -1303,7 +1303,7 @@ export function play({ api, w }: JshCli.RunArg) {
 
 /**
  * Pose an npc `as` something, facing and pointing `at` an npc — until they move, are armed, something else takes
- * that arm, or it is killed. A behaviour's move, e.g. a sidestep, keeps it. Drawn in whilst another npc is too close. `talk_left` gestures with the left arm, beside
+ * that arm, they die, or it is killed. A behaviour's move, e.g. a sidestep, keeps it. Drawn in whilst another npc is too close. `talk_left` gestures with the left arm, beside
  * a right arm's pose. `shake` is a one-off "no" of the head.
  * A clip's own name shows it whole, releasing one in pain or pacified. A crouch, `crouch_half` or `crouch_cover`, is
  * kept, moving too, until another clip is shown.
@@ -1417,7 +1417,7 @@ async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshC
   return poseUpper(api, w, npc, as as PoseKey, target);
 }
 
-/** An upper-body pose of one arm, facing and pointing at `target`, held until they move, are armed, or it is killed or replaced */
+/** An upper-body pose of one arm, facing and pointing at `target`, held until they move, are armed, die, or it is killed or replaced */
 async function poseUpper(
   api: JshCli.RunArg["api"],
   w: JshCli.WorldState,
@@ -1437,7 +1437,7 @@ async function poseUpper(
   /** Each arm's pose is apart */
   const poseKey = `${npc.key}:${side}`;
   posing.get(poseKey)?.("replaced");
-  let ended: undefined | "killed" | "moved" | "replaced";
+  let ended: undefined | "died" | "killed" | "moved" | "replaced";
   let end = (_why: NonNullable<typeof ended>) => {};
   const done = new Promise<void>((resolve) => {
     end = (why) => {
@@ -1449,6 +1449,7 @@ async function poseUpper(
   const sub = w.events.subscribe({
     next(e) {
       if (e.key === "started-moving" && e.npcKey === npc.key && e.auto !== true) end("moved");
+      if (e.key === "npc-hurt" && e.npcKey === npc.key && e.dead === true) end("died");
       if (e.key === "phasers" && e.armed === true && e.npcKeys.includes(npc.key)) {
         if (mine()) npc.anim.setUpper(null, { side }); // at once, for theirs to take
         end("replaced");
