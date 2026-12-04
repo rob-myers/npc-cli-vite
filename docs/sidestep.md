@@ -63,6 +63,7 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 - **Who:** every `lookSecs`, before `coming`, an idle npc within `ahead` (3m) of the walker, ahead of them, their corners passing nearer than both radii and `pass` (0.15m), and free. They need not have settled: a bend moves the walker, never them. Never a walker by wasd.
 - **The corner:** `redirect.ts`'s `cornerPast`, as `separate`'s redirect. Beside where the npc stands, towards the walker's route, pushed out until both lines through it clear them by both radii and `pass`. It may add at most `longer` (1m), and the rest of the route must clear them too. The fast worker checks the straight lines reach it (`bendVia`, the `detour` op). It checks the crowd's own corners there and on clear them too: into a doorway they may hug its edge.
+- **Not into a step aside:** refused if its lines pass within that clearance of where another npc is being stepped aside to (`stepping`'s `to`), else the walker follows them into it. `--debug` says `t4 doesn't bend past t1: t2 steps aside there`.
 - **Meanwhile** the npc counts as asked, so `coming` leaves them be. Refused, sidestep goes on as it would.
 - **Once** a walk for each npc. `--debug` says `rob bends past hazmat-2: 0.08m further`, else why not, e.g. `doesn't bend past hazmat-0: their way on passes 0.45m off`.
 
@@ -302,3 +303,13 @@ cost (real ms)
 - teal: their way back, said as `kate returns: last 0.8m, rob 1.6m off` or `kate returns: home 1.2m after 2 steps, rob stopped 1.1m off`, else `kate didn't return: …` in red
 
 Each plan's lines replace that npc's last, all of a tick's drawn together in one redraw (`flush`, `w.debug.setPolylines`, where `null` removes a line). It asks only for a frame (`w.r3f.invalidate`). `w.view.forceUpdate` would run a tick, whose events queue another `flush`, freezing the page. With `chain`, skips whose walker is sidestep's own mover go unsaid and undrawn: in a crowd there are too many. For a big crowd, `sidestep --debug:rob` keeps it to what involves rob, and `--debug:rob,kate` to either. Choices are World events (`key: "sidestep"`), so `events` shows them too. One `--debug` runs at a time: a new one ends the last (`endDebug`), whose cleanup leaves the new one's listener be.
+
+## Known limits
+
+**Two idle npcs just stopped across a walker's way.** `lockstep play scenario-46` (`V converge n5 r2`): `t4` and `t3` stop side by side in the vertical corridor as `t1` comes, 0.36m apart between bodies, `t4` against the navmesh's edge. `t1` is held up until `t3` steps aside.
+
+- A bend goes round one npc, via one corner. Round `t4` its only corner lies in the gap, too narrow for `t1`.
+- `t3` has only just stopped, so `coming` leaves it be until `stillSecs`: only held up does it step aside.
+- `hemmed` misses it: `t3` is still arriving as `t1` bends, and `t1`'s route has no corners just after a resume.
+- Tried and dropped: retrying the bend once past the first, chained corners, a shorter settle when a walker comes, pausing the walker, a smaller `pass`, and walker priority. Each fixed one part and broke another, e.g. `separate` yielding the walker to the npc stepping aside.
+- Likely needs a route that treats idle npcs as obstacles, or the npcs settling into place before a walker reaches them.

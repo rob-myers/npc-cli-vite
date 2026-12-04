@@ -28,7 +28,7 @@ Two walkers are about to meet, coming at each other (`headOns`). Each pair withi
 
 1. Each walks on along their route at their current speed, standing still after the last corner. Under `speedMin` (0.1 m/s) they are not taken to be going anywhere.
 2. Where they come nearest within `lookSecs` (2s) is found in closed form, one straight stretch at a time (`meetingOf`).
-3. It is head-on if that is later than now, their centres are within both radii plus `margin` (0.3m) of each other, and there they go more than 120° apart (`facing`, a dot product under -0.5).
+3. It is head-on if that is later than now, their centres are within both radii of each other, so their bodies would meet, and there they go more than 120° apart (`facing`, a dot product under -0.5). Nearer than both radii plus `margin` (0.3m), they just brush past, left to the crowd and sidestep's brush.
 
 Nearest now means they are already parting, so it is not one.
 

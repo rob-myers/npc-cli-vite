@@ -437,8 +437,8 @@ function headOns(w: JshCli.WorldState, walkers: JshCli.Npc[]): Sighting[] {
 function meetingOf(a: JshCli.Npc, b: JshCli.Npc, la: Leg[], lb: Leg[]): null | { at: Geom.VectJson; t: number } {
   if (la.length === 0 || lb.length === 0) return null;
   const { d, t } = nearestOf(la, lb);
-  // nearest now: they part from here on
-  if (t === 0 || d >= clearance(a, b)) return null;
+  // nearest now: they part from here on. Only bodies meeting: nearer than `clearance` they just brush past
+  if (t === 0 || d >= radiusOf(a) + radiusOf(b)) return null;
   const [qa, qb] = [stateAt(la, t), stateAt(lb, t)];
   if (comingAt(qa, qb) === false) return null;
   return { at: { x: (qa.x + qb.x) / 2, y: (qa.y + qb.y) / 2 }, t };
