@@ -1,5 +1,6 @@
 import { wallHeight } from "@npc-cli/ui__world/const.env";
 import { spotKindInk } from "@npc-cli/ui__world/spot.schema";
+import { listOf } from "@npc-cli/util/legacy/generic";
 import { perceive, spotQuery, spotQueryDetached, unfaced } from "./perception.main";
 import { getSpotsRev } from "./worker.main";
 
@@ -51,7 +52,7 @@ export async function* spots(ct: JshCli.RunArg) {
  */
 export async function* seen(ct: JshCli.RunArg) {
   const { by, los } = ct.api.jsArg(ct.args, { "--los": "los" }) as { by?: string | string[]; los?: boolean };
-  const [watchers, targets] = [keysOf(by), operandsOf(ct.args)];
+  const [watchers, targets] = [listOf(by), operandsOf(ct.args)];
   if (watchers.length === 0) throw Error("usage: seen [--los] key… by:key,…");
   if (targets.length > 0 && [...watchers, ...targets].every((key) => ct.w.n[key] !== undefined)) {
     const found = await perceive(ct, pairsOf(watchers, targets), los === true);
@@ -81,7 +82,7 @@ export async function* seen(ct: JshCli.RunArg) {
 export async function* watch(ct: JshCli.RunArg) {
   const flags = { "--los": "los", "--debug": "debug" };
   const opts = ct.api.jsArg(ct.args, flags) as { with?: string | string[]; los?: boolean; debug?: boolean };
-  const [watchers, targets] = [keysOf(opts.with), operandsOf(ct.args)];
+  const [watchers, targets] = [listOf(opts.with), operandsOf(ct.args)];
   if (watchers.length === 0 || targets.length === 0) throw Error("usage: watch [--debug] [--los] key… with:key,…");
   const pairs = pairsOf(watchers, targets);
   if (opts.debug === true) {
@@ -111,11 +112,6 @@ export async function spot(ct: JshCli.RunArg) {
 /** Each watcher with each target, never with themself */
 function pairsOf(watchers: string[], targets: string[]): [string, string][] {
   return watchers.flatMap((u) => targets.flatMap((v): [string, string][] => (u === v ? [] : [[u, v]])));
-}
-
-/** Keys from a comma-separated string, else an array, e.g. `by:a,b` or `by:$( [] a b )` */
-function keysOf(x: undefined | string | string[]): string[] {
-  return x === undefined ? [] : (Array.isArray(x) ? x : String(x).split(",")).filter(Boolean);
 }
 
 /** Its args neither flags nor `key:value` */
@@ -385,8 +381,8 @@ function toDraw(w: JshCli.WorldState, spot: WW.SpotJson) {
   return { ...spot, facing, img, color: spotKindInk[spot.kind], lift, iconHidden: spot.kind === "wall" };
 }
 
-/** `a,b,c` as a list, e.g. `room:g0r1,g0r2` */
-const csv = (x: undefined | string) => (x === undefined ? undefined : String(x).split(","));
+/** `a,b,c` as a list, e.g. `room:g0r1,g0r2`: see `listOf` */
+const csv = (x: undefined | string) => (x === undefined ? undefined : listOf(x));
 
 /** An answer, unless it is an error, which is thrown */
 function answered(answer: undefined | WW.SpotAnswer) {

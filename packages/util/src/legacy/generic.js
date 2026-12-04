@@ -607,6 +607,20 @@ export function jsArg(args, alias = {}, opts) {
 }
 
 /**
+ * A list from an array, or from words separated by commas or whitespace, e.g. `rob,kate`, `"rob kate"`, `["rob", "kate"]`.
+ * Arrays are flattened. `undefined`, `null` and booleans give none
+ * @param {unknown} x
+ * @returns {string[]}
+ */
+export function listOf(x) {
+  if (x === undefined || x === null || typeof x === "boolean") return [];
+  if (Array.isArray(x)) return x.flatMap(listOf);
+  return String(x)
+    .split(/[\s,]+/)
+    .filter(Boolean);
+}
+
+/**
  * Parse input as JS where it LOOKS like a literal — an object, array or call `{ ( [`, a quoted
  * string, a number, or `true false null undefined Infinity NaN` — else it is the string as given.
  * Anything else was once evaluated too, so `screen-0` read as `screen - 0` i.e. `NaN`, `screen`

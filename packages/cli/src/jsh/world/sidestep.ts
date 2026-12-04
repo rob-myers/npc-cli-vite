@@ -1,7 +1,7 @@
 /// <reference path="./worker/jsh-worker.d.ts" />
 
 import { type ThemeName, themeApi } from "@npc-cli/theme";
-import { warn } from "@npc-cli/util/legacy/generic";
+import { listOf, warn } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
@@ -69,13 +69,13 @@ export async function* sidestep(ct: JshCli.RunArg) {
     reset,
     ...picks
   } = api.jsArg(quiet ? args.slice(1) : args, { "--debug": "debug" }) as Record<string, unknown>;
-  if (npcKeys !== undefined) return yield* forNpcs(`${npcKeys}`.split(",").filter(Boolean), picks, reset === true);
+  if (npcKeys !== undefined) return yield* forNpcs(listOf(npcKeys), picks, reset === true);
   if (reset !== undefined) throw Error("reset needs for:, e.g. sidestep for:rob reset");
   setChoices(picks);
   watchWalkers(w);
   w.hud?.update();
   if (args.length === 0) yield* settings();
-  if (debug !== undefined) yield* watchChoices(ct, debug === true ? [] : `${debug}`.split(","));
+  if (debug !== undefined) yield* watchChoices(ct, debug === true ? [] : listOf(debug));
 }
 
 /** Stops it, and any `--debug` */
