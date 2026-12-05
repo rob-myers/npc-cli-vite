@@ -961,6 +961,10 @@ export default function Phasers() {
           state.passOn(npc, arm, shot);
         });
       },
+      repoll() {
+        for (const arm of state.arms.values()) arm.npcPolledSecs = -Infinity;
+        state.sync();
+      },
       respawned(npcKey) {
         const [arm, npc] = [state.arms.get(npcKey), w.n?.[npcKey]];
         if (arm?.armed !== true || npc === undefined) return;
@@ -1440,6 +1444,8 @@ export default function Phasers() {
         else if (e.key === "carried" || e.key === "npc-do" || e.key === "spawned") state.hold(e.npcKey);
         if (e.key === "spawned" && e.spawns > 1) state.respawned(e.npcKey);
         else if (e.key === "spawned-many") e.npcKeys.forEach(state.hold);
+        // paused, an arm raised before the rest arrived never looks again
+        if (e.key === "npcs-restored" && w.disabled === true) state.repoll();
       },
     });
     for (const npcKey in w.e.carried) state.hold(npcKey); // those here already
@@ -1696,6 +1702,8 @@ export type State = PhaserUniforms & {
   wieldStance(npc: Npc, arm: ArmEntry, armUp: boolean): void;
   /** Raycast `reach` ahead and to the target — but only once something has changed, and one at a time */
   recast(npc: Npc, arm: ArmEntry, target: undefined | Npc, secs: number): void;
+  /** Every arm looks again for whoever is in its way, at once: paused, no poll comes, e.g. after a reload */
+  repoll(): void;
   /** Respawned armed, they lower it at once: the gun is never left raised into a wall it was put beside */
   respawned(npcKey: string): void;
 };
