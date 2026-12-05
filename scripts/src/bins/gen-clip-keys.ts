@@ -37,6 +37,8 @@ type Recipe<P extends Record<string, number>> = {
   params: P;
   tracks(params: P): Track[];
   bases?: Record<string, string>;
+  /** Its clips are gaits of their own, merely begun as copies: their box is not held to the base's */
+  own?: boolean;
 };
 
 /** Every clip is this long, bar a gait, at this many frames a second */
@@ -167,10 +169,11 @@ function steppingLegs(
   clip: string,
   rootAt: (t: number) => Triple,
   feet: Record<Side, (t: number) => THREE.Vector3>,
-  { keys = gaitFrames, toeOut = 0, pitchOf, abduct = false }: StepOpts = {},
+  { keys = gaitFrames, toeOut = 0, pitchOf, abduct = false, kneeOut = 0 }: StepOpts = {},
 ): Track[] {
-  /** A thigh's rotation: swung `x`, then moved sideways by `side` degrees */
-  const thighOf = (x: number, side: number): Triple => (abduct ? [x, 0, side] : [x, side, 0]);
+  /** `leg`'s thigh: swung `x`, then moved sideways by `out` degrees. Its knee turned out `kneeOut`, if any */
+  const thighOf = (leg: Side, x: number, out: number): Triple =>
+    kneeOut !== 0 ? [x, leg === "left" ? kneeOut : -kneeOut, out] : abduct ? [x, 0, out] : [x, out, 0];
   const solved = new Map<string, [Triple, Triple, Triple]>();
   /** Each leg's last solution, which the next sets out from: from a fixed guess a leg can jump to another branch */
   const last: Record<Side, Triple> = { left: [90, 0, -130], right: [90, 0, -130] };
@@ -182,7 +185,7 @@ function steppingLegs(
     const root = rootAt(t);
     const want = feet[side](t);
     const ankle = ([x, y, shin]: Triple) => {
-      const thigh = new THREE.Quaternion().setFromEuler(euler(thighOf(x, y)));
+      const thigh = new THREE.Quaternion().setFromEuler(euler(thighOf(side, x, y)));
       const knee = thigh.clone().multiply(new THREE.Quaternion().setFromEuler(euler([shin, 0, 0])));
       return new THREE.Vector3(...root)
         .add(rest(`${side}thigh`))
@@ -221,14 +224,14 @@ function steppingLegs(
     }
     // the foot undoes the leg's turn, so the sole is flat, then turns its toes out by `toeOut`
     const leg = new THREE.Quaternion()
-      .setFromEuler(euler(thighOf(v[0], v[1])))
+      .setFromEuler(euler(thighOf(side, v[0], v[1])))
       .multiply(new THREE.Quaternion().setFromEuler(euler([v[2], 0, 0])));
     const pitch = pitchOf?.[side](t) ?? 0; // `+` lifts the toes
     const out = new THREE.Quaternion().setFromEuler(euler([pitch, side === "left" ? toeOut : -toeOut, 0]));
     const foot = new THREE.Euler().setFromQuaternion(leg.invert().multiply(out), "ZYX");
     const { radToDeg } = THREE.MathUtils;
     const result: [Triple, Triple, Triple] = [
-      thighOf(v[0], v[1]),
+      thighOf(side, v[0], v[1]),
       [v[2], 0, 0],
       [radToDeg(foot.x), radToDeg(foot.y), radToDeg(foot.z)],
     ];
@@ -277,6 +280,8 @@ type StepOpts = {
   pitchOf?: Record<Side, (t: number) => number>;
   /** Move each leg sideways by swinging it out at the hip (`z`), not by turning the thigh (`y`) */
   abduct?: boolean;
+  /** Degrees each thigh is turned out (`y`), so the knee points over the toes: it then moves sideways as `abduct` */
+  kneeOut?: number;
 };
 
 /** A foot's pitch over a gait's cycle, landing at `phase`: struck on the heel, rolled flat, then off the toe */
@@ -310,6 +315,16 @@ const restAnkles = () => {
   >;
 };
 
+/** Where each ankle rests crouched: `splay` out either side, the left `stagger` ahead and the right as far back */
+function crouchedAnkles(splay: number, stagger: number) {
+  const feet = restAnkles();
+  feet.left.x -= splay;
+  feet.right.x += splay;
+  feet.left.z -= stagger; // ahead is `-z`
+  feet.right.z += stagger;
+  return feet;
+}
+
 /** A crouched gait's torso, head and forearms, all still: the torso leant `lean`, the head level */
 function crouchedUpper(clip: string, lean: number, foreX = 40) {
   return [
@@ -321,12 +336,20 @@ function crouchedUpper(clip: string, lean: number, foreX = 40) {
   ];
 }
 
-/** The legs of a crouch: the feet set out `splay` either side, toes out `toeOut`, the root where `rootAt` says, knees out */
-function splayedLegs(clip: string, rootAt: (t: number) => Triple, splay: number, toeOut: number) {
-  const feet = restAnkles();
-  feet.left.x -= splay;
-  feet.right.x += splay;
-  return steppingLegs(clip, rootAt, { left: () => feet.left, right: () => feet.right }, { keys: dense, toeOut });
+/**
+ * The legs of a crouch: the feet set out `splay` either side, the left `stagger` ahead and the right as far back, toes
+ * out `toeOut`, the root where `rootAt` says, knees out
+ */
+function splayedLegs(clip: string, rootAt: (t: number) => Triple, splay: number, toeOut: number, stagger = 0) {
+  const feet = crouchedAnkles(splay, stagger);
+  // staggered, the knees point over the toes: else the solver turns each thigh as its foot needs
+  const kneeOut = stagger === 0 ? 0 : toeOut;
+  return steppingLegs(
+    clip,
+    rootAt,
+    { left: () => feet.left, right: () => feet.right },
+    { keys: dense, toeOut, kneeOut },
+  );
 }
 
 /** The legs of a squat, the feet where they stand at rest and the hips `down` and `back` */
@@ -357,7 +380,19 @@ const recipe = <P extends Record<string, number>>(r: Recipe<P>) => r;
 const crouchStill = (
   clip: string,
   params: Record<
-    "down" | "back" | "lean" | "splay" | "toeOut" | "breathe" | "rise" | "bob" | "armX" | "armZ" | "foreX" | "foreZ",
+    | "down"
+    | "back"
+    | "lean"
+    | "splay"
+    | "stagger"
+    | "toeOut"
+    | "breathe"
+    | "rise"
+    | "bob"
+    | "armX"
+    | "armZ"
+    | "foreX"
+    | "foreZ",
     number
   >,
 ) =>
@@ -368,7 +403,7 @@ const crouchStill = (
       // the arms are the chest's: each keeps its pitch in the world as the torso breathes
       const armX = (t: number) => p.armX - p.lean + lean(t);
       return [
-        ...splayedLegs(clip, (t) => [0, -p.down + breathe(0, p.bob)(t), p.back], p.splay, p.toeOut),
+        ...splayedLegs(clip, (t) => [0, -p.down + breathe(0, p.bob)(t), p.back], p.splay, p.toeOut, p.stagger),
         turn(clip, "stomach", (t) => [-lean(t) / 2, 0, 0]),
         turn(clip, "chest", (t) => [-lean(t) / 2, 0, 0]),
         { clip, bone: "chest", channel: "position", keys: thirds, at: (t) => [0, breathe(0, p.rise)(t), 0] },
@@ -392,6 +427,7 @@ const crouchWalk = (
     | "back"
     | "lean"
     | "splay"
+    | "stagger"
     | "toeOut"
     | "stride"
     | "duty"
@@ -403,16 +439,16 @@ const crouchWalk = (
     | "toe"
     | "armOut"
     | "foreX"
-    | "abduct",
+    | "abduct"
+    | "kneeOut",
     number
   >,
 ) =>
   recipe({
     params,
     tracks(p) {
-      const feet = restAnkles();
-      feet.left.x -= p.splay;
-      feet.right.x += p.splay;
+      // staggered past half a stride, the left foot stays ahead: each foot steps about its own home
+      const feet = crouchedAnkles(p.splay, p.stagger);
       const ahead = new THREE.Vector3(0, 0, -1); // a foot plants ahead, and slides back
       /** The left foot lands at the start, the right half a cycle on */
       const swayAt = (t: number) => -p.sway * Math.cos(2 * Math.PI * (t / gaitLength - p.duty / 2));
@@ -428,7 +464,7 @@ const crouchWalk = (
           clip,
           (t) => [swayAt(t), -p.down + p.bob * Math.cos(4 * Math.PI * (t / gaitLength)), p.back],
           { left: footAt("left", 0), right: footAt("right", 0.5) },
-          { toeOut: p.toeOut, pitchOf, abduct: p.abduct === 1 },
+          { toeOut: p.toeOut, pitchOf, abduct: p.abduct === 1, kneeOut: p.kneeOut },
         ),
         ...crouchedUpper(clip, p.lean, p.foreX),
         // the arm opposite the leading foot comes forward
@@ -438,23 +474,38 @@ const crouchWalk = (
     },
   });
 
-/** A crouch stepping to their right: the right foot leads, the left closes up behind it */
-const crouchStrafeRight = (
+/**
+ * A crouch stepping to their right (`dir` 1) or left (`-1`): that foot leads, the other closes up behind it.
+ * The left foot is `stagger` ahead and the right as far back, whichever way they go
+ */
+const crouchStrafe = (
   clip: string,
   params: Record<
-    "down" | "back" | "lean" | "splay" | "toeOut" | "stride" | "duty" | "lift" | "bob" | "abduct" | "armOut" | "foreX",
+    | "down"
+    | "back"
+    | "lean"
+    | "splay"
+    | "stagger"
+    | "toeOut"
+    | "stride"
+    | "duty"
+    | "lift"
+    | "bob"
+    | "abduct"
+    | "kneeOut"
+    | "armOut"
+    | "foreX",
     number
   >,
+  dir: 1 | -1 = 1,
 ) =>
   recipe({
     params,
     tracks(p) {
-      const feet = restAnkles();
-      feet.left.x -= p.splay;
-      feet.right.x += p.splay;
-      const toRight = new THREE.Vector3(1, 0, 0); // their right is `+x`
-      const left = stepping(feet.left, toRight, p, 0.5);
-      const rightFoot = stepping(feet.right, toRight, p, 0);
+      const feet = crouchedAnkles(p.splay, p.stagger);
+      const along = new THREE.Vector3(dir, 0, 0); // their right is `+x`
+      const left = stepping(feet.left, along, p, dir === 1 ? 0.5 : 0);
+      const rightFoot = stepping(feet.right, along, p, dir === 1 ? 0 : 0.5);
       // a foot is about 2 wide
       const gap = Math.min(...gaitFrames.map((t) => rightFoot(t).x - left(t).x));
       if (gap < 2.2) throw Error(`${clip}: the ankles come within ${gap.toFixed(2)} of each other`);
@@ -463,7 +514,7 @@ const crouchStrafeRight = (
           clip,
           (t) => [0, -p.down + p.bob * Math.cos(4 * Math.PI * (t / gaitLength)), p.back],
           { left, right: rightFoot },
-          { toeOut: p.toeOut, abduct: p.abduct === 1 },
+          { toeOut: p.toeOut, abduct: p.abduct === 1, kneeOut: p.kneeOut },
         ),
         ...crouchedUpper(clip, p.lean, p.foreX),
         turn(clip, "rightarm", () => [p.lean + p.armOut, 0, 8], [0]),
@@ -480,6 +531,46 @@ const reversedOf = (clip: string, src: Recipe<Record<string, number>>) =>
       src.tracks({ ...src.params }).map((track) => ({ ...track, clip, at: (t: number) => track.at(gaitLength - t) })),
   });
 
+/** The half crouch's sneak ahead: each foot placed, the left kept ahead */
+const halfSneak = {
+  down: 3.8,
+  back: 1.2,
+  lean: 32,
+  splay: 1.5,
+  stagger: 2.5,
+  toeOut: 20,
+  stride: 6,
+  duty: 0.72,
+  lift: 0.9,
+  sway: 0.15,
+  bob: 0.2,
+  swing: 10,
+  heel: 10,
+  toe: 15,
+  armOut: 20,
+  foreX: 40,
+  abduct: 1,
+  kneeOut: 20,
+};
+
+/** The half crouch's strafe, either way: its feet staggered as it stands, the left ahead */
+const halfStrafe = {
+  down: 3.8,
+  back: 1.2,
+  lean: 32,
+  splay: 1.8,
+  stagger: 3.5,
+  toeOut: 22,
+  stride: 5,
+  duty: 0.65,
+  lift: 0.8,
+  bob: 0.15,
+  abduct: 1,
+  kneeOut: 22,
+  armOut: 20,
+  foreX: 40,
+};
+
 /** The full crouch's, and the half crouch's: moving, a sneak. Arms searched: elbows on knees, hands on knees */
 const crouchClips = {
   crouch_cover: crouchStill("crouch_cover", {
@@ -487,6 +578,7 @@ const crouchClips = {
     back: 3,
     lean: 40,
     splay: 1.5,
+    stagger: 0,
     toeOut: 20,
     breathe: 3,
     rise: 0.15,
@@ -501,6 +593,7 @@ const crouchClips = {
     back: 3,
     lean: 40,
     splay: 1.5,
+    stagger: 0,
     toeOut: 20,
     stride: 8,
     duty: 0.6,
@@ -513,67 +606,61 @@ const crouchClips = {
     armOut: 20,
     foreX: 40,
     abduct: 0,
+    kneeOut: 0,
   }),
-  crouch_strafe_right: crouchStrafeRight("crouch_strafe_right", {
+  crouch_strafe_right: crouchStrafe("crouch_strafe_right", {
     down: 8.5,
     back: 3,
     lean: 40,
     splay: 1.5,
+    stagger: 0,
     toeOut: 20,
     stride: 5,
     duty: 0.6,
     lift: 1.2,
     bob: 0.3,
     abduct: 0,
+    kneeOut: 0,
     armOut: 20,
     foreX: 40,
   }),
   crouch_half: crouchStill("crouch_half", {
-    down: 4,
-    back: 1.5,
-    lean: 32,
-    splay: 1,
-    toeOut: 15,
+    down: 5,
+    back: -1,
+    lean: 38,
+    splay: 1.8,
+    stagger: 4,
+    toeOut: 25,
     breathe: 3,
     rise: 0.15,
     bob: 0.15,
-    armX: -5,
-    armZ: 12,
+    armX: 25,
+    armZ: 15,
     foreX: 70,
     foreZ: -50,
   }),
-  crouch_half_walk: crouchWalk("crouch_half_walk", {
-    down: 2.5,
-    back: 1,
-    lean: 18,
-    splay: 0.3,
-    toeOut: 5,
-    stride: 8,
-    duty: 0.65,
-    lift: 1.2,
-    sway: 0.15,
-    bob: 0.4,
-    swing: 10,
-    heel: 10,
-    toe: 15,
-    armOut: 5,
-    foreX: 15,
-    abduct: 1,
-  }),
-  crouch_half_strafe_right: crouchStrafeRight("crouch_half_strafe_right", {
-    down: 2.5,
-    back: 1,
-    lean: 18,
-    splay: 0.3,
-    toeOut: 5,
-    stride: 5,
-    duty: 0.55,
-    lift: 1,
-    bob: 0.3,
-    abduct: 1,
-    armOut: 5,
-    foreX: 15,
-  }),
+  crouch_half_walk: crouchWalk("crouch_half_walk", halfSneak),
+  /** The half crouch's gait: long steps, the feet alternating, each step's foot well ahead of the other */
+  crouch_half_stride: {
+    ...crouchWalk("crouch_half_stride", {
+      ...halfSneak,
+      stagger: 0,
+      stride: 11,
+      duty: 0.65,
+      lift: 1.2,
+      sway: 0.2,
+      bob: 0.3,
+      swing: 12,
+    }),
+    bases: { crouch_half_stride: "crouch_half_walk" },
+    own: true,
+  },
+  crouch_half_strafe_right: crouchStrafe("crouch_half_strafe_right", halfStrafe),
+  crouch_half_strafe_left: {
+    ...crouchStrafe("crouch_half_strafe_left", halfStrafe, -1),
+    bases: { crouch_half_strafe_left: "crouch_half_strafe_right" },
+    own: true,
+  },
 };
 
 //#endregion
@@ -1079,6 +1166,11 @@ const clips = {
   ...crouchClips,
   crouch_backwards: reversedOf("crouch_backwards", crouchClips.crouch_walk),
   crouch_half_backwards: reversedOf("crouch_half_backwards", crouchClips.crouch_half_walk),
+  crouch_half_stride_backwards: {
+    ...reversedOf("crouch_half_stride_backwards", crouchClips.crouch_half_stride),
+    bases: { crouch_half_stride_backwards: "crouch_half_backwards" },
+    own: true,
+  },
 
   /**
    * A balanced stance that rocks: as first keyed it stood over its front foot, the other trailing, and
@@ -1273,7 +1365,12 @@ gltf.buffers[0] = { byteLength, uri: `data:application/octet-stream;base64,${wri
 // a clip made afresh takes no more room than its base, so shows no more through a wall. Its head may turn, as a look does
 const xyz = (v: THREE.Vector3) => v.toArray().map((n) => n.toFixed(3));
 const box = (b: THREE.Box3) => `${xyz(b.min)} to ${xyz(b.max)}`;
-const outside = made.filter(([clip, base]) => {
+/** Made clips that are takes of their base, and so must keep within its box */
+const takes = [...chosen.keys()].flatMap((name) => {
+  const r = clips[name as keyof typeof clips] as Recipe<Record<string, number>>;
+  return r.own === true ? [] : Object.entries(r.bases ?? {});
+});
+const outside = takes.filter(([clip, base]) => {
   const [own, room] = [boxOf(clip, written, "head"), boxOf(base, written).expandByScalar(0.005)];
   room.min.z -= frontLeeway[clip] ?? 0; // -z is ahead
   room.max.y += upLeeway[clip] ?? 0;

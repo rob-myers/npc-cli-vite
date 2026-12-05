@@ -472,6 +472,7 @@ async function perform(
         strafe: true,
         shove: true,
         shuffle: shuffle || undefined,
+        sneak: true, // half crouched, a sidestep sneaks
         auto: true,
       });
     }

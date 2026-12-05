@@ -376,6 +376,8 @@ declare namespace JshCli {
     far?: boolean;
     /** Shuffle however far, walking or not: else only a short move from rest does. `false` never — see `w.e.canShuffle` */
     shuffle?: boolean;
+    /** Half crouched, sneak rather than stride: for this move alone */
+    sneak?: boolean;
   };
   /** Whilst strafing, a look eases them round without stopping — see `npc.anim.face.aim` */
   type LookOpts = {

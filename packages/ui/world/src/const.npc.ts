@@ -35,6 +35,8 @@ export const agentConfig = {
     backwards: 0.8,
     /** A shuffle's steady pace: near the target it eases as the root of the distance — see `NpcAnimation.shuffleSpeed` */
     shuffle: 0.25,
+    /** Crouched, a shuffle's steady pace, quicker: it is how a sidestep sneaks */
+    crouchShuffle: 0.45,
     /** Slower than this a shuffle is still, for stuck detection: per second, not per frame as `dist.stuckEpsilon` is */
     shuffleStill: 0.02,
   },
@@ -205,6 +207,8 @@ export const fromAnimationClipKey = {
   crouch_half_backwards: true,
   crouch_half_strafe_left: true,
   crouch_half_strafe_right: true,
+  crouch_half_stride: true,
+  crouch_half_stride_backwards: true,
   crouch_half_walk: true,
   crouch_left: true,
   crouch_strafe_left: true,
@@ -305,7 +309,6 @@ export const fromAnimationClipKey = {
 
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
-  crouch_half_strafe_left: "crouch_half_strafe_right",
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
   die_back_mirror: "die_back",
@@ -647,6 +650,8 @@ export const fadeSecs: Record<
   crouch_half_backwards: { backwards: halfCrouchFadeSecs },
   crouch_half_strafe_left: {},
   crouch_half_strafe_right: {},
+  crouch_half_stride: { walk: halfCrouchFadeSecs },
+  crouch_half_stride_backwards: { backwards: halfCrouchFadeSecs },
   crouch_half_walk: { walk: halfCrouchFadeSecs },
   crouch_left: {},
   crouch_strafe_left: {},
@@ -887,10 +892,12 @@ export const gaitStride = {
   crouch_strafe_right: 0.25,
   crouch_backwards: 0.4,
   crouch_strafe_left: 0.25,
-  crouch_half_walk: 0.4,
+  crouch_half_walk: 0.3,
   crouch_half_strafe_right: 0.25,
-  crouch_half_backwards: 0.4,
+  crouch_half_backwards: 0.3,
   crouch_half_strafe_left: 0.25,
+  crouch_half_stride: 0.55,
+  crouch_half_stride_backwards: 0.55,
   run: 2.23,
   run_ahead: 1.72,
   run_strafe_right: 0.8,
@@ -911,10 +918,13 @@ export const strafeSpeed = {
   crouch_strafe_right: 0.3,
   crouch_backwards: 0.4,
   crouch_strafe_left: 0.3,
-  crouch_half_walk: 0.85,
-  crouch_half_strafe_right: 0.55,
-  crouch_half_backwards: 0.8,
-  crouch_half_strafe_left: 0.55,
+  crouch_half_walk: 0.55,
+  crouch_half_strafe_right: 0.45,
+  crouch_half_backwards: 0.5,
+  crouch_half_strafe_left: 0.45,
+  /** Half crouched, long steps */
+  crouch_half_stride: 0.75,
+  crouch_half_stride_backwards: 0.6,
   /** Running, each way paced near a straight run's cadence. Ahead may differ from `maxSpeed.run` */
   run_ahead: 3,
   run_strafe_right: 1.7,

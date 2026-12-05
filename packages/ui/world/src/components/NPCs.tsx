@@ -59,7 +59,7 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
+import { emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
 import { pastVia } from "./npc-walk";
@@ -437,14 +437,14 @@ export default function NPCs() {
             npc.rejectAll(new Error("stuck"));
           } else if (
             npc.via == null &&
-            moveClipFadedIn(npc) === true &&
             (crowdApi.isAgentAtTarget(state.crowd, npc.agentId, getArriveDistance(npc)) === true ||
               // ...or settled close by: past the grace, else a short move starts arrived
               // a shuffle, slowed by the crowd all the way, arrives on the spot or not at all
               (arriving === true &&
                 npc.anim.shuffling === false &&
                 speed < agentConfig.settleSpeed &&
-                worldSeconds - npc.last.moveTime > npcConfig.time.stuckGrace))
+                worldSeconds - npc.last.moveTime > npcConfig.time.stuckGrace)) &&
+            moveClipFadedIn(npc) === true // last: it sums every gait's weight
           ) {
             // arrived
             npc.anim.startIdle();
@@ -1206,26 +1206,9 @@ const tmpVector3 = new THREE.Vector3();
  * run together, so a crossfade between them near the target does not hold the arrival up
  */
 function moveClipFadedIn(npc: Npc) {
-  const gaits = [
-    "walk",
-    "run",
-    "run_ahead",
-    "backwards",
-    "strafe_left",
-    "strafe_right",
-    "run_backwards",
-    "run_strafe_left",
-    "run_strafe_right",
-    // a short move's, blended by heading: see `NpcAnimation.startShuffle`
-    "shuffle_step",
-    "shuffle_step_right",
-    "shuffle_step_back",
-    "shuffle_step_left",
-  ] as const;
-  return (
-    gaits.reduce((sum, key) => sum + (npc.anim.mixer.existingAction(npc.clips[key])?.getEffectiveWeight() ?? 0), 0) >=
-    0.99
-  );
+  let sum = 0;
+  for (const key of gaitClipKeys) sum += npc.anim.mixer.existingAction(npc.clips[key])?.getEffectiveWeight() ?? 0;
+  return sum >= 0.99;
 }
 
 /** Whether another agent stands on `agent`'s target — its neighbours are unsorted, so each is tested */

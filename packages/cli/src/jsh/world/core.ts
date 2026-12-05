@@ -1009,6 +1009,7 @@ export async function move(
     "--backstep": "backstep",
     "--far": "far",
     "--shuffle": "shuffle",
+    "--sneak": "sneak",
   }),
 ) {
   if (!opts.to && ct.api.isTtyAt(0)) {
@@ -2409,8 +2410,8 @@ const wasdConfig = {
 } as const;
 
 /** How each move is made, as the command line gave it */
-function moveFlags({ fast, backwards, backstep, strafe, near, far, shuffle }: Omit<JshCli.MoveOpts, "to">) {
-  return { fast, backwards, backstep, strafe, near, far, shuffle };
+function moveFlags({ fast, backwards, backstep, strafe, near, far, shuffle, sneak }: Omit<JshCli.MoveOpts, "to">) {
+  return { fast, backwards, backstep, strafe, near, far, shuffle, sneak };
 }
 
 function isArrayOfPoints(x: unknown): x is JshCli.PointAnyFormat[] {

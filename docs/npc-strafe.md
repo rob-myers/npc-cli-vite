@@ -92,8 +92,12 @@ out as above.
 **Crouched** (`anim.crouchLevel`), the four are `crouch_half_walk`, `crouch_half_strafe_right`, `crouch_half_backwards`
 and `crouch_half_strafe_left`, or the full crouch's `crouch_walk` and so on (`anim.gaitKeys`). Each has its own
 `gaitStride` and `strafeSpeed`. A plain move plays the first (or the third, backing away), paced by its stride, and
-never runs. Crouching or standing mid-move swaps the gaits at once (`setCrouch` calls `showGait`).
-`moveClipFadedIn`, which holds up arrival until the gait has faded in, counts all four.
+never runs. Half crouched, ahead and back are `crouch_half_stride` and `crouch_half_stride_backwards`: long alternating
+steps. The sneak's (`crouch_half_walk`…), which keeps the left foot ahead, is for a shuffle, or a move asking `sneak`
+(jsh `move --sneak`), as a sidestep's does (`anim.sneak`, set per move). Crouched they shuffle too (`canShuffle`), in
+the crouch's gaits at `maxSpeed.crouchShuffle`. Crouching or standing mid-move swaps the gaits at once (`setCrouch`
+calls `showGait`). `moveClipFadedIn`, which holds up arrival until the gait has faded in, counts every gait
+(`gaitClipKeys`): crouched moves once never arrived, ending `stuck`.
 
 The arm overlays (`setUpper`, e.g. `phaser_aim` on the right, `psi` on the left) are unaffected: they blend an arm and the head
 from whatever the mixer wrote.

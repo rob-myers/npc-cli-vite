@@ -153,7 +153,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       canShuffle(npc, groundPoint, { fast, backwards, shuffle }) {
         const { anim, position } = npc;
-        if (shuffle === false || npc.agent === null || anim.dragged === true || anim.crouched === true) return false;
+        // crouched, a shuffle steps in the crouch's gaits: half crouched, a sneak
+        if (shuffle === false || npc.agent === null || anim.dragged === true) return false;
         if (shuffle === true) return true;
         const manhattan = Math.abs(groundPoint.x - position.x) + Math.abs(groundPoint.y - position.z);
         // from rest: one walking walks on, e.g. wasd's steps clamped short by a wall

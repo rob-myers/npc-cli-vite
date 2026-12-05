@@ -121,6 +121,8 @@ export class NpcAnimation {
   stopSecs = 0;
   /** Whilst a move short of `dist.shuffleTarget` steps on the spot — see `startShuffle` */
   shuffling = false;
+  /** This move sneaks, half crouched, rather than striding: a move's `sneak`, e.g. a sidestep's */
+  sneak = false;
   /** Whilst shuffling, the rest clip's upper body played on, as the shuffle keys the legs alone */
   restUpper = null as null | { action: THREE.AnimationAction; clip: THREE.AnimationClip };
   /**
@@ -284,7 +286,9 @@ export class NpcAnimation {
 
   /** The four directional gaits a strafe blends: a short move's, else by how low they crouch, else running or walking as `pose` shows */
   get gaitKeys() {
-    if (this.shuffling === true) return shuffleStepClipKeys;
+    if (this.shuffling === true && this.crouchLevel === 0) return shuffleStepClipKeys;
+    // half crouched, long strides, unless a sneak: a shuffle's, or a move's that asked
+    if (this.crouchLevel === 1 && this.sneak === false && this.shuffling === false) return halfCrouchStrideClipKeys;
     if (this.crouchLevel > 0) return gaitSets[this.crouchLevel];
     return isRun(this.pose) && this.backwards === false ? runStrafeClipKeys : strafeClipKeys;
   }
@@ -1188,17 +1192,21 @@ export class NpcAnimation {
     this.strafeFollowsAim = false; // else, not aiming, it is let go as a walk
     this.shuffling = true;
     this.moving = true;
-    this.moveClip = this.npc.clips.shuffle_step;
-    // the shuffle keys the legs alone: the rest clip carries on above them, from where it is
-    const restClip = this.npc.clips[this.restKey];
-    const upper = this.mixer.clipAction(upperOf(restClip)).reset().play();
-    upper.time = this.mixer.existingAction(restClip)?.time ?? 0;
-    this.restUpper = { action: upper, clip: restClip };
-    this.setPose("shuffle_step");
-    // stepping the way they go from the first step, rather than eased round from ahead
     const { clips, position, rotation } = this.npc;
+    /** Stood, shuffle steps. Crouched, the crouch's own gaits: half crouched, a sneak */
+    const keys = this.gaitKeys;
+    this.moveClip = clips[keys[0]];
+    if (this.crouched === false) {
+      // the shuffle keys the legs alone: the rest clip carries on above them, from where it is
+      const restClip = clips[this.restKey];
+      const upper = this.mixer.clipAction(upperOf(restClip)).reset().play();
+      upper.time = this.mixer.existingAction(restClip)?.time ?? 0;
+      this.restUpper = { action: upper, clip: restClip };
+    }
+    this.setPose(keys[0]);
+    // stepping the way they go from the first step, rather than eased round from ahead
     const heading = headingOf(rotation.y, to.x - position.x, to.y - position.z);
-    shuffleStepClipKeys.forEach((key, i) => void (this.mixer.clipAction(clips[key]).weight = gaitWeight(heading, i)));
+    keys.forEach((key, i) => void (this.mixer.clipAction(clips[key]).weight = gaitWeight(heading, i)));
   }
 
   /**
@@ -1207,10 +1215,12 @@ export class NpcAnimation {
    */
   shuffleSpeed() {
     const { agent, position } = this.npc;
-    if (agent === null) return agentConfig.maxSpeed.shuffle;
+    const { shuffle, crouchShuffle } = agentConfig.maxSpeed;
+    const pace = this.crouched === true ? crouchShuffle : shuffle;
+    if (agent === null) return pace;
     const [tx, , tz] = agent.targetPosition;
     const [d, r] = [Math.hypot(tx - position.x, tz - position.z), 2 * agent.radius];
-    return agentConfig.maxSpeed.shuffle * Math.sqrt(r / Math.min(r, Math.max(d, npcConfig.dist.arriveMin)));
+    return pace * Math.sqrt(r / Math.min(r, Math.max(d, npcConfig.dist.arriveMin)));
   }
 
   /** Whilst `fast` the gait follows `speed` — with hysteresis, and a least time on each — else walk. Strafing, by heading */
@@ -1346,7 +1356,7 @@ export class NpcAnimation {
       if (this.moving === true && this.shuffling === false) this.syncGait(delta);
       const key = keyOf(this.moveClip);
       const action = this.mixer.clipAction(this.moveClip);
-      if (this.shuffling === true) {
+      if (this.shuffling === true && isCrouchGait(key) === false) {
         // at their speed, which the crowd eases to nothing: `syncStrafe` divides by the blend's stride
         action.timeScale = Math.max(this.speed, shufflePaceMin);
       } else if (isCrouchGait(key)) {
@@ -1870,6 +1880,13 @@ const halfCrouchStrafeClipKeys = [
   "crouch_half_backwards",
   "crouch_half_strafe_left",
 ] satisfies AnimationClipKey[];
+/** The half crouch's gait: long alternating steps ahead and back, its strafes the sneak's */
+const halfCrouchStrideClipKeys = [
+  "crouch_half_stride",
+  "crouch_half_strafe_right",
+  "crouch_half_stride_backwards",
+  "crouch_half_strafe_left",
+] satisfies AnimationClipKey[];
 const crouchStrafeClipKeys = [
   "crouch_walk",
   "crouch_strafe_right",
@@ -1893,13 +1910,19 @@ const shuffleStepClipKeys = [
 /** Each blend, by crouch level */
 const gaitSets = [strafeClipKeys, halfCrouchStrafeClipKeys, crouchStrafeClipKeys] as const;
 /** Every blend, running and shuffling too */
-const strafeSets = [...gaitSets, runStrafeClipKeys, shuffleStepClipKeys] as const;
+const strafeSets = [...gaitSets, halfCrouchStrideClipKeys, runStrafeClipKeys, shuffleStepClipKeys] as const;
+/** Every gait a move may show, crouched and shuffling too */
+export const gaitClipKeys = new Set<AnimationClipKey>([...strafeSets.flat(), "run"]);
 type GaitKey = (typeof strafeSets)[number][number];
 /** What they rest in, by crouch level */
 const crouchIdleKeys = [defaultIdleAnimationClipKey, "crouch_half", "crouch_cover"] as const;
 type CrouchLevel = 0 | 1 | 2;
-type CrouchGaitKey = (typeof gaitSets)[1 | 2][number];
-const crouchGaitKeys = new Set<AnimationClipKey>([...halfCrouchStrafeClipKeys, ...crouchStrafeClipKeys]);
+type CrouchGaitKey = (typeof gaitSets)[1 | 2][number] | (typeof halfCrouchStrideClipKeys)[number];
+const crouchGaitKeys = new Set<AnimationClipKey>([
+  ...halfCrouchStrafeClipKeys,
+  ...halfCrouchStrideClipKeys,
+  ...crouchStrafeClipKeys,
+]);
 const isCrouchGait = (key: AnimationClipKey): key is CrouchGaitKey => crouchGaitKeys.has(key);
 /** Metres a second a crouched gait is paced at, however slowly they creep */
 const crouchPaceMin = 0.2;
