@@ -18,7 +18,7 @@ separate, simpler rule, covered at the end.
 - The npc tick stops steering `face` by velocity (`face.rate = 0`), so facing holds, unless
   `face.aim` turns them.
 
-jsh: `move rob --strafe to:$( pick 1 )`, or `look rob --strafe at:$( pick 1 )` then any `move`.
+jsh: `move rob --strafe to:$( pick 1 )`.
 
 ## Facing: `face.aim`
 
@@ -31,9 +31,7 @@ turning to it is the usual exponential ease.
   the spot: it sets the aim to the look's angle, `untilRest`, and returns at once. `startIdle` clears an
   `untilRest` aim, so it lasts for the move, and turns them the rest of the way on the spot, since
   they may arrive before the ease lands. Otherwise a look is the usual timed turn on the spot.
-- **jsh `look --strafe`**: `look rob --strafe at:$( pick 1 )`, `look rob --strafe at:1.57`,
-  a bare `look rob --strafe` clears it. To keep facing an npc, as they move, jsh `watch kate with:rob`. Piped
-  (`pick --right | look rob --strafe`), each pick re-aims them until killed, and picking them clears it.
+- **jsh `watch kate with:rob`** keeps rob facing kate as either moves, until killed.
 - An armed npc (`w.phasers`, jsh `aim`, the bar's slot `2` for the player) aims at their target every tick, but
   replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it holds their
   facing with an aim at `rate` `0`, which turns them not at all, so every move strafes — bar one told
@@ -201,4 +199,4 @@ within `npcConfig.dist.backStep` and more than `npcConfig.angle.backStep` from t
 - `components/NPCs.tsx` — `turnBeforeMoving`, the tick's facing, `moveClipFadedIn`
 - `components/Phasers.tsx` — `wieldFacing` (in `wield`), which sets or withholds an armed npc's aim
 - `const.npc.ts` — `gaitStride`, `strafeSpeed`, `strafeEaseSecs`, `npcConfig.{angle,dist}.backStep`
-- `packages/cli/src/jsh/world/core.ts` — `move --strafe --backstep`, `look --strafe`
+- `packages/cli/src/jsh/world/core.ts` — `move --strafe --backstep`

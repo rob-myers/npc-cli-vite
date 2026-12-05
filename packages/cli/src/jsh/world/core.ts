@@ -704,7 +704,6 @@ export function lock(
 
 /**
  * - Turn to face a point, npc or angle once, via args or read them from stdin. To keep facing an npc, `watch`.
- * - Fixate at constant point or angle via --strafe, clearable via `look rob --strafe` or killed pipe.
  * ```sh
  * look npc:rob at:$( pick 1 )
  * look rob at:$( pick 1 )
@@ -712,10 +711,6 @@ export function lock(
  * look npc:rob at:kate
  * look rob at:1.57
  * wasd_delta rob | look rob
- * look rob at:1.57 --strafe
- * look rob at:1.57 --fixate
- * look rob --strafe
- * pick --right | look rob --strafe
  * look at:kate rob with:head
  * look at:kate rob,sue with:head
  * ```
@@ -728,15 +723,10 @@ export async function look(
     to: "at",
     face: "at",
     "--force": "force",
-    "--fixate": "strafe",
-    "--strafe": "strafe",
   }),
 ) {
   if (opts.with === "head") return lookWithHead(ct, opts);
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
-  if (opts.strafe === true) {
-    return lookStrafe(ct, opts);
-  }
 
   const { pendingLooks, processHandled, lookPausable } = lookHandling(ct, {
     npcKey: opts.npcKey,
@@ -770,7 +760,6 @@ type LookCmdOpts = {
   npcKey: string;
   at?: number | string | JshCli.PointAnyFormat;
   force?: boolean;
-  strafe?: boolean;
   rate?: number;
   with?: string;
 };
@@ -782,36 +771,6 @@ async function lookWithHead({ api, args, w }: JshCli.RunArg, opts: LookCmdOpts) 
   const head = typeof at === "string" ? w.npc.get(at).key : (at as Geom.VectJson);
   const npcKeys = namedNpcs({ api, args, w }, opts);
   await Promise.all(npcKeys.map((key) => poseHead(api, w, w.npc.get(key), head, false)));
-}
-
-/** `look --strafe`: sets `npc.anim.face.aim`, so they face it moving or not, and any move strafes */
-async function lookStrafe({ api, w }: JshCli.RunArg, opts: LookCmdOpts) {
-  const npc = w.npc.get(opts.npcKey);
-  const aimAt = (at?: number | string | MaybeMeta<JshCli.PointAnyFormat>) => {
-    const to = typeof at === "string" ? w.e.getPoint(at) : at; // another npc as they stand now
-    const self = typeof to === "object" && to.meta?.npcKey === npc.key;
-    const { face } = npc.anim;
-    if (to === undefined || self) return void (face.aim = null); // picking or naming them clears it
-    face.aim = {
-      at: typeof to === "number" ? to : w.helper.parseGroundPoint(to),
-      rate: opts.rate ?? 1,
-      untilRest: false,
-    };
-  };
-  if (api.isTtyAt(0)) return aimAt(opts.at);
-
-  let onKill = () => {};
-  const killed = new Promise<never>((_, reject) => (onKill = () => reject(api.getKillError()))); // a read may never come
-  const handlers = api.handleStatus({ cleanup: () => (aimAt(), onKill()) });
-  try {
-    while (true) {
-      const datum = await Promise.race([api.read(), killed]);
-      if (datum === api.eof) break;
-      aimAt(datum);
-    }
-  } finally {
-    handlers.dispose();
-  }
 }
 
 function lookHandling({ api, w }: JshCli.RunArg, opts: { npcKey: string; force?: boolean }) {
