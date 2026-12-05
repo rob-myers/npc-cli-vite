@@ -57,6 +57,7 @@ Pnpm monorepo. Key packages:
 - The core components mounted in `<World>` (e.g. `Floor`, `Decor`, `Doors`) avoid `w.e`. Data they need lives with its owner, e.g. a room's label meta in `w.gmsData.byKey[gmKey].roomMeta`. A few still use it, to be moved later.
 - Nearby npcs are found through `w.npc.near` (`use-nearby-npcs.ts`), never by scanning every npc in `w.n` without good reason. A test of one's own, e.g. a ray, runs over what it returns.
   - `inRooms(rooms)` and `inReach(npcKey, doors)` go by room, over `w.npc.roomToNpcs`. That way a wall is never between the two.
+  - The rooms `inReach` finds through doors are cached until a door may change, as `w.door.seenChanges` counts.
   - `atDoors(npcKey)` gives those near the same doors. `beside(npcKey, within)` gives the crowd's neighbours, which ignores walls.
 - `const.env.ts` and `const.npc.ts` hold constants only, no methods.
   - The npc tuning is split off so editing it doesn't rebuild the World. `World.tsx` refetches on its own HMR, and so does every importer of `const.env`, its hooks included.

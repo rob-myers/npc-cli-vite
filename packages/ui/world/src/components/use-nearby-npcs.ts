@@ -6,6 +6,8 @@ import type { State as WorldState } from "./World";
 export default function useNearbyNpcs(w: UseStateRef<WorldState>) {
   const state = useStateRef(
     (): State => ({
+      reach: { graph: null, seen: -1, rooms: new Map() },
+
       anyBeside(npcKey, within) {
         const [neis, withinSq] = [w.n[npcKey]?.agent?.neis, within ** 2];
         return neis?.some(({ agentId, dist }) => dist < withinSq && w.npc.byAgentId[agentId] !== undefined) === true;
@@ -30,17 +32,7 @@ export default function useNearbyNpcs(w: UseStateRef<WorldState>) {
         return at === undefined ? [] : state.inReachOf(at, doors, npcKey);
       },
       inReachOf(at, doors = 1, exclude) {
-        if (doors === 0) return state.inRooms([at], exclude);
-        if (w.gmRoomGraph.getNode(at.grKey) === null) return [];
-        // their room is depth 0, its connectors 1, the rooms beyond those 2
-        const rooms = w.gmRoomGraph
-          .getReachableUpTo(at.grKey, (node, depth) =>
-            node.type === "room"
-              ? depth >= doors * 2
-              : node.type !== "door" || w.door.isSeenThrough(node.gdKey) === false,
-          )
-          .flatMap((node) => (node.type === "room" ? [node] : []));
-        return state.inRooms(rooms, exclude);
+        return state.inRooms(doors === 0 ? [at] : state.roomsInReach(at, doors), exclude);
       },
       inRooms(rooms, exclude, out = []) {
         out.length = 0;
@@ -51,12 +43,40 @@ export default function useNearbyNpcs(w: UseStateRef<WorldState>) {
           }
         return out;
       },
+      roomsInReach(at, doors) {
+        const { reach } = state;
+        if (reach.graph !== w.gmRoomGraph || reach.seen !== w.door.seenChanges) {
+          [reach.graph, reach.seen] = [w.gmRoomGraph, w.door.seenChanges];
+          reach.rooms.clear();
+        }
+        const key = `${at.grKey} ${doors}`;
+        let rooms = reach.rooms.get(key);
+        if (rooms !== undefined) return rooms;
+        // their room is depth 0, its connectors 1, the rooms beyond those 2
+        rooms =
+          w.gmRoomGraph.getNode(at.grKey) === null
+            ? []
+            : w.gmRoomGraph
+                .getReachableUpTo(at.grKey, (node, depth) =>
+                  node.type === "room" ? depth >= doors * 2 : node.type !== "door" || !w.door.isSeenThrough(node.gdKey),
+                )
+                .filter((node) => node.type === "room");
+        reach.rooms.set(key, rooms);
+        return rooms;
+      },
     }),
   );
   return state;
 }
 
 export type State = {
+  /** `roomsInReach`'s cache, by room and doors */
+  reach: {
+    graph: null | WorldState["gmRoomGraph"];
+    seen: number;
+    rooms: Map<string, { gmId: number; roomId: number }[]>;
+  };
+
   /** Whether any of the crowd's neighbours of `npcKey` is within `within` metres, as `beside` but making no list */
   anyBeside(npcKey: string, within: number): boolean;
   /** Others near any door `npcKey` is near, either side, added to `out` bar those in it already */
@@ -69,4 +89,6 @@ export type State = {
   inReachOf(at: Geomorph.GmRoomId, doors?: number, exclude?: string): Npc[];
   /** The npcs in `rooms`, bar `exclude`, written to `out` (cleared first) */
   inRooms(rooms: Iterable<{ gmId: number; roomId: number }>, exclude?: string, out?: Npc[]): Npc[];
+  /** The rooms up to `doors` doors from `at` through doors seen through, `at` included. Cached until a door or the map changes */
+  roomsInReach(at: Geomorph.GmRoomId, doors: number): { gmId: number; roomId: number }[];
 };

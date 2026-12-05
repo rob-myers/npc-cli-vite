@@ -1846,7 +1846,12 @@ function bodyReach(npc: Npc) {
 /** Their arm, if up now, meets the gun line `ours`. Of two that would meet, whoever raised first keeps it */
 function raisedArmMeets(ours: Seg, other: Npc, theirs: undefined | ArmEntry, secs: number) {
   if (theirs === undefined || theirs.armed === false || theirs.holdUntil > secs) return false;
-  return segsApart(ours, gunLine(other, theirs)) < 2 * phaserConfig.armWidth;
+  const { reach, armWidth } = phaserConfig;
+  /** Further than this from our line's middle, their gun cannot meet ours */
+  const far = 2 * (reach + armWidth);
+  const { x, z } = other.position;
+  if (Math.abs(x - (ours[0] + ours[2]) / 2) > far || Math.abs(z - (ours[1] + ours[3]) / 2) > far) return false;
+  return segsApart(ours, gunLine(other, theirs)) < 2 * armWidth;
 }
 
 /** No velocity, for one without an agent */

@@ -57,6 +57,7 @@ export default function Doors() {
       // both rooms a door joins, so it is shown at the fuller of the two. Unused instances stand in
       // no room at all — they carry a zero matrix and draw nothing, and must keep doing so
       roomSlotsArray: new Float32Array(MAX_DOORS * 2).fill(alwaysShownSlot),
+      seenChanges: 0,
       /** Per-instance `[slideSign, frontLayer, backLayer, isHull]` */
       doorMetaArray: new Float32Array(MAX_DOORS * doorMetaSize),
       /** Does this door's +z face show its BACK label? Cpu-only, so the shader needs no swap */
@@ -141,6 +142,7 @@ export default function Doors() {
       },
       buildInstanceIds() {
         state.animTargets.clear(); // keyed by the old instance ids
+        state.seenChanges++;
         state.toInstanceId = [];
         state.fromInstanceId = {};
         let nextId = 0;
@@ -240,6 +242,7 @@ export default function Doors() {
         }
         const shouldOpen = open === undefined ? !isOpen : open;
         state.animTargets.set(instanceId, shouldOpen ? doorOpenTarget : 0);
+        state.seenChanges++;
         w.events.next({
           key: shouldOpen ? "door-opening" : "door-closing",
           open: isOpen,
@@ -284,6 +287,7 @@ export default function Doors() {
         const open = target > doorOpenTest;
         const { gdKey } = state.decodeInstanceId(instanceId);
         state.byKey[gdKey].open = open;
+        state.seenChanges++;
         w.events.next({ key: open ? "door-open" : "door-closed", open, ...state.decodeInstanceId(instanceId) });
       },
       onTick(delta: number) {
@@ -797,6 +801,8 @@ export type State = {
   openRatioArray: Float32Array;
   /** Per instance, the slots of the two rooms it joins — see `service/room-slots` */
   roomSlotsArray: Float32Array;
+  /** Bumped whenever a door may become seen through or not */
+  seenChanges: number;
   /** Per-instance `[slideSign, frontLayer, backLayer, isHull]` */
   doorMetaArray: Float32Array;
   /** Does this door's +z face show its BACK label? Cpu-only, so the shader needs no swap */
