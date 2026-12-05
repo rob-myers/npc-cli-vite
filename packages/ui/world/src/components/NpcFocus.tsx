@@ -21,7 +21,7 @@ import { WorldContext } from "./world-context";
 
 /**
  * Who targets whom. A raised phaser targets whoever its ray meets, of those in the rooms its last cast passed
- * through: the player's Space fires. Psi focuses on someone to act on them. See `docs/engagements.md`
+ * through: the player's Space fires. Psi focuses on someone to act on them. See `docs/combat.md`
  */
 export default function NpcFocus() {
   const w = useContext(WorldContext);

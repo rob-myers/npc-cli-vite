@@ -1,7 +1,7 @@
 # Deaths
 
 What happens when an npc is killed: how they fall and where, how a corpse lies and is walked over, and how they get
-up again. The ONLY doc for it. The shot that kills them is in `docs/engagements.md`.
+up again. The ONLY doc for it. The shot that kills them is in `docs/combat.md`.
 
 ![the life of a kill](deaths/life-of-a-kill.svg)
 

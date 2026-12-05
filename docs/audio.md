@@ -259,6 +259,6 @@ doorvoice off            # each door its own again
     beyond its open doors, or of one beyond those (`doorsInReach`). Without a player, all are heard.
   - Its tick keeps the closure of the `sounds` that made it. So after an edit of jsh `audio.ts`, run `sounds` again.
   - `phaser-fired` is emitted by `w.phasers`: by `shoot` as a beam locks on someone, and by `fireAlong` for a shot at
-    no one (see `docs/engagements.md`).
+    no one (see `docs/combat.md`).
 - **Where a sound is heard** (`heardAt`). It is panned by where it is across the view, along the camera's right. It
   is quieter the further it is from the view's centre (`heardConfig`).

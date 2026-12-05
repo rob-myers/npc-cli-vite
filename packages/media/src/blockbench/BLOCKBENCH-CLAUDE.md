@@ -299,7 +299,7 @@ Legs and root were solved, not hand-keyed.
 | avoid: rightforearm | rotation | [84.97,-72.01,88.98] | same |
 | avoid: leftarm / leftforearm | rotation | [1,0,-6] / [118,0,12] | [2,0,-6] / [120,0,12] |
 
-`phaser_aim_tuck` (skin `tuck` meta) is played in place of `_avoid`: the gun held level at the waist. Its stomach and
+`phaser_aim_tuck` (skin meta `muzzleAvoid=tuck` or `draw-in`, by a wall) is played in place of `_avoid`: the gun held level at the waist. Its stomach and
 chest are keyed `[0,-20,0]` alone, ADDED to the pose's (`upperAddsTorso`), so the right shoulder turns back 40°.
 `rightarm` y is +40 over the rest's, so the gun still points ahead. It keys no head: the pose's is kept, else its nod, added
 unlevelled to a crouch's lean, bowed the head 35°. The muzzle is 0.22m ahead of their middle, from 0.4m. Stood still, `tickBlade` turns `skeleton-root` 25° of it
@@ -467,7 +467,7 @@ Each re-keyed bone eases along its path of poses over `hold` of the cycle (`over
 ### Hits, stood: pain_* / pacified
 
 Drafts, posed by search: legs solved so the feet stay planted, hands solved onto a bone by the forearm's tip
-`(0, -5.6, 0)`. What each leads to is `hitConfig` in `const.npc`: see `docs/engagements.md`.
+`(0, -5.6, 0)`. What each leads to is `hitConfig` in `const.npc`: see `docs/combat.md`.
 
 - **`pain_high`** (1.6s loop, whole body): doubled over ~50 from hips, stomach and chest, the forearms crossed on
   the stomach. The fold deepens at 0.8, and `hips` z and `head` shake, a key every 0.1s, linear.

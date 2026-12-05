@@ -103,7 +103,7 @@ import { WorldContext } from "./world-context";
  * Npcs' phasers: whilst armed they stand and aim (`phaser_aim`, over the right arm on the move), drawn in to
  * `phaser_aim_avoid` whenever the arm would touch someone, a wall, a closed door or a live shield. The gun is in their
  * right hand whenever they carry one and stand, and a beam runs from it to the middle of a body part of their target whilst nothing is between
- * them. Theirs, not a process's: see `w.phasers`, jsh `aim` and `fire`, `service/phaser-beam` for the fades, and `docs/engagements.md`
+ * them. Theirs, not a process's: see `w.phasers`, jsh `aim` and `fire`, `service/phaser-beam` for the fades, and `docs/combat.md`
  */
 export default function Phasers() {
   const w = useContext(WorldContext);

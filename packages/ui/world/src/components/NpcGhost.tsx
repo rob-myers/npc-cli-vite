@@ -6,7 +6,7 @@ import type { PassOutcome } from "../service/phaser-beam";
 import type { Npc } from "./npc";
 import { WorldContext } from "./world-context";
 
-/** Ghost and static: a shot passes through them, as they become a stipple or a dot screen — see `docs/engagements.md` */
+/** Ghost and static: a shot passes through them, as they become a stipple or a dot screen — see `docs/combat.md` */
 export default function NpcGhost() {
   const w = useContext(WorldContext);
 

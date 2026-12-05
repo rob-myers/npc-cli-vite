@@ -21,7 +21,7 @@ import { inSight } from "./in-sight";
  * `at` an npc tracks their `part` (default chest) until killed, lowered or replaced, or until either dies.
  * `at` a point turns them to it once. `with:hand` points instead, as they walk too. `tilt` is down, level or up.
  * Several npcs aim alike. `steady` has their left hand steady it too, never an npc key. `pose … as:aim` aims once.
- * See `docs/engagements.md`
+ * See `docs/combat.md`
  * ```sh
  * aim kate
  * aim steady at:rob kate &
@@ -305,7 +305,7 @@ export async function* events<T extends JshCli.Event = JshCli.Event>(
 
 /**
  * Fires their phaser, raised and targeting first if need be: at whom its line crosses, else along it.
- * `at` aims first, as `aim` does. It stays raised after. See `docs/engagements.md`
+ * `at` aims first, as `aim` does. It stays raised after. See `docs/combat.md`
  * ```sh
  * fire kate
  * fire at:rob kate

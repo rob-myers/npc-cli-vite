@@ -1,11 +1,240 @@
-# Engagements
+# Combat
 
-What happens when one npc shoots another: how a shot ends, what a hit does, and how a shooter targets someone.
-The ONLY doc for it. Carrying, raising and aiming the phaser are in `docs/inventory.md`.
+One npc fighting another: crouching, holding and aiming the phaser, keeping the gun out of walls and people, and
+shooting. The ONLY doc for it. Carrying items and the bar are in `docs/inventory.md`, and deaths in `docs/deaths.md`.
 
-## In short
+- [Crouching](#crouching): the two crouches, the `c` key, dropping for someone ahead, and heights.
+- [Holding the phaser](#holding-the-phaser): in hand, raised or not, and what runs each tick.
+- [Avoidance](#avoidance): what draws an arm in, and which clip it draws in to.
+- [Aiming, sat or lain](#aiming-sat-or-lain).
+- [Shooting](#shooting): a shot, its outcome, what a hit does, and [targeting](#targeting).
 
-![a shot: fire, lock on, strike, and where each npc met is given an outcome](engagements/shot-flow.svg)
+## Crouching
+
+![crouching: the c key, and dropping for whoever is ahead](combat/crouch-states.svg)
+
+Two crouches: `crouch_half`, a staggered crouch leant forward, the left foot ahead, and `crouch_cover`, a full squat
+behind cover such as a sofa. Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as
+`anim.crouchLevel`, `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in that
+crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep.
+
+- **The player's `c`.** Standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles
+  half and full crouch (`crouchKey`), but not whilst something in front holds them down.
+- **Dropping for a passer.** Half crouched, they drop to a full crouch for someone close in front whom their lean would
+  meet, coming at them or walked into, or for a wall, jamb or shut door close ahead (`lowerForPasser`, `passerConfig`).
+  They rise once clear for `backSecs` (1.5s). `w.npc.loweredFor` holds who is down for that.
+- **Ducking.** An npc over `doorwayDuck.crouchAbove` (1.3) times the height ducks to a full crouch through a doorway.
+- **Rising.** From half over `halfCrouchFadeSecs` (0.18s), from full over `fullCrouchRiseSecs` (0.6s). `anim.rising`
+  holds whilst the crouch still fades out.
+- An npc's menu toggles `hurry`, and `steady` beside their phaser whilst it is raised.
+- jsh: `pose rob as:crouch_half`, `pose rob as:crouch_cover`, `pose rob as:breathe`.
+
+### Heights
+
+![heights, from the side](combat/heights.svg)
+
+The head's pivot (`anim.headY`, from `w.npc.headYByPose`) is 1.18m up stood, 0.91m half crouched and 0.73m fully
+crouched. The gun at full aim is `gunBelowHead` (0.07m) under it. `headY` eases to a new pose's height over its fade
+(`headYGoal`), so a raised gun rises with the body.
+
+- **Raised, they stay crouched.** `Phasers` skips its stance, and the aim's clips play over the head and arms as on the
+  move. The arms are corrected for the crouch's lean (`leanOfUpper`), so the gun is level.
+- **Standing up armed** swaps to the `phaser_aim` stance: that is the pop-up.
+- **Lowered, crouched or running,** the gun is held up out of the way, flipped (`tucked` in `wieldPose`): a run's swing
+  took it 0.8m ahead. Standing up lets it go once risen (`anim.rising`), else the arm ran ahead of the body. jsh `pose`
+  may take the arm from it.
+- **An obstacle** within reach blocks the gun by its top against the gun's underside (see
+  [Walls and obstacles](#walls-and-obstacles)). So most obstacles block only a crouch.
+
+## Holding the phaser
+
+Psi and the phaser run together, an arm each (`anim.upperLeft`, `anim.upper`). Whoever carries a phaser and stands
+has it in their right hand, raised or not (`w.phasers.holds`). Sat or lain it shows only whilst raised.
+
+- The gun shows and hides at once, never fading, bar a drop. It stays in hand right through a teleport's fade-out,
+  gone only whilst they are faded right out, and back as they fade in.
+- Its roll about the forearm undoes whatever twist the forearm has NOT got (`restRoll`), read off the bone. So it
+  never turns about its barrel as the arm comes up or down.
+- The beam is cut the moment the aim is lowered, and waits for the arm to be all the way up, in `phaser_aim`.
+- Stood before an obstacle the swing would meet (`swingHit`: one within reach whose span overlaps the band from the
+  hand at rest, `restBelowGun` under the gun, to the gun), the arm goes up and comes down by way of the avoid clip,
+  kept in. Lowered, that clip is always the flip. Raising, the `phaser_aim` stance waits for the arm to be up, else its
+  own arm swings the gun forward through the obstacle. A raise from rest waits for the first cast, a frame or two, to
+  know which way.
+- Lowered, their target is kept for the next raise (`Phasers.toggle`), whilst the gun stays in hand.
+- Stood and aimed at someone (`arm.aimAt`), the head looks at their head, neck to neck, not at the part the arm aims
+  at (`UpperAim.headAt`). So someone close is looked in the face, not at the chest.
+- **Steadied.** Space held (the player), `aim steady` or a charge held a moment brings the left hand to the gun
+  (`anim.support`, `supportConfig`), lowering psi.
+
+### Each tick
+
+`Phasers.wield` runs for everyone holding one, raised or not, in this order:
+
+1. A one-shot is lowered once it is over, and a charge held a moment brings the left hand to steady it, dropping psi.
+2. `wieldReach`: whether whom they are on is within their aim. Lain, they roll to point there.
+3. `recast`: the arm's rays, for walls, obstacles and whom it meets (armed only, and only once something changed).
+4. `wieldBlock`: what draws the arm in (`avoid`), and an obstacle a raise or lower would swing through (`swingHit`).
+   Armed, `wieldPoll` checks for someone in the way and shields, every 0.1s for the player and 0.3s for npcs.
+   `meetObstacles` reads walls and obstacles off the last cast.
+5. `wieldPose`: the right arm's pose, and the left drawn in with it. Then `wieldStance`: the idle they stand in once the arm is up.
+6. `wieldFacing`: their facing, at whom or where they lock on, else held so a move strafes.
+7. `wieldPitch`: the tilt, eased.
+8. `wieldAim`: where the arm points, sat or lain, tilted or after the beam, and the muzzle held on the aim's line.
+9. `wieldBeam`: the gun in hand, and the beam's lock.
+
+Each step from 4 to 8 returns at once when lowered and at rest, with nothing of its own to let go of. So a phaser merely
+carried costs only steps 1, 2, 9 and the checks.
+
+## Avoidance
+
+An arm is drawn in for a wall or closed door within reach, a shield, a target out of sight, an aim too steep, or
+someone in the way. Not for someone lying down or dead: they are below the arm. Drawn in, it stays so at least
+`holdSecs` (0.5s), and longer whilst something stays in reach.
+
+### Which clip
+
+![which clip a phaser draws in to, by the skin's muzzleAvoid](combat/which-clip.svg)
+
+A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) chooses the clip played as `phaser_aim_avoid` (`muzzleAvoidClips`,
+`Npc.setMuzzleAvoid`). A swap eases from the arm as drawn (`anim.reswapUpper`). Unset, it is always the flip.
+`mtf-{0..2}` and `chaos-{0..2}` have `draw-in`.
+
+- **flip**, `phaser_aim_avoid`: the gun up by the shoulder, its muzzle skywards. Any skin's lowered gun held out of the
+  way, and fully crouched by a wall, as tucked the gun met their thighs.
+- **tuck**, `phaser_aim_tuck`: by a wall, door, obstacle or shield, stood or half crouched. Tight at the waist, its
+  muzzle still ahead. Stood still, the hips and legs turn with the shoulders (`bladeConfig`). The left hand takes the
+  gun too whilst free of psi, a reach or a gesture (`tuckGrip`).
+- **draw-in**, `phaser_aim_draw_in`: for someone close (`arm.byNpc`), in any crouch. At the hip, the upper arm back
+  45°, the torso turned 20°.
+  - It still aims and fires: it is not drawn in (`arm.hip`, so `isDrawnIn` is false).
+  - The left hand steadies it, lowering psi (`hipGrip`).
+  - Its gun is `phaserConfig.hip`, 0 to 0.3m ahead. Should that still meet someone (`arm.hipHit`, `hipMeetsNpc`:
+    bodies only, by their shoulders, led only to the next poll), it flips.
+- A clip is chosen only whilst raised, or whilst one is being put on. One being let go of keeps its clip, else a swap
+  would swing the arm on the way down.
+- `phaser_aim_draw_in` is made by `gen-clip-keys phaser_aim` (`drawBack` 45, `drawTwist` 20), with no head keys. It
+  adds its torso to the pose's (`upperAddsTorso`), and levels the arms back to its own torso (`upperLevelsArms`). So
+  the arm keeps its shape whatever a crouch leans.
+
+### What draws it in
+
+![what draws an arm in, from above](combat/what-meets.svg)
+
+- **No shot leaves a drawn-in arm** (`isDrawnIn`): `fireAlong`, `arm` at a target and `npcFocus.fire` refuse, so jsh
+  `fire` fails `cannot fire`. Nor does it charge: `charge` refuses, and drawing in calls a charge off into its
+  cooldown. So the fire hint never pulses whilst drawn in. The player is told "phaser blocked". At the hip it may.
+- **Their left arm** is drawn in too, hanging as in `phaser_aim_avoid`, else a run's guard puts that fist into the
+  wall. Not whilst it has psi or a reach, nor whilst tucked.
+- **Raised by a wall** (`armHit`), or lowered stood still, the arm goes by way of `sitArmVia`, as sat at a table
+  (`byWall` in `setUpper`). Their stance waits until the arm is up. Else either swings the hand out through the wall.
+  An arm the stance holds straight, e.g. `phaser_aim`'s, drops its elbow instead of drawing it back
+  (`sitArmVia.straight`).
+- **How fast.** Over `drawInSecs` (0.3s). Crouched, or with contact due before the next poll (`npcSoon`), over
+  `quickDrawInSecs` (0.12s). By a wall, door or obstacle, over `wallDrawInSecs` (0.11s), as the gun may be in it
+  already.
+
+| | someone in the way | drawn in is |
+| --- | --- | --- |
+| stood | found by `armMeetsNpc`, below | the skin's avoid clip ([Which clip](#which-clip)) |
+| sat | found by `armMeetsNpc`, below | the skin's avoid clip, the arm's aim giving way as it swaps in |
+| lain on their left side | found by `armMeetsNpc` | as sat: the arm is on top (`lieAim`'s `drawIn`) |
+| lain otherwise | found by `armMeetsNpc` | rested: still raised, the arm comes down over `lainLowerSecs` with the gun in hand, until clear |
+
+#### Someone in the way
+
+- `armMeetsNpc` looks through their room (`w.npc.near.inReach(key, 0)`), not the crowd's neighbours: those reach only
+  `collisionQueryRange` (0.7m), short of the gun's tip.
+- Near a door (its "nearby" sensor), it also looks at whoever else is near that door (`w.npc.near.atDoors`), either
+  side. An arm can reach through a doorway into the next room.
+- It polls every `sampleSecs` (0.1s) for the player and every `npcPollSecs` (0.3s) for anyone else, jittered.
+- What can meet someone is their gun at full aim (`gunLine`). Stood, it is a fixed segment in their aim's frame
+  (`phaserConfig.gun`, measured off `phaser_aim`): from the elbow to the muzzle, beside their right shoulder. Sat or
+  lain, it is a line `reach` long from their right shoulder bone, the way the arm points (`armBearingOf`).
+- Anyone further from it than its reach and their own is passed over by `|dx|` and `|dz|` first, their bones unread.
+- A body standing still is its shoulders' line, `torsoDepth` (0.08m) deep, not as wide whichever way it faces. Anyone
+  moving or turning is a disc (`bodyReach`), as they may swing round before the next poll: `bodyRadius` beyond their
+  shoulder joints as last drawn, blocky shoulders standing ~0.2m out. One sat or lain is `agentRadius` round their
+  middle. Each must keep `armWidth` (0.1m) from the gun.
+- A body is tested along its path, from where it is to where it will be once the arm could be in: the poll's interval
+  plus `drawInSecs` on, at its velocity relative to theirs (`leadSecs`), every `pathStepM` (0.1m), at most `pathSteps`
+  (8). Else a runner is past both ends before it draws in.
+- An arm is in the way when the two guns come within `2 * armWidth` (`segsApart`), but only an arm up now, not drawn
+  in. So of two that would meet, whoever raised first keeps it, and only the other draws in. One further off than two
+  arms' reach is skipped before its gun is found (`raisedArmMeets`).
+- The player gives way to no npc's arm, only to bodies.
+- Lain, only a current raycast counts, as a roll leaves the last one stale.
+
+#### Walls and obstacles
+
+- A wall, door or shield is looked for along two rays from their middle (`armEnds`): ahead, and to the gun's outer
+  side at `reach`. Stood, the gun is right of their middle, so a jamb meets it before it meets the first ray.
+- Both rays end `leadSecs` of their velocity on, so the arm is in before a strafe takes the gun into a wall.
+- A closing door draws in any raised arm across it at once (`doorClosing`), whilst still half open.
+- Paused, a cast's answer is applied as it lands (`sync`), as no tick will. So an arm raised before the first unpause
+  draws in.
+- Stood or crouched, an obstacle blocks too if the gun is within its span, with `gunClear` to spare. Its top is tested
+  against the gun's underside, `gunDrop` below the gun's line, as the hand and the gun's body hang below it (see
+  [Heights](#heights)). Sat or lain, obstacles are ignored, being what they sit or lie at.
+- A cast keeps every obstacle within reach, at any height (`arm.reach.obstacles`), and each tick tests them against
+  the gun's height now. So crouching draws in at once, without waiting for the next cast.
+- A ray passes obstacles, as it does doors (`w.e.raycast`'s `obstacles`: `top`, `bottom`, then `dist` to `leave`
+  inside its outline, nearest first). The nav worker keeps their edges in its ray grid, beside the walls, bar those
+  flat on the floor. One the ray starts inside, e.g. a seat, is inside from `0`. `bottom` is where its skirt ends
+  (`obstacleBottom`), as `Obstacles` draws it.
+- Aimed at a part more than `pitchMaxRad` (25°) up or down, e.g. someone close and crouched, the arm draws in
+  (`steep`) rather than bend.
+
+#### Walking by a wall
+
+`move` draws the right arm in as `phaser_aim_avoid` near a wall, only with a gun in hand, and slows a run at one met
+square on (`setNearWall`, `heedWalls`): see Walls in `docs/npc-strafe.md`.
+
+### Pointing arms
+
+jsh `point`, and any upper pose with an avoid clip in `poseConfig.poses` (`point` draws in to `point_avoid`), draws in
+by `poseUpper` in `core.ts`. One with none, e.g. `check_wrist`, never does.
+
+- **Someone.** A line from the shoulder bone as drawn, `reach` (0.6m) the way it points, plus `gunNear` (0.18m)
+  holding a phaser. Anyone's middle or head bone within `bodyNear` (0.3m) of it draws it in (`isNpcAlong`): a crouch
+  leans the head out ahead of their middle. Not one lain. Those tested are in their room, or near a door they are near.
+- **A wall.** A navmesh ray along the arm (`isWallAlong`), `wallNear` (0.4m) plus the gun.
+- **Unseen.** Pointed at someone out of sight, it draws in, pointing where they were last seen.
+- Each is polled every 0.1s (`wallPollSecs`), the wall only once they move or the arm turns. Drawn in, it stays so at
+  least `holdSecs` (0.5s), drawing in over `drawInSecs` (0.15s).
+
+## Aiming, sat or lain
+
+The arm swings from the pose, which was drawn stood, to point where they aim (`armAimAt`). It eases onto each new
+point (`glideArmAt`), and keeps its aim whilst coming down, so a pose drawn stood never swings it up. The head's
+turn eases too (`headTurn`), so it glides.
+
+**Sat** (`sitTurn` in `const.npc`):
+
+- A look turns the head up to `maxRad` (90°) either way. It is kept once let go, until they stand.
+- The gun aims from `aimFrom` to `aimTo`, 120° either way. Pointed somewhere it cannot reach, it goes to the limit
+  nearer that point, always round the front (`turn.aim`, eased by `tickTurnAim`).
+- Whilst an arm aims, the torso keeps still, so it never turns into the gun. Past `aimTorsoFrom` (45°) to their left
+  it turns with the gun instead, so the right arm never crosses their chest. The head turns on top of it, but no more
+  than 90° on the neck.
+
+**Lain** (`lieAim` in `const.npc`, radians off their facing, which is towards their feet):
+
+| pose | aims | head |
+| --- | --- | --- |
+| `lie`, on their back | -45° to 0°: never to their left, where the arm would lie across them | lifts, never tips back |
+| `lie_left` | 20° to 120° | turns |
+| `lie_right` | -120° to -20° | turns |
+
+- They roll to the pose that reaches (`lieAimPoseFor`), at most once per `lieRoll.secs`.
+- The head lifts or turns towards the point, up to `lieHeadMaxRad` (30°). On their back, a look beyond the head
+  end looks straight up instead.
+- `r` points the arm there (`w.phasers.pointAt`). With the phaser down, `r` looks the same way (`anim.lookLain`),
+  and the look stays once let go, until they look elsewhere or get up.
+
+## Shooting
+
+![a shot: fire, lock on, strike, and where each npc met is given an outcome](combat/shot-flow.svg)
 
 1. **Fire.** The player's `m`, jsh `fire rob`, or `w.phasers.fireAlong`. It emits `phaser-fired` (`by`, `charge`).
 2. **Lock on.** Once the raised phaser's muzzle is on target, the beam locks on (`w.phasers.shoot`). Each npc it will meet is given an **outcome** here or as it lands.
@@ -37,7 +266,7 @@ w.phasers.decide = ({ by, npcKey, ray, attachment }) => {
 w.phasers.decide = null; // stop deciding
 ```
 
-![how a shot meets each npc: own, beyond, side and bounce](engagements/rays.svg)
+![how a shot meets each npc: own, beyond, side and bounce](combat/rays.svg)
 
 - **What it gets**: who fired (`by`), who was met (`npcKey`), the attachment fitted (`attachment`, else `null`) and how the shot met them (`ray`):
 
@@ -275,7 +504,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 
 | file | what |
 | --- | --- |
-| `ui/world/src/components/Phasers.tsx` | a shot: `shoot` locks on, `strike` lands it. `decide` and `outcomeFor` give outcomes, `landRay` lands each ray, `shieldStop` stops one at a shield |
+| `ui/world/src/components/Phasers.tsx` | a shot: `shoot` locks on, `strike` lands it. `decide` and `outcomeFor` give outcomes, `landRay` lands each ray, `shieldStop` stops one at a shield. `wield` holds and aims the arm each tick: `wieldBlock`, `wieldPoll` (`armMeetsNpc`, `hipMeetsNpc`), `wieldPose` (which clip) |
 | `ui/world/src/service/phaser-arm.ts` | the arm's pure geometry: the gun's line and tip, the hold, its reach to walls and obstacles, the bearing and lock point (`ArmEntry`) |
 | `ui/world/src/service/phaser-beam.ts` | where a part is (`bodyPartPoint`), where the beam ends, and a bounce (`reflect`, `Leg`, `legMeets`) |
 | `ui/world/src/service/phaser-look.ts` | the look, and the segments drawn from it (`beamSegments`, one `SpreadRay` per attachment ray) |
@@ -285,12 +514,17 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/service/phaser-beam.shader.ts` | the beam and its ball, one instance per beam segment shown |
 | `ui/world/src/service/phaser-impact.shader.ts` | rings where shots land, one instance per impact still fading |
 | `ui/world/src/service/phaser.shader.ts` | what the gun and beam share: the beam's colour, `seenBy` |
-| `ui/world/src/components/NPCs.tsx` | `w.npc.hit` |
-| `ui/world/src/components/npc-animation.ts` | hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
+| `ui/world/src/components/NPCs.tsx` | `w.npc.hit`, `lowerForPasser` |
+| `ui/world/src/components/npc.ts` | `muzzleAvoid`, `setMuzzleAvoid` |
+| `ui/world/src/components/use-world-player.ts` | the player's `c` (`crouchKey`) |
+| `ui/world/src/components/use-nearby-npcs.ts` | `w.npc.near`: whom an arm is tested against |
+| `cli/src/jsh/world/core.ts` | jsh `aim`, `fire`, `lower`, `stow`, and a pointing arm's draw-in (`poseUpper`, `isNpcAlong`, `isWallAlong`) |
+| `ui/world/src/components/npc-animation.ts` | crouching (`setCrouch`, `crouchLevel`, `rising`), `headY`, the upper clips (`setUpper`, `reswapUpper`, `support`), hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
 | `ui/world/src/components/npc-flinch.ts` | a jolt from a shot, and a hit's held lean (`flinch`, `tickFlinch`) |
 | `ui/world/src/components/npc-clutch.ts` | a hand on the wound (`takeClutch`, `tickClutch`) |
 | `ui/world/src/components/NpcGhost.tsx` | ghost: a dot screen, `w.npcGhost` |
 | `ui/world/src/components/NpcArmour.tsx`, `service/armour.ts` | armour: ricochet and sparks, `w.npcArmour` |
 | `ui/world/src/components/NpcFocus.tsx` | who targets whom, `w.npcFocus` |
 | `ui/world/src/service/aim-target.ts` | whom a ray meets, and where (`npcOnRay`) |
-| `ui/world/src/const.npc.ts` | `hitConfig` (hit clips), `ghostConfig`, `armourConfig`, `flinchConfig`, `hitFlinchConfig`, `clutchConfig` |
+| `ui/world/src/const.npc.ts` | `poseConfig`, `passerConfig`, `MuzzleAvoid`, `muzzleAvoidClips`, `bladeConfig`, `supportConfig`, `hitConfig` (hit clips), `ghostConfig`, `armourConfig`, `flinchConfig`, `hitFlinchConfig`, `clutchConfig` |
+| `docs/combat/diagrams.py` | writes `crouch-states`, `heights`, `which-clip` and `what-meets`: run it from that folder |
