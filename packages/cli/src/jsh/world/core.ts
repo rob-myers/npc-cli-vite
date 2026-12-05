@@ -1574,8 +1574,10 @@ async function poseUpper(
   let ownAim: typeof face.aim = null;
   let holdUntil = 0;
   let secs = w.gameTime.now();
-  /** A wall by their arm: two casts, again only once they move or turn, or a door changes, at most every `wallPollSecs` */
+  /** A wall along their arm: cast again only once they move, it turns, or a door changes, at most every `wallPollSecs` */
   let [byWall, wallPolled, wallX, wallZ, wallRy] = [false, -Infinity, Number.NaN, Number.NaN, Number.NaN];
+  /** Where the arm points: at whom they point, else ahead */
+  const way = { x: 0, y: 0 };
   try {
     if (npc.isMoving() && track === false) end("moved");
     else npc.anim.setUpper(poseClipsOf(entry, npc.anim.posture).upper, { side });
@@ -1586,17 +1588,25 @@ async function poseUpper(
       const { upper: clipKey, avoid } = poseClipsOf(entry, npc.anim.posture);
       const unseen = followed?.sight.sees === false;
       // a neighbour or a wall: drawn in, it is never walked through, nor through a wall
-      const { x, z } = npc.position;
-      /** Never looked, a door changed, or they moved or turned since */
-      const moved =
-        Number.isNaN(wallX) ||
-        Math.abs(x - wallX) > wallMovedM ||
-        Math.abs(z - wallZ) > wallMovedM ||
-        Math.abs(npc.rotation.y - wallRy) > wallTurnedRad;
-      if (moved && secs - wallPolled >= wallPollSecs)
-        [byWall, wallPolled, wallX, wallZ, wallRy] = [npc.anim.isWallByArm(), secs, x, z, npc.rotation.y];
-      const near = byWall || w.npc.near.anyBeside(npc.key, poseConfig.near);
-      if (avoid !== null && (unseen || near)) holdUntil = secs + poseConfig.holdSecs;
+      if (avoid !== null) {
+        const { x, z } = npc.position;
+        const gun = side === "right" && w.phasers.holds(npc.key) ? poseConfig.gunNear : 0;
+        way.x = fixed === null ? -Math.sin(npc.rotation.y) : fixed.point.x - x;
+        way.y = fixed === null ? -Math.cos(npc.rotation.y) : fixed.point.y - z;
+        const armRy = Math.atan2(way.x, way.y);
+        /** Never looked, a door changed, or they moved or it turned since */
+        const moved =
+          Number.isNaN(wallX) ||
+          Math.abs(x - wallX) > wallMovedM ||
+          Math.abs(z - wallZ) > wallMovedM ||
+          Math.abs(armRy - wallRy) > wallTurnedRad;
+        if (moved && secs - wallPolled >= wallPollSecs) {
+          byWall = isWallAlong(npc, way, poseConfig.wallNear + gun);
+          [wallPolled, wallX, wallZ, wallRy] = [secs, x, z, armRy];
+        }
+        if (unseen || byWall || w.npc.near.anyBeside(npc.key, poseConfig.near + gun))
+          holdUntil = secs + poseConfig.holdSecs;
+      }
       const next = avoid !== null && holdUntil > secs ? avoid : clipKey;
       if (upper.key !== next) {
         npc.anim.setUpper(next, { side, swapSecs: next === avoid ? poseConfig.drawInSecs : undefined });
@@ -1628,6 +1638,12 @@ async function poseUpper(
     handlers.dispose();
   }
   if (ended === "killed") throw api.getKillError();
+}
+
+/** A wall within `reach` metres of navmesh from them, `way` along it */
+function isWallAlong(npc: JshCli.Npc, way: Geom.VectJson, reach: number) {
+  const { nodeRef, point } = npc;
+  return nodeRef !== null && npc.roomAhead(point, nodeRef, reach, way, way).room < reach;
 }
 
 /** By npcKey and arm, how to end their pose: a new one replaces it */

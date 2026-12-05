@@ -862,6 +862,10 @@ export const poseConfig = {
     talk_left: { upper: "talk_left", avoid: null, side: "left" },
   },
   near: 0.65,
+  /** Metres a gun in hand reaches past the fist, so a right arm holding one draws in further off */
+  gunNear: 0.18,
+  /** Metres of navmesh along the arm within which a wall draws it in: its reach less the navmesh's 0.25m short of walls */
+  wallNear: 0.4,
   /** Metres within which another draws a skin's idle in, e.g. `scp_096_breathe_avoid`: it reaches further than an arm */
   idleNear: 1,
   /** Seconds they stay drawn in at least, and take to draw in */
