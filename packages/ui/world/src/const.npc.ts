@@ -394,9 +394,14 @@ export const bladeConfig = {
 
 /**
  * The left hand steadying a phaser as it charges: `grip` in the right forearm's frame, as `gunBoxes`, below the
- * barrel ahead of the handle. Model units. It reaches there over `secs`
+ * barrel ahead of the handle. Model units. It reaches there over `secs`.
+ * Its elbow heads `elbow` from the shoulder, in their frame, so a reach across them stays in front of the chest
  */
-export const supportConfig = { grip: [0, -0.44, 0], secs: 0.25 } as const;
+export const supportConfig = {
+  grip: [0, -0.44, 0],
+  secs: 0.25,
+  elbow: { ahead: 1, up: -0.7, out: 0.3 },
+} as const;
 
 /** A "no": the head turns one way then the other `turns` times, `rad` at most, in `secs`. Over `1`, `slowing` gives the later turns more of the time */
 export const headShakeConfig = { secs: 0.75, turns: 1, rad: 0.45, slowing: 1.6 } as const;

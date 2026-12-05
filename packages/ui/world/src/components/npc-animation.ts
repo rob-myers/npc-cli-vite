@@ -1415,7 +1415,9 @@ export class NpcAnimation {
     s.base[1].copy(fore.bone.quaternion);
     gun.updateWorldMatrix(true, false);
     const at = gun.localToWorld(tmpSupport.fromArray(supportConfig.grip));
-    this.reachTo("left", at, s.weight * s.weight * (3 - 2 * s.weight));
+    const { ahead, up, out } = supportConfig.elbow;
+    const elbow = tmpSupportElbow.set(-out, up, -ahead).applyAxisAngle(yAxis, this.npc.rotation.y);
+    this.reachTo("left", at, s.weight * s.weight * (3 - 2 * s.weight), elbow);
     s.wrote[0].copy(upper.bone.quaternion);
     s.wrote[1].copy(fore.bone.quaternion);
     s.written = true;
@@ -1451,7 +1453,7 @@ export class NpcAnimation {
     if (blade.value === 0) return;
     /** The stomach's parent frame, as the pose has it */
     const above = tmpBladeAbove.copy(root.bone.quaternion).multiply(hips.quaternion);
-    const turn = tmpBladeTurn.setFromAxisAngle(bladeAxis, -blade.value);
+    const turn = tmpBladeTurn.setFromAxisAngle(yAxis, -blade.value);
     root.base.copy(root.bone.quaternion);
     root.written.copy(root.bone.quaternion.premultiply(turn));
     // turned back by as much, so the chest and all above it stay put
@@ -2067,7 +2069,8 @@ const tmpLean = new THREE.Quaternion();
 const tmpBladeAbove = new THREE.Quaternion();
 const tmpBladeTurn = new THREE.Quaternion();
 const tmpBladeBack = new THREE.Quaternion();
-const bladeAxis = new THREE.Vector3(0, 1, 0);
+const yAxis = new THREE.Vector3(0, 1, 0);
+const tmpSupportElbow = new THREE.Vector3();
 const tmpShoulder = new THREE.Vector3();
 const tmpAlong = new THREE.Vector3();
 const tmpWant = new THREE.Vector3();
