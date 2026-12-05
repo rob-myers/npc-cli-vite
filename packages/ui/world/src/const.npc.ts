@@ -390,6 +390,23 @@ export const sitArmVia = { back: 1, there: 0.5, onFrom: 0.4, slow: 1.6, straight
  * Stood still in a clip that turns the torso, the hips and legs take `rad` of its turn by clip, eased at `rate`.
  * The stomach turns back as much, so above it nothing moves
  */
+/**
+ * Half crouched, someone in a box before them drops them to a full crouch, if coming at them or walked into: their lean
+ * would meet them. The box is `ahead` to `reach` metres along their facing, `side` either side: `reach` within the crowd's
+ * neighbours, `collisionQueryRange`. Clear for `backSecs`, they rise. So does navmesh room ahead under `wallRoom`, cast at
+ * most every `wallSecs`, once moved `wallMoved` metres or turned `wallTurned` radians
+ */
+export const passerConfig = {
+  ahead: 0.15,
+  reach: 0.7,
+  side: 0.3,
+  backSecs: 1.5,
+  wallRoom: 0.2,
+  wallSecs: 0.1,
+  wallMoved: 0.05,
+  wallTurned: 0.1,
+} as const;
+
 export const bladeConfig = {
   rad: { phaser_aim_tuck: (25 * Math.PI) / 180 } as Partial<Record<string, number>>,
   rate: 6,

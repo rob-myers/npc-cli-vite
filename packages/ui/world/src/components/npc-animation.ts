@@ -929,7 +929,10 @@ export class NpcAnimation {
     action.clampWhenFinished = once;
     /** Already on show, e.g. walk as a strafe starts: restarting it would pop the feet and dip its weight */
     const kept = next === this.pose && action.isRunning();
-    if (kept === false) (fade > 0 ? action.reset().fadeIn(fade) : action.reset()).play();
+    /** Still fading out, e.g. a crouch let go and taken again at once: restarted from nought, the bones would dip to rest */
+    const fadingOut = kept === false && fade > 0 && action.isRunning() && action.getEffectiveWeight() > 0;
+    if (fadingOut === true) fadeBackIn(action, fade);
+    else if (kept === false) (fade > 0 ? action.reset().fadeIn(fade) : action.reset()).play();
     action.weight = weightOf(0); // `syncStrafe` weighs the four, fading or not
     for (const [i, key] of shown.slice(1).entries()) {
       const other = this.mixer.clipAction(clips[key]).reset().play();
@@ -2015,6 +2018,14 @@ const newUpperBone = (bone?: THREE.Object3D): null | UpperBone =>
     : { bone, base: new THREE.Quaternion(), written: new THREE.Quaternion(Number.NaN), from: new THREE.Quaternion() };
 
 type Upper = ReturnType<typeof newUpper>;
+
+/** `action`, fading out, faded back in over `secs` from its weight now: three's `fadeIn` starts from nought */
+function fadeBackIn(action: THREE.AnimationAction, secs: number) {
+  const now = action.getEffectiveWeight() / (action.weight || 1);
+  (action as unknown as Fading)._scheduleFading(secs, now, 1);
+}
+/** Three's own fade, which takes a weight to fade from */
+type Fading = { _scheduleFading(secs: number, from: number, to: number): void };
 
 /** A bone as the pose left it, unless something since wrote over ours */
 function putBack(b: null | UpperBone) {

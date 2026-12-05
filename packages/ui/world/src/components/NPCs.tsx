@@ -38,6 +38,7 @@ import {
   npcMaterialConfig,
   npcScale,
   npcSpawnConfig,
+  passerConfig,
   poseConfig,
 } from "../const.npc";
 import { mirrorClip } from "../service/clips";
@@ -103,6 +104,8 @@ export default function NPCs() {
       physics: { positions: [], bodyKeyToUid: {}, bodyUidToKey: {} },
       postCrowdTickEvents: [],
       roomToNpcs: [],
+      loweredFor: new Map(),
+      wallCasts: new Map(),
       tickResolvers: [],
 
       clearMomentum(npc) {
@@ -381,6 +384,8 @@ export default function NPCs() {
           if (npc.isLooking() === true) {
             continue;
           }
+
+          state.lowerForPasser(npc); // half crouched, someone or a wall close ahead
 
           if (!npc.isMoving()) {
             if (speed < 0.05) {
@@ -733,6 +738,69 @@ export default function NPCs() {
           if (body != null) w.physics.worker.postMessage(corpseCollider(npc.key, body));
         }
       },
+      lowerForPasser(npc) {
+        const { anim, key, position } = npc;
+        let since = state.loweredFor.get(key);
+        // crouched half or stood by another since: no longer ours to undo
+        if (since !== undefined && anim.crouchLevel !== 2) {
+          state.loweredFor.delete(key);
+          since = undefined;
+        }
+        if (since === undefined && anim.crouchLevel !== 1) return;
+        const { ahead, reach, side, backSecs } = passerConfig;
+        const [fx, fz] = [-Math.sin(npc.rotation.y), -Math.cos(npc.rotation.y)];
+        /** Close in front: coming at them, or come at, they lower them. Whilst anyone stays they do not rise again */
+        let [passer, blocker] = [false, false];
+        // the crowd's neighbours: walls stand clear of the navmesh, so none is between them
+        for (const { agentId } of npc.agent?.neis ?? []) {
+          const o = state.byAgentId[agentId];
+          if (o === undefined) continue;
+          const [dx, dz] = [o.position.x - position.x, o.position.z - position.z];
+          const along = dx * fx + dz * fz;
+          if (along <= ahead || along >= reach || Math.abs(dx * fz - dz * fx) >= side) continue; // not in the box
+          if (o.anim.dead === true || o.anim.posture === "lie") continue; // below the lean
+          blocker = true;
+          passer ||=
+            (o.anim.moving === true && headsAlong(o, dx, dz) === false) ||
+            (anim.moving === true && headsAlong(npc, dx, dz) === true);
+        }
+        // a wall, jamb or shut door close ahead, unless someone there holds them down already
+        if (passer === false && (blocker === false || since === undefined)) {
+          passer = state.wallAhead(npc, fx, fz);
+          blocker ||= passer;
+        }
+        const now = w.gameTime.now();
+        if (passer === true || (blocker === true && since !== undefined)) {
+          if (passer === true) anim.setCrouch(2);
+          state.loweredFor.set(key, now);
+        } else if (since !== undefined && now - since > backSecs) {
+          state.loweredFor.delete(key);
+          anim.setCrouch(1);
+        }
+      },
+      wallAhead(npc, fx, fz) {
+        const { wallRoom, wallSecs, wallMoved, wallTurned } = passerConfig;
+        const { key, nodeRef, point, rotation } = npc;
+        if (nodeRef === null) return false;
+        const now = w.gameTime.now();
+        /** Doors near them open now: one closing (or opening) makes them cast again at once */
+        let doors = 0;
+        for (const gdKey of w.e.npcToDoors[key]?.nearby ?? []) if (w.door.byKey[gdKey]?.open === true) doors++;
+        const cast = state.wallCasts.get(key);
+        const still =
+          cast !== undefined &&
+          cast.doors === doors &&
+          (now - cast.at < wallSecs ||
+            (Math.hypot(point.x - cast.x, point.y - cast.y) < wallMoved &&
+              Math.abs(deltaAngle(cast.ry, rotation.y)) < wallTurned));
+        if (still === true) return cast.walled;
+        const facing = { x: fx, y: fz };
+        const walled = npc.roomAhead(point, nodeRef, wallRoom, facing, facing, npc.openDoorsFilter).room < wallRoom;
+        const next = { x: point.x, y: point.y, ry: rotation.y, at: now, doors, walled };
+        if (cast === undefined) state.wallCasts.set(key, next);
+        else Object.assign(cast, next);
+        return walled;
+      },
       syncIdleAvoid(npc) {
         const avoid = npc.idleAvoid;
         if (avoid === null || npc.skinClips === null) return;
@@ -1013,6 +1081,10 @@ export type State = {
    * The "inverse" of npcToRoom i.e. `roomToNpc[gmId][roomId]` is a set of `npcKey`s
    */
   roomToNpcs: { [roomId: number]: Set<string> }[];
+  /** Who a passer lowered, by npcKey: the game time they last passed */
+  loweredFor: Map<string, number>;
+  /** Each half crouched npc's last wall cast, by npcKey: where they stood and faced, when, doors near them open, and the wall */
+  wallCasts: Map<string, { x: number; y: number; ry: number; at: number; doors: number; walled: boolean }>;
   tickResolvers: (() => void)[];
 
   /** A fresh mesh cloned from `gltf`, with its own skeleton and the label quad merged in */
@@ -1026,6 +1098,10 @@ export type State = {
   setBrightness(next: number): void;
   /** Puts back corpses' sensors, e.g. once the physics world is rebuilt */
   syncCorpseColliders(): void;
+  /** Half crouched, a full crouch for someone close in front, coming at them or come at. Clear, half again */
+  lowerForPasser(npc: Npc): void;
+  /** Whether a wall, jamb or shut door is close before them, facing `(fx, fz)`: cast again once moved or turned, every `wallSecs` */
+  wallAhead(npc: Npc, fx: number, fz: number): boolean;
   /** Their skin's idle drawn in whilst another stands close, e.g. hands at the face, else as it was */
   syncIdleAvoid(npc: Npc): void;
   /** Keeps every npc's `mrtNode` in step with `w.view.npcMaskMrt` */
@@ -1209,6 +1285,12 @@ function moveClipFadedIn(npc: Npc) {
   let sum = 0;
   for (const key of gaitClipKeys) sum += npc.anim.mixer.existingAction(npc.clips[key])?.getEffectiveWeight() ?? 0;
   return sum >= 0.99;
+}
+
+/** Whether `o` heads within 60° of the way `(dx, dz)` */
+function headsAlong(o: Npc, dx: number, dz: number) {
+  const [vx, , vz] = o.agent?.velocity ?? [0, 0, 0];
+  return vx * dx + vz * dz > 0.5 * Math.hypot(vx, vz) * Math.hypot(dx, dz);
 }
 
 /** Whether another agent stands on `agent`'s target — its neighbours are unsorted, so each is tested */

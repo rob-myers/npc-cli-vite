@@ -40,6 +40,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       strafe: false,
       tapMs: {},
       rDownMs: 0,
+      crouchHold: null,
       farCasting: false,
       keepAim: { at: 0, rate: 0, untilRest: false },
       pointerAim: { at: 0, rate: 1, untilRest: false },
@@ -337,8 +338,26 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (ended(fire.anchorId)) state.fireTouch = null;
         return charging;
       },
+      crouchKey(repeat) {
+        const anim = state.get()?.anim;
+        if (anim === undefined) return;
+        if (repeat === true) {
+          // a long press, crouched: half to full, or back, once
+          if (state.crouchHold?.toggled !== false) return;
+          state.crouchHold.toggled = true;
+          // held down by someone or a wall close ahead: half, they would only drop again
+          if (anim.crouchLevel === 2 && w.npc.loweredFor.has(state.key)) return;
+          return anim.setCrouch(anim.crouchLevel === 2 ? 1 : 2);
+        }
+        // standing, a half crouch at once, its release doing nothing. Crouched, a tap stands them
+        state.crouchHold = anim.crouchLevel === 0 ? null : { toggled: false };
+        if (anim.crouchLevel === 0) anim.setCrouch(1);
+      },
       onKeyDown(e) {
-        if (isTypingTarget(e) || e.repeat === true || w.client === true || w.view.isControlKey(e)) return;
+        if (isTypingTarget(e) || w.client === true || w.view.isControlKey(e)) return;
+        // `c`'s repeat is its long press
+        if (e.code === "KeyC" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.crouchKey(e.repeat);
+        if (e.repeat === true) return;
         // twice quickly toggles strafing, whatever else is held
         if (e.key === "Shift") return void (state.isDoubleTap("Shift", e.timeStamp) && state.toggleStrafe());
         if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -355,13 +374,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           const tap = state.runTap;
           if (e.code === tap.code && e.timeStamp - tap.ms < doubleTapMs) state.setTapRun(true);
           return void Object.assign(tap, { code: e.code, ms: e.timeStamp });
-        }
-        if (e.code === "KeyC") {
-          // twice quickly, a full crouch. Once: half from standing, else stood
-          const anim = state.get()?.anim;
-          if (state.isDoubleTap(e.code, e.timeStamp)) anim?.setCrouch(2);
-          else anim?.setCrouch(anim.crouchLevel === 0 ? 1 : 0);
-          return;
         }
         if (e.code === "KeyR") {
           state.rDownMs = e.timeStamp;
@@ -390,6 +402,11 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         }
         if (e.code === "KeyM") return state.releaseCharge();
         if (e.code === "Space") state.setFarLook(false);
+        if (e.code === "KeyC") {
+          // a tap, crouched, stands them
+          if (state.crouchHold?.toggled === false) state.get()?.anim.setCrouch(0);
+          state.crouchHold = null;
+        }
       },
       onTouch(e) {
         if (state.onFireTouch(e) === true) return; // the phaser's, not a look
@@ -772,6 +789,8 @@ export type State = {
   tapMs: Record<string, number>;
   /** When `r` last went down: held a while, its look caps their frontier */
   rDownMs: number;
+  /** `c` held down from crouched: let go untoggled they stand. A long press toggles half and full crouch once */
+  crouchHold: null | { toggled: boolean };
   /** Whether a press at `ms` follows one of the same key within `doubleTapMs` */
   isDoubleTap(key: string, ms: number): boolean;
   /** The aim strafing gives the player: at `rate` `0` it turns them not at all. Ours alone to clear, so kept over hmr */
@@ -841,7 +860,9 @@ export type State = {
 
   /** The player's controls: `q` psi, `e` held their phaser, a move key twice to run — the view's own keys are WorldView's */
   onKeyDown(e: KeyboardEvent): void;
-  /** `m` let go fires a charged shot. Space let go ends the aim and the far look */
+  /** `c` down, or its repeat: standing it crouches half. Crouched, its long press toggles half and full */
+  crouchKey(repeat: boolean): void;
+  /** `m` let go fires a charged shot. Space let go ends the aim and the far look. `c` let go untoggled stands them */
   onKeyUp(e: KeyboardEvent): void;
   /** Raised, starts charging a shot, fired by `releaseCharge`. Lowered, raises it instead, e.g. from the bar's fire button */
   startCharge(): void;
