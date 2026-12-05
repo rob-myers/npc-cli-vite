@@ -384,6 +384,15 @@ export const sitTurn = {
 export const sitArmVia = { back: 1, there: 0.5, onFrom: 0.4, slow: 1.6, straight: 0.3 } as const;
 
 /**
+ * Stood still in a clip that turns the torso, the hips and legs take `rad` of its turn by clip, eased at `rate`.
+ * The stomach turns back as much, so above it nothing moves
+ */
+export const bladeConfig = {
+  rad: { phaser_aim_tuck: (25 * Math.PI) / 180 } as Partial<Record<string, number>>,
+  rate: 6,
+} as const;
+
+/**
  * The left hand steadying a phaser as it charges: `grip` in the right forearm's frame, as `gunBoxes`, below the
  * barrel ahead of the handle. Model units. It reaches there over `secs`
  */

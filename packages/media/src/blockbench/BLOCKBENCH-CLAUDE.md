@@ -298,6 +298,11 @@ Legs and root were solved, not hand-keyed.
 | avoid: rightforearm | rotation | [84.97,-72.01,88.98] | same |
 | avoid: leftarm / leftforearm | rotation | [1,0,-6] / [118,0,12] | [2,0,-6] / [120,0,12] |
 
+`phaser_aim_tuck` (skin `tuck` meta) is played in place of `_avoid`: the gun held level at the waist. Its stomach and
+chest are keyed `[0,-20,0]` alone, ADDED to the pose's (`upperAddsTorso`), so the right shoulder turns back 40°.
+`rightarm` y is +40 over the rest's, so the gun still points ahead. The muzzle is 0.22m ahead of their middle, from 0.4m. Stood still, `tickBlade` turns `skeleton-root` 25° of it
+and the stomach back as much, so the legs blade and the spine twists less.
+
 **The stance is balanced, and rocks.** As first keyed, it stood over its front foot with the other trailing, and
 leant 9°–14°. Now the feet keep that spacing but are planted either side of the hips (ankles z -1.17 and 3.17
 about the root's 1), with the hips 0.5 lower to reach them. The torso leans 2° at the back of the rock and 5° at

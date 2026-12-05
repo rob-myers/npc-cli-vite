@@ -985,7 +985,15 @@ export default function Phasers() {
         }
         // a hand to steady it, once held a moment: a tap fires before it gets there
         const steadied = state.isSteadied(npc.key);
-        npc.anim.support.on = arm.armed === true && steadied;
+        const { upper, upperLeft } = npc.anim;
+        /** Tucked, the left hand takes the gun too, if it is free */
+        const tuckGrip =
+          upper.target === 1 &&
+          upper.key !== null &&
+          npc.clips[upper.key].name === "phaser_aim_tuck" &&
+          (upperLeft.key === null || isPhaserPose(upperLeft.key)) &&
+          w.e.isPsiRaised(npc.key) === false;
+        npc.anim.support.on = arm.armed === true && (steadied || tuckGrip);
         if (steadied && arm.armed === true && w.e.isPsiRaised(npc.key)) {
           w.e.setPsi(false, npc.key); // the left hand leaves their temple for the gun
           w.hud?.update();

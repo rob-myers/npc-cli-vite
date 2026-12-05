@@ -303,7 +303,7 @@ The arm is drawn in for a wall or closed door within reach, a shield, a target o
 - It polls every `sampleSecs` for the player and every `npcPollSecs` for anyone else, jittered.
 - A body is tested along its path, from where it is to where it will be once the arm could be in: the poll's interval plus `drawInSecs` on, at its velocity relative to theirs (`armMeetsNpc`'s `leadSecs`), every `pathStepM` (0.1m), at most `pathSteps` (8). Else a runner is past both ends before it draws in.
 - A body standing still is its shoulders' line, `torsoDepth` (0.08m) deep, not as wide whichever way it faces. Anyone moving or turning is round (`bodyReach`), as they may swing round before the next poll.
-- Contact due before the next poll draws in over `quickDrawInSecs` (`npcSoon`). It draws in to `phaser_aim_avoid`, the gun pointing up by the shoulder, never `phaser_aim_tuck`: that holds the muzzle about 0.4m ahead at the waist, into someone close in front.
+- Contact due before the next poll draws in over `quickDrawInSecs` (`npcSoon`). It draws in to `phaser_aim_avoid`, the gun pointing up by the shoulder, never `phaser_aim_tuck`: that holds the muzzle about 0.22m ahead at the waist, its right shoulder turned back, still into someone close in front. Tucked, the left hand takes the gun too whilst free of psi, a reach or a gesture (`anim.support`), and stood still the hips and legs turn with the shoulders (`bladeConfig`).
 - What can meet someone is their gun at full aim (`gunLine`). Stood, it is a fixed segment in their aim's frame
   (`phaserConfig.gun`, measured off `phaser_aim`): from the elbow to the muzzle, beside their right shoulder. Sat or
   lain, it is a line `reach` long from their right shoulder bone, the way the arm points (`armBearingOf`).

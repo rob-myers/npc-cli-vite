@@ -7,6 +7,7 @@ import * as THREE from "three/webgpu";
 import { type EyeFrame, type EyesKey, eyeFrames } from "../const.both";
 import {
   agentConfig,
+  bladeConfig,
   breathConfig,
   deathConfig,
   defaultBreathTune,
@@ -150,6 +151,8 @@ export class NpcAnimation {
    * `held` is the torso's share for a hand at their head, eased — see `tickTurn`
    */
   turn = { target: 0, value: 0, bones: [] as UpperBone[], written: false, want: 0, aim: 0, head: false, held: 0 };
+  /** Stood still, how far the hips and legs take an upper clip's torso turn: `value` radians, eased — see `tickBlade` */
+  blade = { value: 0, root: null as null | UpperBone, stomach: null as null | UpperBone };
   /**
    * The left hand on their phaser whilst it charges, eased by `weight`. `base` is the pose's arm before the reach,
    * `wrote` what it wrote — see `tickSupport`
@@ -790,6 +793,8 @@ export class NpcAnimation {
     }
     this.upperHead.entry = bonesOf("head")[0] ?? null;
     this.turn.bones = bonesOf("stomach", "chest", "head");
+    const [root = null, stomach = null] = bonesOf("skeleton-root", "stomach");
+    Object.assign(this.blade, { root, stomach });
     this.breath.chest = null;
   }
 
@@ -1287,11 +1292,14 @@ export class NpcAnimation {
         if (bone.quaternion.equals(written)) bone.quaternion.copy(base);
       this.turn.written = false;
     }
+    putBack(this.blade.root);
+    putBack(this.blade.stomach);
     this.putBackArm("left", this.support);
     this.putBackArm(this.clutch?.side ?? "left", this.clutch);
     undoOverBody(this.overBody);
     this.tickLieLook(delta);
     this.tickHead(delta, this.tickUpper(delta));
+    this.tickBlade(delta);
     this.tickTurn(delta);
     this.tickAimArm();
     this.tickSupport(delta);
@@ -1426,6 +1434,30 @@ export class NpcAnimation {
     action.paused = true;
     action.time = action.getClip().duration;
     action.setEffectiveWeight(duck.weight * duck.weight * (3 - 2 * duck.weight));
+  }
+
+  /** Stood still, the hips and legs take part of the right arm's clip's torso turn, and the stomach turns back as much */
+  tickBlade(delta: number) {
+    const { blade, upper: r } = this;
+    const { root, stomach } = blade;
+    const hips = stomach?.bone.parent;
+    if (root === null || stomach === null || hips == null) return;
+    const still = this.moving === false && this.posture === "stand" && this.crouched === false;
+    const want = still && r.key !== null ? (bladeConfig.rad[this.npc.clips[r.key].name] ?? 0) * r.eased : 0;
+    if (want === 0 && blade.value === 0) return;
+    blade.value += (want - blade.value) * (1 - Math.exp(-bladeConfig.rate * delta));
+    if (Math.abs(want - blade.value) < 1e-4) blade.value = want;
+    else this.w.r3f?.invalidate(); // still on its way
+    if (blade.value === 0) return;
+    /** The stomach's parent frame, as the pose has it */
+    const above = tmpBladeAbove.copy(root.bone.quaternion).multiply(hips.quaternion);
+    const turn = tmpBladeTurn.setFromAxisAngle(bladeAxis, -blade.value);
+    root.base.copy(root.bone.quaternion);
+    root.written.copy(root.bone.quaternion.premultiply(turn));
+    // turned back by as much, so the chest and all above it stay put
+    const back = tmpBladeBack.copy(above).invert().multiply(turn.invert()).multiply(above);
+    stomach.base.copy(stomach.bone.quaternion);
+    stomach.written.copy(stomach.bone.quaternion.premultiply(back));
   }
 
   /** Works out the air in their lungs, for `NpcBreath` to draw, and has their body breathe with them */
@@ -1678,7 +1710,13 @@ export class NpcAnimation {
     u.time = (u.time + delta) % (clip.duration || 1);
     const { tracks, torso, adds } = upperTracksOf(clip);
     const t = (u.eased = u.blend * u.blend * (3 - 2 * u.blend));
-    const lean = adds === true ? this.turnUpperTorso(u, torso, t) : this.leanOfUpper(u, torso);
+    // a torso the right arm's clip turns already, the left arm turns with
+    const lean =
+      adds === false
+        ? this.leanOfUpper(u, torso)
+        : side === "left" && this.upper.key !== null && upperTracksOf(this.npc.clips[this.upper.key]).adds
+          ? tmpLean.identity()
+          : this.turnUpperTorso(u, torso, t);
     u.swap = Math.min(1, u.swap + delta / u.swapSecs);
     const s = u.swap * u.swap * (3 - 2 * u.swap);
     // the pose's, unless its mixer left ours there — as a still pose e.g. `lie` does
@@ -1882,7 +1920,7 @@ const upperTracks = new WeakMap<
   { tracks: Map<string, THREE.Interpolant>; torso: THREE.Interpolant[]; adds: boolean }
 >();
 /** Clips whose stomach and chest keys are ADDED to the pose's torso, moving it. Any other's only say how its arms lean */
-const upperAddsTorso = new Set<string>(["sit_reach"]);
+const upperAddsTorso = new Set<string>(["sit_reach", "phaser_aim_tuck"]);
 /** The chest stays the pose's, though its lean is the clip's — see `tickUpper` */
 const upperBodyBones = ["head", "rightarm", "rightforearm", "leftarm", "leftforearm"];
 
@@ -1953,6 +1991,11 @@ const newUpperBone = (bone?: THREE.Object3D): null | UpperBone =>
 
 type Upper = ReturnType<typeof newUpper>;
 
+/** A bone as the pose left it, unless something since wrote over ours */
+function putBack(b: null | UpperBone) {
+  if (b?.bone.quaternion.equals(b.written) === true) b.bone.quaternion.copy(b.base);
+}
+
 /** An arm faded out of its clip goes back to the pose's own */
 function releaseUpper(u: Upper) {
   if (u.blend !== 0 || u.target !== 0) return;
@@ -2021,6 +2064,10 @@ const tmpForearmDir = new THREE.Vector3();
 const tmpDrawn = new THREE.Vector3();
 const tmpSwap = new THREE.Quaternion();
 const tmpLean = new THREE.Quaternion();
+const tmpBladeAbove = new THREE.Quaternion();
+const tmpBladeTurn = new THREE.Quaternion();
+const tmpBladeBack = new THREE.Quaternion();
+const bladeAxis = new THREE.Vector3(0, 1, 0);
 const tmpShoulder = new THREE.Vector3();
 const tmpAlong = new THREE.Vector3();
 const tmpWant = new THREE.Vector3();
