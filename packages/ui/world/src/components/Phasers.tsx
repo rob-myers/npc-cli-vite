@@ -1267,11 +1267,13 @@ export default function Phasers() {
           armed === false &&
           (anim.crouched || anim.running || (isPhaserPose(anim.upper.key) && anim.rising)) &&
           state.holds(npc.key);
-        // raised, by their skin's `muzzleAvoid`: someone close draws it in to `draw-in`, a wall to `tuck`
-        if (npc.muzzleAvoid != null) {
+        // raised, by their skin's `muzzleAvoid`: someone close draws it in to `draw-in`, a wall to `tuck`. Lowered, it flips
+        // a clip being let go of is kept: a swap would swing the arm on the way down
+        if (npc.muzzleAvoid != null && (armed === true || anim.upper.target === 1)) {
           const hip = npc.muzzleAvoid === "draw-in" && arm.byNpc === true;
           // fully crouched, tucked it met their thighs: at the hip it clears them
-          const kind = tucked || arm.hipHit ? "flip" : hip ? "draw-in" : anim.crouchLevel === 2 ? "flip" : "tuck";
+          const kind =
+            armed === false || arm.hipHit ? "flip" : hip ? "draw-in" : anim.crouchLevel === 2 ? "flip" : "tuck";
           npc.setMuzzleAvoid(kind);
         }
         arm.hip = armed === true && avoid && npc.clips[clips.avoid] === w.npc.clips.phaser_aim_draw_in;
