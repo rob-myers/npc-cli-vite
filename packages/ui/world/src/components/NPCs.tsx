@@ -813,10 +813,14 @@ export default function NPCs() {
         if (close) avoid.until = now + poseConfig.holdSecs;
         const next = avoid.until > now ? avoid.drawn : avoid.calm;
         const key = defaultIdleAnimationClipKey;
-        if (npc.skinClips[key] === next) return;
+        const prev = npc.skinClips[key];
+        if (prev === next) return;
         npc.skinClips[key] = next;
         if (npc.anim.idleClip === avoid.calm || npc.anim.idleClip === avoid.drawn) npc.anim.idleClip = next;
-        if (npc.anim.pose === key) npc.anim.setPose(key, { fade: poseConfig.drawInSecs, force: true });
+        if (npc.anim.pose !== key) return;
+        npc.anim.setPose(key, { fade: poseConfig.drawInSecs, force: true });
+        // out of their clips now, so `setPose` would leave it playing
+        npc.anim.mixer.existingAction(prev)?.fadeOut(poseConfig.drawInSecs);
       },
       syncOutlineMask() {
         // a material mrt *replaces* the colour output unless the scene pass declares one too, so
