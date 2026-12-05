@@ -1174,7 +1174,7 @@ const clips = {
 
   /**
    * A balanced stance that rocks: as first keyed it stood over its front foot, the other trailing, and
-   * leant 9° to 14°. `phaser_aim_avoid` shares its root, legs, torso and head
+   * leant 9° to 14°. `phaser_aim_avoid` and `phaser_aim_draw_in` share its root, legs, torso and head
    */
   phaser_aim: recipe({
     params: {
@@ -1187,9 +1187,13 @@ const clips = {
       /** Degrees the torso leans forward at the back of the rock, and how many more at the front */
       lean: 2,
       breathe: 3,
+      /** Degrees `phaser_aim_draw_in`'s upper arm swings back, its forearm bent as much more, so the gun stays level */
+      drawBack: 45,
+      /** Degrees its torso twists, the right shoulder back, its arms turned back as much so the gun points ahead */
+      drawTwist: 20,
     },
     tracks(p) {
-      const both = ["phaser_aim", "phaser_aim_avoid"];
+      const both = ["phaser_aim", "phaser_aim_avoid", "phaser_aim_draw_in"];
       /** As first keyed */
       const keyed = {
         root: [0, -0.04, 1] as Triple,
@@ -1215,23 +1219,31 @@ const clips = {
       // arms and head are the torso's children: each `x` is its pitch in the world plus (the head's,
       // minus) the lean, so the gun stays level as the torso breathes
       const lean = breathe(p.lean, p.lean + p.breathe);
+      /** `phaser_aim_draw_in`'s torso is added to the pose's (`upperAddsTorso`): twisted, not leant */
+      const isDraw = (clip: string) => clip === "phaser_aim_draw_in";
+      const twist: Triple = [0, -p.drawTwist / 2, 0];
       /** `[clip, bone, pitch in the world at the back and at the front, y, z]` */
       const arms: [string, string, number, number, number, number][] = [
         ["phaser_aim", "rightarm", 90, 90, 0, 0],
         ["phaser_aim", "leftarm", -10, -8, 0, -2], // free, as idle's: the aim is one-handed
         ["phaser_aim_avoid", "rightarm", 6, 3, 0, 6],
         ["phaser_aim_avoid", "leftarm", -10, -8, 0, -2],
+        ["phaser_aim_draw_in", "rightarm", -p.drawBack, -p.drawBack, p.drawTwist, 0], // swung back: its forearm is level
+        ["phaser_aim_draw_in", "leftarm", -10, -8, p.drawTwist, -2],
       ];
       return [
         ...plantedLegs(both, rootAt, keyed.legs, { left, right }),
         ...both.flatMap((clip) => [
-          turn(clip, "stomach", (t) => [-lean(t) / 2, 0, 0]),
-          turn(clip, "chest", (t) => [-lean(t) / 2, 0, 0]),
-          turn(clip, "head", (t) => [lean(t), 0, 0]),
+          turn(clip, "stomach", (t) => (isDraw(clip) ? twist : [-lean(t) / 2, 0, 0])),
+          turn(clip, "chest", (t) => (isDraw(clip) ? twist : [-lean(t) / 2, 0, 0])),
+          ...(isDraw(clip) ? [] : [turn(clip, "head", (t) => [lean(t), 0, 0])]), // none in the draw-in: the pose's head stays
           turn(clip, "leftforearm", (t) => [breathe(9, 4)(t), 0, 0]),
         ]),
+        turn("phaser_aim_draw_in", "rightforearm", () =>
+          degOf(quatOf([p.drawBack, 0, 0]).multiply(quatOf([90, 0, 90]))),
+        ),
         ...arms.map(([clip, bone, back, front, y, z]) =>
-          turn(clip, bone, (t) => [breathe(back, front)(t) + lean(t), y, z]),
+          turn(clip, bone, (t) => [breathe(back, front)(t) + (isDraw(clip) ? 0 : lean(t)), y, z]),
         ),
       ];
     },
