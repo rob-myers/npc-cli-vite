@@ -1056,6 +1056,11 @@ export default function Phasers() {
         arm.armAim.head = sat === true ? 0 : undefined; // sat, their turn has the head on them already
         // stood, the muzzle held on the aim's line, as the red dot is
         const stood = sat === false && lain === false;
+        /** Stood, aimed at someone: the head looks at theirs, neck to neck, whatever part the arm aims at */
+        const faced =
+          stood && arm.aimAt !== null ? w.n[arm.aimAt.npcKey]?.skinnedMesh.skeleton.getBoneByName("head") : undefined;
+        arm.armAim.headAt =
+          faced === undefined ? null : faced.getWorldPosition((arm.armAim.headAt ??= new THREE.Vector3()));
         const holding = armed === true && stood && anim.upper.key !== aimClips(anim.posture).avoid; // not drawn in
         const hold = (arm.hold ??= { line: new THREE.Ray(), ramp: 0, weight: 0 });
         /** Drawn in by a wall, it lets go as quickly as the pose swaps in */

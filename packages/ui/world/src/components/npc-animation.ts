@@ -364,7 +364,7 @@ export class NpcAnimation {
   }
 
   /** Eases the head's turn towards `headGoal`'s, else back to none, and applies it */
-  aimHead(aim: null | { at: THREE.Vector3 }, weight: number, delta: number) {
+  aimHead(aim: null | HeadAim, weight: number, delta: number) {
     const { entry } = this.upperHead;
     const chest = entry?.bone.parent;
     if (entry === null || chest == null) return;
@@ -436,7 +436,7 @@ export class NpcAnimation {
   }
 
   /** The head's turn from their facing to look at `aim`, by `weight`. Lain, from where it faces, so it lifts a little */
-  headGoal(aim: null | { at: THREE.Vector3 }, weight: number, entry: UpperBone, chest: THREE.Object3D) {
+  headGoal(aim: null | HeadAim, weight: number, entry: UpperBone, chest: THREE.Object3D) {
     if (aim === null || weight <= 0) return tmpHeadGoal.identity();
     chest.updateWorldMatrix(true, false);
     const lain = this.posture === "lie";
@@ -445,7 +445,7 @@ export class NpcAnimation {
       ? tmpFrom.set(0, 0, -1).applyQuaternion(chest.getWorldQuaternion(tmpQuat).multiply(entry.bone.quaternion))
       : tmpFrom.set(-Math.sin(ry), 0, -Math.cos(ry));
     const neck = tmpShoulder.copy(entry.bone.position).applyMatrix4(chest.matrixWorld);
-    const want = tmpWant.copy(aim.at).sub(neck);
+    const want = tmpWant.copy(aim.headAt ?? aim.at).sub(neck);
     /** On their back, how far the look heads towards their feet: what heads the other way looks straight up instead */
     const along = this.pose === "lie" ? -want.x * Math.sin(ry) - want.z * Math.cos(ry) : 0;
     if (along < 0) want.set(want.x + Math.sin(ry) * along, want.y - along, want.z + Math.cos(ry) * along); // never tips back
@@ -2110,7 +2110,12 @@ export type UpperAim = {
   maxRad?: number;
   /** Stood, the line its muzzle is held on, by `weight` — see `holdGun` */
   hold?: { line: THREE.Ray; weight: number };
+  /** Where the head looks, if not `at`: e.g. the face of whom the arm aims at */
+  headAt?: null | THREE.Vector3;
 };
+
+/** What a head looks at: `headAt` if given, else `at` */
+type HeadAim = { at: THREE.Vector3; headAt?: null | THREE.Vector3 };
 
 /** A clip's key: the one a skin's clip stands in for, else its name — see `Npc.syncSkinClips` */
 function keyOf(clip: THREE.AnimationClip) {

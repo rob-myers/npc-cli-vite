@@ -227,6 +227,9 @@ Two crouches, behind cover such as a sofa: `crouch_half`, the head 1.32m up, and
 - Crouched and not raised, the gun is held up out of the way: `phaser_aim_avoid` over the right arm (`tucked` in
   `wield`). Standing up lets it go. jsh `pose` may take the arm from it.
 
+Stood and aimed at someone (`arm.aimAt`), the head looks at their head, neck to neck, not at the part the arm aims
+at (`UpperAim.headAt`). So someone close is looked in the face, not at the chest.
+
 ### Aiming and looking, sat or lain
 
 The arm swings from the pose, which was drawn stood, to point where they aim (`armAimAt`). It eases onto each new
