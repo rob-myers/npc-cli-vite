@@ -1222,7 +1222,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const sent = segs.map((seg) => {
           const grKey = seg === null ? undefined : w.findRoomContaining(seg.src, true)?.grKey;
           if (seg === null || grKey === undefined) return -1;
-          if (offMap === false && w.findRoomContaining(seg.dst, true) === null) return -1;
+          if ((seg.offMap ?? offMap) === false && w.findRoomContaining(seg.dst, true) === null) return -1;
           return casts.push({ src: seg.src, dst: seg.dst, grKey, ...(debug && { debug }) }) - 1;
         });
         if (casts.length === 0 || w.navWorker.workers === null) return segs.map(() => null);
@@ -2382,9 +2382,9 @@ export type State = {
     dst: MaybeMeta<JshCli.PointAnyFormat>,
     opts?: RaycastOpts,
   ): Promise<JshCli.RaycastResult>;
-  /** Several `raycast`s as one worker request: `null` for each that cannot be cast */
+  /** Several `raycast`s as one worker request: `null` for each that cannot be cast. A seg's own `offMap` overrides */
   raycasts(
-    segs: (null | { src: Geom.VectJson; dst: Geom.VectJson; y?: number })[],
+    segs: (null | { src: Geom.VectJson; dst: Geom.VectJson; y?: number; offMap?: boolean })[],
     opts?: RaycastOpts,
   ): Promise<(null | JshCli.RaycastResult)[]>;
   removeNpcs(...npcKeys: string[]): void;

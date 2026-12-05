@@ -20,7 +20,7 @@ The plan ops (`park`, `pad`, `nudge`, `boundary`) share the worker and its setup
 
 - **The npcs a batch names** are snapshotted as it is sent: their point, and their rooms (both sides in a doorway).
 - **The queries** (`WW.SpotQuery` in `jsh-worker.d.ts`): `of`, `get`, `list`, `sees`, `seenBy`, `at`, `hide`, `hidden`, `makeWay`, `view` and `explain`.
-- **Callers**: `act.ts`, `spot.ts` (jsh `spots`, `spot`, `seen`, `watch`) and `sidestep.ts`.
+- **Callers**: `act.ts`, `spot.ts` (jsh `spots`, `spot`, `seen`, `sense`), `in-sight.ts` (jsh `aim`, `point`, `watch`) and `sidestep.ts`.
 
 ## Setup and doors
 
@@ -46,11 +46,11 @@ The plan ops (`park`, `pad`, `nudge`, `boundary`) share the worker and its setup
 - **Sitting or lying,** an npc is at the doable they use (`w.npc.npcToDoable`, sent as `doAt`), if it has an arc.
 - **Rooms in view** (`seeRooms`) come from `w.e.roomsInView`, which walks the room graph through doors seen through. It is cached by room until a door changes.
 
-## `seen` and `watch` with an npc
+## `seen` and `sense` with an npc
 
 `seen abe cal by:rob` says whom `rob` sees: their spots in sight, eyes open, within 60° of facing, and not crouched behind cover. `seen cal by:abe,ben` says which of `abe` and `ben` see `cal`. With several on both sides, e.g. `seen abe ben cal by:abe,ben,cal`, it gives each pair `a b` where `a` sees `b`, never one with themself. `--los` asks for line of sight alone, ignoring eyes and facing, e.g. `seen --los abe by:ben`. It exits 1 if none, for `if` and `while`.
 
-`watch abe cal with:rob` runs until killed: each pair as `{ a, b, sees }` at first, then again as that changes, looked at every quarter game second. `watch scp-173 with:d-0,d-1` watches who sees one. An npc removed sees and is seen by none.
+`sense abe cal with:rob` runs until killed: each pair as `{ a, b, sees }` at first, then again as that changes, looked at every quarter game second (`sightConfig.secs`). `sense scp-173 with:d-0,d-1` follows who sees one. An npc removed sees and is seen by none. It senses by sight alone for now (`via:sight`): sound and psi are to come.
 
 ![sees, step by step](perception/sees-steps.svg)
 
@@ -63,9 +63,17 @@ Each step only runs if the one before leaves it open:
 **The cache** (`seesCache` in `worker/spots.ts`) holds steps 2 to 4's verdict, seen or not, for a pair with an npc in it.
 - **Its key:** each npc's name, position to the centimetre, posture and crouch (a spot's is its key), then the doors' revision. Any door opening or shutting, or a new setup, bumps that revision, so every earlier answer goes unused.
 - **What it serves:** only those standing still. Anyone walking moves more than a centimetre a tick, so is always worked out afresh. Coarser steps (a quarter metre, then 5 cm) gave wrong answers near a wall's edge, where sight changes within a step.
-- **Who uses it:** `seen` and `watch` between npcs (`seesNow`) read it first, and store what they work out. `hide`, `hidden`, `view` and `watch --debug`'s `explain` never touch it.
+- **Who uses it:** `seen`, `sense` and the trackers' `inSight` between npcs (`seesNow`) read it first, and store what they work out. `hide`, `hidden`, `view` and `sense --debug`'s `explain` never touch it.
 - **Its size:** 2000 answers. When full, the oldest goes.
 - Step 1, eyes and facing, is on main and never cached.
+
+## Trackers in sight
+
+`aim`, `point` and `watch` follow an npc only whilst they see them (`in-sight.ts`, `inSight`).
+- **Line of sight alone,** the worker's `sees`: blinks and facing aside.
+- **One batch** for every tracker's pair, every quarter game second (`sightConfig.secs`), from a keyed tick whilst the World plays (`spotQueryDetached`). Rooms not in view answer at once, and `seesCache` serves those standing still.
+- **Out of sight,** a tracker holds on where they were last seen, as the batch was asked (`lastSeen`): `aim` lets go and draws in (`w.phasers.drawIn`), `point` draws in to `point_avoid`, `watch` keeps its facing or head there. Seen again, they follow again.
+- **Its state** is per World, on `globalThis` (`__jshInSight`), so a hot reload keeps who follows whom.
 
 ## `hide` and `hidden`
 
@@ -89,4 +97,4 @@ Each step only runs if the one before leaves it open:
 - The default profile runs `spots auto`, which runs `spots show` once the overlay is turned on (event `spots-overlay`), or at once if it was left on. Until then it costs nothing.
 - A right click on one, or a long press on touch, chooses it in an open Decorator alone (event `spot-chosen`), which says "decorator selected" on the player's bar. The overlay still colours from the player, and the Decorator's own choice never reaches it. A press walks there, as on the floor.
 
-**`watch --debug b with:a`** runs until killed, from the worker's `explain` query. It prints each pair and why, e.g. `rob → kate fov`, again whenever that changes, seen pairs first: the arrow green if seen, red if not. It draws the rays a verdict needed, at the heights it tested: green clear, red stopped, amber stopped by a low obstacle in a pair still seen (`partial`). It looks again every tick whilst it draws rays, as they follow the heads, else every quarter game second. An npc removed meanwhile is `gone`, and picked up again if they return. `--los` ignores eyes and facing. It takes spots too.
+**`sense --debug b with:a`** runs until killed, from the worker's `explain` query. It prints each pair and why, e.g. `rob → kate fov`, again whenever that changes, seen pairs first: the arrow green if seen, red if not. It draws the rays a verdict needed, at the heights it tested: green clear, red stopped, amber stopped by a low obstacle in a pair still seen (`partial`). It looks again every tick whilst it draws rays, as they follow the heads, else every quarter game second. An npc removed meanwhile is `gone`, and picked up again if they return. `--los` ignores eyes and facing. It takes spots too.

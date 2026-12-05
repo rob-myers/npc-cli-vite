@@ -47,6 +47,10 @@ export type ArmEntry = {
   fireCharge: number;
   /** A wall, closed door, or obstacle at the gun's height, within reach ahead: worked out each tick */
   armHit: boolean;
+  /** Drawn in from outside, e.g. jsh `aim` losing sight of whom it follows — see `drawIn` */
+  drawnIn: boolean;
+  /** The part held is past `pitchMaxRad`, so the arm is drawn in */
+  steep: boolean;
   beam: Beam;
   /** Where they stood, faced, and their target stood, when last cast — `null` is to cast again */
   cast: null | { x: number; z: number; ry: number; tx: number; tz: number; target: null | string };
@@ -83,6 +87,8 @@ export type ArmEntry = {
   muzzleRight: number;
   /** Someone within reach of the arm, as last polled — see `armMeetsNpc` */
   npcHit: boolean;
+  /** Their contact is due before the next poll, so the arm draws in quickly */
+  npcSoon: boolean;
   /** World seconds of that poll */
   npcPolledSecs: number;
   /** The aim we set, so we replace or clear only ours */
@@ -377,6 +383,11 @@ export const phaserConfig = {
   armWidth: 0.1,
   /** Metres round the line between a standing body's shoulder joints, which the arm must miss */
   bodyRadius: 0.15,
+  /** Metres from a still body's shoulders' line to its back or chest, clothes included */
+  torsoDepth: 0.08,
+  /** Metres apart the samples along someone's path are, at most `pathSteps` of them */
+  pathStepM: 0.1,
+  pathSteps: 8,
   /** Metres of a body part before its middle, in which nothing hides it: e.g. a thigh on its seat */
   partDepth: 0.12,
   /** Metres of a stood npc's gun at full aim, in their aim's frame: ahead to the elbow and muzzle, and to their right */
@@ -399,6 +410,8 @@ export const phaserConfig = {
   tiltSecs: 0.12,
   /** Radians of pitch past which the arm aims fully along it: level, the pose's own */
   pitchFullRad: 0.02,
+  /** Radians up or down a held aim pitches at most: a part further, e.g. someone close and crouched, draws the arm in */
+  pitchMaxRad: (25 * Math.PI) / 180,
   /** Radians off a part an aim at it, not held, is let go of. Or after `aimSecs` */
   aimedRad: 0.005,
   /** Radians the muzzle's line may pass off whom it locks on to */
@@ -452,10 +465,17 @@ export const phaserConfig = {
  * would touch someone or something. See `poseConfig.poses.aim`
  */
 export function aimClips(posture: NpcAnimation["posture"]) {
-  const entry: PoseEntry = poseConfig.poses.aim;
-  const { upper, avoid } = posture === "stand" ? entry : (entry[posture] ?? entry);
-  return { pose: upper, avoid: avoid ?? upper };
+  return aimClipsBy[posture];
 }
+
+/** Each posture's, made once: the table changes only on a hot reload, which runs this module again */
+const aimClipsBy = Object.fromEntries(
+  (["stand", "sit", "lie"] as const).map((posture) => {
+    const entry: PoseEntry = poseConfig.poses.aim;
+    const { upper, avoid } = posture === "stand" ? entry : (entry[posture] ?? entry);
+    return [posture, { pose: upper, avoid: avoid ?? upper }];
+  }),
+) as Record<NpcAnimation["posture"], { pose: AnimationClipKey; avoid: AnimationClipKey }>;
 
 /** The arm's next pose towards `goal`, never straight between rest and the aim: by `avoid`, and on once that is in */
 export function byAvoid(
@@ -487,6 +507,9 @@ export function lower(arm: ArmEntry) {
     charge: null,
     cool: null,
     steady: false,
+    drawnIn: false,
+    steep: false,
+    npcSoon: false,
   });
   return raised;
 }

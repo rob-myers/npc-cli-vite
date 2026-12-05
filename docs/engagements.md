@@ -170,6 +170,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - Every aim due one is cast in a single worker request (`syncEnds`, over `w.phasers.endsAlong` and `w.e.raycasts`).
   - One batch runs at a time, and again only once the muzzle has moved `castMovedM` (1mm), the aim turned or tilted `castTurnedRad`, or a door or shield changed (`recast`).
   - So a still aim casts no more, and a frame is asked for only when its end changes: the World may rest.
+- **An arm's own casts,** its reach ahead (a wall draws it in), its sight of whom it is locked on, and a shotgun's spread, are queued by every arm each tick and sent as one worker request (`queueCasts`, `flushCasts` in `Phasers.recast`). A cast that cannot be sent, e.g. off the map, reads as blocked.
 - **The target** is the nearest npc in those rooms, through doors and windows alike, whose parts the live aim's ray meets (`npcOnRay` in `service/aim-target.ts`), short of where the cast stopped, or within `againstM` past it.
   - One it passes over or beside is not targeted, so whoever is behind them may be.
   - It is found each frame on the main thread (`syncTarget`), so a strafe or `r` sweeps it. A wall between is never crossed.
@@ -192,8 +193,8 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 - **Anyone may target**, through jsh: `aim rob` raises it and targets, `fire rob` fires (aiming first if need be), `lower rob` and `stow rob` put it down or away. Each takes several npcs. An npc's ends when fired or lowered.
 - **Decor** stops a shot, as an obstacle does: a quad, bar a switch or a keycard, e.g. a screen or a box on a table (`stopsShots`). Its box is the cuboid drawn. A shot ending on one reports `what: "decor"` and its `decorKey`, in `phaser-struck` too. So a box between hides whoever is behind it from a phaser's target.
 - **Aiming at a part.** jsh `aim at:rob kate part:leftarm` targets, and keeps kate aimed at the middle of that part (`w.phasers.aimAt`). `at:` a point turns her to it once instead.
-  - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after).
-  - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. It pauses with the World. `pose kate as:aim at:rob` and `fire` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
+  - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (25°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it.
+  - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. Out of sight, it lets go and draws in, her facing held, until they are seen again (`docs/perception.md`, Trackers in sight). It pauses with the World. `pose kate as:aim at:rob` and `fire` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
   - `aim at:rob kate with:hand` points instead, as she walks too, drawn in by a neighbour or a wall.
   - The ray still decides what is met, so a forearm in front takes it.
   - `fire at:rob kate` aims so, then fires once raised. Drawn in, e.g. by a neighbour, it refuses.

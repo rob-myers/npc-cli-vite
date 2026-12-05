@@ -15,16 +15,15 @@ lock $( pickGdKey )
 pick 3 | spawn npc:d- as:d
 
 # two keep it in view at all times
-look at:scp-173 d-0 with:head &
-look at:scp-173 d-1 with:head &
+watch scp-173 with:d-0,d-1 via:head &
 ```
 
 ```sh title="keep it in view"
 # draw each line of sight, saying why one fails
-watch --debug scp-173 with:d-0,d-1,d-2
+sense --debug scp-173 with:d-0,d-1,d-2
 
 # who sees it, as that changes
-watch scp-173 with:d-0,d-1,d-2
+sense scp-173 with:d-0,d-1,d-2
 
 # who sees it now
 seen scp-173 by:d-0,d-1,d-2

@@ -32,7 +32,7 @@ turning to it is the usual exponential ease.
   `untilRest` aim, so it lasts for the move, and turns them the rest of the way on the spot, since
   they may arrive before the ease lands. Otherwise a look is the usual timed turn on the spot.
 - **jsh `look --strafe`**: `look rob --strafe at:$( pick 1 )`, `look rob --strafe at:1.57`,
-  `look rob --strafe at:kate rate:0.5`; a bare `look rob --strafe` clears it. Piped
+  a bare `look rob --strafe` clears it. To keep facing an npc, as they move, jsh `watch kate with:rob`. Piped
   (`pick --right | look rob --strafe`), each pick re-aims them until killed, and picking them clears it.
 - An armed npc (`w.phasers`, jsh `aim`, the bar's slot `2` for the player) aims at their target every tick, but
   replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it holds their

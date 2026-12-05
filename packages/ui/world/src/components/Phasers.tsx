@@ -116,6 +116,7 @@ export default function Phasers() {
       impacts: createImpactResources(),
       landed: [],
       arms: new Map(),
+      castQueue: [],
       looks: new Map(),
       stowed: new Set(),
       decide: null,
@@ -177,19 +178,22 @@ export default function Phasers() {
         state.sync();
         drawn && w.events.next({ key: "phasers", armed: true, npcKeys: [npcKey] });
       },
-      armMeetsNpc(npc, arm, secs, leadSecs) {
+      armMeetsNpc(npc, arm, secs, pollSecs) {
         const ours = gunLine(npc, arm);
+        /** Led by the time before the arm is in: until the next poll, then a draw-in */
+        const leadSecs = pollSecs + phaserConfig.drawInSecs;
         /** The player gives way to no npc's arm */
         const player = npc.key === w.player.key;
         // in their room, or near a door they are near: the arm may reach through it
         const others = w.npc.near.atDoors(npc.key, w.npc.near.inReach(npc.key, 0));
-        return others.some(
-          (other) =>
-            other.anim.dead !== true &&
-            other.anim.posture !== "lie" && // lain, or a corpse: below the arm
-            (bodyMeetsGun(other, npc, ours, leadSecs) ||
-              (player === false && raisedArmMeets(ours, other, state.arms.get(other.key), secs))),
-        );
+        let soonest = Infinity;
+        for (const other of others) {
+          if (other.anim.dead === true || other.anim.posture === "lie") continue; // lain, or a corpse: below the arm
+          const at = bodyMeetsGun(other, npc, ours, leadSecs);
+          if (at !== null) soonest = Math.min(soonest, at * leadSecs);
+          else if (player === false && raisedArmMeets(ours, other, state.arms.get(other.key), secs)) soonest = 0;
+        }
+        return soonest === Infinity ? null : soonest;
       },
       bearingFor(npcKey, at) {
         const npc = w.n[npcKey];
@@ -345,6 +349,7 @@ export default function Phasers() {
             castSecs: -Infinity,
             charge: null,
             cool: null,
+            drawnIn: false,
             fireCharge: 0,
             firedSecs: null,
             gliding: false,
@@ -358,6 +363,7 @@ export default function Phasers() {
             lowerAt: null,
             muzzleRight: 0,
             npcHit: false,
+            npcSoon: false,
             npcPolledSecs: -Infinity,
             ownAim: null,
             ownIdle: null,
@@ -369,6 +375,7 @@ export default function Phasers() {
             snap: false,
             sight: { across: [], from: { x: 0, y: 0 }, inSight: false, shields: [] },
             steady: false,
+            steep: false,
             struck: null,
             target: null,
             toward: null,
@@ -598,6 +605,7 @@ export default function Phasers() {
           beams += drawn;
         }
 
+        state.flushCasts(); // every arm's casts this tick, in one worker request
         upload(state.gun, guns);
         upload(state.beams, beams);
 
@@ -609,6 +617,12 @@ export default function Phasers() {
           }
           w.r3f?.invalidate(); // one more frame once the last is gone
         }
+      },
+      drawIn(npcKey, on) {
+        const arm = state.arms.get(npcKey);
+        if (arm === undefined || arm.drawnIn === on) return;
+        arm.drawnIn = on;
+        w.r3f?.invalidate();
       },
       draw(npc, arm, dst, i, j, room) {
         const tip = tipOf(npc, arm, tmpTip);
@@ -1095,7 +1109,9 @@ export default function Phasers() {
           arm.casting === false &&
           arm.sight.inSight === false &&
           arm.cast?.target === target.key;
-        const blocked = armed === true && (arm.armHit === true || arm.shielded || blind || arm.npcHit);
+        const blocked =
+          armed === true &&
+          (arm.armHit === true || arm.shielded || blind || arm.npcHit || arm.drawnIn === true || arm.steep === true);
         // lain, only by a cast as they lie now: a roll leaves the last one stale
         if (blocked === true && (lain === false || isCastCurrent(arm, npc, target) === true)) {
           arm.holdUntil = secs + phaserConfig.holdSecs;
@@ -1141,13 +1157,18 @@ export default function Phasers() {
         return heldAt;
       },
       wieldPitch(npc, arm, heldAt, delta, secs) {
+        const { pitchMaxRad } = phaserConfig;
+        if (heldAt === null) arm.steep = false;
         // its tilt, eased between detents, or to the part held: settled, nothing to do
-        if (heldAt === null && arm.pitch === (arm.pitchAt ?? (arm.tilt ?? 0) * phaserConfig.tiltRad)) return;
+        if (heldAt === null && arm.pitch === clampedPitch(arm)) return;
         const aimNow = heldAt === null ? null : state.aimOf(npc.key);
         if (aimNow !== null && heldAt !== null) {
-          arm.pitchAt = Math.atan2(heldAt.y - aimNow.y, Math.hypot(heldAt.x - aimNow.from.x, heldAt.z - aimNow.from.y));
+          const want = Math.atan2(heldAt.y - aimNow.y, Math.hypot(heldAt.x - aimNow.from.x, heldAt.z - aimNow.from.y));
+          // too steep to aim at stood, e.g. someone close and crouched: capped, and drawn in
+          arm.steep = Math.abs(want) > pitchMaxRad;
+          arm.pitchAt = THREE.MathUtils.clamp(want, -pitchMaxRad, pitchMaxRad);
         }
-        const pitchTo = arm.pitchAt ?? (arm.tilt ?? 0) * phaserConfig.tiltRad;
+        const pitchTo = clampedPitch(arm);
         arm.pitch = (arm.pitch ?? 0) + (pitchTo - (arm.pitch ?? 0)) * (1 - Math.exp(-delta / phaserConfig.tiltSecs));
         if (Math.abs(pitchTo - arm.pitch) < 1e-4) arm.pitch = pitchTo;
         else w.r3f?.invalidate();
@@ -1164,8 +1185,9 @@ export default function Phasers() {
         // Shields too, which barely move: the rays lead by their velocity, and a draw-in holds `holdSecs`
         const pollSecs = npc.key === w.player.key ? phaserConfig.sampleSecs : phaserConfig.npcPollSecs;
         if (secs - arm.npcPolledSecs < pollSecs) return;
-        // led by the time before the arm is in: until the next poll, then a draw-in
-        arm.npcHit = state.armMeetsNpc(npc, arm, secs, pollSecs + phaserConfig.drawInSecs);
+        const met = state.armMeetsNpc(npc, arm, secs, pollSecs);
+        arm.npcHit = met !== null;
+        arm.npcSoon = met !== null && met <= pollSecs + phaserConfig.quickDrawInSecs;
         /** Their arm at full reach would meet a shield: drawn in, as from a wall */
         const freqs = w.shields?.freqsOf(npc.key);
         const shielded =
@@ -1209,7 +1231,9 @@ export default function Phasers() {
           // in before the hand goes through — and a raise from rest keeps the clip's own pace
           const swapSecs =
             pose === clips.avoid
-              ? phaserConfig[arm.armHit ? "wallDrawInSecs" : anim.crouched ? "quickDrawInSecs" : "drawInSecs"]
+              ? phaserConfig[
+                  arm.armHit ? "wallDrawInSecs" : anim.crouched || arm.npcSoon ? "quickDrawInSecs" : "drawInSecs"
+                ]
               : shown === null
                 ? undefined
                 : phaserConfig.drawOutSecs;
@@ -1265,13 +1289,32 @@ export default function Phasers() {
           arm.ownIdle = stance;
         }
       },
+      flushCasts() {
+        if (state.castQueue.length === 0) return;
+        const queued = state.castQueue.splice(0);
+        const segs = queued.flatMap((x) => x.segs);
+        w.e.raycasts(segs, { key: "phasers" }).then(
+          (results) => {
+            let i = 0;
+            for (const { segs, resolve } of queued) resolve(results.slice(i, (i += segs.length)));
+          },
+          () => queued.forEach(({ segs, resolve }) => resolve(segs.map(() => null))),
+        );
+      },
+      queueCasts(segs) {
+        return new Promise((resolve) => state.castQueue.push({ segs, resolve }));
+      },
       async castSpread(npc, from, bearing) {
         const run = phaserConfig.alongMax;
         const { angles } = attachmentBeams.shotgun;
         const y = state.aimOf(npc.key)?.y ?? phaserConfig.castY;
         const ways = angles.map((angle) => ({ x: -Math.sin(bearing + angle), y: -Math.cos(bearing + angle) }));
-        const segs = ways.map((way) => ({ src: from, dst: { x: from.x + way.x * run, y: from.y + way.y * run } }));
-        const results = await w.e.raycasts(segs, { offMap: true, key: `${npc.key}/spread` }).catch(() => []);
+        const segs = ways.map((way) => ({
+          src: from,
+          dst: { x: from.x + way.x * run, y: from.y + way.y * run },
+          offMap: true,
+        }));
+        const results = await state.queueCasts(segs);
         // each to its wall, else a shield first
         const ends = segs.map(({ dst }, i) => {
           const hit = results[i]?.hit ?? dst;
@@ -1302,33 +1345,33 @@ export default function Phasers() {
         arm.cast = cast;
         arm.castSecs = secs;
         arm.casting = true;
-        let from = muzzleAt(npc, arm);
-        // off the map throws: read as blocked
-        const arms = Promise.all(
-          armEnds(npc, arm).map((end, i) =>
-            w.e.raycast(npc.point, end, { key: `${npc.key}/reach${i}` }).then(
-              ({ hit, obstacles }) => ({ hit: hit !== null, obstacles }),
-              () => ({ hit: true, obstacles: [] }),
-            ),
-          ),
-        ).then((rays): ArmReach => ({ obstacles: distinctObstacles(rays), wallHit: rays.some((r) => r.hit) }));
-        void Promise.all([
-          arms,
+        const muzzle = muzzleAt(npc, arm);
+        /** Its muzzle beyond a wall casts nothing: from their point instead */
+        const from = w.findRoomContaining(muzzle, true) === null ? npc.point : muzzle;
+        const ends = armEnds(npc, arm);
+        const part = target === undefined ? null : targetPoint(target, arm.target, tmpPart);
+        // off the map, a seg is not cast: read as blocked
+        const casts = state.queueCasts([
+          ...ends.map((dst) => ({ src: npc.point, dst })),
+          ...(part === null ? [] : [{ src: from, dst: { x: part.x, y: part.z } }]),
+        ]);
+        const arms = casts.then((results): ArmReach => {
+          const rays = ends.map((_, i) => ({ hit: results[i]?.hit !== null, obstacles: results[i]?.obstacles ?? [] }));
+          return { obstacles: distinctObstacles(rays), wallHit: rays.some((r) => r.hit) };
+        });
+        const sight =
           target === undefined
             ? { ...arm.sight, inSight: false } // kept: a beam let go of still fades against them
-            : w.e
-                .raycast(from, targetPoint(target, arm.target, tmpPart), { key: `${npc.key}/sight` })
-                .catch(() => w.e.raycast((from = npc.point), target.point, { key: `${npc.key}/sight` })) // its muzzle beyond a wall
-                .then(
-                  ({ hit, obstacles, shields }): ArmSight => ({
-                    across: obstacles,
-                    from,
-                    inSight: hit === null,
-                    shields,
-                  }),
-                  (): ArmSight => ({ across: [], from, inSight: false, shields: [] }),
-                ),
-          arm.look?.attachment === "shotgun" ? state.castSpread(npc, from, ry) : null,
+            : casts.then((results): ArmSight => {
+                const ray = results[ends.length];
+                return ray == null
+                  ? { across: [], from, inSight: false, shields: [] }
+                  : { across: ray.obstacles, from, inSight: ray.hit === null, shields: ray.shields };
+              });
+        void Promise.all([
+          arms,
+          sight,
+          arm.look?.attachment === "shotgun" ? state.castSpread(npc, muzzle, ry) : null,
         ] as const)
           // else respawned since
           .then(([reach, sight, spread]) => arm.cast === cast && Object.assign(arm, { reach, sight, spread }))
@@ -1442,6 +1485,12 @@ export type State = PhaserUniforms & {
   writeImpacts(): void;
   /** By npcKey: whoever is armed, or whose gun or beam still fades */
   arms: Map<string, ArmEntry>;
+  /** Casts asked for this tick, sent together by `flushCasts` */
+  castQueue: { segs: CastSeg[]; resolve(results: (null | JshCli.RaycastResult)[]): void }[];
+  /** Sends every cast queued this tick as one worker request, each asker given its own results */
+  flushCasts(): void;
+  /** Queues casts for the tick's one request: `null` for each that cannot be cast */
+  queueCasts(segs: CastSeg[]): Promise<(null | JshCli.RaycastResult)[]>;
   /** By npcKey: how jsh `give` overrides their phaser's look. Not saved */
   looks: Map<string, Partial<PhaserLook>>;
   /** Overrides each npc's outcome as a shot meets them, e.g. set from jsh. `undefined` leaves it to the debug badge */
@@ -1482,7 +1531,8 @@ export type State = PhaserUniforms & {
    * Does their gun at full aim meet someone in their room: their body or shoulders, or their arm whilst raised? Not one lying down, or dead.
    * A body is tested where it is, and `leadSecs` on at its velocity relative to theirs, so a walker meets it in time
    */
-  armMeetsNpc(npc: Npc, arm: ArmEntry, secs: number, leadSecs: number): boolean;
+  /** When someone in reach meets the gun, game seconds from now, led until the next poll and a draw-in: else `null` */
+  armMeetsNpc(npc: Npc, arm: ArmEntry, secs: number, pollSecs: number): null | number;
   /** The bearing that faces `npcKey` at `at`: armed, their muzzle's line through it. `null` without them */
   bearingFor(npcKey: string, at: Geom.VectJson): null | number;
   /** How high their gun is held, as it is raised whilst stood or crouched */
@@ -1502,6 +1552,8 @@ export type State = PhaserUniforms & {
   disarm(...npcKeys: string[]): void;
   /** Writes their gun as instance `i`, and up to `room` of their beam's segments from instance `j`, to `dst` if any. The segments written, else `-1` with no forearm to hold it */
   draw(npc: Npc, arm: ArmEntry, dst: undefined | Npc, i: number, j: number, room: number): number;
+  /** Holds their phaser drawn in, or lets it go: e.g. jsh `aim` losing sight of whom it follows. Lowering lets go */
+  drawIn(npcKey: string, on: boolean): void;
   /** Their phaser's look: its item's meta, overridden by `setLook` */
   lookOf(npcKey: string): PhaserLook;
   /** Overrides their phaser's look, field by field, until the page reloads. `null` clears it. Throws on a bad field */
@@ -1656,12 +1708,31 @@ function bodyMeetsGun(other: Npc, holder: Npc, ours: Seg, leadSecs: number) {
   const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];
   const { x, z } = other.position;
   const [mx, mz] = [(ours[0] + ours[2]) / 2, (ours[1] + ours[3]) / 2];
-  const { armWidth, reach } = phaserConfig;
-  // out of reach either way, led or not: their bones go unread
-  const far = 1.5 * reach + npcDims.agentRadius + 2 * armWidth + Math.hypot(lx, lz);
-  if (Math.abs(x - mx) > far || Math.abs(z - mz) > far) return false;
-  const within = bodyReach(other) + armWidth;
-  return toSeg(x, z, ours) < within || toSeg(x + lx, z + lz, ours) < within;
+  const { armWidth, reach, pathStepM, pathSteps } = phaserConfig;
+  const run = Math.hypot(lx, lz);
+  // out of reach anywhere on their path: their bones go unread
+  const far = 1.5 * reach + npcDims.agentRadius + 2 * armWidth + run;
+  if (Math.abs(x - mx) > far || Math.abs(z - mz) > far) return null;
+  /** Still and stood: their shoulders' line with its depth, not a body as wide whichever way they face */
+  const s = standsStill(other) ? shouldersOf(other) : null;
+  const within = s === null ? bodyReach(other) + armWidth : phaserConfig.torsoDepth + armWidth;
+  // along their path relative to the holder, so one closing fast is met in between
+  const steps = Math.min(pathSteps, Math.ceil(run / pathStepM));
+  for (let i = 0; i <= steps; i++) {
+    const f = steps === 0 ? 0 : i / steps;
+    const [dx, dz] = [lx * f, lz * f];
+    if (s !== null) [tmpSeg[0], tmpSeg[1], tmpSeg[2], tmpSeg[3]] = [s[0] + dx, s[1] + dz, s[2] + dx, s[3] + dz];
+    const apart = s === null ? toSeg(x + dx, z + dz, ours) : segsApart(ours, tmpSeg);
+    if (apart < within) return f;
+  }
+  return null;
+}
+
+/** Stood, neither moving nor turning: their shoulders stay put until the next poll */
+function standsStill(npc: Npc) {
+  return (
+    npc.anim.posture === "stand" && npc.isMoving() === false && npc.isLooking() === false && npc.anim.face.aim === null
+  );
 }
 
 /** How far their body reaches from their middle. Stood, as far as their shoulders, which a turn between polls swings round */
@@ -1681,6 +1752,15 @@ function raisedArmMeets(ours: Seg, other: Npc, theirs: undefined | ArmEntry, sec
 
 /** No velocity, for one without an agent */
 const still = [0, 0, 0] as const;
+
+/** Its tilt's detent, else the part held: never steeper than `pitchMaxRad` */
+function clampedPitch(arm: ArmEntry) {
+  const { pitchMaxRad, tiltRad } = phaserConfig;
+  return THREE.MathUtils.clamp(arm.pitchAt ?? (arm.tilt ?? 0) * tiltRad, -pitchMaxRad, pitchMaxRad);
+}
+
+/** Scratch, so a poll allocates nothing per sample */
+const tmpSeg: Seg = [0, 0, 0, 0];
 
 /** Whether nothing of them is drawn: their room out of view, and they not lit of themselves — as `seenBy` */
 const unseen = (w: import("./World").State, npc: Npc) =>
@@ -1724,3 +1804,6 @@ const tmpHeld = new THREE.Vector3();
 const tmpShotRay = new THREE.Ray();
 const tmpShotDir = new THREE.Vector3();
 const tmpAimRay = new THREE.Ray();
+
+/** A ray `raycasts` casts: `offMap` lets it end off the map */
+type CastSeg = { src: Geom.VectJson; dst: Geom.VectJson; offMap?: boolean };
