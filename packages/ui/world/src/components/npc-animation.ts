@@ -2032,7 +2032,7 @@ type Upper = ReturnType<typeof newUpper>;
 
 /** `action`, fading out, faded back in over `secs` from its weight now: three's `fadeIn` starts from nought */
 function fadeBackIn(action: THREE.AnimationAction, secs: number) {
-  const now = action.getEffectiveWeight() / (action.weight || 1);
+  const now = action.getEffectiveWeight(); // `setPose` set its weight to this as it faded out
   (action as unknown as Fading)._scheduleFading(secs, now, 1);
 }
 /** Three's own fade, which takes a weight to fade from */
