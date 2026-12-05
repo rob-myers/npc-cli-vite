@@ -507,6 +507,16 @@ export default function Phasers() {
           if (pointAt !== null) state.pointAt(npcKey, pointAt);
         };
       },
+      doorClosing(gdKey) {
+        const { src, dst } = w.door.byKey[gdKey];
+        const door: Seg = [src.x, src.y, dst.x, dst.y];
+        for (const [npcKey, arm] of state.arms) {
+          const npc = w.n[npcKey];
+          if (arm.armed === true && npc !== undefined && segsApart(gunLine(npc, arm), door) < phaserConfig.armWidth)
+            arm.reach.wallHit = true;
+        }
+        w.r3f?.invalidate();
+      },
       markDirty() {
         for (const arm of state.arms.values()) arm.cast = null;
         w.npcFocus?.recast();
@@ -1402,6 +1412,7 @@ export default function Phasers() {
       next(e) {
         // a door opening or closing may clear an arm or a line of sight
         if (e.key === "door-open" || e.key === "door-closed") state.markDirty();
+        else if (e.key === "door-closing") state.doorClosing(e.gdKey);
         // whoever carries one has it in hand: on taking one up, standing up, or arriving
         else if (e.key === "carried" || e.key === "npc-do" || e.key === "spawned") state.hold(e.npcKey);
         if (e.key === "spawned" && e.spawns > 1) state.respawned(e.npcKey);
@@ -1601,6 +1612,8 @@ export type State = PhaserUniforms & {
   lowerAwhile(npcKey: string): null | (() => void);
   /** Look again at every arm and line of sight, e.g. a door changed */
   markDirty(): void;
+  /** Draws in any raised arm across a closing door, before a cast would see it shut */
+  doorClosing(gdKey: Geomorph.GmDoorKey): void;
   /** Armed, they point towards `at` on the ground, not at whom a focus did: lain, as near as their pose aims */
   pointAt(npcKey: string, at: Geom.VectJson): void;
   /** The gun's colour and the beam's gain, ink and blending from the theme — called by `onChangeTheme` */

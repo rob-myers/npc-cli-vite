@@ -267,6 +267,7 @@ The arm is drawn in for a wall or closed door within reach, a shield, a target o
 - A wall, door or shield is looked for along two rays from their middle (`armEnds`): ahead, and to the gun's outer
   side at `reach`. Stood, the gun is right of their middle, so a jamb meets it before it meets the first ray.
 - Both rays end `leadSecs` of their velocity on, so the arm is in before a strafe takes the gun into a wall.
+- A closing door draws in any raised arm across it at once (`doorClosing`), whilst still half open.
 - Their left arm is drawn in too, hanging as in `phaser_aim_avoid`, else a run's guard puts that fist into the wall. Not
   whilst it has psi or a reach, nor whilst tucked.
 - Raised by a wall (`armHit`), or lowered stood still, the arm goes by way of `sitArmVia`, as sat at a table (`byWall` in
