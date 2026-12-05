@@ -82,8 +82,12 @@ export class NpcAnimation {
   pose: AnimationClipKey = defaultIdleAnimationClipKey;
   /** Whether `pose` has them stood, sat or lain: kept, as it is read every tick */
   posture: PostureKey = postureOf(defaultIdleAnimationClipKey);
-  /** Metres of the head's pivot above their feet in `pose` — see `w.npc.headYByPose` */
+  /** Metres of the head's pivot above their feet, easing to `headYGoal` as the pose fades in */
   headY = 0;
+  /** Metres of the head's pivot above their feet in `pose` — see `w.npc.headYByPose` */
+  headYGoal = 0;
+  /** Metres per second `headY` eases at */
+  headYRate = 0;
   /** What `startIdle` returns to, and the gait on show — which follows `speed`, see `syncGait` */
   idleClip = emptyAnimationClip;
   moveClip = emptyAnimationClip;
@@ -1004,13 +1008,15 @@ export class NpcAnimation {
     const looks = dieClips.has(next) ? "lie" : next;
     // by the clip that plays, e.g. a skin's own
     const { headYByPose } = this.w.npc;
-    this.headY =
+    this.headYGoal =
       (headYByPose[this.npc.clips[looks]?.name as AnimationClipKey] ?? headYByPose[looks]) * this.npc.heightScale;
+    if (fade > 0 && this.headY !== 0) this.headYRate = Math.abs(this.headYGoal - this.headY) / fade;
+    else this.headY = this.headYGoal; // e.g. their first pose
     this.npc.setBubbleHeight(bubbleHeightForClip(looks));
     this.npc.setLabelYShift(
       this.labelShiftFor(looks),
       crouchMove || looks !== next || rising,
-      rising ? clips[next].duration : undefined,
+      rising ? clips[next].duration : crouchMove ? fade : undefined, // a crouch's, in step with `headY`
     );
     this.w.events.next({ key: "npc-posed", npcKey: this.npc.key });
   }
@@ -1019,9 +1025,9 @@ export class NpcAnimation {
   labelShiftFor(pose: AnimationClipKey) {
     const shift = labelYShiftForClip(pose);
     const defaultHeadY = this.w.npc.headYByPose[pose];
-    if (defaultHeadY === undefined || this.headY === 0) return shift; // e.g. before their first pose
+    if (defaultHeadY === undefined || this.headYGoal === 0) return shift; // e.g. before their first pose
     const { heightScale, headScale } = this.npc;
-    return this.headY / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
+    return this.headYGoal / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
   }
 
   /** Start or stop strafing mid-move, as `face.aim` comes or goes: stopping eases out in `syncStrafe` */
@@ -1314,6 +1320,8 @@ export class NpcAnimation {
   tick(delta: number) {
     this.tickDuck(delta);
     this.mixer.update(delta);
+    const dy = this.headYGoal - this.headY;
+    if (dy !== 0) this.headY += Math.sign(dy) * Math.min(Math.abs(dy), this.headYRate * delta);
     rebindFall(this);
     tickFall(this);
     tickRise(this);

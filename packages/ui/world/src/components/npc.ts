@@ -871,6 +871,7 @@ export class Npc {
     this.heightScale = this.widthScale * num(meta.height);
     this.skinnedMesh.scale.set(npcScale * this.widthScale, npcScale * this.heightScale, npcScale * this.widthScale);
     this.anim.headY *= this.heightScale / prevHeight;
+    this.anim.headYGoal *= this.heightScale / prevHeight;
     this.headScale = num(meta.head);
     this.setLabelYShift(this.anim.labelShiftFor(this.anim.pose));
     // at most half the crowd's neighbour range, so any two are neighbours before they touch

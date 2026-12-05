@@ -286,7 +286,8 @@ The arm is drawn in for a wall or closed door within reach, a shield, a target o
 - Stood or crouched, an obstacle blocks too if the gun is within its span, with `gunClear` to spare. Its top is
   tested against the gun's underside, `gunDrop` below the gun's line, as the hand and the gun's body hang below it.
   The gun is `gunBelowHead` under their head's pivot (`anim.headY`): about 1.1m stood, 0.67m crouched. So most
-  obstacles block only a crouch. Sat or lain, obstacles are ignored, being what they sit or lie at.
+  obstacles block only a crouch. `headY` eases to a new pose's height over its fade (`headYGoal`), so a raised gun
+  rises with the body. Sat or lain, obstacles are ignored, being what they sit or lie at.
 - A cast keeps every obstacle within reach, at any height (`arm.reach.obstacles`), and each tick tests them against the gun's
   height now. So crouching draws in at once, without waiting for the next cast. Crouched, it draws in over
   `quickDrawInSecs`.
