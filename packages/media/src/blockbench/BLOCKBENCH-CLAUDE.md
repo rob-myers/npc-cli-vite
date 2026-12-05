@@ -301,7 +301,8 @@ Legs and root were solved, not hand-keyed.
 
 `phaser_aim_tuck` (skin `tuck` meta) is played in place of `_avoid`: the gun held level at the waist. Its stomach and
 chest are keyed `[0,-20,0]` alone, ADDED to the pose's (`upperAddsTorso`), so the right shoulder turns back 40°.
-`rightarm` y is +40 over the rest's, so the gun still points ahead. The muzzle is 0.22m ahead of their middle, from 0.4m. Stood still, `tickBlade` turns `skeleton-root` 25° of it
+`rightarm` y is +40 over the rest's, so the gun still points ahead. It keys no head: the pose's is kept, else its nod, added
+unlevelled to a crouch's lean, bowed the head 35°. The muzzle is 0.22m ahead of their middle, from 0.4m. Stood still, `tickBlade` turns `skeleton-root` 25° of it
 and the stomach back as much, so the legs blade and the spine twists less.
 
 **The stance is balanced, and rocks.** As first keyed, it stood over its front foot with the other trailing, and

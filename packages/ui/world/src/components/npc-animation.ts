@@ -768,6 +768,7 @@ export class NpcAnimation {
     if (level === this.crouchLevel) return;
     if (level > 0 && (this.posture !== "stand" || this.w.npc.npcToDoable[this.npc.key] != null)) return;
     this.idleClip = this.npc.clips[crouchIdleKeys[level]];
+    this.npc.syncTuck?.(); // `?.`: an npc made before a hot reload
     if (this.moving === false) return this.setPose(this.restKey, { fade: snap ? 0 : undefined });
     this.showGait(); // mid-move, the other gaits
     this.syncMaxSpeed();
@@ -779,6 +780,15 @@ export class NpcAnimation {
     this.setDuck(clip === "duck");
     this.setCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
     if (clip !== "duck") this.setPose(clip);
+  }
+
+  /** Their arms ease over from where they are, as a clip is swapped under the same key, e.g. by `Npc.syncTuck` */
+  reswapUpper(secs = upperFadeSecs) {
+    for (const u of [this.upper, this.upperLeft]) {
+      if (u.key === null || u.blend === 0) continue;
+      for (const b of u.bones) b.from.copy(b.written);
+      Object.assign(u, { swap: 0, swapSecs: secs });
+    }
   }
 
   /** Their eyes take a look, whatever their pose */

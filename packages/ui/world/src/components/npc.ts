@@ -832,6 +832,18 @@ export class Npc {
     };
     if (this.anim.moveClip !== undefined) this.anim.moveClip = remap(this.anim.moveClip);
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
+    this.syncTuck();
+  }
+
+  /** A `tuck` skin draws in to `phaser_aim_tuck`, but fully crouched to the gun by the shoulder: tucked, it met their thighs */
+  syncTuck() {
+    const key = poseConfig.poses.aim.avoid;
+    const { clips } = this.w.npc;
+    if (this.skinClips === null || this.w.npc.getSkinMeta(this.skinKey ?? "").tuck !== true) return;
+    const next = this.anim.crouchLevel === 2 ? clips[key] : clips.phaser_aim_tuck;
+    if (this.skinClips[key] === next) return;
+    this.skinClips[key] = next;
+    this.anim.reswapUpper();
   }
 
   /** Their skin's `move`, `warpSecs`, `ignoreHits` and `cannotDo` meta */
