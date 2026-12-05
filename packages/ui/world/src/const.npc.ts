@@ -862,7 +862,7 @@ type PoseClips = { upper: keyof typeof fromAnimationClipKey; avoid: null | keyof
 export type PoseEntry = PoseClips & { side: "left" | "right"; sit?: PoseClips; lie?: PoseClips };
 
 /**
- * jsh `pose` and `aim`: each one's upper clip, its arm, and the one drawn in to whilst a crowd neighbour is within `near` metres.
+ * jsh `pose` and `aim`: each one's upper clip, its arm, and the one drawn in to whilst someone or a wall is in its way.
  * A right arm's pose also points at whom it is `at`. `aim` is the phaser's, also read by `Phasers`
  */
 export const poseConfig = {
@@ -872,7 +872,10 @@ export const poseConfig = {
     check_wrist: { upper: "check_wrist", avoid: null, side: "right" },
     talk_left: { upper: "talk_left", avoid: null, side: "left" },
   },
-  near: 0.65,
+  /** Metres an arm reaches from its shoulder to the fist */
+  reach: 0.6,
+  /** Metres from the arm within which someone's middle or head draws it in: a crouch leans the head out */
+  bodyNear: 0.3,
   /** Metres a gun in hand reaches past the fist, so a right arm holding one draws in further off */
   gunNear: 0.18,
   /** Metres of navmesh along the arm within which a wall draws it in: its reach less the navmesh's 0.25m short of walls */

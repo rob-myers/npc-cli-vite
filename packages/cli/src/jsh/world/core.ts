@@ -12,6 +12,7 @@ import {
 import { mapGroupsOf } from "@npc-cli/ui__world/geomorph";
 import { type GunAttachment, gunAttachments } from "@npc-cli/ui__world/phaser-gun";
 import { Task } from "@npc-cli/util";
+import { geomService } from "@npc-cli/util/geom-service";
 import { isStringInt, keys, listOf } from "@npc-cli/util/legacy/generic";
 import { inSight } from "./in-sight";
 
@@ -1576,6 +1577,8 @@ async function poseUpper(
   let secs = w.gameTime.now();
   /** A wall along their arm: cast again only once they move, it turns, or a door changes, at most every `wallPollSecs` */
   let [byWall, wallPolled, wallX, wallZ, wallRy] = [false, -Infinity, Number.NaN, Number.NaN, Number.NaN];
+  /** Someone in the arm's way, polled every `wallPollSecs`, as others move too */
+  let [byNpc, npcPolled] = [false, -Infinity];
   /** Where the arm points: at whom they point, else ahead */
   const way = { x: 0, y: 0 };
   try {
@@ -1604,8 +1607,9 @@ async function poseUpper(
           byWall = isWallAlong(npc, way, poseConfig.wallNear + gun);
           [wallPolled, wallX, wallZ, wallRy] = [secs, x, z, armRy];
         }
-        if (unseen || byWall || w.npc.near.anyBeside(npc.key, poseConfig.near + gun))
-          holdUntil = secs + poseConfig.holdSecs;
+        if (secs - npcPolled >= wallPollSecs)
+          [byNpc, npcPolled] = [isNpcAlong(w, npc, side, way, poseConfig.reach + gun), secs];
+        if (unseen || byWall || byNpc) holdUntil = secs + poseConfig.holdSecs;
       }
       const next = avoid !== null && holdUntil > secs ? avoid : clipKey;
       if (upper.key !== next) {
@@ -1645,6 +1649,42 @@ function isWallAlong(npc: JshCli.Npc, way: Geom.VectJson, reach: number) {
   const { nodeRef, point } = npc;
   return nodeRef !== null && npc.roomAhead(point, nodeRef, reach, way, way).room < reach;
 }
+
+/** Someone's middle or head within `bodyNear` of their arm: `reach` along `way` from its shoulder. Not one lain */
+function isNpcAlong(w: JshCli.WorldState, npc: JshCli.Npc, side: "left" | "right", way: Geom.VectJson, reach: number) {
+  const unit = Math.hypot(way.x, way.y) || 1;
+  const [fx, fz] = [way.x / unit, way.y / unit];
+  // the shoulder as drawn: a pose may turn or lean it well off their middle
+  const shoulder = npc.anim.upperOf(side).bones[0]?.bone.matrixWorld.elements;
+  armFrom.x = shoulder?.[12] ?? npc.position.x;
+  armFrom.y = shoulder?.[14] ?? npc.position.z;
+  armTo.x = armFrom.x + fx * reach;
+  armTo.y = armFrom.y + fz * reach;
+  /** Further than this from the shoulder, their middle and head are out of reach */
+  const farSq = (reach + poseConfig.bodyNear + headLeanM) ** 2;
+  for (const other of w.npc.near.atDoors(npc.key, w.npc.near.inReach(npc.key, 0))) {
+    const { x, z } = other.position;
+    if (other.anim.posture === "lie" || (x - armFrom.x) ** 2 + (z - armFrom.y) ** 2 > farSq) continue;
+    if (nearArm(x, z)) return true;
+    const head = other.anim.upperHead.entry?.bone.matrixWorld.elements;
+    if (head !== undefined && nearArm(head[12], head[14])) return true;
+  }
+  return false;
+}
+
+/** Within `bodyNear` of the arm `isNpcAlong` last set */
+function nearArm(x: number, z: number) {
+  return geomService.getDistanceToSeg(x, z, armFrom, armTo) < poseConfig.bodyNear;
+}
+
+/** Metres a head may lean out from their middle, e.g. crouched */
+const headLeanM = 0.3;
+
+/** The arm `isNpcAlong` tests, on the ground */
+const [armFrom, armTo] = [
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+];
 
 /** By npcKey and arm, how to end their pose: a new one replaces it */
 const posing = new Map<string, (why: "replaced") => void>();
