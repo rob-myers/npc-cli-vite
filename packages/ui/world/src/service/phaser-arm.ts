@@ -89,6 +89,12 @@ export type ArmEntry = {
   npcHit: boolean;
   /** Their contact is due before the next poll, so the arm draws in quickly */
   npcSoon: boolean;
+  /** Last drawn in by someone close alone, not a wall or the like */
+  byNpc: boolean;
+  /** Drawn in to the hip (`phaser_aim_draw_in`), from which it still aims and fires */
+  hip: boolean;
+  /** Drawn in to the hip, the gun would meet someone, as last polled: so it flips instead */
+  hipHit: boolean;
   /** World seconds of that poll */
   npcPolledSecs: number;
   /** The aim we set, so we replace or clear only ours */
@@ -145,6 +151,9 @@ export type ArmShot = {
   beyond: null | (NpcTarget & { part: string; outcome: JshCli.ShotOutcome })[];
 };
 
+/** Metres of a stood npc's gun in their aim's frame: ahead to the elbow and muzzle, and to their right */
+type GunAt = { from: number; ahead: number; right: number };
+
 /** A segment on the ground: `x0, z0, x1, z1` */
 export type Seg = [number, number, number, number];
 
@@ -183,11 +192,11 @@ export function shouldersOf(npc: Npc): null | Seg {
  * Their gun at full aim, on the ground. Stood, from the elbow to the muzzle.
  * Else `reach` from their right shoulder, which lain is far from their middle
  */
-export function gunLine(npc: Npc, arm: ArmEntry): Seg {
+export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = phaserConfig.gun): Seg {
   const ry = armBearingOf(npc, arm);
   const [fx, fz] = [-Math.sin(ry), -Math.cos(ry)];
   if (npc.anim.posture === "stand") {
-    const { ahead, from, right } = phaserConfig.gun;
+    const { ahead, from, right } = at;
     const [x, z] = [npc.position.x - fz * right, npc.position.z + fx * right];
     return [x + fx * from, z + fz * from, x + fx * ahead, z + fz * ahead];
   }
@@ -353,9 +362,12 @@ export function onLine(npc: Npc, arm: ArmEntry, target: undefined | Npc) {
   // sat or lain, along the arm to where it points, as `aimOf`
   const [tx, tz] = arm.armAim?.at === arm.armAt ? [arm.armAt.x, arm.armAt.z] : [x, z];
   const at = lockPoint(target, arm);
+  // at the hip, from the gun in hand: someone that close is behind the muzzle at full aim
+  const tip = arm.hip === true ? tipOf(npc, arm, tmpTip) : null;
+  const [ox, oz] = tip === null ? [x, z] : [tip.x, tip.z];
   const off = deltaAngle(
     geomService.getThreeRotationY(tz - az, tx - ax),
-    geomService.getThreeRotationY(at.y - z, at.x - x),
+    geomService.getThreeRotationY(at.y - oz, at.x - ox),
   );
   return Math.abs(off) < phaserConfig.lockRad;
 }
@@ -392,6 +404,8 @@ export const phaserConfig = {
   partDepth: 0.12,
   /** Metres of a stood npc's gun at full aim, in their aim's frame: ahead to the elbow and muzzle, and to their right */
   gun: { from: 0.32, ahead: 0.75, right: 0.19 },
+  /** As `gun`, drawn in to the hip (`phaser_aim_draw_in`) */
+  hip: { from: 0, ahead: 0.3, right: 0.19 },
   /** Metres ahead one sat or lain points with nobody to aim at */
   aimAhead: 5,
   /** The gun's muzzle, where the beam leaves, off the right forearm — its `+x` is up whilst aiming — in model units */
@@ -510,6 +524,9 @@ export function lower(arm: ArmEntry) {
     drawnIn: false,
     steep: false,
     npcSoon: false,
+    byNpc: false,
+    hip: false,
+    hipHit: false,
   });
   return raised;
 }

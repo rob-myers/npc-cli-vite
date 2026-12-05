@@ -1012,7 +1012,11 @@ export default function NPCs() {
     // an added skin shifts the indices, so each npc keeps theirs by key
     const skinKeys = Object.values(state.npc).map((npc) => [npc, state.getSkinKeyBySkinIndex(npc.skinIndex)] as const);
     state.skin = { entries: Object.values(w.sheets.skin), manifest: queryData.skinManifest };
-    for (const [npc, skinKey] of skinKeys) if (skinKey !== null) npc.setSkin(skinKey);
+    for (const [npc, skinKey] of skinKeys) {
+      if (skinKey === null) continue;
+      npc.setSkin(skinKey);
+      npc.syncSkinClips?.(); // their skin's meta may have changed, its key not
+    }
     w.setNextPending({ gltf: false, skins: false });
   }, [queryData]);
 

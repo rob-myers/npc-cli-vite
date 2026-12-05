@@ -785,7 +785,6 @@ export class NpcAnimation {
     if (level === this.crouchLevel) return;
     if (level > 0 && (this.posture !== "stand" || this.w.npc.npcToDoable[this.npc.key] != null)) return;
     this.idleClip = this.npc.clips[crouchIdleKeys[level]];
-    this.npc.syncTuck?.(); // `?.`: an npc made before a hot reload
     if (this.moving === false) return this.setPose(this.restKey, { fade: snap ? 0 : undefined });
     this.showGait(); // mid-move, the other gaits
     this.syncMaxSpeed();
@@ -806,10 +805,10 @@ export class NpcAnimation {
     this.tickTurn(0);
   }
 
-  /** Their arms ease over from where they are, as a clip is swapped under the same key, e.g. by `Npc.syncTuck` */
-  reswapUpper(secs = upperFadeSecs) {
+  /** Their arms posed by `key` ease over from where they are, as its clip is swapped, e.g. by `Npc.setMuzzleAvoid` */
+  reswapUpper(key: AnimationClipKey, secs = upperFadeSecs) {
     for (const u of [this.upper, this.upperLeft]) {
-      if (u.key === null || u.blend === 0) continue;
+      if (u.key !== key || u.blend === 0) continue;
       for (const b of u.bones) b.from.copy(b.written);
       Object.assign(u, { swap: 0, swapSecs: secs });
     }
@@ -1762,7 +1761,7 @@ export class NpcAnimation {
     // sampled, not mixed: a mixer only writes a bone whose value changed, so a still clip would leave ours
     const clip = this.npc.clips[u.key];
     u.time = (u.time + delta) % (clip.duration || 1);
-    const { tracks, torso, adds } = upperTracksOf(clip);
+    const { tracks, torso, adds, levels } = upperTracksOf(clip);
     const t = (u.eased = u.blend * u.blend * (3 - 2 * u.blend));
     // a torso the right arm's clip turns already, the left arm turns with
     const lean =
@@ -1770,7 +1769,7 @@ export class NpcAnimation {
         ? this.leanOfUpper(u, torso)
         : side === "left" && this.upper.key !== null && upperTracksOf(this.npc.clips[this.upper.key]).adds
           ? tmpLean.identity()
-          : this.turnUpperTorso(u, torso, t);
+          : this.turnUpperTorso(u, torso, t, levels);
     u.swap = Math.min(1, u.swap + delta / u.swapSecs);
     const s = u.swap * u.swap * (3 - 2 * u.swap);
     // the pose's, unless its mixer left ours there — as a still pose e.g. `lie` does
@@ -1820,9 +1819,9 @@ export class NpcAnimation {
 
   /**
    * For an `upperAddsTorso` clip: adds its stomach and chest turns to the pose's, eased by `t`, so the
-   * torso really moves and still breathes. Sets `u.level`; returns no lean, the arms needing none
+   * torso really moves and still breathes. Sets `u.level`; returns no lean, unless `levels` (`upperLevelsArms`)
    */
-  turnUpperTorso(u: Upper, torso: THREE.Interpolant[], t: number) {
+  turnUpperTorso(u: Upper, torso: THREE.Interpolant[], t: number, levels = false) {
     u.level.identity();
     u.torso.forEach(({ bone, base, written }, i) => {
       if (bone.quaternion.equals(written) === false) base.copy(bone.quaternion);
@@ -1832,7 +1831,13 @@ export class NpcAnimation {
       if (i === 0) u.level.copy(turn).invert();
       else u.level.premultiply(tmpQuat.copy(base).invert()).multiply(base).premultiply(turn.invert());
     });
-    return tmpLean.identity();
+    if (levels === false) return tmpLean.identity();
+    // the turn from the torso as written to the clip's own, as `leanOfUpper`
+    const lean = tmpLean.identity();
+    for (const { bone } of u.torso) lean.multiply(bone.quaternion);
+    lean.invert();
+    for (const interpolant of torso) lean.multiply(tmpQuat.fromArray(interpolant.evaluate(u.time)));
+    return lean;
   }
 
   upperOf(side: Side) {
@@ -1908,7 +1913,8 @@ function upperTracksOf(clip: THREE.AnimationClip) {
       }),
     );
     const torso = ["stomach", "chest"].flatMap((name) => interpolantOf(name) ?? []);
-    upperTracks.set(clip, (cached = { tracks, torso, adds: upperAddsTorso.has(clip.name) }));
+    const [adds, levels] = [upperAddsTorso.has(clip.name), upperLevelsArms.has(clip.name)];
+    upperTracks.set(clip, (cached = { tracks, torso, adds, levels }));
   }
   return cached;
 }
@@ -1984,10 +1990,12 @@ const shufflePaceMin = 0.02;
 
 const upperTracks = new WeakMap<
   THREE.AnimationClip,
-  { tracks: Map<string, THREE.Interpolant>; torso: THREE.Interpolant[]; adds: boolean }
+  { tracks: Map<string, THREE.Interpolant>; torso: THREE.Interpolant[]; adds: boolean; levels: boolean }
 >();
 /** Clips whose stomach and chest keys are ADDED to the pose's torso, moving it. Any other's only say how its arms lean */
-const upperAddsTorso = new Set<string>(["sit_reach", "phaser_aim_tuck"]);
+const upperAddsTorso = new Set<string>(["sit_reach", "phaser_aim_tuck", "phaser_aim_draw_in"]);
+/** `upperAddsTorso` clips whose arms hold as keyed on the clip's own torso, e.g. level whilst a crouch leans */
+const upperLevelsArms = new Set<string>(["phaser_aim_draw_in"]);
 /** The chest stays the pose's, though its lean is the clip's — see `tickUpper` */
 const upperBodyBones = ["head", "rightarm", "rightforearm", "leftarm", "leftforearm"];
 

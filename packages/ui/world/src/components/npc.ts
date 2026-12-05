@@ -24,6 +24,8 @@ import {
   crowdConfig,
   defaultIdleAnimationClipKey,
   defaultNpcLabelColor,
+  type MuzzleAvoid,
+  muzzleAvoidClips,
   npcConfig,
   npcFxKinds,
   npcLabelWeight,
@@ -160,6 +162,8 @@ export class Npc {
 
   /** Their skin's own clips in place of some, else `null` — see `syncSkinClips` */
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
+  /** Their skin's `muzzleAvoid` meta: how a raised phaser draws in, besides `flip` */
+  muzzleAvoid: null | Exclude<MuzzleAvoid, "flip"> = null;
   /** Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncIdleAvoid` */
   idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
   /** A corner their walk goes via, then on to their agent's old target (`on`). See `walkVia` */
@@ -798,21 +802,18 @@ export class Npc {
 
   /**
    * Their skin's `clips` meta, a prefix, plays each clip `{prefix}_{key}` in place of `key`, e.g. `scp_096_walk`.
-   * Its `tuck` meta plays `phaser_aim_tuck` in place of `phaser_aim_avoid`. Their move and idle clips follow.
+   * Their move and idle clips follow.
    */
   syncSkinClips() {
     const prev = this.clips;
     const base = this.w.npc.clips;
     const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
     const prefix = typeof meta.clips === "string" ? meta.clips : null;
-    const tuck = meta.tuck === true;
-    /** The key of the clip played in place of `key` */
-    const ownKeyOf = (key: string) =>
-      (tuck && key === poseConfig.poses.aim.avoid ? "phaser_aim_tuck" : `${prefix}_${key}`) as AnimationClipKey;
+    this.muzzleAvoid = meta.muzzleAvoid === "tuck" || meta.muzzleAvoid === "draw-in" ? meta.muzzleAvoid : null;
     this.skinClips =
-      prefix !== null || tuck
+      prefix !== null || this.muzzleAvoid !== null
         ? mapValues(base, (clip, key) => {
-            const own = base[ownKeyOf(key)];
+            const own = base[`${prefix}_${key}` as AnimationClipKey];
             if (own === undefined || own.tracks.length === 0) return clip; // e.g. a clip since removed
             own.userData.clipKey = key; // so its pose is `key`
             return own;
@@ -831,18 +832,18 @@ export class Npc {
     };
     if (this.anim.moveClip !== undefined) this.anim.moveClip = remap(this.anim.moveClip);
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
-    this.syncTuck();
   }
 
-  /** A `tuck` skin draws in to `phaser_aim_tuck`, but fully crouched to the gun by the shoulder: tucked, it met their thighs */
-  syncTuck() {
+  /** Plays `kind`'s clip in place of `phaser_aim_avoid`, their arms easing over. Only with a skin's `muzzleAvoid` */
+  setMuzzleAvoid(kind: MuzzleAvoid) {
+    if (this.skinClips === null) return;
     const key = poseConfig.poses.aim.avoid;
     const { clips } = this.w.npc;
-    if (this.skinClips === null || this.w.npc.getSkinMeta(this.skinKey ?? "").tuck !== true) return;
-    const next = this.anim.crouchLevel === 2 ? clips[key] : clips.phaser_aim_tuck;
+    const own = clips[muzzleAvoidClips[kind] ?? key];
+    const next = own.tracks.length > 0 ? own : clips[key];
     if (this.skinClips[key] === next) return;
     this.skinClips[key] = next;
-    this.anim.reswapUpper();
+    this.anim.reswapUpper(key);
   }
 
   /** Their skin's `move`, `warpSecs`, `ignoreHits` and `cannotDo` meta */

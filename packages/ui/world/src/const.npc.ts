@@ -303,6 +303,7 @@ export const fromAnimationClipKey = {
   phaser_aim: true,
   phaser_aim_avoid: true,
   phaser_aim_tuck: true,
+  phaser_aim_draw_in: true,
   walk: true,
   wash_hands: true,
 };
@@ -408,6 +409,15 @@ export const passerConfig = {
   wallMoved: 0.05,
   wallTurned: 0.1,
 } as const;
+
+/** How a phaser draws in: `flip`, gun up by the shoulder (`phaser_aim_avoid`), or a skin's `muzzleAvoid` meta */
+export type MuzzleAvoid = "flip" | "tuck" | "draw-in";
+
+/** The clip each `MuzzleAvoid` plays in place of `phaser_aim_avoid` */
+export const muzzleAvoidClips: Partial<Record<MuzzleAvoid, keyof typeof fromAnimationClipKey>> = {
+  tuck: "phaser_aim_tuck",
+  "draw-in": "phaser_aim_draw_in",
+};
 
 export const bladeConfig = {
   rad: { phaser_aim_tuck: (25 * Math.PI) / 180 } as Partial<Record<string, number>>,
@@ -767,6 +777,7 @@ export const fadeSecs: Record<
   phaser_aim: { shuffle: 0.15 },
   phaser_aim_avoid: {},
   phaser_aim_tuck: {},
+  phaser_aim_draw_in: {},
   walk: { shuffle: 0.15, run: 0.25, run_ahead: 0.25, crouch_half_walk: halfCrouchFadeSecs },
   wash_hands: {},
 };
