@@ -1123,7 +1123,12 @@ export default function Phasers() {
         const { armed } = arm;
         const lain = anim.posture === "lie";
         // lowered, only whilst coming down or crouched (`tucked`): what it would swing through or meet
-        if (armed === false && anim.crouched === false && isPhaserPose(anim.upper.key) === false) {
+        if (
+          armed === false &&
+          anim.crouched === false &&
+          anim.running === false &&
+          isPhaserPose(anim.upper.key) === false
+        ) {
           arm.shielded = false;
           return { avoid: false, swingHit: false };
         }
@@ -1231,10 +1236,12 @@ export default function Phasers() {
         // the pose, over their right arm — only ours, never another's e.g. a reach
         /** Lain, rested instead of drawn in: unless the arm is on top, free to draw in */
         const rested = avoid && lain && lieAim[anim.pose]?.drawIn !== true;
-        /** Crouched and not raised, the gun is held up out of the way */
+        /** Crouched or running and not raised, the gun is held up out of the way: a run's swing took it 0.8m ahead */
         // still rising from a crouch, it stays up: let down at once, it ran ahead of the body
         const tucked =
-          armed === false && (anim.crouched || (isPhaserPose(anim.upper.key) && anim.rising)) && state.holds(npc.key);
+          armed === false &&
+          (anim.crouched || anim.running || (isPhaserPose(anim.upper.key) && anim.rising)) &&
+          state.holds(npc.key);
         const goal = tucked ? clips.avoid : armed === false || rested ? null : avoid ? clips.avoid : clips.pose;
         const sat = anim.posture === "sit";
         const shown = anim.upper.target === 1 ? anim.upper.key : null;

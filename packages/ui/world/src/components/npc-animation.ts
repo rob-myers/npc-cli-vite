@@ -291,6 +291,11 @@ export class NpcAnimation {
     return this.crouchLevel > 0;
   }
 
+  /** Running: the arms swing furthest */
+  get running() {
+    return this.moving === true && isRun(this.pose);
+  }
+
   /** Collapsed on the floor: a move scoots them back-first in `collapsed_drag` */
   get dragged() {
     return this.hurt?.key === "collapsed" && this.dead !== true;
