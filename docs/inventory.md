@@ -212,13 +212,19 @@ carried costs only steps 1, 2, 9 and the checks.
 
 ### Crouched
 
-Two crouches, behind cover such as a sofa: `crouch_half`, the head 1.32m up, and `crouch_cover`, a full squat at
-1.05m. Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as `anim.crouchLevel`,
+Two crouches: `crouch_half`, a staggered crouch leant forward, the left foot ahead, and `crouch_cover`, a full squat behind
+cover such as a sofa, the head 1.05m up. Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as `anim.crouchLevel`,
 `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in that crouch's gaits
-(`docs/npc-strafe.md`).
+(`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep.
 
-- The player's `c`: a double tap, a full crouch, as a double tap of Shift toggles strafing. A tap crouches half from
-  standing, and stands from either crouch.
+Half crouched, they drop to a full crouch for someone close in front whom their lean would meet, coming at them or
+walked into, or for a wall, jamb or shut door close ahead (`lowerForPasser`, `passerConfig`). They rise once clear for a
+moment. A tuck skin draws in by the shoulder whilst fully crouched (`Npc.syncTuck`), as tucked the gun met its thighs.
+
+An npc's menu toggles `hurry`, and `steady` beside their phaser whilst it is raised.
+
+- The player's `c`: standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles
+  half and full crouch (`crouchKey`), but not whilst something in front holds them down.
 - jsh: `pose rob as:crouch_half`, `pose rob as:crouch_cover`, `pose rob as:breathe`.
 
 - Raised, they stay crouched. `Phasers` skips its stance, and `phaser_aim` / `phaser_aim_avoid` play over the head and

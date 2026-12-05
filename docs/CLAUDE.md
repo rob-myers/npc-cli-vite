@@ -134,8 +134,8 @@ Three.js WebGPU renderer (`three/webgpu`) with TSL node materials throughout. Us
 - **Walking.** The w, a, s and d keys head as seen, snapped onto a world axis within 20°. See WASD heading in `docs/camera.md`.
   - The heading is kept whilst a move key is held. A fresh press of another takes it again from the view.
   - Whilst `wasd_delta` runs, a held key turns the view to within 20° of the nearest axis, and the w-key snaps onto it there. So where the w-key heads depends on the view alone.
-- **Crouching.** `c` crouches the player behind cover (`anim.setCrouch`): a double tap, a full crouch; a tap crouches half from standing, else stands. Touch has no way yet.
-  - Crouched they move slowly in that crouch's gaits, strafing too, and never run.
+- **Crouching.** `c` crouches the player (`anim.setCrouch`): standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles half and full (`crouchKey`), unless held down. Touch has no way yet.
+  - Crouched they move slowly in that crouch's gaits, strafing too, and never run. Half crouched they stride, sneaking only to shuffle, sidestep or when a move asks (`sneak`). Someone or a wall close ahead drops them to a full crouch (`lowerForPasser`).
 - **Gait.** `x` held runs, once the key repeats, and a tap ends the run (`w.player.setGait`, `getGait`). A brief hud-toast names each.
 - **Strafing.** A double tap of Shift toggles it (`toggleStrafe`), whatever else is held, but not whilst aiming. Whilst on they keep their facing, so WASD strafes (`w.player.strafe`, `keepAim` in `aimAtPointer`). Standing only, never over another's aim. A raised phaser strafes them whatever is held. A strafe that ends mid-move (Shift twice, the phaser lowered) goes on until the move keys change, or until they stop once all are let go (`strafeLatch`), rather than turning them to walk off. See `docs/npc-strafe.md`.
 - **Running.** An npc runs whilst `anim.hurry`. Strafing, they walk, and run again once it stops.
