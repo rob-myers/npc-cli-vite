@@ -1237,7 +1237,7 @@ export default function Phasers() {
               fadeSecs: armed ? phaserConfig.lainLowerSecs : undefined,
               byWall: arm.armHit || (armed === false && anim.moving === false), // walking, its swing would take the hand out
             });
-        } else if (pose !== shown && (shown === null || isPhaserPose(shown))) {
+        } else if ((pose !== shown || (arm.snap && settled === false)) && (shown === null || isPhaserPose(shown))) {
           // in before the hand goes through — and a raise from rest keeps the clip's own pace
           const swapSecs =
             pose === clips.avoid
@@ -1251,7 +1251,10 @@ export default function Phasers() {
         }
         // the left arm drawn in with the right, so a run's guard keeps off the wall: only ours, never psi's or a reach
         const leftPose = pose === clips.avoid && tucked === false ? pose : null;
-        if (leftPose !== shownLeft && (shownLeft === null || isPhaserPose(shownLeft))) {
+        if (
+          (leftPose !== shownLeft || (arm.snap && leftPose !== null)) &&
+          (shownLeft === null || isPhaserPose(shownLeft))
+        ) {
           anim.setUpper(leftPose, { side: "left", fadeSecs: phaserConfig.drawInSecs, snap: arm.snap });
         }
         /**
@@ -1393,7 +1396,12 @@ export default function Phasers() {
           .then(([reach, sight, spread]) => arm.cast === cast && Object.assign(arm, { reach, sight, spread }))
           .finally(() => {
             arm.casting = false;
-            w.r3f?.invalidate();
+            if (w.disabled === false) return w.r3f?.invalidate();
+            // paused: no tick applies it, so at once
+            arm.snap = true;
+            state.sync();
+            npc.anim.mixer.update(0);
+            npc.anim.tickUpper(0);
           });
       },
     }),
