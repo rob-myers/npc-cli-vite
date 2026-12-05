@@ -794,6 +794,13 @@ export class NpcAnimation {
     if (clip !== "duck") this.setPose(clip);
   }
 
+  /** Their pose shown at once, as a tick would, e.g. whilst paused: the clips, then any upper pose and turned head */
+  poseNow() {
+    this.mixer.update(0);
+    this.tickHead(0, this.tickUpper(0));
+    this.tickTurn(0);
+  }
+
   /** Their arms ease over from where they are, as a clip is swapped under the same key, e.g. by `Npc.syncTuck` */
   reswapUpper(secs = upperFadeSecs) {
     for (const u of [this.upper, this.upperLeft]) {

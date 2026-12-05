@@ -1419,8 +1419,7 @@ export default function Phasers() {
             // paused: no tick applies it, so at once
             arm.snap = true;
             state.sync();
-            npc.anim.mixer.update(0);
-            npc.anim.tickUpper(0);
+            npc.anim.poseNow();
           });
       },
     }),

@@ -533,8 +533,7 @@ export class Npc {
     // fresh mixer needs pose + handle gltf hot-reload (?)
     const clipKey = this.anim.moving === true ? (this.anim.moveClip.name as AnimationClipKey) : this.anim.restKey;
     this.anim.setPose(clipKey, { fade: 0, force: true });
-    this.anim.mixer.update(0);
-    this.anim.tickUpper(0); // an upper pose too, e.g. whilst paused
+    this.anim.poseNow();
   };
 
   hasRing() {

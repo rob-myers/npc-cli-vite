@@ -1006,8 +1006,7 @@ export default function NPCs() {
       const action = npc.anim.mixer.existingAction(clips[npc.anim.pose]);
       if (action !== null) Object.assign(action, { time, paused, timeScale });
       // at once: stopping left the bind pose, and no tick comes whilst paused
-      npc.anim.mixer.update(0);
-      npc.anim.tickUpper(0);
+      npc.anim.poseNow();
     }
 
     // an added skin shifts the indices, so each npc keeps theirs by key
