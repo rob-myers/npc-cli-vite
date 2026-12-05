@@ -1928,10 +1928,11 @@ function foldMix(from: THREE.Quaternion, to: THREE.Quaternion, t: number, out: T
 function setSitArmVia([arm, forearm]: UpperBone[], [toArm, toForearm]: THREE.Quaternion[]) {
   const elbow = tmpElbow.copy(forearm.bone.position).applyQuaternion(arm.base);
   const along = tmpForearmDir.set(0, -1, 0).applyQuaternion(forearm.base).applyQuaternion(arm.base);
-  const back = tmpDrawn
-    .copy(elbow)
-    .addScaledVector(along, -sitArmVia.back * elbow.length())
-    .normalize();
+  const len = elbow.length();
+  const back = tmpDrawn.copy(elbow).addScaledVector(along, -sitArmVia.back * len);
+  // near straight, it has no line to draw back along
+  back.y -= len * Math.max(0, 1 - back.length() / (sitArmVia.straight * len));
+  back.normalize();
   toArm.setFromUnitVectors(elbow.normalize(), back).multiply(arm.base);
   toForearm.copy(toArm).invert().multiply(arm.base).multiply(forearm.base);
 }

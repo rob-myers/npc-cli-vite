@@ -378,9 +378,10 @@ export const sitTurn = {
 
 /**
  * One sat raises an arm past a table's edge: first its elbow is drawn `back` upper arms along the forearm's line.
- * They near that by `there` of the way, and leave for the clip's from `onFrom`. It takes `slow` times as long
+ * They near that by `there` of the way, and leave for the clip's from `onFrom`. It takes `slow` times as long.
+ * A near straight arm has no such line, so its elbow drops instead, wholly when straight and not at all from `straight`
  */
-export const sitArmVia = { back: 1, there: 0.5, onFrom: 0.4, slow: 1.6 } as const;
+export const sitArmVia = { back: 1, there: 0.5, onFrom: 0.4, slow: 1.6, straight: 0.3 } as const;
 
 /**
  * The left hand steadying a phaser as it charges: `grip` in the right forearm's frame, as `gunBoxes`, below the

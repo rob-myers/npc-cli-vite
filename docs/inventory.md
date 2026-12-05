@@ -272,7 +272,8 @@ The arm is drawn in for a wall or closed door within reach, a shield, a target o
 - Their left arm is drawn in too, hanging as in `phaser_aim_avoid`, else a run's guard puts that fist into the wall. Not
   whilst it has psi or a reach, nor whilst tucked.
 - Raised by a wall (`armHit`), or lowered stood still, the arm goes by way of `sitArmVia`, as sat at a table (`byWall` in
-  `setUpper`). Their stance waits until the arm is up. Else either swings the hand out through the wall.
+  `setUpper`). Their stance waits until the arm is up. Else either swings the hand out through the wall. An arm the
+  stance holds straight, e.g. `phaser_aim`'s, drops its elbow instead of drawing it back (`sitArmVia.straight`).
 - Stood or crouched, an obstacle blocks too if the gun is within its span, with `gunClear` to spare. Its top is
   tested against the gun's underside, `gunDrop` below the gun's line, as the hand and the gun's body hang below it.
   The gun is `gunBelowHead` under their head's pivot (`anim.headY`): about 1.1m stood, 0.67m crouched. So most
