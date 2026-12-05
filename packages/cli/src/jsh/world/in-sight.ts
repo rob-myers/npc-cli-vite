@@ -7,7 +7,9 @@ import { spotQueryDetached } from "./perception.main";
  * Asked of the worker every `sightConfig.secs` of game time, one batch for every pair. See `docs/perception.md`
  */
 export const inSight = {
-  /** Follows whether `a` sees `b` until the stop it returns is called */
+  /**
+   * Follows whether `a` sees `b` until `stop`. `sight` stays current: seen when last asked, and where `b` was last seen
+   */
   follow(w: JshCli.WorldState, a: string, b: string) {
     const s = stateOf(w);
     const key = `${a} ${b}`;
@@ -15,17 +17,14 @@ export const inSight = {
     pair.users++;
     w.e.addKeyedTick(tickKey, tick);
     let stopped = false;
-    return () => {
+    const stop = () => {
       if (stopped === true) return;
       stopped = true;
       if (--pair.users > 0) return;
       if (s.pairs[key] === pair) delete s.pairs[key];
       if (Object.keys(s.pairs).length === 0) w.e.keyedTick.delete(tickKey);
     };
-  },
-  /** Whether `a` saw `b` when last asked, and where `b` was when last seen. Seen until first asked */
-  of(w: JshCli.WorldState, a: string, b: string): null | Pick<Pair, "sees" | "lastSeen"> {
-    return stateOf(w).pairs[`${a} ${b}`] ?? null;
+    return { sight: pair as Readonly<Pick<Pair, "sees" | "lastSeen">>, stop };
   },
 };
 

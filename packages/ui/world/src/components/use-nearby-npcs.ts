@@ -6,6 +6,10 @@ import type { State as WorldState } from "./World";
 export default function useNearbyNpcs(w: UseStateRef<WorldState>) {
   const state = useStateRef(
     (): State => ({
+      anyBeside(npcKey, within) {
+        const [neis, withinSq] = [w.n[npcKey]?.agent?.neis, within ** 2];
+        return neis?.some(({ agentId, dist }) => dist < withinSq && w.npc.byAgentId[agentId] !== undefined) === true;
+      },
       atDoors(npcKey, out = []) {
         for (const gdKey of w.e.npcToDoors[npcKey]?.nearby ?? [])
           for (const key of w.e.doorToNpcs[gdKey]?.nearby ?? []) {
@@ -53,6 +57,8 @@ export default function useNearbyNpcs(w: UseStateRef<WorldState>) {
 }
 
 export type State = {
+  /** Whether any of the crowd's neighbours of `npcKey` is within `within` metres, as `beside` but making no list */
+  anyBeside(npcKey: string, within: number): boolean;
   /** Others near any door `npcKey` is near, either side, added to `out` bar those in it already */
   atDoors(npcKey: string, out?: Npc[]): Npc[];
   /** The crowd's neighbours of `npcKey` within `within` metres, unsorted. Walls are ignored, and an npc without an agent has none */

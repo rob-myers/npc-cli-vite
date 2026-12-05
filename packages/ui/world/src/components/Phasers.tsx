@@ -1304,7 +1304,7 @@ export default function Phasers() {
       queueCasts(segs) {
         return new Promise((resolve) => state.castQueue.push({ segs, resolve }));
       },
-      async castSpread(npc, from, bearing) {
+      async castSpread(npc, from, bearing, grKey) {
         const run = phaserConfig.alongMax;
         const { angles } = attachmentBeams.shotgun;
         const y = state.aimOf(npc.key)?.y ?? phaserConfig.castY;
@@ -1313,6 +1313,7 @@ export default function Phasers() {
           src: from,
           dst: { x: from.x + way.x * run, y: from.y + way.y * run },
           offMap: true,
+          grKey,
         }));
         const results = await state.queueCasts(segs);
         // each to its wall, else a shield first
@@ -1346,14 +1347,19 @@ export default function Phasers() {
         arm.castSecs = secs;
         arm.casting = true;
         const muzzle = muzzleAt(npc, arm);
+        /** Each looked up once, not per ray: their point's room, and their muzzle's, `undefined` beyond a wall */
+        const [pointRoom, muzzleRoom] = [
+          w.findRoomContaining(npc.point, true)?.grKey,
+          w.findRoomContaining(muzzle, true)?.grKey,
+        ];
         /** Its muzzle beyond a wall casts nothing: from their point instead */
-        const from = w.findRoomContaining(muzzle, true) === null ? npc.point : muzzle;
+        const [from, fromRoom] = muzzleRoom === undefined ? [npc.point, pointRoom] : [muzzle, muzzleRoom];
         const ends = armEnds(npc, arm);
         const part = target === undefined ? null : targetPoint(target, arm.target, tmpPart);
-        // off the map, a seg is not cast: read as blocked
+        // a seg not cast reads as blocked. A reach ending off the map meets the hull's walls first
         const casts = state.queueCasts([
-          ...ends.map((dst) => ({ src: npc.point, dst })),
-          ...(part === null ? [] : [{ src: from, dst: { x: part.x, y: part.z } }]),
+          ...ends.map((dst) => ({ src: npc.point, dst, offMap: true, grKey: pointRoom })),
+          ...(part === null ? [] : [{ src: from, dst: { x: part.x, y: part.z }, grKey: fromRoom }]),
         ]);
         const arms = casts.then((results): ArmReach => {
           const rays = ends.map((_, i) => ({ hit: results[i]?.hit !== null, obstacles: results[i]?.obstacles ?? [] }));
@@ -1371,7 +1377,7 @@ export default function Phasers() {
         void Promise.all([
           arms,
           sight,
-          arm.look?.attachment === "shotgun" ? state.castSpread(npc, muzzle, ry) : null,
+          arm.look?.attachment === "shotgun" ? state.castSpread(npc, muzzle, ry, muzzleRoom) : null,
         ] as const)
           // else respawned since
           .then(([reach, sight, spread]) => arm.cast === cast && Object.assign(arm, { reach, sight, spread }))
@@ -1445,9 +1451,14 @@ export type State = PhaserUniforms & {
   spreadOn(npc: Npc, arm: ArmEntry, tip: THREE.Vector3, end: THREE.Vector3): void;
   /**
    * How far a shotgun's rays go from `from` along `bearing`, on the ground, as `attachmentBeams.shotgun.angles`: to a wall,
-   * else a shield. Off a reflecting one each bar the middle bounces on: its leg
+   * else a shield. Off a reflecting one each bar the middle bounces on: its leg. `grKey` is `from`'s room, if known
    */
-  castSpread(npc: Npc, from: Geom.VectJson, bearing: number): Promise<(SpreadRay & { leg: null | Leg })[]>;
+  castSpread(
+    npc: Npc,
+    from: Geom.VectJson,
+    bearing: number,
+    grKey?: Geomorph.GmRoomKey,
+  ): Promise<(SpreadRay & { leg: null | Leg })[]>;
   /** Where a shield of those `shields` stops their shot from `from`, `y` metres up, to `to`, and whether it reflects: else `null` */
   shieldStop(
     npcKey: string,
@@ -1805,5 +1816,5 @@ const tmpShotRay = new THREE.Ray();
 const tmpShotDir = new THREE.Vector3();
 const tmpAimRay = new THREE.Ray();
 
-/** A ray `raycasts` casts: `offMap` lets it end off the map */
-type CastSeg = { src: Geom.VectJson; dst: Geom.VectJson; offMap?: boolean };
+/** A ray `raycasts` casts: `offMap` lets it end off the map, and `grKey` is `src`'s room if known */
+type CastSeg = { src: Geom.VectJson; dst: Geom.VectJson; offMap?: boolean; grKey?: Geomorph.GmRoomKey };

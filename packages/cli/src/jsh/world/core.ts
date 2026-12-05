@@ -1392,7 +1392,7 @@ async function aimAtPart(
   let aimed = set();
   const target = w.n[at.npcKey];
   const gone = () => w.n[at.npcKey] !== target || target.anim.dead === true;
-  const stop = at.held === true ? inSight.follow(w, npcKey, at.npcKey) : null;
+  const followed = at.held === true ? inSight.follow(w, npcKey, at.npcKey) : null;
   /** Lowered, or aimed elsewhere by another */
   const replaced = () => {
     const arm = w.phasers.arms.get(npcKey);
@@ -1403,8 +1403,9 @@ async function aimAtPart(
   try {
     await task.run(() =>
       task.until(() => {
+        if (w.disabled === true) return false; // paused: nothing moves, so nothing to look at
         if (gone() || replaced()) return true;
-        const sees = stop === null || inSight.of(w, npcKey, at.npcKey)?.sees !== false;
+        const sees = followed === null || followed.sight.sees;
         if (sees === (aimed !== null)) return false; // as it should be
         if (sees === false) w.phasers.aimAt(npcKey, null);
         aimed = sees ? set() : null;
@@ -1414,7 +1415,7 @@ async function aimAtPart(
     );
   } finally {
     handlers.dispose();
-    stop?.();
+    followed?.stop();
     if (aimed === null) w.phasers.drawIn(npcKey, false);
   }
   const ours = w.phasers.arms.get(npcKey)?.aimAt === aimed;
@@ -1566,7 +1567,7 @@ async function poseUpper(
   /** Where they point: on `target`'s head, kept as it is now unless tracked */
   const fixed = target === undefined ? null : { point: { ...target.point }, y: target.position.y + target.anim.headY };
   /** Tracked, whether they see `target`: out of sight, they point where it was last seen, drawn in */
-  const sight = track === true && target !== undefined ? inSight.follow(w, npc.key, target.key) : null;
+  const followed = track === true && target !== undefined ? inSight.follow(w, npc.key, target.key) : null;
   /** A gun held up whilst crouched, not raised, gives way */
   const tucked = upper.key === poseConfig.poses.aim.avoid && w.phasers.isArmed(npc.key) === false;
   if (upper.target === 1 && mine() === false && tucked === false)
@@ -1616,8 +1617,7 @@ async function poseUpper(
       const delta = w.gameTime.now() - secs;
       secs += delta;
       const { upper: clipKey, avoid } = poseClipsOf(entry, npc.anim.posture);
-      const seen = sight === null || target === undefined ? null : inSight.of(w, npc.key, target.key);
-      const unseen = seen?.sees === false;
+      const unseen = followed?.sight.sees === false;
       // a neighbour or a wall: drawn in, it is never walked through, nor through a wall
       const { x, z } = npc.position;
       /** Never looked, a door changed, or they moved or turned since */
@@ -1628,7 +1628,7 @@ async function poseUpper(
         Math.abs(npc.rotation.y - wallRy) > wallTurnedRad;
       if (moved && secs - wallPolled >= wallPollSecs)
         [byWall, wallPolled, wallX, wallZ, wallRy] = [npc.anim.isWallByArm(), secs, x, z, npc.rotation.y];
-      const near = byWall || w.npc.near.beside(npc.key, poseConfig.near).length > 0;
+      const near = byWall || w.npc.near.anyBeside(npc.key, poseConfig.near);
       if (avoid !== null && (unseen || near)) holdUntil = secs + poseConfig.holdSecs;
       const next = avoid !== null && holdUntil > secs ? avoid : clipKey;
       if (upper.key !== next) {
@@ -1636,7 +1636,7 @@ async function poseUpper(
       }
 
       if (track && target !== undefined && fixed !== null) {
-        Object.assign(fixed.point, unseen && seen !== null ? seen.lastSeen : target.point);
+        Object.assign(fixed.point, unseen && followed !== null ? followed.sight.lastSeen : target.point);
         if (unseen === false) fixed.y = target.position.y + target.anim.headY;
       }
       if (fixed !== null && (face.aim === null || face.aim === ownAim)) {
@@ -1656,7 +1656,7 @@ async function poseUpper(
     if (face.aim === ownAim) face.aim = null;
     if (upper.aim === armAim) upper.aim = null;
     if (posing.get(poseKey) === end) posing.delete(poseKey);
-    sight?.();
+    followed?.stop();
     sub.unsubscribe();
     handlers.dispose();
   }
@@ -2340,15 +2340,14 @@ async function watchOne(
   const replace = () => ((why ??= "replaced"), end());
   watching.set(watchKey, replace);
   const handlers = api.handleStatus({ cleanup: () => ((why ??= "killed"), end()) });
-  const stop = inSight.follow(w, npc.key, target.key);
+  const { sight, stop } = inSight.follow(w, npc.key, target.key);
   const { face } = npc.anim;
   /** Ours alone to clear */
   const aim = { at: { ...target.point }, rate: 1, untilRest: false };
   const alive = (x: JshCli.Npc) => w.n[x.key] === x && x.anim.dead !== true;
   try {
     while (why === null && alive(npc) && alive(target)) {
-      const sight = inSight.of(w, npc.key, target.key);
-      Object.assign(aim.at, sight?.sees === false ? sight.lastSeen : target.point);
+      Object.assign(aim.at, sight.sees ? target.point : sight.lastSeen);
       if (via === "head") npc.anim.turnHeadTo(aim.at);
       else if (face.aim === null || face.aim === aim) face.aim = aim;
       await Promise.race([w.npc.nextTick(), ended]); // a tick never comes whilst paused
