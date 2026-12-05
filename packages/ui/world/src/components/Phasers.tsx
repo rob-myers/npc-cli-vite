@@ -1228,7 +1228,9 @@ export default function Phasers() {
         /** Lain, rested instead of drawn in: unless the arm is on top, free to draw in */
         const rested = avoid && lain && lieAim[anim.pose]?.drawIn !== true;
         /** Crouched and not raised, the gun is held up out of the way */
-        const tucked = armed === false && anim.crouched && state.holds(npc.key);
+        // still rising from a crouch, it stays up: let down at once, it ran ahead of the body
+        const tucked =
+          armed === false && (anim.crouched || (isPhaserPose(anim.upper.key) && anim.rising)) && state.holds(npc.key);
         const goal = tucked ? clips.avoid : armed === false || rested ? null : avoid ? clips.avoid : clips.pose;
         const sat = anim.posture === "sit";
         const shown = anim.upper.target === 1 ? anim.upper.key : null;

@@ -231,7 +231,7 @@ An npc's menu toggles `hurry`, and `steady` beside their phaser whilst it is rai
   arms as on the move. The arms are corrected for the crouch's lean (`leanOfUpper`), so the gun is level, 0.67m up.
 - Standing up whilst armed swaps to the `phaser_aim` stance: that is the pop-up.
 - Crouched and not raised, the gun is held up out of the way: `phaser_aim_avoid` over the right arm (`tucked` in
-  `wield`). Standing up lets it go. jsh `pose` may take the arm from it.
+  `wield`). Standing up lets it go once risen (`anim.rising`), else the arm ran ahead of the body. jsh `pose` may take the arm from it.
 
 Stood and aimed at someone (`arm.aimAt`), the head looks at their head, neck to neck, not at the part the arm aims
 at (`UpperAim.headAt`). So someone close is looked in the face, not at the chest.

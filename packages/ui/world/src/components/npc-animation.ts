@@ -268,6 +268,14 @@ export class NpcAnimation {
     return (this.npc.key === this.w.player?.key ? this.w.npc.breathTune : undefined) ?? defaultBreathTune;
   }
 
+  /** Just stood from a crouch, whose pose is still fading out */
+  get rising() {
+    if (this.crouchLevel !== 0) return false;
+    const weightOf = (key: AnimationClipKey) =>
+      this.mixer.existingAction(this.npc.clips[key])?.getEffectiveWeight() ?? 0;
+    return weightOf("crouch_half") > 0.05 || weightOf("crouch_cover") > 0.05;
+  }
+
   /** How low they crouch: `0` stood, `1` half (`crouch_half`), `2` full (`crouch_cover`). Their gaits follow */
   get crouchLevel(): CrouchLevel {
     const key = keyOf(this.idleClip);

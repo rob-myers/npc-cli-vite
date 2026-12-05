@@ -341,6 +341,8 @@ export const defaultIdleAnimationClipKey = "breathe" satisfies import("./compone
 export const defaultFadeSecs = 0.3;
 /** Seconds into or out of a half crouch, stood or moving */
 export const halfCrouchFadeSecs = 0.18;
+/** Seconds standing from a full crouch: the hips rise twice as far as from a half */
+export const fullCrouchRiseSecs = 0.6;
 
 /** Easing an upper-body clip in or out, over the pose — see `NpcAnimation.setUpper` */
 export const upperFadeSecs = 0.4;
@@ -662,7 +664,7 @@ export const fadeSecs: Record<
   collapsed_drag: {},
   crouch: {},
   crouch_backwards: {},
-  crouch_cover: {},
+  crouch_cover: { breathe: fullCrouchRiseSecs },
   crouch_half: { breathe: halfCrouchFadeSecs },
   crouch_half_backwards: { backwards: halfCrouchFadeSecs },
   crouch_half_strafe_left: {},
