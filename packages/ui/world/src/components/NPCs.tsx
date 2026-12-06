@@ -866,9 +866,14 @@ export default function NPCs() {
         const now = w.gameTime.now();
         // by room, not the crowd's neighbours, whose range is shorter
         const { x, z } = npc.position;
-        const close = state.near
-          .inReach(npc.key)
-          .some((o) => (o.position.x - x) ** 2 + (o.position.z - z) ** 2 < poseConfig.idleNear ** 2);
+        const [fx, fz] = [-Math.sin(npc.rotation.y), -Math.cos(npc.rotation.y)];
+        const { idleNear, idleWide } = poseConfig;
+        // only someone in front, where the idle reaches
+        const close = state.near.inReach(npc.key).some((o) => {
+          const [dx, dz] = [o.position.x - x, o.position.z - z];
+          const ahead = dx * fx + dz * fz;
+          return ahead > 0 && ahead < idleNear && Math.abs(dx * fz - dz * fx) < idleWide;
+        });
         if (close) avoid.until = now + poseConfig.holdSecs;
         const next = avoid.until > now ? avoid.drawn : avoid.calm;
         const key = defaultIdleAnimationClipKey;

@@ -812,7 +812,7 @@ export const defaultBreathTune: BreathTune = { rate: 14, inhale: 0.4, reach: 0.0
 
 /** `[min, max, step]` of each — see `BreathControls` */
 export const breathTuneRanges = {
-  rate: [2, 40, 1],
+  rate: [2, 40, 0.1],
   inhale: [0.2, 0.8, 0.05],
   reach: [0, 0.1, 0.005],
   glow: [0, 1, 0.05],
@@ -888,8 +888,10 @@ export const poseConfig = {
   gunNear: 0.18,
   /** Metres of navmesh along the arm within which a wall draws it in: its reach less the navmesh's 0.25m short of walls */
   wallNear: 0.4,
-  /** Metres within which another draws a skin's idle in, e.g. `scp_096_breathe_avoid`: it reaches further than an arm */
+  /** Metres ahead within which another draws a skin's idle in, e.g. `scp_096_breathe_avoid`: it reaches further than an arm */
   idleNear: 1,
+  /** Metres to either side of their facing within which another ahead draws it in */
+  idleWide: 0.5,
   /** Seconds they stay drawn in at least, and take to draw in */
   holdSecs: 0.5,
   drawInSecs: 0.15,
