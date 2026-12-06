@@ -169,6 +169,9 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 - **How fast.** Over `drawInSecs` (0.3s). Crouched, or with contact due before the next poll (`npcSoon`), over
   `quickDrawInSecs` (0.12s). By a wall, door or obstacle, over `wallDrawInSecs` (0.11s), as the gun may be in it
   already.
+- **Walking at a wall, between polls** (`leadWall`, `tuck` only). The wall the last cast found nears by how far they
+  have come since, along its bearing, so each tick works out the draw-in needed with no ray. Led by `wallDrawInSecs`,
+  it is followed at once, never eased: eased, the gun reached through the wall first.
 
 | | someone in the way | drawn in is |
 | --- | --- | --- |

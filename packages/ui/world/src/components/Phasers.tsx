@@ -572,6 +572,23 @@ export default function Phasers() {
         const arm = state.arms.get(npcKey);
         return arm?.armed === true && arm.target !== null;
       },
+      leadWall(npc, arm) {
+        const { cast, reach } = arm;
+        const { upper, moving } = npc.anim;
+        // standing still, nothing nears: the tick they stopped already led the draw-in further
+        if (moving === false || npc.muzzleAvoid !== "tuck" || reach.wallHit === false || cast === null) return;
+        if (upper.drawTo >= 1) return;
+        // how far they have come at it since the cast
+        const [fx, fz] = [-Math.sin(cast.ry), -Math.cos(cast.ry)];
+        const came = (npc.position.x - cast.x) * fx + (npc.position.z - cast.z) * fz;
+        if (!(came > 0)) return;
+        const room = reach.wallRoom - phaserConfig.gunWidth - gunExtraOf(arm) - came;
+        // led by the draw-in's own time, and followed at once: eased, the gun reaches the wall first
+        const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
+        const ahead = drawOf(room - Math.max(0, vx * fx + vz * fz) * phaserConfig.wallDrawInSecs);
+        upper.drawTo = Math.max(upper.drawTo, ahead);
+        upper.draw = Math.max(upper.draw, ahead);
+      },
       lowerAwhile(npcKey) {
         const arm = state.arms.get(npcKey);
         if (arm?.armed !== true) return null;
@@ -1254,8 +1271,10 @@ export default function Phasers() {
           arm.shielded = false;
           return { avoid: false, swingHit: false };
         }
-        if (armed === true) state.wieldPoll(npc, arm, secs);
-        else arm.shielded = false;
+        if (armed === true) {
+          state.wieldPoll(npc, arm, secs);
+          state.leadWall(npc, arm);
+        } else arm.shielded = false;
         const swingHit = meetObstacles(npc, arm);
         /** Locked on someone the last cast looked for and could not see: drawn in until it can */
         const blind =
@@ -1852,6 +1871,8 @@ export type State = PhaserUniforms & {
   isRaised(npcKey: string): boolean;
   /** Armed, and locked on someone */
   isLocked(npcKey: string): boolean;
+  /** Between polls, draws in further as they walk at the wall the last cast found: else the gun reaches into it */
+  leadWall(npc: Npc, arm: ArmEntry): void;
   /** Lowers it, returning what raises it again as it was: `null` if it was not raised */
   lowerAwhile(npcKey: string): null | (() => void);
   /** Look again at every arm and line of sight, e.g. a door changed */
