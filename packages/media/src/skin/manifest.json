@@ -4,7 +4,12 @@
       "key": "chaos-0",
       "id": "73c9ab816d77b3b9",
       "filename": "chaos-0--73c9ab816d77b3b9.png",
-      "meta": {"skinKey": "chaos-0", "muzzleAvoid": "tuck", "prefix": "chaos", "noEyes": true},
+      "meta": {
+        "skinKey": "chaos-0",
+        "muzzleAvoid": "tuck",
+        "prefix": "chaos",
+        "noEyes": true
+      },
       "url": "https://namemc.com/skin/73c9ab816d77b3b9",
       "svgPath": "skin/chaos-0.svg"
     },
@@ -12,7 +17,12 @@
       "key": "chaos-1",
       "id": "cffd94eb8cc74d2a",
       "filename": "chaos-1--cffd94eb8cc74d2a.png",
-      "meta": {"skinKey": "chaos-1", "muzzleAvoid": "tuck", "prefix": "chaos", "noEyes": true},
+      "meta": {
+        "skinKey": "chaos-1",
+        "muzzleAvoid": "tuck",
+        "prefix": "chaos",
+        "noEyes": true
+      },
       "url": "https://namemc.com/skin/cffd94eb8cc74d2a",
       "svgPath": "skin/chaos-1.svg"
     },
@@ -20,7 +30,12 @@
       "key": "chaos-2",
       "id": "464a4c7bfdef2f46",
       "filename": "chaos-2--464a4c7bfdef2f46.png",
-      "meta": {"skinKey": "chaos-2", "muzzleAvoid": "tuck", "prefix": "chaos", "noEyes": true},
+      "meta": {
+        "skinKey": "chaos-2",
+        "muzzleAvoid": "tuck",
+        "prefix": "chaos",
+        "noEyes": true
+      },
       "url": "https://namemc.com/skin/464a4c7bfdef2f46",
       "svgPath": "skin/chaos-2.svg"
     },
