@@ -368,6 +368,7 @@ export default function Phasers() {
             hip: false,
             hipHit: false,
             npcPolledSecs: -Infinity,
+            polledCrouch: 0,
             ownAim: null,
             ownIdle: null,
             ownTurn: false,
@@ -1241,6 +1242,9 @@ export default function Phasers() {
         /** Led by the time before the arm is in: until the next poll, then a draw-in */
         /** In their room, or near a door they are near: the arm may reach through it */
         const others = w.npc.near.atDoors(npc.key, w.npc.near.inReach(npc.key, 0));
+        if (arm.polledCrouch !== npc.anim.crouchLevel) {
+          [arm.npcHit, arm.hipHit, arm.polledCrouch] = [false, false, npc.anim.crouchLevel];
+        }
         const met = state.armMeetsNpc(npc, arm, secs, pollSecs + phaserConfig.drawInSecs, others);
         arm.npcHit = met !== null;
         arm.npcSoon = met !== null && met <= pollSecs + phaserConfig.quickDrawInSecs;
@@ -1809,14 +1813,14 @@ function bodyMeetsGun(other: Npc, holder: Npc, ours: Seg, leadSecs: number, clos
   const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];
   const { x, z } = other.position;
   const [mx, mz] = [(ours[0] + ours[2]) / 2, (ours[1] + ours[3]) / 2];
-  const { armWidth, reach, pathStepM, pathSteps } = phaserConfig;
+  const { armWidth, gunWidth, reach, pathStepM, pathSteps, torsoDepth } = phaserConfig;
   const run = Math.hypot(lx, lz);
   // out of reach anywhere on their path: their bones go unread
   const far = 1.5 * reach + npcDims.agentRadius + 2 * armWidth + run;
   if (Math.abs(x - mx) > far || Math.abs(z - mz) > far) return null;
   /** Still and stood: their shoulders' line with its depth, not a body as wide whichever way they face */
   const s = close || standsStill(other) ? shouldersOf(other) : null;
-  const within = (s === null ? bodyReach(other) + armWidth : phaserConfig.torsoDepth + armWidth) + clear;
+  const within = (s === null ? bodyReach(other) + armWidth : torsoDepth + gunWidth) + clear;
   // along their path relative to the holder, so one closing fast is met in between
   const steps = Math.min(pathSteps, Math.ceil(run / pathStepM));
   for (let i = 0; i <= steps; i++) {
@@ -1829,10 +1833,14 @@ function bodyMeetsGun(other: Npc, holder: Npc, ours: Seg, leadSecs: number, clos
   return null;
 }
 
-/** Stood, neither moving nor turning: their shoulders stay put until the next poll */
+/** Stood, neither moving nor turning: their shoulders stay put until the next poll. An aim settled on its bearing turns no one */
 function standsStill(npc: Npc) {
+  const { aim, target } = npc.anim.face;
   return (
-    npc.anim.posture === "stand" && npc.isMoving() === false && npc.isLooking() === false && npc.anim.face.aim === null
+    npc.anim.posture === "stand" &&
+    npc.isMoving() === false &&
+    npc.isLooking() === false &&
+    (aim === null || aim.rate === 0 || Math.abs(deltaAngle(npc.rotation.y, target)) < phaserConfig.settledRad)
   );
 }
 

@@ -97,6 +97,8 @@ export type ArmEntry = {
   hipHit: boolean;
   /** World seconds of that poll */
   npcPolledSecs: number;
+  /** Their crouch level at that poll. A change clears the hits, so they come out without the hysteresis */
+  polledCrouch: number;
   /** The aim we set, so we replace or clear only ours */
   ownAim: Npc["anim"]["face"]["aim"];
   /** The stance we stand them in */
@@ -197,7 +199,8 @@ export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = phaserConfig.gun): 
   const [fx, fz] = [-Math.sin(ry), -Math.cos(ry)];
   if (npc.anim.posture === "stand") {
     const { ahead, from, right } = at;
-    const [x, z] = [npc.position.x - fz * right, npc.position.z + fx * right];
+    const lean = phaserConfig.crouchLean[npc.anim.crouchLevel];
+    const [x, z] = [npc.position.x - fz * right + fx * lean, npc.position.z + fx * right + fz * lean];
     return [x + fx * from, z + fz * from, x + fx * ahead, z + fz * ahead];
   }
   const { x, z } = npc.anim.upper.bones[0]?.bone.getWorldPosition(tmpShoulder) ?? npc.position;
@@ -279,7 +282,8 @@ export function armEnds(npc: Npc, arm: ArmEntry): Geom.VectJson[] {
   const [fx, fz] = [-Math.sin(ry), -Math.cos(ry)];
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
   const { armWidth, leadSecs, reach } = phaserConfig;
-  const [x, z] = [npc.position.x + vx * leadSecs + fx * reach, npc.position.z + vz * leadSecs + fz * reach];
+  const far = reach + phaserConfig.crouchLean[npc.anim.crouchLevel];
+  const [x, z] = [npc.position.x + vx * leadSecs + fx * far, npc.position.z + vz * leadSecs + fz * far];
   if (npc.anim.posture !== "stand") return [{ x, y: z }];
   const right = phaserConfig.gun.right + armWidth;
   return [
@@ -393,6 +397,8 @@ export const phaserConfig = {
   restBelowGun: 0.5,
   /** Metres from the arm's line to its side, gun included, that someone within reach must keep clear of */
   armWidth: 0.1,
+  /** Metres a still body must keep from the gun's line: the gun's half-width, as drawn */
+  gunWidth: 0.02,
   /** Metres round the line between a standing body's shoulder joints, which the arm must miss */
   bodyRadius: 0.15,
   /** Metres from a still body's shoulders' line to its back or chest, clothes included */
@@ -404,6 +410,8 @@ export const phaserConfig = {
   partDepth: 0.12,
   /** Metres of a stood npc's gun at full aim, in their aim's frame: ahead to the elbow and muzzle, and to their right */
   gun: { from: 0.32, ahead: 0.75, right: 0.19 },
+  /** Metres further ahead their gun is, by crouch level. A half crouch leans them forward */
+  crouchLean: [0, 0.24, 0.04],
   /** As `gun`, drawn in to the hip (`phaser_aim_draw_in`) */
   hip: { from: 0, ahead: 0.3, right: 0.19 },
   /** Metres ahead one sat or lain points with nobody to aim at */
@@ -428,6 +436,8 @@ export const phaserConfig = {
   pitchMaxRad: (25 * Math.PI) / 180,
   /** Radians off a part an aim at it, not held, is let go of. Or after `aimSecs` */
   aimedRad: 0.005,
+  /** Radians off its aim a body may face and still stand still: a tracking aim's sway */
+  settledRad: 0.03,
   /** Radians the muzzle's line may pass off whom it locks on to */
   lockRad: 0.06,
   aimSecs: 1.5,

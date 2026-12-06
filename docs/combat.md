@@ -149,20 +149,23 @@ A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) chooses the clip played as `phas
   side. An arm can reach through a doorway into the next room.
 - It polls every `sampleSecs` (0.1s) for the player and every `npcPollSecs` (0.3s) for anyone else, jittered.
 - What can meet someone is their gun at full aim (`gunLine`). Stood, it is a fixed segment in their aim's frame
-  (`phaserConfig.gun`, measured off `phaser_aim`): from the elbow to the muzzle, beside their right shoulder. Sat or
-  lain, it is a line `reach` long from their right shoulder bone, the way the arm points (`armBearingOf`).
+  (`phaserConfig.gun`, measured off `phaser_aim`): from the elbow to the muzzle, beside their right shoulder. Crouched,
+  it is `crouchLean` further ahead (0.24m half, 0.04m full), as is the wall's `reach`. Sat or lain, it is a
+  line `reach` long from their right shoulder bone, the way the arm points (`armBearingOf`).
 - Anyone further from it than its reach and their own is passed over by `|dx|` and `|dz|` first, their bones unread.
-- A body standing still is its shoulders' line, `torsoDepth` (0.08m) deep, not as wide whichever way it faces. Anyone
-  moving or turning is a disc (`bodyReach`), as they may swing round before the next poll: `bodyRadius` beyond their
-  shoulder joints as last drawn, blocky shoulders standing ~0.2m out. One sat or lain is `agentRadius` round their
+- A body standing still is its shoulders' line, `torsoDepth` (0.08m) deep, not as wide whichever way it faces. It must
+  keep `gunWidth` (0.02m) from the gun's line, so the arm draws in about 0.03m short.
+- Anyone moving or turning is a disc (`bodyReach`), as they may swing round before the next poll: `bodyRadius` beyond
+  their shoulder joints as last drawn, blocky shoulders standing ~0.2m out. One sat or lain is `agentRadius` round their
   middle. Each must keep `armWidth` (0.1m) from the gun.
+- One aiming turns only whilst more than `settledRad` (0.03 rad) off their aim's bearing. Settled, they stand still.
 - A body is tested along its path, from where it is to where it will be once the arm could be in: the poll's interval
   plus `drawInSecs` on, at its velocity relative to theirs (`leadSecs`), every `pathStepM` (0.1m), at most `pathSteps`
   (8). Else a runner is past both ends before it draws in.
 - An arm is in the way when the two guns come within `2 * armWidth` (`segsApart`), but only an arm up now, not drawn
   in. So of two that would meet, whoever raised first keeps it, and only the other draws in. One further off than two
   arms' reach is skipped before its gun is found (`raisedArmMeets`).
-- **Hysteresis.** Once someone draws it in, they must be `clearM` (0.1m) further off before it comes out (`arm.npcHit`, and `arm.hipHit` for the flip). Else an idle's breathing sways their shoulders across the line, and the arm draws in and out with each breath.
+- **Hysteresis.** Once someone draws it in, they must be `clearM` (0.1m) further off before it comes out (`arm.npcHit`, and `arm.hipHit` for the flip). Else an idle's breathing sways their shoulders across the line, and the arm draws in and out with each breath. A change of crouch starts it afresh (`arm.polledCrouch`), as the gun moves.
 - The player gives way to no npc's arm, only to bodies.
 - Lain, only a current raycast counts, as a roll leaves the last one stale.
 
