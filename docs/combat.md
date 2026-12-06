@@ -26,7 +26,7 @@ crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak t
 - **Ducking.** An npc over `doorwayDuck.crouchAbove` (1.3) times the height ducks to a full crouch through a doorway.
 - **Rising.** From half over `halfCrouchFadeSecs` (0.18s), from full over `fullCrouchRiseSecs` (0.6s). `anim.rising`
   holds whilst the crouch still fades out.
-- An npc's menu toggles `hurry`, and `steady` beside their phaser whilst it is raised.
+- An npc's menu toggles `hurry`.
 - jsh: `pose rob as:crouch_half`, `pose rob as:crouch_cover`, `pose rob as:breathe`.
 
 ### Heights
@@ -64,14 +64,15 @@ has it in their right hand, raised or not (`w.phasers.holds`). Sat or lain it sh
 - Lowered, their target is kept for the next raise (`Phasers.toggle`), whilst the gun stays in hand.
 - Stood and aimed at someone (`arm.aimAt`), the head looks at their head, neck to neck, not at the part the arm aims
   at (`UpperAim.headAt`). So someone close is looked in the face, not at the chest.
-- **Steadied.** Space held (the player), `aim steady` or a charge held a moment brings the left hand to the gun
-  (`anim.support`, `supportConfig`), lowering psi.
+- **Steadied.** Raised, stood or half crouched, the left hand steadies the gun by default (`anim.support`,
+  `supportConfig`). Psi raised or an item in that hand keeps it off. `w.phasers.steady(npcKey, false)` makes them
+  one-handed until set back.
 
 ### Each tick
 
 `Phasers.wield` runs for everyone holding one, raised or not, in this order:
 
-1. A one-shot is lowered once it is over, and a charge held a moment brings the left hand to steady it, dropping psi.
+1. A one-shot is lowered once it is over, and the left hand steadies it, stood or half crouched, free and without psi.
 2. `wieldReach`: whether whom they are on is within their aim. Lain, they roll to point there.
 3. `recast`: the arm's rays, for walls, obstacles and whom it meets (armed only, and only once something changed).
 4. `wieldBlock`: what draws the arm in (`avoid`), and an obstacle a raise or lower would swing through (`swingHit`).
@@ -457,7 +458,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - The player has no key for it: detents were hard to aim with.
 - **The dot.** On someone, the red dot pulses, and is where that ray meets their parts (`placeOn`, the entry's `met`), by the same box test a shot makes (`partOnRay`), each frame. It culls first: missing a cylinder `cullRadius` about them in plan, nothing is tested, else only bones within reach of the ray's heights across them.
 - With no one met, a small red dot marks where a shot at no one would land (`placeEnd`), drawn along the live aim. The player's alone. None is drawn where nothing stops it (`what: "nothing"`), e.g. out of a hull window.
-- **Aiming.** Raised, Space held aims in earnest (`w.phasers.steady`, `isSteadied`): the left hand steadies the gun, and the view extends along its line to the first wall or door (a far look). Raised alone, the view keeps the look's own framing.
+- **Aiming.** Raised, Space held aims in earnest: the view extends along the gun's line to the first wall or door (a far look), and the cursor is a crosshair. Raised alone, the view keeps the look's own framing.
 - **Firing.** `m` fires whilst raised, aiming or not (`fire`, from `w.player.releaseCharge`), so a click still picks.
   - It is locked on the part the dot is on by `w.phasers.arm`, as every shot is, landing where the dot is. That point is held in the part's bone frame (the target's `local`, read by `targetPoint`), so it moves with them.
   - As it locks on (`shoot`, `meetPart`), the line from the muzzle tip through the dot is tested against each hit region's bone, by the box round what it moves most (`partOnRay` in `phaser-beam.ts`). The nearest met is the part hit, and its point: a forearm in the way takes it.
@@ -474,7 +475,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (25°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it.
   - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. Out of sight, it lets go and draws in, her facing held, until they are seen again (`docs/perception.md`, Trackers in sight). It pauses with the World. `pose kate as:aim at:rob` and `fire` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
   - `aim at:rob kate with:hand` points instead, as she walks too, drawn in by a neighbour or a wall.
-  - `aim steady at:rob kate` has her left hand steady it too, as the player's Space does (`w.phasers.steady`). `steady` is never an npc key. Drawn in, it keeps hold, its elbow led forward and down (`supportConfig.elbow`) so the arm crosses in front of her chest.
+  - Her left hand steadies it, as anyone's does stood or half crouched. Drawn in, it keeps hold, its elbow led forward and down (`supportConfig.elbow`) so the arm crosses in front of her chest.
   - The ray still decides what is met, so a forearm in front takes it.
   - `fire at:rob kate` aims so, then fires once raised. Drawn in, e.g. by a neighbour, it refuses.
 - **A laser** gives an npc the player's laser dot (`showsDot`): a target icon in their menu (`PickMenu`, joined to "phaser") or "sight" in their speech menu, disabled without a phaser. Or jsh `give laser to:kate` (`take laser from:kate`). Theirs then targets whilst raised, and stays after firing, as the player's does (`w.npcFocus.setLaser`, `lasers`). It is not saved.

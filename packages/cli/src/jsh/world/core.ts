@@ -21,11 +21,10 @@ import { inSight } from "./in-sight";
  * Raises their phaser and targets whoever its line crosses, as the player's raised phaser does.
  * `at` an npc tracks their `part` (default chest) until killed, lowered or replaced, or until either dies.
  * `at` a point turns them to it once. `with:hand` points instead, as they walk too. `tilt` is down, level or up.
- * Several npcs aim alike. `steady` has their left hand steady it too, never an npc key. `pose … as:aim` aims once.
+ * Several npcs aim alike. `pose … as:aim` aims once.
  * See `docs/combat.md`
  * ```sh
  * aim kate
- * aim steady at:rob kate &
  * aim at:rob kate &
  * aim at:rob kate part:head &
  * aim at:rob kate with:hand &
@@ -34,9 +33,8 @@ import { inSight } from "./in-sight";
  * aim at:rob guard-{0..2} &
  * ```
  */
-export async function aim({ api, args: words, w }: JshCli.RunArg, opts?: AimOpts) {
-  const args = words.filter((word) => word !== "steady");
-  opts ??= { ...api.jsArg(args, { npc: "npcKey" }), steady: args.length < words.length };
+export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
+  opts ??= api.jsArg(args, { npc: "npcKey" });
   if (opts.at === undefined) api.setPausable("world", false); // raises whilst paused
   if (opts.with !== undefined && opts.with !== "phaser" && opts.with !== "hand")
     throw Error("with: expected phaser or hand");
@@ -58,8 +56,6 @@ type AimOpts = {
   part?: string;
   tilt?: number | string;
   with?: string;
-  /** Their left hand on it too */
-  steady?: boolean;
 };
 
 /** Raises their phaser and targets with it, then aims as `aim` asks: tracking an npc, else once */
@@ -69,7 +65,6 @@ async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: stri
   const raised = w.phasers.isArmed(npcKey) === false;
   w.npcFocus.target(npcKey);
   if (w.npcFocus.phasers.has(npcKey) === false) throw Error(`${npcKey}: cannot aim`);
-  w.phasers.steady(npcKey, opts.steady === true);
   if (opts.tilt !== undefined) w.phasers.tilt(npcKey, tiltOf(opts.tilt));
   if (typeof at === "string")
     return aimAtPart({ api, w }, npcKey, {

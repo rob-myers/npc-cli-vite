@@ -527,7 +527,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.doingUntil = on ? w.gameTime.now() + doingMaxSecs : 0;
       },
       setFarLook(on) {
-        w.phasers?.steady(state.key, on && w.phasers.isArmed(state.key));
+        // the cursor a crosshair whilst aiming, written direct: a render of the view would cost more
+        w.view.canvas?.toggleAttribute("data-aiming", on && w.phasers?.isArmed(state.key) === true);
         const npc = state.get();
         const was = state.look.far !== null;
         if (on === false || npc === undefined) {
@@ -876,7 +877,7 @@ export type State = {
   cancelCharge(): boolean;
   /** Arms them, unlocks them if locked on, else disarms them — arming needs a phaser */
   toggleArm(): void;
-  /** Space held: a look as far as sight goes along their facing, which extends their frontier. In gaze mode along the pointer. Raised, it aims too (`steady`), along the muzzle's line */
+  /** Space held: a look as far as sight goes along their facing, which extends their frontier. In gaze mode along the pointer. Raised, along the muzzle's line, the cursor a crosshair */
   setFarLook(on: boolean): void;
   /** The bearing a far look casts along: raised, the muzzle's line, else `bearing` */
   farBearing(bearing: number): number;

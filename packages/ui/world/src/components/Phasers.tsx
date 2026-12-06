@@ -388,7 +388,7 @@ export default function Phasers() {
             shot: null,
             snap: false,
             sight: { across: [], from: { x: 0, y: 0 }, inSight: false, shields: [] },
-            steady: false,
+            oneHanded: false,
             steep: false,
             struck: null,
             target: null,
@@ -470,16 +470,10 @@ export default function Phasers() {
       isCharging(npcKey) {
         return state.arms.get(npcKey)?.charge != null;
       },
-      isSteadied(npcKey) {
-        const arm = state.arms.get(npcKey);
-        return arm?.armed === true && arm.steady === true;
-      },
       steady(npcKey, on) {
         const arm = state.arms.get(npcKey);
-        // the cursor a crosshair whilst aiming, written direct: a render of the view would cost more
-        if (npcKey === w.player.key) w.view.canvas?.toggleAttribute("data-aiming", on && arm?.armed === true);
-        if (arm === undefined || arm.steady === on) return;
-        arm.steady = on;
+        if (arm === undefined || arm.oneHanded === !on) return;
+        arm.oneHanded = !on;
         w.r3f?.invalidate();
       },
       stow(...npcKeys) {
@@ -1021,20 +1015,20 @@ export default function Phasers() {
           w.hud?.update();
           w.events.next({ key: "phasers", armed: false, npcKeys: [npc.key] });
         }
-        // a hand to steady it, once held a moment: a tap fires before it gets there
-        const steadied = state.isSteadied(npc.key);
-        const { upper, upperLeft } = npc.anim;
+        const { upper, upperLeft, posture, crouchLevel } = npc.anim;
+        /** Raised, stood or half crouched, the left hand steadies it unless one-handed */
+        const steadied = arm.armed === true && arm.oneHanded !== true && posture === "stand" && crouchLevel < 2;
         const shownClip = upper.target === 1 && upper.key !== null ? npc.clips[upper.key].name : null;
         const gripClip = shownClip === "phaser_aim_tuck" || shownClip === "phaser_aim_draw_in";
         /** Psi raised, asked only when it may give way to the left hand, or keep it */
         const psi = arm.armed === true && (steadied || gripClip) && w.e.isPsiRaised(npc.key);
         const leftFree = upperLeft.key === null || isPhaserPose(upperLeft.key);
-        /** Tucked, the left hand takes the gun too, if it is free */
-        const tuckGrip = shownClip === "phaser_aim_tuck" && leftFree && psi === false;
+        /** Steadied or tucked, the left hand takes the gun too, if it is free and psi is not raised */
+        const grip = (steadied || shownClip === "phaser_aim_tuck") && leftFree && psi === false;
         /** At the hip, the left hand steadies it, lowering psi */
         const hipGrip = shownClip === "phaser_aim_draw_in" && (leftFree || psi);
-        npc.anim.support.on = arm.armed === true && (steadied || tuckGrip || hipGrip);
-        if ((steadied || hipGrip) && arm.armed === true && psi) {
+        npc.anim.support.on = arm.armed === true && (grip || hipGrip);
+        if (hipGrip && psi) {
           w.e.setPsi(false, npc.key); // the left hand leaves their temple for the gun
           w.hud?.update();
         }
@@ -1726,9 +1720,7 @@ export type State = PhaserUniforms & {
   holds(npcKey: string): boolean;
   isArmed(npcKey: string): boolean;
   isCharging(npcKey: string): boolean;
-  /** Raised and aimed in earnest (Space held): the left hand steadies it, the view extends to the dot, and a click fires */
-  isSteadied(npcKey: string): boolean;
-  /** Aims in earnest, or not: see `isSteadied` */
+  /** Lets the left hand steady it, as by default stood or half crouched, or never: kept until changed */
   steady(npcKey: string, on: boolean): void;
   /** Puts it away: lowered, and the gun fades from their hand until drawn again by `arm` */
   stow(...npcKeys: string[]): void;

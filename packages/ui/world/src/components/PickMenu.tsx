@@ -1,6 +1,6 @@
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { Picker } from "@npc-cli/util/picker";
-import { HandGrabbingIcon, PushPinIcon, TargetIcon, TrashIcon } from "@phosphor-icons/react";
+import { PushPinIcon, TargetIcon, TrashIcon } from "@phosphor-icons/react";
 import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useState } from "react";
 import * as THREE from "three/webgpu";
 import { doorHeight } from "../const.env";
@@ -449,7 +449,6 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
     );
   };
   const hasPhaser = w.e.hasItem(npcKey, "phaser");
-  const armed = w.phasers.isArmed(npcKey);
   const fxKind = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
 
   return (
@@ -493,27 +492,17 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
         {npcKey === w.player?.key ? (
           itemToggle("phaser")
         ) : (
-          // sight is the phaser's laser dot, and steady its left hand, so joined to it
+          // sight is the phaser's laser dot, so joined to it
           <span className="flex">
             {itemToggle("phaser", "rounded-r-none")}
             <Tip content="sight: their phaser's laser dot">
               <Toggle
                 on={hasPhaser && w.npcFocus.lasers.has(npcKey)}
                 disabled={hasPhaser === false}
-                className="flex items-center rounded-none border-l border-white/20"
+                className="flex items-center rounded-l-none border-l border-white/20"
                 onClick={act(() => w.npcFocus.setLaser(npcKey))}
               >
                 <TargetIcon className="size-3" weight="bold" aria-label="sight" />
-              </Toggle>
-            </Tip>
-            <Tip content={armed ? "steady: their left hand on it too" : "steady: once raised"}>
-              <Toggle
-                on={w.phasers.isSteadied(npcKey)}
-                disabled={armed === false}
-                className="flex items-center rounded-l-none border-l border-white/20"
-                onClick={act(() => w.phasers.steady(npcKey, w.phasers.isSteadied(npcKey) === false))}
-              >
-                <HandGrabbingIcon className="size-3" weight="bold" aria-label="steady" />
               </Toggle>
             </Tip>
           </span>

@@ -243,7 +243,7 @@ export default function WorldHud() {
           el.classList.toggle("blocked", blocked);
           // raised: "aim" whilst Space is held, else "drawn". Lowered: "gaze" following the pointer, else the focal distance
           const word = armed
-            ? w.phasers.isSteadied(key) === true
+            ? w.player.look.far !== null
               ? "aim"
               : "drawn"
             : `${gaze ? "gaze" : "focal"}${far !== null ? " max" : ""}`;

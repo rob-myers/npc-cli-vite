@@ -35,8 +35,8 @@ export type ArmEntry = {
   /** Where the arm points sat or lain, ahead of any beam — see `armAimAt` */
   armAt: THREE.Vector3;
   armed: boolean;
-  /** Aimed in earnest, Space held: see `isSteadied` */
-  steady: boolean;
+  /** Its left hand never steadies it, as code asked: see `steady` */
+  oneHanded: boolean;
   /** Raised at once on the next wield, e.g. as restored */
   snap: boolean;
   /** Charging since game `since` — see `charge` */
@@ -605,7 +605,6 @@ export function lower(arm: ArmEntry) {
     pitchAt: null,
     charge: null,
     cool: null,
-    steady: false,
     drawnIn: false,
     steep: false,
     npcSoon: false,
