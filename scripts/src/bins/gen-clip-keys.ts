@@ -854,6 +854,15 @@ const rubChin = (clip: string, base: string, arm: Triple[], foreX: number[]) =>
 /** Held over the whole cycle: a pose jsh `pose` eases in and holds, as `point` */
 const always = { from: -1, to: 2, ease: 0.01 };
 
+/** The right hand at the hip, the gun muzzle down beside it: the upper arm swung `back`, the forearm bent `fore`, in against the body */
+const holsterPose = (clip: string, back: number, fore: number) =>
+  recipe({
+    params: { back, fore, out: 0 },
+    bases: { [clip]: "breathe" },
+    tracks: (p) =>
+      fidget(clip, "breathe", { rightarm: [[-p.back, 0, p.out]], rightforearm: bent([p.fore]) }, {}, { over: always }),
+  });
+
 /** The right wrist held before them to be looked at, the head bowed to it: jsh `pose rob as:check_wrist` */
 const wristPose = (clip: string, arm: Triple, foreX: number, bow: number) =>
   recipe({
@@ -1040,6 +1049,10 @@ const fidgetClips = {
   ),
   /** The forearm level across the stomach, close to it: flexed 30, twisted in 90, bent 90 */
   check_wrist: wristPose("check_wrist", [90, 60, 90], 90, 25),
+  /** The right hand at the hip, the forearm hanging so the gun is muzzle down: stowing and drawing pass through it */
+  phaser_holster: holsterPose("phaser_holster", 25, 25),
+  /** Crouched, either crouch: the arm swung further back, as the World keeps an arm's pitch over a crouch's lean */
+  phaser_holster_crouch: { ...holsterPose("phaser_holster_crouch", 50, 35), own: true },
   shrug: shrug("shrug", "breathe"),
   sit_rub_chin: rubChin("sit_rub_chin", "sit", [[35, 52.5, 15]], [135]),
   sit_shrug: shrug("sit_shrug", "sit"),

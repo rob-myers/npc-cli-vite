@@ -527,6 +527,8 @@ export const phaserConfig = {
   castY: 1,
   /** Seconds a one-off shot may take before it is lowered regardless, e.g. never in sight */
   onceSecs: 4,
+  /** Seconds the hand takes to the hip on a stow or draw (`phaser_holster`), and as long back */
+  holsterSecs: 0.3,
   /** Radians about the right forearm between an arm at rest and the pose's — see `gunRoll` */
   restRoll: Math.PI / 2,
   /** Radians the gun turns at the wrist in `phaser_aim_avoid_out`, so its barrel stands upright seen from behind */

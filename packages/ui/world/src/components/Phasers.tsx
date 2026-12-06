@@ -125,6 +125,7 @@ export default function Phasers() {
       castQueue: [],
       looks: new Map(),
       stowed: new Set(),
+      holstering: new Map(),
       decide: null,
       pale: false,
       tickedSecs: w.gameTime.now(),
@@ -172,6 +173,12 @@ export default function Phasers() {
         if (w.n?.[npcKey]?.anim.hurt != null) return; // nor in pain, or pacified
         const at = opts.at ?? null;
         if (at !== null && at !== npcKey && state.isDrawnIn(npcKey)) return; // no shot leaves `phaser_aim_avoid`
+        const holster = state.holstering.get(npcKey);
+        // stowed, it is drawn from the hip first, then raised. Being stowed, it stays in hand
+        if (holster?.stow === false) return void (holster.then = () => state.arm(npcKey, opts));
+        if (holster?.stow === true) state.cancelHolster(npcKey);
+        else if (state.stowed.has(npcKey) && state.canHolster(npcKey))
+          return state.unstow(npcKey, () => state.arm(npcKey, opts));
         const arm = state.ensure(npcKey);
         state.stowed.delete(npcKey); // drawn again
         arm.target =
@@ -483,18 +490,68 @@ export default function Phasers() {
       },
       stow(...npcKeys) {
         for (const npcKey of npcKeys) {
-          state.stowed.add(npcKey);
-          const gun = state.arms.get(npcKey)?.beam.gun;
-          if (gun !== undefined) gun.presence = 0; // gone at once, not shrunk into the hand
+          if (state.holstering.get(npcKey)?.stow === true) continue; // on its way already
+          state.cancelHolster(npcKey); // being drawn, it goes back unseen
+          // to the hip first, still in hand: stowed once there (`holstered`)
+          if (state.holds(npcKey) && state.canHolster(npcKey)) state.toHip(npcKey, true);
+          else state.stowAtOnce(npcKey);
           const anim = w.n?.[npcKey]?.anim;
           anim?.setNearWall(anim.nearWall, anim.wallRoom); // an arm a wall drew in lets go
         }
         state.disarm(...npcKeys); // its `sync` lowers the arm, even if already lowered
       },
-      unstow(npcKey) {
-        if (state.stowed.delete(npcKey) === false) return;
-        state.hold(npcKey); // in hand again, lowered
+      stowAtOnce(npcKey) {
+        state.stowed.add(npcKey);
+        const gun = state.arms.get(npcKey)?.beam.gun;
+        if (gun !== undefined) gun.presence = 0; // gone at once, not shrunk into the hand
+      },
+      unstow(npcKey, then) {
+        const holster = state.holstering.get(npcKey);
+        if (holster?.stow === true) return void state.cancelHolster(npcKey); // still in hand
+        if (holster !== undefined) return void (holster.then = then ?? holster.then);
+        if (state.stowed.has(npcKey) === false) return;
+        // from the hip, unseen until there (`holstered`)
+        if (state.canHolster(npcKey)) return state.toHip(npcKey, false, then);
+        state.drawAtOnce(npcKey);
         state.sync();
+        then?.();
+      },
+      drawAtOnce(npcKey) {
+        state.stowed.delete(npcKey);
+        state.hold(npcKey); // in hand again, lowered
+      },
+      toHip(npcKey, stow, then) {
+        const anim = w.n[npcKey].anim;
+        const { holsterSecs } = phaserConfig;
+        state.holstering.set(npcKey, { stow, at: w.gameTime.now() + holsterSecs, then: then ?? null });
+        anim.setUpper(holsterClipOf(anim), { swapSecs: holsterSecs, fadeSecs: holsterSecs, fold: true });
+      },
+      canHolster(npcKey) {
+        const anim = w.n?.[npcKey]?.anim;
+        return (
+          anim !== undefined &&
+          w.disabled !== true &&
+          anim.posture === "stand" &&
+          anim.hurt == null &&
+          anim.dead !== true &&
+          w.npc.npcToDoable[npcKey] == null
+        );
+      },
+      cancelHolster(npcKey) {
+        if (state.holstering.delete(npcKey) === false) return;
+        const anim = w.n?.[npcKey]?.anim;
+        // either clip: a crouch may have changed since
+        if (anim?.upper.key?.startsWith("phaser_holster") === true)
+          anim.setUpper(null, { fadeSecs: phaserConfig.holsterSecs });
+      },
+      holstered(npcKey) {
+        const holster = state.holstering.get(npcKey);
+        if (holster === undefined) return;
+        state.cancelHolster(npcKey); // the hand leaves the hip
+        if (holster.stow) state.stowAtOnce(npcKey);
+        else state.drawAtOnce(npcKey);
+        state.sync();
+        holster.then?.();
       },
       isCooling(npcKey) {
         const cool = state.arms.get(npcKey)?.cool;
@@ -603,6 +660,7 @@ export default function Phasers() {
         const step = delta / phaserConfig.fadeSecs;
         state.tickedSecs = now;
         state.phase.value = now;
+        for (const [npcKey, { at }] of state.holstering) if (now >= at) state.holstered(npcKey);
 
         let [guns, beams] = [0, 0];
         for (const [srcKey, arm] of state.arms) {
@@ -1688,6 +1746,8 @@ export type State = PhaserUniforms & {
   pale: boolean;
   /** By npcKey: who put theirs away, so `holds` is false until `arm` draws it */
   stowed: Set<string>;
+  /** By npcKey: a stow or draw by way of the hip (`phaser_holster`), there at game `at`, then `then`, e.g. a raise */
+  holstering: Map<string, { stow: boolean; at: number; then: null | (() => void) }>;
   tickedSecs: number;
 
   /** Their aim whilst armed: from the muzzle at full aim, on the ground, and its bearing. See `service/aim-target` */
@@ -1767,8 +1827,20 @@ export type State = PhaserUniforms & {
   stow(...npcKeys: string[]): void;
   /** Carried but put away by `stow` */
   isStowed(npcKey: string): boolean;
-  /** Draws it from `stow` into their hand, lowered */
-  unstow(npcKey: string): void;
+  /** Puts it away now, unseen at once */
+  stowAtOnce(npcKey: string): void;
+  /** Draws it now, in hand at once, lowered */
+  drawAtOnce(npcKey: string): void;
+  /** Starts a stow, else a draw, by way of the hip: its clip eased in over `holsterSecs`, then `then` */
+  toHip(npcKey: string, stow: boolean, then?: null | (() => void)): void;
+  /** Draws it from `stow` into their hand, lowered, then `then` */
+  unstow(npcKey: string, then?: () => void): void;
+  /** Whether a stow or draw goes by way of the hip: stood, unhurt and alive, in a World that runs */
+  canHolster(npcKey: string): boolean;
+  /** Ends a stow or draw by way of the hip, letting go of its clip */
+  cancelHolster(npcKey: string): void;
+  /** At the hip: stowed, else drawn, and the hand leaves it */
+  holstered(npcKey: string): void;
   /** Draining after a cancelled charge: none charges until it ends */
   isCooling(npcKey: string): boolean;
   /** Armed, and drawn in: `phaser_aim_avoid`, or lain, rested */
@@ -2055,6 +2127,8 @@ const tmpAlong = new THREE.Vector3();
 const tmpAt = new THREE.Vector3();
 const tmpQuat = new THREE.Quaternion();
 const tmpScale = new THREE.Vector3();
+/** The hand at the hip stood, else crouched: the World keeps an arm's pitch over a crouch's lean, so it swings further back */
+const holsterClipOf = (anim: Npc["anim"]) => (anim.crouchLevel > 0 ? "phaser_holster_crouch" : "phaser_holster");
 const tmpRoll = new THREE.Quaternion();
 const tmpGrip = new THREE.Vector3();
 const tmpShake = new THREE.Quaternion();

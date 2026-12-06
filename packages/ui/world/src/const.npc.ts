@@ -305,6 +305,8 @@ export const fromAnimationClipKey = {
   phaser_aim_avoid_out: true,
   phaser_aim_tuck: true,
   phaser_aim_draw_in: true,
+  phaser_holster: true,
+  phaser_holster_crouch: true,
   walk: true,
   wash_hands: true,
 };
@@ -771,6 +773,8 @@ export const fadeSecs: Record<
   phaser_aim_avoid_out: {},
   phaser_aim_tuck: {},
   phaser_aim_draw_in: {},
+  phaser_holster: {},
+  phaser_holster_crouch: {},
   walk: { shuffle: 0.15, run: 0.25, run_ahead: 0.25, crouch_half_walk: halfCrouchFadeSecs },
   wash_hands: {},
 };

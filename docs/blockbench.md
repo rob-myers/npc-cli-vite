@@ -36,6 +36,15 @@ The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it 
 
 `talk_left` is the left arm talking: a 2.4s loop of the forearm raised and beating, with an open gesture midway. It moves `leftarm` and `leftforearm` alone, so it plays beside a right arm's pose.
 
+## Previewing a pose with the phaser
+
+To see a phaser pose in Blockbench, put a temporary gun on the right forearm, then key the pose in a temporary animation. Neither is saved: a real clip is made by its recipe in `gen-clip-keys`.
+
+- **The gun.** One cube per box of `gunBoxes` (`service/phaser-gun.ts`), named `TEMP_gun`, added to the `rightforearm` group. A box's `[x, y, z]` is in the forearm's frame, in glTF units, so a cube corner is the elbow pivot (the group's `origin`) plus `[z, y, -x] * 16`. That is the gun turned as the World draws it at rest (`gunRoll`, a quarter turn about the forearm), its top forward and its grip back.
+- **The pose.** A new animation, e.g. `*_preview`, with one rotation keyframe per bone at time `0`, then `Animator.preview()`. View it from an offscreen view (`create_offscreen_view`, `set_camera_angle`), e.g. from their right, `[45, 14, -6]` looking at `[0, 13, 0]`, so the user's camera stays put.
+- **Afterwards,** remove every `TEMP_gun` cube and the preview animation, and leave the project unsaved. Saving would overwrite `current.bbmodel` with them in, and the next `gen-clip-keys` would keep them.
+- A raised pose has the gun turned less (`gunRoll` undoes the forearm's own twist), so turn the cubes to match it.
+
 ## A skin's own clips
 
 A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each clip `{prefix}_{key}` in place of `key`, e.g. `scp_096_walk` for `walk` (`npc.syncSkinClips`, `npc.skinClips`). Their pose is still `walk`, so gaits, posture and fades go by it.
