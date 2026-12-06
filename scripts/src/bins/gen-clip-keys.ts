@@ -544,11 +544,12 @@ const halfSneak = {
   lift: 0.9,
   sway: 0.15,
   bob: 0.2,
-  swing: 10,
+  swing: 6,
   heel: 10,
   toe: 15,
-  armOut: 20,
-  foreX: 40,
+  /** Held back, the elbow bent: the hand keeps within 0.4m ahead, inside the drop to a full crouch for low cover */
+  armOut: -10,
+  foreX: 80,
   abduct: 1,
   kneeOut: 20,
 };
@@ -567,8 +568,8 @@ const halfStrafe = {
   bob: 0.15,
   abduct: 1,
   kneeOut: 22,
-  armOut: 20,
-  foreX: 40,
+  armOut: -10,
+  foreX: 80,
 };
 
 /** The full crouch's, and the half crouch's: moving, a sneak. Arms searched: elbows on knees, hands on knees */
@@ -650,7 +651,6 @@ const crouchClips = {
       lift: 1.2,
       sway: 0.2,
       bob: 0.3,
-      swing: 12,
     }),
     bases: { crouch_half_stride: "crouch_half_walk" },
     own: true,

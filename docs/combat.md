@@ -17,6 +17,8 @@ Two crouches: `crouch_half`, a staggered crouch leant forward, the left foot ahe
 behind cover such as a sofa. Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as
 `anim.crouchLevel`, `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in that
 crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep.
+Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of `halfSneak` and `halfStrafe` in
+`gen-clip-keys`). So a hand reaches 0.37m ahead at most, short of where low cover drops them to a full crouch.
 
 - **The player's `c`.** Standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles
   half and full crouch (`crouchKey`), but not whilst something in front holds them down.
