@@ -14,7 +14,7 @@ MARKERS = "".join(
 CLIPS = {
     "flip": (AMBER, "#3a3220", "phaser_aim_avoid: the gun up by the shoulder, its muzzle skywards"),
     "tuck": (BLUE, "#1f2d42", "phaser_aim_tuck: tight at the waist, muzzle ahead, body bladed, left hand on it"),
-    "hip": (GREEN, "#1f3a2c", "phaser_aim_draw_in: at the hip, upper arm back 45°, torso turned 20°. Still fires"),
+    "hip": (GREEN, "#1f3a2c", "phaser_aim_draw_in: as far as needed, at most to the hip (arm back 45°, torso 20°). Still fires"),
 }
 
 
@@ -64,13 +64,12 @@ def band(x1, y1, x2, y2, half, fill, opacity=0.25):
 # 1. which clip a phaser draws in to
 rows = [
     ("raised: a wall, door, obstacle, shield, or a target unseen", None),
-    ("  no muzzleAvoid", ["flip", "flip", "flip"]),
-    ("  muzzleAvoid tuck or draw-in", ["tuck", "tuck", "flip"]),
-    ("raised: someone close", None),
-    ("  no muzzleAvoid", ["flip", "flip", "flip"]),
+    ("  muzzleAvoid flip, the default", ["flip", "flip", "flip"]),
     ("  muzzleAvoid tuck", ["tuck", "tuck", "flip"]),
-    ("  muzzleAvoid draw-in", ["hip", "hip", "hip"]),
-    ("  draw-in, yet the hip line meets them", ["flip", "flip", "flip"]),
+    ("raised: someone close", None),
+    ("  muzzleAvoid flip, the default", ["flip", "flip", "flip"]),
+    ("  muzzleAvoid tuck", ["hip", "hip", "hip"]),
+    ("  tuck, yet the hip line meets them", ["flip", "flip", "flip"]),
     ("lowered: crouched, running, rising, or", None),
     ("  swinging past an obstacle stood", ["flip", "flip", "flip"]),
 ]
@@ -121,11 +120,11 @@ body.append(line(*h1, *h2, GREEN, 3, dash="5 4", cap="round"))
 body.append(text(h1[0] + 26, h1[1] - 22, "hip line: 0m to 0.3m", GREEN, 12))
 # a still body: its shoulders' line
 sx, sy = px(0.05, 1.2)
-body.append(band(sx - 0.2 * S, sy, sx + 0.2 * S, sy, 0.08 * S, BLUE, 0.25))
+body.append(band(sx - 0.2 * S, sy, sx + 0.2 * S, sy, 0.1 * S, BLUE, 0.25))
 body.append(line(sx - 0.2 * S, sy, sx + 0.2 * S, sy, BLUE, 4, cap="round"))
 body.append(text(24, sy - 56, "stood still: their shoulders' line,", BLUE, 12))
-body.append(text(24, sy - 40, "torsoDepth 0.08m deep,", BLUE, 12))
-body.append(text(24, sy - 24, "kept gunWidth 0.02m off", BLUE, 12))
+body.append(text(24, sy - 40, "torsoDepth 0.1m deep,", BLUE, 12))
+body.append(text(24, sy - 24, "kept gunWidth 0.04m off", BLUE, 12))
 # a moving body: a disc, tested along its path towards the gun
 mx, my = px(0.95, 1.25)
 r = (0.15 + 0.2) * S

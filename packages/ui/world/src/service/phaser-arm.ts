@@ -89,7 +89,7 @@ export type ArmEntry = {
   npcHit: boolean;
   /** Their contact is due before the next poll, so the arm draws in quickly */
   npcSoon: boolean;
-  /** Last drawn in by someone close alone, not a wall or the like */
+  /** Last drawn in by someone close, whatever else drew it in too */
   byNpc: boolean;
   /** Drawn in to the hip (`phaser_aim_draw_in`), from which it still aims and fires */
   hip: boolean;
@@ -194,8 +194,7 @@ export function shouldersOf(npc: Npc): null | Seg {
  * Their gun at full aim, on the ground. Stood, from the elbow to the muzzle.
  * Else `reach` from their right shoulder, which lain is far from their middle
  */
-export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = phaserConfig.gun): Seg {
-  const ry = armBearingOf(npc, arm);
+export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = phaserConfig.gun, ry = armBearingOf(npc, arm)): Seg {
   const [fx, fz] = [-Math.sin(ry), -Math.cos(ry)];
   if (npc.anim.posture === "stand") {
     const { ahead, from, right } = at;
@@ -252,6 +251,40 @@ export function segsApart(a: Seg, b: Seg) {
   const side = (px: number, pz: number, s: Seg) => Math.sign((s[2] - s[0]) * (pz - s[1]) - (s[3] - s[1]) * (px - s[0]));
   if (side(a[0], a[1], b) !== side(a[2], a[3], b) && side(b[0], b[1], a) !== side(b[2], b[3], a)) return 0;
   return Math.min(toSeg(a[0], a[1], b), toSeg(a[2], a[3], b), toSeg(b[0], b[1], a), toSeg(b[2], b[3], a));
+}
+
+/** Where the ray from `(ox, oz)` along unit `(fx, fz)` comes within `r` of `s`, and where it leaves: else `null` */
+export function rayNearSeg(ox: number, oz: number, fx: number, fz: number, s: Seg, r: number): null | [number, number] {
+  // in the ray's frame: `x` along it, `y` across
+  const [ax, ay] = [(s[0] - ox) * fx + (s[1] - oz) * fz, (s[1] - oz) * fx - (s[0] - ox) * fz];
+  const [bx, by] = [(s[2] - ox) * fx + (s[3] - oz) * fz, (s[3] - oz) * fx - (s[2] - ox) * fz];
+  let [lo, hi] = [Infinity, -Infinity];
+  const take = (x0: number, x1: number) => void ([lo, hi] = [Math.min(lo, x0), Math.max(hi, x1)]);
+  /** Round an end */
+  const end = (x: number, y: number) => {
+    if (Math.abs(y) <= r) take(x - Math.sqrt(r * r - y * y), x + Math.sqrt(r * r - y * y));
+  };
+  end(ax, ay);
+  end(bx, by);
+  // its sides, `r` either side of it
+  const [dx, dy] = [bx - ax, by - ay];
+  const len = Math.hypot(dx, dy);
+  if (dy !== 0)
+    for (const k of [r, -r]) {
+      const t = -(ay + (dx * k) / len) / dy;
+      const x = ax - (dy * k) / len + t * dx;
+      if (t >= 0 && t <= 1) take(x, x);
+    }
+  return lo === Infinity ? null : [lo, hi];
+}
+
+/** How far drawn in, `0` to `1`, keeps their muzzle within `ahead` of them: by `drawAhead` */
+export function drawOf(ahead: number) {
+  const a = phaserConfig.drawAhead;
+  if (ahead >= a[0]) return 0;
+  for (let i = 1; i < a.length; i++)
+    if (ahead >= a[i]) return (i - 1 + (a[i - 1] - ahead) / (a[i - 1] - a[i])) / (a.length - 1);
+  return 1;
 }
 
 /** Whether their last cast was made as things stand: they, and their target, where they were then */
@@ -318,6 +351,18 @@ export const facingOf = (npc: Npc) => npc.anim.aimBearing() ?? npc.rotation.y;
 /** The way their arm points: lain, anywhere in their pose's arc, so at `armAt` whilst it aims by it */
 export const armBearingOf = (npc: Npc, arm: ArmEntry) =>
   arm.armAim?.at === arm.armAt ? npc.anim.bearingOf({ x: arm.armAt.x, y: arm.armAt.z }) : facingOf(npc);
+
+/** Stood and turning to face their aim or look, the bearings their arm sweeps through on the way: else none */
+export function turnBearings(npc: Npc, arm: ArmEntry) {
+  const { face, posture } = npc.anim;
+  // a held aim (`rate` 0) never turns them, whatever its bearing
+  if (posture !== "stand" || face.rate === 0 || (face.aim === null && face.turn === null)) return [];
+  const turn = deltaAngle(npc.rotation.y, face.target);
+  const { turnStepRad, turnSteps } = phaserConfig;
+  const steps = Math.min(turnSteps, Math.round(Math.abs(turn) / turnStepRad));
+  const from = armBearingOf(npc, arm);
+  return Array.from({ length: steps }, (_, i) => from + (turn * (i + 1)) / steps);
+}
 
 /**
  * Where one sat or lain points their arm: at `on`'s part or chest whilst in reach. Else ahead the way they aim, at the
@@ -398,20 +443,25 @@ export const phaserConfig = {
   /** Metres from the arm's line to its side, gun included, that someone within reach must keep clear of */
   armWidth: 0.1,
   /** Metres a still body must keep from the gun's line: the gun's half-width, as drawn */
-  gunWidth: 0.02,
+  gunWidth: 0.04,
   /** Metres round the line between a standing body's shoulder joints, which the arm must miss */
   bodyRadius: 0.15,
-  /** Metres from a still body's shoulders' line to its back or chest, clothes included */
-  torsoDepth: 0.08,
+  /** Metres from a still body's shoulders' line to its back or chest, or its arms hanging ahead */
+  torsoDepth: 0.1,
   /** Metres apart the samples along someone's path are, at most `pathSteps` of them */
   pathStepM: 0.1,
   pathSteps: 8,
+  /** Radians apart the bearings tested whilst turning, at most `turnSteps` of them: a body never slips between */
+  turnStepRad: 0.25,
+  turnSteps: 4,
   /** Metres of a body part before its middle, in which nothing hides it: e.g. a thigh on its seat */
   partDepth: 0.12,
   /** Metres of a stood npc's gun at full aim, in their aim's frame: ahead to the elbow and muzzle, and to their right */
   gun: { from: 0.32, ahead: 0.75, right: 0.19 },
   /** Metres further ahead their gun is, by crouch level. A half crouch leans them forward */
   crouchLean: [0, 0.24, 0.04],
+  /** Metres ahead their muzzle reaches stood, drawn in by `0` to `1` (`phaser_aim_draw_in`), evenly spaced */
+  drawAhead: [0.78, 0.7, 0.51, 0.38, 0.17],
   /** As `gun`, drawn in to the hip (`phaser_aim_draw_in`) */
   hip: { from: 0, ahead: 0.3, right: 0.19 },
   /** Metres ahead one sat or lain points with nobody to aim at */

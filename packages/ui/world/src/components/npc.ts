@@ -24,8 +24,6 @@ import {
   crowdConfig,
   defaultIdleAnimationClipKey,
   defaultNpcLabelColor,
-  type MuzzleAvoid,
-  muzzleAvoidClips,
   npcConfig,
   npcFxKinds,
   npcLabelWeight,
@@ -162,8 +160,8 @@ export class Npc {
 
   /** Their skin's own clips in place of some, else `null` — see `syncSkinClips` */
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
-  /** Their skin's `muzzleAvoid` meta: how a raised phaser draws in, besides `flip` */
-  muzzleAvoid: null | Exclude<MuzzleAvoid, "flip"> = null;
+  /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
+  muzzleAvoid: "flip" | "tuck" = "flip";
   /** Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncIdleAvoid` */
   idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
   /** A corner their walk goes via, then on to their agent's old target (`on`). See `walkVia` */
@@ -809,9 +807,9 @@ export class Npc {
     const base = this.w.npc.clips;
     const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
     const prefix = typeof meta.clips === "string" ? meta.clips : null;
-    this.muzzleAvoid = meta.muzzleAvoid === "tuck" || meta.muzzleAvoid === "draw-in" ? meta.muzzleAvoid : null;
+    this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
     this.skinClips =
-      prefix !== null || this.muzzleAvoid !== null
+      prefix !== null || this.muzzleAvoid === "tuck"
         ? mapValues(base, (clip, key) => {
             const own = base[`${prefix}_${key}` as AnimationClipKey];
             if (own === undefined || own.tracks.length === 0) return clip; // e.g. a clip since removed
@@ -834,16 +832,16 @@ export class Npc {
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
   }
 
-  /** Plays `kind`'s clip in place of `phaser_aim_avoid`, their arms easing over. Only with a skin's `muzzleAvoid` */
-  setMuzzleAvoid(kind: MuzzleAvoid) {
+  /** Plays `clip` in place of `phaser_aim_avoid`, their arms easing over `secs`. Only with a skin's `muzzleAvoid` */
+  setAvoidClip(clip: AnimationClipKey, secs?: number) {
     if (this.skinClips === null) return;
     const key = poseConfig.poses.aim.avoid;
     const { clips } = this.w.npc;
-    const own = clips[muzzleAvoidClips[kind] ?? key];
+    const own = clips[clip];
     const next = own.tracks.length > 0 ? own : clips[key];
     if (this.skinClips[key] === next) return;
     this.skinClips[key] = next;
-    this.anim.reswapUpper(key);
+    this.anim.reswapUpper(key, secs);
   }
 
   /** Their skin's `move`, `warpSecs`, `ignoreHits` and `cannotDo` meta */

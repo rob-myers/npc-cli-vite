@@ -1762,6 +1762,15 @@ export class NpcAnimation {
     const clip = this.npc.clips[u.key];
     u.time = (u.time + delta) % (clip.duration || 1);
     const { tracks, torso, adds, levels } = upperTracksOf(clip);
+    // the right's draw leads both arms: in steadily, meeting each poll's goal by the next, out eased at a fade's pace
+    if (side === "right")
+      u.draw =
+        u.drawTo < u.draw
+          ? u.draw + (u.drawTo - u.draw) * (1 - Math.exp((-3 * delta) / upperFadeSecs))
+          : Math.min(u.drawTo, u.draw + u.drawRate * delta);
+    const { draw } = this.upper;
+    /** Drawn in part-way, mixed from the aim */
+    const under = draw < 1 && clip.name === "phaser_aim_draw_in" ? upperTracksOf(this.npc.clips.phaser_aim) : null;
     const t = (u.eased = u.blend * u.blend * (3 - 2 * u.blend));
     // a torso the right arm's clip turns already, the left arm turns with
     const lean =
@@ -1769,7 +1778,7 @@ export class NpcAnimation {
         ? this.leanOfUpper(u, torso)
         : side === "left" && this.upper.key !== null && upperTracksOf(this.npc.clips[this.upper.key]).adds
           ? tmpLean.identity()
-          : this.turnUpperTorso(u, torso, t, levels);
+          : this.turnUpperTorso(u, torso, t, levels, under?.torso);
     u.swap = Math.min(1, u.swap + delta / u.swapSecs);
     const s = u.swap * u.swap * (3 - 2 * u.swap);
     // the pose's, unless its mixer left ours there — as a still pose e.g. `lie` does
@@ -1779,7 +1788,7 @@ export class NpcAnimation {
     for (let i = 0; i < u.bones.length; i++) {
       const { bone, base, written, from } = u.bones[i];
       const track = tracks.get(bone.name);
-      let q = track === undefined ? base : tmpQuat.fromArray(track.evaluate(u.time));
+      let q = track === undefined ? base : sampleUpper(tmpQuat, track, u.time, under?.tracks.get(bone.name), draw);
       if (track !== undefined && bone.parent?.name === "chest") q.premultiply(lean);
       if (s < 1) q = tmpSwap.slerpQuaternions(from, q, s);
       if (via === null) {
@@ -1798,7 +1807,7 @@ export class NpcAnimation {
     }
     const head = tracks.get("head");
     u.hasHead = head !== undefined;
-    if (head !== undefined) u.head.fromArray(head.evaluate(u.time)).premultiply(lean);
+    if (head !== undefined) sampleUpper(u.head, head, u.time, under?.tracks.get("head"), draw).premultiply(lean);
   }
 
   /** Stood, only their head turns to `at`, their body left as it is. `null` lets it go — see `tickTurn` */
@@ -1821,11 +1830,11 @@ export class NpcAnimation {
    * For an `upperAddsTorso` clip: adds its stomach and chest turns to the pose's, eased by `t`, so the
    * torso really moves and still breathes. Sets `u.level`; returns no lean, unless `levels` (`upperLevelsArms`)
    */
-  turnUpperTorso(u: Upper, torso: THREE.Interpolant[], t: number, levels = false) {
+  turnUpperTorso(u: Upper, torso: THREE.Interpolant[], t: number, levels = false, under?: THREE.Interpolant[]) {
     u.level.identity();
     u.torso.forEach(({ bone, base, written }, i) => {
       if (bone.quaternion.equals(written) === false) base.copy(bone.quaternion);
-      const turn = tmpSwap.identity().slerp(tmpQuat.fromArray(torso[i].evaluate(u.time)), t);
+      const turn = tmpSwap.identity().slerp(sampleUpper(tmpQuat, torso[i], u.time, under?.[i], this.upper.draw), t);
       written.copy(bone.quaternion.copy(base).multiply(turn));
       // cancels both for the head: the stomach's turn as the chest sees it, then the chest's own
       if (i === 0) u.level.copy(turn).invert();
@@ -1836,7 +1845,7 @@ export class NpcAnimation {
     const lean = tmpLean.identity();
     for (const { bone } of u.torso) lean.multiply(bone.quaternion);
     lean.invert();
-    for (const interpolant of torso) lean.multiply(tmpQuat.fromArray(interpolant.evaluate(u.time)));
+    torso.forEach((it, i) => lean.multiply(sampleUpper(tmpQuat, it, u.time, under?.[i], this.upper.draw)));
     return lean;
   }
 
@@ -1896,6 +1905,19 @@ const onceClips = new Set<AnimationClipKey>([
 function isStill(key: AnimationClipKey) {
   return key === "idle" || key === "breathe";
 }
+
+/** `it` at `time` into `out`, from `under`'s by `mix` if given — see `Upper.draw` */
+function sampleUpper(
+  out: THREE.Quaternion,
+  it: THREE.Interpolant,
+  time: number,
+  under: undefined | THREE.Interpolant,
+  mix: number,
+) {
+  out.fromArray(it.evaluate(time));
+  return under === undefined ? out : out.copy(tmpUnder.fromArray(under.evaluate(time)).slerp(out, mix));
+}
+const tmpUnder = new THREE.Quaternion();
 
 /** Per bone of `upperBodyBones`, the rotation of `clip` at a time, and likewise its `torso`'s — cached per clip */
 function upperTracksOf(clip: THREE.AnimationClip) {
@@ -2104,6 +2126,11 @@ const newUpper = () => ({
   /** Eased `0` to `1` from the last clip's pose to this one's — see `setUpper` */
   swap: 1,
   swapSecs: upperFadeSecs,
+  /** How far `phaser_aim_draw_in` draws in, from `phaser_aim` at `0`. The right's leads both, towards `drawTo` */
+  draw: 1,
+  drawTo: 1,
+  /** Its rate in, per second */
+  drawRate: 0,
   /** Turns the right arm so its forearm, seen from `from` in its own frame, points `at` a world point — and the head to look there */
   aim: null as null | UpperAim,
   /** The pose's stomach and chest: read for the lean, or written by an `upperAddsTorso` clip */

@@ -96,26 +96,38 @@ someone in the way. Not for someone lying down or dead: they are below the arm. 
 
 ![which clip a phaser draws in to, by the skin's muzzleAvoid](combat/which-clip.svg)
 
-A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) chooses the clip played as `phaser_aim_avoid` (`muzzleAvoidClips`,
-`Npc.setMuzzleAvoid`). A swap eases from the arm as drawn (`anim.reswapUpper`). Unset, it is always the flip.
-`mtf-{0..2}` and `chaos-{0..2}` have `draw-in`.
+A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) is `flip`, the default, or `tuck`. A `tuck` skin plays its own clip
+as `phaser_aim_avoid` (`Npc.setAvoidClip`): the tuck by a wall, the draw-in for someone close. A swap eases from the
+arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 
 - **flip**, `phaser_aim_avoid`: the gun up by the shoulder, its muzzle skywards. Any skin's lowered gun held out of the
   way, and fully crouched by a wall, as tucked the gun met their thighs.
 - **tuck**, `phaser_aim_tuck`: by a wall, door, obstacle or shield, stood or half crouched. Tight at the waist, its
   muzzle still ahead. Stood still, the hips and legs turn with the shoulders (`bladeConfig`). The left hand takes the
   gun too whilst free of psi, a reach or a gesture (`tuckGrip`).
-- **draw-in**, `phaser_aim_draw_in`: for someone close (`arm.byNpc`), in any crouch. At the hip, the upper arm back
-  45°, the torso turned 20°.
+- **draw-in**, `phaser_aim_draw_in`: a `tuck` skin's, for someone close (`arm.byNpc`), in any crouch. It draws in only as far as
+  the nearest body ahead needs, at most to the hip: the upper arm back 45°, the torso turned 20°.
   - It still aims and fires: it is not drawn in (`arm.hip`, so `isDrawnIn` is false).
-  - The left hand steadies it, lowering psi (`hipGrip`).
-  - Its gun is `phaserConfig.hip`, 0 to 0.3m ahead. Should that still meet someone (`arm.hipHit`, `hipMeetsNpc`:
-    bodies only, by their shoulders, led only to the next poll), it flips.
+  - The left hand steadies it, lowering psi (`hipGrip`). It reaches the gun by IK, so it follows any draw.
+  - How far is `upper.draw`, `0` at full aim to `1` at the hip, towards `upper.drawTo`. In, at a steady rate
+    (`drawRate`) meeting each poll's goal by the next, or sooner if contact is due: so a walk into someone glides, not
+    steps. Out, eased at `upperFadeSecs`. Both arms follow it, so the left arm's own pose is ready when its hand lets
+    go of the gun.
+  - Each poll sets `drawTo` (`roomAhead`): how far along the gun's line the muzzle may reach before a body
+    (`rayNearSeg`), then how far drawn in keeps it there (`drawOf`, by the muzzle's measured `drawAhead`). Bodies are
+    led only to the next poll: led further, an approach drew it right in.
+  - It comes out again only as far as the room with each body widened by `clearM`, ahead or aside, so sway never
+    moves it and a line slipping off a body eases out.
+  - A wall or shield as well draws it right to the hip, rather than swapping to the tuck: one clip, one movement.
+  - At the hip its gun is `phaserConfig.hip`, 0 to 0.3m ahead. Should that still meet someone (`arm.hipHit`,
+    `hipMeetsNpc`: bodies only, by their shoulders, led only to the next poll), it flips.
 - A clip is chosen only whilst raised, or whilst one is being put on. One being let go of keeps its clip, else a swap
   would swing the arm on the way down.
 - `phaser_aim_draw_in` is made by `gen-clip-keys phaser_aim` (`drawBack` 45, `drawTwist` 20), with no head keys. It
   adds its torso to the pose's (`upperAddsTorso`), and levels the arms back to its own torso (`upperLevelsArms`). So
   the arm keeps its shape whatever a crouch leans.
+- Drawn in part-way, each arm, torso and head sample of `phaser_aim_draw_in` is mixed from `phaser_aim`'s by
+  `draw` (`sampleUpper`).
 
 ### What draws it in
 
@@ -153,8 +165,8 @@ A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) chooses the clip played as `phas
   it is `crouchLean` further ahead (0.24m half, 0.04m full), as is the wall's `reach`. Sat or lain, it is a
   line `reach` long from their right shoulder bone, the way the arm points (`armBearingOf`).
 - Anyone further from it than its reach and their own is passed over by `|dx|` and `|dz|` first, their bones unread.
-- A body standing still is its shoulders' line, `torsoDepth` (0.08m) deep, not as wide whichever way it faces. It must
-  keep `gunWidth` (0.02m) from the gun's line, so the arm draws in about 0.03m short.
+- A body standing still is its shoulders' line, `torsoDepth` (0.1m) deep, not as wide whichever way it faces: lower
+  down, its arms hang ahead of their joints. It must keep `gunWidth` (0.04m) from the gun's line.
 - Anyone moving or turning is a disc (`bodyReach`), as they may swing round before the next poll: `bodyRadius` beyond
   their shoulder joints as last drawn, blocky shoulders standing ~0.2m out. One sat or lain is `agentRadius` round their
   middle. Each must keep `armWidth` (0.1m) from the gun.
@@ -162,6 +174,9 @@ A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) chooses the clip played as `phas
 - A body is tested along its path, from where it is to where it will be once the arm could be in: the poll's interval
   plus `drawInSecs` on, at its velocity relative to theirs (`leadSecs`), every `pathStepM` (0.1m), at most `pathSteps`
   (8). Else a runner is past both ends before it draws in.
+- Turning to face their aim or look, the gun is tested at up to `turnSteps` (4) bearings `turnStepRad` (0.25) apart
+  on the way too (`turnBearings`), so a fast turn draws in before it sweeps into someone. What it meets there it
+  meets now, so it swaps at the quick pace, as does a swap of the clip under the avoid key (`setAvoidClip`).
 - An arm is in the way when the two guns come within `2 * armWidth` (`segsApart`), but only an arm up now, not drawn
   in. So of two that would meet, whoever raised first keeps it, and only the other draws in. One further off than two
   arms' reach is skipped before its gun is found (`raisedArmMeets`).
@@ -174,7 +189,8 @@ A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) chooses the clip played as `phas
 - A wall, door or shield is looked for along two rays from their middle (`armEnds`): ahead, and to the gun's outer
   side at `reach`. Stood, the gun is right of their middle, so a jamb meets it before it meets the first ray.
 - Both rays end `leadSecs` of their velocity on, so the arm is in before a strafe takes the gun into a wall.
-- A closing door draws in any raised arm across it at once (`doorClosing`), whilst still half open.
+- A closing door draws in any raised arm across it at once (`doorClosing`), whilst still half open. It is judged as the
+  reach's cast is, by the lines to `armEnds`, so a door that will be out of reach once shut never draws it in.
 - Paused, a cast's answer is applied as it lands (`sync`), as no tick will. So an arm raised before the first unpause
   draws in.
 - Stood or crouched, an obstacle blocks too if the gun is within its span, with `gunClear` to spare. Its top is tested
@@ -509,7 +525,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 
 | file | what |
 | --- | --- |
-| `ui/world/src/components/Phasers.tsx` | a shot: `shoot` locks on, `strike` lands it. `decide` and `outcomeFor` give outcomes, `landRay` lands each ray, `shieldStop` stops one at a shield. `wield` holds and aims the arm each tick: `wieldBlock`, `wieldPoll` (`armMeetsNpc`, `hipMeetsNpc`), `wieldPose` (which clip) |
+| `ui/world/src/components/Phasers.tsx` | a shot: `shoot` locks on, `strike` lands it. `decide` and `outcomeFor` give outcomes, `landRay` lands each ray, `shieldStop` stops one at a shield. `wield` holds and aims the arm each tick: `wieldBlock`, `wieldPoll` (`armMeetsNpc`, `roomAhead`, `hipMeetsNpc`), `wieldPose` (which clip) |
 | `ui/world/src/service/phaser-arm.ts` | the arm's pure geometry: the gun's line and tip, the hold, its reach to walls and obstacles, the bearing and lock point (`ArmEntry`) |
 | `ui/world/src/service/phaser-beam.ts` | where a part is (`bodyPartPoint`), where the beam ends, and a bounce (`reflect`, `Leg`, `legMeets`) |
 | `ui/world/src/service/phaser-look.ts` | the look, and the segments drawn from it (`beamSegments`, one `SpreadRay` per attachment ray) |
@@ -520,7 +536,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/service/phaser-impact.shader.ts` | rings where shots land, one instance per impact still fading |
 | `ui/world/src/service/phaser.shader.ts` | what the gun and beam share: the beam's colour, `seenBy` |
 | `ui/world/src/components/NPCs.tsx` | `w.npc.hit`, `lowerForPasser` |
-| `ui/world/src/components/npc.ts` | `muzzleAvoid`, `setMuzzleAvoid` |
+| `ui/world/src/components/npc.ts` | `muzzleAvoid`, `setAvoidClip` |
 | `ui/world/src/components/use-world-player.ts` | the player's `c` (`crouchKey`) |
 | `ui/world/src/components/use-nearby-npcs.ts` | `w.npc.near`: whom an arm is tested against |
 | `cli/src/jsh/world/core.ts` | jsh `aim`, `fire`, `lower`, `stow`, and a pointing arm's draw-in (`poseUpper`, `isNpcAlong`, `isWallAlong`) |
@@ -531,5 +547,5 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/components/NpcArmour.tsx`, `service/armour.ts` | armour: ricochet and sparks, `w.npcArmour` |
 | `ui/world/src/components/NpcFocus.tsx` | who targets whom, `w.npcFocus` |
 | `ui/world/src/service/aim-target.ts` | whom a ray meets, and where (`npcOnRay`) |
-| `ui/world/src/const.npc.ts` | `poseConfig`, `passerConfig`, `MuzzleAvoid`, `muzzleAvoidClips`, `bladeConfig`, `supportConfig`, `hitConfig` (hit clips), `ghostConfig`, `armourConfig`, `flinchConfig`, `hitFlinchConfig`, `clutchConfig` |
+| `ui/world/src/const.npc.ts` | `poseConfig`, `passerConfig`, `bladeConfig`, `supportConfig`, `hitConfig` (hit clips), `ghostConfig`, `armourConfig`, `flinchConfig`, `hitFlinchConfig`, `clutchConfig` |
 | `docs/combat/diagrams.py` | writes `crouch-states`, `heights`, `which-clip` and `what-meets`: run it from that folder |

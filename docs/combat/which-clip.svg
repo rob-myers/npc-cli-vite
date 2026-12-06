@@ -1,19 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 552" width="760" height="552" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 522" width="760" height="522" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">
 <defs><marker id="down" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a8290"/></marker><marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5aa0f0"/></marker><marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4ec98a"/></marker><marker id="amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e0b050"/></marker><marker id="red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e06c6c"/></marker><marker id="muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker></defs>
-<rect width="760" height="552" rx="10" fill="#1b1d22"/>
+<rect width="760" height="522" rx="10" fill="#1b1d22"/>
 <text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">which clip a phaser draws in to, by the skin&#x27;s muzzleAvoid</text>
 <text x="390.0" y="70" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="600">stood</text>
 <text x="530.0" y="70" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="600">half crouch</text>
 <text x="670.0" y="70" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="600">full crouch</text>
 <text x="24" y="110" fill="#e6e6e6" font-size="13" text-anchor="start" font-weight="600">raised: a wall, door, obstacle, shield, or a target unseen</text>
-<text x="36" y="136" fill="#9aa0a6" font-size="12" text-anchor="start">no muzzleAvoid</text>
+<text x="36" y="136" fill="#9aa0a6" font-size="12" text-anchor="start">muzzleAvoid flip, the default</text>
 <rect x="330.0" y="120.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
 <text x="386.0" y="137" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
 <rect x="470.0" y="120.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
 <text x="526.0" y="137" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
 <rect x="610.0" y="120.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
 <text x="666.0" y="137" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
-<text x="36" y="166" fill="#9aa0a6" font-size="12" text-anchor="start">muzzleAvoid tuck or draw-in</text>
+<text x="36" y="166" fill="#9aa0a6" font-size="12" text-anchor="start">muzzleAvoid tuck</text>
 <rect x="330.0" y="150.0" width="112.0" height="24.0" rx="5" fill="#1f2d42" stroke="#5aa0f0"/>
 <text x="386.0" y="167" fill="#5aa0f0" font-size="12" text-anchor="middle" font-weight="600">tuck</text>
 <rect x="470.0" y="150.0" width="112.0" height="24.0" rx="5" fill="#1f2d42" stroke="#5aa0f0"/>
@@ -21,7 +21,7 @@
 <rect x="610.0" y="150.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
 <text x="666.0" y="167" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
 <text x="24" y="204" fill="#e6e6e6" font-size="13" text-anchor="start" font-weight="600">raised: someone close</text>
-<text x="36" y="230" fill="#9aa0a6" font-size="12" text-anchor="start">no muzzleAvoid</text>
+<text x="36" y="230" fill="#9aa0a6" font-size="12" text-anchor="start">muzzleAvoid flip, the default</text>
 <rect x="330.0" y="214.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
 <text x="386.0" y="231" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
 <rect x="470.0" y="214.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
@@ -29,44 +29,37 @@
 <rect x="610.0" y="214.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
 <text x="666.0" y="231" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
 <text x="36" y="260" fill="#9aa0a6" font-size="12" text-anchor="start">muzzleAvoid tuck</text>
-<rect x="330.0" y="244.0" width="112.0" height="24.0" rx="5" fill="#1f2d42" stroke="#5aa0f0"/>
-<text x="386.0" y="261" fill="#5aa0f0" font-size="12" text-anchor="middle" font-weight="600">tuck</text>
-<rect x="470.0" y="244.0" width="112.0" height="24.0" rx="5" fill="#1f2d42" stroke="#5aa0f0"/>
-<text x="526.0" y="261" fill="#5aa0f0" font-size="12" text-anchor="middle" font-weight="600">tuck</text>
-<rect x="610.0" y="244.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
-<text x="666.0" y="261" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
-<text x="36" y="290" fill="#9aa0a6" font-size="12" text-anchor="start">muzzleAvoid draw-in</text>
-<rect x="330.0" y="274.0" width="112.0" height="24.0" rx="5" fill="#1f3a2c" stroke="#4ec98a"/>
-<text x="386.0" y="291" fill="#4ec98a" font-size="12" text-anchor="middle" font-weight="600">hip</text>
-<rect x="470.0" y="274.0" width="112.0" height="24.0" rx="5" fill="#1f3a2c" stroke="#4ec98a"/>
-<text x="526.0" y="291" fill="#4ec98a" font-size="12" text-anchor="middle" font-weight="600">hip</text>
-<rect x="610.0" y="274.0" width="112.0" height="24.0" rx="5" fill="#1f3a2c" stroke="#4ec98a"/>
-<text x="666.0" y="291" fill="#4ec98a" font-size="12" text-anchor="middle" font-weight="600">hip</text>
-<text x="36" y="320" fill="#9aa0a6" font-size="12" text-anchor="start">draw-in, yet the hip line meets them</text>
-<rect x="330.0" y="304.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
-<text x="386.0" y="321" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
-<rect x="470.0" y="304.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
-<text x="526.0" y="321" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
-<rect x="610.0" y="304.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
-<text x="666.0" y="321" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
-<text x="24" y="358" fill="#e6e6e6" font-size="13" text-anchor="start" font-weight="600">lowered: crouched, running, rising, or</text>
-<text x="36" y="384" fill="#9aa0a6" font-size="12" text-anchor="start">swinging past an obstacle stood</text>
-<rect x="330.0" y="368.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
-<text x="386.0" y="385" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
-<rect x="470.0" y="368.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
-<text x="526.0" y="385" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
-<rect x="610.0" y="368.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
-<text x="666.0" y="385" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
-<line x1="24.0" y1="410.0" x2="736.0" y2="410.0" stroke="#3a404a" stroke-width="1"/>
-<rect x="24.0" y="417.0" width="52.0" height="22.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
-<text x="50" y="433" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
-<text x="90" y="433" fill="#e6e6e6" font-size="12" text-anchor="start">phaser_aim_avoid: the gun up by the shoulder, its muzzle skywards</text>
-<rect x="24.0" y="445.0" width="52.0" height="22.0" rx="5" fill="#1f2d42" stroke="#5aa0f0"/>
-<text x="50" y="461" fill="#5aa0f0" font-size="12" text-anchor="middle" font-weight="600">tuck</text>
-<text x="90" y="461" fill="#e6e6e6" font-size="12" text-anchor="start">phaser_aim_tuck: tight at the waist, muzzle ahead, body bladed, left hand on it</text>
-<rect x="24.0" y="473.0" width="52.0" height="22.0" rx="5" fill="#1f3a2c" stroke="#4ec98a"/>
-<text x="50" y="489" fill="#4ec98a" font-size="12" text-anchor="middle" font-weight="600">hip</text>
-<text x="90" y="489" fill="#e6e6e6" font-size="12" text-anchor="start">phaser_aim_draw_in: at the hip, upper arm back 45°, torso turned 20°. Still fires</text>
-<text x="24" y="520" fill="#9aa0a6" font-size="12" text-anchor="start">Only flip and tuck are drawn in: no shot leaves them. Lowered and at rest, no clip plays.</text>
-<text x="24" y="536" fill="#9aa0a6" font-size="12" text-anchor="start">jsh point draws in to its own clip, point_avoid, whatever the skin.</text>
+<rect x="330.0" y="244.0" width="112.0" height="24.0" rx="5" fill="#1f3a2c" stroke="#4ec98a"/>
+<text x="386.0" y="261" fill="#4ec98a" font-size="12" text-anchor="middle" font-weight="600">hip</text>
+<rect x="470.0" y="244.0" width="112.0" height="24.0" rx="5" fill="#1f3a2c" stroke="#4ec98a"/>
+<text x="526.0" y="261" fill="#4ec98a" font-size="12" text-anchor="middle" font-weight="600">hip</text>
+<rect x="610.0" y="244.0" width="112.0" height="24.0" rx="5" fill="#1f3a2c" stroke="#4ec98a"/>
+<text x="666.0" y="261" fill="#4ec98a" font-size="12" text-anchor="middle" font-weight="600">hip</text>
+<text x="36" y="290" fill="#9aa0a6" font-size="12" text-anchor="start">tuck, yet the hip line meets them</text>
+<rect x="330.0" y="274.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
+<text x="386.0" y="291" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
+<rect x="470.0" y="274.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
+<text x="526.0" y="291" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
+<rect x="610.0" y="274.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
+<text x="666.0" y="291" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
+<text x="24" y="328" fill="#e6e6e6" font-size="13" text-anchor="start" font-weight="600">lowered: crouched, running, rising, or</text>
+<text x="36" y="354" fill="#9aa0a6" font-size="12" text-anchor="start">swinging past an obstacle stood</text>
+<rect x="330.0" y="338.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
+<text x="386.0" y="355" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
+<rect x="470.0" y="338.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
+<text x="526.0" y="355" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
+<rect x="610.0" y="338.0" width="112.0" height="24.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
+<text x="666.0" y="355" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
+<line x1="24.0" y1="380.0" x2="736.0" y2="380.0" stroke="#3a404a" stroke-width="1"/>
+<rect x="24.0" y="387.0" width="52.0" height="22.0" rx="5" fill="#3a3220" stroke="#e0b050"/>
+<text x="50" y="403" fill="#e0b050" font-size="12" text-anchor="middle" font-weight="600">flip</text>
+<text x="90" y="403" fill="#e6e6e6" font-size="12" text-anchor="start">phaser_aim_avoid: the gun up by the shoulder, its muzzle skywards</text>
+<rect x="24.0" y="415.0" width="52.0" height="22.0" rx="5" fill="#1f2d42" stroke="#5aa0f0"/>
+<text x="50" y="431" fill="#5aa0f0" font-size="12" text-anchor="middle" font-weight="600">tuck</text>
+<text x="90" y="431" fill="#e6e6e6" font-size="12" text-anchor="start">phaser_aim_tuck: tight at the waist, muzzle ahead, body bladed, left hand on it</text>
+<rect x="24.0" y="443.0" width="52.0" height="22.0" rx="5" fill="#1f3a2c" stroke="#4ec98a"/>
+<text x="50" y="459" fill="#4ec98a" font-size="12" text-anchor="middle" font-weight="600">hip</text>
+<text x="90" y="459" fill="#e6e6e6" font-size="12" text-anchor="start">phaser_aim_draw_in: as far as needed, at most to the hip (arm back 45°, torso 20°). Still fires</text>
+<text x="24" y="490" fill="#9aa0a6" font-size="12" text-anchor="start">Only flip and tuck are drawn in: no shot leaves them. Lowered and at rest, no clip plays.</text>
+<text x="24" y="506" fill="#9aa0a6" font-size="12" text-anchor="start">jsh point draws in to its own clip, point_avoid, whatever the skin.</text>
 </svg>
