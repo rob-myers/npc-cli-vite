@@ -168,6 +168,8 @@ export class NpcAnimation {
   turn = { target: 0, value: 0, bones: [] as UpperBone[], written: false, want: 0, aim: 0, head: false, held: 0 };
   /** Stood still, how far the hips and legs take an upper clip's torso turn: `value` radians, eased — see `tickBlade` */
   blade = { value: 0, root: null as null | UpperBone, stomach: null as null | UpperBone };
+  /** Moving whilst steadying a gun, the stomach turns back the gait's turn of the chest by `weight` — see `tickSquare` */
+  square = { weight: 0, stomach: null as null | UpperBone };
   /**
    * The left hand on their phaser whilst it charges, eased by `weight`. `base` is the pose's arm before the reach,
    * `wrote` what it wrote — see `tickSupport`
@@ -744,6 +746,34 @@ export class NpcAnimation {
     splitTwist(fore.bone.quaternion, tmpSwingFrom, tmpTwistFrom);
     splitTwist(fore.bone.quaternion.premultiply(bend), tmpSwingTo, tmpTwistTo);
     fore.written.copy(fore.bone.quaternion.multiplyQuaternions(tmpSwingTo, tmpTwistFrom));
+  }
+
+  /**
+   * Brings an arm's hand to `to` by `weight`, its elbow a hinge towards `elbowTo`. The arm's plane sets its roll,
+   * so it never takes a gait's. Its parent's world matrix must be current, as the gun's update leaves it
+   */
+  gripTo(side: Side, to: THREE.Vector3, weight: number, elbowTo: THREE.Vector3) {
+    const [upper, fore] = this.upperOf(side).bones;
+    const parent = upper?.bone.parent;
+    if (fore === undefined || parent == null) return;
+    upper.bone.updateMatrix();
+    upper.bone.matrixWorld.multiplyMatrices(parent.matrixWorld, upper.bone.matrix);
+    const shoulder = tmpShoulder.setFromMatrixPosition(upper.bone.matrixWorld);
+    /** The upper arm's length, as the forearm's */
+    const length = fore.bone.position.length() * tmpFrom.setFromMatrixScale(upper.bone.matrixWorld).x;
+    const reach = tmpWant.copy(to).sub(shoulder);
+    /** Half the elbow's bend: the arm is an isosceles triangle on `reach` */
+    const half = Math.acos(THREE.MathUtils.clamp(reach.length() / (2 * length), 0, 0.999));
+    reach.normalize();
+    const pole = tmpPole.copy(elbowTo).addScaledVector(reach, -elbowTo.dot(reach)).normalize();
+    const [cos, sin] = [Math.cos(half), Math.sin(half)];
+    // at rest the arm hangs along `-y` and bends ahead, `-z`
+    const down = tmpAlong.copy(reach).multiplyScalar(cos).addScaledVector(pole, sin);
+    const bend = tmpBendDir.copy(reach).multiplyScalar(sin).addScaledVector(pole, -cos);
+    tmpHinge.makeBasis(tmpHingeAxis.crossVectors(down, bend), down.negate(), bend.negate());
+    const world = tmpGripQuat.setFromRotationMatrix(tmpHinge);
+    upper.written.copy(upper.bone.quaternion.slerp(rotationOf(parent, tmpParentQuat).invert().multiply(world), weight));
+    fore.written.copy(fore.bone.quaternion.slerp(tmpGripQuat.setFromAxisAngle(xAxis, 2 * half), weight));
   }
 
   /** The living where their fall lies, with where they step aside to — see `npc-death` */
@@ -1377,10 +1407,12 @@ export class NpcAnimation {
     }
     putBack(this.blade.root);
     putBack(this.blade.stomach);
+    putBack(this.square?.stomach ?? null); // after the blade's, as it writes before
     this.putBackArm("left", this.support);
     this.putBackArm(this.clutch?.side ?? "left", this.clutch);
     undoOverBody(this.overBody);
     this.tickLieLook(delta);
+    this.tickSquare(delta);
     this.tickHead(delta, this.tickUpper(delta));
     this.tickBlade(delta);
     this.tickTurn(delta);
@@ -1505,7 +1537,10 @@ export class NpcAnimation {
     const at = gun.localToWorld(tmpSupport.fromArray(supportConfig.grip));
     const { ahead, up, out } = supportConfig.elbow;
     const elbow = tmpSupportElbow.set(-out, up, -ahead).applyAxisAngle(yAxis, this.npc.rotation.y);
-    this.reachTo("left", at, s.weight * s.weight * (3 - 2 * s.weight), elbow);
+    const weight = s.weight * s.weight * (3 - 2 * s.weight);
+    // stood, a gait's arm swing would roll the arm: crouched, it barely swings
+    if (this.crouched) this.reachTo("left", at, weight, elbow);
+    else this.gripTo("left", at, weight, elbow);
     s.wrote[0].copy(upper.bone.quaternion);
     s.wrote[1].copy(fore.bone.quaternion);
     s.written = true;
@@ -1548,6 +1583,31 @@ export class NpcAnimation {
     const back = tmpBladeBack.copy(above).invert().multiply(turn.invert()).multiply(above);
     stomach.base.copy(stomach.bone.quaternion);
     stomach.written.copy(stomach.bone.quaternion.premultiply(back));
+  }
+
+  /** Moving whilst the left hand steadies the gun, the chest faces ahead: else a run turns the shoulders, and the hand slips */
+  tickSquare(delta: number) {
+    const sq = (this.square ??= { weight: 0, stomach: null }); // none on an npc from before a hot reload
+    // not crouched: its gaits barely turn the chest
+    const on = this.support.on === true && this.moving === true && this.posture === "stand" && !this.crouched;
+    sq.weight = THREE.MathUtils.clamp(sq.weight + (on ? delta : -delta) / supportConfig.secs, 0, 1);
+    const root = this.blade.root?.bone;
+    const stomach = this.blade.stomach?.bone;
+    const chest = this.upper.torso[1]?.bone;
+    if (sq.weight === 0 || root === undefined || stomach?.parent == null || chest === undefined) return;
+    if (sq.stomach?.bone !== stomach) sq.stomach = newUpperBone(stomach);
+    if (sq.stomach === null) return;
+    chest.updateWorldMatrix(true, false);
+    // the chest's turn about the vertical, off the skeleton's root: read off its side, which stays level as it leans
+    const fromRoot = rotationOf(root, tmpSquareRoot).invert();
+    const side = tmpSquareAhead.set(1, 0, 0).applyQuaternion(rotationOf(chest, tmpSquareTurn).premultiply(fromRoot));
+    const w = sq.weight * sq.weight * (3 - 2 * sq.weight);
+    const turn = tmpSquareTurn.setFromAxisAngle(yAxis, Math.atan2(side.z, side.x) * w);
+    // as the stomach's parent sees it
+    const above = fromRoot.multiply(rotationOf(stomach.parent, tmpSquareParent));
+    const local = turn.premultiply(tmpSquareParent.copy(above).invert()).multiply(above);
+    sq.stomach.base.copy(stomach.quaternion);
+    sq.stomach.written.copy(stomach.quaternion.premultiply(local));
   }
 
   /** Works out the air in their lungs, for `NpcBreath` to draw, and has their body breathe with them */
@@ -2135,6 +2195,14 @@ function fadeBackIn(action: THREE.AnimationAction, secs: number) {
 type Fading = { _scheduleFading(secs: number, from: number, to: number): void };
 
 /** A bone as the pose left it, unless something since wrote over ours */
+/** `o`'s world rotation, as its `matrixWorld` was last updated: no walk up its parents */
+function rotationOf(o: THREE.Object3D, out: THREE.Quaternion) {
+  o.matrixWorld.decompose(tmpDecomposed, out, tmpDecomposedScale);
+  return out;
+}
+const tmpDecomposed = new THREE.Vector3();
+const tmpDecomposedScale = new THREE.Vector3();
+
 function putBack(b: null | UpperBone) {
   if (b?.bone.quaternion.equals(b.written) === true) b.bone.quaternion.copy(b.base);
 }
@@ -2217,6 +2285,16 @@ const tmpBladeTurn = new THREE.Quaternion();
 const tmpBladeBack = new THREE.Quaternion();
 const yAxis = new THREE.Vector3(0, 1, 0);
 const tmpSupportElbow = new THREE.Vector3();
+const tmpSquareRoot = new THREE.Quaternion();
+const tmpSquareAhead = new THREE.Vector3();
+const tmpSquareTurn = new THREE.Quaternion();
+const tmpSquareParent = new THREE.Quaternion();
+const tmpBendDir = new THREE.Vector3();
+const tmpHingeAxis = new THREE.Vector3();
+const tmpHinge = new THREE.Matrix4();
+const tmpGripQuat = new THREE.Quaternion();
+const tmpParentQuat = new THREE.Quaternion();
+const xAxis = new THREE.Vector3(1, 0, 0);
 const tmpShoulder = new THREE.Vector3();
 const tmpAlong = new THREE.Vector3();
 const tmpWant = new THREE.Vector3();
