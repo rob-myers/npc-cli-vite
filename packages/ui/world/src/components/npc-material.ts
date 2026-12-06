@@ -35,7 +35,7 @@ import { eyesConfig, ghostConfig, npcFxKinds, npcMaterialConfig, shroudConfig } 
 import { noirTone } from "../service/extra-fx";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
 import { alwaysShownSlot } from "../service/room-slots";
-import { selectAs } from "../service/tsl";
+import { bayer4, selectAs } from "../service/tsl";
 import type { State as WorldState } from "./World";
 
 /** An npc's uniforms: their values are written, so the material is never rebuilt */
@@ -105,7 +105,10 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   // moment its alpha started dropping
   const mainColor = vec4(
     mix(vec3(0).mul(positionLocal.y), mix(litRgb, dotScreen(litRgb), staticAmount(u)), u.colorScale),
-    skinTex.a.mul(fold).mul(shownFace(u)).mul(stippled(u, isPickMode)),
+    skinTex.a
+      .mul(fold)
+      .mul(shownFace(u))
+      .mul(stippled(u, isPickMode, bodyTint)),
   );
 
   // a label is a caption rather than a part of them: it fades over the WHOLE of its room's
@@ -266,28 +269,19 @@ function skinColor(w: World, u: NpcUniforms) {
 }
 
 /**
- * `0` on the screen pixels a ghost drops, else `1`: a ghost shot's, else their `ghost` effect's. A uniform branch.
- * None are dropped when picking: its few pixels could all be dropped ones.
+ * `0` on the screen pixels dropped, else `1`: a ghost's share, or their room's fade, all of them once it is dark.
+ * A uniform branch. None are dropped when picking: its few pixels could all be dropped ones.
  */
-function stippled(u: NpcUniforms, isPickMode: THREE.Node<"bool">) {
+function stippled(u: NpcUniforms, isPickMode: THREE.Node<"bool">, bodyTint: THREE.Node<"float">) {
   return Fn(() => {
     const shown = float(1).toVar();
     const isGhost = u.fxKind.equal(ghostKind);
-    If(isPickMode.not().and(isGhost.or(u.stipple.greaterThan(0))), () => {
+    If(isPickMode.not().and(isGhost.or(u.stipple.greaterThan(0)).or(bodyTint.lessThan(1))), () => {
       const amount = u.stipple.max(select(isGhost, u.fxAmount, 0));
-      shown.assign(step(amount.mul(ghostConfig.stipple), bayer4()));
+      shown.assign(step(amount.mul(ghostConfig.stipple).max(bodyTint.oneMinus()), bayer4()));
     });
     return shown;
   })();
-}
-
-/** A 4x4 ordered dither's threshold at this screen pixel, in `(0, 1)`: half of them below `0.5` in a checkerboard */
-function bayer4() {
-  const p = screenCoordinate.xy.floor();
-  const bayer2 = (q: THREE.Node<"vec2">) => q.x.mul(2).add(q.y.mul(3)).mod(4);
-  const fine = bayer2(p.mod(2));
-  const coarse = bayer2(p.div(2).floor().mod(2));
-  return fine.mul(4).add(coarse).add(0.5).div(16);
 }
 
 /** Ambient, plus the player's light, plus more whilst lit or in the player's room: the light takes what the ambient leaves */

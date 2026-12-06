@@ -7,6 +7,7 @@ import {
   Fn,
   float,
   fwidth,
+  If,
   mix,
   normalize,
   normalLocal,
@@ -31,7 +32,7 @@ import {
   gunStripY,
   isHole,
 } from "./phaser-gun";
-import { varyingAs } from "./tsl";
+import { bayer4, varyingAs } from "./tsl";
 
 export const MAX_PHASERS = 128;
 
@@ -233,7 +234,10 @@ export function gunNodes(
   const vForward = vLocal.w;
   const colorNode = Fn(() => {
     const a = view.objectPick.notEqual(0).select(0, vSeen.mul(view.foldNode));
-    Discard(a.lessThan(1 / 512));
+    // dithered away as its room fades, as their body is: a whole gun's branch, so shown it costs nothing
+    If(a.lessThan(1), () => {
+      Discard(a.oneMinus().greaterThan(bayer4()));
+    });
     // each face edged in a line a constant few pixels wide: pixels to the nearest of its triangle's edges that is its face's
     const toEdge = (b: THREE.Node<"float">) => b.div(fwidth(b).max(1e-6)) as THREE.Node<"float">;
     const fromEdge = toEdge(vBary.x).min(toEdge(vBary.y)).min(toEdge(vBary.z));
