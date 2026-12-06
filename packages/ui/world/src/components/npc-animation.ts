@@ -1438,7 +1438,12 @@ export class NpcAnimation {
         rotation.y = t.start + t.diff * p * p * (3 - 2 * p) + t.v0 * t.duration * p * (1 - p) * (1 - p);
       }
     } else if (face.rate > 0) {
-      rotation.y += deltaAngle(rotation.y, face.target) * (1 - Math.exp(-5 * delta * face.rate));
+      const turn = deltaAngle(rotation.y, face.target) * (1 - Math.exp(-5 * delta * face.rate));
+      // a raised phaser swings no faster than `aimTurnRad`
+      const { key, target } = this.upper;
+      const { upper, avoid } = poseConfig.poses.aim;
+      const most = target === 1 && (key === upper || key === avoid) ? poseConfig.aimTurnRad * delta : Infinity;
+      rotation.y += THREE.MathUtils.clamp(turn, -most, most);
     }
   }
 

@@ -177,6 +177,8 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 - Turning to face their aim or look, the gun is tested at up to `turnSteps` (4) bearings `turnStepRad` (0.25) apart
   on the way too (`turnBearings`), so a fast turn draws in before it sweeps into someone. What it meets there it
   meets now, so it swaps at the quick pace, as does a swap of the clip under the avoid key (`setAvoidClip`).
+- A raised phaser turns them at most `aimTurnRad` (5 rad/s), as a held gun swings no faster: a half turn takes 0.6s.
+  It bounds how far the gun sweeps before a cast answers. The leads catch the rest.
 - An arm is in the way when the two guns come within `2 * armWidth` (`segsApart`), but only an arm up now, not drawn
   in. So of two that would meet, whoever raised first keeps it, and only the other draws in. One further off than two
   arms' reach is skipped before its gun is found (`raisedArmMeets`).
