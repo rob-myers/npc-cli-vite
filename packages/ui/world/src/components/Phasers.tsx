@@ -54,6 +54,7 @@ import {
   type Tilt,
   tipOf,
   turnBearings,
+  wallAtGunSide,
 } from "../service/phaser-arm";
 import {
   advanceBeam,
@@ -375,6 +376,7 @@ export default function Phasers() {
             npcSoon: false,
             drawsIn: false,
             wrist: 0,
+            sideProbe: { x: NaN, y: NaN, ry: NaN, secs: -Infinity, wall: false },
             hip: false,
             hipHit: false,
             npcPolledSecs: -Infinity,
@@ -1305,10 +1307,20 @@ export default function Phasers() {
           state.holds(npc.key);
         // raised, a `tuck` skin draws it in for someone close or a wall, else tucks it. Lowered, it flips
         // a clip being let go of is kept: a swap would swing the arm on the way down
-        if (npc.muzzleAvoid === "tuck" && (armed === true || anim.upper.target === 1)) {
+        if (armed === true || anim.upper.target === 1) {
+          /** Shown by a wall at the gun's side, the original flip: the out one reaches 7cm wider */
+          const byWall =
+            anim.upper.key === clips.avoid &&
+            anim.upper.target === 1 &&
+            wallAtGunSide(npc, arm, w.gameTime.now(), npc.key === w.player.key);
+          const flipClip = byWall ? "phaser_aim_avoid" : clips.avoid;
           // fully crouched, tucked it met their thighs: at the hip it clears them
-          const flip = armed === false || arm.hipHit || (arm.drawsIn !== true && anim.crouchLevel === 2);
-          const clip = flip ? clips.avoid : arm.drawsIn === true ? "phaser_aim_draw_in" : "phaser_aim_tuck";
+          const flip =
+            npc.muzzleAvoid === "flip" ||
+            armed === false ||
+            arm.hipHit ||
+            (arm.drawsIn !== true && anim.crouchLevel === 2);
+          const clip = flip ? flipClip : arm.drawsIn === true ? "phaser_aim_draw_in" : "phaser_aim_tuck";
           npc.setAvoidClip(clip, arm.npcSoon ? phaserConfig.quickDrawInSecs : undefined); // quick if contact is due
         }
         arm.hip = armed === true && avoid && npc.clips[clips.avoid] === w.npc.clips.phaser_aim_draw_in;

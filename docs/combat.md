@@ -106,8 +106,10 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   folding at the elbow first (`fold`, `foldMix`), else the swap swung the hand out ahead.
   - Its forearm leans 15° out from the original flip's, `phaser_aim_avoid` (`outLean` in `gen-clip-keys phaser_aim`).
     The gun turns 13° at the grip (`gunWrist`, `outWristRad`), its barrel upright from behind.
-  - The original's tight fold put the gun into the upper arm. It is kept for now, and `poseConfig.poses.aim.avoid`
-    chooses between the two. The new one is wider, so may want a wider agent.
+  - The original's tight fold puts the gun into the upper arm, but it is 7cm narrower. So whilst the flip shows with
+    under `outRoomM` (0.15m) of navmesh to their right, it plays instead. `wallAtGunSide` probes once a poll, and only
+    once they move or turn (`recastMoved`). `setAvoidClip` swaps it in under the same key, giving them their own
+    clips when first needed. It still pierces a wall about 4cm, side-on at the navmesh's edge.
 - **tuck**, `phaser_aim_tuck`: by an obstacle or shield, a target unseen or an aim too steep, stood or half crouched. Tight at the waist, its
   muzzle still ahead. Stood still, the hips and legs turn with the shoulders (`bladeConfig`). The left hand takes the
   gun too whilst free of psi, a reach or a gesture (`tuckGrip`).

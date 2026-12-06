@@ -93,6 +93,8 @@ export type ArmEntry = {
   drawsIn: boolean;
   /** Radians the gun last turned at the wrist — see `gunWrist` */
   wrist: number;
+  /** Where they stood and faced at the last gun-side probe, when, and whether a wall was close — see `wallAtGunSide` */
+  sideProbe: { x: number; y: number; ry: number; secs: number; wall: boolean };
   /** Drawn in to the hip (`phaser_aim_draw_in`), from which it still aims and fires */
   hip: boolean;
   /** Drawn in to the hip, the gun would meet someone, as last polled: so it flips instead */
@@ -529,6 +531,8 @@ export const phaserConfig = {
   restRoll: Math.PI / 2,
   /** Radians the gun turns at the wrist in `phaser_aim_avoid_out`, so its barrel stands upright seen from behind */
   outWristRad: THREE.MathUtils.degToRad(13),
+  /** Metres of navmesh to their right under which a flip plays the original: the out one reaches 0.1m past its edge */
+  outRoomM: 0.15,
   /** Seconds they stay drawn in at least — longer whilst something stays in reach */
   holdSecs: 0.5,
   drawInSecs: 0.3,
@@ -658,6 +662,19 @@ export function gunWrist(npc: Npc, arm: ArmEntry) {
   return (arm.wrist = out
     ? outWristRad * eased(upper.blend) * eased(upper.swap)
     : Math.min(arm.wrist, outWristRad * (1 - eased(upper.swap))));
+}
+
+/** A wall within `outRoomM` at their right, the gun's side. Probed once a poll, and only once they move or turn */
+export function wallAtGunSide(npc: Npc, arm: ArmEntry, secs: number, player: boolean) {
+  const { outRoomM, recastMoved, sampleSecs, npcPollSecs } = phaserConfig;
+  const p = (arm.sideProbe ??= { x: NaN, y: NaN, ry: NaN, secs: -Infinity, wall: false }); // undefined from before hmr
+  if (secs - p.secs < (player ? sampleSecs : npcPollSecs)) return p.wall;
+  p.secs = secs;
+  const { point, rotation } = npc;
+  const still = Math.hypot(point.x - p.x, point.y - p.y) < recastMoved;
+  if (still && Math.abs(deltaAngle(p.ry, rotation.y)) < recastMoved) return p.wall;
+  const wall = npc.anim.roomBy("right", outRoomM) < outRoomM;
+  return Object.assign(p, { x: point.x, y: point.y, ry: rotation.y, wall }).wall;
 }
 
 export const muzzle = new THREE.Vector3(...phaserConfig.beamFrom);

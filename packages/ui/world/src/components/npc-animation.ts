@@ -900,14 +900,17 @@ export class NpcAnimation {
 
   /** Whether a wall is within `armInSide` ahead of them or to their right, the gun's side */
   isWallByArm() {
-    const { nodeRef, point, rotation } = this.npc;
-    if (nodeRef === null) return false;
     const { armInSide } = npcConfig.dist;
-    const [ahead, right] = [
-      { x: -Math.sin(rotation.y), y: -Math.cos(rotation.y) },
-      { x: Math.cos(rotation.y), y: -Math.sin(rotation.y) },
-    ];
-    return [ahead, right].some((way) => this.npc.roomAhead(point, nodeRef, armInSide, way, way).room < armInSide);
+    return this.roomBy("ahead") < armInSide || this.roomBy("right") < armInSide;
+  }
+
+  /** Metres of navmesh ahead of them or to their right, up to `depth`. `Infinity` off it */
+  roomBy(way: "ahead" | "right", depth: number = npcConfig.dist.armInSide) {
+    const { nodeRef, point, rotation } = this.npc;
+    if (nodeRef === null) return Infinity;
+    const [sin, cos] = [Math.sin(rotation.y), Math.cos(rotation.y)];
+    const dir = way === "ahead" ? { x: -sin, y: -cos } : { x: cos, y: -sin };
+    return this.npc.roomAhead(point, nodeRef, depth, dir, dir).room;
   }
 
   /**

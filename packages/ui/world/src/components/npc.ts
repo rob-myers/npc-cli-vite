@@ -832,14 +832,14 @@ export class Npc {
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
   }
 
-  /** Plays `clip` in place of `phaser_aim_avoid`, their arms easing over `secs`. Only with a skin's `muzzleAvoid` */
+  /** Plays `clip` in place of the phaser's avoid clip, their arms easing over `secs` */
   setAvoidClip(clip: AnimationClipKey, secs?: number) {
-    if (this.skinClips === null) return;
     const key = poseConfig.poses.aim.avoid;
     const { clips } = this.w.npc;
     const own = clips[clip];
     const next = own.tracks.length > 0 ? own : clips[key];
-    if (this.skinClips[key] === next) return;
+    if (this.clips[key] === next) return;
+    this.skinClips ??= { ...clips }; // their own, so no one else's changes
     this.skinClips[key] = next;
     this.anim.reswapUpper(key, secs);
   }
