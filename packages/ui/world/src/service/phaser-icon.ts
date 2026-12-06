@@ -93,18 +93,18 @@ const facesByKey = Object.fromEntries(phaserIconKeys.map((key) => [key, facesOf(
   ReturnType<typeof facesOf>
 >;
 
-/** Projected points to the icon, fitted to `keys` alike, a little left of centre */
-const fitTo = (keys: PhaserIconKey[]) => {
-  const points = keys.flatMap((key) => facesByKey[key].flatMap((f) => f.points));
+/** Projected points to the icon, fitted to `faces` alike within `edge`, a little left of centre */
+const fitTo = (faces: ReturnType<typeof facesOf>, edge = margin) => {
+  const points = faces.flatMap((f) => f.points);
   const [minX, maxX] = [Math.min(...points.map((p) => p.x)), Math.max(...points.map((p) => p.x))];
   const [minY, maxY] = [Math.min(...points.map((p) => p.y)), Math.max(...points.map((p) => p.y))];
-  const scale = (size - 2 * margin) / Math.max(maxX - minX, maxY - minY);
+  const scale = (size - 2 * edge) / Math.max(maxX - minX, maxY - minY);
   return ({ x, y }: Pt) => ({
     x: round((x - (minX + maxX) / 2) * scale + size / 2 + shift),
     y: round((y - (minY + maxY) / 2) * scale + size / 2),
   });
 };
-const [bareFit, attachedFit] = [fitTo(["none"]), fitTo(gunAttachments)];
+const [bareFit, attachedFit] = [fitTo(facesByKey.none), fitTo(gunAttachments.flatMap((key) => facesByKey[key]))];
 
 /** The beam along the barrel to the icon's right edge */
 const beamDir = { x: ca, y: sa * se };
@@ -113,8 +113,15 @@ const beamDir = { x: ca, y: sa * se };
 const faceShade = (n: number[]) => 1 + 0.32 * n[0] - 0.26 * Math.abs(n[1]);
 const glowShade = (n: number[]) => 1 + 0.15 * n[0] - 0.15 * Math.abs(n[1]);
 
+/** The holster's leather by box name: the holster, its rim, and the belt it hangs from */
+const leatherColors: Record<string, string> = { holster: "#5a4232", rim: "#3b2a20", belt: "#26211d" };
+
 /** A face's fill put away and drawn. An attachment is white, untoned, its emitters holes */
-const fillsOf = ({ kind, tone }: GunBox, n: number[], attached: boolean) => {
+const fillsOf = ({ kind, tone, name }: GunBox, n: number[], attached: boolean) => {
+  if (name in leatherColors) {
+    const fill = shade(leatherColors[name], faceShade(n));
+    return { off: fill, armed: fill };
+  }
   const body = attached ? shade(gunColors.attach, faceShade(n)) : shade(gunColors.iconGun, tone * faceShade(n));
   if (kind === "emitter") {
     const off = attached ? shade(gunColors.hole, faceShade(n)) : body;
@@ -137,27 +144,71 @@ const pathOf = (points: Pt[], closed: boolean, toIcon: (p: Pt) => Pt) =>
     .map(({ x, y }) => `${x} ${y}`)
     .join(" ")}${closed ? "Z" : ""}`;
 
-/**
- * By key, its faces farthest first: each its path, its edges, and its `fill`, else its fill put away and drawn
- * (`attached` if the attachment's). And where its beam leaves and meets the icon's edge
- */
+/** Each face's path, its edges, and its `fill`, else its fill put away and drawn (`attached` if an attachment's) */
+const iconFaces = (faces: ReturnType<typeof facesOf>, toIcon: (p: Pt) => Pt, attachedOf?: GunBox[]) =>
+  faces.map(({ box, normal, points, edges }) => {
+    const attached = attachedOf?.includes(box) === true;
+    return {
+      d: pathOf(points, true, toIcon),
+      edges: edges.map((e) => pathOf(e, false, toIcon)).join(" "),
+      ...fillOf(fillsOf(box, normal, attached)),
+      ...(attached && { attached: true as const }),
+    };
+  });
+
+/** By key, its faces farthest first, and where its beam leaves and meets the icon's edge */
 export const phaserIcons = Object.fromEntries(
   phaserIconKeys.map((key) => {
     const toIcon = key === "none" ? bareFit : attachedFit;
     const from = toIcon(project(key === "none" ? muzzleOf(null) : enlarge(muzzleOf(key))));
     const to = { x: size - 2, y: round(from.y + ((size - 2 - from.x) * beamDir.y) / beamDir.x) };
-    const faces = facesByKey[key].map(({ box, normal, points, edges }) => {
-      const attached = key !== "none" && enlarged[key].includes(box);
-      return {
-        d: pathOf(points, true, toIcon),
-        edges: edges.map((e) => pathOf(e, false, toIcon)).join(" "),
-        ...fillOf(fillsOf(box, normal, attached)),
-        ...(attached && { attached: true as const }),
-      };
-    });
+    const faces = iconFaces(facesByKey[key], toIcon, key === "none" ? undefined : enlarged[key]);
     return [key, { faces, beam: { from, to } }];
   }),
 ) as Record<PhaserIconKey, PhaserIcon>;
+
+/** Turned muzzle down, its grip behind, as worn on the hip: `x` up becomes back, `-y` forward becomes down */
+const turnDown = (box: GunBox): GunBox => ({
+  ...box,
+  min: [box.min[1], -box.max[0], box.min[2]],
+  max: [box.max[1], -box.min[0], box.max[2]],
+});
+const leather = (name: string, min: GunBox["min"], max: GunBox["max"]): GunBox => ({
+  name,
+  min,
+  max,
+  kind: "body",
+  tone: 1,
+});
+/**
+ * Over the gun from the muzzle back to the grip, which stands out of it: round its body, then narrower round its
+ * barrel. A darker rim round its mouth, and a belt through its back, so it reads as a holster worn
+ */
+const holster = [
+  leather("holster", [-0.43, -0.175, -0.055], [-0.33, -0.055, 0.055]),
+  leather("holster", [-0.585, -0.17, -0.045], [-0.4, -0.07, 0.045]),
+  leather("rim", [-0.35, -0.185, -0.062], [-0.33, -0.045, 0.062]),
+  leather("belt", [-0.42, -0.045, -0.16], [-0.35, -0.025, 0.16]),
+];
+/** Stretched across, about the holster's middle, so the gun and holster read as wide as the drawn gun does */
+const [widen, widenAbout] = [1.35, -0.125];
+const widened = (box: GunBox): GunBox => ({
+  ...box,
+  min: [box.min[0], widenAbout + (box.min[1] - widenAbout) * widen, box.min[2] * widen],
+  max: [box.max[0], widenAbout + (box.max[1] - widenAbout) * widen, box.max[2] * widen],
+});
+/** The holster's top: the gun is drawn only above it, else its body, whose middle is above, paints over the holster */
+const holsterTop = Math.max(...holster.map((box) => box.max[0]));
+const aboveHolster = gunBoxes
+  .map(turnDown)
+  .filter((box) => box.max[0] > holsterTop)
+  .map((box): GunBox => ({ ...box, min: [Math.max(box.min[0], holsterTop), box.min[1], box.min[2]] }));
+const stowedFaces = facesOf([...aboveHolster, ...holster].map(widened));
+/** Taller than wide, so fitted closer to the edge, else it reads narrow beside the others */
+const stowedFit = fitTo(stowedFaces, 2);
+
+/** Put away by `stow`: the bare gun in a holster, as `phaserIcons` draws, with no beam */
+export const phaserStowedIcon: Pick<PhaserIcon, "faces"> = { faces: iconFaces(stowedFaces, stowedFit) };
 
 export type PhaserIcon = {
   faces: ({ d: string; edges: string; attached?: true } & ({ fill: string } | Fills))[];

@@ -469,6 +469,9 @@ export default function Phasers() {
       isArmed(npcKey) {
         return state.arms.get(npcKey)?.armed === true;
       },
+      isStowed(npcKey) {
+        return state.stowed.has(npcKey) && w.e.hasItem(npcKey, "phaser") === true;
+      },
       isCharging(npcKey) {
         return state.arms.get(npcKey)?.charge != null;
       },
@@ -481,10 +484,17 @@ export default function Phasers() {
       stow(...npcKeys) {
         for (const npcKey of npcKeys) {
           state.stowed.add(npcKey);
+          const gun = state.arms.get(npcKey)?.beam.gun;
+          if (gun !== undefined) gun.presence = 0; // gone at once, not shrunk into the hand
           const anim = w.n?.[npcKey]?.anim;
           anim?.setNearWall(anim.nearWall, anim.wallRoom); // an arm a wall drew in lets go
         }
-        state.disarm(...npcKeys); // its `sync` fades the gun, even if already lowered
+        state.disarm(...npcKeys); // its `sync` lowers the arm, even if already lowered
+      },
+      unstow(npcKey) {
+        if (state.stowed.delete(npcKey) === false) return;
+        state.hold(npcKey); // in hand again, lowered
+        state.sync();
       },
       isCooling(npcKey) {
         const cool = state.arms.get(npcKey)?.cool;
@@ -1753,8 +1763,12 @@ export type State = PhaserUniforms & {
   isCharging(npcKey: string): boolean;
   /** Lets the left hand steady it, as by default stood or half crouched, or never: kept until changed */
   steady(npcKey: string, on: boolean): void;
-  /** Puts it away: lowered, and the gun fades from their hand until drawn again by `arm` */
+  /** Puts it away: lowered, and the gun gone from their hand at once until drawn again by `arm` or `unstow` */
   stow(...npcKeys: string[]): void;
+  /** Carried but put away by `stow` */
+  isStowed(npcKey: string): boolean;
+  /** Draws it from `stow` into their hand, lowered */
+  unstow(npcKey: string): void;
   /** Draining after a cancelled charge: none charges until it ends */
   isCooling(npcKey: string): boolean;
   /** Armed, and drawn in: `phaser_aim_avoid`, or lain, rested */
