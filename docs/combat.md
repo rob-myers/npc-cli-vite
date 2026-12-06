@@ -71,6 +71,8 @@ has it in their right hand, raised or not (`w.phasers.holds`). Sat or lain it sh
 - **Steadied.** Raised, stood or half crouched, the left hand steadies the gun by default (`anim.support`,
   `supportConfig`). Psi raised or an item in that hand keeps it off. `w.phasers.steady(npcKey, false)` makes them
   one-handed until set back.
+- **Held up.** Lowered and held up out of the way (the flip), fully crouched or running, the left hand holds the gun
+  too (`heldUp`), so a crouched walk's arm swing never reaches a low obstacle ahead. Not half crouched.
 
 ### Each tick
 

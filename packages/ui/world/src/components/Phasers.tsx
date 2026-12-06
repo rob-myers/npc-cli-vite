@@ -1035,14 +1035,17 @@ export default function Phasers() {
         const steadied = arm.armed === true && arm.oneHanded !== true && posture === "stand" && crouchLevel < 2;
         const shownClip = upper.target === 1 && upper.key !== null ? npc.clips[upper.key].name : null;
         const gripClip = shownClip === "phaser_aim_tuck" || shownClip === "phaser_aim_draw_in";
+        /** Lowered and held up out of the way, fully crouched or running: the left hand holds it too, so its swing keeps in */
+        const heldUp =
+          arm.armed === false && upper.target === 1 && upper.key === aimClips(posture).avoid && crouchLevel !== 1;
         /** Psi raised, asked only when it may give way to the left hand, or keep it */
-        const psi = arm.armed === true && (steadied || gripClip) && w.e.isPsiRaised(npc.key);
+        const psi = (arm.armed === true ? steadied || gripClip : heldUp) && w.e.isPsiRaised(npc.key);
         const leftFree = upperLeft.key === null || isPhaserPose(upperLeft.key);
-        /** Steadied or tucked, the left hand takes the gun too, if it is free and psi is not raised */
-        const grip = (steadied || shownClip === "phaser_aim_tuck") && leftFree && psi === false;
+        /** Steadied, tucked or held up, the left hand takes the gun too, if it is free and psi is not raised */
+        const grip = (steadied || shownClip === "phaser_aim_tuck" || heldUp) && leftFree && psi === false;
         /** At the hip, the left hand steadies it, lowering psi */
         const hipGrip = shownClip === "phaser_aim_draw_in" && (leftFree || psi);
-        npc.anim.support.on = arm.armed === true && (grip || hipGrip);
+        npc.anim.support.on = (arm.armed === true || heldUp) && (grip || hipGrip);
         if (hipGrip && psi) {
           w.e.setPsi(false, npc.key); // the left hand leaves their temple for the gun
           w.hud?.update();
