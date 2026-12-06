@@ -625,12 +625,13 @@ const crouchClips = {
     armOut: 20,
     foreX: 40,
   }),
+  /** Feet level, hips back: the knees keep within 0.2m ahead, so it fits by low cover at the navmesh's edge */
   crouch_half: crouchStill("crouch_half", {
     down: 5,
-    back: -1,
+    back: 2.5,
     lean: 38,
     splay: 1.8,
-    stagger: 4,
+    stagger: 0,
     toeOut: 25,
     breathe: 3,
     rise: 0.15,

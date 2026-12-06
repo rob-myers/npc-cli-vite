@@ -13,8 +13,9 @@ shooting. The ONLY doc for it. Carrying items and the bar are in `docs/inventory
 
 ![crouching: the c key, and dropping for whoever is ahead](combat/crouch-states.svg)
 
-Two crouches: `crouch_half`, a staggered crouch leant forward, the left foot ahead, and `crouch_cover`, a full squat
-behind cover such as a sofa. Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as
+Two crouches: `crouch_half`, a crouch leant forward, the feet level and the hips back, and `crouch_cover`, a full
+squat behind cover such as a sofa. Each keeps its knees within 0.2m ahead, inside the navmesh's edge by low cover.
+Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as
 `anim.crouchLevel`, `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in that
 crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep.
 Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of `halfSneak` and `halfStrafe` in
