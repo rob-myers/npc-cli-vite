@@ -21,7 +21,7 @@ import { AnimatePresence, type MotionValue, motion, useDragControls, useMotionVa
 import { memo, useContext, useEffect, useReducer, useRef, useState } from "react";
 import type { ItemKind } from "../const.env";
 import { gunAttachments, gunColors } from "../service/phaser-gun";
-import { type PhaserIconKey, phaserIconConfig, phaserIcons } from "../service/phaser-icon";
+import { type PhaserIconKey, phaserIconConfig, phaserIcons, phaserStowedIcon } from "../service/phaser-icon";
 import { beamStyles, defaultLook, type PhaserLook } from "../service/phaser-look";
 import { getWorldStore, type HudLayout } from "../service/storage";
 import { WorldContext } from "./world-context";
@@ -190,6 +190,8 @@ export default function WorldHud() {
       press(index) {
         if (w.client === true) return;
         if (index === 0) w.player.togglePsi();
+        // stowed, a press draws it lowered
+        else if (index === 1 && w.phasers?.isStowed(w.player.key) === true) w.phasers.unstow(w.player.key);
         else if (index === 1) w.player.toggleArm();
         else if (index > 2) {
           const def = state.getItems()[index - 3];
@@ -243,7 +245,7 @@ export default function WorldHud() {
           el.classList.toggle("blocked", blocked);
           // raised: "aim" whilst Space is held, else "drawn". Lowered: "gaze" following the pointer, else the focal distance
           const word = armed
-            ? w.phasers.isSteadied(key) === true
+            ? w.player.look.far !== null
               ? "aim"
               : "drawn"
             : `${gaze ? "gaze" : "focal"}${far !== null ? " max" : ""}`;
@@ -401,6 +403,7 @@ export default function WorldHud() {
   const psiOn = w.e.isPsiRaised();
   const hasPhaser = w.e.hasItem(playerKey, "phaser");
   const armed = w.phasers?.isArmed(playerKey) === true;
+  const stowed = w.phasers?.isStowed(playerKey) === true;
   /** None before the canvas: their refs watch it each frame */
   const kept = w.threeReady === true ? state.getKept() : [];
   const toasts = w.threeReady === true ? state.getToasts() : [];
@@ -457,16 +460,18 @@ export default function WorldHud() {
             e.preventDefault();
             if (opts.menu?.length) state.set({ menu: { index, el: e.currentTarget } });
           }}
-          // touch has no right-click: a hold opens the menu, and a scroll of the row calls it off
+          // a hold does `onLong`, else on touch, which has no right-click, opens the menu. A scroll of the row calls it off
           onPointerDown={(e) => {
             state.longPressed = false;
-            if (e.pointerType !== "touch" || !opts.menu?.length) return;
+            const { onLong } = opts;
+            if (e.button !== 0 || (onLong === undefined && (e.pointerType !== "touch" || !opts.menu?.length))) return;
             const el = e.currentTarget;
             window.clearTimeout(state.pressTimer);
             state.pressTimer = window.setTimeout(() => {
               if (state.dragged === true) return;
               state.longPressed = true;
-              state.set({ menu: { index, el } });
+              if (onLong !== undefined) onLong();
+              else state.set({ menu: { index, el } });
             }, longPressMs);
           }}
           onPointerUp={() => window.clearTimeout(state.pressTimer)}
@@ -647,15 +652,19 @@ export default function WorldHud() {
               {slot(
                 1,
                 {
-                  title: dead ? "phaser (deactivated)" : "phaser",
+                  title: dead ? "phaser (deactivated)" : stowed ? "phaser (stowed)" : "phaser",
                   hotkey: "e",
                   had: hasPhaser,
                   active: armed,
                   plain: true,
                   drop: hasPhaser ? "phaser" : undefined,
+                  onLong: hasPhaser && !stowed ? () => w.phasers?.stow(playerKey) : undefined,
                   // dropped without drawing it first, and with the phaser debug its look
                   menu: hasPhaser
                     ? [
+                        stowed
+                          ? { label: "draw", run: () => w.phasers?.unstow(playerKey) }
+                          : { label: "stow", run: () => w.phasers?.stow(playerKey) },
                         { label: "drop", run: () => state.drop("phaser") },
                         ...(w.debug?.hudDebugShown.includes("phaser") === true ? state.lookMenu() : []),
                       ]
@@ -664,6 +673,7 @@ export default function WorldHud() {
                 <>
                   <PhaserIcon
                     armed={armed}
+                    stowed={stowed}
                     locked={w.phasers?.isLocked(playerKey) === true}
                     dead={dead}
                     attachment={hasPhaser ? (w.phasers?.lookOf(playerKey).attachment ?? null) : null}
@@ -1268,11 +1278,14 @@ const ItemIcon = memo(function ItemIcon({ kind }: { kind: ItemKind | "keychain" 
 /** The gun `Phasers` draws with its attachment, its boxes turned a little towards us (`gen-phaser-icon`), and whilst `locked` its beam */
 const PhaserIcon = memo(function PhaserIcon({
   armed,
+  stowed,
   locked,
   dead,
   attachment,
 }: {
   armed: boolean;
+  /** Put away: in its holster (`phaserStowedIcon`) */
+  stowed: boolean;
   locked: boolean;
   /** Deactivated: a padlock by its top right corner, e.g. by a shield of another frequency */
   dead: boolean;
@@ -1282,6 +1295,7 @@ const PhaserIcon = memo(function PhaserIcon({
     faces,
     beam: { from, to },
   } = phaserIcons[attachment ?? "none"];
+  const shown = stowed ? phaserStowedIcon.faces : faces;
   const beam = `M${from.x} ${from.y} ${to.x} ${to.y}`;
   return (
     // shifted, as the gun's drawing spans x 0 to 52: centred, it lines up with psi and the keys
@@ -1306,7 +1320,7 @@ const PhaserIcon = memo(function PhaserIcon({
         </mask>
       </defs>
       <g strokeLinecap="round">
-        {faces.map((face) => (
+        {shown.map((face) => (
           <g key={face.d}>
             {/* one fill, else its own put away and drawn */}
             <path d={face.d} fill={"fill" in face ? face.fill : armed ? face.armed : face.off} />
@@ -1591,6 +1605,8 @@ type SlotOpts = {
   plain?: true;
   /** What a right-click on it offers */
   menu?: SlotMenuItem[];
+  /** What a long press does, by mouse or touch, in place of touch opening the menu */
+  onLong?: () => void;
 };
 
 export type State = {

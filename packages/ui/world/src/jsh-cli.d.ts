@@ -119,7 +119,8 @@ declare namespace JshCli {
         choice: string;
       }
     | { key: "talk-tell"; threadKey: string; npcKey: string; to: string; text: string }
-    | { key: "started-moving"; npcKey: string }
+    /** `auto` when a behaviour asked for the move, e.g. sidestep */
+    | { key: "started-moving"; npcKey: string; auto?: boolean }
     | {
         /** A move was asked of them, at once, even whilst paused: `meta` is its destination's */
         key: "move-requested";
@@ -375,6 +376,8 @@ declare namespace JshCli {
     far?: boolean;
     /** Shuffle however far, walking or not: else only a short move from rest does. `false` never — see `w.e.canShuffle` */
     shuffle?: boolean;
+    /** Half crouched, sneak rather than stride: for this move alone */
+    sneak?: boolean;
   };
   /** Whilst strafing, a look eases them round without stopping — see `npc.anim.face.aim` */
   type LookOpts = {

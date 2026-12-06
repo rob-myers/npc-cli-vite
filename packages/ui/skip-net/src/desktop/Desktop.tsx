@@ -153,7 +153,7 @@ export function Desktop() {
             <div
               key={win.id}
               // its grid box stays put whilst its tile moves, so only the tile takes the pointer
-              className={cn(slot && "group pointer-events-none", win.fit && fittingClass)}
+              className={cn((slot || state.showDesktop) && "group pointer-events-none", win.fit && fittingClass)}
               style={{ zIndex: win.z + 1 }}
               onPointerDownCapture={() => state.bringToFront(win.id)}
               onClickCapture={(e) => {
@@ -164,8 +164,9 @@ export function Desktop() {
             >
               <div
                 className={cn(
-                  "size-full origin-top-left transition-transform duration-300 ease-out",
+                  "size-full origin-top-left transition-[transform,opacity] duration-300 ease-out",
                   slot && "pointer-events-auto cursor-pointer *:pointer-events-none",
+                  state.showDesktop && "opacity-0",
                 )}
                 style={slot && { transform: `translate(${slot.dx}px, ${slot.dy}px) scale(${slot.scale})` }}
               >

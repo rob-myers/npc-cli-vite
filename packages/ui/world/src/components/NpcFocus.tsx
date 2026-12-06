@@ -1,6 +1,6 @@
 import { cn, useStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
-import { Fragment, useContext, useEffect } from "react";
+import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { hitConfig, psiActions } from "../const.npc";
 import { type Aim, aimToRay, alongAim, npcOnRay } from "../service/aim-target";
@@ -21,7 +21,7 @@ import { WorldContext } from "./world-context";
 
 /**
  * Who targets whom. A raised phaser targets whoever its ray meets, of those in the rooms its last cast passed
- * through: the player's Space fires. Psi focuses on someone to act on them. See `docs/engagements.md`
+ * through: the player's Space fires. Psi focuses on someone to act on them. See `docs/combat.md`
  */
 export default function NpcFocus() {
   const w = useContext(WorldContext);
@@ -112,30 +112,14 @@ export default function NpcFocus() {
         camera.updateMatrixWorld(); // as it is this frame, not the last
         const toScreenAt = (point: THREE.Vector3) => toScreen(point, camera, canvas, box);
         const onScreen = (npc: Npc, bone: string) => toScreenAt(bodyPartPoint(npc, bone, tmpPoint));
-        /** Each target's dots, in turn */
-        const dotsOn = new Map<Npc, HTMLElement[]>();
-        const addDot = (on: Npc, el: HTMLElement) => {
-          const els = dotsOn.get(on);
-          if (els === undefined) dotsOn.set(on, [el]);
-          else els.push(el);
-        };
-
         for (const entry of state.phasers.values()) {
           const aiming = entry.aim != null;
           const on = aiming ? w.n?.[entry.npcKey ?? ""] : undefined;
-          showMark(entry.dotEl, on !== undefined);
           // the player's dot: on whom they target, where a shot would land, else where one at no one would
           if (on !== undefined && entry.endEl != null) state.placeOn(entry, toScreenAt);
           else state.placeEnd(entry, toScreenAt, aiming && on === undefined);
-          if (on !== undefined && entry.dotEl != null) addDot(on, entry.dotEl); // without a laser dot
         }
-        const { dotGapPx, dotAbovePx, actionsOffPx } = npcFocusConfig;
-        for (const [on, els] of dotsOn) {
-          const head = onScreen(on, "head");
-          els.forEach((el, i) =>
-            pin(el, { x: head.x + (i - (els.length - 1) / 2) * dotGapPx, y: head.y - dotAbovePx }),
-          );
-        }
+        const { actionsOffPx } = npcFocusConfig;
 
         // the player's psi actions, kept where they opened relative to whom they focus on
         const own = state.psis.get(w.player.key);
@@ -268,7 +252,6 @@ export default function NpcFocus() {
           ending: false,
           castAt: null,
           met: null,
-          dotEl: null,
           endEl: null,
         };
         state.phasers.set(by, entry);
@@ -290,6 +273,8 @@ export default function NpcFocus() {
         else if (e.key === "phasers" && e.armed === true) {
           // the player's, and those with a laser, target whilst raised
           for (const npcKey of e.npcKeys) if (state.showsDot(npcKey) === true) state.target(npcKey);
+        } else if (e.key === "phasers" && e.armed === false) {
+          for (const npcKey of e.npcKeys) state.cancel(npcKey); // lowered, none targets
         } else if (e.key === "enter-room" && e.npcKey === state.psis.get(w.player.key)?.npcKey) {
           state.syncLit(e.gmRoomId.grKey);
         } else if (e.key === "removed-npcs") state.removed(e.npcKeys);
@@ -323,18 +308,12 @@ export default function NpcFocus() {
       // the World keeps the focus, and with it the keys
       onMouseDown={(e) => e.preventDefault()}
     >
-      {phasers.map((entry) => (
-        <Fragment key={entry.by}>
-          {state.showsDot(entry.by) === false && (
-            <span
-              ref={(el) => void (entry.dotEl = el)}
-              data-off=""
-              className={cn(markClass, "size-2.5 rounded-full border border-black/50 bg-red-500")}
-            />
-          )}
-          {state.showsDot(entry.by) === true && (
+      {phasers.map(
+        (entry) =>
+          state.showsDot(entry.by) === true && (
             // pulsing on whom it targets (`laser-pulse`)
             <span
+              key={entry.by}
               ref={(el) => void (entry.endEl = el)}
               data-off=""
               className={cn(markClass, "group flex size-2.5 items-center justify-center")}
@@ -349,9 +328,8 @@ export default function NpcFocus() {
                 )}
               />
             </span>
-          )}
-        </Fragment>
-      ))}
+          ),
+      )}
       {own !== undefined && (
         <div ref={(el) => void (state.actionsEl = el)} data-off="" className={cn(markClass, "flex flex-col gap-1")}>
           {psiActions.map((action) => (
@@ -425,9 +403,6 @@ const npcFocusConfig = {
   /** Metres the muzzle moves, and radians the aim turns or tilts, before casting again: any move, but a still aim casts no more */
   castMovedM: 0.001,
   castTurnedRad: 0.0001,
-  /** Pixels apart the dots over someone are, and how far above their head */
-  dotGapPx: 12,
-  dotAbovePx: 22,
   /** Pixels right of their chest the player's psi actions are */
   actionsOffPx: 28,
 } as const;
@@ -457,8 +432,7 @@ export type PhaserEntry = {
   ending: boolean;
   /** The aim its last cast was along: `null` to cast again */
   castAt: null | { x: number; z: number; y: number; bearing: number; pitch: number };
-  /** Its dot over them (not the player's), and the player's dot where a shot would land: pulsing on an npc */
-  dotEl: null | HTMLSpanElement;
+  /** The laser dot where a shot would land: pulsing on an npc. Only the player's, or one with a laser */
   endEl: null | HTMLSpanElement;
 };
 

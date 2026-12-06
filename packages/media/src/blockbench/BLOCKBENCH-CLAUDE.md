@@ -179,10 +179,10 @@ node scripts/src/bins/gen-clip-keys.ts phaser_aim rock=0.6 drop=0.4
 | `sit` | `knee` |
 | `sit_reach` | `leg hold`, frames |
 | `crouch` | `down back lean reach` |
-| `crouch_cover`, `crouch_half` (`crouchStill`) | `down back lean splay toeOut breathe rise bob armX armZ foreX foreZ` |
-| `crouch_walk`, `crouch_half_walk` (`crouchWalk`) | `down back lean splay toeOut stride duty lift sway bob swing heel toe armOut foreX abduct` |
-| `crouch_strafe_right`, `crouch_half_strafe_right` (`crouchStrafeRight`) | `down back lean splay toeOut stride duty lift bob abduct` |
-| `crouch_backwards`, `crouch_strafe_left`, and the half crouch's | none: the walk reversed (`reversedOf`), the strafe mirrored (`mirroredOf`) |
+| `crouch_cover`, `crouch_half` (`crouchStill`) | `down back lean splay stagger toeOut breathe rise bob armX armZ foreX foreZ` |
+| `crouch_walk`, `crouch_half_walk` (`crouchWalk`) | `down back lean splay stagger toeOut stride duty lift sway bob swing heel toe armOut foreX abduct kneeOut` |
+| `crouch_strafe_right`, `crouch_half_strafe_right`, `crouch_half_strafe_left` (`crouchStrafe`) | `down back lean splay stagger toeOut stride duty lift bob abduct kneeOut` |
+| `crouch_backwards`, `crouch_strafe_left`, `crouch_half_backwards` | none: the walk reversed (`reversedOf`), the full crouch's strafe mirrored at load |
 | `phaser_aim` | `rock drop sink lean breathe`; also keys `phaser_aim_avoid` |
 | fidgets: `rub_chin`, `check_wrist`, `shrug`, `sit_lean_forward`, `lie_stretch`, and `sit_` versions | `rub hz tilt`, `bow`, `lift fore tuck tilt`, `stomach chest look`, `reach arms legs toes arch` |
 | held idles: `shower`, `wash_hands`, `sit_toilet` | `tip arch scrub hz sway`, `stomach chest bow rub hz`, `stomach chest look strain bow shake hz` |
@@ -205,7 +205,8 @@ node scripts/src/bins/gen-clip-keys.ts phaser_aim rock=0.6 drop=0.4
 | `drop`, `pick_up`, `crouch` (`_left`) | 2.5s | putting down, taking up | posed; `crouch` solved |
 | `crouch_cover` | 2.5s | a still squat behind cover | `crouch`'s legs, arms searched |
 | `crouch_walk`, `crouch_strafe_right` (`_left`), `crouch_backwards` | 1s | crouched gaits | solved |
-| `crouch_half`, and its `_walk`, `_strafe_right` (`_left`), `_backwards` | 2.5s / 1s | the half crouch | solved |
+| `crouch_half`, and its `_walk`, `_strafe_right` (`_left`), `_backwards` | 2.5s / 1s | the half crouch's sneak: shuffles, sidesteps | solved |
+| `crouch_half_stride`, `_stride_backwards` | 1s | the half crouch's gait: long alternating steps | solved |
 | `sit_reach` | 2.5s | reaching from a seat, past a table's edge | solved |
 | `pain_*`, `{sit,lie}_pain_*` | 1.2–1.6s | a hit | posed by search |
 | `pacified`, `{sit,lie}_pacified` | 3s | after a head shot | posed |
@@ -298,6 +299,12 @@ Legs and root were solved, not hand-keyed.
 | avoid: rightforearm | rotation | [84.97,-72.01,88.98] | same |
 | avoid: leftarm / leftforearm | rotation | [1,0,-6] / [118,0,12] | [2,0,-6] / [120,0,12] |
 
+`phaser_aim_tuck` (skin meta `muzzleAvoid=tuck` or `draw-in`, by a wall) is played in place of `_avoid`: the gun held level at the waist. Its stomach and
+chest are keyed `[0,-20,0]` alone, ADDED to the pose's (`upperAddsTorso`), so the right shoulder turns back 40°.
+`rightarm` y is +40 over the rest's, so the gun still points ahead. It keys no head: the pose's is kept, else its nod, added
+unlevelled to a crouch's lean, bowed the head 35°. The muzzle is 0.22m ahead of their middle, from 0.4m. Stood still, `tickBlade` turns `skeleton-root` 25° of it
+and the stomach back as much, so the legs blade and the spine twists less.
+
 **The stance is balanced, and rocks.** As first keyed, it stood over its front foot with the other trailing, and
 leant 9°–14°. Now the feet keep that spacing but are planted either side of the hips (ankles z -1.17 and 3.17
 about the root's 1), with the hips 0.5 lower to reach them. The torso leans 2° at the back of the rock and 5° at
@@ -375,12 +382,25 @@ small lean (stomach -8, chest -5, head -2). It was `psi_avoid`: the first `psi` 
   chest rises `rise` (0.15) and the hips `bob` (0.15), the legs re-solved so the feet stay put. The head stays level,
   and each arm keeps its pitch in the world, so the elbows and hands stay where they rest.
 - **`crouch_cover`** leans 40: arms [40,0,±10], forearms [70,0,∓40], elbows on the knees.
-- **`crouch_half`**: the same still recipe, less low. Hips 4 down and 1.5 back, a lean of 32, the head's top about
-  1.30m. Its arms were searched so the hands rest on the knees: arms [-5,0,±12], forearms [70,0,∓50].
-- **Its gaits are a sneak**, not a splayed squat carried along: hips 2.5 down, a lean of 18, the legs near parallel
-  (`splay` 0.3, `toeOut` 5), arms at their sides as `walk`'s (`armOut` 5, forearms 15, swinging 10). Each foot strikes on the heel (`heel` 10,
-  toes up), rolls flat, and comes off the toe (`toe` 15): `heelToe` pitches it, and `rockerLift` raises the ankle so
-  the heel or toe stays down (`footSole`, measured off `phaser_aim`'s feet). Strides 8 ahead (0.4m) and 5 sideways
+- **`crouch_half`**: a lunge. Hips 5 down and 1 FORWARD (`back` -1), a lean of 38, feet `splay` 1.8 and toes out 25,
+  the left ankle `stagger` (4) ahead and the right as far back. The front shin stands upright under its knee, and the
+  back knee drops under the hips, its shin trailing. With the hips back over the rear foot, that knee folded forward
+  instead, and 7 down it knelt. Its box over the clip is z -8.8 to 4.4, top 24.9. Its knees point over its toes (`kneeOut`, the thigh's
+  `y` fixed, its sideways move by `z`): left to the solver, the back knee flared out sideways. Its arms are
+  [25,0,±15], forearms [70,0,∓50]: forward, so the hands keep off the front thigh, searched against the leg and torso
+  cubes.
+- **Its strafes keep the stagger** whichever way they step, so `crouch_half_strafe_left` is solved (`crouchStrafe`,
+  `dir` -1, made from the right's by `bases`), not mirrored: a mirror would lead with the right foot.
+- **Its gaits are crouched too**: hips 3.8 down, a lean of 32, feet `splay` 1.5 to 1.8, toes and knees out 20 to 22
+  (`kneeOut`). An upright sneak with parallel legs read as a shuffle while ducking. The left foot stays ahead, each
+  foot stepping about its own home: staggered 2.5 walking (stride 6), 3.5 strafing, more than half a stride's travel.
+  Each step is placed: planted 0.72 of the cycle walking and 0.65 strafing, lifted 0.9 and 0.8, paced by `strafeSpeed`
+  (0.55 m/s ahead, 0.45 sideways).
+- **`crouch_half_stride`**: the half crouch's own gait. The walk's recipe unstaggered, stride 11 (0.55m), at 0.75 m/s.
+  Its recipe is `own`: begun as a copy of the walk (`bases`), but a gait of its own, so its box is not held to the
+  walk's. So is `crouch_half_strafe_left`'s. Arms carried forward, as the full
+  crouch's (`armOut` 20, forearms 40, swinging 10): hanging at their sides, the hand met the rising thigh. Each foot strikes on the heel (`heel` 10, toes up), rolls flat, and comes off the toe (`toe` 15): `heelToe` pitches it, and `rockerLift` raises the ankle so
+  the heel or toe stays down (`footSole`, measured off `phaser_aim`'s feet). Strides 6 ahead (0.3m) and 5 sideways
   (0.25m). Each leg moves sideways by swinging out at the hip (`abduct`, thigh `z`): turning the thigh instead flared
   the knee 43° as the foot left the ground, the foot nearly under the hip.
 - `steppingLegs` sets each frame out from the last frame's solution, and moves at most `maxStep` a Newton step. From a
@@ -419,12 +439,15 @@ Each re-keyed bone eases along its path of poses over `hold` of the cycle (`over
 - **They never take more room than their base.** `gen-clip-keys` skins every frame and writes nothing if a
   fidget's box leaves its base's. The head's own vertices are left out, since a look turns it anyway.
 - **Except out front, by `frontLeeway`.** The torso is thick, so a forearm before it reaches past the face:
-  `check_wrist` 23.5cm, `check_wrist_avoid` 16.5cm, `rub_chin` 9.5cm, `wash_hands` 19cm, `shower` 5.5cm, `sit_toilet` 3.5cm, `sit_lean_forward` 1.5cm. Lain, up is their
+  `rub_chin` 9.5cm, `wash_hands` 19cm, `shower` 5.5cm, `sit_toilet` 3.5cm, `sit_lean_forward` 1.5cm. Lain, up is their
   front (`upLeeway`).
 - **A forearm stays clear of the torso, head and thighs**, along its whole path. Search against each bone's own
   box in its frame, leaving out the arms' overlap with the torso's sides at rest. A rough box misses it.
-- **`check_wrist` is eased in straight** by `setUpper`, with no waypoint, so its two poses were searched for clear
-  straight paths from rest and between them. That is why it needs the most leeway.
+- **`check_wrist` is eased in straight** by `setUpper`, with no waypoint, so its pose was searched for a clear
+  straight path from rest.
+  - Its forearm lies across the torso, about 0.2 px off it. That needs the upper arm twisted in along its own
+    length: flexed 30, twisted 90, then turned into ZYX keys. A ZYX `y` alone swings the elbow across the chest.
+  - So it reaches no further out than `breathe`, and needs no avoid pose.
 - So no hand reaches the head above the jaw. The elbow pokes out at least 7cm stood, 3.5cm sat, 5cm lain.
 - Stood, a hand to the chin goes by way of the hand folded up by the shoulder, else it swings out in front.
 - **The arms are stumps.** Nothing reads that needs hands, e.g. rubbing them. Lean on shoulders, weight and head.
@@ -433,8 +456,7 @@ Each re-keyed bone eases along its path of poses over `hold` of the cycle (`over
 |---|---|---|
 | `rub_chin` | right hand at the chin, rubbing | arm via [0,0,10] to [35,52.5,15], forearm 150, 130 |
 | `sit_rub_chin` | likewise | [35,52.5,15], 135 |
-| `check_wrist` | jsh `pose`, as `point`: right forearm level before the waist, held, head bowed 25 | [40,37.5,15], 60 |
-| `check_wrist_avoid` | its drawn-in pair whilst an npc is near: the wrist raised before the chest, head bowed 15 | [20,15,10], 120 |
+| `check_wrist` | jsh `pose`, as `point`: right forearm level across the stomach, close to it, held, head bowed 25 | [90,60,90], 90 |
 | `shrug` / `sit_` | shoulders lifted 0.7, forearms up 15, arms tucked 3, head tipped 8 | `over` 0.25 to 0.75 |
 | `sit_lean_forward` | leant 14 + 20, forearms on the thighs, looking ahead | arms [28,25,11] mirrored, 100 |
 | `lie_stretch` | shoulders pushed 0.5 down the bed, arms and legs straight, toes pointed 20, back arched 3 + 3 | |
@@ -445,7 +467,7 @@ Each re-keyed bone eases along its path of poses over `hold` of the cycle (`over
 ### Hits, stood: pain_* / pacified
 
 Drafts, posed by search: legs solved so the feet stay planted, hands solved onto a bone by the forearm's tip
-`(0, -5.6, 0)`. What each leads to is `hitConfig` in `const.npc`: see `docs/engagements.md`.
+`(0, -5.6, 0)`. What each leads to is `hitConfig` in `const.npc`: see `docs/combat.md`.
 
 - **`pain_high`** (1.6s loop, whole body): doubled over ~50 from hips, stomach and chest, the forearms crossed on
   the stomach. The fold deepens at 0.8, and `hips` z and `head` shake, a key every 0.1s, linear.

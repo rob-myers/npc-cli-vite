@@ -8,7 +8,7 @@ import type { Npc } from "./npc";
 import { flinch } from "./npc-flinch";
 import { WorldContext } from "./world-context";
 
-/** Armour: struck, they flinch, and the shot glances off the face it met in a spray of sparks — see `docs/engagements.md` */
+/** Armour: struck, they flinch, and the shot glances off the face it met in a spray of sparks — see `docs/combat.md` */
 export default function NpcArmour() {
   const w = useContext(WorldContext);
 

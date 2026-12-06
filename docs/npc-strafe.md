@@ -18,7 +18,7 @@ separate, simpler rule, covered at the end.
 - The npc tick stops steering `face` by velocity (`face.rate = 0`), so facing holds, unless
   `face.aim` turns them.
 
-jsh: `move rob --strafe to:$( pick 1 )`, or `look rob --strafe at:$( pick 1 )` then any `move`.
+jsh: `move rob --strafe to:$( pick 1 )`.
 
 ## Facing: `face.aim`
 
@@ -31,10 +31,8 @@ turning to it is the usual exponential ease.
   the spot: it sets the aim to the look's angle, `untilRest`, and returns at once. `startIdle` clears an
   `untilRest` aim, so it lasts for the move, and turns them the rest of the way on the spot, since
   they may arrive before the ease lands. Otherwise a look is the usual timed turn on the spot.
-- **jsh `look --strafe`**: `look rob --strafe at:$( pick 1 )`, `look rob --strafe at:1.57`,
-  `look rob --strafe at:kate rate:0.5`; a bare `look rob --strafe` clears it. Piped
-  (`pick --right | look rob --strafe`), each pick re-aims them until killed, and picking them clears it.
-- An armed npc (`w.phasers`, jsh `phaser`, the bar's slot `2` for the player) aims at their target every tick, but
+- **jsh `watch kate with:rob`** keeps rob facing kate as either moves, until killed.
+- An armed npc (`w.phasers`, jsh `aim`, the bar's slot `2` for the player) aims at their target every tick, but
   replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it holds their
   facing with an aim at `rate` `0`, which turns them not at all, so every move strafes — bar one told
   not to, which it leaves to face its path, else its forward gait would slide.
@@ -92,8 +90,12 @@ out as above.
 **Crouched** (`anim.crouchLevel`), the four are `crouch_half_walk`, `crouch_half_strafe_right`, `crouch_half_backwards`
 and `crouch_half_strafe_left`, or the full crouch's `crouch_walk` and so on (`anim.gaitKeys`). Each has its own
 `gaitStride` and `strafeSpeed`. A plain move plays the first (or the third, backing away), paced by its stride, and
-never runs. Crouching or standing mid-move swaps the gaits at once (`setCrouch` calls `showGait`).
-`moveClipFadedIn`, which holds up arrival until the gait has faded in, counts all four.
+never runs. Half crouched, ahead and back are `crouch_half_stride` and `crouch_half_stride_backwards`: long alternating
+steps. The sneak's (`crouch_half_walk`…), which keeps the left foot ahead, is for a shuffle, or a move asking `sneak`
+(jsh `move --sneak`), as a sidestep's does (`anim.sneak`, set per move). Crouched they shuffle too (`canShuffle`), in
+the crouch's gaits at `maxSpeed.crouchShuffle`. Crouching or standing mid-move swaps the gaits at once (`setCrouch`
+calls `showGait`). `moveClipFadedIn`, which holds up arrival until the gait has faded in, counts every gait
+(`gaitClipKeys`): crouched moves once never arrived, ending `stuck`.
 
 The arm overlays (`setUpper`, e.g. `phaser_aim` on the right, `psi` on the left) are unaffected: they blend an arm and the head
 from whatever the mixer wrote.
@@ -197,4 +199,4 @@ within `npcConfig.dist.backStep` and more than `npcConfig.angle.backStep` from t
 - `components/NPCs.tsx` — `turnBeforeMoving`, the tick's facing, `moveClipFadedIn`
 - `components/Phasers.tsx` — `wieldFacing` (in `wield`), which sets or withholds an armed npc's aim
 - `const.npc.ts` — `gaitStride`, `strafeSpeed`, `strafeEaseSecs`, `npcConfig.{angle,dist}.backStep`
-- `packages/cli/src/jsh/world/core.ts` — `move --strafe --backstep`, `look --strafe`
+- `packages/cli/src/jsh/world/core.ts` — `move --strafe --backstep`

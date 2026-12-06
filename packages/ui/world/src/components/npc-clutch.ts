@@ -5,7 +5,7 @@ import type { HitImpact, NpcAnimation, Side } from "./npc-animation";
 
 /**
  * Whilst hurt, a hand on their `wound`, eased by `weight`. `base` is the pose's arm, `wrote` ours.
- * See "Where it lands" in `docs/engagements.md`.
+ * See "Where it lands" in `docs/combat.md`.
  */
 export const newClutch = () => ({
   side: "left" as Side,

@@ -33,6 +33,7 @@ export default function SkipNet({ meta }: { meta: SkipNetUiMeta }) {
       pressedFrontId: undefined,
       rootEl: null,
       showAll: false,
+      showDesktop: false,
 
       bringToFront(id) {
         const { windows } = state.meta;
@@ -61,15 +62,19 @@ export default function SkipNet({ meta }: { meta: SkipNetUiMeta }) {
           })),
         );
       },
-      /** Escape ends distraction-free, and a backtick over SkipNet toggles Show All, unless typing */
+      /** Escape ends distraction-free and Show Desktop, and a backtick over SkipNet toggles Show All, unless typing */
       onKeyDown(e) {
-        if (e.key === "Escape" && state.hovered && state.distractionFree) return state.toggleDistractionFree(false);
+        if (e.key === "Escape" && state.hovered) {
+          state.toggleDistractionFree(false);
+          return state.toggleShowDesktop(false);
+        }
         if (e.key !== "`" || !state.hovered || state.narrow || state.meta.windows.length === 0) return;
         if ((e.target as HTMLElement).closest("input, textarea, [contenteditable]") !== null) return;
         e.preventDefault();
         state.toggleShowAll();
       },
       open(content, { fresh = false, below, centre = false } = {}) {
+        state.toggleShowDesktop(false);
         const { windows } = state.meta;
         const shown = windows.find(
           (x) => x.kind === content.kind && x.articleKey === content.articleKey && x.itemKey === content.itemKey,
@@ -103,6 +108,13 @@ export default function SkipNet({ meta }: { meta: SkipNetUiMeta }) {
           }),
         );
       },
+      setToolbarAt(at) {
+        const key = state.narrow ? "stack" : "desk";
+        uiStoreApi.setUiMeta(state.meta.id, (draft) => {
+          const meta = draft as SkipNetUiMeta;
+          meta.toolbarAt = { ...meta.toolbarAt, [key]: at };
+        });
+      },
       /** Its root's ref: narrow by its width, measured before the first paint, and its keys */
       setupRoot(el) {
         state.rootEl = el;
@@ -125,18 +137,30 @@ export default function SkipNet({ meta }: { meta: SkipNetUiMeta }) {
       },
       setWindows(windows) {
         uiStoreApi.setUiMeta(state.meta.id, (draft) => void ((draft as SkipNetUiMeta).windows = windows));
-        if (windows.length === 0) state.toggleShowAll(false); // nothing left to show
+        if (windows.length === 0) {
+          state.toggleShowAll(false);
+          state.toggleShowDesktop(false);
+        }
         // distraction-free, nothing is left to show once the front window is folded
         if (frontOf(windows)?.shadedH !== undefined) state.toggleDistractionFree(false);
       },
       toggleDistractionFree(on = !state.distractionFree) {
+        if (on) state.toggleShowDesktop(false);
         if (on !== state.distractionFree) state.set({ distractionFree: on });
       },
       toggleShade(id) {
         state.setWindows(state.meta.windows.map((x) => (x.id === id ? toggleShade(x) : x)));
       },
       toggleShowAll(on = !state.showAll) {
+        if (on) state.toggleShowDesktop(false);
         if (on !== state.showAll) state.set({ showAll: on });
+      },
+      toggleShowDesktop(on = !state.showDesktop) {
+        if (on) {
+          state.toggleShowAll(false);
+          state.toggleDistractionFree(false);
+        }
+        if (on !== state.showDesktop) state.set({ showDesktop: on });
       },
     }),
   );

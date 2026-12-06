@@ -200,7 +200,7 @@ export default class DerivedGmsData {
     const ct = this.byKey[gm.key].roomHitCt;
 
     const scale = roomHitTextureScaleDown * worldToCanvas;
-    const { data: rgba } = ct.getImageData(
+    const { data } = ct.getImageData(
       // transform to canvas coords
       (localPoint.x - gm.bounds.x) * scale,
       (localPoint.y - gm.bounds.y) * scale,
@@ -209,8 +209,7 @@ export default class DerivedGmsData {
       { colorSpace: "srgb" },
     );
 
-    // console.log({ gmKey: gm.key, localPoint, rgba: Array.from(rgba) });
-    const decoded = gmHitUtil.decode(Array.from(rgba) as [number, number, number, number]);
+    const decoded = gmHitUtil.decode(data);
 
     if (decoded === null) {
       return null;
@@ -295,15 +294,16 @@ const gmHitUtil = {
   encodeRoom(roomId: number) {
     return `rgba(${gmHitUtil.redForRoom}, ${roomId}, 0, 1)` as const;
   },
-  decode([red, roomId, id, _alpha]: [number, number, number, number]) {
-    if (red === gmHitUtil.redForDoor) {
-      return { type: "door", doorId: id } as const;
+  /** Reads a pixel's red, green and blue, e.g. `getImageData`'s data as is */
+  decode(rgba: ArrayLike<number>) {
+    if (rgba[0] === gmHitUtil.redForDoor) {
+      return { type: "door", doorId: rgba[2] } as const;
     }
-    if (red === gmHitUtil.redForWindow) {
-      return { type: "window", windowId: id } as const;
+    if (rgba[0] === gmHitUtil.redForWindow) {
+      return { type: "window", windowId: rgba[2] } as const;
     }
-    if (red === gmHitUtil.redForRoom) {
-      return { type: "room", roomId } as const;
+    if (rgba[0] === gmHitUtil.redForRoom) {
+      return { type: "room", roomId: rgba[1] } as const;
     }
     return null;
   },

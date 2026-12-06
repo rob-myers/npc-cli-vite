@@ -153,7 +153,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       canShuffle(npc, groundPoint, { fast, backwards, shuffle }) {
         const { anim, position } = npc;
-        if (shuffle === false || npc.agent === null || anim.dragged === true || anim.crouched === true) return false;
+        // crouched, a shuffle steps in the crouch's gaits: half crouched, a sneak
+        if (shuffle === false || npc.agent === null || anim.dragged === true) return false;
         if (shuffle === true) return true;
         const manhattan = Math.abs(groundPoint.x - position.x) + Math.abs(groundPoint.y - position.z);
         // from rest: one walking walks on, e.g. wasd's steps clamped short by a wall
@@ -1220,9 +1221,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const casts: WW.GetRaycasts["casts"] = [];
         /** Each seg's index in `casts`: `-1` if not sent */
         const sent = segs.map((seg) => {
-          const grKey = seg === null ? undefined : w.findRoomContaining(seg.src, true)?.grKey;
+          const grKey = seg === null ? undefined : (seg.grKey ?? w.findRoomContaining(seg.src, true)?.grKey);
           if (seg === null || grKey === undefined) return -1;
-          if (offMap === false && w.findRoomContaining(seg.dst, true) === null) return -1;
+          if ((seg.offMap ?? offMap) === false && w.findRoomContaining(seg.dst, true) === null) return -1;
           return casts.push({ src: seg.src, dst: seg.dst, grKey, ...(debug && { debug }) }) - 1;
         });
         if (casts.length === 0 || w.navWorker.workers === null) return segs.map(() => null);
@@ -2382,9 +2383,15 @@ export type State = {
     dst: MaybeMeta<JshCli.PointAnyFormat>,
     opts?: RaycastOpts,
   ): Promise<JshCli.RaycastResult>;
-  /** Several `raycast`s as one worker request: `null` for each that cannot be cast */
+  /** Several `raycast`s as one worker request: `null` for each that cannot be cast. A seg's `offMap` and `grKey` (`src`'s room) override */
   raycasts(
-    segs: (null | { src: Geom.VectJson; dst: Geom.VectJson; y?: number })[],
+    segs: (null | {
+      src: Geom.VectJson;
+      dst: Geom.VectJson;
+      y?: number;
+      offMap?: boolean;
+      grKey?: Geomorph.GmRoomKey;
+    })[],
     opts?: RaycastOpts,
   ): Promise<(null | JshCli.RaycastResult)[]>;
   removeNpcs(...npcKeys: string[]): void;

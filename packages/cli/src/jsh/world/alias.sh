@@ -26,6 +26,10 @@ playerPath () {
   echo /shared/pred/player
 }
 
+point () {
+  aim with:hand $@
+}
+
 setPlayer () {
   w player.setKey $1
 }

@@ -30,6 +30,7 @@ import {
   npcMaterialConfig,
   npcScale,
   otherNpcLabelColor,
+  poseConfig,
 } from "../const.npc";
 import { bodyShapeOf, setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
@@ -159,6 +160,8 @@ export class Npc {
 
   /** Their skin's own clips in place of some, else `null` — see `syncSkinClips` */
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
+  /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
+  muzzleAvoid: "flip" | "tuck" = "flip";
   /** Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncIdleAvoid` */
   idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
   /** A corner their walk goes via, then on to their agent's old target (`on`). See `walkVia` */
@@ -426,6 +429,8 @@ export class Npc {
 
     // when doable, ring is centered/heighted at the doable's own position rather than the raw target
     const doResult = this.w.npc.findFreeDoMeta(at.meta ?? {}, this.key, groundTarget);
+    // taken since they set off, e.g. sat on as they walked there: refused before any fade, as `spawn` would
+    if (doResult.type === "occupied") throw Error("occupied");
     const ringAt = doResult.meta.groundPoint ?? groundTarget;
     const ringHeight = doResult.meta.y;
     const blink = this.warpSecs === 0;
@@ -532,8 +537,7 @@ export class Npc {
     // fresh mixer needs pose + handle gltf hot-reload (?)
     const clipKey = this.anim.moving === true ? (this.anim.moveClip.name as AnimationClipKey) : this.anim.restKey;
     this.anim.setPose(clipKey, { fade: 0, force: true });
-    this.anim.mixer.update(0);
-    this.anim.tickUpper(0); // an upper pose too, e.g. whilst paused
+    this.anim.poseNow();
   };
 
   hasRing() {
@@ -798,21 +802,18 @@ export class Npc {
 
   /**
    * Their skin's `clips` meta, a prefix, plays each clip `{prefix}_{key}` in place of `key`, e.g. `scp_096_walk`.
-   * Its `tuck` meta plays `phaser_aim_tuck` in place of `phaser_aim_avoid`. Their move and idle clips follow.
+   * Their move and idle clips follow.
    */
   syncSkinClips() {
     const prev = this.clips;
     const base = this.w.npc.clips;
     const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
     const prefix = typeof meta.clips === "string" ? meta.clips : null;
-    const tuck = meta.tuck === true;
-    /** The key of the clip played in place of `key` */
-    const ownKeyOf = (key: string) =>
-      (tuck && key === "phaser_aim_avoid" ? "phaser_aim_tuck" : `${prefix}_${key}`) as AnimationClipKey;
+    this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
     this.skinClips =
-      prefix !== null || tuck
+      prefix !== null || this.muzzleAvoid === "tuck"
         ? mapValues(base, (clip, key) => {
-            const own = base[ownKeyOf(key)];
+            const own = base[`${prefix}_${key}` as AnimationClipKey];
             if (own === undefined || own.tracks.length === 0) return clip; // e.g. a clip since removed
             own.userData.clipKey = key; // so its pose is `key`
             return own;
@@ -831,6 +832,18 @@ export class Npc {
     };
     if (this.anim.moveClip !== undefined) this.anim.moveClip = remap(this.anim.moveClip);
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
+  }
+
+  /** Plays `clip` in place of the phaser's avoid clip, their arms easing over `secs` */
+  setAvoidClip(clip: AnimationClipKey, secs?: number) {
+    const key = poseConfig.poses.aim.avoid;
+    const { clips } = this.w.npc;
+    const own = clips[clip];
+    const next = own.tracks.length > 0 ? own : clips[key];
+    if (this.clips[key] === next) return;
+    this.skinClips ??= { ...clips }; // their own, so no one else's changes
+    this.skinClips[key] = next;
+    this.anim.reswapUpper(key, secs);
   }
 
   /** Their skin's `move`, `warpSecs`, `ignoreHits` and `cannotDo` meta */
@@ -858,6 +871,7 @@ export class Npc {
     this.heightScale = this.widthScale * num(meta.height);
     this.skinnedMesh.scale.set(npcScale * this.widthScale, npcScale * this.heightScale, npcScale * this.widthScale);
     this.anim.headY *= this.heightScale / prevHeight;
+    this.anim.headYGoal *= this.heightScale / prevHeight;
     this.headScale = num(meta.head);
     this.setLabelYShift(this.anim.labelShiftFor(this.anim.pose));
     // at most half the crowd's neighbour range, so any two are neighbours before they touch

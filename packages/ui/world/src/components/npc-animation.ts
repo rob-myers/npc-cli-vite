@@ -7,6 +7,7 @@ import * as THREE from "three/webgpu";
 import { type EyeFrame, type EyesKey, eyeFrames } from "../const.both";
 import {
   agentConfig,
+  bladeConfig,
   breathConfig,
   deathConfig,
   defaultBreathTune,
@@ -28,6 +29,7 @@ import {
   npcConfig,
   npcMaterialConfig,
   npcScale,
+  poseConfig,
   sitArmVia,
   sitTurn,
   stanceConfig,
@@ -80,8 +82,12 @@ export class NpcAnimation {
   pose: AnimationClipKey = defaultIdleAnimationClipKey;
   /** Whether `pose` has them stood, sat or lain: kept, as it is read every tick */
   posture: PostureKey = postureOf(defaultIdleAnimationClipKey);
-  /** Metres of the head's pivot above their feet in `pose` — see `w.npc.headYByPose` */
+  /** Metres of the head's pivot above their feet, easing to `headYGoal` as the pose fades in */
   headY = 0;
+  /** Metres of the head's pivot above their feet in `pose` — see `w.npc.headYByPose` */
+  headYGoal = 0;
+  /** Metres per second `headY` eases at */
+  headYRate = 0;
   /** What `startIdle` returns to, and the gait on show — which follows `speed`, see `syncGait` */
   idleClip = emptyAnimationClip;
   moveClip = emptyAnimationClip;
@@ -119,6 +125,8 @@ export class NpcAnimation {
   stopSecs = 0;
   /** Whilst a move short of `dist.shuffleTarget` steps on the spot — see `startShuffle` */
   shuffling = false;
+  /** This move sneaks, half crouched, rather than striding: a move's `sneak`, e.g. a sidestep's */
+  sneak = false;
   /** Whilst shuffling, the rest clip's upper body played on, as the shuffle keys the legs alone */
   restUpper = null as null | { action: THREE.AnimationAction; clip: THREE.AnimationClip };
   /**
@@ -149,6 +157,8 @@ export class NpcAnimation {
    * `held` is the torso's share for a hand at their head, eased — see `tickTurn`
    */
   turn = { target: 0, value: 0, bones: [] as UpperBone[], written: false, want: 0, aim: 0, head: false, held: 0 };
+  /** Stood still, how far the hips and legs take an upper clip's torso turn: `value` radians, eased — see `tickBlade` */
+  blade = { value: 0, root: null as null | UpperBone, stomach: null as null | UpperBone };
   /**
    * The left hand on their phaser whilst it charges, eased by `weight`. `base` is the pose's arm before the reach,
    * `wrote` what it wrote — see `tickSupport`
@@ -262,6 +272,14 @@ export class NpcAnimation {
     return (this.npc.key === this.w.player?.key ? this.w.npc.breathTune : undefined) ?? defaultBreathTune;
   }
 
+  /** Just stood from a crouch, whose pose is still fading out */
+  get rising() {
+    if (this.crouchLevel !== 0) return false;
+    const weightOf = (key: AnimationClipKey) =>
+      this.mixer.existingAction(this.npc.clips[key])?.getEffectiveWeight() ?? 0;
+    return weightOf("crouch_half") > 0.05 || weightOf("crouch_cover") > 0.05;
+  }
+
   /** How low they crouch: `0` stood, `1` half (`crouch_half`), `2` full (`crouch_cover`). Their gaits follow */
   get crouchLevel(): CrouchLevel {
     const key = keyOf(this.idleClip);
@@ -273,6 +291,11 @@ export class NpcAnimation {
     return this.crouchLevel > 0;
   }
 
+  /** Running: the arms swing furthest */
+  get running() {
+    return this.moving === true && isRun(this.pose);
+  }
+
   /** Collapsed on the floor: a move scoots them back-first in `collapsed_drag` */
   get dragged() {
     return this.hurt?.key === "collapsed" && this.dead !== true;
@@ -280,7 +303,9 @@ export class NpcAnimation {
 
   /** The four directional gaits a strafe blends: a short move's, else by how low they crouch, else running or walking as `pose` shows */
   get gaitKeys() {
-    if (this.shuffling === true) return shuffleStepClipKeys;
+    if (this.shuffling === true && this.crouchLevel === 0) return shuffleStepClipKeys;
+    // half crouched, long strides, unless a sneak: a shuffle's, or a move's that asked
+    if (this.crouchLevel === 1 && this.sneak === false && this.shuffling === false) return halfCrouchStrideClipKeys;
     if (this.crouchLevel > 0) return gaitSets[this.crouchLevel];
     return isRun(this.pose) && this.backwards === false ? runStrafeClipKeys : strafeClipKeys;
   }
@@ -363,7 +388,7 @@ export class NpcAnimation {
   }
 
   /** Eases the head's turn towards `headGoal`'s, else back to none, and applies it */
-  aimHead(aim: null | { at: THREE.Vector3 }, weight: number, delta: number) {
+  aimHead(aim: null | HeadAim, weight: number, delta: number) {
     const { entry } = this.upperHead;
     const chest = entry?.bone.parent;
     if (entry === null || chest == null) return;
@@ -435,7 +460,7 @@ export class NpcAnimation {
   }
 
   /** The head's turn from their facing to look at `aim`, by `weight`. Lain, from where it faces, so it lifts a little */
-  headGoal(aim: null | { at: THREE.Vector3 }, weight: number, entry: UpperBone, chest: THREE.Object3D) {
+  headGoal(aim: null | HeadAim, weight: number, entry: UpperBone, chest: THREE.Object3D) {
     if (aim === null || weight <= 0) return tmpHeadGoal.identity();
     chest.updateWorldMatrix(true, false);
     const lain = this.posture === "lie";
@@ -444,7 +469,7 @@ export class NpcAnimation {
       ? tmpFrom.set(0, 0, -1).applyQuaternion(chest.getWorldQuaternion(tmpQuat).multiply(entry.bone.quaternion))
       : tmpFrom.set(-Math.sin(ry), 0, -Math.cos(ry));
     const neck = tmpShoulder.copy(entry.bone.position).applyMatrix4(chest.matrixWorld);
-    const want = tmpWant.copy(aim.at).sub(neck);
+    const want = tmpWant.copy(aim.headAt ?? aim.at).sub(neck);
     /** On their back, how far the look heads towards their feet: what heads the other way looks straight up instead */
     const along = this.pose === "lie" ? -want.x * Math.sin(ry) - want.z * Math.cos(ry) : 0;
     if (along < 0) want.set(want.x + Math.sin(ry) * along, want.y - along, want.z + Math.cos(ry) * along); // never tips back
@@ -773,6 +798,22 @@ export class NpcAnimation {
     if (clip !== "duck") this.setPose(clip);
   }
 
+  /** Their pose shown at once, as a tick would, e.g. whilst paused: the clips, then any upper pose and turned head */
+  poseNow() {
+    this.mixer.update(0);
+    this.tickHead(0, this.tickUpper(0));
+    this.tickTurn(0);
+  }
+
+  /** Their arms posed by `key` ease over from where they are, as its clip is swapped, e.g. by `Npc.setMuzzleAvoid` */
+  reswapUpper(key: AnimationClipKey, secs = upperFadeSecs) {
+    for (const u of [this.upper, this.upperLeft]) {
+      if (u.key !== key || u.blend === 0) continue;
+      for (const b of u.bones) b.from.copy(b.written);
+      Object.assign(u, { swap: 0, swapSecs: secs });
+    }
+  }
+
   /** Their eyes take a look, whatever their pose */
   setEyes(look: EyesKey) {
     this.eyes.look = look;
@@ -789,6 +830,8 @@ export class NpcAnimation {
     }
     this.upperHead.entry = bonesOf("head")[0] ?? null;
     this.turn.bones = bonesOf("stomach", "chest", "head");
+    const [root = null, stomach = null] = bonesOf("skeleton-root", "stomach");
+    Object.assign(this.blade, { root, stomach });
     this.breath.chest = null;
   }
 
@@ -857,14 +900,17 @@ export class NpcAnimation {
 
   /** Whether a wall is within `armInSide` ahead of them or to their right, the gun's side */
   isWallByArm() {
-    const { nodeRef, point, rotation } = this.npc;
-    if (nodeRef === null) return false;
     const { armInSide } = npcConfig.dist;
-    const [ahead, right] = [
-      { x: -Math.sin(rotation.y), y: -Math.cos(rotation.y) },
-      { x: Math.cos(rotation.y), y: -Math.sin(rotation.y) },
-    ];
-    return [ahead, right].some((way) => this.npc.roomAhead(point, nodeRef, armInSide, way, way).room < armInSide);
+    return this.roomBy("ahead") < armInSide || this.roomBy("right") < armInSide;
+  }
+
+  /** Metres of navmesh ahead of them or to their right, up to `depth`. `Infinity` off it */
+  roomBy(way: "ahead" | "right", depth: number = npcConfig.dist.armInSide) {
+    const { nodeRef, point, rotation } = this.npc;
+    if (nodeRef === null) return Infinity;
+    const [sin, cos] = [Math.sin(rotation.y), Math.cos(rotation.y)];
+    const dir = way === "ahead" ? { x: -sin, y: -cos } : { x: cos, y: -sin };
+    return this.npc.roomAhead(point, nodeRef, depth, dir, dir).room;
   }
 
   /**
@@ -891,7 +937,7 @@ export class NpcAnimation {
       this.setUpper(null, { byWall: false }); // no wall near by now: at rest by one, `startIdle` keeps it in
       this.armIn = null;
     } else if (this.upper.target === 0) {
-      this.armIn = "phaser_aim_avoid";
+      this.armIn = poseConfig.poses.aim.avoid;
       // the player's folds at the elbow first, else the gun swings out into the wall
       this.setUpper(this.armIn, { byWall: false, fold: this.w.player?.is(this.npc.key) === true });
     }
@@ -919,7 +965,10 @@ export class NpcAnimation {
     action.clampWhenFinished = once;
     /** Already on show, e.g. walk as a strafe starts: restarting it would pop the feet and dip its weight */
     const kept = next === this.pose && action.isRunning();
-    if (kept === false) (fade > 0 ? action.reset().fadeIn(fade) : action.reset()).play();
+    /** Still fading out, e.g. a crouch let go and taken again at once: restarted from nought, the bones would dip to rest */
+    const fadingOut = kept === false && fade > 0 && action.isRunning() && action.getEffectiveWeight() > 0;
+    if (fadingOut === true) fadeBackIn(action, fade);
+    else if (kept === false) (fade > 0 ? action.reset().fadeIn(fade) : action.reset()).play();
     action.weight = weightOf(0); // `syncStrafe` weighs the four, fading or not
     for (const [i, key] of shown.slice(1).entries()) {
       const other = this.mixer.clipAction(clips[key]).reset().play();
@@ -973,13 +1022,15 @@ export class NpcAnimation {
     const looks = dieClips.has(next) ? "lie" : next;
     // by the clip that plays, e.g. a skin's own
     const { headYByPose } = this.w.npc;
-    this.headY =
+    this.headYGoal =
       (headYByPose[this.npc.clips[looks]?.name as AnimationClipKey] ?? headYByPose[looks]) * this.npc.heightScale;
+    if (fade > 0 && this.headY !== 0) this.headYRate = Math.abs(this.headYGoal - this.headY) / fade;
+    else this.headY = this.headYGoal; // e.g. their first pose
     this.npc.setBubbleHeight(bubbleHeightForClip(looks));
     this.npc.setLabelYShift(
       this.labelShiftFor(looks),
       crouchMove || looks !== next || rising,
-      rising ? clips[next].duration : undefined,
+      rising ? clips[next].duration : crouchMove ? fade : undefined, // a crouch's, in step with `headY`
     );
     this.w.events.next({ key: "npc-posed", npcKey: this.npc.key });
   }
@@ -988,9 +1039,9 @@ export class NpcAnimation {
   labelShiftFor(pose: AnimationClipKey) {
     const shift = labelYShiftForClip(pose);
     const defaultHeadY = this.w.npc.headYByPose[pose];
-    if (defaultHeadY === undefined || this.headY === 0) return shift; // e.g. before their first pose
+    if (defaultHeadY === undefined || this.headYGoal === 0) return shift; // e.g. before their first pose
     const { heightScale, headScale } = this.npc;
-    return this.headY / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
+    return this.headYGoal / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
   }
 
   /** Start or stop strafing mid-move, as `face.aim` comes or goes: stopping eases out in `syncStrafe` */
@@ -1005,8 +1056,8 @@ export class NpcAnimation {
    * Ease `key` in over an arm (and the head), or out with `null`, over `fadeSecs` — from another shown, in `swapSecs`.
    * `played`: start the clip at `0` and at full weight, for one whose first frame IS the pose e.g. `sit_reach`.
    * `past`: sat at a table (`isUnderTable`), the arm goes up and comes down by way of `sitArmVia`, past its edge.
-   * `byWall`: stood, likewise, so the hand keeps in. Kept until given again, a lowering included.
-   * `fold`: by Euler angles (`foldMix`), so the elbow bends before the forearm swings in. Kept until another key, a lowering included.
+   * `byWall`: stood, likewise, so the hand keeps in. Kept until given again, a lowering included, and taken only at rest or full.
+   * `fold`: by Euler angles (`foldMix`), so the elbow bends before the forearm swings in, a swap's too. Kept until another key, a lowering included.
    * `onHead`: its hand is at their head, and stays there as the head turns — see `tickTurn`.
    * `snap`: shown or gone at once, e.g. as restored
    */
@@ -1028,7 +1079,8 @@ export class NpcAnimation {
     if (side === "left") this.talking.gesture = false; // whoever sets it last owns it, e.g. a pose
     u.fadeSecs = fadeSecs;
     if (key !== null) Object.assign(u, { past, onHead, fold });
-    if (byWall !== undefined) u.byWall = byWall;
+    // a fade's route is set as it starts: changed mid-fade, the arm would jump from one path to the other
+    if (byWall !== undefined && (u.blend === 0 || u.blend === 1)) u.byWall = byWall;
     if (played === true) Object.assign(u, { time: 0, blend: 1 });
     if (key !== null && u.key !== null && key !== u.key && u.blend > 0) {
       // shown: ease over from where they are, in `swapSecs`
@@ -1182,17 +1234,21 @@ export class NpcAnimation {
     this.strafeFollowsAim = false; // else, not aiming, it is let go as a walk
     this.shuffling = true;
     this.moving = true;
-    this.moveClip = this.npc.clips.shuffle_step;
-    // the shuffle keys the legs alone: the rest clip carries on above them, from where it is
-    const restClip = this.npc.clips[this.restKey];
-    const upper = this.mixer.clipAction(upperOf(restClip)).reset().play();
-    upper.time = this.mixer.existingAction(restClip)?.time ?? 0;
-    this.restUpper = { action: upper, clip: restClip };
-    this.setPose("shuffle_step");
-    // stepping the way they go from the first step, rather than eased round from ahead
     const { clips, position, rotation } = this.npc;
+    /** Stood, shuffle steps. Crouched, the crouch's own gaits: half crouched, a sneak */
+    const keys = this.gaitKeys;
+    this.moveClip = clips[keys[0]];
+    if (this.crouched === false) {
+      // the shuffle keys the legs alone: the rest clip carries on above them, from where it is
+      const restClip = clips[this.restKey];
+      const upper = this.mixer.clipAction(upperOf(restClip)).reset().play();
+      upper.time = this.mixer.existingAction(restClip)?.time ?? 0;
+      this.restUpper = { action: upper, clip: restClip };
+    }
+    this.setPose(keys[0]);
+    // stepping the way they go from the first step, rather than eased round from ahead
     const heading = headingOf(rotation.y, to.x - position.x, to.y - position.z);
-    shuffleStepClipKeys.forEach((key, i) => void (this.mixer.clipAction(clips[key]).weight = gaitWeight(heading, i)));
+    keys.forEach((key, i) => void (this.mixer.clipAction(clips[key]).weight = gaitWeight(heading, i)));
   }
 
   /**
@@ -1201,10 +1257,12 @@ export class NpcAnimation {
    */
   shuffleSpeed() {
     const { agent, position } = this.npc;
-    if (agent === null) return agentConfig.maxSpeed.shuffle;
+    const { shuffle, crouchShuffle } = agentConfig.maxSpeed;
+    const pace = this.crouched === true ? crouchShuffle : shuffle;
+    if (agent === null) return pace;
     const [tx, , tz] = agent.targetPosition;
     const [d, r] = [Math.hypot(tx - position.x, tz - position.z), 2 * agent.radius];
-    return agentConfig.maxSpeed.shuffle * Math.sqrt(r / Math.min(r, Math.max(d, npcConfig.dist.arriveMin)));
+    return pace * Math.sqrt(r / Math.min(r, Math.max(d, npcConfig.dist.arriveMin)));
   }
 
   /** Whilst `fast` the gait follows `speed` — with hysteresis, and a least time on each — else walk. Strafing, by heading */
@@ -1276,6 +1334,8 @@ export class NpcAnimation {
   tick(delta: number) {
     this.tickDuck(delta);
     this.mixer.update(delta);
+    const dy = this.headYGoal - this.headY;
+    if (dy !== 0) this.headY += Math.sign(dy) * Math.min(Math.abs(dy), this.headYRate * delta);
     rebindFall(this);
     tickFall(this);
     tickRise(this);
@@ -1286,11 +1346,14 @@ export class NpcAnimation {
         if (bone.quaternion.equals(written)) bone.quaternion.copy(base);
       this.turn.written = false;
     }
+    putBack(this.blade.root);
+    putBack(this.blade.stomach);
     this.putBackArm("left", this.support);
     this.putBackArm(this.clutch?.side ?? "left", this.clutch);
     undoOverBody(this.overBody);
     this.tickLieLook(delta);
     this.tickHead(delta, this.tickUpper(delta));
+    this.tickBlade(delta);
     this.tickTurn(delta);
     this.tickAimArm();
     this.tickSupport(delta);
@@ -1337,7 +1400,7 @@ export class NpcAnimation {
       if (this.moving === true && this.shuffling === false) this.syncGait(delta);
       const key = keyOf(this.moveClip);
       const action = this.mixer.clipAction(this.moveClip);
-      if (this.shuffling === true) {
+      if (this.shuffling === true && isCrouchGait(key) === false) {
         // at their speed, which the crowd eases to nothing: `syncStrafe` divides by the blend's stride
         action.timeScale = Math.max(this.speed, shufflePaceMin);
       } else if (isCrouchGait(key)) {
@@ -1378,7 +1441,12 @@ export class NpcAnimation {
         rotation.y = t.start + t.diff * p * p * (3 - 2 * p) + t.v0 * t.duration * p * (1 - p) * (1 - p);
       }
     } else if (face.rate > 0) {
-      rotation.y += deltaAngle(rotation.y, face.target) * (1 - Math.exp(-5 * delta * face.rate));
+      const turn = deltaAngle(rotation.y, face.target) * (1 - Math.exp(-5 * delta * face.rate));
+      // a raised phaser swings no faster than `aimTurnRad`
+      const { key, target } = this.upper;
+      const { upper, avoid } = poseConfig.poses.aim;
+      const most = target === 1 && (key === upper || key === avoid) ? poseConfig.aimTurnRad * delta : Infinity;
+      rotation.y += THREE.MathUtils.clamp(turn, -most, most);
     }
   }
 
@@ -1406,7 +1474,9 @@ export class NpcAnimation {
     s.base[1].copy(fore.bone.quaternion);
     gun.updateWorldMatrix(true, false);
     const at = gun.localToWorld(tmpSupport.fromArray(supportConfig.grip));
-    this.reachTo("left", at, s.weight * s.weight * (3 - 2 * s.weight));
+    const { ahead, up, out } = supportConfig.elbow;
+    const elbow = tmpSupportElbow.set(-out, up, -ahead).applyAxisAngle(yAxis, this.npc.rotation.y);
+    this.reachTo("left", at, s.weight * s.weight * (3 - 2 * s.weight), elbow);
     s.wrote[0].copy(upper.bone.quaternion);
     s.wrote[1].copy(fore.bone.quaternion);
     s.written = true;
@@ -1425,6 +1495,30 @@ export class NpcAnimation {
     action.paused = true;
     action.time = action.getClip().duration;
     action.setEffectiveWeight(duck.weight * duck.weight * (3 - 2 * duck.weight));
+  }
+
+  /** Stood still, the hips and legs take part of the right arm's clip's torso turn, and the stomach turns back as much */
+  tickBlade(delta: number) {
+    const { blade, upper: r } = this;
+    const { root, stomach } = blade;
+    const hips = stomach?.bone.parent;
+    if (root === null || stomach === null || hips == null) return;
+    const still = this.moving === false && this.posture === "stand" && this.crouched === false;
+    const want = still && r.key !== null ? (bladeConfig.rad[this.npc.clips[r.key].name] ?? 0) * r.eased : 0;
+    if (want === 0 && blade.value === 0) return;
+    blade.value += (want - blade.value) * (1 - Math.exp(-bladeConfig.rate * delta));
+    if (Math.abs(want - blade.value) < 1e-4) blade.value = want;
+    else this.w.r3f?.invalidate(); // still on its way
+    if (blade.value === 0) return;
+    /** The stomach's parent frame, as the pose has it */
+    const above = tmpBladeAbove.copy(root.bone.quaternion).multiply(hips.quaternion);
+    const turn = tmpBladeTurn.setFromAxisAngle(yAxis, -blade.value);
+    root.base.copy(root.bone.quaternion);
+    root.written.copy(root.bone.quaternion.premultiply(turn));
+    // turned back by as much, so the chest and all above it stay put
+    const back = tmpBladeBack.copy(above).invert().multiply(turn.invert()).multiply(above);
+    stomach.base.copy(stomach.bone.quaternion);
+    stomach.written.copy(stomach.bone.quaternion.premultiply(back));
   }
 
   /** Works out the air in their lungs, for `NpcBreath` to draw, and has their body breathe with them */
@@ -1675,9 +1769,24 @@ export class NpcAnimation {
     // sampled, not mixed: a mixer only writes a bone whose value changed, so a still clip would leave ours
     const clip = this.npc.clips[u.key];
     u.time = (u.time + delta) % (clip.duration || 1);
-    const { tracks, torso, adds } = upperTracksOf(clip);
+    const { tracks, torso, adds, levels } = upperTracksOf(clip);
+    // the right's draw leads both arms: in steadily, meeting each poll's goal by the next, out eased at a fade's pace
+    if (side === "right")
+      u.draw =
+        u.drawTo < u.draw
+          ? u.draw + (u.drawTo - u.draw) * (1 - Math.exp((-3 * delta) / upperFadeSecs))
+          : Math.min(u.drawTo, u.draw + u.drawRate * delta);
+    const { draw } = this.upper;
+    /** Drawn in part-way, mixed from the aim */
+    const under = draw < 1 && clip.name === "phaser_aim_draw_in" ? upperTracksOf(this.npc.clips.phaser_aim) : null;
     const t = (u.eased = u.blend * u.blend * (3 - 2 * u.blend));
-    const lean = adds === true ? this.turnUpperTorso(u, torso, t) : this.leanOfUpper(u, torso);
+    // a torso the right arm's clip turns already, the left arm turns with
+    const lean =
+      adds === false
+        ? this.leanOfUpper(u, torso)
+        : side === "left" && this.upper.key !== null && upperTracksOf(this.npc.clips[this.upper.key]).adds
+          ? tmpLean.identity()
+          : this.turnUpperTorso(u, torso, t, levels, under?.torso);
     u.swap = Math.min(1, u.swap + delta / u.swapSecs);
     const s = u.swap * u.swap * (3 - 2 * u.swap);
     // the pose's, unless its mixer left ours there — as a still pose e.g. `lie` does
@@ -1687,9 +1796,9 @@ export class NpcAnimation {
     for (let i = 0; i < u.bones.length; i++) {
       const { bone, base, written, from } = u.bones[i];
       const track = tracks.get(bone.name);
-      let q = track === undefined ? base : tmpQuat.fromArray(track.evaluate(u.time));
+      let q = track === undefined ? base : sampleUpper(tmpQuat, track, u.time, under?.tracks.get(bone.name), draw);
       if (track !== undefined && bone.parent?.name === "chest") q.premultiply(lean);
-      if (s < 1) q = tmpSwap.slerpQuaternions(from, q, s);
+      if (s < 1) q = u.fold ? foldMix(from, q, s, tmpSwap) : tmpSwap.slerpQuaternions(from, q, s);
       if (via === null) {
         written.copy(u.fold ? foldMix(base, q, t, bone.quaternion) : bone.quaternion.slerpQuaternions(base, q, t));
         continue;
@@ -1706,7 +1815,7 @@ export class NpcAnimation {
     }
     const head = tracks.get("head");
     u.hasHead = head !== undefined;
-    if (head !== undefined) u.head.fromArray(head.evaluate(u.time)).premultiply(lean);
+    if (head !== undefined) sampleUpper(u.head, head, u.time, under?.tracks.get("head"), draw).premultiply(lean);
   }
 
   /** Stood, only their head turns to `at`, their body left as it is. `null` lets it go — see `tickTurn` */
@@ -1727,19 +1836,25 @@ export class NpcAnimation {
 
   /**
    * For an `upperAddsTorso` clip: adds its stomach and chest turns to the pose's, eased by `t`, so the
-   * torso really moves and still breathes. Sets `u.level`; returns no lean, the arms needing none
+   * torso really moves and still breathes. Sets `u.level`; returns no lean, unless `levels` (`upperLevelsArms`)
    */
-  turnUpperTorso(u: Upper, torso: THREE.Interpolant[], t: number) {
+  turnUpperTorso(u: Upper, torso: THREE.Interpolant[], t: number, levels = false, under?: THREE.Interpolant[]) {
     u.level.identity();
     u.torso.forEach(({ bone, base, written }, i) => {
       if (bone.quaternion.equals(written) === false) base.copy(bone.quaternion);
-      const turn = tmpSwap.identity().slerp(tmpQuat.fromArray(torso[i].evaluate(u.time)), t);
+      const turn = tmpSwap.identity().slerp(sampleUpper(tmpQuat, torso[i], u.time, under?.[i], this.upper.draw), t);
       written.copy(bone.quaternion.copy(base).multiply(turn));
       // cancels both for the head: the stomach's turn as the chest sees it, then the chest's own
       if (i === 0) u.level.copy(turn).invert();
       else u.level.premultiply(tmpQuat.copy(base).invert()).multiply(base).premultiply(turn.invert());
     });
-    return tmpLean.identity();
+    if (levels === false) return tmpLean.identity();
+    // the turn from the torso as written to the clip's own, as `leanOfUpper`
+    const lean = tmpLean.identity();
+    for (const { bone } of u.torso) lean.multiply(bone.quaternion);
+    lean.invert();
+    torso.forEach((it, i) => lean.multiply(sampleUpper(tmpQuat, it, u.time, under?.[i], this.upper.draw)));
+    return lean;
   }
 
   upperOf(side: Side) {
@@ -1799,6 +1914,19 @@ function isStill(key: AnimationClipKey) {
   return key === "idle" || key === "breathe";
 }
 
+/** `it` at `time` into `out`, from `under`'s by `mix` if given — see `Upper.draw` */
+function sampleUpper(
+  out: THREE.Quaternion,
+  it: THREE.Interpolant,
+  time: number,
+  under: undefined | THREE.Interpolant,
+  mix: number,
+) {
+  out.fromArray(it.evaluate(time));
+  return under === undefined ? out : out.copy(tmpUnder.fromArray(under.evaluate(time)).slerp(out, mix));
+}
+const tmpUnder = new THREE.Quaternion();
+
 /** Per bone of `upperBodyBones`, the rotation of `clip` at a time, and likewise its `torso`'s — cached per clip */
 function upperTracksOf(clip: THREE.AnimationClip) {
   let cached = upperTracks.get(clip);
@@ -1815,7 +1943,8 @@ function upperTracksOf(clip: THREE.AnimationClip) {
       }),
     );
     const torso = ["stomach", "chest"].flatMap((name) => interpolantOf(name) ?? []);
-    upperTracks.set(clip, (cached = { tracks, torso, adds: upperAddsTorso.has(clip.name) }));
+    const [adds, levels] = [upperAddsTorso.has(clip.name), upperLevelsArms.has(clip.name)];
+    upperTracks.set(clip, (cached = { tracks, torso, adds, levels }));
   }
   return cached;
 }
@@ -1827,6 +1956,13 @@ const halfCrouchStrafeClipKeys = [
   "crouch_half_walk",
   "crouch_half_strafe_right",
   "crouch_half_backwards",
+  "crouch_half_strafe_left",
+] satisfies AnimationClipKey[];
+/** The half crouch's gait: long alternating steps ahead and back, its strafes the sneak's */
+const halfCrouchStrideClipKeys = [
+  "crouch_half_stride",
+  "crouch_half_strafe_right",
+  "crouch_half_stride_backwards",
   "crouch_half_strafe_left",
 ] satisfies AnimationClipKey[];
 const crouchStrafeClipKeys = [
@@ -1852,13 +1988,19 @@ const shuffleStepClipKeys = [
 /** Each blend, by crouch level */
 const gaitSets = [strafeClipKeys, halfCrouchStrafeClipKeys, crouchStrafeClipKeys] as const;
 /** Every blend, running and shuffling too */
-const strafeSets = [...gaitSets, runStrafeClipKeys, shuffleStepClipKeys] as const;
+const strafeSets = [...gaitSets, halfCrouchStrideClipKeys, runStrafeClipKeys, shuffleStepClipKeys] as const;
+/** Every gait a move may show, crouched and shuffling too */
+export const gaitClipKeys = new Set<AnimationClipKey>([...strafeSets.flat(), "run"]);
 type GaitKey = (typeof strafeSets)[number][number];
 /** What they rest in, by crouch level */
 const crouchIdleKeys = [defaultIdleAnimationClipKey, "crouch_half", "crouch_cover"] as const;
 type CrouchLevel = 0 | 1 | 2;
-type CrouchGaitKey = (typeof gaitSets)[1 | 2][number];
-const crouchGaitKeys = new Set<AnimationClipKey>([...halfCrouchStrafeClipKeys, ...crouchStrafeClipKeys]);
+type CrouchGaitKey = (typeof gaitSets)[1 | 2][number] | (typeof halfCrouchStrideClipKeys)[number];
+const crouchGaitKeys = new Set<AnimationClipKey>([
+  ...halfCrouchStrafeClipKeys,
+  ...halfCrouchStrideClipKeys,
+  ...crouchStrafeClipKeys,
+]);
 const isCrouchGait = (key: AnimationClipKey): key is CrouchGaitKey => crouchGaitKeys.has(key);
 /** Metres a second a crouched gait is paced at, however slowly they creep */
 const crouchPaceMin = 0.2;
@@ -1878,10 +2020,12 @@ const shufflePaceMin = 0.02;
 
 const upperTracks = new WeakMap<
   THREE.AnimationClip,
-  { tracks: Map<string, THREE.Interpolant>; torso: THREE.Interpolant[]; adds: boolean }
+  { tracks: Map<string, THREE.Interpolant>; torso: THREE.Interpolant[]; adds: boolean; levels: boolean }
 >();
 /** Clips whose stomach and chest keys are ADDED to the pose's torso, moving it. Any other's only say how its arms lean */
-const upperAddsTorso = new Set<string>(["sit_reach"]);
+const upperAddsTorso = new Set<string>(["sit_reach", "phaser_aim_tuck", "phaser_aim_draw_in"]);
+/** `upperAddsTorso` clips whose arms hold as keyed on the clip's own torso, e.g. level whilst a crouch leans */
+const upperLevelsArms = new Set<string>(["phaser_aim_draw_in"]);
 /** The chest stays the pose's, though its lean is the clip's — see `tickUpper` */
 const upperBodyBones = ["head", "rightarm", "rightforearm", "leftarm", "leftforearm"];
 
@@ -1927,10 +2071,11 @@ function foldMix(from: THREE.Quaternion, to: THREE.Quaternion, t: number, out: T
 function setSitArmVia([arm, forearm]: UpperBone[], [toArm, toForearm]: THREE.Quaternion[]) {
   const elbow = tmpElbow.copy(forearm.bone.position).applyQuaternion(arm.base);
   const along = tmpForearmDir.set(0, -1, 0).applyQuaternion(forearm.base).applyQuaternion(arm.base);
-  const back = tmpDrawn
-    .copy(elbow)
-    .addScaledVector(along, -sitArmVia.back * elbow.length())
-    .normalize();
+  const len = elbow.length();
+  const back = tmpDrawn.copy(elbow).addScaledVector(along, -sitArmVia.back * len);
+  // near straight, it has no line to draw back along
+  back.y -= len * Math.max(0, 1 - back.length() / (sitArmVia.straight * len));
+  back.normalize();
   toArm.setFromUnitVectors(elbow.normalize(), back).multiply(arm.base);
   toForearm.copy(toArm).invert().multiply(arm.base).multiply(forearm.base);
 }
@@ -1950,6 +2095,19 @@ const newUpperBone = (bone?: THREE.Object3D): null | UpperBone =>
     : { bone, base: new THREE.Quaternion(), written: new THREE.Quaternion(Number.NaN), from: new THREE.Quaternion() };
 
 type Upper = ReturnType<typeof newUpper>;
+
+/** `action`, fading out, faded back in over `secs` from its weight now: three's `fadeIn` starts from nought */
+function fadeBackIn(action: THREE.AnimationAction, secs: number) {
+  const now = action.getEffectiveWeight(); // `setPose` set its weight to this as it faded out
+  (action as unknown as Fading)._scheduleFading(secs, now, 1);
+}
+/** Three's own fade, which takes a weight to fade from */
+type Fading = { _scheduleFading(secs: number, from: number, to: number): void };
+
+/** A bone as the pose left it, unless something since wrote over ours */
+function putBack(b: null | UpperBone) {
+  if (b?.bone.quaternion.equals(b.written) === true) b.bone.quaternion.copy(b.base);
+}
 
 /** An arm faded out of its clip goes back to the pose's own */
 function releaseUpper(u: Upper) {
@@ -1976,6 +2134,11 @@ const newUpper = () => ({
   /** Eased `0` to `1` from the last clip's pose to this one's — see `setUpper` */
   swap: 1,
   swapSecs: upperFadeSecs,
+  /** How far `phaser_aim_draw_in` draws in, from `phaser_aim` at `0`. The right's leads both, towards `drawTo` */
+  draw: 1,
+  drawTo: 1,
+  /** Its rate in, per second */
+  drawRate: 0,
   /** Turns the right arm so its forearm, seen from `from` in its own frame, points `at` a world point — and the head to look there */
   aim: null as null | UpperAim,
   /** The pose's stomach and chest: read for the lean, or written by an `upperAddsTorso` clip */
@@ -2019,6 +2182,11 @@ const tmpForearmDir = new THREE.Vector3();
 const tmpDrawn = new THREE.Vector3();
 const tmpSwap = new THREE.Quaternion();
 const tmpLean = new THREE.Quaternion();
+const tmpBladeAbove = new THREE.Quaternion();
+const tmpBladeTurn = new THREE.Quaternion();
+const tmpBladeBack = new THREE.Quaternion();
+const yAxis = new THREE.Vector3(0, 1, 0);
+const tmpSupportElbow = new THREE.Vector3();
 const tmpShoulder = new THREE.Vector3();
 const tmpAlong = new THREE.Vector3();
 const tmpWant = new THREE.Vector3();
@@ -2108,7 +2276,12 @@ export type UpperAim = {
   maxRad?: number;
   /** Stood, the line its muzzle is held on, by `weight` — see `holdGun` */
   hold?: { line: THREE.Ray; weight: number };
+  /** Where the head looks, if not `at`: e.g. the face of whom the arm aims at */
+  headAt?: null | THREE.Vector3;
 };
+
+/** What a head looks at: `headAt` if given, else `at` */
+type HeadAim = { at: THREE.Vector3; headAt?: null | THREE.Vector3 };
 
 /** A clip's key: the one a skin's clip stands in for, else its name — see `Npc.syncSkinClips` */
 function keyOf(clip: THREE.AnimationClip) {

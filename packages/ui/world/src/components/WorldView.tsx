@@ -1954,8 +1954,8 @@ export function WorldView(props: React.PropsWithChildren) {
           <motion.div
             className={cn(
               indicatorClassName,
-              // its top under the first line of hud-toasts, not centred there; dark to stand out
-              "pointer-events-none top-11 translate-y-0 z-70 whitespace-nowrap border border-yellow-200/30 bg-black/60",
+              // its top under both lines of hud-toasts (`noticesHeight`), not centred there; dark to stand out
+              "pointer-events-none top-17 translate-y-0 z-70 whitespace-nowrap border border-yellow-200/30 bg-black/60",
             )}
             // at boot frames are few, so no fade in
             initial={booting ? false : { opacity: 0 }}

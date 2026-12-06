@@ -1,5 +1,6 @@
 import type { Polyline } from "@npc-cli/ui__world";
 import { agentConfig } from "@npc-cli/ui__world/const.npc";
+import { listOf } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
@@ -1008,7 +1009,7 @@ const redirectPicks = ["none", ...redirectActs, redirectActs.join(",")];
 
 /** `redirect:head-on,stopper` as its acts, `none` as none, else `null` */
 function redirectsOf(value: unknown) {
-  const acts = value === "none" ? [] : String(value).split(",");
+  const acts = value === "none" ? [] : listOf(value);
   return acts.every((act) => redirectActs.includes(act as RedirectAct)) ? (acts as RedirectAct[]) : null;
 }
 

@@ -31,10 +31,19 @@ The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it 
 
 1. Make it in Blockbench and export, as above. Name it as the World will, e.g. `talk_left`, without Blockbench's `animation.` prefix.
 2. Add it to `fromAnimationClipKey` in `const.npc.ts`, and to the fade table below it (`{}` for the default fade).
-3. An upper clip over one arm, e.g. `point` or `talk_left`, is posed by jsh `pose rob as:talk_left` once it is in `poseConfig.poses`, with its arm (`side`) and the clip it draws in to near others (`avoid`, else `null`). Only a right arm's pose aims at whom it is `at`.
+3. An upper clip over one arm, e.g. `point` or `talk_left`, is posed by jsh `pose rob as:talk_left` once it is in `poseConfig.poses`, with its arm (`side`) and the clip it draws in to near others (`avoid`, else `null`). `sit` and `lie` override both for those postures. Only a right arm's pose aims at whom it is `at`: once by `pose`, followed by `aim … with:hand`. The phaser's own clips are its `aim` entry, read by `Phasers` (`aimClips`).
 4. A clip that mirrors another, e.g. a left-handed take, is not made in Blockbench. It goes in `fromAnimationClipKey` and the fade table as usual, and in `mirroredClips` by the clip it mirrors (see Mirrored clips).
 
 `talk_left` is the left arm talking: a 2.4s loop of the forearm raised and beating, with an open gesture midway. It moves `leftarm` and `leftforearm` alone, so it plays beside a right arm's pose.
+
+## Previewing a pose with the phaser
+
+To see a phaser pose in Blockbench, put a temporary gun on the right forearm, then key the pose in a temporary animation. Neither is saved: a real clip is made by its recipe in `gen-clip-keys`.
+
+- **The gun.** One cube per box of `gunBoxes` (`service/phaser-gun.ts`), named `TEMP_gun`, added to the `rightforearm` group. A box's `[x, y, z]` is in the forearm's frame, in glTF units, so a cube corner is the elbow pivot (the group's `origin`) plus `[z, y, -x] * 16`. That is the gun turned as the World draws it at rest (`gunRoll`, a quarter turn about the forearm), its top forward and its grip back.
+- **The pose.** A new animation, e.g. `*_preview`, with one rotation keyframe per bone at time `0`, then `Animator.preview()`. View it from an offscreen view (`create_offscreen_view`, `set_camera_angle`), e.g. from their right, `[45, 14, -6]` looking at `[0, 13, 0]`, so the user's camera stays put.
+- **Afterwards,** remove every `TEMP_gun` cube and the preview animation, and leave the project unsaved. Saving would overwrite `current.bbmodel` with them in, and the next `gen-clip-keys` would keep them.
+- A raised pose has the gun turned less (`gunRoll` undoes the forearm's own twist), so turn the cubes to match it.
 
 ## A skin's own clips
 
@@ -43,7 +52,7 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - Make one as a new clip, above, named `{prefix}_{key}`: the same length as `key`'s, so a walk keeps its pace (`gaitStride`).
 - Key every bone, even if only at rest, and `skeleton-root`'s position too. A bone a clip leaves unkeyed stays wherever the last clip left it, so they float or lean.
 - Keep it upright and within the run's reach (`x` within ±6.58 px, `z` from -11.1 to 1.4 px): nothing prone.
-- A skin's `tuck` meta plays `phaser_aim_tuck` in place of `phaser_aim_avoid` (`mtf-{0..2}`): drawn in, the gun is held tight to the chest, still pointing ahead. Its forearm has the world orientation of `phaser_aim`'s.
+- A skin's `muzzleAvoid=tuck` meta plays `phaser_aim_tuck` or `phaser_aim_draw_in` in place of `phaser_aim_avoid` (`docs/combat.md`, Which clip). `phaser_aim_tuck`: drawn in, the gun is held tight to the chest, still pointing ahead. Its forearm has the world orientation of `phaser_aim`'s. Its chest turns the right shoulder back 40°, added to the pose's (`upperAddsTorso`), its right arm turned back as much. Stood still, the hips and legs take 25° of it (`bladeConfig`, `tickBlade`).
 - An idle that reaches further, e.g. hands held at a hunched face, can take a drawn-in take, `{prefix}_breathe_avoid`. Whilst another stands within `poseConfig.idleNear` (1 m), and `holdSecs` after, it plays instead (`syncIdleAvoid` in `NPCs`), as a pose's `avoid` does.
 - `scp_173_breathe`: a statue. Stood rigid, a head snaps aside for a frame now and then. It has no walk: it is placed, never seen to move.
 - `scp_049_*`: upright, the hands clasped behind, the head tilting as it studies. Its walk is a deliberate stride, arms still.

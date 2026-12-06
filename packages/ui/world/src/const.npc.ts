@@ -35,6 +35,8 @@ export const agentConfig = {
     backwards: 0.8,
     /** A shuffle's steady pace: near the target it eases as the root of the distance — see `NpcAnimation.shuffleSpeed` */
     shuffle: 0.25,
+    /** Crouched, a shuffle's steady pace, quicker: it is how a sidestep sneaks */
+    crouchShuffle: 0.45,
     /** Slower than this a shuffle is still, for stuck detection: per second, not per frame as `dist.stuckEpsilon` is */
     shuffleStill: 0.02,
   },
@@ -195,7 +197,6 @@ export const fromAnimationClipKey = {
   backwards: true,
   breathe: true,
   check_wrist: true,
-  check_wrist_avoid: true,
   collapse: true,
   collapsed: true,
   collapsed_drag: true,
@@ -206,6 +207,8 @@ export const fromAnimationClipKey = {
   crouch_half_backwards: true,
   crouch_half_strafe_left: true,
   crouch_half_strafe_right: true,
+  crouch_half_stride: true,
+  crouch_half_stride_backwards: true,
   crouch_half_walk: true,
   crouch_left: true,
   crouch_strafe_left: true,
@@ -299,14 +302,17 @@ export const fromAnimationClipKey = {
   talk_left: true,
   phaser_aim: true,
   phaser_aim_avoid: true,
+  phaser_aim_avoid_out: true,
   phaser_aim_tuck: true,
+  phaser_aim_draw_in: true,
+  phaser_holster: true,
+  phaser_holster_crouch: true,
   walk: true,
   wash_hands: true,
 };
 
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
-  crouch_half_strafe_left: "crouch_half_strafe_right",
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
   die_back_mirror: "die_back",
@@ -339,6 +345,8 @@ export const defaultIdleAnimationClipKey = "breathe" satisfies import("./compone
 export const defaultFadeSecs = 0.3;
 /** Seconds into or out of a half crouch, stood or moving */
 export const halfCrouchFadeSecs = 0.18;
+/** Seconds standing from a full crouch: the hips rise twice as far as from a half */
+export const fullCrouchRiseSecs = 0.6;
 
 /** Easing an upper-body clip in or out, over the pose — see `NpcAnimation.setUpper` */
 export const upperFadeSecs = 0.4;
@@ -379,15 +387,47 @@ export const sitTurn = {
 
 /**
  * One sat raises an arm past a table's edge: first its elbow is drawn `back` upper arms along the forearm's line.
- * They near that by `there` of the way, and leave for the clip's from `onFrom`. It takes `slow` times as long
+ * They near that by `there` of the way, and leave for the clip's from `onFrom`. It takes `slow` times as long.
+ * A near straight arm has no such line, so its elbow drops instead, wholly when straight and not at all from `straight`
  */
-export const sitArmVia = { back: 1, there: 0.5, onFrom: 0.4, slow: 1.6 } as const;
+export const sitArmVia = { back: 1, there: 0.5, onFrom: 0.4, slow: 1.6, straight: 0.3 } as const;
+
+/**
+ * Stood still in a clip that turns the torso, the hips and legs take `rad` of its turn by clip, eased at `rate`.
+ * The stomach turns back as much, so above it nothing moves
+ */
+/**
+ * Half crouched, someone in a box before them drops them to a full crouch, if coming at them or walked into: their lean
+ * would meet them. The box is `ahead` to `reach` metres along their facing, `side` either side: `reach` within the crowd's
+ * neighbours, `collisionQueryRange`. Clear for `backSecs`, they rise. So does navmesh room ahead under `wallRoom`, cast at
+ * most every `wallSecs`, once moved `wallMoved` metres or turned `wallTurned` radians
+ */
+export const passerConfig = {
+  ahead: 0.15,
+  reach: 0.7,
+  side: 0.3,
+  backSecs: 1.5,
+  wallRoom: 0.2,
+  wallSecs: 0.1,
+  wallMoved: 0.05,
+  wallTurned: 0.1,
+} as const;
+
+export const bladeConfig = {
+  rad: { phaser_aim_tuck: (25 * Math.PI) / 180 } as Partial<Record<string, number>>,
+  rate: 6,
+} as const;
 
 /**
  * The left hand steadying a phaser as it charges: `grip` in the right forearm's frame, as `gunBoxes`, below the
- * barrel ahead of the handle. Model units. It reaches there over `secs`
+ * barrel ahead of the handle. Model units. It reaches there over `secs`.
+ * Its elbow heads `elbow` from the shoulder, in their frame, so a reach across them stays in front of the chest
  */
-export const supportConfig = { grip: [0, -0.44, 0], secs: 0.25 } as const;
+export const supportConfig = {
+  grip: [0, -0.44, 0],
+  secs: 0.25,
+  elbow: { ahead: 1, up: -0.7, out: 0.3 },
+} as const;
 
 /** A "no": the head turns one way then the other `turns` times, `rad` at most, in `secs`. Over `1`, `slowing` gives the later turns more of the time */
 export const headShakeConfig = { secs: 0.75, turns: 1, rad: 0.45, slowing: 1.6 } as const;
@@ -623,17 +663,18 @@ export const fadeSecs: Record<
   backwards: { crouch_half_backwards: halfCrouchFadeSecs },
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
   check_wrist: {},
-  check_wrist_avoid: {},
   collapse: { collapsed: 0 },
   collapsed: {},
   collapsed_drag: {},
   crouch: {},
   crouch_backwards: {},
-  crouch_cover: {},
+  crouch_cover: { breathe: fullCrouchRiseSecs },
   crouch_half: { breathe: halfCrouchFadeSecs },
   crouch_half_backwards: { backwards: halfCrouchFadeSecs },
   crouch_half_strafe_left: {},
   crouch_half_strafe_right: {},
+  crouch_half_stride: { walk: halfCrouchFadeSecs },
+  crouch_half_stride_backwards: { backwards: halfCrouchFadeSecs },
   crouch_half_walk: { walk: halfCrouchFadeSecs },
   crouch_left: {},
   crouch_strafe_left: {},
@@ -729,7 +770,11 @@ export const fadeSecs: Record<
   talk_left: {},
   phaser_aim: { shuffle: 0.15 },
   phaser_aim_avoid: {},
+  phaser_aim_avoid_out: {},
   phaser_aim_tuck: {},
+  phaser_aim_draw_in: {},
+  phaser_holster: {},
+  phaser_holster_crouch: {},
   walk: { shuffle: 0.15, run: 0.25, run_ahead: 0.25, crouch_half_walk: halfCrouchFadeSecs },
   wash_hands: {},
 };
@@ -807,17 +852,36 @@ export const breathConfig = {
 /** What an npc may be posed as — see jsh `pose` */
 export type PoseKey = keyof typeof poseConfig.poses;
 
+/** An arm's clip, and the one drawn in to whilst someone is near: `null` for none */
+type PoseClips = { upper: keyof typeof fromAnimationClipKey; avoid: null | keyof typeof fromAnimationClipKey };
+
+/** A pose of one arm. `sit` and `lie` override its clips for those postures */
+export type PoseEntry = PoseClips & { side: "left" | "right"; sit?: PoseClips; lie?: PoseClips };
+
 /**
- * jsh `pose`: each one's upper clip, its arm, and the one drawn in to whilst a crowd neighbour is within `near` metres.
- * A right arm's pose also points at whom it is `at`
+ * jsh `pose` and `aim`: each one's upper clip, its arm, and the one drawn in to whilst someone or a wall is in its way.
+ * A right arm's pose also points at whom it is `at`. `aim` is the phaser's, also read by `Phasers`
  */
 export const poseConfig = {
   poses: {
+    /** `phaser_aim_avoid_out` holds the forearm out from the body, so the gun clears the upper arm */
+    aim: { upper: "phaser_aim", avoid: "phaser_aim_avoid_out", side: "right" },
     point: { upper: "point", avoid: "point_avoid", side: "right" },
-    check_wrist: { upper: "check_wrist", avoid: "check_wrist_avoid", side: "right" },
+    check_wrist: { upper: "check_wrist", avoid: null, side: "right" },
     talk_left: { upper: "talk_left", avoid: null, side: "left" },
   },
-  near: 0.65,
+  /** Metres an arm reaches from its shoulder to the fist */
+  reach: 0.6,
+  /** Metres from the arm within which someone's middle or head draws it in: a crouch leans the head out */
+  bodyNear: 0.3,
+  /** Metres further off someone must be before an arm they drew in comes out: an idle's sway never toggles it */
+  clearM: 0.1,
+  /** Radians a second at most a raised phaser lets its aim turn them */
+  aimTurnRad: 5,
+  /** Metres a gun in hand reaches past the fist, so a right arm holding one draws in further off */
+  gunNear: 0.18,
+  /** Metres of navmesh along the arm within which a wall draws it in: its reach less the navmesh's 0.25m short of walls */
+  wallNear: 0.4,
   /** Metres within which another draws a skin's idle in, e.g. `scp_096_breathe_avoid`: it reaches further than an arm */
   idleNear: 1,
   /** Seconds they stay drawn in at least, and take to draw in */
@@ -867,10 +931,12 @@ export const gaitStride = {
   crouch_strafe_right: 0.25,
   crouch_backwards: 0.4,
   crouch_strafe_left: 0.25,
-  crouch_half_walk: 0.4,
+  crouch_half_walk: 0.3,
   crouch_half_strafe_right: 0.25,
-  crouch_half_backwards: 0.4,
+  crouch_half_backwards: 0.3,
   crouch_half_strafe_left: 0.25,
+  crouch_half_stride: 0.55,
+  crouch_half_stride_backwards: 0.55,
   run: 2.23,
   run_ahead: 1.72,
   run_strafe_right: 0.8,
@@ -891,10 +957,13 @@ export const strafeSpeed = {
   crouch_strafe_right: 0.3,
   crouch_backwards: 0.4,
   crouch_strafe_left: 0.3,
-  crouch_half_walk: 0.85,
-  crouch_half_strafe_right: 0.55,
-  crouch_half_backwards: 0.8,
-  crouch_half_strafe_left: 0.55,
+  crouch_half_walk: 0.55,
+  crouch_half_strafe_right: 0.45,
+  crouch_half_backwards: 0.5,
+  crouch_half_strafe_left: 0.45,
+  /** Half crouched, long steps */
+  crouch_half_stride: 0.75,
+  crouch_half_stride_backwards: 0.6,
   /** Running, each way paced near a straight run's cadence. Ahead may differ from `maxSpeed.run` */
   run_ahead: 3,
   run_strafe_right: 1.7,

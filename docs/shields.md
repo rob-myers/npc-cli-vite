@@ -9,7 +9,7 @@ A shield is a see-through panel that stops phaser fire. Anyone can walk through 
 | `ui/world/src/components/Phasers.tsx` | where a beam asks the shields to stop it |
 | `ui/world/src/worker/ray-cast.ts` | the nav worker's raycast, which reports the shields a ray passes (`docs/workers.md`) |
 | `ui/world/src/service/worker-data.ts` | `isColliderDecor`: a shield is a collider without being tagged one |
-| `cli/src/jsh/world/core.ts` | `shield`, `phaser` |
+| `cli/src/jsh/world/core.ts` | `shield`, `grant`, `revoke`, `inventory` |
 | `cli/src/jsh/world/decor.ts` | `decor`, which makes one |
 
 ## Making one
@@ -26,7 +26,7 @@ pick 1 | decor type:rect w:3 h:0.15 meta:'{ shield: true, freq: null }'
 - `decor` leaves a shield's `meta.shown` false unless told otherwise: the panel is what is seen.
 - In a symbol it is a `decor rect shield` node, with `freq=2` in its name for a frequency. A rect or
   circle node needs no image to be decor. NOT yet tried in a real symbol.
-- `meta.reflect`: a shot at no one it stops bounces off it, and may hit whom it meets (`docs/engagements.md`, `bounce`).
+- `meta.reflect`: a shot at no one it stops bounces off it, and may hit whom it meets (`docs/combat.md`, `bounce`).
 - A rect under `shieldConfig.minSize` (1m) on either side is ignored, with a console warning. The
   depth is what lowers a raised phaser before its muzzle is through. A shield of no frequency is
   exempt, and may be a thin strip.
@@ -51,10 +51,10 @@ persist and travel with it when dropped. An npc must carry one to be granted any
 shield                              # shield-0 freq:1 (on)
 shield shield-0 --off               # or --on: off, it does nothing, and is drawn faintly
 shield shield-0 freq:3              # or freq:null, written to its meta
-phaser rob                          # { freqs, dead }
-phaser rob grant:"1 2 3"            # adds to what it knows
-phaser npc:rob revoke:"[1, 2]"      # takes from it
-phaser rob shoot:npc-0              # raises it, locked on; --raise for no target, --lower to put it away
+inventory rob | map phaser          # { freqs, dead, ... }
+grant rob 1 2 3                     # adds to what it knows: a number is a frequency
+grant rob exactly 1 2               # only these
+revoke rob 1 2                      # takes from it
 ```
 
 `--on` / `--off` is an override held by `w.shields`, lost when the shield is next made. A frequency

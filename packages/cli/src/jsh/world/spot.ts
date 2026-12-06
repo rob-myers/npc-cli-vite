@@ -1,5 +1,7 @@
 import { wallHeight } from "@npc-cli/ui__world/const.env";
 import { spotKindInk } from "@npc-cli/ui__world/spot.schema";
+import { listOf } from "@npc-cli/util/legacy/generic";
+import { sightConfig } from "./in-sight";
 import { perceive, spotQuery, spotQueryDetached, unfaced } from "./perception.main";
 import { getSpotsRev } from "./worker.main";
 
@@ -51,7 +53,7 @@ export async function* spots(ct: JshCli.RunArg) {
  */
 export async function* seen(ct: JshCli.RunArg) {
   const { by, los } = ct.api.jsArg(ct.args, { "--los": "los" }) as { by?: string | string[]; los?: boolean };
-  const [watchers, targets] = [keysOf(by), operandsOf(ct.args)];
+  const [watchers, targets] = [listOf(by), operandsOf(ct.args)];
   if (watchers.length === 0) throw Error("usage: seen [--los] key… by:key,…");
   if (targets.length > 0 && [...watchers, ...targets].every((key) => ct.w.n[key] !== undefined)) {
     const found = await perceive(ct, pairsOf(watchers, targets), los === true);
@@ -68,21 +70,24 @@ export async function* seen(ct: JshCli.RunArg) {
 }
 
 /**
- * Until killed, whether each of `with` sees each operand: each pair as `{ a, b, sees }`, then again as that changes.
- * `with` is comma-separated. `--debug` says why instead, drawing the rays it needed, npcs or spots.
+ * Until killed, whether each of `with` senses each operand: each pair as `{ a, b, sees }`, then again as that changes.
+ * By sight alone for now (`via:sight`), sound and psi to come. `with` is a list.
+ * `--debug` says why instead, drawing the rays it needed, npcs or spots. To turn them to face someone, `watch`
  *
  * ```sh
- * watch abe cal with:rob
- * watch scp-173 with:d-0,d-1,d-2
- * watch --debug kate with:rob
- * watch --los abe with:ben
+ * sense abe cal with:rob
+ * sense scp-173 with:d-0,d-1,d-2
+ * sense --debug kate with:rob
+ * sense --los abe with:ben
  * ```
  */
-export async function* watch(ct: JshCli.RunArg) {
+export async function* sense(ct: JshCli.RunArg) {
   const flags = { "--los": "los", "--debug": "debug" };
-  const opts = ct.api.jsArg(ct.args, flags) as { with?: string | string[]; los?: boolean; debug?: boolean };
-  const [watchers, targets] = [keysOf(opts.with), operandsOf(ct.args)];
-  if (watchers.length === 0 || targets.length === 0) throw Error("usage: watch [--debug] [--los] key… with:key,…");
+  type Opts = { with?: string | string[]; via?: string; los?: boolean; debug?: boolean };
+  const opts = ct.api.jsArg(ct.args, flags) as Opts;
+  if (opts.via !== undefined && opts.via !== "sight") throw Error("via: only sight, for now");
+  const [watchers, targets] = [listOf(opts.with), operandsOf(ct.args)];
+  if (watchers.length === 0 || targets.length === 0) throw Error("usage: sense [--debug] [--los] key… with:key,…");
   const pairs = pairsOf(watchers, targets);
   if (opts.debug === true) {
     yield* watchSight(ct, pairs, opts.los === true);
@@ -111,11 +116,6 @@ export async function spot(ct: JshCli.RunArg) {
 /** Each watcher with each target, never with themself */
 function pairsOf(watchers: string[], targets: string[]): [string, string][] {
   return watchers.flatMap((u) => targets.flatMap((v): [string, string][] => (u === v ? [] : [[u, v]])));
-}
-
-/** Keys from a comma-separated string, else an array, e.g. `by:a,b` or `by:$( [] a b )` */
-function keysOf(x: undefined | string | string[]): string[] {
-  return x === undefined ? [] : (Array.isArray(x) ? x : String(x).split(",")).filter(Boolean);
 }
 
 /** Its args neither flags nor `key:value` */
@@ -154,7 +154,7 @@ async function* watchSight(ct: JshCli.RunArg, pairs: [string, string][], los: bo
       drawn = new Set(rays.keys());
       w.r3f?.invalidate();
       // rays from their eyes follow every turn of the head
-      const next = drawn.size > 0 ? w.npc.nextTick() : w.e.wait(watchSecs);
+      const next = drawn.size > 0 ? w.npc.nextTick() : w.e.wait(sightConfig.secs);
       if ((await Promise.race([next.then(() => true), stopped.then(() => false)])) === false) {
         throw api.getKillError();
       }
@@ -184,7 +184,7 @@ async function* watchSees(ct: JshCli.RunArg, pairs: [string, string][], los: boo
         said.set(`${a} ${b}`, sees);
         yield { a, b, sees };
       }
-      if ((await Promise.race([w.e.wait(watchSecs).then(() => true), stopped.then(() => false)])) === false) {
+      if ((await Promise.race([w.e.wait(sightConfig.secs).then(() => true), stopped.then(() => false)])) === false) {
         throw api.getKillError();
       }
     }
@@ -275,8 +275,7 @@ function reasonOf(x: Explained, ansi: JshCli.RunArg["api"]["ansi"]) {
 }
 
 /** Game seconds between looks whilst no rays are drawn: as quick as anyone would notice */
-const watchSecs = 0.25;
-/** Rays as `watch --debug` draws them: thin, faint, with small discs */
+/** Rays as `sense --debug` draws them: thin, faint, with small discs */
 const rayStyle = { width: 0.008, opacity: 0.5, discRadius: 0.03 };
 
 /**
@@ -385,8 +384,8 @@ function toDraw(w: JshCli.WorldState, spot: WW.SpotJson) {
   return { ...spot, facing, img, color: spotKindInk[spot.kind], lift, iconHidden: spot.kind === "wall" };
 }
 
-/** `a,b,c` as a list, e.g. `room:g0r1,g0r2` */
-const csv = (x: undefined | string) => (x === undefined ? undefined : String(x).split(","));
+/** `a,b,c` as a list, e.g. `room:g0r1,g0r2`: see `listOf` */
+const csv = (x: undefined | string) => (x === undefined ? undefined : listOf(x));
 
 /** An answer, unless it is an error, which is thrown */
 function answered(answer: undefined | WW.SpotAnswer) {

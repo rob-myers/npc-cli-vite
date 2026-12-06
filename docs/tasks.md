@@ -41,7 +41,7 @@ try {
 if (task.isCancelled === true) throw api.getKillError(); // after letting go of what it started
 ```
 
-`aimAtPart` (jsh `phaser kate at:rob`), `wSleep` and `say` in `core.ts`, and `act` in `act.ts` are examples. `say` waits
+`aimAtPart` (jsh `aim at:rob kate`), `wSleep` and `say` in `core.ts`, and `act` in `act.ts` are examples. `say` waits
 until its line leaves `w.speech.uttering`, and a kill cuts the speaker off. A paused World
 ticks nothing, so the state does not change and the wait goes on.
 

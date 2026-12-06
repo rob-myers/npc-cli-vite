@@ -57,6 +57,8 @@ export const SkipNetUiMetaSchema = z.object({
   opening: z
     .custom<SkipNetContent & { distractionFree?: boolean }>((x) => typeof x === "object" && x !== null)
     .optional(),
+  /** The toolbar's place along its edge, from `0` (left) to `1` (right), once dragged. Desktop and stack apart */
+  toolbarAt: z.object({ desk: z.number().optional(), stack: z.number().optional() }).optional(),
   /** Each code fence's height by its id, once resized by its corner */
   fenceHeights: z.record(z.string(), z.number()).optional(),
   /** Each code fence's collapsed state by its id, once toggled */

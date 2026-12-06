@@ -81,6 +81,12 @@ Room slots are the only large thing that grows per geomorph INSTANCE, at 5.6 MB 
 `MAX_GEOMORPH_INSTANCES` is cheap. A new geomorph KEY costs a floor and a ceiling layer: 70 MB on the
 GPU, or 93 MB with their mipmaps. The two canvases, 35 MB each, are shared by every key.
 
+**Memory for speed, not done:** `findRoomIdContaining` could read a cache of the room hit canvas, not the canvas.
+- Tried and reverted: about 4x faster, 0.43 µs a lookup against 1.9 µs.
+- It costs 2.9 MB a geomorph KEY, packed two bytes a pixel: red, then green plus blue, as only one of those is set.
+- Filling it takes under 10 ms a key, which must not block a boot.
+- Today's lookups are few, so it saved too little. Worth it if they grow many.
+
 ## Measuring
 
 Chrome's memory tab gives one total. To see what is in it:

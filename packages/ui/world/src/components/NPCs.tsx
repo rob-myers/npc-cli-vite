@@ -38,6 +38,7 @@ import {
   npcMaterialConfig,
   npcScale,
   npcSpawnConfig,
+  passerConfig,
   poseConfig,
 } from "../const.npc";
 import { mirrorClip } from "../service/clips";
@@ -59,7 +60,7 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
+import { emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
 import { pastVia } from "./npc-walk";
@@ -103,6 +104,9 @@ export default function NPCs() {
       physics: { positions: [], bodyKeyToUid: {}, bodyUidToKey: {} },
       postCrowdTickEvents: [],
       roomToNpcs: [],
+      loweredFor: new Map(),
+      wallLowered: new Set(),
+      wallCasts: new Map(),
       tickResolvers: [],
 
       clearMomentum(npc) {
@@ -382,6 +386,8 @@ export default function NPCs() {
             continue;
           }
 
+          state.lowerForPasser(npc); // half crouched, someone or a wall close ahead
+
           if (!npc.isMoving()) {
             if (speed < 0.05) {
               // cannot immediately else walk -> idle slides
@@ -437,14 +443,14 @@ export default function NPCs() {
             npc.rejectAll(new Error("stuck"));
           } else if (
             npc.via == null &&
-            moveClipFadedIn(npc) === true &&
             (crowdApi.isAgentAtTarget(state.crowd, npc.agentId, getArriveDistance(npc)) === true ||
               // ...or settled close by: past the grace, else a short move starts arrived
               // a shuffle, slowed by the crowd all the way, arrives on the spot or not at all
               (arriving === true &&
                 npc.anim.shuffling === false &&
                 speed < agentConfig.settleSpeed &&
-                worldSeconds - npc.last.moveTime > npcConfig.time.stuckGrace))
+                worldSeconds - npc.last.moveTime > npcConfig.time.stuckGrace)) &&
+            moveClipFadedIn(npc) === true // last: it sums every gait's weight
           ) {
             // arrived
             npc.anim.startIdle();
@@ -733,6 +739,77 @@ export default function NPCs() {
           if (body != null) w.physics.worker.postMessage(corpseCollider(npc.key, body));
         }
       },
+      lowerForPasser(npc) {
+        const { anim, key, position } = npc;
+        let since = state.loweredFor.get(key);
+        // crouched half or stood by another since: no longer ours to undo
+        if (since !== undefined && anim.crouchLevel !== 2) {
+          state.loweredFor.delete(key);
+          state.wallLowered.delete(key);
+          since = undefined;
+        }
+        if (since === undefined && anim.crouchLevel !== 1) return;
+        const { ahead, reach, side, backSecs } = passerConfig;
+        const [fx, fz] = [-Math.sin(npc.rotation.y), -Math.cos(npc.rotation.y)];
+        /** Close in front: coming at them, or come at, they lower them. Whilst anyone stays they do not rise again */
+        let [passer, blocker] = [false, false];
+        // the crowd's neighbours: walls stand clear of the navmesh, so none is between them
+        for (const { agentId } of npc.agent?.neis ?? []) {
+          const o = state.byAgentId[agentId];
+          if (o === undefined) continue;
+          const [dx, dz] = [o.position.x - position.x, o.position.z - position.z];
+          const along = dx * fx + dz * fz;
+          if (along <= ahead || along >= reach || Math.abs(dx * fz - dz * fx) >= side) continue; // not in the box
+          if (o.anim.dead === true || o.anim.posture === "lie") continue; // below the lean
+          blocker = true;
+          passer ||=
+            (o.anim.moving === true && headsAlong(o, dx, dz) === false) ||
+            (anim.moving === true && headsAlong(npc, dx, dz) === true);
+        }
+        /** Raised, its arm's cast says what is ahead, so no ray is cast: low cover a half-crouched gun clears is none */
+        const byArm = w.phasers?.wallAhead(npc, passerConfig.wallRoom) ?? null;
+        let walled = false;
+        // a wall, jamb or shut door close ahead, unless someone there holds them down already
+        if (passer === false && (blocker === false || since === undefined)) {
+          passer = walled = byArm ?? state.wallAhead(npc, fx, fz);
+          blocker ||= passer;
+        }
+        const now = w.gameTime.now();
+        if (passer === true || (blocker === true && since !== undefined)) {
+          if (passer === true) anim.setCrouch(2);
+          state.loweredFor.set(key, now);
+          if (walled) state.wallLowered.add(key);
+          else state.wallLowered.delete(key);
+        } else if (since !== undefined && (state.wallLowered.has(key) || now - since > backSecs)) {
+          // held by a wall alone, they rise once it is clear: its cast is steady, where passers come and go
+          state.loweredFor.delete(key);
+          state.wallLowered.delete(key);
+          anim.setCrouch(1);
+        }
+      },
+      wallAhead(npc, fx, fz) {
+        const { wallRoom, wallSecs, wallMoved, wallTurned } = passerConfig;
+        const { key, nodeRef, point, rotation } = npc;
+        if (nodeRef === null) return false;
+        const now = w.gameTime.now();
+        /** Doors near them open now: one closing (or opening) makes them cast again at once */
+        let doors = 0;
+        for (const gdKey of w.e.npcToDoors[key]?.nearby ?? []) if (w.door.byKey[gdKey]?.open === true) doors++;
+        const cast = state.wallCasts.get(key);
+        const still =
+          cast !== undefined &&
+          cast.doors === doors &&
+          (now - cast.at < wallSecs ||
+            (Math.hypot(point.x - cast.x, point.y - cast.y) < wallMoved &&
+              Math.abs(deltaAngle(cast.ry, rotation.y)) < wallTurned));
+        if (still === true) return cast.walled;
+        const facing = { x: fx, y: fz };
+        const walled = npc.roomAhead(point, nodeRef, wallRoom, facing, facing, npc.openDoorsFilter).room < wallRoom;
+        const next = { x: point.x, y: point.y, ry: rotation.y, at: now, doors, walled };
+        if (cast === undefined) state.wallCasts.set(key, next);
+        else Object.assign(cast, next);
+        return walled;
+      },
       syncIdleAvoid(npc) {
         const avoid = npc.idleAvoid;
         if (avoid === null || npc.skinClips === null) return;
@@ -745,10 +822,14 @@ export default function NPCs() {
         if (close) avoid.until = now + poseConfig.holdSecs;
         const next = avoid.until > now ? avoid.drawn : avoid.calm;
         const key = defaultIdleAnimationClipKey;
-        if (npc.skinClips[key] === next) return;
+        const prev = npc.skinClips[key];
+        if (prev === next) return;
         npc.skinClips[key] = next;
         if (npc.anim.idleClip === avoid.calm || npc.anim.idleClip === avoid.drawn) npc.anim.idleClip = next;
-        if (npc.anim.pose === key) npc.anim.setPose(key, { fade: poseConfig.drawInSecs, force: true });
+        if (npc.anim.pose !== key) return;
+        npc.anim.setPose(key, { fade: poseConfig.drawInSecs, force: true });
+        // out of their clips now, so `setPose` would leave it playing
+        npc.anim.mixer.existingAction(prev)?.fadeOut(poseConfig.drawInSecs);
       },
       syncOutlineMask() {
         // a material mrt *replaces* the colour output unless the scene pass declares one too, so
@@ -934,14 +1015,17 @@ export default function NPCs() {
       const action = npc.anim.mixer.existingAction(clips[npc.anim.pose]);
       if (action !== null) Object.assign(action, { time, paused, timeScale });
       // at once: stopping left the bind pose, and no tick comes whilst paused
-      npc.anim.mixer.update(0);
-      npc.anim.tickUpper(0);
+      npc.anim.poseNow();
     }
 
     // an added skin shifts the indices, so each npc keeps theirs by key
     const skinKeys = Object.values(state.npc).map((npc) => [npc, state.getSkinKeyBySkinIndex(npc.skinIndex)] as const);
     state.skin = { entries: Object.values(w.sheets.skin), manifest: queryData.skinManifest };
-    for (const [npc, skinKey] of skinKeys) if (skinKey !== null) npc.setSkin(skinKey);
+    for (const [npc, skinKey] of skinKeys) {
+      if (skinKey === null) continue;
+      npc.setSkin(skinKey);
+      npc.syncSkinClips?.(); // their skin's meta may have changed, its key not
+    }
     w.setNextPending({ gltf: false, skins: false });
   }, [queryData]);
 
@@ -1013,6 +1097,12 @@ export type State = {
    * The "inverse" of npcToRoom i.e. `roomToNpc[gmId][roomId]` is a set of `npcKey`s
    */
   roomToNpcs: { [roomId: number]: Set<string> }[];
+  /** Who a passer lowered, by npcKey: the game time they last passed */
+  loweredFor: Map<string, number>;
+  /** Of those, whom a wall last held down, not a passer: they rise as soon as it is clear */
+  wallLowered: Set<string>;
+  /** Each half crouched npc's last wall cast, by npcKey: where they stood and faced, when, doors near them open, and the wall */
+  wallCasts: Map<string, { x: number; y: number; ry: number; at: number; doors: number; walled: boolean }>;
   tickResolvers: (() => void)[];
 
   /** A fresh mesh cloned from `gltf`, with its own skeleton and the label quad merged in */
@@ -1026,6 +1116,10 @@ export type State = {
   setBrightness(next: number): void;
   /** Puts back corpses' sensors, e.g. once the physics world is rebuilt */
   syncCorpseColliders(): void;
+  /** Half crouched, a full crouch for someone close in front, coming at them or come at. Clear, half again */
+  lowerForPasser(npc: Npc): void;
+  /** Whether a wall, jamb or shut door is close before them, facing `(fx, fz)`: cast again once moved or turned, every `wallSecs` */
+  wallAhead(npc: Npc, fx: number, fz: number): boolean;
   /** Their skin's idle drawn in whilst another stands close, e.g. hands at the face, else as it was */
   syncIdleAvoid(npc: Npc): void;
   /** Keeps every npc's `mrtNode` in step with `w.view.npcMaskMrt` */
@@ -1206,26 +1300,15 @@ const tmpVector3 = new THREE.Vector3();
  * run together, so a crossfade between them near the target does not hold the arrival up
  */
 function moveClipFadedIn(npc: Npc) {
-  const gaits = [
-    "walk",
-    "run",
-    "run_ahead",
-    "backwards",
-    "strafe_left",
-    "strafe_right",
-    "run_backwards",
-    "run_strafe_left",
-    "run_strafe_right",
-    // a short move's, blended by heading: see `NpcAnimation.startShuffle`
-    "shuffle_step",
-    "shuffle_step_right",
-    "shuffle_step_back",
-    "shuffle_step_left",
-  ] as const;
-  return (
-    gaits.reduce((sum, key) => sum + (npc.anim.mixer.existingAction(npc.clips[key])?.getEffectiveWeight() ?? 0), 0) >=
-    0.99
-  );
+  let sum = 0;
+  for (const key of gaitClipKeys) sum += npc.anim.mixer.existingAction(npc.clips[key])?.getEffectiveWeight() ?? 0;
+  return sum >= 0.99;
+}
+
+/** Whether `o` heads within 60° of the way `(dx, dz)` */
+function headsAlong(o: Npc, dx: number, dz: number) {
+  const [vx, , vz] = o.agent?.velocity ?? [0, 0, 0];
+  return vx * dx + vz * dz > 0.5 * Math.hypot(vx, vz) * Math.hypot(dx, dz);
 }
 
 /** Whether another agent stands on `agent`'s target — its neighbours are unsorted, so each is tested */

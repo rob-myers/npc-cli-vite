@@ -507,6 +507,11 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
             </Tip>
           </span>
         )}
+        <Tip content={npc.anim.hurry ? "unhurry: walk" : "hurry: run"}>
+          <Toggle on={npc.anim.hurry} onClick={act(() => npc.anim.setHurry(!npc.anim.hurry))}>
+            hurry
+          </Toggle>
+        </Tip>
         <Tip content={`${npc.anim.breath.on ? "stop" : "start"} breathing`}>
           <Toggle on={npc.anim.breath.on} onClick={act(() => npc.anim.setBreathing(!npc.anim.breath.on))}>
             breath

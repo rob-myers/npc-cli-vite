@@ -2,6 +2,7 @@ import { type GraphEntry, GraphEntrySchema, type GraphNode } from "@npc-cli/ui__
 import { spotKeyRe } from "@npc-cli/ui__world/spot.schema";
 import { Task } from "@npc-cli/util";
 import { Vect } from "@npc-cli/util/geom";
+import { listOf } from "@npc-cli/util/legacy/generic";
 import { graphs } from "./graph";
 import { isSpot, perceive, spotQuery } from "./perception.main";
 import { isPaused, npcQuery, parkedNow, requestDetached, roomOthers } from "./plan.main";
@@ -36,7 +37,7 @@ export async function act(ct: JshCli.RunArg) {
   }
   // several, as `rob kate` or `rob,kate`: its options are `key:value`
   const several = severalVerbs.has(verb) ? args.filter((arg) => arg.includes(":") === false) : [];
-  const npcKeys = [...(npcKey === undefined ? [] : [npcKey]), ...several].flatMap((key) => key.split(","));
+  const npcKeys = [...(npcKey === undefined ? [] : [npcKey]), ...several].flatMap(listOf);
   const opts = args.filter((arg) => several.includes(arg) === false);
   if (npcKeys.length > 1 && !severalVerbs.has(verb) && !npclessVerbs.has(verb)) throw Error(`${verb}: one npc only`);
   if (npclessVerbs.has(verb) === false) for (const key of npcKeys) ct.w.npc.get(key);
@@ -665,9 +666,8 @@ async function facingPoint(ctx: Ctx, at: string): Promise<null | Geom.VectJson> 
   return isSpot(spot) ? { x: spot.x, y: spot.y } : null;
 }
 
-/** A list from an array or `a,b,c`, e.g. `rooms:g0r1,g0r2`, `npcs:$( [] guard-{0..1} )` */
-const keysOf = (x: Opts[string]) =>
-  Array.isArray(x) ? x.map(String) : typeof x === "string" ? x.split(",") : undefined;
+/** A list from an array or `a,b,c`, e.g. `rooms:g0r1,g0r2`, `npcs:$( [] guard-{0..1} )`: see `listOf` */
+const keysOf = (x: Opts[string]) => (Array.isArray(x) || typeof x === "string" ? listOf(x) : undefined);
 
 /** How a walk ends besides arriving, by its error: given up on, stopped by a pause, or cut short by a look and walked again */
 const walkEnds: Partial<Record<string, false | "paused" | "again">> = {

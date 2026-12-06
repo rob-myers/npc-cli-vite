@@ -113,9 +113,10 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
 - A skin's meta can give its wearer clips of their own: `clips=scp_096` plays `scp_096_walk` for `walk`, and so on — see `docs/blockbench.md`.
 - A skin's meta `move=warp` has every move fade straight there instead of a walk (`w.e.warpTo`, as jsh `warp` does), stopping at a door they can't pass. It blinks, unless `warpSecs=0.3` fades over that many seconds (`scp-173`, `scp-650`).
 - A skin's meta `cannotDo=sit,lie` refuses those doables: moving, fading or spawning onto one throws `not doable` (`npc.cannotDo`, checked in `findFreeDoMeta`). `scp-173` and `scp-650` stand only.
+- A skin's meta `muzzleAvoid=tuck` has a raised phaser tuck by walls and draw in for people, rather than flip, e.g. `mtf-*` and `chaos-*`: see `docs/combat.md`, Which clip.
 - A skin's meta `ignoreHits=hit,armour` lists the shot outcomes they play nothing for: no pain clip, no flinch (`npc.ignoreHits`). `scp-173` ignores `hit`, `armour`, `down` and `kill`: a shot never moves it, nor kills it.
 - A skin's meta can give its wearer an effect: `fx=noir`, with `fxAmount=0.5` for half of it. jsh `fx` lists them, `fx rob ghost` sets one by hand, and so does the **fx** select in their menu (`PickMenu`).
-  - `static` and `ghost` are the looks of those shot so, held (`docs/engagements.md`): a dot screen, and a stipple dropping half their screen pixels. `noir` is the frame grade's grey (`noirTone`, `service/extra-fx.ts`). `shroud` turns their skin to cloth of `shroudConfig.color` (`const.npc`), solid black, their rim alone showing their shape. `scp-017` needs none: its skin is black already. `embers` sends sparks up off their body, cooling as they fade (`NpcEmbers`, `emberConfig`), e.g. `scp-457`. The sparks are camera-facing specks in one draw, moved by the shader.
+  - `static` and `ghost` are the looks of those shot so, held (`docs/combat.md`): a dot screen, and a stipple dropping half their screen pixels. `noir` is the frame grade's grey (`noirTone`, `service/extra-fx.ts`). `shroud` turns their skin to cloth of `shroudConfig.color` (`const.npc`), solid black, their rim alone showing their shape. `scp-017` needs none: its skin is black already. `embers` sends sparks up off their body, cooling as they fade (`NpcEmbers`, `emberConfig`), e.g. `scp-457`. The sparks are camera-facing specks in one draw, moved by the shader.
   - It is two uniforms, `fxKind` (an index of `npcFxKinds`) and `fxAmount` (`npc.setFx`). Each effect bar `embers` is a uniform branch in `components/npc-material.ts`, so other npcs skip it. `embers` is drawn apart, by `NpcEmbers`.
   - A skin's `fx` is applied at spawn and when the skin changes (`syncSkinFx`), so a reload of the skins keeps one set by hand.
   - An effect can't add a vertex attribute: an npc's mesh already uses all eight vertex buffers WebGPU allows.
@@ -155,6 +156,14 @@ In skin pixels, as `[x, y]` of a face's top-left corner. Multiply by 4 in the sv
 - A white is grey and not dark (`tune` in `skin-eyes.ts`): chroma under 12, luminance at least 60. A warm white is missed, and grey hair that bright on a face row is taken for whites.
 - Where it finds the wrong thing, e.g. a grey headband taken for whites, the svg's meta gives them: `eyes={open:[1,5,2,1],pupil:[2,5,1,1]}` (`d-3`).
 
+### Shading
+
+- Shade a skin as a cartoon: clear flat colours, with sharp-edged shadows at most. Complex shading reads badly at the size an npc is seen.
+  - Soft gradients, blurs and noise textures look muddy, not detailed. So does the png's own 4×4 tonal blocking.
+  - Flatten each material to one colour over its texels, then draw shadows as hard shapes in one darker tone. Examples are a band at a face's foot, a limb's inner face, and a crease at an elbow or knee (`medic-{1,4,5}`).
+- An edge cut by alpha, e.g. a coat's V on the body overlay, steps at texel size, since the material discards alpha under 0.9. Draw both sides on the overlay instead, so the edge is a drawn colour edge (`medic-1`).
+- An overlay ring round a lower leg, e.g. a cuff or shoe cover, juts out. Clear it from the embedded image and draw it on the base (`medic-4`, `medic-5`).
+
 ### Detail
 
 - Draw at the svg's resolution, not the png's. A shape there is four times finer than a skin pixel, which is
@@ -192,12 +201,12 @@ In skin pixels, as `[x, y]` of a face's top-left corner. Multiply by 4 in the sv
   - A suit drawn on the body overlay too would hide them. Move them onto it, `translate(0 64)` (`d-5`).
 - A blend layer paints a transparent texel in its own colour. So a clip, e.g. `suit-pale`, must cover only opaque texels: recompute it after any change to the image.
 - A download may hide a watermark in its unused corners (`d-3`). Clear them, above all the base head's (0–8, 0–4).
-- Small details drawn in texels read as low res, e.g. a stethoscope, a red cross, lapels, buttons or a speckled shirt (`medic-1`, `medic-2`, `medic-4`). Take them out of the embedded image, filling with the cloth beside them, and redraw them in the svg: smooth tones under the form shading, crisp shapes over it.
+- Small details drawn in texels read as low res, e.g. a stethoscope, a red cross, lapels, buttons or a speckled shirt (`medic-1`, `medic-2`, `medic-4`). Take them out of the embedded image, filling with the cloth beside them, and redraw them in the svg as crisp shapes in flat tones.
 - Tattoos drawn in texels read as blotches. Take them out of the embedded image and redraw them as ink: strokes joining neighbouring tattoo texels within a face, dots for lone ones, clipped to the faces (`d-5`).
   - No stroke crosses an elbow or knee, at half a limb's height (texel row 26 for the right arm, 58 for the left). The halves are separate cuboids, so ink across the bend breaks as it bends.
 - Wires and plates drawn in texels read as noise (`robot-3`). Flatten the chassis and plates to one colour each, redraw the wires as round strokes joining their texels within a face (a dark shadow, the wire, a thin shine), and bevel each plate's edges.
-- Light cloth, e.g. a white coat or pale scrubs, takes form shading only, never a noise texture (`medic-{1..5}`). Each face, base and overlay, takes a gradient darker toward its bottom, its sides, back and underside darker than its front. A multiply group draws it, clipped to the cloth texels (opaque, light, not skin-toned).
-  - A texture, if wanted, goes over the form shading, faint: fold creases and a fine weave, each a filtered rect clipped to the cloth, at a quarter to a third opacity (`medic-3`).
+- Light cloth, e.g. a white coat or pale scrubs, is one flat colour with hard shadow shapes (see Shading), never a noise texture (`medic-{1,4,5}`).
+  - `medic-{0,2,3}` still have the older gradient form shading and faint fold and weave filters. These read as muddy.
   - White and pale blue still reading too light takes darker lines, not darker colours (`medic-2`). A multiply group of 1px strokes, unclipped, draws a firm seam where one colour meets another within a face, a lighter line round each face's edges, and a few folds at knees and elbows. One grey reads as dark blue on the blue and as grey on the white.
   - A gamma or scale filter darkening pale cloth turns it another colour, e.g. pale cyan into teal. Avoid it when the colour is the point.
   - Put `mix-blend-mode` on the clipped group itself. A clip isolates the group, so children blending inside it see an empty backdrop, and paint grey.
