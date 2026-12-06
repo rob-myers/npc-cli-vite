@@ -1,5 +1,8 @@
 import currentGlb from "./blockbench/current/current.glb?url";
 import currentGltf from "./blockbench/current/current.gltf?url";
+import currentScpGlb from "./blockbench/current/current-scp.glb?url";
+
+export { isScpClipPrefix, isScpLazyClip } from "./clips";
 
 export const url = {
   /** Production's model, written from `currentGltf` by `gen-current-glb` */
@@ -12,4 +15,6 @@ export const url = {
    * without them being affected by the skeleton's animation.
    */
   currentGltf,
+  /** The SCPs' clips `currentGlb` leaves out, loaded once one is worn */
+  currentScpGlb,
 };

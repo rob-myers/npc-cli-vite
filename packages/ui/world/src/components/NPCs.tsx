@@ -1,4 +1,4 @@
-import { url } from "@npc-cli/media";
+import { isScpLazyClip, url } from "@npc-cli/media";
 import { type UseStateRef, useStateRef } from "@npc-cli/util";
 import { devCacheBust, getDevCacheBustQueryParam } from "@npc-cli/util/fetch-parsed";
 import { geomService } from "@npc-cli/util/geom-service";
@@ -31,6 +31,7 @@ import {
   closestPolyByAccuracy,
   crowdConfig,
   defaultBreathTune,
+  defaultFadeSecs,
   defaultIdleAnimationClipKey,
   fromAnimationClipKey,
   mirroredClips,
@@ -87,6 +88,8 @@ export default function NPCs() {
       gltf: null,
       gltfHash: 0,
       restored: false,
+      scpClipsFor: null,
+      scpClipsSuppressed: import.meta.env.DEV && getWorldStore(w.key).read().suppressScpClips,
       skin: {
         manifest: { byKey: {} } as AssetsSkinManifestType,
         entries: [] as SkinSheetEntry[],
@@ -596,6 +599,53 @@ export default function NPCs() {
 
         return npc;
       },
+      async loadScpClips() {
+        const { gltf } = state;
+        if (gltf === null || state.scpClipsFor === gltf) return;
+        if (state.scpClipsSuppressed) return;
+        state.scpClipsFor = gltf;
+        try {
+          // DEV's gltf has them, held back from `clips` so they load as in production
+          const dev = getModelUrl() === url.currentGltf;
+          const { animations } = await (dev ? gltf : new GLTFLoader().loadAsync(devCacheBust(url.currentScpGlb)));
+          if (state.gltf !== gltf || state.scpClipsFor !== gltf) return; // a newer model, or suppressed
+          const clips = {} as Record<AnimationClipKey, THREE.AnimationClip>;
+          for (const clip of animations) if (isScpLazyClip(clip.name)) clips[clip.name as AnimationClipKey] = clip;
+          Object.assign(state.clips, clips);
+          Object.assign(state.headYByPose, headYByPoseOf(gltf.scene, clips));
+          state.resyncSkinClips();
+        } catch (e) {
+          state.scpClipsFor = null;
+          console.error("[NPCs] current-scp.glb failed to load", e);
+        }
+      },
+      resyncSkinClips() {
+        const fade = w.disabled ? 0 : defaultFadeSecs; // a fade never moves whilst paused
+        for (const npc of Object.values(state.npc)) {
+          const prev = npc.clips;
+          npc.syncSkinClips();
+          if (npc.group === null || npc.clips[npc.anim.pose] === prev[npc.anim.pose]) continue;
+          // `setPose` fades out only clips of their new set
+          const kept = new Set(Object.values(npc.clips));
+          for (const clip of Object.values(prev)) {
+            const action = kept.has(clip) ? null : npc.anim.mixer.existingAction(clip);
+            if (action === null) continue;
+            if (fade === 0) action.stop();
+            else action.fadeOut(fade);
+          }
+          npc.anim.setPose(npc.anim.pose, { fade, force: true });
+          npc.anim.poseNow();
+        }
+        w.r3f?.invalidate();
+      },
+      suppressScpClips(suppressed) {
+        state.scpClipsSuppressed = suppressed;
+        getWorldStore(w.key).patch({ suppressScpClips: suppressed });
+        if (suppressed === false) return void state.loadScpClips();
+        state.scpClipsFor = null;
+        for (const key of keys(state.clips)) if (isScpLazyClip(key)) state.clips[key] = emptyAnimationClip;
+        state.resyncSkinClips();
+      },
       liftBunkLabels() {
         const lies = Object.values(w.decor.byKey).filter(
           (d): d is Geomorph.DecorPoint => d.type === "point" && d.meta.do === "lie",
@@ -983,7 +1033,7 @@ export default function NPCs() {
 
     state.gltf = queryData.gltf;
 
-    const anims = queryData.gltf.animations;
+    const anims = queryData.gltf.animations.filter(({ name }) => !isScpLazyClip(name)); // see `loadScpClips`
     const clips = mapValues(
       fromAnimationClipKey,
       (_, clipName) => anims.find((c) => c.name === clipName) ?? emptyAnimationClip,
@@ -1002,8 +1052,8 @@ export default function NPCs() {
     );
     /** on new clips show the pose afresh: carrying each old action over revives one caught fading out */
     for (const npc of Object.values(state.npc)) {
-      npc.anim.moveClip = clips[npc.anim.moveClip.name as AnimationClipKey] ?? clips.walk;
-      npc.anim.idleClip = clips[npc.anim.idleClip.name as AnimationClipKey] ?? clips[defaultIdleAnimationClipKey];
+      npc.anim.moveClip = clips[keyOfClip(npc.anim.moveClip)] ?? clips.walk;
+      npc.anim.idleClip = clips[keyOfClip(npc.anim.idleClip)] ?? clips[defaultIdleAnimationClipKey];
       npc.syncSkinClips?.(); // their skin's clips, from the new ones
       if (staleClips.length === 0 || npc.group === null) continue; // unmounted: the mount shows it
       const posed = staleClips.find((clip) => clip.name === npc.anim.pose);
@@ -1070,6 +1120,10 @@ export type State = {
   gltf: GLTF | null;
   /** DEV: hash of the gltf the npc meshes were built from — see `devHotReload` */
   gltfHash: number;
+  /** The model whose SCP clips are loaded or loading — see `loadScpClips` */
+  scpClipsFor: GLTF | null;
+  /** DEV: whether SCPs play the shared clips — see `suppressScpClips` */
+  scpClipsSuppressed: boolean;
   /** Whether this map's saved npcs are back. Until then a save would overwrite them with fewer — see `persistNpcs` */
   restored: boolean;
   skin: {
@@ -1135,6 +1189,12 @@ export type State = {
   setNpcDo(npcKey: string, decorKey: string | null): void;
   /** Lifts the label of each npc lain beneath a top bunk clear of it, and that of whoever lies on it above theirs */
   liftBunkLabels(): void;
+  /** Loads the SCPs' clips `current.glb` leaves out, once per model, then gives each npc theirs */
+  loadScpClips(): Promise<void>;
+  /** Each npc's skin clips again, re-posing those whose clip changed */
+  resyncSkinClips(): void;
+  /** DEV: SCPs play the shared clips whilst suppressed, persisted per World */
+  suppressScpClips(suppressed: boolean): void;
   resetMaterials(npc: Npc): void;
   determineSpawnedAngle(opts: {
     /** Spawn destination */
@@ -1274,13 +1334,18 @@ function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: 
   return false;
 }
 
-/** Pose a spare copy in each clip at its start, and read the head bone's height — once per model */
+/** A clip's key: the one a skin's clip stands in for, else its name */
+function keyOfClip(clip: THREE.AnimationClip) {
+  return (clip.userData.clipKey ?? clip.name) as AnimationClipKey;
+}
+
 /** The glb in production. DEV loads the gltf, or the glb given `?glb` in the page's url */
 function getModelUrl() {
   const glb = !import.meta.env.DEV || new URLSearchParams(location.search).has("glb");
   return glb ? url.currentGlb : url.currentGltf;
 }
 
+/** Pose a spare copy in each clip at its start, and read the head bone's height — once per model */
 function headYByPoseOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THREE.AnimationClip>) {
   const model = SkeletonUtils.clone(scene);
   const head = model.getObjectByName("head");

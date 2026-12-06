@@ -1,3 +1,4 @@
+import { isScpClipPrefix } from "@npc-cli/media";
 import type { UseStateRef } from "@npc-cli/util";
 import { geomService } from "@npc-cli/util/geom-service";
 import { keys, mapValues } from "@npc-cli/util/legacy/generic";
@@ -809,6 +810,7 @@ export class Npc {
     const base = this.w.npc.clips;
     const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
     const prefix = typeof meta.clips === "string" ? meta.clips : null;
+    if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadScpClips(); // then syncs again
     this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
     this.skinClips =
       prefix !== null || this.muzzleAvoid === "tuck"

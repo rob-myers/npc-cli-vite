@@ -24,7 +24,9 @@ The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it 
 - **Export at rest.** Show the default pose first (`Animator.showDefaultPose()`, Edit mode alone is not enough). The glTF takes the pose on show as its bind pose, and a posed one breaks every reshaped body (`docs/skins.md`), e.g. a forearm lying across the chest.
 - **Animation Sample Rate is 48** (Settings, Export). A smooth (catmullrom) curve is sampled at that rate, but the exporter drops any sample within one interval of a keyframe. Many clips have keyframes every 1/12s, so at the default 24 nearly every sample is dropped, and the curve becomes straight lines. At 48 every 1/24s sample is kept, and each clip plays as Blockbench previews it.
 - A DEV World loads `current.gltf`, and refetches it on each export (`docs/mcp.md`).
-- The dev server, and the pre-commit hook, write `current.glb` from it (`gen-current-glb`), which production loads. It is deduped, pruned and resampled: a keyframe its neighbours' line matches to within about 2° goes (`resampleTolerance`, 5e-4). That keeps it smaller than a 24 export's, about 77KB brotlied.
+- The dev server, and the pre-commit hook, write `current.glb` from it (`gen-current-glb`), which production loads. It is deduped, pruned and resampled: a keyframe its neighbours' line matches to within about 2° goes (`resampleTolerance`, 5e-4). That keeps it smaller than a 24 export's, about 104KB brotlied.
+- The SCPs' clips go in `current-scp.glb` instead (`isScpLazyClip`, in `@npc-cli/media/clips`): the bones and those clips alone, about 37KB brotlied. It loads once a skin with `clips` meta is worn (`w.npc.loadScpClips`). Until then they play the shared clips. A DEV World holds them back from the gltf alike. The debug menu's **animations**, **suppress scp** keeps them unloaded, as a slow network would.
+- A clip they must show at once stays in `current.glb` (`scpEagerClips`), e.g. `scp_173_breathe`: a statue must never be seen breathing.
 - Compare sizes with `pnpm compare-brotli packages/media/src/blockbench/current/current.glb`.
 
 ## A new clip
