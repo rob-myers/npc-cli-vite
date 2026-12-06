@@ -876,6 +876,8 @@ export const poseConfig = {
   reach: 0.6,
   /** Metres from the arm within which someone's middle or head draws it in: a crouch leans the head out */
   bodyNear: 0.3,
+  /** Metres further off someone must be before an arm they drew in comes out: an idle's sway never toggles it */
+  clearM: 0.1,
   /** Metres a gun in hand reaches past the fist, so a right arm holding one draws in further off */
   gunNear: 0.18,
   /** Metres of navmesh along the arm within which a wall draws it in: its reach less the navmesh's 0.25m short of walls */

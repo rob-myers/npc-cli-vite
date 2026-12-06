@@ -1607,8 +1607,10 @@ async function poseUpper(
           byWall = isWallAlong(npc, way, poseConfig.wallNear + gun);
           [wallPolled, wallX, wallZ, wallRy] = [secs, x, z, armRy];
         }
-        if (secs - npcPolled >= wallPollSecs)
-          [byNpc, npcPolled] = [isNpcAlong(w, npc, side, way, poseConfig.reach + gun), secs];
+        if (secs - npcPolled >= wallPollSecs) {
+          const near = poseConfig.bodyNear + (byNpc ? poseConfig.clearM : 0);
+          [byNpc, npcPolled] = [isNpcAlong(w, npc, side, way, poseConfig.reach + gun, near), secs];
+        }
         if (unseen || byWall || byNpc) holdUntil = secs + poseConfig.holdSecs;
       }
       const next = avoid !== null && holdUntil > secs ? avoid : clipKey;
@@ -1650,8 +1652,15 @@ function isWallAlong(npc: JshCli.Npc, way: Geom.VectJson, reach: number) {
   return nodeRef !== null && npc.roomAhead(point, nodeRef, reach, way, way).room < reach;
 }
 
-/** Someone's middle or head within `bodyNear` of their arm: `reach` along `way` from its shoulder. Not one lain */
-function isNpcAlong(w: JshCli.WorldState, npc: JshCli.Npc, side: "left" | "right", way: Geom.VectJson, reach: number) {
+/** Someone's middle or head within `near` of their arm: `reach` along `way` from its shoulder. Not one lain */
+function isNpcAlong(
+  w: JshCli.WorldState,
+  npc: JshCli.Npc,
+  side: "left" | "right",
+  way: Geom.VectJson,
+  reach: number,
+  near: number,
+) {
   const unit = Math.hypot(way.x, way.y) || 1;
   const [fx, fz] = [way.x / unit, way.y / unit];
   // the shoulder as drawn: a pose may turn or lean it well off their middle
@@ -1661,20 +1670,20 @@ function isNpcAlong(w: JshCli.WorldState, npc: JshCli.Npc, side: "left" | "right
   armTo.x = armFrom.x + fx * reach;
   armTo.y = armFrom.y + fz * reach;
   /** Further than this from the shoulder, their middle and head are out of reach */
-  const farSq = (reach + poseConfig.bodyNear + headLeanM) ** 2;
+  const farSq = (reach + near + headLeanM) ** 2;
   for (const other of w.npc.near.atDoors(npc.key, w.npc.near.inReach(npc.key, 0))) {
     const { x, z } = other.position;
     if (other.anim.posture === "lie" || (x - armFrom.x) ** 2 + (z - armFrom.y) ** 2 > farSq) continue;
-    if (nearArm(x, z)) return true;
+    if (nearArm(x, z, near)) return true;
     const head = other.anim.upperHead.entry?.bone.matrixWorld.elements;
-    if (head !== undefined && nearArm(head[12], head[14])) return true;
+    if (head !== undefined && nearArm(head[12], head[14], near)) return true;
   }
   return false;
 }
 
-/** Within `bodyNear` of the arm `isNpcAlong` last set */
-function nearArm(x: number, z: number) {
-  return geomService.getDistanceToSeg(x, z, armFrom, armTo) < poseConfig.bodyNear;
+/** Within `near` of the arm `isNpcAlong` last set */
+function nearArm(x: number, z: number, near: number) {
+  return geomService.getDistanceToSeg(x, z, armFrom, armTo) < near;
 }
 
 /** Metres a head may lean out from their middle, e.g. crouched */

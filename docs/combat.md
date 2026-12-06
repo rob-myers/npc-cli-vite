@@ -162,6 +162,7 @@ A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) chooses the clip played as `phas
 - An arm is in the way when the two guns come within `2 * armWidth` (`segsApart`), but only an arm up now, not drawn
   in. So of two that would meet, whoever raised first keeps it, and only the other draws in. One further off than two
   arms' reach is skipped before its gun is found (`raisedArmMeets`).
+- **Hysteresis.** Once someone draws it in, they must be `clearM` (0.1m) further off before it comes out (`arm.npcHit`, and `arm.hipHit` for the flip). Else an idle's breathing sways their shoulders across the line, and the arm draws in and out with each breath.
 - The player gives way to no npc's arm, only to bodies.
 - Lain, only a current raycast counts, as a roll leaves the last one stale.
 
@@ -198,6 +199,7 @@ by `poseUpper` in `core.ts`. One with none, e.g. `check_wrist`, never does.
 - **Someone.** A line from the shoulder bone as drawn, `reach` (0.6m) the way it points, plus `gunNear` (0.18m)
   holding a phaser. Anyone's middle or head bone within `bodyNear` (0.3m) of it draws it in (`isNpcAlong`): a crouch
   leans the head out ahead of their middle. Not one lain. Those tested are in their room, or near a door they are near.
+  Drawn in for someone, they must be `clearM` (0.1m) further off before it comes out.
 - **A wall.** A navmesh ray along the arm (`isWallAlong`), `wallNear` (0.4m) plus the gun.
 - **Unseen.** Pointed at someone out of sight, it draws in, pointing where they were last seen.
 - Each is polled every 0.1s (`wallPollSecs`), the wall only once they move or the arm turns. Drawn in, it stays so at

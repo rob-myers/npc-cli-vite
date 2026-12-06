@@ -5,7 +5,7 @@ import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
 import { wallHeight } from "../const.env";
-import { lieAim, upperFadeSecs } from "../const.npc";
+import { lieAim, poseConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay, alongAim } from "../service/aim-target";
 import { eased } from "../service/fade";
 import { createPhaserUniforms, type PhaserUniforms, phaserLook } from "../service/phaser.shader";
@@ -189,7 +189,7 @@ export default function Phasers() {
         let soonest = Infinity;
         for (const other of others) {
           if (other.anim.dead === true || other.anim.posture === "lie") continue; // lain, or a corpse: below the arm
-          const at = bodyMeetsGun(other, npc, ours, leadSecs);
+          const at = bodyMeetsGun(other, npc, ours, leadSecs, false, arm.npcHit ? poseConfig.clearM : 0);
           if (at !== null) soonest = Math.min(soonest, at * leadSecs);
           else if (player === false && raisedArmMeets(ours, other, state.arms.get(other.key), secs)) soonest = 0;
         }
@@ -441,7 +441,7 @@ export default function Phasers() {
           (other) =>
             other.anim.dead !== true &&
             other.anim.posture !== "lie" &&
-            bodyMeetsGun(other, npc, ours, pollSecs, true) !== null,
+            bodyMeetsGun(other, npc, ours, pollSecs, true, arm.hipHit ? poseConfig.clearM : 0) !== null,
         );
       },
       hold(npcKey) {
@@ -1801,9 +1801,9 @@ function heldPoint(w: import("./World").State, arm: ArmEntry) {
 
 /**
  * Their body meets the gun line `ours`, where it is or `leadSecs` on at its velocity relative to the gun's holder.
- * `close` takes their shoulders as drawn even if turning, for a lead too short for a turn to matter
+ * `close` takes their shoulders as drawn even if turning, for a lead too short for a turn to matter. `clear` widens it
  */
-function bodyMeetsGun(other: Npc, holder: Npc, ours: Seg, leadSecs: number, close = false) {
+function bodyMeetsGun(other: Npc, holder: Npc, ours: Seg, leadSecs: number, close = false, clear = 0) {
   const [vx, , vz] = other.agent?.velocity ?? still;
   const [hx, , hz] = holder.agent?.velocity ?? still;
   const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];
@@ -1816,7 +1816,7 @@ function bodyMeetsGun(other: Npc, holder: Npc, ours: Seg, leadSecs: number, clos
   if (Math.abs(x - mx) > far || Math.abs(z - mz) > far) return null;
   /** Still and stood: their shoulders' line with its depth, not a body as wide whichever way they face */
   const s = close || standsStill(other) ? shouldersOf(other) : null;
-  const within = s === null ? bodyReach(other) + armWidth : phaserConfig.torsoDepth + armWidth;
+  const within = (s === null ? bodyReach(other) + armWidth : phaserConfig.torsoDepth + armWidth) + clear;
   // along their path relative to the holder, so one closing fast is met in between
   const steps = Math.min(pathSteps, Math.ceil(run / pathStepM));
   for (let i = 0; i <= steps; i++) {
