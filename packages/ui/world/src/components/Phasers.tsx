@@ -25,8 +25,10 @@ import {
   drawOf,
   facingOf,
   glideArmAt,
+  gunExtraOf,
   gunLine,
   gunRoll,
+  gunWiderOf,
   gunY,
   handOf,
   heldAim,
@@ -50,7 +52,6 @@ import {
   shouldersOf,
   type Tilt,
   tipOf,
-  toSeg,
   turnBearings,
 } from "../service/phaser-arm";
 import {
@@ -185,16 +186,20 @@ export default function Phasers() {
         state.sync();
         drawn && w.events.next({ key: "phasers", armed: true, npcKeys: [npcKey] });
       },
-      armMeetsNpc(npc, arm, secs, leadSecs, others, ry) {
-        const ours = gunLine(npc, arm, undefined, ry);
+      armMeetsNpc(npc, arm, secs, leadSecs, others, rys = [undefined]) {
+        const lines = rys.map((ry) => gunLine(npc, arm, undefined, ry));
         /** The player gives way to no npc's arm */
         const player = npc.key === w.player.key;
+        const clear = (arm.npcHit ? poseConfig.clearM : 0) + gunWiderOf(arm);
         let soonest = Infinity;
         for (const other of others) {
-          if (other.anim.dead === true || other.anim.posture === "lie") continue; // lain, or a corpse: below the arm
-          const at = bodyMeetsGun(other, npc, ours, leadSecs, false, arm.npcHit ? poseConfig.clearM : 0);
+          const at = bodyMeetsGun(other, npc, lines, leadSecs, false, clear);
           if (at !== null) soonest = Math.min(soonest, at * leadSecs);
-          else if (player === false && raisedArmMeets(ours, other, state.arms.get(other.key), secs)) soonest = 0;
+          else if (
+            player === false &&
+            lines.some((ours) => raisedArmMeets(ours, other, state.arms.get(other.key), secs))
+          )
+            soonest = 0;
         }
         return soonest === Infinity ? null : soonest;
       },
@@ -226,7 +231,7 @@ export default function Phasers() {
       },
       async castAlong(npc, arm, shot) {
         shot.casting = true;
-        const [end] = await state.endsAlong([npc.key]);
+        const [[end]] = await Promise.all([state.endsAlong([npc.key]), state.fireSpread(npc, arm)]);
         shot.casting = false;
         if (arm.target !== shot) return; // fired again, or let go of
         if (end === null) return void (arm.target = null); // e.g. its muzzle off the map
@@ -367,7 +372,7 @@ export default function Phasers() {
             muzzleRight: 0,
             npcHit: false,
             npcSoon: false,
-            byNpc: false,
+            drawsIn: false,
             hip: false,
             hipHit: false,
             npcPolledSecs: -Infinity,
@@ -376,7 +381,7 @@ export default function Phasers() {
             ownIdle: null,
             ownTurn: false,
             pointAt: null,
-            reach: { obstacles: [], wallHit: false },
+            reach: { obstacles: [], wallHit: false, wallRoom: Infinity },
             shielded: false,
             shot: null,
             snap: false,
@@ -438,15 +443,11 @@ export default function Phasers() {
         // the dot's own length, else the shot's cast
         return alongAim(aim, w.npcFocus?.phasers.get(npc.key)?.end?.dist ?? shot.dist, out);
       },
-      hipMeetsNpc(npc, arm, pollSecs, others, ry) {
-        const ours = gunLine(npc, arm, phaserConfig.hip, ry);
+      hipMeetsNpc(npc, arm, pollSecs, others, rys = [undefined]) {
+        const lines = rys.map((ry) => gunLine(npc, arm, phaserConfig.hip, ry));
+        const clear = (arm.hipHit ? poseConfig.clearM : 0) + gunWiderOf(arm);
         // led only until the next poll: someone closing meets the draw-in first
-        return others.some(
-          (other) =>
-            other.anim.dead !== true &&
-            other.anim.posture !== "lie" &&
-            bodyMeetsGun(other, npc, ours, pollSecs, true, arm.hipHit ? poseConfig.clearM : 0) !== null,
-        );
+        return others.some((other) => bodyMeetsGun(other, npc, lines, pollSecs, true, clear) !== null);
       },
       hold(npcKey) {
         if (state.arms.has(npcKey) || w.n?.[npcKey] === undefined || state.holds(npcKey) === false) return;
@@ -531,8 +532,8 @@ export default function Phasers() {
         for (const [npcKey, arm] of state.arms) {
           const npc = w.n[npcKey];
           if (arm.armed !== true || npc === undefined) continue;
-          const { x, y } = npc.point;
-          if (armEnds(npc, arm).some((end) => segsApart([x, y, end.x, end.y], door) === 0)) arm.reach.wallHit = true;
+          if (armEnds(npc, arm).some(({ from, to }) => segsApart([from.x, from.y, to.x, to.y], door) === 0))
+            [arm.reach.wallHit, arm.reach.wallRoom] = [true, 0];
         }
         w.r3f?.invalidate();
       },
@@ -555,7 +556,7 @@ export default function Phasers() {
         if (look === null) state.looks.delete(npcKey);
         else state.looks.set(npcKey, { ...state.looks.get(npcKey), ...look });
         const arm = state.arms.get(npcKey);
-        if (arm !== undefined) arm.cast = null; // recast, e.g. for a shotgun's spread
+        if (arm !== undefined) arm.cast = null; // recast, e.g. its reach for an attachment's length
         w.hud?.update(); // its icon shows the attachment
         w.r3f?.invalidate();
       },
@@ -961,8 +962,12 @@ export default function Phasers() {
         const dst = w.n[to.npcKey];
         arm.met = new Map();
         const outcome = dst === undefined ? (w.debug?.forceShot ?? "hit") : state.outcomeFor(npc, dst, "own");
-        const shot: ArmShot = { to, outcome, through: null, past: null, beyond: null };
+        const shot: ArmShot = { to, outcome, through: null, past: null, beyond: null, spreading: true };
         arm.shot = shot;
+        void state.fireSpread(npc, arm).then(() => {
+          shot.spreading = false;
+          w.r3f?.invalidate();
+        });
         w.events.next({ key: "phaser-fired", by: npc.key, charge: arm.fireCharge });
         if (dst === undefined) return;
         /** Aimed at a point, the line from the muzzle through it meets no part of them: it passes there */
@@ -1172,8 +1177,8 @@ export default function Phasers() {
         // lain, only by a cast as they lie now: a roll leaves the last one stale
         if (blocked === true && (lain === false || isCastCurrent(arm, npc, target) === true)) {
           arm.holdUntil = secs + phaserConfig.holdSecs;
-          // someone close draws it in whatever else does, so one clip serves: a wall or shield draws it to the hip
-          arm.byNpc = arm.npcHit;
+          // someone close or a wall draws it in as far as the room needs, whatever else does: one clip serves
+          arm.drawsIn = arm.npcHit || arm.reach.wallHit;
         }
         return { avoid: armed === true && arm.holdUntil > secs, swingHit };
       },
@@ -1251,30 +1256,31 @@ export default function Phasers() {
           [arm.npcHit, arm.hipHit, arm.polledCrouch] = [false, false, npc.anim.crouchLevel];
         }
         const leadSecs = pollSecs + phaserConfig.drawInSecs;
-        /** Turning, the bearings the arm sweeps through: what it meets there it meets now */
-        const turns = turnBearings(npc, arm);
-        const ahead = [undefined, ...turns];
-        let met = state.armMeetsNpc(npc, arm, secs, leadSecs, others);
-        if (met === null && turns.some((ry) => state.armMeetsNpc(npc, arm, secs, leadSecs, others, ry) !== null))
-          met = 0;
+        /** Its own bearing and, turning, those it sweeps through: what it meets there it meets now */
+        const ahead: Bearings = [undefined, ...turnBearings(npc, arm)];
+        const met = state.armMeetsNpc(npc, arm, secs, leadSecs, others, ahead);
         arm.npcHit = met !== null;
         arm.npcSoon = met !== null && met <= pollSecs + phaserConfig.quickDrawInSecs;
-        const tuck = met !== null && npc.muzzleAvoid === "tuck";
-        arm.hipHit = tuck && ahead.some((ry) => state.hipMeetsNpc(npc, arm, pollSecs, others, ry));
-        /** As far in as the nearest body ahead needs. It comes out again only once clear by `clearM`, ahead or aside */
-        const [room, wide] = tuck
-          ? roomAhead(npc, arm, others, pollSecs, ahead, poseConfig.clearM)
-          : [Infinity, Infinity];
+        const tuck = npc.muzzleAvoid === "tuck";
+        arm.hipHit = met !== null && tuck && state.hipMeetsNpc(npc, arm, pollSecs, others, ahead);
+        /** As far in as the nearest body or wall ahead needs. It comes out again only once clear by `clearM`, ahead or aside */
+        const [bodies, wideBodies] =
+          met !== null && tuck ? roomAhead(npc, arm, others, pollSecs, ahead, poseConfig.clearM) : [Infinity, Infinity];
+        const wall = arm.reach.wallRoom - phaserConfig.gunWidth;
+        const [room, wide] = [Math.min(bodies, wall), Math.min(wideBodies, wall - poseConfig.clearM)];
         const { upper } = npc.anim;
-        const walled = arm.armHit === true || arm.shielded;
-        upper.drawTo = !tuck ? 0 : walled ? 1 : THREE.MathUtils.clamp(upper.drawTo, drawOf(room), drawOf(wide));
+        /** An obstacle or shield, not a wall: to the hip */
+        const full = arm.shielded || (arm.armHit === true && arm.reach.wallHit === false);
+        const extra = gunExtraOf(arm); // the muzzle reaches its attachment's length further
+        const fit = THREE.MathUtils.clamp(upper.drawTo, drawOf(room - extra), drawOf(wide - extra));
+        upper.drawTo = !tuck || (met === null && arm.reach.wallHit === false) ? 0 : full ? 1 : fit;
         // in by the next poll, or the draw-in's own time if sooner
         const inSecs = Math.min(pollSecs, phaserConfig[arm.npcSoon ? "quickDrawInSecs" : "drawInSecs"]);
         upper.drawRate = Math.max(0, upper.drawTo - upper.draw) / inSecs;
         /** Their arm at full reach would meet a shield: drawn in, as from a wall */
         const freqs = w.shields?.freqsOf(npc.key);
         const shielded =
-          freqs !== undefined && armEnds(npc, arm).some((end) => w.shields.reaches(npc.point, end, freqs));
+          freqs !== undefined && armEnds(npc, arm).some(({ from, to }) => w.shields.reaches(from, to, freqs));
         if (shielded && arm.shielded === false && npc.key === w.player.key) w.hud?.say("phaser suppressed");
         arm.shielded = shielded;
         arm.npcPolledSecs = secs - Math.random() * pollSecs * 0.5; // jittered, so the armed do not all poll on one frame
@@ -1293,12 +1299,12 @@ export default function Phasers() {
           armed === false &&
           (anim.crouched || anim.running || (isPhaserPose(anim.upper.key) && anim.rising)) &&
           state.holds(npc.key);
-        // raised, a `tuck` skin draws it in for someone close, else tucks it by a wall. Lowered, it flips
+        // raised, a `tuck` skin draws it in for someone close or a wall, else tucks it. Lowered, it flips
         // a clip being let go of is kept: a swap would swing the arm on the way down
         if (npc.muzzleAvoid === "tuck" && (armed === true || anim.upper.target === 1)) {
           // fully crouched, tucked it met their thighs: at the hip it clears them
-          const flip = armed === false || arm.hipHit || (arm.byNpc !== true && anim.crouchLevel === 2);
-          const clip = flip ? "phaser_aim_avoid" : arm.byNpc === true ? "phaser_aim_draw_in" : "phaser_aim_tuck";
+          const flip = armed === false || arm.hipHit || (arm.drawsIn !== true && anim.crouchLevel === 2);
+          const clip = flip ? "phaser_aim_avoid" : arm.drawsIn === true ? "phaser_aim_draw_in" : "phaser_aim_tuck";
           npc.setAvoidClip(clip, arm.npcSoon ? phaserConfig.quickDrawInSecs : undefined); // quick if contact is due
         }
         arm.hip = armed === true && avoid && npc.clips[clips.avoid] === w.npc.clips.phaser_aim_draw_in;
@@ -1403,6 +1409,13 @@ export default function Phasers() {
       queueCasts(segs) {
         return new Promise((resolve) => state.castQueue.push({ segs, resolve }));
       },
+      async fireSpread(npc, arm) {
+        if (arm.look.attachment !== "shotgun") return;
+        const muzzle = muzzleAt(npc, arm);
+        arm.spread = null;
+        const room = w.findRoomContaining(muzzle, true)?.grKey;
+        arm.spread = await state.castSpread(npc, muzzle, armBearingOf(npc, arm), room);
+      },
       async castSpread(npc, from, bearing, grKey) {
         const run = phaserConfig.alongMax;
         const { angles } = attachmentBeams.shotgun;
@@ -1453,16 +1466,26 @@ export default function Phasers() {
         ];
         /** Its muzzle beyond a wall casts nothing: from their point instead */
         const [from, fromRoom] = muzzleRoom === undefined ? [npc.point, pointRoom] : [muzzle, muzzleRoom];
-        const ends = armEnds(npc, arm);
+        /** Turning, the gun's side at the bearing they turn to as well: the cast's answer comes after the turn has begun */
+        const turnTo = turnBearings(npc, arm).at(-1);
+        const ends = [...armEnds(npc, arm, ry), ...(turnTo === undefined ? [] : armEnds(npc, arm, turnTo).slice(-1))];
         const part = target === undefined ? null : targetPoint(target, arm.target, tmpPart);
         // a seg not cast reads as blocked. A reach ending off the map meets the hull's walls first
         const casts = state.queueCasts([
-          ...ends.map((dst) => ({ src: npc.point, dst, offMap: true, grKey: pointRoom })),
+          ...ends.map(({ from, to }) => ({ src: from, dst: to, offMap: true, grKey: pointRoom })),
           ...(part === null ? [] : [{ src: from, dst: { x: part.x, y: part.z }, grKey: fromRoom }]),
         ]);
         const arms = casts.then((results): ArmReach => {
-          const rays = ends.map((_, i) => ({ hit: results[i]?.hit !== null, obstacles: results[i]?.obstacles ?? [] }));
-          return { obstacles: distinctObstacles(rays), wallHit: rays.some((r) => r.hit) };
+          const lean = phaserConfig.crouchLean[npc.anim.crouchLevel];
+          const rays = ends.map(({ at }, i) => {
+            const hit = results[i]?.hit;
+            /** Its hit's distance ahead along the gun's line, at the ray's bearing. Not cast (`undefined`), it is blocked */
+            const along = (p: Geom.VectJson) => (p.x - x) * -Math.sin(at) + (p.y - z) * -Math.cos(at) - lean;
+            const ahead = hit === null ? Infinity : hit === undefined ? 0 : along(hit);
+            return { hit: hit !== null, obstacles: results[i]?.obstacles ?? [], ahead };
+          });
+          const wallRoom = Math.min(...rays.map((r) => r.ahead));
+          return { obstacles: distinctObstacles(rays), wallHit: rays.some((r) => r.hit), wallRoom };
         });
         const sight =
           target === undefined
@@ -1473,13 +1496,9 @@ export default function Phasers() {
                   ? { across: [], from, inSight: false, shields: [] }
                   : { across: ray.obstacles, from, inSight: ray.hit === null, shields: ray.shields };
               });
-        void Promise.all([
-          arms,
-          sight,
-          arm.look?.attachment === "shotgun" ? state.castSpread(npc, muzzle, ry, muzzleRoom) : null,
-        ] as const)
+        void Promise.all([arms, sight] as const)
           // else respawned since
-          .then(([reach, sight, spread]) => arm.cast === cast && Object.assign(arm, { reach, sight, spread }))
+          .then(([reach, sight]) => arm.cast === cast && Object.assign(arm, { reach, sight }))
           .finally(() => {
             arm.casting = false;
             if (w.disabled === false) return w.r3f?.invalidate();
@@ -1545,6 +1564,9 @@ export type ShotDecide = (meet: {
   attachment: null | GunAttachment;
 }) => undefined | JshCli.ShotOutcome;
 
+/** Bearings to test the arm at: `undefined` is its own */
+type Bearings = (number | undefined)[];
+
 export type State = PhaserUniforms & {
   /** A shot at no one stopped by a reflecting shield bounces off it once: its `leg`, by a raycast, and whom it meets there */
   bounce(npc: Npc, arm: ArmEntry, shot: FreeShot): Promise<void>;
@@ -1565,6 +1587,8 @@ export type State = PhaserUniforms & {
     bearing: number,
     grKey?: Geomorph.GmRoomKey,
   ): Promise<(SpreadRay & { leg: null | Leg })[]>;
+  /** A shotgun's spread, cast as it fires from its muzzle along their aim, into `arm.spread`: else nothing */
+  fireSpread(npc: Npc, arm: ArmEntry): Promise<void>;
   /** Where a shield of those `shields` stops their shot from `from`, `y` metres up, to `to`, and whether it reflects: else `null` */
   shieldStop(
     npcKey: string,
@@ -1649,7 +1673,7 @@ export type State = PhaserUniforms & {
    * A body is tested where it is, and `leadSecs` on at its velocity relative to theirs, so a walker meets it in time
    */
   /** When someone in reach meets the gun, game seconds from now, led `leadSecs`: else `null` */
-  armMeetsNpc(npc: Npc, arm: ArmEntry, secs: number, leadSecs: number, others: Npc[], ry?: number): null | number;
+  armMeetsNpc(npc: Npc, arm: ArmEntry, secs: number, leadSecs: number, others: Npc[], rys?: Bearings): null | number;
   /** The bearing that faces `npcKey` at `at`: armed, their muzzle's line through it. `null` without them */
   bearingFor(npcKey: string, at: Geom.VectJson): null | number;
   /** How high their gun is held, as it is raised whilst stood or crouched */
@@ -1684,7 +1708,7 @@ export type State = PhaserUniforms & {
   /** How brightly the gun glows and how hard it shakes at game `now`: its charge, else draining after a cancel */
   glowOf(arm: ArmEntry, now: number): number;
   /** Their gun drawn in to the hip meets someone's body, led until the next poll. A raised arm passes above it */
-  hipMeetsNpc(npc: Npc, arm: ArmEntry, pollSecs: number, others: Npc[], ry?: number): boolean;
+  hipMeetsNpc(npc: Npc, arm: ArmEntry, pollSecs: number, others: Npc[], rys?: Bearings): boolean;
   /** Gives them an entry if they hold one and have none: told by events, not looked for each tick */
   hold(npcKey: string): void;
   /** Carries one, stands and has not stowed it, so has it in hand — raised or not */
@@ -1801,9 +1825,9 @@ type Landed = {
   lit: number;
 };
 
-/** A shot passing them waits until it knows whom it meets beyond, and every ghost among them is one */
+/** A shot waits for a shotgun's spread. Passing them, it waits until it knows whom it meets beyond, and every ghost among them is one */
 function shotWaits(w: import("./World").State, shot: ArmShot) {
-  if (shot.through !== null && shot.beyond === null) return true;
+  if (shot.spreading || (shot.through !== null && shot.beyond === null)) return true;
   const ghosts = w.npcGhost;
   return ghosts?.isGhosting(shot.to.npcKey) === true || shot.beyond?.some((b) => ghosts?.isGhosting(b.npcKey)) === true;
 }
@@ -1825,77 +1849,78 @@ function heldPoint(w: import("./World").State, arm: ArmEntry) {
 }
 
 /**
- * Their body meets the gun line `ours`, where it is or `leadSecs` on at its velocity relative to the gun's holder.
+ * When their body meets one of their gun's `lines`, where it is or `leadSecs` on at its velocity relative to the holder:
+ * a fraction of `leadSecs`, else `null`. Any line but the first, a bearing a turn sweeps through, meets them now (`0`).
  * `close` takes their shoulders as drawn even if turning, for a lead too short for a turn to matter. `clear` widens it
  */
-function bodyMeetsGun(other: Npc, holder: Npc, ours: Seg, leadSecs: number, close = false, clear = 0) {
+function bodyMeetsGun(other: Npc, holder: Npc, lines: Seg[], leadSecs: number, close = false, clear = 0) {
+  const body = bodyLed(other, holder, leadSecs, close);
+  if (body === null) return null;
+  const { r, steps } = body;
+  // along their path relative to the holder, so one closing fast is met in between
+  for (let i = 0; i <= steps; i++) {
+    const f = steps === 0 ? 0 : i / steps;
+    const at = body.at(f);
+    for (let j = 0; j < lines.length; j++) if (segsApart(lines[j], at) < r + clear) return j === 0 ? f : 0;
+  }
+  return null;
+}
+
+/**
+ * Their body as a holder's gun meets it, led `leadSecs` relative to them: `at(f)` is its shoulders' line (else its
+ * middle) a fraction `f` along, `r` how far round it a gun must keep, `steps` along the lead. `null` dead, lain or out of reach
+ */
+function bodyLed(other: Npc, holder: Npc, leadSecs: number, close = false) {
+  if (other.anim.dead === true || other.anim.posture === "lie") return null; // lain, or a corpse: below the arm
   const [vx, , vz] = other.agent?.velocity ?? still;
   const [hx, , hz] = holder.agent?.velocity ?? still;
   const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];
   const { x, z } = other.position;
-  const [mx, mz] = [(ours[0] + ours[2]) / 2, (ours[1] + ours[3]) / 2];
   const { armWidth, gunWidth, reach, pathStepM, pathSteps, torsoDepth } = phaserConfig;
   const run = Math.hypot(lx, lz);
-  // out of reach anywhere on their path: their bones go unread
-  const far = 1.5 * reach + npcDims.agentRadius + 2 * armWidth + run;
-  if (Math.abs(x - mx) > far || Math.abs(z - mz) > far) return null;
+  // out of reach anywhere on their path, whichever way the gun points: their bones go unread
+  const far = 2 * reach + npcDims.agentRadius + 2 * armWidth + run;
+  if (Math.abs(x - holder.position.x) > far || Math.abs(z - holder.position.z) > far) return null;
   /** Still and stood: their shoulders' line with its depth, not a body as wide whichever way they face */
   const s = close || standsStill(other) ? shouldersOf(other) : null;
-  const within = (s === null ? bodyReach(other) + armWidth : torsoDepth + gunWidth) + clear;
-  // along their path relative to the holder, so one closing fast is met in between
-  const steps = Math.min(pathSteps, Math.ceil(run / pathStepM));
-  for (let i = 0; i <= steps; i++) {
-    const f = steps === 0 ? 0 : i / steps;
-    const [dx, dz] = [lx * f, lz * f];
-    if (s !== null) [tmpSeg[0], tmpSeg[1], tmpSeg[2], tmpSeg[3]] = [s[0] + dx, s[1] + dz, s[2] + dx, s[3] + dz];
-    const apart = s === null ? toSeg(x + dx, z + dz, ours) : segsApart(ours, tmpSeg);
-    if (apart < within) return f;
-  }
-  return null;
+  const [ax, az, bx, bz] = s ?? [x, z, x, z];
+  return {
+    at: (f: number): Seg => {
+      [tmpSeg[0], tmpSeg[1], tmpSeg[2], tmpSeg[3]] = [ax + lx * f, az + lz * f, bx + lx * f, bz + lz * f];
+      return tmpSeg;
+    },
+    r: s === null ? bodyReach(other) + armWidth : torsoDepth + gunWidth,
+    steps: Math.min(pathSteps, Math.ceil(run / pathStepM)),
+  };
 }
 
 /**
  * How far their muzzle may reach along their gun's line before a body, led as `bodyMeetsGun`, at the worst of bearings
  * `rys` (`undefined` is its own). Then the same with each body widened by `clear`. Each `Infinity` if none
  */
-function roomAhead(
-  holder: Npc,
-  arm: ArmEntry,
-  others: Npc[],
-  leadSecs: number,
-  rys: (number | undefined)[],
-  clear: number,
-) {
+function roomAhead(holder: Npc, arm: ArmEntry, others: Npc[], leadSecs: number, rys: Bearings, clear: number) {
   if (holder.anim.posture !== "stand") return [0, 0]; // sat or lain, at the hip
-  const { armWidth, gun, gunWidth, pathStepM, pathSteps, reach, torsoDepth } = phaserConfig;
+  const { drawSwing, gun } = phaserConfig;
+  /** Wider by an attachment, and by the gun's swing as it draws in */
+  const wider = gunWiderOf(arm) + drawSwing;
   /** Each bearing's ray: from beside them, along it */
   const rays = rys.map((ry) => {
     const [x0, z0, x1, z1] = gunLine(holder, arm, undefined, ry);
-    const [fx, fz] = [(x1 - x0) / (gun.ahead - gun.from), (z1 - z0) / (gun.ahead - gun.from)];
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const [fx, fz] = [(x1 - x0) / len, (z1 - z0) / len];
     return [x0 - fx * gun.from, z0 - fz * gun.from, fx, fz] as const;
   });
-  const [hx, , hz] = holder.agent?.velocity ?? still;
-  const { x: px, z: pz } = holder.position;
   let [room, wide] = [Infinity, Infinity];
   for (const other of others) {
-    if (other.anim.dead === true || other.anim.posture === "lie") continue;
-    const [vx, , vz] = other.agent?.velocity ?? still;
-    const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];
-    const run = Math.hypot(lx, lz);
-    const { x, z } = other.position;
-    const far = 1.5 * reach + npcDims.agentRadius + 2 * armWidth + run;
-    if (Math.abs(x - px) > far || Math.abs(z - pz) > far) continue;
-    const s = standsStill(other) ? shouldersOf(other) : null;
-    const [ax, az, bx, bz] = s ?? [x, z, x, z];
-    const r = s === null ? bodyReach(other) + armWidth : torsoDepth + gunWidth;
-    const steps = Math.min(pathSteps, Math.ceil(run / pathStepM));
-    for (let i = 0; i <= steps; i++) {
-      const f = steps === 0 ? 0 : i / steps;
-      [tmpSeg[0], tmpSeg[1], tmpSeg[2], tmpSeg[3]] = [ax + lx * f, az + lz * f, bx + lx * f, bz + lz * f];
+    const body = bodyLed(other, holder, leadSecs);
+    if (body === null) continue;
+    const r = body.r + wider;
+    for (let i = 0; i <= body.steps; i++) {
+      const at = body.at(body.steps === 0 ? 0 : i / body.steps);
       for (const [ox, oz, fx, fz] of rays) {
-        const [hit, wider] = [rayNearSeg(ox, oz, fx, fz, tmpSeg, r), rayNearSeg(ox, oz, fx, fz, tmpSeg, r + clear)];
+        const [hit, loose] = [rayNearSeg(ox, oz, fx, fz, at, r), rayNearSeg(ox, oz, fx, fz, at, r + clear)];
         if (hit !== null && hit[1] > 0) room = Math.min(room, hit[0]);
-        if (wider !== null && wider[1] > 0) wide = Math.min(wide, wider[0]);
+        if (loose !== null && loose[1] > 0) wide = Math.min(wide, loose[0]);
       }
     }
   }

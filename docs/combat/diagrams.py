@@ -63,7 +63,10 @@ def band(x1, y1, x2, y2, half, fill, opacity=0.25):
 
 # 1. which clip a phaser draws in to
 rows = [
-    ("raised: a wall, door, obstacle, shield, or a target unseen", None),
+    ("raised: a wall or door", None),
+    ("  muzzleAvoid flip, the default", ["flip", "flip", "flip"]),
+    ("  muzzleAvoid tuck", ["hip", "hip", "hip"]),
+    ("raised: an obstacle, shield, or a target unseen", None),
     ("  muzzleAvoid flip, the default", ["flip", "flip", "flip"]),
     ("  muzzleAvoid tuck", ["tuck", "tuck", "flip"]),
     ("raised: someone close", None),

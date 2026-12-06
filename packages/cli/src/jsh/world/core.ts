@@ -4,13 +4,14 @@ import {
   agentConfig,
   npcConfig,
   npcFxKinds,
+  npcScale,
   type PoseEntry,
   type PoseKey,
   poseConfig,
   psiActions,
 } from "@npc-cli/ui__world/const.npc";
 import { mapGroupsOf } from "@npc-cli/ui__world/geomorph";
-import { type GunAttachment, gunAttachments } from "@npc-cli/ui__world/phaser-gun";
+import { attachmentReach, type GunAttachment, gunAttachments } from "@npc-cli/ui__world/phaser-gun";
 import { Task } from "@npc-cli/util";
 import { geomService } from "@npc-cli/util/geom-service";
 import { isStringInt, keys, listOf } from "@npc-cli/util/legacy/generic";
@@ -1593,7 +1594,11 @@ async function poseUpper(
       // a neighbour or a wall: drawn in, it is never walked through, nor through a wall
       if (avoid !== null) {
         const { x, z } = npc.position;
-        const gun = side === "right" && w.phasers.holds(npc.key) ? poseConfig.gunNear : 0;
+        const attachment = w.phasers.arms.get(npc.key)?.look.attachment ?? null;
+        const gun =
+          side === "right" && w.phasers.holds(npc.key)
+            ? poseConfig.gunNear + attachmentReach(attachment) * npcScale
+            : 0;
         way.x = fixed === null ? -Math.sin(npc.rotation.y) : fixed.point.x - x;
         way.y = fixed === null ? -Math.cos(npc.rotation.y) : fixed.point.y - z;
         const armRy = Math.atan2(way.x, way.y);

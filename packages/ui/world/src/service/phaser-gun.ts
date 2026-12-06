@@ -205,6 +205,14 @@ export const gunMuzzle: [number, number, number] = [(tip.min[0] + tip.max[0]) / 
 export const muzzleOf = (attachment: null | GunAttachment) =>
   attachment === null ? gunMuzzle : attachmentMuzzles[attachment];
 
+/** Model units an attachment lengthens the gun past its own muzzle: `0` without one */
+export const attachmentReach = (attachment: null | GunAttachment) =>
+  attachment === null ? 0 : attachmentSizes[attachment].reach;
+
+/** Model units an attachment widens the gun either side: `0` without one */
+export const attachmentWidth = (attachment: null | GunAttachment) =>
+  attachment === null ? 0 : attachmentSizes[attachment].width;
+
 const attachmentMuzzles = Object.fromEntries(
   gunAttachments.map((key) => {
     const tips = attachmentBoxes[key].filter((box) => box.kind === "emitter");
@@ -212,6 +220,17 @@ const attachmentMuzzles = Object.fromEntries(
     return [key, [x, Math.min(...tips.map((box) => box.min[1])), 0]];
   }),
 ) as Record<GunAttachment, [number, number, number]>;
+
+const attachmentSizes = Object.fromEntries(
+  gunAttachments.map((key) => {
+    const width = Math.max(0, halfWidthOf(attachmentBoxes[key]) - halfWidthOf(gunBoxes));
+    return [key, { reach: gunMuzzle[1] - attachmentMuzzles[key][1], width }];
+  }),
+) as Record<GunAttachment, { reach: number; width: number }>;
+
+function halfWidthOf(boxes: GunBox[]) {
+  return Math.max(...boxes.map((box) => Math.max(-box.min[2], box.max[2])));
+}
 
 /** The strip's `y` from its back to its front, which a charge fills along */
 export const gunStripY = [strip.max[1], strip.min[1]] as const;

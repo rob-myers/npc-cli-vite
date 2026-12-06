@@ -97,16 +97,17 @@ someone in the way. Not for someone lying down or dead: they are below the arm. 
 ![which clip a phaser draws in to, by the skin's muzzleAvoid](combat/which-clip.svg)
 
 A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) is `flip`, the default, or `tuck`. A `tuck` skin plays its own clip
-as `phaser_aim_avoid` (`Npc.setAvoidClip`): the tuck by a wall, the draw-in for someone close. A swap eases from the
+as `phaser_aim_avoid` (`Npc.setAvoidClip`): the draw-in for a wall or someone close, else the tuck. A swap eases from the
 arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 
 - **flip**, `phaser_aim_avoid`: the gun up by the shoulder, its muzzle skywards. Any skin's lowered gun held out of the
-  way, and fully crouched by a wall, as tucked the gun met their thighs.
-- **tuck**, `phaser_aim_tuck`: by a wall, door, obstacle or shield, stood or half crouched. Tight at the waist, its
+  way, and fully crouched by an obstacle or shield, as tucked the gun met their thighs.
+- **tuck**, `phaser_aim_tuck`: by an obstacle or shield, a target unseen or an aim too steep, stood or half crouched. Tight at the waist, its
   muzzle still ahead. Stood still, the hips and legs turn with the shoulders (`bladeConfig`). The left hand takes the
   gun too whilst free of psi, a reach or a gesture (`tuckGrip`).
-- **draw-in**, `phaser_aim_draw_in`: a `tuck` skin's, for someone close (`arm.byNpc`), in any crouch. It draws in only as far as
-  the nearest body ahead needs, at most to the hip: the upper arm back 45°, the torso turned 20°.
+- **draw-in**, `phaser_aim_draw_in`: a `tuck` skin's, for someone close or a wall or door (`arm.drawsIn`), in any
+  crouch. It draws in only as far as the nearest body or wall ahead needs, at most to the hip: the upper arm back 45°,
+  the torso turned 20°.
   - It still aims and fires: it is not drawn in (`arm.hip`, so `isDrawnIn` is false).
   - The left hand steadies it, lowering psi (`hipGrip`). It reaches the gun by IK, so it follows any draw.
   - How far is `upper.draw`, `0` at full aim to `1` at the hip, towards `upper.drawTo`. In, at a steady rate
@@ -116,9 +117,10 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   - Each poll sets `drawTo` (`roomAhead`): how far along the gun's line the muzzle may reach before a body
     (`rayNearSeg`), then how far drawn in keeps it there (`drawOf`, by the muzzle's measured `drawAhead`). Bodies are
     led only to the next poll: led further, an approach drew it right in.
-  - It comes out again only as far as the room with each body widened by `clearM`, ahead or aside, so sway never
-    moves it and a line slipping off a body eases out.
-  - A wall or shield as well draws it right to the hip, rather than swapping to the tuck: one clip, one movement.
+  - A wall's room is where the reach's cast hit it (`arm.reach.wallRoom`), less `gunWidth`, along the gun's line.
+  - It comes out again only as far as the room with each body widened by `clearM`, ahead or aside, and a wall `clearM`
+    further off, so sway never moves it and a line slipping off a body eases out.
+  - An obstacle or shield as well draws it right to the hip, rather than swapping to the tuck: one clip, one movement.
   - At the hip its gun is `phaserConfig.hip`, 0 to 0.3m ahead. Should that still meet someone (`arm.hipHit`,
     `hipMeetsNpc`: bodies only, by their shoulders, led only to the next poll), it flips.
 - A clip is chosen only whilst raised, or whilst one is being put on. One being let go of keeps its clip, else a swap
@@ -162,8 +164,13 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 - It polls every `sampleSecs` (0.1s) for the player and every `npcPollSecs` (0.3s) for anyone else, jittered.
 - What can meet someone is their gun at full aim (`gunLine`). Stood, it is a fixed segment in their aim's frame
   (`phaserConfig.gun`, measured off `phaser_aim`): from the elbow to the muzzle, beside their right shoulder. Crouched,
-  it is `crouchLean` further ahead (0.24m half, 0.04m full), as is the wall's `reach`. Sat or lain, it is a
-  line `reach` long from their right shoulder bone, the way the arm points (`armBearingOf`).
+  it is `crouchLean` further ahead (0.24m half, 0.04m full), as is the wall's `reach`. Sat or lain, it is a line
+  `reach` long from their right shoulder bone, the way the arm points (`armBearingOf`).
+- An attachment lengthens the gun by its own length (`gunExtraOf`: 0.05m for a caliber or rotator, 0.066m for a
+  shotgun). So it lengthens the gun line, the wall's `reach`, the draw's room and a pointing arm's `gunNear`. It widens
+  it too (`gunWiderOf`: 0.015m a side for a shotgun, 0.043m for a rotator), wherever the gun's width counts.
+- Drawn in part-way, the gun swings out sideways, up to about 0.04m at half drawn. The draw's room allows `drawSwing`
+  (0.03m) for it.
 - Anyone further from it than its reach and their own is passed over by `|dx|` and `|dz|` first, their bones unread.
 - A body standing still is its shoulders' line, `torsoDepth` (0.1m) deep, not as wide whichever way it faces: lower
   down, its arms hang ahead of their joints. It must keep `gunWidth` (0.04m) from the gun's line.
@@ -188,8 +195,11 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 
 #### Walls and obstacles
 
-- A wall, door or shield is looked for along two rays from their middle (`armEnds`): ahead, and to the gun's outer
-  side at `reach`. Stood, the gun is right of their middle, so a jamb meets it before it meets the first ray.
+- A wall, door or shield is looked for along two rays (`armEnds`): from their middle ahead, and stood, from beside
+  them along the gun's side to its outer edge at `reach`. Stood, the gun is right of their middle, so a jamb meets it
+  before it meets the first ray. Cast from their middle instead, the second cut inside a jamb the gun met.
+- Turning, the gun's side is cast at the bearing they turn to as well (`turnBearings`): the worker answers after the
+  turn has begun, so a fast turn would otherwise sweep the gun into a wall first.
 - Both rays end `leadSecs` of their velocity on, so the arm is in before a strafe takes the gun into a wall.
 - A closing door draws in any raised arm across it at once (`doorClosing`), whilst still half open. It is judged as the
   reach's cast is, by the lines to `armEnds`, so a door that will be out of reach once shut never draws it in.
@@ -422,7 +432,18 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - Every aim due one is cast in a single worker request (`syncEnds`, over `w.phasers.endsAlong` and `w.e.raycasts`).
   - One batch runs at a time, and again only once the muzzle has moved `castMovedM` (1mm), the aim turned or tilted `castTurnedRad`, or a door or shield changed (`recast`).
   - So a still aim casts no more, and a frame is asked for only when its end changes: the World may rest.
-- **An arm's own casts,** its reach ahead (a wall draws it in), its sight of whom it is locked on, and a shotgun's spread, are queued by every arm each tick and sent as one worker request (`queueCasts`, `flushCasts` in `Phasers.recast`). A cast that cannot be sent, e.g. off the map, reads as blocked.
+- **An arm's own casts,** its reach ahead (a wall draws it in) and its sight of whom it is locked on, are queued by every arm each tick and sent as one worker request (`queueCasts`, `flushCasts` in `Phasers.recast`). A cast that cannot be sent, e.g. off the map, reads as blocked. A shotgun's spread is cast only as it fires (`fireSpread`), and the shot waits for it (`shotWaits`, `castAlong`).
+- **Rays per raised arm.** Each batch is cast only once the last is stale: moved 5cm (`recastMoved`), turned 0.05 rad (`recastTurned`), or a new target or door. At most every `sampleSecs` (0.1s), so a still aim casts none.
+
+  | Cast | Rays | When |
+  | --- | --- | --- |
+  | Reach, for walls (`armEnds`) | 2 stood, 1 sat or lain | each batch |
+  | … the gun's side at the bearing a turn heads to | +1 | whilst turning |
+  | Sight of whom it is locked on | 1 | whilst locked on |
+  | Aim's targeting cast (`endsAlong`, its own request) | 1 | the muzzle moved 1mm or the aim turned |
+  | Shotgun spread (`fireSpread`) | 5, plus a bounce off a reflecting shield each bar the middle | as it fires |
+  | A shot at no one (`castAlong`) | 1, plus its bounce | as it fires |
+
 - **The target** is the nearest npc in those rooms, through doors and windows alike, whose parts the live aim's ray meets (`npcOnRay` in `service/aim-target.ts`), short of where the cast stopped, or within `againstM` past it.
   - One it passes over or beside is not targeted, so whoever is behind them may be.
   - It is found each frame on the main thread (`syncTarget`), so a strafe or `r` sweeps it. A wall between is never crossed.
