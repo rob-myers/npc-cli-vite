@@ -2,7 +2,7 @@
 
 ## Working rules
 
-- **Never stage** (`git add`). Leave the index alone, even after editing a file that was already staged. Staging and committing are the user's.
+- **Never stage** (`git add`) unless asked. Once asked to stage a change, restage its files after each later edit to them. Committing is the user's.
 - **Make every edit whole.** The dev page hot-reloads every save, so a name used before it is imported or declared breaks the render at once.
   - Write a new file FIRST, then add its import and its use (e.g. a JSX mount) to the importer in ONE write.
   - Then run `npx biome lint --only=correctness/noUndeclaredVariables <files>` on what was touched. It takes milliseconds; `pnpm typecheck` takes minutes.
