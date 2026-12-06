@@ -105,6 +105,7 @@ export default function NPCs() {
       postCrowdTickEvents: [],
       roomToNpcs: [],
       loweredFor: new Map(),
+      wallLowered: new Set(),
       wallCasts: new Map(),
       tickResolvers: [],
 
@@ -744,6 +745,7 @@ export default function NPCs() {
         // crouched half or stood by another since: no longer ours to undo
         if (since !== undefined && anim.crouchLevel !== 2) {
           state.loweredFor.delete(key);
+          state.wallLowered.delete(key);
           since = undefined;
         }
         if (since === undefined && anim.crouchLevel !== 1) return;
@@ -766,19 +768,22 @@ export default function NPCs() {
         }
         /** Raised, its arm's cast says what is ahead, so no ray is cast: low cover a half-crouched gun clears is none */
         const byArm = w.phasers?.wallAhead(npc, passerConfig.wallRoom) ?? null;
+        let walled = false;
         // a wall, jamb or shut door close ahead, unless someone there holds them down already
         if (passer === false && (blocker === false || since === undefined)) {
-          passer = byArm ?? state.wallAhead(npc, fx, fz);
+          passer = walled = byArm ?? state.wallAhead(npc, fx, fz);
           blocker ||= passer;
         }
         const now = w.gameTime.now();
-        /** Clear by the arm's cast, they rise at once, e.g. on raising by low cover */
-        const armClear = blocker === false && byArm === false;
         if (passer === true || (blocker === true && since !== undefined)) {
           if (passer === true) anim.setCrouch(2);
           state.loweredFor.set(key, now);
-        } else if (since !== undefined && (armClear || now - since > backSecs)) {
+          if (walled) state.wallLowered.add(key);
+          else state.wallLowered.delete(key);
+        } else if (since !== undefined && (state.wallLowered.has(key) || now - since > backSecs)) {
+          // held by a wall alone, they rise once it is clear: its cast is steady, where passers come and go
           state.loweredFor.delete(key);
+          state.wallLowered.delete(key);
           anim.setCrouch(1);
         }
       },
@@ -1094,6 +1099,8 @@ export type State = {
   roomToNpcs: { [roomId: number]: Set<string> }[];
   /** Who a passer lowered, by npcKey: the game time they last passed */
   loweredFor: Map<string, number>;
+  /** Of those, whom a wall last held down, not a passer: they rise as soon as it is clear */
+  wallLowered: Set<string>;
   /** Each half crouched npc's last wall cast, by npcKey: where they stood and faced, when, doors near them open, and the wall */
   wallCasts: Map<string, { x: number; y: number; ry: number; at: number; doors: number; walled: boolean }>;
   tickResolvers: (() => void)[];
