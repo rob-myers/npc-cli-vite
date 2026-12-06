@@ -1049,6 +1049,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-hit":
           case "npc-hurt":
           case "npc-shot":
+          case "phaser-stowed":
           case "psi-action":
           case "sidestep":
           case "speech":
