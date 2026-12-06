@@ -764,16 +764,20 @@ export default function NPCs() {
             (o.anim.moving === true && headsAlong(o, dx, dz) === false) ||
             (anim.moving === true && headsAlong(npc, dx, dz) === true);
         }
+        /** Raised, its arm's cast says what is ahead, so no ray is cast: low cover a half-crouched gun clears is none */
+        const byArm = w.phasers?.wallAhead(npc, passerConfig.wallRoom) ?? null;
         // a wall, jamb or shut door close ahead, unless someone there holds them down already
         if (passer === false && (blocker === false || since === undefined)) {
-          passer = state.wallAhead(npc, fx, fz);
+          passer = byArm ?? state.wallAhead(npc, fx, fz);
           blocker ||= passer;
         }
         const now = w.gameTime.now();
+        /** Clear by the arm's cast, they rise at once, e.g. on raising by low cover */
+        const armClear = blocker === false && byArm === false;
         if (passer === true || (blocker === true && since !== undefined)) {
           if (passer === true) anim.setCrouch(2);
           state.loweredFor.set(key, now);
-        } else if (since !== undefined && now - since > backSecs) {
+        } else if (since !== undefined && (armClear || now - since > backSecs)) {
           state.loweredFor.delete(key);
           anim.setCrouch(1);
         }

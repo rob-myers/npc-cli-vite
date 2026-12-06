@@ -23,6 +23,10 @@ crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak t
 - **Dropping for a passer.** Half crouched, they drop to a full crouch for someone close in front whom their lean would
   meet, coming at them or walked into, or for a wall, jamb or shut door close ahead (`lowerForPasser`, `passerConfig`).
   They rise once clear for `backSecs` (1.5s). `w.npc.loweredFor` holds who is down for that.
+  - Raised, the arm's last cast says what is ahead instead (`w.phasers.wallAhead`), so no ray is added. An obstacle
+    counts only if a half-crouched gun cannot clear it, so low cover never holds them down. Lowered, the navmesh is
+    cast, and any obstacle counts. So raising by low cover brings them up to a half crouch as the cast lands, without
+    waiting `backSecs` (`armClear`).
 - **Ducking.** An npc over `doorwayDuck.crouchAbove` (1.3) times the height ducks to a full crouch through a doorway.
 - **Rising.** From half over `halfCrouchFadeSecs` (0.18s), from full over `fullCrouchRiseSecs` (0.6s). `anim.rising`
   holds whilst the crouch still fades out.

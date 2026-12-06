@@ -4,7 +4,7 @@ import { deltaAngle } from "maath/misc";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
-import { wallHeight } from "../const.env";
+import { wallHeight, wallOutset } from "../const.env";
 import { lieAim, poseConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay, alongAim } from "../service/aim-target";
 import { eased } from "../service/fade";
@@ -1007,6 +1007,19 @@ export default function Phasers() {
         w.r3f?.invalidate();
         w.hud?.update();
       },
+      wallAhead(npc, room) {
+        const arm = state.arms.get(npc.key);
+        if (arm?.armed !== true || arm.cast === null) return null;
+        const { wallRoom, obstacles } = arm.reach;
+        const near = room + wallOutset;
+        const { gunBelowHead, gunDrop, gunClear, crouchLean } = phaserConfig;
+        /** A half-crouched gun's underside, which low cover stays under */
+        const underside = w.npc.headYByPose.crouch_half * npc.heightScale - gunBelowHead - gunDrop;
+        return (
+          wallRoom + crouchLean[npc.anim.crouchLevel] < near ||
+          obstacles.some((o) => o.dist < near && o.top + gunClear > underside)
+        );
+      },
       wield(npc, arm, delta) {
         const secs = w.gameTime.now();
         // one shot only: lowered once it is over, or given up on
@@ -1779,6 +1792,11 @@ export type State = PhaserUniforms & {
     from: THREE.Vector3,
   ): void;
   sync(): void;
+  /**
+   * Raised, from its arm's last cast: a wall or door within `room` of the navmesh's edge ahead, or an obstacle there
+   * a half-crouched gun cannot clear. `null` without a cast to read
+   */
+  wallAhead(npc: Npc, room: number): null | boolean;
   /**
    * Each tick, their phaser from their entry, step by step: see "Each tick" in `docs/inventory.md`.
    * A step skips itself lowered and at rest, so a phaser merely carried costs little
