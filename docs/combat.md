@@ -160,6 +160,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   wall. Not whilst it has psi or a reach, nor whilst tucked.
 - **Raised by a wall** (`armHit`), or lowered stood still, the arm goes by way of `sitArmVia`, as sat at a table
   (`byWall` in `setUpper`). Their stance waits until the arm is up. Else either swings the hand out through the wall.
+  A flip folded in (crouched or running) folds back out instead, else its forearm swings out as it comes down.
   An arm the stance holds straight, e.g. `phaser_aim`'s, drops its elbow instead of drawing it back
   (`sitArmVia.straight`).
 - **How fast.** Over `drawInSecs` (0.3s). Crouched, or with contact due before the next poll (`npcSoon`), over

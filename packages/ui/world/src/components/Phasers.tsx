@@ -1429,7 +1429,8 @@ export default function Phasers() {
           if (isPhaserPose(shown) && shown !== anim.armIn)
             anim.setUpper(null, {
               fadeSecs: armed ? phaserConfig.lainLowerSecs : undefined,
-              byWall: arm.armHit || (armed === false && anim.moving === false), // walking, its swing would take the hand out
+              // walking, its swing would take the hand out. A folded flip folds back, else its forearm rolls out
+              byWall: arm.armHit || (armed === false && anim.moving === false && anim.upper.fold === false),
             });
         } else if ((pose !== shown || (arm.snap && settled === false)) && (shown === null || isPhaserPose(shown))) {
           // in before the hand goes through — and a raise from rest keeps the clip's own pace
