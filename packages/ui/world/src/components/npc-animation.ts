@@ -95,7 +95,16 @@ export class NpcAnimation {
   hurry = false;
   /** They may run. Not which gait shows — that is `moveClip` */
   get fast() {
-    return this.hurry === true && this.backwards === false && this.crouched === false && this.wallStops() === false;
+    return (
+      this.hurry === true &&
+      this.backwards === false &&
+      (this.crouched === false || this.halfRuns) &&
+      this.wallStops() === false
+    );
+  }
+  /** Half crouched they may run straight ahead: not strafing, sneaking or shuffling. Fully crouched, never */
+  get halfRuns() {
+    return this.crouchLevel === 1 && this.strafe === false && this.sneak === false && this.shuffling === false;
   }
   /** A wall close ahead: see `setNearWall`. `ahead` is square on, which a run's lean would reach, so they slow then walk */
   nearWall: false | "ahead" | "beside" = false;
@@ -666,18 +675,25 @@ export class NpcAnimation {
   maxSpeedFor() {
     const { maxSpeed } = agentConfig;
     if (this.dragged === true) return dragConfig.speed;
-    if (this.crouched === true) return strafeSpeed[this.gaitKeys[0]];
-    if (this.strafe === true) return this.fast === true ? strafeSpeed.run_ahead : strafeSpeed.walk;
-    return this.backwards === true ? maxSpeed.backwards : this.fast === true ? this.runSpeed() : maxSpeed.walk;
+    if (this.strafe === true && this.crouched === false)
+      return this.fast === true ? strafeSpeed.run_ahead : strafeSpeed.walk;
+    if (this.backwards === true && this.crouched === false) return maxSpeed.backwards;
+    return this.fast === true ? this.runSpeed() : this.walkSpeed();
   }
 
   /** A straight run's top speed. A wall square ahead slows it to `runLeast` at `walkNear` */
   runSpeed() {
-    const { run, runLeast } = agentConfig.maxSpeed;
+    const { run, runLeast, crouchRun } = agentConfig.maxSpeed;
+    if (this.crouched === true) return crouchRun; // a wall square ahead has them stride instead (`wallStops`)
     if (this.nearWall !== "ahead") return run;
     const { armInNear, walkNear } = npcConfig.dist;
     const t = THREE.MathUtils.clamp((this.wallRoom - walkNear) / (armInNear.run - walkNear), 0, 1);
     return runLeast + (run - runLeast) * t;
+  }
+
+  /** A walk's top speed: crouched, their crouch's gait ahead */
+  walkSpeed() {
+    return this.crouched === true ? strafeSpeed[this.gaitKeys[0]] : agentConfig.maxSpeed.walk;
   }
 
   /** Whether a wall square ahead has them walk: within `walkNear`, strafing its share by heading */
@@ -1149,7 +1165,10 @@ export class NpcAnimation {
             ? "run"
             : ahead;
     // a look or a spawn in between puts idle on, and it must be shown again or they slide
-    const shown = this.backwards === true || this.crouched || this.dragged ? this.pose === clipKey : isGait(this.pose);
+    const shown =
+      this.backwards === true || this.crouched || this.dragged
+        ? this.pose === clipKey || (this.pose === "crouch_half_run" && clipKey === "crouch_half_stride")
+        : isGait(this.pose);
     if (this.moving === true && shown === true && (this.strafe === false || this.strafing === true)) return;
     this.moving = true;
     this.moveClip = this.npc.clips[clipKey];
@@ -1269,15 +1288,24 @@ export class NpcAnimation {
   /** Whilst `fast` the gait follows `speed` — with hysteresis, and a least time on each — else walk. Strafing, by heading */
   syncGait(delta: number) {
     if (this.backwards === true) return; // one gait
-    const { runAbove, walkBelow, minSecs } = agentConfig.gait;
     this.gaitSecs += delta;
-    const running = isRun(keyOf(this.moveClip));
-    // strafing, a walk this way tops out at `strafeTop.walk`, not `maxSpeed.walk`
-    const scale = this.strafe === true ? this.strafeTop.walk / agentConfig.maxSpeed.walk : 1;
-    const next = this.fast === true && (running ? this.speed >= walkBelow * scale : this.speed > runAbove * scale);
-    if (next === running || this.gaitSecs < minSecs || isGait(this.pose) === false) return;
+    const half = this.crouchLevel === 1;
+    const key = keyOf(this.moveClip);
+    const running = half ? key === "crouch_half_run" : isRun(key);
+    const fast = this.fast;
+    if (fast === false && running === false) return; // walking on, as most are
+    const { runAbove, walkBelow, minSecs } = agentConfig.gait;
+    const shown = half ? this.pose === key : isGait(this.pose);
+    if (this.gaitSecs < minSecs || shown === false) return;
+    // strafing or crouched, a walk tops out lower than `maxSpeed.walk`: the thresholds scale with it
+    const scale = (this.strafe === true ? this.strafeTop.walk : this.walkSpeed()) / agentConfig.maxSpeed.walk;
+    const next = fast && (running ? this.speed >= walkBelow * scale : this.speed > runAbove * scale);
+    if (next === running) return;
     this.gaitSecs = 0;
-    this.moveClip = this.npc.clips[next === false ? "walk" : this.strafe === true ? "run_ahead" : "run"];
+    const [walk, run] = half
+      ? ([this.gaitKeys[0], "crouch_half_run"] as const)
+      : (["walk", this.strafe ? "run_ahead" : "run"] as const);
+    this.moveClip = this.npc.clips[next ? run : walk];
     this.setPose(keyOf(this.moveClip));
   }
 
@@ -1991,16 +2019,17 @@ const gaitSets = [strafeClipKeys, halfCrouchStrafeClipKeys, crouchStrafeClipKeys
 /** Every blend, running and shuffling too */
 const strafeSets = [...gaitSets, halfCrouchStrideClipKeys, runStrafeClipKeys, shuffleStepClipKeys] as const;
 /** Every gait a move may show, crouched and shuffling too */
-export const gaitClipKeys = new Set<AnimationClipKey>([...strafeSets.flat(), "run"]);
+export const gaitClipKeys = new Set<AnimationClipKey>([...strafeSets.flat(), "run", "crouch_half_run"]);
 type GaitKey = (typeof strafeSets)[number][number];
 /** What they rest in, by crouch level */
 const crouchIdleKeys = [defaultIdleAnimationClipKey, "crouch_half", "crouch_cover"] as const;
 type CrouchLevel = 0 | 1 | 2;
-type CrouchGaitKey = (typeof gaitSets)[1 | 2][number] | (typeof halfCrouchStrideClipKeys)[number];
+type CrouchGaitKey = (typeof gaitSets)[1 | 2][number] | (typeof halfCrouchStrideClipKeys)[number] | "crouch_half_run";
 const crouchGaitKeys = new Set<AnimationClipKey>([
   ...halfCrouchStrafeClipKeys,
   ...halfCrouchStrideClipKeys,
   ...crouchStrafeClipKeys,
+  "crouch_half_run",
 ]);
 const isCrouchGait = (key: AnimationClipKey): key is CrouchGaitKey => crouchGaitKeys.has(key);
 /** Metres a second a crouched gait is paced at, however slowly they creep */

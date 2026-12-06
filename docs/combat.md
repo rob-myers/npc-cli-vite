@@ -16,8 +16,11 @@ shooting. The ONLY doc for it. Carrying items and the bar are in `docs/inventory
 Two crouches: `crouch_half`, a crouch leant forward, the feet level and the hips back, and `crouch_cover`, a full
 squat behind cover such as a sofa. Each keeps its knees within 0.2m ahead, inside the navmesh's edge by low cover.
 Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as
-`anim.crouchLevel`, `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in that
-crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep.
+`anim.crouchLevel`, `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in
+that crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep. Half
+crouched and `fast`, straight ahead, they run (`crouch_half_run`, 1.2 m/s): the stride's steps quickened, hips further
+back, leant a little further. Its box is the stride's, bar 0.01 behind and below. A drop to a full crouch ends the
+run. So does a raised phaser, as a half-crouch strafe never runs (`docs/npc-strafe.md`).
 Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of `halfSneak` and `halfStrafe` in
 `gen-clip-keys`). So a hand reaches 0.37m ahead at most, short of where low cover drops them to a full crouch.
 

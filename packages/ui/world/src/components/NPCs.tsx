@@ -431,12 +431,12 @@ export default function NPCs() {
 
           if (npc.anim.fast === true) {
             // to arrive they walk in — see `walkIn`; gliding through, they keep running
-            const { maxSpeed, walkIn } = agentConfig;
+            const { walkIn } = agentConfig;
             const t =
               npc.anim.arrive === true && npc.via == null ? (targetDist - walkIn.to) / (walkIn.from - walkIn.to) : 1;
             // strafing, as fast as this heading allows
             const strafing = npc.anim.strafing === true;
-            const walk = strafing ? npc.anim.strafeTop.walk : maxSpeed.walk;
+            const walk = strafing ? npc.anim.strafeTop.walk : npc.anim.walkSpeed();
             const run = strafing ? npc.anim.strafeTop.run : npc.anim.runSpeed();
             agent.maxSpeed = walk + (run - walk) * Math.max(0, Math.min(1, t));
           }

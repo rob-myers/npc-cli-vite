@@ -90,9 +90,13 @@ out as above.
 **Crouched** (`anim.crouchLevel`), the four are `crouch_half_walk`, `crouch_half_strafe_right`, `crouch_half_backwards`
 and `crouch_half_strafe_left`, or the full crouch's `crouch_walk` and so on (`anim.gaitKeys`). Each has its own
 `gaitStride` and `strafeSpeed`. A plain move plays the first (or the third, backing away), paced by its stride, and
-never runs. Half crouched, ahead and back are `crouch_half_stride` and `crouch_half_stride_backwards`: long alternating
+never runs, bar a half crouch's run. Half crouched, ahead and back are `crouch_half_stride` and `crouch_half_stride_backwards`: long alternating
 steps. The sneak's (`crouch_half_walk`…), which keeps the left foot ahead, is for a shuffle, or a move asking `sneak`
-(jsh `move --sneak`), as a sidestep's does (`anim.sneak`, set per move). Crouched they shuffle too (`canShuffle`), in
+(jsh `move --sneak`), as a sidestep's does (`anim.sneak`, set per move). Whilst `fast`, half crouched and straight
+ahead, not strafing or sneaking (`anim.halfRuns`), the stride breaks into `crouch_half_run` as the standing walk does
+into `run`, at `maxSpeed.crouchRun` (1.2 m/s). A full crouch, or a wall close ahead, ends it. A half-crouch strafe never runs:
+not whilst a phaser is raised, nor in the strafe latched after it is lowered, until the move keys change. `hurry`
+is kept, so it runs again once the strafe ends. Crouched they shuffle too (`canShuffle`), in
 the crouch's gaits at `maxSpeed.crouchShuffle`. Crouching or standing mid-move swaps the gaits at once (`setCrouch`
 calls `showGait`). `moveClipFadedIn`, which holds up arrival until the gait has faded in, counts every gait
 (`gaitClipKeys`): crouched moves once never arrived, ending `stuck`.
