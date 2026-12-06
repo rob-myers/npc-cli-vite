@@ -92,6 +92,7 @@ onlyBuiltDependencies:
   - skia-canvas
 
 patchedDependencies:
+  '@xterm/addon-webgl@0.19.0': patches/@xterm__addon-webgl@0.19.0.patch
   javascript-stringify@2.1.0: patches/javascript-stringify@2.1.0.patch
   navcat@0.4.1: patches/navcat@0.4.1.patch
   three@0.184.0: patches/three@0.184.0.patch
