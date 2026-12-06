@@ -1009,7 +1009,8 @@ export class NpcAnimation {
       restUpper.action.fadeOut(Math.max(fade, minFadeSecs));
       this.restUpper = null;
     }
-    const crouchMove = isCrouch(this.pose) || isCrouch(next); // their label glides
+    /** Their label glides. A pose taken mid-glide glides on, e.g. a raised phaser's as they stand */
+    const crouchMove = isCrouch(this.pose) || isCrouch(next) || this.npc.labelMove != null;
     const rising = riseClips.has(next); // their label rises with them, over the whole clip
     const { group } = this.npc;
     if (stanceConfig.on && group !== null && isStride(this.pose) && isStill(next))
