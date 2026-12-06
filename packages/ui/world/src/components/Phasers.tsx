@@ -693,7 +693,7 @@ export default function Phasers() {
           if (hidden || guns === MAX_PHASERS) continue;
           const dst = beam.to === null || beam.to.npcKey === null ? undefined : w.n[beam.to.npcKey];
           // out of sight at both ends nothing of it is drawn, so nothing is worked out: `wield` above still ran
-          if (unseen(w, npc) && (dst === undefined || unseen(w, dst))) continue;
+          if (npc.hidden === true && dst?.hidden !== false) continue;
 
           // segments only whilst shown: its end is still worked out, as `beamEnd` glides it
           const room = beam.shown.presence > 0 ? MAX_BEAM_SEGMENTS - beams : 0;
@@ -2097,10 +2097,6 @@ function clampedPitch(arm: ArmEntry) {
 
 /** Scratch, so a poll allocates nothing per sample */
 const tmpSeg: Seg = [0, 0, 0, 0];
-
-/** Whether nothing of them is drawn: their room out of view, and they not lit of themselves — as `seenBy` */
-const unseen = (w: import("./World").State, npc: Npc) =>
-  w.view.fadeRoomsFx.isHidden(npc.roomSlot.value) === true && npc.npcLit.value * w.view.litNpcsEnabled.value === 0;
 
 /** Shows the first `count` instances, uploading only those. With none, there is no draw call */
 function upload({ mesh, attrs }: { mesh: THREE.Mesh; attrs: THREE.InstancedBufferAttribute[] }, count: number) {

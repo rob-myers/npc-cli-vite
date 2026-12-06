@@ -101,6 +101,8 @@ export class Npc {
   /** `1` in the player's room, eased — see `NpcAnimation.tickRoomLit` */
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
+  /** Their room is dark, so nothing of them is drawn — see `syncNpcRoomSlots` */
+  hidden = false;
   /** skin selection */
   skinIndexUniform: ReturnType<typeof uniform<"float", number>>;
   /** `1` to show the head overlay's sides from within too */
@@ -528,6 +530,7 @@ export class Npc {
 
     // overwrite
     this.skinnedMesh = group.children[0] as THREE.SkinnedMesh;
+    this.skinnedMesh.visible = this.hidden !== true; // a fresh mesh, e.g. a new skin, as dark as their room
     this.position = this.skinnedMesh.position;
     this.rotation = this.skinnedMesh.rotation;
     this.anim.mixer = new THREE.AnimationMixer(group);
@@ -738,6 +741,13 @@ export class Npc {
       return { room: hit.t * depth, square: 0, dir };
     const [nx, , nz] = hit.hitNormal;
     return { room: hit.t * depth, square: Math.abs(nx * sx + nz * sz), dir };
+  }
+
+  /** Hidden whilst their room is dark: their mesh is not drawn, as nothing of them would show */
+  setHidden(hidden: boolean) {
+    if (hidden === this.hidden) return;
+    this.hidden = hidden;
+    if (this.skinnedMesh != null) this.skinnedMesh.visible = hidden === false;
   }
 
   setBubbleHeight(y: number) {

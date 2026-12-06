@@ -1792,18 +1792,22 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       syncNpcRoomSlots() {
         const fx = w.view.fadeRoomsFx;
+        const now = fx.now?.() ?? 0; // none on a fade object from before a hot reload
         // Every npc, not just the player: an npc MOVES between rooms, so where they stand is a
         // uniform of their own rather than an attribute fixed when the map loaded
         for (const npc of Object.values(w.n)) {
           const at = w.npc.npcToRoom.get(npc.key);
           const next = at === undefined ? alwaysShownSlot : slotOf(at.gmId, at.roomId);
-          if (next === npc.roomSlot.value) continue;
           // Somebody walking INTO a room that is still arriving keeps the room they came from,
           // which is all there — else they would dim on the threshold, waiting on a room they are
           // already standing in. They take the new one the moment it lands, which is why this runs
           // on the tick as well as on the events that move people between rooms
-          if (fx.isArriving(next) === true && fx.hasArrived(npc.roomSlot.value) === true) continue;
-          npc.roomSlot.value = next;
+          const moved = next !== npc.roomSlot.value;
+          if (moved && !(fx.isArriving(next) === true && fx.hasArrived(npc.roomSlot.value) === true))
+            npc.roomSlot.value = next;
+          // a lit npc keeps their colour as their room fades
+          const lit = npc.npcLit.value * w.view.litNpcsEnabled.value > 0;
+          npc.setHidden(lit === false && now >= (fx.hiddenFrom?.(npc.roomSlot.value) ?? Infinity));
         }
         // those in the player's room are lit more
         if (w.npc != null) w.npc.playerRoom = w.n[w.player.key]?.roomSlot.value ?? neverShownSlot;

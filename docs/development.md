@@ -68,6 +68,7 @@ Hooks live in `.githooks/`; `pnpm install` enables them via the `prepare` script
 | [separate](separate.md) | What jsh `separate` sees of walkers: head-ons, too close, jams, busy |
 | [npc-outlines](npc-outlines.md) | The border drawn round npcs |
 | [page-load-perf](page-load-perf.md) | Page load measurements |
+| [frame-cost](frame-cost.md) | Per-frame npc work, and npcs dissolving with faded rooms |
 | [screen-slideshows](screen-slideshows.md) | Turning a screen recording into a README slideshow |
 | [tooling](tooling.md) | Optional tools, and which scripts need them |
 | [gotchas](gotchas.md) | Things that have bitten before |

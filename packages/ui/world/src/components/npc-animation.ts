@@ -1417,11 +1417,13 @@ export class NpcAnimation {
     this.tickBlade(delta);
     this.tickTurn(delta);
     this.tickAimArm();
-    this.tickSupport(delta);
-    this.npc.easeLabel(delta);
+    /** Their room is dark, so nothing of them is drawn: what is only for show waits — see `docs/frame-cost.md` */
+    const shown = this.npc.hidden !== true;
+    if (shown) this.tickSupport(delta);
+    if (shown) this.npc.easeLabel(delta);
     this.tickHurt(delta);
-    this.tickBreath(delta);
-    if (this.eyes.busy === true) this.tickEyes(delta);
+    if (shown) this.tickBreath(delta);
+    if (shown && this.eyes.busy === true) this.tickEyes(delta);
     const { stance } = this;
     if (stance.held === true && this.npc.group !== null)
       tickStance(stance, this.npc.group, isStill(this.pose), delta, this.npc);
@@ -1454,7 +1456,7 @@ export class NpcAnimation {
         this.npc.resolve.fade("fade");
       }
     }
-    this.tickRoomLit(delta);
+    if (shown) this.tickRoomLit(delta);
 
     if (this.stopSecs > 0 && (this.stopSecs -= delta) <= 0) this.setPose(this.restKey);
     if (this.moving === true || this.stopSecs > 0) {
