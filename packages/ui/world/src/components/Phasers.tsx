@@ -1523,6 +1523,9 @@ export default function Phasers() {
             arm.snap = true;
             state.sync();
             npc.anim.poseNow();
+            // the gun drawn again from the arm as posed: it was drawn from where the arm was
+            npc.group?.updateWorldMatrix(false, true);
+            state.sync();
           });
       },
     }),
