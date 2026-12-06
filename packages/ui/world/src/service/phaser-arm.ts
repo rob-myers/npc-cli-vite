@@ -91,6 +91,8 @@ export type ArmEntry = {
   npcSoon: boolean;
   /** Last drawn in by someone close or a wall, so by the draw-in, only as far as the room needs */
   drawsIn: boolean;
+  /** Radians the gun last turned at the wrist — see `gunWrist` */
+  wrist: number;
   /** Drawn in to the hip (`phaser_aim_draw_in`), from which it still aims and fires */
   hip: boolean;
   /** Drawn in to the hip, the gun would meet someone, as last polled: so it flips instead */
@@ -525,6 +527,8 @@ export const phaserConfig = {
   onceSecs: 4,
   /** Radians about the right forearm between an arm at rest and the pose's — see `gunRoll` */
   restRoll: Math.PI / 2,
+  /** Radians the gun turns at the wrist in `phaser_aim_avoid_out`, so its barrel stands upright seen from behind */
+  outWristRad: THREE.MathUtils.degToRad(13),
   /** Seconds they stay drawn in at least — longer whilst something stays in reach */
   holdSecs: 0.5,
   drawInSecs: 0.3,
@@ -644,6 +648,17 @@ export function gunRoll(npc: Npc, hand: THREE.Object3D) {
   if (upper.key === aimClips(npc.anim.posture).avoid) return (1 - eased(upper.blend)) * restRoll;
   const twist = 2 * Math.atan2(hand.quaternion.y, hand.quaternion.w);
   return THREE.MathUtils.clamp(restRoll - Math.abs(deltaAngle(0, twist)), 0, restRoll);
+}
+
+/** Radians to turn the gun about its grip and its `x`: eased in with `phaser_aim_avoid_out`, and out as the arm swaps away */
+export function gunWrist(npc: Npc, arm: ArmEntry) {
+  const { upper } = npc.anim;
+  const { avoid } = aimClips(npc.anim.posture);
+  const out = upper.key === avoid && npc.clips[avoid].name === "phaser_aim_avoid_out";
+  const { outWristRad } = phaserConfig;
+  return (arm.wrist = out
+    ? outWristRad * eased(upper.blend) * eased(upper.swap)
+    : Math.min(arm.wrist, outWristRad * (1 - eased(upper.swap))));
 }
 
 export const muzzle = new THREE.Vector3(...phaserConfig.beamFrom);

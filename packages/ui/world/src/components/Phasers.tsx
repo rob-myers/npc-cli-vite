@@ -29,6 +29,7 @@ import {
   gunLine,
   gunRoll,
   gunWiderOf,
+  gunWrist,
   gunY,
   handOf,
   heldAim,
@@ -373,6 +374,7 @@ export default function Phasers() {
             npcHit: false,
             npcSoon: false,
             drawsIn: false,
+            wrist: 0,
             hip: false,
             hipHit: false,
             npcPolledSecs: -Infinity,
@@ -722,6 +724,14 @@ export default function Phasers() {
         hand.matrixWorld.decompose(tmpAt, tmpQuat, tmpScale);
         const roll = gunRoll(npc, hand);
         if (roll > 0) tmpQuat.multiply(tmpRoll.set(0, Math.sin(roll / 2), 0, Math.cos(roll / 2))); // about the forearm, its `y`
+        const wrist = gunWrist(npc, arm);
+        if (wrist > 0) {
+          // about the grip, down the forearm's `-y`
+          const { grip } = phaserConfig;
+          tmpGrip.set(0, -grip * (1 - Math.cos(wrist)), grip * Math.sin(wrist)).multiply(tmpScale);
+          tmpAt.add(tmpGrip.applyQuaternion(tmpQuat));
+          tmpQuat.multiply(tmpRoll.set(Math.sin(wrist / 2), 0, 0, Math.cos(wrist / 2)));
+        }
         const present = eased(beam.gun.presence);
         // scaled about the forearm's origin, their elbow: slid down it, so it shrinks into the hand instead
         tmpAt.addScaledVector(along, phaserConfig.grip * tmpScale.x * (1 - present));
@@ -1304,7 +1314,7 @@ export default function Phasers() {
         if (npc.muzzleAvoid === "tuck" && (armed === true || anim.upper.target === 1)) {
           // fully crouched, tucked it met their thighs: at the hip it clears them
           const flip = armed === false || arm.hipHit || (arm.drawsIn !== true && anim.crouchLevel === 2);
-          const clip = flip ? "phaser_aim_avoid" : arm.drawsIn === true ? "phaser_aim_draw_in" : "phaser_aim_tuck";
+          const clip = flip ? clips.avoid : arm.drawsIn === true ? "phaser_aim_draw_in" : "phaser_aim_tuck";
           npc.setAvoidClip(clip, arm.npcSoon ? phaserConfig.quickDrawInSecs : undefined); // quick if contact is due
         }
         arm.hip = armed === true && avoid && npc.clips[clips.avoid] === w.npc.clips.phaser_aim_draw_in;
@@ -1339,7 +1349,8 @@ export default function Phasers() {
               : shown === null
                 ? undefined
                 : phaserConfig.drawOutSecs;
-          anim.setUpper(pose, { swapSecs, past: sat, byWall: arm.armHit, snap: arm.snap });
+          // held out of the way, it folds at the elbow first, else a run's lowering swings the hand out
+          anim.setUpper(pose, { swapSecs, past: sat, byWall: arm.armHit, snap: arm.snap, fold: tucked });
         }
         // the left arm drawn in with the right, so a run's guard keeps off the wall: only ours, never psi's or a reach
         const leftPose = pose === clips.avoid && tucked === false ? pose : null;
@@ -2003,6 +2014,7 @@ const tmpAt = new THREE.Vector3();
 const tmpQuat = new THREE.Quaternion();
 const tmpScale = new THREE.Vector3();
 const tmpRoll = new THREE.Quaternion();
+const tmpGrip = new THREE.Vector3();
 const tmpShake = new THREE.Quaternion();
 const tmpArmWant = new THREE.Vector3();
 const tmpPast = new THREE.Vector3();

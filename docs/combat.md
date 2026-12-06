@@ -97,11 +97,16 @@ someone in the way. Not for someone lying down or dead: they are below the arm. 
 ![which clip a phaser draws in to, by the skin's muzzleAvoid](combat/which-clip.svg)
 
 A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) is `flip`, the default, or `tuck`. A `tuck` skin plays its own clip
-as `phaser_aim_avoid` (`Npc.setAvoidClip`): the draw-in for a wall or someone close, else the tuck. A swap eases from the
+in place of the flip (`Npc.setAvoidClip`): the draw-in for a wall or someone close, else the tuck. A swap eases from the
 arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 
-- **flip**, `phaser_aim_avoid`: the gun up by the shoulder, its muzzle skywards. Any skin's lowered gun held out of the
-  way, and fully crouched by an obstacle or shield, as tucked the gun met their thighs.
+- **flip**, `phaser_aim_avoid_out`: the gun up by the shoulder, its muzzle skywards. Any skin's lowered gun held out of the
+  way, and fully crouched by an obstacle or shield, as tucked the gun met their thighs. A gun lowered mid-run swaps to it
+  folding at the elbow first (`fold`, `foldMix`), else the swap swung the hand out ahead.
+  - Its forearm leans 15° out from the original flip's, `phaser_aim_avoid` (`outLean` in `gen-clip-keys phaser_aim`).
+    The gun turns 13° at the grip (`gunWrist`, `outWristRad`), its barrel upright from behind.
+  - The original's tight fold put the gun into the upper arm. It is kept for now, and `poseConfig.poses.aim.avoid`
+    chooses between the two. The new one is wider, so may want a wider agent.
 - **tuck**, `phaser_aim_tuck`: by an obstacle or shield, a target unseen or an aim too steep, stood or half crouched. Tight at the waist, its
   muzzle still ahead. Stood still, the hips and legs turn with the shoulders (`bladeConfig`). The left hand takes the
   gun too whilst free of psi, a reach or a gesture (`tuckGrip`).

@@ -1174,9 +1174,12 @@ const clips = {
 
   /**
    * A balanced stance that rocks: as first keyed it stood over its front foot, the other trailing, and
-   * leant 9° to 14°. `phaser_aim_avoid` and `phaser_aim_draw_in` share its root, legs, torso and head
+   * leant 9° to 14°. `phaser_aim_avoid`, its variant `phaser_aim_avoid_out` and `phaser_aim_draw_in` share its root,
+   * legs, torso and head
    */
   phaser_aim: recipe({
+    bases: { phaser_aim_avoid_out: "phaser_aim_avoid" },
+    own: true, // `phaser_aim_avoid_out` reaches wider than its base
     params: {
       /** Model units the hips rock, end to end, about where the stance stood */
       rock: 0.9,
@@ -1191,9 +1194,13 @@ const clips = {
       drawBack: 45,
       /** Degrees its torso twists, the right shoulder back, its arms turned back as much so the gun points ahead */
       drawTwist: 20,
+      /** Degrees `phaser_aim_avoid_out`'s forearm leans out from the avoid's, so the gun clears the upper arm */
+      outLean: 15,
+      /** Degrees it tips forward */
+      outTilt: 2,
     },
     tracks(p) {
-      const both = ["phaser_aim", "phaser_aim_avoid", "phaser_aim_draw_in"];
+      const both = ["phaser_aim", "phaser_aim_avoid", "phaser_aim_avoid_out", "phaser_aim_draw_in"];
       /** As first keyed */
       const keyed = {
         root: [0, -0.04, 1] as Triple,
@@ -1228,9 +1235,22 @@ const clips = {
         ["phaser_aim", "leftarm", -10, -8, 0, -2], // free, as idle's: the aim is one-handed
         ["phaser_aim_avoid", "rightarm", 6, 3, 0, 6],
         ["phaser_aim_avoid", "leftarm", -10, -8, 0, -2],
+        ["phaser_aim_avoid_out", "rightarm", 10, 7, 0, 6],
+        ["phaser_aim_avoid_out", "leftarm", -10, -8, 0, -2],
         ["phaser_aim_draw_in", "rightarm", -p.drawBack, -p.drawBack, p.drawTwist, 0], // swung back: its forearm is level
         ["phaser_aim_draw_in", "leftarm", -10, -8, p.drawTwist, -2],
       ];
+      /** An `arms` row's degrees at `t` */
+      const armAt = ([clip, , back, front, y, z]: (typeof arms)[number], t: number): Triple => [
+        breathe(back, front)(t) + (isDraw(clip) ? 0 : lean(t)),
+        y,
+        z,
+      ];
+      const rightArm = (clip: string, t: number) =>
+        quatOf(armAt(arms.find((a) => a[0] === clip && a[1] === "rightarm") ?? arms[0], t));
+      /** Read now: the glTF's clips are re-keyed as the tracks are sampled */
+      const avoidForearm = turnIn("phaser_aim_avoid", "rightforearm");
+      const out = quatOf([0, 0, -p.outLean]).multiply(quatOf([p.outTilt, 0, 0]));
       return [
         ...plantedLegs(both, rootAt, keyed.legs, { left, right }),
         ...both.flatMap((clip) => [
@@ -1242,9 +1262,12 @@ const clips = {
         turn("phaser_aim_draw_in", "rightforearm", () =>
           degOf(quatOf([p.drawBack, 0, 0]).multiply(quatOf([90, 0, 90]))),
         ),
-        ...arms.map(([clip, bone, back, front, y, z]) =>
-          turn(clip, bone, (t) => [breathe(back, front)(t) + (isDraw(clip) ? 0 : lean(t)), y, z]),
-        ),
+        ...arms.map((row) => turn(row[0], row[1], (t) => armAt(row, t))),
+        // the avoid's forearm, turned out in the chest's frame
+        turn("phaser_aim_avoid_out", "rightforearm", (t) => {
+          const turned = out.clone().multiply(rightArm("phaser_aim_avoid", t)).multiply(avoidForearm(t));
+          return degOf(rightArm("phaser_aim_avoid_out", t).invert().multiply(turned));
+        }),
       ];
     },
   }),

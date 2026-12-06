@@ -1054,7 +1054,7 @@ export class NpcAnimation {
    * `played`: start the clip at `0` and at full weight, for one whose first frame IS the pose e.g. `sit_reach`.
    * `past`: sat at a table (`isUnderTable`), the arm goes up and comes down by way of `sitArmVia`, past its edge.
    * `byWall`: stood, likewise, so the hand keeps in. Kept until given again, a lowering included, and taken only at rest or full.
-   * `fold`: by Euler angles (`foldMix`), so the elbow bends before the forearm swings in. Kept until another key, a lowering included.
+   * `fold`: by Euler angles (`foldMix`), so the elbow bends before the forearm swings in, a swap's too. Kept until another key, a lowering included.
    * `onHead`: its hand is at their head, and stays there as the head turns — see `tickTurn`.
    * `snap`: shown or gone at once, e.g. as restored
    */
@@ -1795,7 +1795,7 @@ export class NpcAnimation {
       const track = tracks.get(bone.name);
       let q = track === undefined ? base : sampleUpper(tmpQuat, track, u.time, under?.tracks.get(bone.name), draw);
       if (track !== undefined && bone.parent?.name === "chest") q.premultiply(lean);
-      if (s < 1) q = tmpSwap.slerpQuaternions(from, q, s);
+      if (s < 1) q = u.fold ? foldMix(from, q, s, tmpSwap) : tmpSwap.slerpQuaternions(from, q, s);
       if (via === null) {
         written.copy(u.fold ? foldMix(base, q, t, bone.quaternion) : bone.quaternion.slerpQuaternions(base, q, t));
         continue;

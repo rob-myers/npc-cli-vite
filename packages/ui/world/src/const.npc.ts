@@ -302,6 +302,7 @@ export const fromAnimationClipKey = {
   talk_left: true,
   phaser_aim: true,
   phaser_aim_avoid: true,
+  phaser_aim_avoid_out: true,
   phaser_aim_tuck: true,
   phaser_aim_draw_in: true,
   walk: true,
@@ -767,6 +768,7 @@ export const fadeSecs: Record<
   talk_left: {},
   phaser_aim: { shuffle: 0.15 },
   phaser_aim_avoid: {},
+  phaser_aim_avoid_out: {},
   phaser_aim_tuck: {},
   phaser_aim_draw_in: {},
   walk: { shuffle: 0.15, run: 0.25, run_ahead: 0.25, crouch_half_walk: halfCrouchFadeSecs },
@@ -858,7 +860,8 @@ export type PoseEntry = PoseClips & { side: "left" | "right"; sit?: PoseClips; l
  */
 export const poseConfig = {
   poses: {
-    aim: { upper: "phaser_aim", avoid: "phaser_aim_avoid", side: "right" },
+    /** `phaser_aim_avoid_out` holds the forearm out from the body, so the gun clears the upper arm */
+    aim: { upper: "phaser_aim", avoid: "phaser_aim_avoid_out", side: "right" },
     point: { upper: "point", avoid: "point_avoid", side: "right" },
     check_wrist: { upper: "check_wrist", avoid: null, side: "right" },
     talk_left: { upper: "talk_left", avoid: null, side: "left" },
