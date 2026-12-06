@@ -1035,9 +1035,9 @@ export default function Phasers() {
         const steadied = arm.armed === true && arm.oneHanded !== true && posture === "stand" && crouchLevel < 2;
         const shownClip = upper.target === 1 && upper.key !== null ? npc.clips[upper.key].name : null;
         const gripClip = shownClip === "phaser_aim_tuck" || shownClip === "phaser_aim_draw_in";
-        /** Lowered and held up out of the way, fully crouched or running: the left hand holds it too, so its swing keeps in */
+        /** Lowered and held up out of the way, fully crouched: the left hand holds it too, so its swing keeps in */
         const heldUp =
-          arm.armed === false && upper.target === 1 && upper.key === aimClips(posture).avoid && crouchLevel !== 1;
+          arm.armed === false && upper.target === 1 && upper.key === aimClips(posture).avoid && crouchLevel === 2;
         /** Psi raised, asked only when it may give way to the left hand, or keep it */
         const psi = (arm.armed === true ? steadied || gripClip : heldUp) && w.e.isPsiRaised(npc.key);
         const leftFree = upperLeft.key === null || isPhaserPose(upperLeft.key);
