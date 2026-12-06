@@ -15,6 +15,7 @@ Where the World puts an npc: on spawning, onto and off doables, apart from one a
 - A fade onto or off a doable never passes another obstacle, only its own, e.g. its chair (`canFade`, `passesOther`, `w.e.obstacleKeyOf`). Walking up to one, they stop beside it as getting up lands.
 - From the floor they fade onto one within `doableFade` (0.8m). Further, they walk up beside it first, stopping about `doableFade` from it, off the navmesh's edge (`backOff`). With someone else in their room within `doableLook` (1.5m) of it, or off another doable, they fade within `doableLook` (`canFade`).
 - Off a doable onto the floor, they never fade straight there (`canFade`). They step off beside it, then walk or shuffle, e.g. from a sink to its fresher's doorway.
+- A doable taken whilst they walked up to it, e.g. sat on by someone quicker, is refused before the fade starts (`fadeSpawn`), as `spawn` would refuse it: "occupied".
 - A move during a fade onto or off one waits for it to end (`npc.fading`), then the newest move alone goes on. Cut off, each step of a held WASD key would start the fade again.
 - A move onto a doable with nowhere beside it fades on from outside its room's door, not from wherever they are.
 - Already beside the doable, e.g. just stepped off the chair next to it, they skip the walk up and fade on (`moveOntoDoable`). A walk that short would never arrive.

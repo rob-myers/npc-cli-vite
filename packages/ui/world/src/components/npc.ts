@@ -429,6 +429,8 @@ export class Npc {
 
     // when doable, ring is centered/heighted at the doable's own position rather than the raw target
     const doResult = this.w.npc.findFreeDoMeta(at.meta ?? {}, this.key, groundTarget);
+    // taken since they set off, e.g. sat on as they walked there: refused before any fade, as `spawn` would
+    if (doResult.type === "occupied") throw Error("occupied");
     const ringAt = doResult.meta.groundPoint ?? groundTarget;
     const ringHeight = doResult.meta.y;
     const blink = this.warpSecs === 0;
