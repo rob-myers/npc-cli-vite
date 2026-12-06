@@ -180,7 +180,7 @@ export default function Phasers() {
         else if (state.stowed.has(npcKey) && state.canHolster(npcKey))
           return state.unstow(npcKey, () => state.arm(npcKey, opts));
         const arm = state.ensure(npcKey);
-        state.stowed.delete(npcKey); // drawn again
+        state.drawAtOnce(npcKey); // drawn again
         arm.target =
           at === null || at === npcKey ? null : { npcKey: at, part: opts.part ?? null, local: opts.local ?? null };
         if (arm.target !== null) state.takeCharge(arm); // fired
@@ -501,6 +501,7 @@ export default function Phasers() {
         state.disarm(...npcKeys); // its `sync` lowers the arm, even if already lowered
       },
       stowAtOnce(npcKey) {
+        if (state.stowed.has(npcKey) === false) w.events.next({ key: "phaser-stowed", npcKey, stowed: true });
         state.stowed.add(npcKey);
         const gun = state.arms.get(npcKey)?.beam.gun;
         if (gun !== undefined) gun.presence = 0; // gone at once, not shrunk into the hand
@@ -517,8 +518,9 @@ export default function Phasers() {
         then?.();
       },
       drawAtOnce(npcKey) {
-        state.stowed.delete(npcKey);
+        if (state.stowed.delete(npcKey) === false) return;
         state.hold(npcKey); // in hand again, lowered
+        w.events.next({ key: "phaser-stowed", npcKey, stowed: false });
       },
       toHip(npcKey, stow, then) {
         const anim = w.n[npcKey].anim;

@@ -729,6 +729,8 @@ const tour: HelpStep[] = ["intro", "steps", "fx", "world", "master"];
 const sfxLabels: Record<SfxKey, string> = {
   raise: "raise",
   lower: "lower",
+  holster: "stow",
+  draw: "draw",
   charged: "full",
   fire: "fire",
   cool: "cool",

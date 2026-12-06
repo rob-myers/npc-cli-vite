@@ -145,6 +145,12 @@ declare namespace JshCli {
         npcKeys: string[];
       }
     | {
+        /** Their phaser was put away, else drawn into their hand */
+        key: "phaser-stowed";
+        npcKey: string;
+        stowed: boolean;
+      }
+    | {
         /** A shot left `by`'s phaser: at someone as its beam locks on, else along its aim */
         key: "phaser-fired";
         by: string;

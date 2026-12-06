@@ -100,6 +100,8 @@ Synthesised, over a few recorded layers (`phaser.ts`).
 | --- | --- | --- |
 | `raise` | `phasers` armed | a sleeve's rustle, a leather grip, a click as it settles, a soft knock |
 | `lower` | `phasers` not armed | a click as it is made safe, a rustle, the leather taking it back |
+| `holster` | `phaser-stowed`, stowed | leather taking it, a knock as it seats, the strap's snap |
+| `draw` | `phaser-stowed`, drawn | the strap's snap undone, leather letting it go, a rustle |
 | `charge` (held) | `w.phasers.isCharging` | a low tone throbbing faster as it fills, 3 to 18 times a second, with a swell of air |
 | `charged` | the charge reaching full | a snap of current |
 | `fire` | `phaser-fired` | a recorded zap of electricity (`zap`, six), its body lifted and fizz eased (`zapBody`, `zapSoft`): a tap as recorded, a full charge lower, louder and longer (`zapRate`, `zapSecs`). Its look shapes it: see below |
@@ -250,7 +252,7 @@ doorvoice off            # each door its own again
 
 - **What `sounds` does.** Each tick it reads the feet and the charge of those `heard`: the player, and the npcs near
   them as above. It plays a step per footfall, and holds a charge whilst they charge (`syncCharge`).
-  - It listens too: `phasers` plays `raise` or `lower`, `phaser-fired` plays `fire` by its charge at whoever fired,
+  - It listens too: `phasers` plays `raise` or `lower`, `phaser-stowed` `holster` or `draw`, `phaser-fired` plays `fire` by its charge at whoever fired,
     and `npc-shot` its outcome (`hit`, `ghost`, `armour`) at whoever was shot. `phaser-struck` plays `hit` where a
     shot at no one struck, as it would striking anyone.
   - It listens to the doors too: see Door sounds.
