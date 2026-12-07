@@ -209,6 +209,8 @@ See `docs/workers.md`.
 
 **`pose` and `look` never track.** Each turns them once, to where its `at:` stands. `aim at:` tracks: the phaser, else `with:hand` points (alias `point`). `watch kate with:rob` keeps facing her, `via:head` the head alone. Each tracker holds on where its target was last seen whilst out of sight. A held arm draws in near others (`avoid`), as it must never be walked through. `sense` reports who senses whom, and moves no one.
 
+**Args are parsed uniformly**: `api.jsArg(args, alias)`, then bare words from its result via `getFirstUnknownNaked` / `getUnknownNakeds` (`core.ts`). Never filter `args` by hand.
+
 **A list argument is read by `listOf`** (`@npc-cli/util/legacy/generic`): `to:kate,rob`, `to:"kate rob"` or `to:'["kate","rob"]'`. An unquoted `$( … )` splits into words, as in bash, so a command also takes loose npc keys, e.g. `give phaser to:$( echo medic-{0..5} )`.
 
 **An error ends its process**, as bash's `set -e`, so the statements after it never run. `set +e` lets it run on, `$?` holding the code. Subprocesses inherit it (`process.errexit`).

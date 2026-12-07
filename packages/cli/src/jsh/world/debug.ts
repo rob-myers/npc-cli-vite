@@ -1,4 +1,4 @@
-import { getFirstUnknownNaked } from "./core";
+import { getFirstUnknownNaked, getUnknownNakeds } from "./core";
 import { npcQuery, plan } from "./plan.main";
 
 /**
@@ -78,10 +78,11 @@ export async function debug_corners(
 
 /**
  * Spawn an npc per skin in a circle about an npc, facing them, each named after its skin sans hyphens.
- * `prefix` (`as`, `pre`) keeps those whose key begins with it, and `as:` alone keeps all. Without it, none.
+ * `prefix` (`as`, `pre`, or a 2nd bare arg) keeps those whose key begins with it, and `as:` alone keeps all. Without it, none.
  * `r` is at least 1. Yields any skin that found no place.
  * ```sh
  * debug_skins rob as:
+ * debug_skins rob scp-049
  * debug_skins rob r:1.5 prefix:scp-
  * debug_skins npc:rob r:2 as:mtf-
  * ```
@@ -94,7 +95,9 @@ export async function* debug_skins(
     pre: "prefix",
   }),
 ) {
-  opts.npcKey ??= getFirstUnknownNaked(opts) as string;
+  const nakeds = getUnknownNakeds(opts);
+  opts.npcKey ??= nakeds.shift() as string;
+  opts.prefix ??= nakeds.shift();
   const { x: cx, z: cz } = w.npc.get(opts.npcKey).position;
   const r = opts.r ?? 1.6;
   if (!(r >= 1)) throw Error("r must be at least 1");
