@@ -33,7 +33,8 @@ import {
   otherNpcLabelColor,
   poseConfig,
 } from "../const.npc";
-import { bodyShapeOf, setBodyShape } from "../service/geometry";
+import { bodyShapeOf } from "../service/body-shape";
+import { setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
 import { bodyPartPoint } from "../service/phaser-beam";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";

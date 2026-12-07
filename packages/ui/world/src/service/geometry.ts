@@ -1,6 +1,7 @@
 import { Rect } from "@npc-cli/util/geom/rect";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { type BodyShape, fullBodyShape, isPlainShape, shapePositions } from "./body-shape";
 
 /** Clone of unit quad in XZ plane from (0,0,0) to (1,0,1). */
 export function createXzQuad() {
@@ -351,34 +352,8 @@ export function addBodyPartAttr(geo: THREE.BufferGeometry, encode: (jointIndex: 
   return geo;
 }
 
-/** An npc's body shape from their skin's meta: each `1` unless thinned */
-/** An npc's body shape from their skin's meta: each `1` unless shaped, `stoop` `0` */
-export type BodyShape = {
-  limbs?: number;
-  legs?: number;
-  body?: number;
-  headDepth?: number;
-  /** Scale of each limb's far end, and half as much of the hips */
-  taper?: number;
-  /** Scale of each arm's far end, else `taper` */
-  armTaper?: number;
-  /** Size of the head about its base, kept in proportion however tall they are drawn */
-  head?: number;
-  /** Scale of the head's top, narrowing it from its base, e.g. a hood */
-  headTop?: number;
-  /** How tall they are drawn: the mesh's vertical scale, which a scaled head undoes */
-  height?: number;
-  /** Forward lean of the upper body, as a share of its height */
-  stoop?: number;
-};
-
-/** The body shape a skin's meta sets: its numbers alone, the rest left to `setBodyShape` */
-export function bodyShapeOf(meta: Record<string, unknown>): BodyShape {
-  return Object.fromEntries(bodyShapeKeys.flatMap((k) => (typeof meta[k] === "number" ? [[k, meta[k]]] : [])));
-}
-
 /**
- * Thins an npc's geometry in its bind pose: see `shapedPositions`.
+ * Thins an npc's geometry in its bind pose: see `shapePositions`.
  * `cache` holds the bind pose (`bind`) and each shape's positions, shared by every npc of one glTF.
  * Each geometry keeps its bind pose by reference too, in `userData.bind`.
  */
@@ -388,21 +363,8 @@ export function setBodyShape(
   shape: BodyShape,
   cache: Map<string, Float32Array>,
 ) {
-  const { limbs = 1, taper = 1, head = 1 } = shape;
-  const full: Required<BodyShape> = {
-    limbs,
-    legs: shape.legs ?? limbs,
-    body: shape.body ?? 1,
-    headDepth: shape.headDepth ?? 1,
-    taper,
-    armTaper: shape.armTaper ?? taper,
-    head,
-    headTop: shape.headTop ?? 1,
-    stoop: shape.stoop ?? 0,
-    /** Only a scaled head undoes the height, so the cache need not key on it otherwise */
-    height: head === 1 ? 1 : (shape.height ?? 1),
-  };
-  const plain = Object.entries(full).every(([k, v]) => v === (k === "stoop" ? 0 : 1));
+  const full = fullBodyShape(shape);
+  const plain = isPlainShape(full);
   if (plain && geometry.userData.shaped !== true) return;
   const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
   const array = pos.array as Float32Array;
@@ -415,7 +377,7 @@ export function setBodyShape(
   const key = Object.values(full).join(" ");
   let shaped = plain ? bind : cache.get(key);
   if (shaped === undefined) {
-    shaped = shapedPositions(bind, geometry, skeleton, full);
+    shaped = shapePositions(bind, jointsOf(geometry, skeleton), full);
     cache.set(key, shaped);
   }
   array.set(shaped);
@@ -423,129 +385,16 @@ export function setBodyShape(
   geometry.userData.shaped = !plain;
 }
 
-/**
- * Positions shaped from `from`, the bind pose: each limb to `limbs` of its width about its own axis, the torso to `body`.
- * The legs take `legs`. The chest narrows half as much, and the arms stay put. The head is `headDepth` as deep, its face kept.
- * Then `taper` narrows each limb toward its end, `head` scales the head, and `stoop` leans all above the waist forward.
- */
-function shapedPositions(
-  from: Float32Array,
-  geometry: THREE.BufferGeometry,
-  skeleton: THREE.Skeleton,
-  { limbs, legs, body, headDepth, taper, armTaper, head: headScale, headTop, stoop, height }: Required<BodyShape>,
-) {
-  const out = from.slice();
-  const set = (i: number, x: number, y: number, z: number) => out.set([x, y, z], 3 * i);
-  const count = from.length / 3;
+/** Each vertex's bone name: the one weighing most */
+function jointsOf(geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
   const joints = geometry.getAttribute("skinIndex");
   const weights = geometry.getAttribute("skinWeight");
-  const jointOf = (name: string) => skeleton.bones.findIndex((b) => b.name === name);
-  const limbOf = new Map(limbJoints.flatMap((names, limb) => names.map((name) => [jointOf(name), limb] as const)));
-  /** The upper joint of each limb, e.g. a thigh */
-  const upperJoints = new Set(limbJoints.map(([name]) => jointOf(name)));
-  const torsoOf = new Set(torsoJoints.map(jointOf));
-  const byLimb = limbJoints.map(() => [] as number[]);
-  /** The upper joint's vertices alone fix a limb's axis: a foot reaches further forward */
-  const upper = limbJoints.map(() => [] as number[]);
-  const torso: number[] = [];
-  const head = jointOf("head");
-  const heads: number[] = [];
-  const chest = jointOf("chest");
-  /** The chest's own scale, so the shoulders stay broad */
-  const shoulders = (1 + body) / 2;
-  const scaleOf: number[] = [];
-  for (let i = 0; i < count; i++) {
+  return Array.from({ length: joints.count }, (_, i) => {
     let best = 0;
     for (let k = 1; k < 4; k++) if (weights.getComponent(i, k) > weights.getComponent(i, best)) best = k;
-    const joint = joints.getComponent(i, best);
-    const limb = limbOf.get(joint);
-    if (limb !== undefined) {
-      byLimb[limb].push(i);
-      if (upperJoints.has(joint)) upper[limb].push(i);
-    } else if (joint === head) {
-      heads.push(i);
-    } else if (torsoOf.has(joint)) {
-      torso.push(i);
-      scaleOf[i] = joint === chest ? shoulders : body;
-    }
-  }
-  /** `[least, most]` of `verts` along `axis`, in `of` (the bind pose unless given) */
-  const span = (verts: number[], axis: number, of = from) => {
-    const vs = verts.map((i) => of[3 * i + axis]);
-    return [Math.min(...vs), Math.max(...vs)];
-  };
-  const centre = (verts: number[], axis: number, of = from) => {
-    const [lo, hi] = span(verts, axis, of);
-    return (lo + hi) / 2;
-  };
-  /** Scale at height `y` of a part spanning `[lo, hi]`: `1` at its top, `end` at its foot */
-  const tapered = (y: number, [lo, hi]: number[], end: number) => 1 + ((end - 1) * (hi - y)) / (hi - lo || 1);
-  const torsoZ = centre(torso, 2);
-  const torsoHalf = Math.max(...torso.map((i) => Math.abs(from[3 * i])));
-  const torsoY = span(torso, 1);
-  for (const i of torso) {
-    const k = scaleOf[i] * tapered(from[3 * i + 1], torsoY, (1 + taper) / 2);
-    set(i, from[3 * i] * k, from[3 * i + 1], torsoZ + (from[3 * i + 2] - torsoZ) * k);
-  }
-  for (const [limb, verts] of byLimb.entries()) {
-    const cx = centre(upper[limb], 0);
-    const cz = centre(upper[limb], 2);
-    /** A leg stays under the narrower hips, and an arm keeps its axis, a little away from the chest */
-    const toX = Math.abs(cx) < torsoHalf ? cx * body : cx;
-    /** `limbJoints` lists the arms, then the legs */
-    const width = limb < 2 ? limbs : legs;
-    const end = limb < 2 ? armTaper : taper;
-    const limbY = span(verts, 1);
-    for (const i of verts) {
-      const k = width * tapered(from[3 * i + 1], limbY, end);
-      set(i, toX + (from[3 * i] - cx) * k, from[3 * i + 1], cz + (from[3 * i + 2] - cz) * k);
-    }
-  }
-  /** The face is at the head's least z, so it stays as the back comes in */
-  const faceZ = Math.min(...heads.map((i) => from[3 * i + 2]));
-  for (const i of heads) out[3 * i + 2] = faceZ + (from[3 * i + 2] - faceZ) * headDepth;
-  /** The head grows from the middle of its base, the neck */
-  const [hx, hz] = [centre(heads, 0, out), centre(heads, 2, out)];
-  const headY = span(heads, 1, out);
-  const hy = headY[0];
-  for (const i of heads) {
-    /** Narrower toward the top, as `headTop` asks */
-    const k = headScale * (1 + ((headTop - 1) * (out[3 * i + 1] - hy)) / (headY[1] - hy || 1));
-    set(
-      i,
-      hx + (out[3 * i] - hx) * k,
-      hy + ((out[3 * i + 1] - hy) * headScale) / height,
-      hz + (out[3 * i + 2] - hz) * k,
-    );
-  }
-  if (stoop !== 0) {
-    /** Above the waist, all leans forward (to `-z`) and down: an arm by its shoulder, so it stays whole */
-    const waist = torsoY[0] + (torsoY[1] - torsoY[0]) * 0.35;
-    const top = Math.max(...heads.map((i) => out[3 * i + 1]));
-    const lean = (y: number) => Math.max(0, Math.min(1, (y - waist) / (top - waist))) * stoop * (top - waist);
-    const shift = (i: number, d: number) => {
-      out[3 * i + 1] -= d * 0.35;
-      out[3 * i + 2] -= d;
-    };
-    for (const i of [...torso, ...heads]) shift(i, lean(out[3 * i + 1]));
-    for (const arm of byLimb.slice(0, 2)) {
-      const d = lean(span(arm, 1)[1]);
-      for (const i of arm) shift(i, d);
-    }
-  }
-  return out;
+    return skeleton.bones[joints.getComponent(i, best)]?.name ?? "";
+  });
 }
-
-/** The torso's joints, which narrow about the body's axis */
-const torsoJoints = ["hips", "stomach", "chest"];
-
-/** Each limb's joints: an arm, then a leg, whose vertices narrow about one axis */
-const limbJoints = [
-  ["rightarm", "rightforearm"],
-  ["leftarm", "leftforearm"],
-  ["rightthigh", "rightshin", "rightfoot"],
-  ["leftthigh", "leftshin", "leftfoot"],
-];
 
 /** Merge geometries without Three.js groups (→ 1 draw call).
  *  Adds float "groupId" attribute (0, 1, 2…) per vertex for shader branching. */
@@ -692,17 +541,3 @@ const crosshairs = {
   dark: { geometry: createGroundCrosshairGeometry(), color: "white" },
   light: { geometry: createGroundCrosshairGeometry(0.04, 0.12, 0.03), color: "black" },
 };
-
-/** Every `BodyShape` field, read from a skin's meta by `bodyShapeOf` */
-const bodyShapeKeys = [
-  "limbs",
-  "legs",
-  "body",
-  "headDepth",
-  "taper",
-  "armTaper",
-  "head",
-  "headTop",
-  "height",
-  "stoop",
-] as const satisfies (keyof BodyShape)[];

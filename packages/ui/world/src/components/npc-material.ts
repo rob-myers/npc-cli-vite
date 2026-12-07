@@ -137,6 +137,7 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   });
   // - label/body fade in during unfold
   // - label fades in/out with room, whereas the body is cut away rather than faded
+  // - the body's 0.9 is copied by the Blockbench plugin `npc-preview` (`cutAlpha`)
   material.alphaTestNode = selectAs(isLabel, float(0.1).mul(fold).mul(roomFade), float(0.9).mul(fold));
   material.vertexNode = vertexPosition(u, isLabel);
   material.colorNode = w.view.fadeRoomsFx.dropPickWhenHidden(

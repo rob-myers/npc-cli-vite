@@ -34,3 +34,6 @@ packages/media/src/starship-symbol/input/*
 
 # gen-spots writes each file here first, then renames it
 packages/app/public/spot/*.tmp
+
+# built by gen-blockbench-plugin
+scripts/blockbench/npc-preview.js
