@@ -66,7 +66,10 @@ export function startFall(anim: NpcAnimation, turn: number, slide: null | Geom.V
   const hips = npc.group?.getObjectByName("hips");
   if (hips === undefined) return;
   const ry = npc.rotation.y;
-  const shift = roomToLie(anim, ry + turn); // whilst their agent still gives their poly
+  // whilst their agent still gives their poly. A stagger's slide, from where it takes them
+  const at = slide === null ? npc.point : { x: npc.point.x + slide.x, y: npc.point.y + slide.y };
+  const near = slide === null ? null : anim.w.npc.getClosestPoly(at, 0.1);
+  const shift = roomToLie(anim, ry + turn, at, near === null ? npc.nodeRef : near.success ? near.nodeRef : null);
   if (slide !== null) shift.add(slide);
   Object.assign(anim.face, { rate: 0, turn: null, aim: null }); // they turn by `turn` alone
   anim.w.npc.removeAgents([npc], { keepPhysics: true });
@@ -291,8 +294,14 @@ function fallFits(
   const ry = npc.rotation.y + turn;
   const way = fallWay(side, ry);
   const length = deathConfig.lieLength[side];
-  if (npc.roomAhead(at, nodeRef, length, way, way, npc.openDoorsFilter).room < length) return false;
-  return others === "none" || stripClear(anim, at, way, length, deathConfig.othersWidth, others === "all");
+  // from where they will fall: `roomToLie` shifts them off whichever side is short
+  const shift = roomToLie(anim, ry, at, nodeRef);
+  const from = shift.lengthSq() === 0 ? at : { x: at.x + shift.x, y: at.y + shift.y };
+  const near = from === at ? null : anim.w.npc.getClosestPoly(from, 0.1);
+  const fromRef = near === null ? nodeRef : near.success ? near.nodeRef : null;
+  if (fromRef === null || npc.roomAhead(from, fromRef, length, way, way, npc.openDoorsFilter).room < length)
+    return false;
+  return others === "none" || stripClear(anim, from, way, length, deathConfig.othersWidth, others === "all");
 }
 
 /** Whether no corpse in their room, nor anyone if `living`, is in the strip `length` along `way` from `at`, `half` either side */
@@ -315,15 +324,14 @@ function stripClear(
 }
 
 /** Falling dead, they need `deathConfig.lieWidth` either side: a wall nearer has their agent pinned away from it */
-function roomToLie(anim: NpcAnimation, ry: number): THREE.Vector2 {
+function roomToLie(anim: NpcAnimation, ry: number, at = anim.npc.point, nodeRef = anim.npc.nodeRef): THREE.Vector2 {
   const { npc } = anim;
-  const { nodeRef } = npc;
   if (nodeRef === null) return new THREE.Vector2();
   const half = deathConfig.lieWidth;
   const side = { x: Math.cos(ry), y: -Math.sin(ry) };
   const roomOn = (sign: number) => {
     const way = { x: sign * side.x, y: sign * side.y };
-    return npc.roomAhead(npc.point, nodeRef, half, way, way, npc.openDoorsFilter).room;
+    return npc.roomAhead(at, nodeRef, half, way, way, npc.openDoorsFilter).room;
   };
   /** Metres along `side`: away from whichever side is short, never past the other */
   const shift = Math.max(0, half - roomOn(-1)) - Math.max(0, half - roomOn(1));
