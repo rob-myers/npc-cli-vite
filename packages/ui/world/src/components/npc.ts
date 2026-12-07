@@ -821,7 +821,7 @@ export class Npc {
     const base = this.w.npc.clips;
     const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
     const prefix = typeof meta.clips === "string" ? meta.clips : null;
-    if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadScpClips(); // then syncs again
+    if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadLazyClips(); // then syncs again
     this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
     this.skinClips =
       prefix !== null || this.muzzleAvoid === "tuck"

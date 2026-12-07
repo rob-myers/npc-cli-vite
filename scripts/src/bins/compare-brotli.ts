@@ -5,6 +5,7 @@
  * ```sh
  * pnpm compare-brotli packages/app/public/assets.json
  * pnpm compare-brotli packages/media/src/blockbench/current/current.glb
+ * pnpm compare-brotli packages/media/src/blockbench/current/current-lazy.glb
  * pnpm compare-brotli packages/app/public/spot/g-101--multipurpose.json
  * ```
  */

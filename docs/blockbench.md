@@ -21,12 +21,21 @@ Npc models are made in Blockbench, which Claude Code can drive through an MCP pl
 ![exporting a smooth curve](blockbench/sample-rate.svg)
 
 The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it as glTF to `current.gltf` beside it: ascii, embedded textures, armature, animations.
+- **Export with NPC Preview at base**, the victim shown, else its swapped materials and reshaped cubes may reach the file (see Previewing skins).
 - **Export at rest.** Show the default pose first (`Animator.showDefaultPose()`, Edit mode alone is not enough). The glTF takes the pose on show as its bind pose, and a posed one breaks every reshaped body (`docs/skins.md`), e.g. a forearm lying across the chest.
 - **Animation Sample Rate is 48** (Settings, Export). A smooth (catmullrom) curve is sampled at that rate, but the exporter drops any sample within one interval of a keyframe. Many clips have keyframes every 1/12s, so at the default 24 nearly every sample is dropped, and the curve becomes straight lines. At 48 every 1/24s sample is kept, and each clip plays as Blockbench previews it.
 - A DEV World loads `current.gltf`, and refetches it on each export (`docs/mcp.md`).
 - The dev server, and the pre-commit hook, write `current.glb` from it (`gen-current-glb`), which production loads. It is deduped, pruned and resampled: a keyframe its neighbours' line matches to within about 2° goes (`resampleTolerance`, 5e-4). That keeps it smaller than a 24 export's, about 104KB brotlied.
-- The SCPs' clips go in `current-scp.glb` instead (`isScpLazyClip`, in `@npc-cli/media/clips`): the bones and those clips alone, about 37KB brotlied. It loads once a skin with `clips` meta is worn (`w.npc.loadScpClips`). Until then they play the shared clips. A DEV World holds them back from the gltf alike. The debug menu's **animations**, **suppress scp** keeps them unloaded, as a slow network would.
-- A clip they must show at once stays in `current.glb` (`scpEagerClips`), e.g. `scp_173_breathe`: a statue must never be seen breathing.
+- **Lazy clips** go in `current-lazy.glb` instead (`isLazyClip`, in `@npc-cli/media/clips`): the SCPs' own and the attacks' (`attack_*`), with the bones alone, about 112KB brotlied.
+  - It loads once a skin with `clips` meta is worn (`w.npc.loadLazyClips`). Until then they play the shared clips.
+  - A DEV World holds them back from the gltf alike. The debug menu's **animations**, **suppress lazy** keeps them unloaded, as a slow network would.
+- A clip they must show at once stays in `current.glb` (`lazyEagerClips`), e.g. `scp_173_breathe`: a statue must never be seen breathing.
+- **The victim rig.** `current.bbmodel` holds a second rig, `victim` (bones `victim_*`), resting in front of the main one, facing it. An attack clip keys both, the attacker on the main rig.
+  - `gen-current-glb` splits each attack clip: the victim's keys become a clip of their own, `{name}_victim` (`victimClipOf`), on the main rig's bones. A clip that keys only the victim, e.g. a stumble, leaves that alone.
+  - Each victim clip carries `extras.pairAt = { x, z, turn }`: where the victim rests in the attacker's frame, in glTF units (`clip.userData.pairAt` in three). Its root's translation keys are taken from that rest.
+  - Blockbench writes the victim group's turn twice, on its mesh node and on the group beneath. So `pairAt` is read from each rig's topmost node.
+  - Then the victim rig is dropped. A DEV World loading `current.gltf` splits alike (`splitVictimClips`, `service/victim-clips.ts`).
+  - Victim keys on any other clip are dropped with a warning.
 - Compare sizes with `pnpm compare-brotli packages/media/src/blockbench/current/current.glb`.
 
 ## A new clip

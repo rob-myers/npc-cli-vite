@@ -321,8 +321,8 @@ export function WorldMenu() {
         return w.debug?.doPointsShown ?? false;
       case "rays":
         return w.debug?.raysShown ?? false;
-      case "suppress scp":
-        return w.npc?.scpClipsSuppressed ?? false;
+      case "suppress lazy":
+        return w.npc?.lazyClipsSuppressed ?? false;
       case "context menu":
         return w.debug?.contextMenu ?? false;
       case "fps":
@@ -459,8 +459,8 @@ export function WorldMenu() {
       case "fps":
         w.view.setStatsShown();
         break;
-      case "suppress scp":
-        w.npc?.suppressScpClips(!w.npc.scpClipsSuppressed);
+      case "suppress lazy":
+        w.npc?.suppressLazyClips(!w.npc.lazyClipsSuppressed);
         state.update();
         break;
       case "rays": {
@@ -1719,7 +1719,7 @@ const truncateLabel = (label: string, max = 5) => (label.length > max ? `${label
 
 /** Debug options merged into one multiselect, by its label */
 const debugGroups = {
-  animations: [{ key: "suppress scp", value: "suppress scp", disabled: import.meta.env.DEV === false }],
+  animations: [{ key: "suppress lazy", value: "suppress lazy", disabled: import.meta.env.DEV === false }],
   npcs: [
     { key: "lit", value: "lit npcs" },
     { key: "outline", value: "npc outline" },

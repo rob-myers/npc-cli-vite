@@ -1,4 +1,4 @@
-import { isScpLazyClip, url } from "@npc-cli/media";
+import { isLazyClip, url } from "@npc-cli/media";
 import { type UseStateRef, useStateRef } from "@npc-cli/util";
 import { devCacheBust, getDevCacheBustQueryParam } from "@npc-cli/util/fetch-parsed";
 import { geomService } from "@npc-cli/util/geom-service";
@@ -57,6 +57,7 @@ import { npcJointToPickGreen } from "../service/pick";
 import { neverShownSlot } from "../service/room-slots";
 import { drawLoadingSkin, loadSkinSheetsEach, loadSkinSliceSheets } from "../service/skin-sheets";
 import { getWorldStore } from "../service/storage";
+import { splitVictimClips } from "../service/victim-clips";
 import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
@@ -88,8 +89,8 @@ export default function NPCs() {
       gltf: null,
       gltfHash: 0,
       restored: false,
-      scpClipsFor: null,
-      scpClipsSuppressed: import.meta.env.DEV && getWorldStore(w.key).read().suppressScpClips,
+      lazyClipsFor: null,
+      lazyClipsSuppressed: import.meta.env.DEV && getWorldStore(w.key).read().suppressLazyClips,
       skin: {
         manifest: { byKey: {} } as AssetsSkinManifestType,
         entries: [] as SkinSheetEntry[],
@@ -599,24 +600,24 @@ export default function NPCs() {
 
         return npc;
       },
-      async loadScpClips() {
+      async loadLazyClips() {
         const { gltf } = state;
-        if (gltf === null || state.scpClipsFor === gltf) return;
-        if (state.scpClipsSuppressed) return;
-        state.scpClipsFor = gltf;
+        if (gltf === null || state.lazyClipsFor === gltf) return;
+        if (state.lazyClipsSuppressed) return;
+        state.lazyClipsFor = gltf;
         try {
           // DEV's gltf has them, held back from `clips` so they load as in production
           const dev = getModelUrl() === url.currentGltf;
-          const { animations } = await (dev ? gltf : new GLTFLoader().loadAsync(devCacheBust(url.currentScpGlb)));
-          if (state.gltf !== gltf || state.scpClipsFor !== gltf) return; // a newer model, or suppressed
+          const { animations } = await (dev ? gltf : new GLTFLoader().loadAsync(devCacheBust(url.currentLazyGlb)));
+          if (state.gltf !== gltf || state.lazyClipsFor !== gltf) return; // a newer model, or suppressed
           const clips = {} as Record<AnimationClipKey, THREE.AnimationClip>;
-          for (const clip of animations) if (isScpLazyClip(clip.name)) clips[clip.name as AnimationClipKey] = clip;
+          for (const clip of animations) if (isLazyClip(clip.name)) clips[clip.name as AnimationClipKey] = clip;
           Object.assign(state.clips, clips);
           Object.assign(state.headYByPose, headYByPoseOf(gltf.scene, clips));
           state.resyncSkinClips();
         } catch (e) {
-          state.scpClipsFor = null;
-          console.error("[NPCs] current-scp.glb failed to load", e);
+          state.lazyClipsFor = null;
+          console.error("[NPCs] current-lazy.glb failed to load", e);
         }
       },
       resyncSkinClips() {
@@ -638,12 +639,12 @@ export default function NPCs() {
         }
         w.r3f?.invalidate();
       },
-      suppressScpClips(suppressed) {
-        state.scpClipsSuppressed = suppressed;
-        getWorldStore(w.key).patch({ suppressScpClips: suppressed });
-        if (suppressed === false) return void state.loadScpClips();
-        state.scpClipsFor = null;
-        for (const key of keys(state.clips)) if (isScpLazyClip(key)) state.clips[key] = emptyAnimationClip;
+      suppressLazyClips(suppressed) {
+        state.lazyClipsSuppressed = suppressed;
+        getWorldStore(w.key).patch({ suppressLazyClips: suppressed });
+        if (suppressed === false) return void state.loadLazyClips();
+        state.lazyClipsFor = null;
+        for (const key of keys(state.clips)) if (isLazyClip(key)) state.clips[key] = emptyAnimationClip;
         state.resyncSkinClips();
       },
       liftBunkLabels() {
@@ -982,7 +983,7 @@ export default function NPCs() {
         const cacheBust = getDevCacheBustQueryParam();
         const [gltf, skinManifest] = await Promise.all([
           // busted too, so a devtools reset reloads the model — it is self-contained
-          new GLTFLoader().loadAsync(devCacheBust(getModelUrl())),
+          new GLTFLoader().loadAsync(devCacheBust(getModelUrl())).then((gltf) => (splitVictimClips(gltf), gltf)),
           fetch(`/skin/manifest.json${cacheBust}`).then(async (r) => AssetsSkinManifestSchema.parse(await r.json())),
         ]);
         const sheetImages = loadSkinSheetsEach(w.sheets, skinManifest, cacheBust);
@@ -1038,7 +1039,7 @@ export default function NPCs() {
 
     state.gltf = queryData.gltf;
 
-    const anims = queryData.gltf.animations.filter(({ name }) => !isScpLazyClip(name)); // see `loadScpClips`
+    const anims = queryData.gltf.animations.filter(({ name }) => !isLazyClip(name)); // see `loadLazyClips`
     const clips = mapValues(
       fromAnimationClipKey,
       (_, clipName) => anims.find((c) => c.name === clipName) ?? emptyAnimationClip,
@@ -1125,10 +1126,10 @@ export type State = {
   gltf: GLTF | null;
   /** DEV: hash of the gltf the npc meshes were built from — see `devHotReload` */
   gltfHash: number;
-  /** The model whose SCP clips are loaded or loading — see `loadScpClips` */
-  scpClipsFor: GLTF | null;
-  /** DEV: whether SCPs play the shared clips — see `suppressScpClips` */
-  scpClipsSuppressed: boolean;
+  /** The model whose lazy clips are loaded or loading — see `loadLazyClips` */
+  lazyClipsFor: GLTF | null;
+  /** DEV: whether lazy clips stay unloaded — see `suppressLazyClips` */
+  lazyClipsSuppressed: boolean;
   /** Whether this map's saved npcs are back. Until then a save would overwrite them with fewer — see `persistNpcs` */
   restored: boolean;
   skin: {
@@ -1194,12 +1195,12 @@ export type State = {
   setNpcDo(npcKey: string, decorKey: string | null): void;
   /** Lifts the label of each npc lain beneath a top bunk clear of it, and that of whoever lies on it above theirs */
   liftBunkLabels(): void;
-  /** Loads the SCPs' clips `current.glb` leaves out, once per model, then gives each npc theirs */
-  loadScpClips(): Promise<void>;
+  /** Loads the lazy clips `current.glb` leaves out, once per model, then gives each npc theirs */
+  loadLazyClips(): Promise<void>;
   /** Each npc's skin clips again, re-posing those whose clip changed */
   resyncSkinClips(): void;
-  /** DEV: SCPs play the shared clips whilst suppressed, persisted per World */
-  suppressScpClips(suppressed: boolean): void;
+  /** DEV: lazy clips stay unloaded whilst suppressed, as on a slow network, persisted per World */
+  suppressLazyClips(suppressed: boolean): void;
   resetMaterials(npc: Npc): void;
   determineSpawnedAngle(opts: {
     /** Spawn destination */

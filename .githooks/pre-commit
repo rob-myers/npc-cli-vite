@@ -11,7 +11,7 @@ if git diff --cached --name-only | grep -q 'packages/app/src/components/about.md
   pnpm sync-readme && git add README.md
 fi
 
-# production loads current.glb and current-scp.glb, written from a staged current.gltf
+# production loads current.glb and current-lazy.glb, written from a staged current.gltf
 if git diff --cached --name-only | grep -q 'blockbench/current/current.gltf$'; then
   pnpm exec gen-current-glb && git add 'packages/media/src/blockbench/current/*.glb'
 fi

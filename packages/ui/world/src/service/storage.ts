@@ -69,8 +69,8 @@ export type WorldSettings = {
   navpathsShown: boolean;
   /** Whether the floor's debug grid is drawn — see `Debug`'s `gridShown` */
   gridShown: boolean;
-  /** DEV: SCPs play the shared clips, as before `current-scp.glb` loads — see `NPCs`' `suppressScpClips` */
-  suppressScpClips: boolean;
+  /** DEV: lazy clips never load, as before `current-lazy.glb` does — see `NPCs`' `suppressLazyClips` */
+  suppressLazyClips: boolean;
   /** Whether the frame-rate panel shows — see `WorldView`'s `statsShown` */
   statsShown: boolean;
   /** Which debug controls the player's bar shows: `phaser`, or a mounted item's key — see `Debug`'s `hudDebugShown` */
@@ -134,7 +134,7 @@ const defaultWorldSettings: WorldSettings = {
   spotsShown: false,
   navpathsShown: false,
   gridShown: false,
-  suppressScpClips: false,
+  suppressLazyClips: false,
   statsShown: import.meta.env.DEV,
   hudDebugShown: [],
   hudLayout: isTouchDevice() ? "right" : "bar",
