@@ -24,6 +24,10 @@ import { padded, parked } from "./pred";
  * act pad kate by:1
  * act pad kate rob walls:0.3 npcs:1
  * act kate nudge:rob
+ * act scp-682 shove:d-0
+ * act scp-682 shove:d-0 down
+ * act scp-682 shove:d-0 wait
+ * act scp-682 shove:d-0 by:2
  * act patrol test-patrol npc:guard-0 watch:rob
  * act patrol cycle:$( pick 4 ) npcs:$( [] guard-{0..1} ) say:""
  * ```
@@ -80,6 +84,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
   face: (value) => [value],
   hide: (value) => [`from:${value}`],
   nudge: (value) => [`from:${value}`],
+  shove: (value) => [`at:${value}`],
 };
 
 /** Verbs taking several npcs, planned together */
@@ -170,6 +175,18 @@ const verbs: Record<string, Verb> = {
     const to = await settled(ctx, requestDetached(w, op));
     if (to === null || npc.distanceTo(to) < nudgeMinMove) return; // backed against something
     await goTo(ctx, to);
+  },
+  /**
+   * `at:<npcKey> [by:<m>] [down] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over.
+   * Ends as it lands, else `wait` for its effect
+   */
+  async shove(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const by = opts.by === undefined ? undefined : Number(opts.by);
+    if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
+    const { w } = ctx.ct;
+    const at = w.npc.get(opts.at).key;
+    await settled(ctx, w.e.shove({ npcKey: ctx.npcKey, at, by, down: opts.down === true, wait: opts.wait === true }));
   },
   /**
    * `[walls:<m>] [npcs:<m>]`: where there is room to walk right round them, from walls and doorways, and from others.

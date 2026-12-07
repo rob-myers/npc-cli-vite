@@ -90,6 +90,7 @@ export default function NPCs() {
       gltfHash: 0,
       restored: false,
       lazyClipsFor: null,
+      lazyClipsLoading: null,
       lazyClipsSuppressed: import.meta.env.DEV && getWorldStore(w.key).read().suppressLazyClips,
       skin: {
         manifest: { byKey: {} } as AssetsSkinManifestType,
@@ -600,25 +601,29 @@ export default function NPCs() {
 
         return npc;
       },
-      async loadLazyClips() {
+      loadLazyClips() {
         const { gltf } = state;
-        if (gltf === null || state.lazyClipsFor === gltf) return;
-        if (state.lazyClipsSuppressed) return;
+        if (gltf === null || state.lazyClipsSuppressed) return Promise.resolve();
+        if (state.lazyClipsFor === gltf) return state.lazyClipsLoading ?? Promise.resolve();
         state.lazyClipsFor = gltf;
-        try {
-          // DEV's gltf has them, held back from `clips` so they load as in production
-          const dev = getModelUrl() === url.currentGltf;
-          const { animations } = await (dev ? gltf : new GLTFLoader().loadAsync(devCacheBust(url.currentLazyGlb)));
-          if (state.gltf !== gltf || state.lazyClipsFor !== gltf) return; // a newer model, or suppressed
-          const clips = {} as Record<AnimationClipKey, THREE.AnimationClip>;
-          for (const clip of animations) if (isLazyClip(clip.name)) clips[clip.name as AnimationClipKey] = clip;
-          Object.assign(state.clips, clips);
-          Object.assign(state.headYByPose, headYByPoseOf(gltf.scene, clips));
-          state.resyncSkinClips();
-        } catch (e) {
-          state.lazyClipsFor = null;
-          console.error("[NPCs] current-lazy.glb failed to load", e);
-        }
+        return (state.lazyClipsLoading = (async () => {
+          try {
+            // DEV's gltf has them, held back from `clips` so they load as in production
+            const dev = getModelUrl() === url.currentGltf;
+            const { animations } = await (dev ? gltf : new GLTFLoader().loadAsync(devCacheBust(url.currentLazyGlb)));
+            if (state.gltf !== gltf || state.lazyClipsFor !== gltf) return; // a newer model, or suppressed
+            const clips = {} as Record<AnimationClipKey, THREE.AnimationClip>;
+            for (const clip of animations) if (isLazyClip(clip.name)) clips[clip.name as AnimationClipKey] = clip;
+            for (const [key, from] of entries(mirroredClips))
+              if (from !== undefined && from in clips) clips[key] = mirrorClip(clips[from], key);
+            Object.assign(state.clips, clips);
+            Object.assign(state.headYByPose, headYByPoseOf(gltf.scene, clips));
+            state.resyncSkinClips();
+          } catch (e) {
+            state.lazyClipsFor = null;
+            console.error("[NPCs] current-lazy.glb failed to load", e);
+          }
+        })());
       },
       resyncSkinClips() {
         const fade = w.disabled ? 0 : defaultFadeSecs; // a fade never moves whilst paused
@@ -644,6 +649,7 @@ export default function NPCs() {
         getWorldStore(w.key).patch({ suppressLazyClips: suppressed });
         if (suppressed === false) return void state.loadLazyClips();
         state.lazyClipsFor = null;
+        state.lazyClipsLoading = null;
         for (const key of keys(state.clips)) if (isLazyClip(key)) state.clips[key] = emptyAnimationClip;
         state.resyncSkinClips();
       },
@@ -922,6 +928,11 @@ export default function NPCs() {
           await npc.look({ at });
         }
       },
+      async untilLazyClips() {
+        if (state.lazyClipsSuppressed) throw Error("lazy clips suppressed");
+        await state.loadLazyClips();
+        if (state.gltf === null || state.lazyClipsFor !== state.gltf) throw Error("lazy clips failed to load");
+      },
       updateIdleOverlap(npc, delta) {
         const { last } = npc;
         const { overlap } = npcConfig.dist;
@@ -1130,6 +1141,8 @@ export type State = {
   lazyClipsFor: GLTF | null;
   /** DEV: whether lazy clips stay unloaded — see `suppressLazyClips` */
   lazyClipsSuppressed: boolean;
+  /** The lazy clips' load under way or done, for the model `lazyClipsFor` — see `untilLazyClips` */
+  lazyClipsLoading: null | Promise<void>;
   /** Whether this map's saved npcs are back. Until then a save would overwrite them with fewer — see `persistNpcs` */
   restored: boolean;
   skin: {
@@ -1291,6 +1304,8 @@ export type State = {
    * (see `onTick`), so the opening turn would otherwise be spent spinning on the spot. `always` turns them anyway
    */
   turnBeforeMoving(npc: Npc, always?: boolean): Promise<void>;
+  /** Once the lazy clips are loaded, starting their load if need be: an attack's, whoever the attacker */
+  untilLazyClips(): Promise<void>;
   /** Both idle, `npc` overlapping another for `overlapDuration` makes way if it yields: `npc-overlap`, once per spell */
   updateIdleOverlap(npc: Npc, delta: number): void;
   /** Walks a throwaway agent whilst the map loads, so nobody pays for a cold search — see within */

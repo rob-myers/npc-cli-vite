@@ -133,7 +133,9 @@ function look(w: JshCli.WorldState, s: Separate) {
   if (s.debug) draw(w, s, now);
 }
 
-const isWalker = (n: JshCli.Npc) => n.agent !== null && n.isMoving() && n.agent.corners.length > 0;
+/** Walking by intent: a shove's stumbler is not */
+const isWalker = (n: JshCli.Npc) =>
+  n.agent !== null && n.isMoving() && n.agent.corners.length > 0 && n.anim.attack.stumble === null;
 
 /** Counts each sighting once, from when it is first seen until it is gone */
 function note(s: Separate) {

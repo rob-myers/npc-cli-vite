@@ -196,6 +196,19 @@ export const npcMaterialConfig = {
 } as const;
 
 export const fromAnimationClipKey = {
+  attack_shove: true,
+  attack_brace_back_victim: true,
+  attack_brace_forward_victim: true,
+  attack_brace_left_victim: true,
+  attack_brace_right_victim: true,
+  attack_stumble_back_victim: true,
+  attack_stumble_forward_victim: true,
+  attack_stumble_left_victim: true,
+  attack_stumble_right_victim: true,
+  attack_stumble_back_loop_victim: true,
+  attack_stumble_forward_loop_victim: true,
+  attack_stumble_left_loop_victim: true,
+  attack_stumble_right_loop_victim: true,
   backwards: true,
   breathe: true,
   check_wrist: true,
@@ -274,6 +287,7 @@ export const fromAnimationClipKey = {
   scp_106_breathe_avoid: true,
   scp_106_walk: true,
   scp_1471_breathe: true,
+  scp_1471_breathe_avoid: true,
   scp_1471_walk: true,
   scp_173_breathe: true,
   scp_457_breathe: true,
@@ -317,6 +331,8 @@ export const fromAnimationClipKey = {
 
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
+  attack_brace_right_victim: "attack_brace_left_victim",
+  attack_stumble_right_loop_victim: "attack_stumble_left_loop_victim",
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
   die_back_mirror: "die_back",
@@ -664,6 +680,19 @@ export const fadeSecs: Record<
   keyof typeof fromAnimationClipKey,
   Partial<Record<keyof typeof fromAnimationClipKey, number>>
 > = {
+  attack_shove: {},
+  attack_brace_back_victim: {},
+  attack_brace_forward_victim: {},
+  attack_brace_left_victim: {},
+  attack_brace_right_victim: {},
+  attack_stumble_back_victim: {},
+  attack_stumble_forward_victim: {},
+  attack_stumble_left_victim: {},
+  attack_stumble_right_victim: {},
+  attack_stumble_back_loop_victim: {},
+  attack_stumble_forward_loop_victim: {},
+  attack_stumble_left_loop_victim: {},
+  attack_stumble_right_loop_victim: {},
   backwards: { crouch_half_backwards: halfCrouchFadeSecs },
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
   check_wrist: {},
@@ -742,6 +771,7 @@ export const fadeSecs: Record<
   scp_106_breathe_avoid: {},
   scp_106_walk: {},
   scp_1471_breathe: {},
+  scp_1471_breathe_avoid: {},
   scp_1471_walk: {},
   scp_173_breathe: {},
   scp_457_breathe: {},
@@ -992,6 +1022,50 @@ export const duckConfig = { fadeSecs: 0.25 };
 
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;
+
+/** A shove (`act … shove:`), and the stumble or fall it causes — see `docs/scp-attacks.md` */
+export const shoveConfig = {
+  /** Metres between the two agents' edges as the attacker shoves */
+  reachGap: 0.25,
+  /** Metres beyond its reach the attacker may stand and still shove: a crowd keeps bodies apart, so it may stop short */
+  reachSlack: 0.25,
+  /** Seconds into `attack_shove` its hands land */
+  hitSecs: 0.45,
+  /** Metres between their middles as `attack_shove`'s hands meet a chest, as authored. Scaled by the attacker's `widthScale` */
+  contactAt: 0.55,
+  /** Seconds the victim's jolt shows before they stumble */
+  joltSecs: 0.25,
+  /** Metres a shove stumbles them, unless a wall or someone stops it sooner */
+  stumbleBy: 1,
+  /** Metres a shove's victim stumbles at least, walls allowing: whom they meet is knocked on as far as it takes */
+  leastBy: 0.5,
+  /** Metres a second a stumble sets off at, as the hands land, braking to rest at its end */
+  stumbleSpeed: 1.6,
+  /** Crouched, lower and steadier, they stumble this share as far, at `crouchedSpeed`, in their crouch's gait */
+  crouchedKeep: 0.6,
+  crouchedSpeed: 0.9,
+  /** Seconds a stumble's end fades into their rest pose */
+  recoverSecs: 0.25,
+  /** Metres of room behind them a contact's flinch needs in full: less, and it is less, so it never leans them through a wall */
+  flinchRoom: 0.4,
+  /** Metres short of a wall a stumble stops, beyond the navmesh's own outset: its clips lean the way they are pushed */
+  wallLean: 0.25,
+  /** Metres of room under which a stood victim braces in place, rather than stumbles */
+  braceUnder: 0.15,
+  /** Metres each way's stumble loop covers a cycle, which paces it: its planted feet's sweep */
+  stumbleStride: { forward: 0.64, back: 0.55, left: 0.35, right: 0.35 },
+  /** Radians off a stumble's line within which the bodies meet: further off, it grazes past */
+  meetRad: (40 * Math.PI) / 180,
+  /** Metres short of whom they meet a stumble ends */
+  contactGap: 0.05,
+  /** Metres whom the shoved meet stumble on, as the bodies meet: further only to make `leastBy` */
+  knockOnBy: 0.4,
+  /** Seconds a shove `down` leaves them on the floor, on game time */
+  downSecs: 3,
+} as const;
+
+/** The frame a statue holds of an attacker's clip, never seen to move — see `npc.isStatue` */
+export const statueFrames: Partial<Record<ClipKey, number>> = { attack_shove: shoveConfig.hitSecs };
 
 /** What psi may do to whom it focuses on: placeholders */
 export const psiActions = ["distract", "rush", "tired", "toilet"] as const;

@@ -227,8 +227,9 @@ function watchWalkers(w: JshCli.WorldState) {
     /** Free, and not paused: separate steps a yielder aside itself (`makeWayNow`) */
     const askable = (npc: JshCli.Npc, skipSettle = false) =>
       w.e.pausedMoves.has(npc.key) ? "paused" : isFree(npc, skipSettle);
-    /** Sidestep's own steps and returns, which make way rather than ask for it */
-    const ownMove = (key: string) => isOwnMover(s, key) && choicesFor(s, key).chain !== true;
+    /** Not walkers to make way for: sidestep's own steps and returns, and a shove's stumbler */
+    const ownMove = (key: string) =>
+      w.n[key]?.anim.attack.stumble != null || (isOwnMover(s, key) && choicesFor(s, key).chain !== true);
 
     look.forget(w, now);
     // a bend moves the walker, never the npc, so one just stopped need not settle first

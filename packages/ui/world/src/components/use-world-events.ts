@@ -31,6 +31,7 @@ import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcReach from "./npc-reach";
+import * as npcShove from "./npc-shove";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
 
@@ -1049,6 +1050,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-hit":
           case "npc-hurt":
           case "npc-shot":
+          case "npc-shoved":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":
@@ -1642,6 +1644,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           // faded, as any teleport; nothing waits on it, and a doer has no agent to go stale
           else void npc.fadeSpawn({ at: helper.parseGroundPoint(near.position) }).catch(warn);
         }
+      },
+      shove(opts) {
+        return npcShove.shove(w, opts);
       },
       shuffleClear(npcKey, otherKey) {
         const [npc, other] = [w.n[npcKey], w.n[otherKey]];
@@ -2283,6 +2288,8 @@ export type State = {
   navNear(p: Geom.VectJson, within?: 0.1 | 4): null | Geom.VectJson;
   /** The key of the obstacle a doable stands on or in, e.g. its chair, as `obstacleKey`: a fade onto or off it may pass through it */
   obstacleKeyOf(decorKey: undefined | null | string): null | string;
+  /** `npcKey` walks up to `at` and shoves them: they stumble away, or `down` are knocked over — see `npc-shove` */
+  shove(opts: JshCli.ShoveOpts): Promise<void>;
   /** Shuffles `npcKey` off `otherKey` to `dist.overlapClear` from them. A failure leaves them be */
   shuffleClear(npcKey: string, otherKey: string): void;
   /** Steps them on the spot to `groundPoint`, a short way, keeping their facing — see `canShuffle` */

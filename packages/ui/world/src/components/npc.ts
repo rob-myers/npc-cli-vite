@@ -188,6 +188,11 @@ export class Npc {
     return this.skinClips ?? this.w.npc.clips;
   }
 
+  /** A statue, never seen to move: one whose skin warps it, e.g. 173 — see `statueFrames` */
+  get isStatue() {
+    return this.warpSecs !== null;
+  }
+
   /** Which layer of the label texture array is theirs: their pick id */
   get labelLayerIndex() {
     return this.pickIdUniform.value;
@@ -507,18 +512,12 @@ export class Npc {
     return out.copy(this.position).setY(this.position.y + this.labelYShiftUniform.value * npcScale);
   }
 
-  /** Slide by `delta` from where they stand, stopped by walls and doors they cannot pass — `null` without an agent */
-  getSlideResult(delta: Geom.VectJson) {
+  /** Slide by `delta` from where they stand, stopped by walls and doors `filter` won't pass — `null` without an agent */
+  getSlideResult(delta: Geom.VectJson, filter = this.queryFilter) {
     const { nodeRef } = this;
     if (nodeRef === null) return null;
     const { x, z } = this.position;
-    const result = moveAlongSurface(
-      this.w.nav.navMesh,
-      nodeRef,
-      [x, 0, z],
-      [x + delta.x, 0, z + delta.y],
-      this.queryFilter,
-    );
+    const result = moveAlongSurface(this.w.nav.navMesh, nodeRef, [x, 0, z], [x + delta.x, 0, z + delta.y], filter);
     return { ...result, groundPoint: { x: result.position[0], y: result.position[2] } };
   }
 
@@ -568,7 +567,7 @@ export class Npc {
         const { area } = getNodeByRef(navMesh, nodeRef);
         if (nodeRef === this.nodeRef || isDoorAreaId(area) === false) return true;
         const door = this.w.door.byKey[decodeDoorAreaId(area).gdKey];
-        return door !== undefined && this.w.door.isOpen(door.gmId, door.doorId);
+        return door !== undefined && this.w.door.isHeadedOpen(door); // opening, it will be by the time they reach it
       },
     };
   }

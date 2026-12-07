@@ -66,6 +66,7 @@ Hooks live in `.githooks/`; `pnpm install` enables them via the `prepare` script
 | [navcat](navcat.md) | The navmesh, the crowd and its agents, and the navcat patch |
 | [npc-moves](npc-moves.md) | How a walk runs, and pausing and resuming one |
 | [separate](separate.md) | What jsh `separate` sees of walkers: head-ons, too close, jams, busy |
+| [scp-attacks](scp-attacks.md) | Attacks by jsh `act`: the shove, its stumble, bracing and knocking down |
 | [npc-outlines](npc-outlines.md) | The border drawn round npcs |
 | [page-load-perf](page-load-perf.md) | Page load measurements |
 | [frame-cost](frame-cost.md) | Per-frame npc work, and npcs dissolving with faded rooms |

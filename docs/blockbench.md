@@ -116,6 +116,18 @@ Some clips are made at load by mirroring another, so they are in neither the `.b
 - **Editing one.** Edit the clip it mirrors: its mirror follows on the next export. Never make the mirror in Blockbench too, as the made one replaces it.
 - **Not for** clips whose sides differ on purpose, e.g. `strafe_*`, `shuffle_step_*` and `run_strafe_*`, whose lead foot or timing differs. Nor for one holding something in a hand: the item stays in the right hand whilst the arms swap.
 - `gen-clip-keys` writes only the right crouch strafes. Their left ones are mirrored at load.
+- Lazy clips are mirrored as they load (`loadLazyClips`), e.g. `attack_brace_right_victim` and `attack_stumble_right_loop_victim` from the left's.
+
+## Attack clips
+
+An attack clip keys both rigs, else the victim's alone, e.g. a stumble (see The victim rig). See `docs/scp-attacks.md` for how they play.
+
+- **Stumble loops travel.** `attack_stumble_{forward,back,left}_loop` step for real: each planted foot sweeps steadily under the body for half the cycle, the other swinging back lifted. A loop stepping on the spot skates however it is paced.
+  - Their legs were solved per frame, every 1/24s: the ankles to a planted sweep and a lifted swing, the thigh and shin by two-bone IK. Sideways, the thigh's roll too.
+  - Their sway is in the hips, never the root: the root pivots at head height, so turning it swings the feet.
+  - The hips sit a little lower than at rest, so the legs reach the stride.
+  - Each loop is paced by `shoveConfig.stumbleStride`, measured in the game: twice a planted foot's sweep. Re-measure it after editing one.
+- **Braces.** `attack_brace_{back,forward,left}` teeter from the ankles and catch themselves, the feet planted. The impulse travels down: the chest, then the stomach, then the hips. They reach the way they are pushed, never towards the shover, nor much to either side: check the victim's box over the clip against its rest pose.
 
 ## The run
 

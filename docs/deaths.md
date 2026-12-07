@@ -108,12 +108,23 @@ the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the 
 - Their root is held back as it lay (`rise.offset`), and the npc follows their hips as a fall does, the root going
   back by as much (`tickRise`). So their body never jumps, and their label and shadow stay over it. Their label rises
   over the whole clip.
-- Stood, the hold goes and the npc moves by what is left (`finishRise`). Then they are back in the crowd, in their
-  idle. The get-up's last frame is `breathe`'s first, so it hands on with no fade.
+- They are eased onto the navmesh as they rise (`rise.shift`, the nearest poly as they start), so the crowd never
+  snaps them there once up.
+- Stood, the hold goes (`finishRise`) and they are back in the crowd, in their rest pose. It fades in, so the hold
+  fades with the get-up's clip (`settle`, `tickSettle`), and their body blends into the pose rather than jumping.
+  Snapped in with no fade, the npc moves by what is left at once instead.
+  - The get-up is clamped on its last frame as it fades. Stopped outright, by a pose with no fade, its time is reset
+    and the hold ends at once.
 - `get_up_back` sits up, then rolls forward into a squat. `get_up_forward` pushes up onto hands and knees, then kneels
   up over one foot.
 - A fall with no get-up in `deathConfig.getUp` is let go at once, as is a death sat or lain.
 - A respawn (`spawn`) lets them go at once, dead or hurt, with no get-up or fade (`setHurt`'s `snap`, in `rawSpawn`).
+
+## Knocked down
+
+A shove with `down` (`docs/scp-attacks.md`) falls as a death does, by the same fit and clips, but alive: eyes open,
+breathing (`attack.downed`). They lie `shoveConfig.downSecs`, then get up as above (`tickDowned`). Killed whilst down,
+they stay dead where they lie (`hitDowned`). Any other hit only jolts them. A reload stands them up.
 
 ## Spawned dead
 

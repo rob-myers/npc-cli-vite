@@ -1,0 +1,355 @@
+import type { UseStateRef } from "@npc-cli/util";
+import { getNodeByRef, moveAlongSurface } from "navcat";
+import * as THREE from "three/webgpu";
+import { deathConfig, flinchConfig, gaitStride, shoveConfig, statueFrames } from "../const.npc";
+import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
+import type { AnimationClipKey } from "./NPCs";
+import type { Npc } from "./npc";
+import { pushedBack } from "./npc-death";
+import { flinch } from "./npc-flinch";
+import type { State as WorldState } from "./World";
+
+/**
+ * `npcKey` walks into reach of `at` and shoves them. They stumble away, or with `down` are knocked over, alive.
+ * Done once the shove lands, else with `wait` once its effect is over. A statue warps in already holding its frame
+ */
+export async function shove(
+  w: UseStateRef<WorldState>,
+  { npcKey, at, down = false, wait = false, by: far = shoveConfig.stumbleBy }: JshCli.ShoveOpts,
+) {
+  await w.npc.untilLazyClips();
+  const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
+  if (by === victim) throw Error("cannot shove themself");
+  await by.anim.attack.acting; // e.g. a shove just landed, still following through
+  if (!canBeShoved(victim)) throw Error("not shovable");
+
+  const reach = by.agentRadius + victim.agentRadius + shoveConfig.reachGap;
+  const [dx, dz] = [by.position.x - victim.position.x, by.position.z - victim.position.z];
+  const unit = Math.hypot(dx, dz) || 1;
+  const to = { x: victim.position.x + (reach * dx) / unit, y: victim.position.z + (reach * dz) / unit };
+  /** Within reach, e.g. stopped short "stuck" against them, with nothing between them */
+  const ready = () => by.distanceTo(victim.point) <= reach + shoveConfig.reachSlack && lineClear(by, victim);
+  if (!ready()) {
+    // straight up to them, else round by the navmesh, e.g. through a door, until ready
+    let walking = true;
+    void w.e
+      .move({ npcKey, to: lineClear(by, victim) ? to : victim.point })
+      .catch(() => {})
+      .finally(() => (walking = false));
+    while (walking && !ready()) await w.npc.nextTick();
+    if (!ready()) throw Error("out of reach");
+  }
+  if (!canBeShoved(victim)) throw Error("not shovable"); // e.g. hit meanwhile
+
+  const clip: AnimationClipKey = "attack_shove";
+  const contact = shoveConfig.contactAt * by.widthScale;
+  victim.rejectAll(Error("shoved")); // they stand still to be met
+  // at rest before the shove: a walk stopped short ("stuck") still runs, and its run-out would end in their rest pose
+  if (by.isMoving()) by.anim.startIdle({ force: true });
+  by.anim.stopSecs = 0;
+  if (by.isStatue) {
+    by.rotation.y = Math.atan2(by.position.x - victim.position.x, by.position.z - victim.position.z);
+    by.anim.attack.statue = { key: clip, secs: statueFrames[clip] ?? 0 };
+    by.anim.setPose(clip, { force: true, fade: 0 });
+    await glide(w, by, victim, contact, 0);
+  } else {
+    await by.look({ at });
+    by.anim.setPose(clip, { force: true });
+    await glide(w, by, victim, contact, shoveConfig.hitSecs);
+  }
+  /** Their push: the attacker's facing, whose ahead is `-z` */
+  const dir = { x: -Math.sin(by.rotation.y), y: -Math.cos(by.rotation.y) };
+  pushFlinch(victim, dir);
+  const effect = down
+    ? knockDown(w, victim, dir, npcKey)
+    : stumble(w, victim, dir, {
+        by: far,
+        byKey: npcKey,
+        knocks: true,
+        need: Math.min(far, shoveConfig.leastBy),
+        // braking evenly, the distance goes as the square of the speed
+        speedScale: Math.sqrt(far / shoveConfig.stumbleBy),
+      });
+  const followThrough = (by.isStatue ? Promise.resolve() : w.e.wait(by.clips[clip].duration - shoveConfig.hitSecs))
+    .then(() => !by.isStatue && by.anim.pose === clip && by.anim.setPose(by.anim.restKey))
+    .finally(() => unpin(w, by));
+  by.anim.attack.acting = followThrough;
+  void followThrough.then(() => by.anim.attack.acting === followThrough && (by.anim.attack.acting = null));
+  const done = Promise.all([effect, followThrough]);
+  if (wait) await done;
+  else done.catch((e) => console.warn("[npc-shove]", e)); // it plays out on its own
+}
+
+/**
+ * `by` glides straight at `victim` over `secs` of game time, eased, ending `contact` metres from them: the hands meet as authored.
+ * Hard pinned, so the crowd never pushes it off its line, nor shuffles it off them mid-shove: `unpin` lets go
+ */
+async function glide(w: UseStateRef<WorldState>, by: Npc, victim: Npc, contact: number, secs: number) {
+  const [x0, z0] = [by.position.x, by.position.z];
+  const [dx, dz] = [victim.position.x - x0, victim.position.z - z0];
+  const dist = Math.hypot(dx, dz) || 1;
+  const gap = dist - contact;
+  by.setHardPin(true);
+  const t0 = w.gameTime.now();
+  for (let u = 0; u < 1; ) {
+    if (secs > 0) await w.npc.nextTick();
+    u = secs > 0 ? Math.min(1, (w.gameTime.now() - t0) / secs) : 1;
+    const along = gap * u * u * (3 - 2 * u);
+    [by.position.x, by.position.z] = [x0 + (dx / dist) * along, z0 + (dz / dist) * along];
+  }
+}
+
+/** Lets go of `glide`'s hard pin, pinned softly where it now stands: else the crowd pulls it back to where it stood */
+function unpin(w: UseStateRef<WorldState>, by: Npc) {
+  by.setHardPin(false);
+  by.pinTo(w.npc.getClosestPoly(by.point, 0.1));
+}
+
+/** Whether nothing is between `a` and `b` on the navmesh: no wall, nor a door shut or shutting */
+function lineClear(a: Npc, b: Npc) {
+  const slide = a.getSlideResult({ x: b.position.x - a.position.x, y: b.position.z - a.position.z }, a.openDoorsFilter);
+  return slide !== null && Math.hypot(slide.groundPoint.x - b.position.x, slide.groundPoint.y - b.position.z) < 0.05;
+}
+
+/** Whether `npc` can be shoved: stood, free, and with an agent to move */
+function canBeShoved(npc: Npc) {
+  const { anim } = npc;
+  return (
+    npc.agent !== null &&
+    npc.hardPinned !== true &&
+    anim.posture === "stand" &&
+    anim.hurt === null &&
+    anim.dead === false &&
+    anim.attack.stumble === null &&
+    anim.attack.downed === null
+  );
+}
+
+/**
+ * `npc` stumbles up to `by` metres along `dir`, jolted first. A wall shortens it, and whoever they meet ends it.
+ * Driven by hand, hard pinned, braking to a stop. Whom they meet is knocked on — see `planStumble`
+ */
+async function stumble(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  dir: Geom.VectJson,
+  { by, byKey, knocks = false, need = 0, depth = 0, speedScale = 1 }: StumbleOpts,
+) {
+  npc.rejectAll(Error("shoved"));
+  const { anim } = npc;
+  const way = stumbleWay(npc, dir);
+  /** Crouched, they stay so: slower, in their crouch's gait */
+  const level = anim.crouchLevel;
+  const { length, met, way: pushed, knocksOn, metNeed, doors } = planStumble(w, npc, dir, { by, knocks, need, depth });
+  w.events.next({ key: "npc-shoved", npcKey: npc.key, by: byKey, down: false, way });
+  /** Stood with little room, they brace in place instead: a stumble's lean would take them through what stops them */
+  const brace = level === 0 && length < shoveConfig.braceUnder;
+  const [jolt, loop]: AnimationClipKey[] =
+    level === 0
+      ? [brace ? `attack_brace_${way}_victim` : `attack_stumble_${way}_victim`, `attack_stumble_${way}_loop_victim`]
+      : [crouchGaits[level][way], crouchGaits[level][way]];
+  const speed = (level === 0 ? shoveConfig.stumbleSpeed : shoveConfig.crouchedSpeed) * speedScale;
+  const stride = level === 0 ? shoveConfig.stumbleStride[way] : gaitStride[loop as keyof typeof gaitStride];
+
+  /** Whom they meet is knocked on as the bodies meet, else flinches */
+  let knocked: null | Promise<void> = null;
+  const knockOn = () => {
+    if (met === null || knocked !== null) return;
+    if (knocksOn) {
+      knocked = stumble(w, met, dir, { by: shoveConfig.knockOnBy, byKey: npc.key, need: metNeed, depth: depth + 1 });
+    } else {
+      pushFlinch(met, dir);
+      knocked = Promise.resolve();
+    }
+  };
+  /** Hit, or sent on a move, mid-stumble: theirs takes over */
+  const interrupted = () => anim.hurt !== null || anim.dead === true || npc.hardPinned === false;
+
+  anim.attack.stumble = { way };
+  npc.setHardPin(true);
+  anim.stopSecs = 0;
+  try {
+    const t0 = w.gameTime.now();
+    if (brace || length > 0.05) anim.setPose(jolt, { force: true });
+    if (length > 0.05) {
+      openDoors(w, npc, doors, { x: npc.point.x + pushed.x * length, y: npc.point.y + pushed.y * length });
+      /** Set off at `speed`, keeping it up, then braking hard to rest `length` on: no long creep on stalled feet */
+      const secs = (4 * length) / (3 * speed);
+      /** Their poly, which the crowd stops tracking whilst they are pinned */
+      let nodeRef = npc.nodeRef;
+      let done = 0;
+      for (let u = 0; u < 1 && nodeRef !== null; ) {
+        await w.npc.nextTick();
+        if (interrupted()) return;
+        const t = w.gameTime.now() - t0;
+        u = Math.min(1, t / secs);
+        const along = (length * (4 * u - u ** 4)) / 3;
+        // each step slid along the navmesh, so they follow a wall or table round, never cutting across it
+        const { x, z } = npc.position;
+        const [dx, dz] = [pushed.x * (along - done), pushed.y * (along - done)];
+        const slid = moveAlongSurface(w.nav.navMesh, nodeRef, [x, 0, z], [x + dx, 0, z + dz], npc.queryFilter);
+        [npc.position.x, npc.position.z, nodeRef, done] = [slid.position[0], slid.position[2], slid.nodeRef, along];
+        if (!brace && t >= shoveConfig.joltSecs && u < 1 && anim.pose !== loop) anim.setPose(loop, { force: true });
+        if (anim.pose === loop) {
+          const pace = Math.max(speed * (1 - u ** 3), stumblePaceMin);
+          const clip = npc.clips[loop];
+          anim.mixer.clipAction(clip).timeScale = (pace * (level === 0 ? clip.duration : 1)) / stride;
+        }
+        if (met !== null && touching(npc, met)) knockOn();
+      }
+    }
+    knockOn();
+    while (brace && w.gameTime.now() - t0 < npc.clips[jolt].duration) {
+      await w.npc.nextTick();
+      if (interrupted()) return;
+    }
+    anim.setPose(anim.restKey, { fade: shoveConfig.recoverSecs, force: true });
+  } finally {
+    anim.attack.stumble = null;
+    if (npc.hardPinned === true) unpin(w, npc);
+  }
+  await knocked;
+}
+
+/**
+ * `npc` flinches at the chest, pushed along `dir`: a jolt, as `flinchConfig`'s.
+ * Less with a wall close behind, to a twitch against it, as the lean would take them through it
+ */
+function pushFlinch(npc: Npc, dir: Geom.VectJson) {
+  const { flinchRoom } = shoveConfig;
+  const slide = npc.getSlideResult({ x: dir.x * flinchRoom, y: dir.y * flinchRoom }, npc.openDoorsFilter);
+  const room = slide === null ? 0 : Math.hypot(slide.groundPoint.x - npc.point.x, slide.groundPoint.y - npc.point.y);
+  const share = THREE.MathUtils.clamp(room / flinchRoom, 0.15, 1);
+  const at = npc.position.clone().setY(npc.position.y + 1.1);
+  flinch(npc.anim, "chest", at, new THREE.Vector3(dir.x, 0, dir.y), { ...flinchConfig, rad: flinchConfig.rad * share });
+}
+
+/** Whether `npc` touches `other`, give or take `contactGap` */
+function touching(npc: Npc, other: Npc) {
+  return npc.distanceTo(other.point) <= npc.agentRadius + other.agentRadius + shoveConfig.contactGap + 0.05;
+}
+
+/** The way `dir` pushes `npc` in their own frame, whose ahead is `-z` and right `+x` */
+function stumbleWay(npc: Npc, dir: Geom.VectJson): JshCli.StumbleWay {
+  const ry = npc.rotation.y;
+  const ahead = -dir.x * Math.sin(ry) - dir.y * Math.cos(ry);
+  const right = dir.x * Math.cos(ry) - dir.y * Math.sin(ry);
+  if (Math.abs(ahead) >= Math.abs(right)) return ahead > 0 ? "forward" : "back";
+  return right > 0 ? "right" : "left";
+}
+
+/**
+ * How far `npc` stumbles along `dir`, following whom they knock on to where that stumble ends.
+ * They knock on whom they meet if `knocks`, or to go at least `need` metres: so a shove's victim always moves, walls allowing
+ */
+function planStumble(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  dir: Geom.VectJson,
+  { by, knocks = false, need = 0, depth = 0 }: Omit<StumbleOpts, "byKey">,
+): Omit<ReturnType<typeof roomToStumble>, "room"> & { knocksOn: boolean; metNeed: number } {
+  const { met, way, room, length: ahead, doors } = roomToStumble(w, npc, dir, Math.max(by, need));
+  const metNeed = Math.max(0, need - ahead);
+  const knocksOn = met !== null && canBeShoved(met) && (knocks || metNeed > 0) && depth < maxKnockOns;
+  if (met === null || knocksOn === false) return { length: ahead, met, way, knocksOn, metNeed, doors };
+  const next = planStumble(w, met, dir, { by: shoveConfig.knockOnBy, need: metNeed, depth: depth + 1 });
+  return { length: Math.min(room, ahead + next.length), met, way, knocksOn, metNeed, doors };
+}
+
+/**
+ * How far `npc` may stumble along `dir`, up to `by` (less crouched), and which way: slid along walls, and short of whom they meet first.
+ * `room` is how far the walls alone allow. A shut door they may open is passed, and listed in `doors`
+ */
+function roomToStumble(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson, by: number) {
+  if (npc.anim.crouchLevel !== 0) by *= shoveConfig.crouchedKeep;
+  const { point } = npc;
+  // slid along the navmesh, so a push grazing a wall runs along it: a door they may open passes, else stops them
+  const { wallLean } = shoveConfig;
+  const slide = npc.getSlideResult({ x: dir.x * (by + wallLean), y: dir.y * (by + wallLean) }, npc.queryFilter);
+  const doors = doorsOn(w, slide?.visited ?? []);
+  const end = slide?.groundPoint ?? point;
+  const slid = Math.hypot(end.x - point.x, end.y - point.y);
+  const way = slid > 0.01 ? { x: (end.x - point.x) / slid, y: (end.y - point.y) / slid } : dir;
+  // they lean the way they are pushed, so a wall is stopped short of by as much: never through it
+  const room = slid < by + wallLean - 0.01 ? Math.max(0, slid - wallLean) : by;
+  let length = room;
+  let met: null | Npc = null;
+  for (const other of w.npc.near.inReach(npc.key, 0)) {
+    if (other.anim.dead === true || other.anim.fall != null) continue; // a body is stepped over
+    const [dx, dz] = [other.position.x - point.x, other.position.z - point.y];
+    const along = dx * way.x + dz * way.y;
+    const gap = npc.agentRadius + other.agentRadius;
+    const off = Math.abs(dx * way.y - dz * way.x);
+    if (along <= 0 || off > gap * Math.sin(shoveConfig.meetRad)) continue; // grazed, the crowd nudges them aside
+    // where the bodies first touch: later the further off the line they stand
+    const contact = Math.max(0, along - Math.sqrt(gap ** 2 - off ** 2) - shoveConfig.contactGap);
+    if (contact < length) [length, met] = [contact, other];
+  }
+  return { length, met, way, room, doors };
+}
+
+/**
+ * `npc` is knocked over by a push along `dir`: the death fall's fit and clip, alive.
+ * Held on its last frame, eyes open, they get up after `downSecs`. Done once they are up — see `npc-attack`
+ */
+async function knockDown(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson, byKey: string) {
+  npc.rejectAll(Error("shoved"));
+  // a door they may open is opened first, so the fall fits through it
+  const lie = Math.max(deathConfig.lieLength.back, deathConfig.lieLength.forward);
+  const slide = npc.getSlideResult({ x: dir.x * lie, y: dir.y * lie }, npc.queryFilter);
+  if (slide !== null) openDoors(w, npc, doorsOn(w, slide.visited), slide.groundPoint);
+  const push = new THREE.Vector3(dir.x, 0, dir.y);
+  const clip = deathConfig.die[pushedBack(push, npc.rotation.y) ? "back" : "forward"];
+  const at = npc.position.clone().setY(npc.position.y + 1.1);
+  npc.anim.setHurt(clip, { part: "chest", at, dir: push, outcome: "hit" });
+  npc.anim.attack.downed = { until: w.gameTime.now() + shoveConfig.downSecs };
+  w.e.makeWayFor(npc);
+  w.events.next({ key: "npc-shoved", npcKey: npc.key, by: byKey, down: true, way: null });
+  // its effect is over once they are back up
+  while (npc.anim.attack.downed !== null || npc.anim.hurt !== null) await w.npc.nextTick();
+}
+
+/** The doors on the navmesh polys `refs`, e.g. those a slide crossed */
+function doorsOn(w: UseStateRef<WorldState>, refs: number[]) {
+  return refs.flatMap((ref) => {
+    const { area } = getNodeByRef(w.nav.navMesh, ref);
+    return isDoorAreaId(area) ? [decodeDoorAreaId(area).gdKey] : [];
+  });
+}
+
+/** Opens `doors` for `npc` pushed through them to `to`, as walking into one would: those they may open */
+function openDoors(w: UseStateRef<WorldState>, npc: Npc, doors: Geomorph.GmDoorKey[], to: Geom.VectJson) {
+  for (const gdKey of doors) w.e.toggleDoor(gdKey, { open: true, npcKey: npc.key, npcIntention: [npc.point, to] });
+}
+
+/** The gait a crouched victim stumbles in, by their crouch and the way they are pushed */
+const crouchGaits = {
+  1: {
+    back: "crouch_half_backwards",
+    forward: "crouch_half_walk",
+    left: "crouch_half_strafe_left",
+    right: "crouch_half_strafe_right",
+  },
+  2: { back: "crouch_backwards", forward: "crouch_walk", left: "crouch_strafe_left", right: "crouch_strafe_right" },
+} as const satisfies Record<1 | 2, Record<JshCli.StumbleWay, AnimationClipKey>>;
+
+/** The most npcs a shove knocks on in a row, going at least `leastBy` */
+const maxKnockOns = 4;
+
+type StumbleOpts = {
+  /** Metres they stumble, unless stopped sooner */
+  by: number;
+  /** Who shoved them */
+  byKey: string;
+  /** Whether whom they meet is knocked on anyway */
+  knocks?: boolean;
+  /** Metres they go at least, walls allowing, knocking on whom they meet as far as it takes */
+  need?: number;
+  /** How many were knocked on before them */
+  depth?: number;
+  /** Their stumble's speed, as a share of its usual */
+  speedScale?: number;
+};
+
+/** A stumble loop's least pace as they come to rest: its feet never freeze mid-step */
+const stumblePaceMin = 0.3;

@@ -156,7 +156,12 @@ export function startRise(anim: NpcAnimation) {
   anim.dead = false;
   anim.setEyes("open");
   const start = new THREE.Vector2(anim.npc.position.x, anim.npc.position.z);
-  anim.rise = { offset: end.sub(root.position), wrote: new THREE.Vector3(Number.NaN), start, from: null };
+  const near = anim.w.npc.getClosestPoly(anim.npc.point, 0.5);
+  /** To the navmesh, eased in as they rise rather than snapped to once up */
+  const shift = near.success
+    ? new THREE.Vector2(near.position[0] - start.x, near.position[2] - start.y)
+    : new THREE.Vector2();
+  anim.rise = { key, offset: end.sub(root.position), wrote: new THREE.Vector3(Number.NaN), start, from: null, shift };
   anim.hurt = { key, secs: 0, next: null };
   anim.setPose(key, { force: true, fade: hitConfig.fadeInSecs });
   anim.w.r3f?.invalidate();
@@ -169,22 +174,34 @@ export function startRise(anim: NpcAnimation) {
  * So their body never jumps, and their label and shadow stay over it — see `startRise`
  */
 export function tickRise(anim: NpcAnimation) {
-  const { fall: f, rise: r } = anim;
+  const { fall: f, rise: r, hurt } = anim;
   const root = f?.hips.parent;
   if (r == null || f == null || root?.parent == null || root.position.equals(r.wrote)) return;
   root.position.sub(r.offset);
   const travel = hipsOffset(anim, f.hips, tmpFallTravel);
   r.from ??= travel.clone(); // as they lay
   travel.sub(r.from);
-  r.wrote.copy(carry(anim, root, root.parent, travel, r.start.x + travel.x, r.start.y + travel.y));
+  const u = hurt === null ? 1 : Math.min(1, hurt.secs / anim.npc.clips[hurt.key].duration);
+  const ease = u * u * (3 - 2 * u);
+  const [x, z] = [r.start.x + travel.x + ease * r.shift.x, r.start.y + travel.y + ease * r.shift.y];
+  r.wrote.copy(carry(anim, root, root.parent, travel, x, z));
 }
 
-/** Stood up, the hold on their root goes and the npc moves by as much, so their body stays, now in their idle */
-export function finishRise(anim: NpcAnimation) {
+/**
+ * Stood up, the hold on their root goes. Fading into their rest pose, it fades with the rise's clip (`tickSettle`).
+ * Snapped into their idle, the npc moves by as much at once. Either way their body never jumps
+ */
+export function finishRise(anim: NpcAnimation, snap: boolean) {
   const r = anim.rise;
   const root = anim.fall?.hips.parent;
   anim.rise = null;
   if (r == null || root?.parent == null) return;
+  if (snap === false) {
+    const end = rootAt(anim.npc.clips[r.key], true, new THREE.Vector3());
+    const action = anim.mixer.existingAction(anim.npc.clips[r.key]);
+    if (end !== null && action !== null) anim.settle = { root, action, hold: end.sub(root.position) };
+    return;
+  }
   const idle = rootAt(anim.idleClip, false, tmpRiseTo);
   if (idle === null) return;
   root.parent.updateWorldMatrix(true, false);
@@ -192,6 +209,16 @@ export function finishRise(anim: NpcAnimation) {
   const then = root.parent.localToWorld(idle);
   anim.npc.position.x += now.x - then.x;
   anim.npc.position.z += now.z - then.z;
+}
+
+/** Risen, the hold on their root fades as the rise's clip does, so their body blends into their rest pose — see `finishRise` */
+export function tickSettle(anim: NpcAnimation) {
+  const s = anim.settle;
+  if (s == null) return;
+  // stopped by a pose with no fade, its time is reset: held at its end, it still fades
+  const weight = s.action.enabled && s.action.time > 0 ? s.action.getEffectiveWeight() : 0;
+  if (weight <= 0) return void (anim.settle = null);
+  s.root.position.addScaledVector(s.hold, -weight);
 }
 
 /** Whether a shot along world `dir` pushes one facing `ry` backwards, i.e. it came from in front. Their front is -z */

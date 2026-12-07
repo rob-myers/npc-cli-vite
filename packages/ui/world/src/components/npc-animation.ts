@@ -43,6 +43,7 @@ import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body"
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
+import { hitDowned, newAttack, tickDowned, tickStatueHold } from "./npc-attack";
 import { newClutch, takeClutch, tickClutch } from "./npc-clutch";
 import {
   dieClips,
@@ -59,6 +60,7 @@ import {
   startRise,
   tickFall,
   tickRise,
+  tickSettle,
 } from "./npc-death";
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
 import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
@@ -215,6 +217,8 @@ export class NpcAnimation {
   dead = false;
   /** Killed with no room to fall, they stagger to where there is first — see `staggerSpot` */
   staggering = false;
+  /** Their part in an attack: a shove's stumble or fall, or a statue's held pose — see `npc-attack` */
+  attack = newAttack();
   /** Falling dead: where they stood, their hips' offset then, and the slide off a near wall — see `tickFall` */
   fall = null as null | {
     start: THREE.Vector2;
@@ -238,7 +242,13 @@ export class NpcAnimation {
     /** Where the npc was, and their hips' offset from it on the clip's first frame, as `fall`'s */
     start: THREE.Vector2;
     from: null | THREE.Vector2;
+    /** Their get-up clip */
+    key: AnimationClipKey;
+    /** Metres they slide onto the navmesh as they rise — see `startRise` */
+    shift: THREE.Vector2;
   };
+  /** Risen, the hold on their root, fading with the rise's clip — see `tickSettle` */
+  settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
   /** Whilst hurt, a hand on their wound — see `npc-clutch` */
   clutch = newClutch();
   /** Over a corpse, their feet lift — see `npc-over-body` */
@@ -323,7 +333,7 @@ export class NpcAnimation {
 
   /** What they stand, sit or lie in at rest: the hurt clip whilst there is one */
   get restKey() {
-    return this.hurt?.key ?? keyOf(this.idleClip);
+    return this.hurt?.key ?? this.attack.statue?.key ?? keyOf(this.idleClip);
   }
 
   get w(): UseStateRef<import("./World").State> {
@@ -520,14 +530,19 @@ export class NpcAnimation {
 
   /** Killed: their pose stops, eyes shut and not breathing. A clip played once stops at its end, else at `deadSecs` */
   holdStill() {
+    this.holdPose();
+    if (this.breath.on === true) this.setBreathing(false);
+    this.setEyes("shut");
+  }
+
+  /** Their pose stops, a once clip at its end. A fall leaves a body others step over, the dead's or the knocked down's */
+  holdPose() {
     const clip = this.npc.clips[this.restKey];
     const action = this.mixer.existingAction(clip);
     if (action !== null) {
       action.time = onceClips.has(this.restKey) ? clip.duration : deathConfig.deadSecs;
       action.paused = true; // `setPose` resets it, so the next pose plays
     }
-    if (this.breath.on === true) this.setBreathing(false);
-    this.setEyes("shut");
     if (this.fall != null && this.fall.body == null) {
       // a rect sensor round their body as it lies
       this.fall.body = bodyOf(this.npc);
@@ -895,7 +910,10 @@ export class NpcAnimation {
     const dead = this.dead === true;
     if (impact !== undefined) flinch(this, impact.part, impact.at, impact.dir, dead ? flinchConfig : hitFlinchConfig);
     if (key !== null && dead) return; // a corpse only jolts
-    if (key === null && dead && !snap && startRise(this) === true) return;
+    if (key !== null && this.attack.downed !== null) return hitDowned(this, impact);
+    if (key === null && (dead || this.attack.downed !== null) && !snap && startRise(this) === true)
+      return void (this.attack.downed = null);
+    if (key === null) this.attack.downed = null;
     const kill = impact?.outcome === "kill";
     /** Radians they turn as they fall dead, to fit — see `fitDeath` */
     let [turn, slide] = [0, null as null | Geom.VectJson];
@@ -922,6 +940,7 @@ export class NpcAnimation {
     if (key !== null) {
       this.dead = kill;
       this.rise = null; // e.g. killed again as they get up
+      this.settle = null;
       takeClutch(this.clutch, this, impact);
       if (dieClips.has(key)) startFall(this, turn, slide);
     } else if (dead || this.eyes.look === "scared" || this.fall != null) {
@@ -929,7 +948,7 @@ export class NpcAnimation {
       this.setEyes("open");
       if (this.fall != null) {
         removeCorpseCollider(this);
-        finishRise(this);
+        finishRise(this, snap);
         this.fall = null;
         // back in the crowd, on the nearest poly: none near, they stay where they lie
         const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
@@ -1257,6 +1276,7 @@ export class NpcAnimation {
    */
   startMoving(arrive = true) {
     this.shuffling = false; // e.g. a walk taking over a shuffle
+    this.attack.statue = null; // a statue's held pose lasts until it moves
     this.endTurn(); // e.g. a look that took over `turnBeforeMoving`'s
     const agent = this.npc.agent;
     if (agent !== null) {
@@ -1392,12 +1412,14 @@ export class NpcAnimation {
   /** The ONLY per-frame work: the mixers, the colour fade, the gait's pace, and the facing */
   tick(delta: number) {
     this.tickDuck(delta);
+    tickStatueHold(this);
     this.mixer.update(delta);
     const dy = this.headYGoal - this.headY;
     if (dy !== 0) this.headY += Math.sign(dy) * Math.min(Math.abs(dy), this.headYRate * delta);
     rebindFall(this);
     tickFall(this);
     tickRise(this);
+    tickSettle(this);
     undoFlinch(this);
     // as the pose and its arms' clips left them, before either reads them again
     if (this.turn.written === true) {
@@ -1710,6 +1732,7 @@ export class NpcAnimation {
   tickHurt(delta: number) {
     const { hurt } = this;
     if (hurt === null || onceClips.has(hurt.key) === false) return;
+    if (this.attack.downed !== null) return tickDowned(this, delta);
     const { duration } = this.npc.clips[hurt.key];
     if (this.dead === true && hurt.secs >= duration) return; // held on its last frame
     hurt.secs += delta * (hurt.rate ?? 1);
@@ -1998,6 +2021,15 @@ const onceClips = new Set<AnimationClipKey>([
   hitConfig.sink,
   ...dieClips,
   ...riseClips,
+  "attack_shove",
+  "attack_brace_back_victim",
+  "attack_brace_forward_victim",
+  "attack_brace_left_victim",
+  "attack_brace_right_victim",
+  "attack_stumble_back_victim",
+  "attack_stumble_forward_victim",
+  "attack_stumble_left_victim",
+  "attack_stumble_right_victim",
 ]);
 
 /** A pose stood still in, whose feet a stance may hold apart */

@@ -1,0 +1,50 @@
+import type { AnimationClipKey } from "./NPCs";
+import type { HitImpact, NpcAnimation } from "./npc-animation";
+
+/** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
+export function newAttack(): Attack {
+  return { acting: null, stumble: null, downed: null, statue: null };
+}
+
+/** Hit whilst knocked down: a kill leaves them dead where they lie, else it only jolts them */
+export function hitDowned(anim: NpcAnimation, impact?: HitImpact) {
+  const { hurt } = anim;
+  if (impact?.outcome !== "kill" || hurt === null) return;
+  anim.attack.downed = null;
+  anim.dead = true;
+  if (hurt.secs >= anim.npc.clips[hurt.key].duration) anim.holdStill(); // else as the fall ends
+  anim.w.events.next({ key: "npc-hurt", npcKey: anim.npc.key, clip: hurt.key, dead: true });
+}
+
+/** Knocked down: the fall plays out and is held, alive, until `downed.until` passes. Then they get up */
+export function tickDowned(anim: NpcAnimation, delta: number) {
+  const { hurt } = anim;
+  const { downed } = anim.attack;
+  if (hurt === null || downed === null) return;
+  const { duration } = anim.npc.clips[hurt.key];
+  if (hurt.secs < duration) {
+    hurt.secs += delta * (hurt.rate ?? 1);
+    if (hurt.secs >= duration) anim.holdPose();
+  } else if (anim.w.gameTime.now() >= downed.until) {
+    anim.setHurt(null);
+  }
+}
+
+/** A statue's held frame: set before the mixer runs, so its pose never moves */
+export function tickStatueHold(anim: NpcAnimation) {
+  const held = anim.attack.statue;
+  if (held === null || anim.pose !== held.key) return;
+  const action = anim.mixer.existingAction(anim.npc.clips[held.key]);
+  if (action !== null) [action.time, action.paused] = [held.secs, true];
+}
+
+export type Attack = {
+  /** An attack of theirs still playing out, e.g. a shove's follow-through: their next waits for it */
+  acting: null | Promise<unknown>;
+  /** Stumbling from a shove, driven by hand: the crowd's walkers ignore them — see `npc-shove` */
+  stumble: null | { way: JshCli.StumbleWay };
+  /** Knocked down alive, held on the fall's last frame until `until` in game seconds, then up — see `npc-shove` */
+  downed: null | { until: number };
+  /** A statue's held frame of an attacker's clip: its rest until it next moves — see `statueFrames` */
+  statue: null | { key: AnimationClipKey; secs: number };
+};
