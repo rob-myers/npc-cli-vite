@@ -9,6 +9,9 @@ As their room fades out, an npc dissolves with it. Their body, their gun and the
 screen pixels, by the 4x4 dither the ghost effect uses (`bayer4`, `service/tsl.ts`). Once the room is dark nothing of
 them is drawn, their outline included. A lit npc keeps theirs.
 
+This is `sight` mode alone. In `sense` a dark room's npcs and guns stay, blacked out, but not their lungs. The dither's
+floor `fx.keepInDark` (a uniform, `1 - sightNode`) skips it, and `hiddenFrom` waits on `sight` having arrived.
+
 - **`npc.hidden`**: true whilst their room is dark and they are not lit. `syncNpcRoomSlots` sets it (`npc.setHidden`)
   for every npc, on each World tick and on each frame of a room fade. Whilst paused it changes only as rooms fade.
 - **When a room goes dark is known as its fade starts.** `sync` works it out once per room (`fx.hiddenFrom(slot)`), so

@@ -25,6 +25,8 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
   const sightMorph = arrivedAt(initialMode === "sight" ? 1 : 0, nowSecs());
   const sightValue = uniform(new THREE.Vector3(sightMorph.from, sightMorph.to, sightMorph.at));
   const sightAmount = morphNode(sightValue, MODE_FADE_SECS, clockNode);
+  /** `1 - sightAmount`, set by `tick`. A uniform, so cheap per fragment */
+  const keepInDark = uniform(1 - sightMorph.from);
 
   const morphs = Array.from({ length: totalSlots }, () => arrivedAt(1, nowSecs()));
   const morphValues = Array.from({ length: totalSlots }, () => new THREE.Vector3(1, 1, 0));
@@ -54,6 +56,7 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
     getVisiblity: fadeAt,
     shade,
     sightNode: sightAmount,
+    keepInDark,
 
     isArriving(slot) {
       // heading for shown and not there yet — the room part way in that an npc walks into
@@ -140,6 +143,14 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
         }
       }
 
+      /** When `sight` has fully arrived: npcs are hidden only then, as `sense` keeps them dark */
+      const sightFrom =
+        sightMorph.to !== 1
+          ? Number.POSITIVE_INFINITY
+          : sightMorph.from === 1
+            ? sightMorph.at
+            : sightMorph.at + MODE_FADE_SECS;
+
       for (let slot = 0; slot < totalSlots; slot++) {
         const next = showAll === true || slot === alwaysShownSlot || shown.has(slot) ? 1 : 0;
         if (snap === true) Object.assign(morphs[slot], arrivedAt(next, now));
@@ -147,7 +158,8 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
         else retarget(morphs[slot], next, fadeSecsOf(morphs[slot]), now);
         const m = morphs[slot];
         morphValues[slot].set(m.from, m.to, m.at);
-        hiddenFrom[slot] = m.to === 1 ? Number.POSITIVE_INFINITY : m.from === 0 ? m.at : m.at + ROOM_FADE_OUT_SECS;
+        const darkFrom = m.to === 1 ? Number.POSITIVE_INFINITY : m.from === 0 ? m.at : m.at + ROOM_FADE_OUT_SECS;
+        hiddenFrom[slot] = Math.max(darkFrom, sightFrom);
       }
 
       keepFramesComing(w);
@@ -180,6 +192,7 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
   /** Moves the clock up to the wall, and gives what it now reads */
   function tick() {
     clockValue.value = nowSecs();
+    keepInDark.value = 1 - morphAt(sightMorph, MODE_FADE_SECS, clockValue.value);
     return clockValue.value;
   }
 }
@@ -263,6 +276,11 @@ export function parseFadeRoomsMode(mode: unknown): FadeRoomsMode {
   return mode === "prod" ? "sight" : mode === "dev" ? "sense" : "ship";
 }
 
+/** `fx.keepInDark`, else worked out on a fade object from before a hot reload */
+export function keepInDarkOf(fx: FadeRooms): THREE.Node<"float"> {
+  return fx.keepInDark ?? fx.sightNode.oneMinus();
+}
+
 /** How long the switch between `"sight"` and `"sense"` takes to play out, in seconds */
 export const MODE_FADE_SECS = 0.7;
 
@@ -310,7 +328,7 @@ export type FadeRooms = {
   hasArrived(slot: number): boolean;
   /** How much of `slot` is shown now, as `getVisiblity` draws it, for what is not drawn by a shader */
   visibilityOf(slot: number): number;
-  /** When `slot` is dark from, by `now`, as the last `sync` set it: never whilst shown or on its way in */
+  /** When `slot` is dark from, by `now`, as the last `sync` set it: never whilst shown, on its way in, or outside `sight` */
   hiddenFrom(slot: number): number;
   /** The clock its fades are timed by, in seconds */
   now(): number;
@@ -320,6 +338,8 @@ export type FadeRooms = {
    * takes all the way to black
    */
   sightNode: THREE.Node<"float">;
+  /** `1` where npcs in a dark room are kept, drawn black, and `0` in `sight`. Easing as `sightNode` does */
+  keepInDark: THREE.UniformNode<"float", number>;
   /** What a hidden room goes to, from `theme.post.darkBg` — black, bar a light theme */
   shade: THREE.UniformNode<"color", THREE.Color>;
   /** The more opaque of the two slots: walls are (x, x) but in connectors (x, y) satisfies x ≠ y */

@@ -36,6 +36,7 @@ import { noirTone } from "../service/extra-fx";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
 import { alwaysShownSlot } from "../service/room-slots";
 import { bayer4, selectAs } from "../service/tsl";
+import { keepInDarkOf } from "./fade-rooms";
 import type { State as WorldState } from "./World";
 
 /** An npc's uniforms: their values are written, so the material is never rebuilt */
@@ -108,7 +109,7 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
     skinTex.a
       .mul(fold)
       .mul(shownFace(u))
-      .mul(stippled(u, isPickMode, bodyTint)),
+      .mul(stippled(u, isPickMode, bodyTint.max(keepInDarkOf(w.view.fadeRoomsFx)))),
   );
 
   // a label is a caption rather than a part of them: it fades over the WHOLE of its room's
