@@ -187,8 +187,6 @@ export class NpcAnimation {
   };
   /** Lain, a look whilst no arm aims: the head turns to `at` by `weight`, eased towards `on` — see `lookLain` */
   lieLook = { on: false, weight: 0, at: new THREE.Vector3() };
-  /** A point the head looks at whilst no aimed arm has it, e.g. psi meeting a shot: `null` for none */
-  headAt = null as null | { at: THREE.Vector3 };
   /** Their breathing: `amount` eases to `on`, and `phase` is in breaths — see `tickBreath` */
   breath = {
     on: false,
@@ -1861,9 +1859,7 @@ export class NpcAnimation {
     /** Lain, their look turns the head whilst no arm aims it */
     const look = r.aim === null && this.lieLook.weight > 0 ? this.lieLook : null;
     const turned = this.headTurn.w !== 1; // still easing back from a look
-    const { headAt } = this;
-    if (entry === null || (l.key === null && r.key === null && look === null && headAt === null && turned === false))
-      return false;
+    if (entry === null || (l.key === null && r.key === null && look === null && turned === false)) return false;
     this.headToPose(entry);
     const q = entry.bone.quaternion;
     if (l.key !== null && l.hasHead === true) q.slerp(l.head, l.eased);
@@ -1872,7 +1868,6 @@ export class NpcAnimation {
     if (r.key !== null) q.premultiply(r.level);
     entry.written.copy(q);
     if (r.key !== null && r.aim !== null) this.aimHead(r.aim, (r.aim.head ?? r.aim.weight) * r.eased, delta);
-    else if (headAt !== null) this.aimHead(headAt, 1, delta);
     else if (look !== null) this.aimHead(look, look.weight * look.weight * (3 - 2 * look.weight), delta);
     else this.aimHead(null, 0, delta); // back to none
     releaseUpper(l);
