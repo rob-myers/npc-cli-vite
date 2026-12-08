@@ -60,16 +60,11 @@ export async function shove(
   /** Their push: the attacker's facing, whose ahead is `-z` */
   const dir = { x: -Math.sin(by.rotation.y), y: -Math.cos(by.rotation.y) };
   pushFlinch(victim, dir);
-  const effect = down
-    ? knockDown(w, victim, dir, npcKey)
-    : stumble(w, victim, dir, {
-        by: far,
-        byKey: npcKey,
-        knocks: true,
-        need: Math.min(far, shoveConfig.leastBy),
-        // braking evenly, the distance goes as the square of the speed
-        speedScale: Math.sqrt(far / shoveConfig.stumbleBy),
-      });
+  const effect = victim.isStatue
+    ? stumble(w, victim, dir, { by: shoveConfig.statueBy, byKey: npcKey }) // it never falls
+    : down
+      ? knockDown(w, victim, dir, npcKey)
+      : stumble(w, victim, dir, { by: far, byKey: npcKey, knocks: true, need: Math.min(far, shoveConfig.leastBy) });
   const followThrough = (by.isStatue ? Promise.resolve() : w.e.wait(by.clips[clip].duration - shoveConfig.hitSecs))
     .then(() => !by.isStatue && by.anim.pose === clip && by.anim.setPose(by.anim.restKey))
     .finally(() => unpin(w, by));
@@ -133,7 +128,7 @@ async function stumble(
   w: UseStateRef<WorldState>,
   npc: Npc,
   dir: Geom.VectJson,
-  { by, byKey, knocks = false, need = 0, depth = 0, speedScale = 1 }: StumbleOpts,
+  { by, byKey, knocks = false, need = 0, depth = 0 }: StumbleOpts,
 ) {
   npc.rejectAll(Error("shoved"));
   const { anim } = npc;
@@ -144,12 +139,15 @@ async function stumble(
   w.events.next({ key: "npc-shoved", npcKey: npc.key, by: byKey, down: false, way });
   /** Stood with little room, they brace in place instead: a stumble's lean would take them through what stops them */
   const brace = level === 0 && length < shoveConfig.braceUnder;
-  const [jolt, loop]: AnimationClipKey[] =
-    level === 0
+  /** Their jolt, then its loop: none for a statue, which slides as it stands */
+  const [jolt, loop]: (null | AnimationClipKey)[] = npc.isStatue
+    ? [null, null]
+    : level === 0
       ? [brace ? `attack_brace_${way}_victim` : `attack_stumble_${way}_victim`, `attack_stumble_${way}_loop_victim`]
       : [crouchGaits[level][way], crouchGaits[level][way]];
-  const speed = (level === 0 ? shoveConfig.stumbleSpeed : shoveConfig.crouchedSpeed) * speedScale;
-  const stride = level === 0 ? shoveConfig.stumbleStride[way] : gaitStride[loop as keyof typeof gaitStride];
+  /** Braking evenly, the distance goes as the square of the speed */
+  const speed =
+    (level === 0 ? shoveConfig.stumbleSpeed : shoveConfig.crouchedSpeed) * Math.sqrt(by / shoveConfig.stumbleBy);
 
   /** Whom they meet is knocked on as the bodies meet, else flinches */
   let knocked: null | Promise<void> = null;
@@ -170,7 +168,7 @@ async function stumble(
   anim.stopSecs = 0;
   try {
     const t0 = w.gameTime.now();
-    if (brace || length > 0.05) anim.setPose(jolt, { force: true });
+    if (jolt !== null && (brace || length > 0.05)) anim.setPose(jolt, { force: true });
     if (length > 0.05) {
       openDoors(w, npc, doors, { x: npc.point.x + pushed.x * length, y: npc.point.y + pushed.y * length });
       /** Set off at `speed`, keeping it up, then braking hard to rest `length` on: no long creep on stalled feet */
@@ -189,21 +187,23 @@ async function stumble(
         const [dx, dz] = [pushed.x * (along - done), pushed.y * (along - done)];
         const slid = moveAlongSurface(w.nav.navMesh, nodeRef, [x, 0, z], [x + dx, 0, z + dz], npc.queryFilter);
         [npc.position.x, npc.position.z, nodeRef, done] = [slid.position[0], slid.position[2], slid.nodeRef, along];
-        if (!brace && t >= shoveConfig.joltSecs && u < 1 && anim.pose !== loop) anim.setPose(loop, { force: true });
-        if (anim.pose === loop) {
+        if (loop !== null && !brace && t >= shoveConfig.joltSecs && u < 1 && anim.pose !== loop)
+          anim.setPose(loop, { force: true });
+        if (loop !== null && anim.pose === loop) {
           const pace = Math.max(speed * (1 - u ** 3), stumblePaceMin);
           const clip = npc.clips[loop];
+          const stride = level === 0 ? shoveConfig.stumbleStride[way] : gaitStride[loop as keyof typeof gaitStride];
           anim.mixer.clipAction(clip).timeScale = (pace * (level === 0 ? clip.duration : 1)) / stride;
         }
         if (met !== null && touching(npc, met)) knockOn();
       }
     }
     knockOn();
-    while (brace && w.gameTime.now() - t0 < npc.clips[jolt].duration) {
+    while (jolt !== null && brace && w.gameTime.now() - t0 < npc.clips[jolt].duration) {
       await w.npc.nextTick();
       if (interrupted()) return;
     }
-    anim.setPose(anim.restKey, { fade: shoveConfig.recoverSecs, force: true });
+    if (jolt !== null) anim.setPose(anim.restKey, { fade: shoveConfig.recoverSecs, force: true });
   } finally {
     anim.attack.stumble = null;
     if (npc.hardPinned === true) unpin(w, npc);
@@ -216,6 +216,7 @@ async function stumble(
  * Less with a wall close behind, to a twitch against it, as the lean would take them through it
  */
 function pushFlinch(npc: Npc, dir: Geom.VectJson) {
+  if (npc.isStatue) return; // never seen to move
   const { flinchRoom } = shoveConfig;
   const slide = npc.getSlideResult({ x: dir.x * flinchRoom, y: dir.y * flinchRoom }, npc.openDoorsFilter);
   const room = slide === null ? 0 : Math.hypot(slide.groundPoint.x - npc.point.x, slide.groundPoint.y - npc.point.y);
@@ -347,8 +348,6 @@ type StumbleOpts = {
   need?: number;
   /** How many were knocked on before them */
   depth?: number;
-  /** Their stumble's speed, as a share of its usual */
-  speedScale?: number;
 };
 
 /** A stumble loop's least pace as they come to rest: its feet never freeze mid-step */

@@ -1041,9 +1041,11 @@ export const shoveConfig = {
   joltSecs: 0.25,
   /** Metres a shove stumbles them, unless a wall or someone stops it sooner */
   stumbleBy: 1,
+  /** Metres a statue slides, shoved: heavy, it barely moves */
+  statueBy: 0.15,
   /** Metres a shove's victim stumbles at least, walls allowing: whom they meet is knocked on as far as it takes */
   leastBy: 0.5,
-  /** Metres a second a stumble sets off at, as the hands land, braking to rest at its end */
+  /** Metres a second a `stumbleBy` stumble sets off at, braking to rest at its end. Braking evenly, a shorter one is slower */
   stumbleSpeed: 1.6,
   /** Crouched, lower and steadier, they stumble this share as far, at `crouchedSpeed`, in their crouch's gait */
   crouchedKeep: 0.6,
