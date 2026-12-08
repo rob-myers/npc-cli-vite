@@ -5,7 +5,7 @@ import { deathConfig, flinchConfig, gaitStride, shoveConfig, statueFrames } from
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { pushedBack } from "./npc-death";
+import { pushedBack } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import type { State as WorldState } from "./World";
 

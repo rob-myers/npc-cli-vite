@@ -49,7 +49,7 @@ With `down` they fall as the dead do, alive (`knockDown`, see `docs/deaths.md`).
 `npc-animation`'s `tick` runs three hooks for this. Each returns at once for an npc not in an attack:
 
 - `tickStatueHold`, before the mixer: a statue's held frame.
-- `tickSettle`, after `tickRise`: the hold on a risen npc's root fading out (`docs/deaths.md`).
+- `tickSettle`, after `tickFall`: the hold on a risen npc's root fading out (`docs/deaths.md`).
 - `tickDowned`, inside `tickHurt`: knocked down.
 
 The glide and the stumble wait on `w.npc.nextTick()`, one step per frame for each npc in a shove.

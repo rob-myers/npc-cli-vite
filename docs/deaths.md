@@ -7,8 +7,9 @@ up again. The ONLY doc for it. The shot that kills them is in `docs/combat.md`.
 
 | file | what |
 | --- | --- |
-| `ui/world/src/components/npc-death.ts` | fitting a fall (`fitDeath`), staggering (`staggerSpot`), making way (`inTheWay`), falling and lying (`startFall`, `tickFall`, `restoreDead`, `rebindFall`), getting up (`startRise`, `tickRise`, `finishRise`) |
-| `ui/world/src/components/npc-animation.ts` | `setHurt`, which starts a death or a get-up, `holdStill`, and the state: `fall`, `rise`, `staggering` |
+| `ui/world/src/components/npc-fall.ts` | falling over and getting up, for the dead and the knocked down alike: fitting a fall (`fitDeath`), staggering (`staggerSpot`), making way (`inTheWay`), falling and lying (`startFall`, `tickFall`, `rebindFall`), getting up (`startRise`, `finishRise`, `tickSettle`) |
+| `ui/world/src/components/npc-death.ts` | the dead restored, e.g. from a save (`restoreDead`) |
+| `ui/world/src/components/npc-animation.ts` | `setHurt`, which starts a death or a get-up, `holdStill`, and the state: `fall` (`fall.rising` whilst getting up), `settle`, `staggering` |
 | `ui/world/src/service/corpse-body.ts` | a corpse's body: its hull and sensor (`addCorpseCollider`, `postCorpseCollider`), `bodyCrosses`, `upRamp` |
 | `ui/world/src/components/npc-over-body.ts` | feet over a corpse (`tickOverBody`), its jolt, `removeCorpseCollider` |
 | `ui/world/src/components/use-world-events.ts` | `w.e.takeHit` (a stagger, then the hit, then making way), `makeWayFor`, saving the dead (`persistNpcs`) |
@@ -105,16 +106,18 @@ Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`
 `npc.revive()`, or `pose npc-0 as:breathe`, is `setHurt(null)`. Fallen, they get up first, by `deathConfig.getUp` of
 the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the death's last.
 
-- Their root is held back as it lay (`rise.offset`), and the npc follows their hips as a fall does, the root going
-  back by as much (`tickRise`). So their body never jumps, and their label and shadow stay over it. Their label rises
-  over the whole clip.
-- They are eased onto the navmesh as they rise (`rise.shift`, the nearest poly as they start), so the crowd never
-  snaps them there once up.
+- Their fall goes on, rising (`fall.rising`): `tickFall` holds their root back as it lay, and the npc follows their
+  hips as when falling, the root going back by as much. So their body never jumps, and their label and shadow stay
+  over it. Their label rises over the whole clip.
+- They are eased onto the navmesh as they rise (the fall's `shift`, to the nearest poly as they start), so the crowd
+  never snaps them there once up.
 - Stood, the hold goes (`finishRise`) and they are back in the crowd, in their rest pose. It fades in, so the hold
   fades with the get-up's clip (`settle`, `tickSettle`), and their body blends into the pose rather than jumping.
   Snapped in with no fade, the npc moves by what is left at once instead.
-  - The get-up is clamped on its last frame as it fades. Stopped outright, by a pose with no fade, its time is reset
+  - The get-up is held where it has got to as it fades. Stopped outright, by a pose with no fade, its time is reset
     and the hold ends at once.
+- A clip asked for whilst rising, e.g. `pose npc-0 as:crouch_half`, waits (`fall.rising.next`). Once their head is
+  as high as that clip holds it (`headYOf`), the rise ends there and the clip blends in, with no stand first.
 - `get_up_back` sits up, then rolls forward into a squat. `get_up_forward` pushes up onto hands and knees, then kneels
   up over one foot.
 - A fall with no get-up in `deathConfig.getUp` is let go at once, as is a death sat or lain.
