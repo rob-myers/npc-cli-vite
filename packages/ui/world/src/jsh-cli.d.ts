@@ -239,8 +239,8 @@ declare namespace JshCli {
         way: null | StumbleWay;
       }
     | {
-        /** Crushed by `by`: dropped dead, else with `faint` unconscious — see `docs/scp-attacks.md` */
-        key: "npc-crushed";
+        /** Bitten by `by`: dropped dead, else with `faint` unconscious — see `docs/scp-attacks.md` */
+        key: "npc-bitten";
         npcKey: string;
         by: string;
         faint: boolean;
@@ -379,12 +379,12 @@ declare namespace JshCli {
   /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `down` is knocked over. `wait` for its effect to end — see `w.e.shove` */
   type ShoveOpts = { npcKey: string; at: string; down?: boolean; wait?: boolean; by?: number };
 
-  /** `npcKey` walks up to `at` and crushes them: dead, else with `faint` unconscious. Cancelling `task` lets go — see `w.e.crush` */
-  type CrushOpts = {
+  /** `npcKey` walks up to `at` and bites them: dead, else with `faint` unconscious. Cancelling `task` lets go — see `w.e.bite` */
+  type BiteOpts = {
     npcKey: string;
     at: string;
     faint?: boolean;
-    /** Cancelled, e.g. by a jsh kill, it sets them down alive. Once crushed, it plays on to their drop */
+    /** Cancelled, e.g. by a jsh kill, it sets them down alive. Once bitten, it plays on to their drop */
     task?: import("@npc-cli/util").Task;
     /** Whilst true, e.g. their jsh job paused, it holds them, struggling or limp. Once thrown they fall regardless */
     paused?: () => boolean;

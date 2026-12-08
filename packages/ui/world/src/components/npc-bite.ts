@@ -9,17 +9,17 @@ import { approach, canBeShoved, glide, isPausedError, unpin } from "./npc-shove"
 import type { State as WorldState } from "./World";
 
 /**
- * `npcKey` walks up to `at`, who turns to it, lifts them and squeezes, then lets them drop lifeless:
+ * `npcKey` walks up to `at`, who turns to it, lifts and bites them, then throws them down lifeless:
  * dead, else with `faint` unconscious until revived. Done once they lie. A statue holds one frame throughout
  */
-export async function crush(
+export async function bite(
   w: UseStateRef<WorldState>,
-  { npcKey, at, faint = false, task, paused: isPaused = () => false }: JshCli.CrushOpts,
+  { npcKey, at, faint = false, task, paused: isPaused = () => false }: JshCli.BiteOpts,
 ) {
   /** Their eyes shut: from here a kill no longer stops it, so they end lifeless */
-  let crushed = false;
-  /** The next tick, which cancelling `task` ends at once until they are crushed */
-  const tick = () => (task === undefined || crushed ? w.npc.nextTick() : task.wait(w.npc.nextTick()));
+  let bitten = false;
+  /** The next tick, which cancelling `task` ends at once until they are bitten */
+  const tick = () => (task === undefined || bitten ? w.npc.nextTick() : task.wait(w.npc.nextTick()));
   /** Held by a pause, never once killed */
   const paused = () => task?.isCancelled !== true && isPaused();
   await w.npc.untilLazyClips();
@@ -67,11 +67,11 @@ export async function crush(
     who.anim.setPose(key, { force: true });
     action.time = time; // `setPose` played it afresh
   };
-  if (by === victim) throw Error("cannot crush themself");
-  const before = by.anim.attack.acting; // e.g. another crush, which a kill of this one stops waiting for
+  if (by === victim) throw Error("cannot bite themself");
+  const before = by.anim.attack.acting; // e.g. another bite, which a kill of this one stops waiting for
   if (before !== null) await (task === undefined ? before : task.wait(before));
   if (by.anim.attack.pair != null) throw Error("already holding");
-  if (!canBeCrushed(victim)) throw Error("not crushable");
+  if (!canBeBitten(victim)) throw Error("not biteable");
 
   // mid-attack from here, so none make way for it
   await whileActing(
@@ -81,10 +81,16 @@ export async function crush(
       const pairAt = pairAtOf(by, seize);
       if (pairAt === null) throw Error(`${seize}: no victim half`);
       const reach = Math.hypot(pairAt.x, pairAt.z);
+      const spot = grabSpot(w, by, victim, reach);
+      /** Where it will hold them from, turning them both about it before the throw. Else it walks straight up to them */
+      const away = Math.atan2(by.position.x - victim.position.x, by.position.z - victim.position.z);
+      const pivot = spot ?? {
+        x: victim.position.x + reach * Math.sin(away),
+        y: victim.position.z + reach * Math.cos(away),
+      };
+      const facing = Math.atan2(victim.position.x - pivot.x, victim.position.z - pivot.y);
       // nowhere at all, e.g. in a crowd: see `docs/pending/npc-carry.md`
-      if (!crushTurns.some((turn) => fallsBackFrom(victim.anim, victim.rotation.y + turn)))
-        throw Error("no room to fall");
-      const spot = crushSpot(w, by, victim, reach);
+      if (fallTurn(victim, pivot, facing) === null) throw Error("no room to fall");
       try {
         if (spot !== null && by.distanceTo(spot) > grabFrom) {
           // walked straight into the grab, never slowing to arrive
@@ -103,14 +109,14 @@ export async function crush(
         }
         // nowhere to stand, or not got there: straight up to them
         if (spot === null || by.distanceTo(spot) > 0.3 + grabFrom) await approach(w, by, victim, reach);
-        if (!canBeCrushed(victim)) throw Error("not crushable"); // e.g. hit meanwhile
+        if (!canBeBitten(victim)) throw Error("not biteable"); // e.g. hit meanwhile
       } catch (e) {
         // its walk never idles on arriving, else it walks on the spot, e.g. paused or killed meanwhile
         by.anim.startIdle({ force: true });
         throw e;
       }
 
-      victim.rejectAll(Error("crushed")); // they stand to be met
+      victim.rejectAll(Error("bitten")); // they stand to be met
       if (by.isMoving()) by.anim.startIdle({ force: true }); // still striding: stopped, its seize then taking over
       by.anim.stopSecs = 0;
       // its hands meet them exactly where the clip has them, turned to them as it closes. It turns them round itself
@@ -130,7 +136,7 @@ export async function crush(
       let dropped = false;
       try {
         if (by.isStatue) {
-          // its tightest frame, the squeeze's last, which the victim's root is held to — see `tickHeld`
+          // the bite's last frame, which the victim's root is held to — see `tickHeld`
           by.anim.attack.statue = { key: "attack_crush", secs: secs("attack_crush") };
           by.anim.setPose("attack_crush", { force: true, fade: 0 });
           victim.anim.setPose(victimKeyOf("attack_crush"), { force: true, fade: 0 }); // in its arms at once
@@ -149,10 +155,10 @@ export async function crush(
         show("attack_crush");
         await wait(0.6 * secs("attack_crush"));
         victim.anim.setEyes("shut"); // as the life goes out of them
-        crushed = true;
+        bitten = true;
         await wait(0.4 * secs("attack_crush"));
         // limp in its arms, both turn about it at the last, so they fall back with room
-        const [ry0, delta] = [by.rotation.y, fallTurn(by, victim)];
+        const [ry0, delta] = [by.rotation.y, fallTurn(victim, by.point) ?? 0];
         if (delta !== 0) {
           by.anim.face.target = ry0 + delta;
           show("attack_crush_hang");
@@ -162,9 +168,8 @@ export async function crush(
         // whoever stands where they will fall steps aside meanwhile
         for (const { npc, to } of inTheWayBack(victim.anim, victim.rotation.y, victim.point))
           if (npc !== by) void w.e.move({ npcKey: npc.key, to, fast: true, near: true }).catch(() => {});
-        const limpFrom = victim.anim.pose === "attack_crush_hang_victim" ? hangAt : 0; // hung, so from its frame
-        show("attack_crush_drop", limpFrom);
-        await wait(dropLetGo * secs("attack_crush_drop") - limpFrom);
+        show("attack_crush_drop");
+        await wait(dropLetGo * secs("attack_crush_drop"));
         const pair = victim.anim.attack.pair;
         if (pair !== null) pair.lie = lieShiftBack(victim.anim, victim.rotation.y); // clear of walls, and whoever stayed
         endStatueHold(by.anim, "attack_crush"); // a statue's arms open at once as they fall
@@ -177,20 +182,20 @@ export async function crush(
         else if (held) await releasePair(by, victim); // killed, or hit meanwhile: set down alive
         unpin(w, by);
       }
-      w.events.next({ key: "npc-crushed", npcKey: victim.key, by: by.key, faint });
+      w.events.next({ key: "npc-bitten", npcKey: victim.key, by: by.key, faint });
     })(),
     victim,
   );
 }
 
 /**
- * Where `by` stands `reach` from `victim` to crush them: along the line between them, else turned either way.
+ * Where `by` stands `reach` from `victim` to bite them: along the line between them, else turned either way.
  * It turns them after, so they fall back with room. `null` if nowhere
  */
-function crushSpot(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach: number) {
+function grabSpot(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach: number) {
   const { x, z } = victim.position;
   const along = Math.atan2(by.position.x - x, by.position.z - z);
-  for (const turn of crushTurns) {
+  for (const turn of grabTurns) {
     const [dx, dz] = [Math.sin(along + turn), Math.cos(along + turn)];
     const spot = { x: x + dx * reach, y: z + dz * reach };
     if (w.npc.getClosestPoly(spot, 0.1).success === false) continue;
@@ -200,15 +205,15 @@ function crushSpot(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach: numb
   return null;
 }
 
-/** Radians `by` turns them both, least first, so `victim` falls back with room. `0` if none does */
-function fallTurn(by: Npc, victim: Npc) {
-  const [vx, vz] = [victim.position.x - by.position.x, victim.position.z - by.position.z];
-  for (const delta of crushTurns) {
+/** Radians both turn about `pivot`, least first, so `victim` facing `ry` falls back with room. `null` if none does */
+function fallTurn(victim: Npc, pivot: Geom.VectJson, ry = victim.rotation.y) {
+  const [vx, vz] = [victim.position.x - pivot.x, victim.position.z - pivot.y];
+  for (const delta of grabTurns) {
     const [s, c] = [Math.sin(delta), Math.cos(delta)];
-    const at = { x: by.position.x + vx * c + vz * s, y: by.position.z - vx * s + vz * c };
-    if (fallsBackFrom(victim.anim, victim.rotation.y + delta, at)) return delta;
+    const at = { x: pivot.x + vx * c + vz * s, y: pivot.y - vx * s + vz * c };
+    if (fallsBackFrom(victim.anim, ry + delta, at)) return delta;
   }
-  return 0;
+  return null;
 }
 
 /** Whether a third npc stands within `within` metres of `victim`, beyond them from `by` */
@@ -220,21 +225,18 @@ function inFront(w: UseStateRef<WorldState>, by: Npc, victim: Npc, within: numbe
   });
 }
 
-/** Whether `npc` can be crushed: as shoved, but never a statue. Held or holding, they cannot be */
-function canBeCrushed(npc: Npc) {
+/** Whether `npc` can be bitten: as shoved, but never a statue. Held or holding, they cannot be */
+function canBeBitten(npc: Npc) {
   return canBeShoved(npc) && npc.isStatue === false;
 }
 
 /** Radians from the line between them the attacker may stand off, nearest first */
-const crushTurns = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI];
+const grabTurns = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI];
 
 /** Radians they may face away from it and still be seized as they stand, else it turns them round first */
 const turnAbove = 0.35;
 /** Seconds into `attack_crush_stand` that `attack_crush_turn` ends on */
 const seizeFrom = 0.2;
-
-/** Seconds into `attack_crush_drop` that `attack_crush_hang` is made from: its limp frame */
-const hangAt = 0.6;
 
 /** Radians a second it turns them both, holding them */
 const pairTurnRate = 2.5;

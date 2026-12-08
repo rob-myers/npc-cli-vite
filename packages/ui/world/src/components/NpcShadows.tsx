@@ -19,8 +19,11 @@ export default function NpcShadows() {
 
         let i = 0;
         for (const npc of Object.values(w.n)) {
-          xzoData[i * 4] = npc.position.x;
-          xzoData[i * 4 + 1] = npc.position.z;
+          // held, under their chest: leant back from their holder, their hips are pressed against it
+          const chest = npc.anim.attack.pair?.role === "victim" ? npc.group?.getObjectByName("chest") : undefined;
+          const at = chest?.getWorldPosition(tmpChest) ?? npc.position;
+          xzoData[i * 4] = at.x;
+          xzoData[i * 4 + 1] = at.z;
           // its size: a smaller npc casts a smaller one. Sat or lain, none, as the body no longer hides it
           xzoData[i * 4 + 2] = npc.isNotStanding() ? 0 : npc.widthScale;
           // a shadow goes where the npc casting it goes, faded room and all
@@ -49,6 +52,8 @@ export default function NpcShadows() {
 
   return <primitive object={state.shadow.mesh} />;
 }
+
+const tmpChest = new THREE.Vector3();
 
 export type State = {
   shadow: ReturnType<typeof createShadowResources>;

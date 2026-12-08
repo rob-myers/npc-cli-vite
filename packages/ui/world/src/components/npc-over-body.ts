@@ -42,6 +42,7 @@ export function removeCorpseCollider(anim: NpcAnimation) {
 /** Lifts them onto the corpses under them at once, e.g. a sensor made round them, so they stand on it whilst paused */
 export function liftOverBody(anim: NpcAnimation) {
   undoOverBody(anim.overBody);
+  anim.overBody.planted.fill(true); // their feet were there first, so neither jolts it
   tickOverBody(anim.overBody, anim, Infinity);
   anim.w.r3f?.invalidate();
 }

@@ -1,11 +1,11 @@
 # Pending: one npc carrying another
 
-Not built. Wanted for a crush that walks off, for saving someone (carrying them out), and for hiding a body.
+Not built. Wanted for a bite that walks off, for saving someone (carrying them out), and for hiding a body.
 
 ## What is there
 
-- A crush pairs them (`npc-pair.ts`): the victim leaves the crowd, and each tick is placed in the attacker's frame by `pairAt`, their half of its clip in step (`tickHeld`).
-- The attacker is hard pinned throughout. So a paused crush blocks the way, and cannot be walked.
+- A bite pairs them (`npc-pair.ts`): the victim leaves the crowd, and each tick is placed in the attacker's frame by `pairAt`, their half of its clip in step (`tickHeld`).
+- The attacker is hard pinned throughout. So a paused bite blocks the way, and cannot be walked.
 - The attacker's agent stands at its own feet, with its own radius. Others may walk into the victim's body, legs or head.
 
 ## What carrying needs
@@ -18,6 +18,6 @@ Not built. Wanted for a crush that walks off, for saving someone (carrying them 
   - Equal radii are unchanged. Big skins, e.g. `scp-1000`, are seen earlier, and the cap could go.
 - **Walking whilst holding.** Gaits with the arms round someone, and a victim half for each, e.g. `carry_walk`. `tickHeld` reads the attacker's pose, so each gait needs its `_victim` half.
 
-## A crush in a crowd
+## A bite in a crowd
 
-With no room to fall back, a crush refuses (`no room to fall`). Better, the victim crumples in place, slumping down its front: a new clip, ending on a corpse pose that fits a small space.
+With no room to fall back, a bite refuses (`no room to fall`). Better, the victim crumples in place, slumping down its front: a new clip, ending on a corpse pose that fits a small space.

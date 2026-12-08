@@ -49,7 +49,7 @@ export function inTheWay(anim: NpcAnimation): { npc: Npc; to: Geom.VectJson }[] 
   return inStrip(anim, at, fallWay(side, f.ry + f.turn), deathConfig.lieLength[side], behind);
 }
 
-/** As `inTheWay`, where one facing `ry` would lie, falling back from `at`, e.g. let go by a crush */
+/** As `inTheWay`, where one facing `ry` would lie, falling back from `at`, e.g. let go by a bite */
 export function inTheWayBack(anim: NpcAnimation, ry: number, at: Geom.VectJson) {
   return inStrip(anim, at, fallWay("back", ry), deathConfig.lieLength.back);
 }

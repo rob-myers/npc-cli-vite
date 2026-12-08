@@ -207,4 +207,4 @@ const tmpNow = new THREE.Vector3();
 const liftRate = 3;
 
 /** The share of `attack_crush_drop` at which its arms let go and the victim falls */
-export const dropLetGo = 0.55;
+export const dropLetGo = 0.24;

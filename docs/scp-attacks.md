@@ -1,6 +1,6 @@
 # Attacks
 
-An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class: the shove and the crush exist yet. Its clips are lazy, in `current-lazy.glb`, and each victim's half is a clip of its own (`docs/blockbench.md`, The victim rig).
+An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class: the shove and the bite exist yet. Its clips are lazy, in `current-lazy.glb`, and each victim's half is a clip of its own (`docs/blockbench.md`, The victim rig).
 
 The code is `components/npc-shove.ts`, the per-npc state and its per-frame work `components/npc-attack.ts`, the tuning `shoveConfig` in `const.npc.ts`. `w.e.shove` routes to it, and each shove emits `npc-shoved` (`{ npcKey, by, down, way }`).
 
@@ -44,30 +44,30 @@ Driven by hand, not the crowd: the victim is hard pinned and moved each frame (`
 
 With `down` they fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie `downSecs` (3s), eyes open, then get up (`attack.downed`, `tickDowned`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
 
-## The crush
+## The bite
 
 ```sh
-act scp-682 crush:d-0          # dropped dead
-act scp-682 crush:d-0 faint    # dropped unconscious, until revived
-act crush scp-682 d-0          # the same, verb first
-act scp-682 crush d-0
+act scp-682 bite:d-0          # dropped dead
+act scp-682 bite:d-0 faint    # dropped unconscious, until revived
+act bite scp-682 d-0          # the same, verb first
+act scp-682 bite d-0
 ```
 
-The code is `components/npc-crush.ts`, the pairing `components/npc-pair.ts`. `w.e.crush` routes to it, and each crush emits `npc-crushed` (`{ npcKey, by, faint }`).
+The code is `components/npc-bite.ts`, the pairing `components/npc-pair.ts`. `w.e.bite` routes to it, and each bite emits `npc-bitten` (`{ npcKey, by, faint }`).
 
-- **Paused** (`kill --STOP`), it holds them as they struggle (`attack_crush_hold`, a loop), then plays on from where it was (`holdOn`). With someone just beyond them (`frontWithin`, 0.8m), it leans back, drawing them in (`attack_crush_hold_back`), until all are `frontLetGo` (1m) away. A statue holds its frame. Paused on the walk, the crush starts afresh on resume. Once their eyes shut, or limp in its arms, they hang as a rag doll instead (`attack_crush_hang`) until dropped, never back to their struggle. The drop then goes on from the hang's own frame (`hangAt`), as after a turn before the throw. Once the throw begins (`attack_crush_drop`), it completes regardless.
-- **Killed** before their eyes shut, it lowers them onto their feet and lets go (`attack_crush_release`, `releasePair`), alive. A statue snaps to rest, and only they play their half. Once their eyes shut a kill no longer stops it (`crushed`): they end lifeless.
+- **Paused** (`kill --STOP`), it holds them as they struggle (`attack_crush_hold`, a loop), then plays on from where it was (`holdOn`). With someone just beyond them (`frontWithin`, 0.8m), it leans back, drawing them in (`attack_crush_hold_back`), until all are `frontLetGo` (1m) away. A statue holds its frame. Paused on the walk, the bite starts afresh on resume. Once their eyes shut, or limp in its arms, they hang as a rag doll instead (`attack_crush_hang`) until dropped, never back to their struggle. The drop then starts from the hang's pose, as after a turn before the throw. Once the throw begins (`attack_crush_drop`), it completes regardless.
+- **Killed** before their eyes shut, it lowers them onto their feet and lets go (`attack_crush_release`, `releasePair`), alive. A statue snaps to rest, and only they play their half. Once their eyes shut a kill no longer stops it (`bitten`): they end lifeless.
 
-1. **Who.** The victim must stand free, as for a shove, and not be a statue. Else `not crushable`. The attacker holds no one already.
-2. **Where.** It stands `pairAt` from them (where the victim rests in its clips, 0.6m), straight at them, on the line between them (`crushSpot`). With room to fall back nowhere about them, it refuses: `no room to fall`. Only walls, the dead and those who make no way count, e.g. a statue: the living step aside, and the attacker moves.
+1. **Who.** The victim must stand free, as for a shove, and not be a statue. Else `not biteable`. The attacker holds no one already.
+2. **Where.** It stands `pairAt` from them (where the victim rests in its clips, 0.6m), straight at them, on the line between them (`grabSpot`). With no turn about that spot giving them room to fall back, it refuses: `no room to fall` (`fallTurn`, as before the throw). Only walls, the dead and those who make no way count, e.g. a statue: the living step aside, and the attacker moves.
 3. **The grab.** Mid-attack from here (`whileActing`), its victim makes way for no one (`docs/sidestep.md`), and `separate` never has it yield. It walks there without slowing to arrive, and within `grabFrom` grabs at once: it glides hard pinned to exactly `pairAt`, turning to face them, and stays pinned to the end.
 4. **The pair.** The victim leaves the crowd (`attachPair`). Each tick, after the attacker's, they are placed in its frame by `pairAt`, and their half of its clip plays on its clock (`tickHeld`). Their npc is moved to their body, so their shadow and selector follow (`centreHeld`). A taller attacker lifts them by its extra height, eased in and out as its clips lift and lower them (`raised`). `NPCs.tsx` ticks them after their holder, and moves their physics body, so doorways and rooms follow. `w.e.move` refuses them (`held`). A raised phaser is lowered.
 5. **The clips.**
    - Facing away, `attack_crush_turn` (else its mirror, by the way they turn) wrenches them round by the shoulders: the code turns them, in step with it.
    - `attack_crush_stand` lifts them, from its middle if turned.
-   - `attack_crush` crushes once, suddenly, as they flail. Their eyes shut 60% in.
+   - `attack_crush` is a bite: it rears back, lunges into their neck and worries it until they go limp, them shuddering in step. Their eyes shut 60% in.
    - Limp in its arms (`attack_crush_hang`), it turns them both about itself, least first, so they fall back with room (`fallTurn`, `fallsBackFrom`).
-   - `attack_crush_drop`: limp in its arms, then let go at `dropLetGo`, they fall back. As it begins, whoever stands where they will fall steps aside (`inTheWayBack`). They slide as they fall to lie clear of walls and anyone left, worked out at the let-go (`lieShiftBack`).
+   - `attack_crush_drop`: a last shake, a tug, then one shove: its arms push them off its chest as its head tears free of their neck, and they fall back (`dropLetGo` as they leave its hands). As it begins, whoever stands where they will fall steps aside (`inTheWayBack`). They slide as they fall to lie clear of walls and anyone left, worked out at the let-go (`lieShiftBack`).
 6. **Lifeless.** The drop ends on `die_back`'s last frame, and `restoreDead` lays them there as a corpse, exactly where they lay (`dropPair`), saved with the map. With `faint` they are alive instead, downed until revived, eyes shut. A reload stands them up.
 
 **Statues** hold `attack_crush`'s tightest frame from the start, the victim in its arms at once, their root held to that frame. At `dropLetGo` the statue snaps back to its rest pose as they fall.
