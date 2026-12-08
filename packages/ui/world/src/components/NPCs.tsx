@@ -374,6 +374,8 @@ export default function NPCs() {
             agent.position[2] = npc.position.z;
             if (npc.isMoving() === true) npc.setHardPin(true); // a walk begun whilst pinned ends at once
             npc.anim.speed = 0;
+            // moved by hand, e.g. stumbling, their body follows into a doorway's sensor
+            positions.push(npc.bodyUid, npc.position.x, npc.position.y, npc.position.z);
             continue;
           }
           // ignore obstacles when nearly arrived to avoid slow-down near nav-edges
