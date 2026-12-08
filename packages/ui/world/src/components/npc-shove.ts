@@ -311,6 +311,7 @@ async function knockDown(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJso
   const push = new THREE.Vector3(dir.x, 0, dir.y);
   const clip = deathConfig.die[pushedBack(push, npc.rotation.y) ? "back" : "forward"];
   const at = npc.position.clone().setY(npc.position.y + 1.1);
+  if (w.phasers?.isArmed(npc.key)) w.phasers.disarm(npc.key); // as a shot down does
   npc.anim.setHurt(clip, { part: "chest", at, dir: push, outcome: "hit" });
   npc.anim.attack.downed = { until: w.gameTime.now() + shoveConfig.downSecs };
   w.e.makeWayFor(npc);
