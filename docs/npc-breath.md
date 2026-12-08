@@ -64,7 +64,8 @@ How it is built:
   through their own body yet is still hidden by a wall. An alpha of nought adds nothing, which is how
   it stays out of a pick.
 
-It is not dimmed by the player light or a room's fade, so another npc's shows in the dark.
+It is not dimmed by the player light, so another npc's shows in the dark. It fades with their room, as their body
+does, unless they are lit (`NpcBreath`), and is not drawn once the room is dark.
 
 ## Tried and dropped
 

@@ -321,6 +321,8 @@ export function WorldMenu() {
         return w.debug?.doPointsShown ?? false;
       case "rays":
         return w.debug?.raysShown ?? false;
+      case "suppress lazy":
+        return w.npc?.lazyClipsSuppressed ?? false;
       case "context menu":
         return w.debug?.contextMenu ?? false;
       case "fps":
@@ -456,6 +458,10 @@ export function WorldMenu() {
       }
       case "fps":
         w.view.setStatsShown();
+        break;
+      case "suppress lazy":
+        w.npc?.suppressLazyClips(!w.npc.lazyClipsSuppressed);
+        state.update();
         break;
       case "rays": {
         const next = !w.debug?.raysShown;
@@ -1694,6 +1700,7 @@ const spinnerMinMs = 300;
 
 const cameraModes: CameraModeType[] = ["free", "embodied", "loose"];
 const debugItems = [
+  "animations",
   "context menu",
   "door ui",
   "fps",
@@ -1712,6 +1719,7 @@ const truncateLabel = (label: string, max = 5) => (label.length > max ? `${label
 
 /** Debug options merged into one multiselect, by its label */
 const debugGroups = {
+  animations: [{ key: "suppress lazy", value: "suppress lazy", disabled: import.meta.env.DEV === false }],
   npcs: [
     { key: "lit", value: "lit npcs" },
     { key: "outline", value: "npc outline" },
@@ -1909,8 +1917,8 @@ function MenuMultiSelect<T extends string>({
 
   return (
     <Select.Root multiple value={value} onValueChange={onValueChange}>
-      <Select.Trigger className={cn(className, "flex items-center justify-between gap-1")}>
-        {label}
+      <Select.Trigger className={cn(className, "flex min-w-0 items-center justify-between gap-1")}>
+        <span className="truncate">{label}</span>
         <CaretDownIcon className="size-3 shrink-0 opacity-60" />
       </Select.Trigger>
       <Select.Portal container={w.rootEl}>

@@ -180,7 +180,7 @@ export default function Phasers() {
         else if (state.stowed.has(npcKey) && state.canHolster(npcKey))
           return state.unstow(npcKey, () => state.arm(npcKey, opts));
         const arm = state.ensure(npcKey);
-        state.stowed.delete(npcKey); // drawn again
+        state.drawAtOnce(npcKey); // drawn again
         arm.target =
           at === null || at === npcKey ? null : { npcKey: at, part: opts.part ?? null, local: opts.local ?? null };
         if (arm.target !== null) state.takeCharge(arm); // fired
@@ -501,6 +501,7 @@ export default function Phasers() {
         state.disarm(...npcKeys); // its `sync` lowers the arm, even if already lowered
       },
       stowAtOnce(npcKey) {
+        if (state.stowed.has(npcKey) === false) w.events.next({ key: "phaser-stowed", npcKey, stowed: true });
         state.stowed.add(npcKey);
         const gun = state.arms.get(npcKey)?.beam.gun;
         if (gun !== undefined) gun.presence = 0; // gone at once, not shrunk into the hand
@@ -517,8 +518,9 @@ export default function Phasers() {
         then?.();
       },
       drawAtOnce(npcKey) {
-        state.stowed.delete(npcKey);
+        if (state.stowed.delete(npcKey) === false) return;
         state.hold(npcKey); // in hand again, lowered
+        w.events.next({ key: "phaser-stowed", npcKey, stowed: false });
       },
       toHip(npcKey, stow, then) {
         const anim = w.n[npcKey].anim;
@@ -569,6 +571,23 @@ export default function Phasers() {
       isLocked(npcKey) {
         const arm = state.arms.get(npcKey);
         return arm?.armed === true && arm.target !== null;
+      },
+      leadWall(npc, arm) {
+        const { cast, reach } = arm;
+        const { upper, moving } = npc.anim;
+        // standing still, nothing nears: the tick they stopped already led the draw-in further
+        if (moving === false || npc.muzzleAvoid !== "tuck" || reach.wallHit === false || cast === null) return;
+        if (upper.drawTo >= 1) return;
+        // how far they have come at it since the cast
+        const [fx, fz] = [-Math.sin(cast.ry), -Math.cos(cast.ry)];
+        const came = (npc.position.x - cast.x) * fx + (npc.position.z - cast.z) * fz;
+        if (!(came > 0)) return;
+        const room = reach.wallRoom - phaserConfig.gunWidth - gunExtraOf(arm) - came;
+        // led by the draw-in's own time, and followed at once: eased, the gun reaches the wall first
+        const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
+        const ahead = drawOf(room - Math.max(0, vx * fx + vz * fz) * phaserConfig.wallDrawInSecs);
+        upper.drawTo = Math.max(upper.drawTo, ahead);
+        upper.draw = Math.max(upper.draw, ahead);
       },
       lowerAwhile(npcKey) {
         const arm = state.arms.get(npcKey);
@@ -691,7 +710,7 @@ export default function Phasers() {
           if (hidden || guns === MAX_PHASERS) continue;
           const dst = beam.to === null || beam.to.npcKey === null ? undefined : w.n[beam.to.npcKey];
           // out of sight at both ends nothing of it is drawn, so nothing is worked out: `wield` above still ran
-          if (unseen(w, npc) && (dst === undefined || unseen(w, dst))) continue;
+          if (npc.hidden === true && dst?.hidden !== false) continue;
 
           // segments only whilst shown: its end is still worked out, as `beamEnd` glides it
           const room = beam.shown.presence > 0 ? MAX_BEAM_SEGMENTS - beams : 0;
@@ -1252,8 +1271,10 @@ export default function Phasers() {
           arm.shielded = false;
           return { avoid: false, swingHit: false };
         }
-        if (armed === true) state.wieldPoll(npc, arm, secs);
-        else arm.shielded = false;
+        if (armed === true) {
+          state.wieldPoll(npc, arm, secs);
+          state.leadWall(npc, arm);
+        } else arm.shielded = false;
         const swingHit = meetObstacles(npc, arm);
         /** Locked on someone the last cast looked for and could not see: drawn in until it can */
         const blind =
@@ -1427,7 +1448,8 @@ export default function Phasers() {
           if (isPhaserPose(shown) && shown !== anim.armIn)
             anim.setUpper(null, {
               fadeSecs: armed ? phaserConfig.lainLowerSecs : undefined,
-              byWall: arm.armHit || (armed === false && anim.moving === false), // walking, its swing would take the hand out
+              // walking, its swing would take the hand out. A folded flip folds back, else its forearm rolls out
+              byWall: arm.armHit || (armed === false && anim.moving === false && anim.upper.fold === false),
             });
         } else if ((pose !== shown || (arm.snap && settled === false)) && (shown === null || isPhaserPose(shown))) {
           // in before the hand goes through — and a raise from rest keeps the clip's own pace
@@ -1849,6 +1871,8 @@ export type State = PhaserUniforms & {
   isRaised(npcKey: string): boolean;
   /** Armed, and locked on someone */
   isLocked(npcKey: string): boolean;
+  /** Between polls, draws in further as they walk at the wall the last cast found: else the gun reaches into it */
+  leadWall(npc: Npc, arm: ArmEntry): void;
   /** Lowers it, returning what raises it again as it was: `null` if it was not raised */
   lowerAwhile(npcKey: string): null | (() => void);
   /** Look again at every arm and line of sight, e.g. a door changed */
@@ -2094,10 +2118,6 @@ function clampedPitch(arm: ArmEntry) {
 
 /** Scratch, so a poll allocates nothing per sample */
 const tmpSeg: Seg = [0, 0, 0, 0];
-
-/** Whether nothing of them is drawn: their room out of view, and they not lit of themselves — as `seenBy` */
-const unseen = (w: import("./World").State, npc: Npc) =>
-  w.view.fadeRoomsFx.isHidden(npc.roomSlot.value) === true && npc.npcLit.value * w.view.litNpcsEnabled.value === 0;
 
 /** Shows the first `count` instances, uploading only those. With none, there is no draw call */
 function upload({ mesh, attrs }: { mesh: THREE.Mesh; attrs: THREE.InstancedBufferAttribute[] }, count: number) {

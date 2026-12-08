@@ -36,7 +36,8 @@ mrt({ npcMask: select(isMain, vec4(maskAmount, 0, 0, 1), vec4(0, 0, 0, 0)) })
 The body only — the label is a billboard, and a border around it would read as a box floating
 overhead. Scaled by everything that takes an npc away, so the border leaves with them: `colorScale`,
 the `fold` of a map change, and `bodyTint`, which drains as they black out in `sight` and `sense` alike,
-so nothing outlines a figure that has gone black.
+so nothing outlines a figure that has gone black. As their room fades they are dithered away too (`stippled`), a
+dropped pixel writing no mask, so even through a see-through wall nobody in a dark room is outlined.
 
 Four things have to be true at once, each found the hard way:
 

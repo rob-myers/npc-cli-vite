@@ -239,6 +239,9 @@ catalogs:
       version: 5.0.9
 
 patchedDependencies:
+  '@xterm/addon-webgl@0.19.0':
+    hash: 09b7b09db1cc0ceb20e6d330677e2a35241ca326b843e9505578fb2ce45ebcc7
+    path: patches/@xterm__addon-webgl@0.19.0.patch
   javascript-stringify@2.1.0:
     hash: b11198b442eff5565c6f59c98fa445722bef7d14ffc9aecc1f691d0b1fb38e80
     path: patches/javascript-stringify@2.1.0.patch
@@ -415,7 +418,7 @@ importers:
         version: 0.11.0
       '@xterm/addon-webgl':
         specifier: ^0.19.0
-        version: 0.19.0
+        version: 0.19.0(patch_hash=09b7b09db1cc0ceb20e6d330677e2a35241ca326b843e9505578fb2ce45ebcc7)
       '@xterm/xterm':
         specifier: ^6.0.0
         version: 6.0.0
@@ -5719,7 +5722,7 @@ snapshots:
 
   '@xterm/addon-fit@0.11.0': {}
 
-  '@xterm/addon-webgl@0.19.0': {}
+  '@xterm/addon-webgl@0.19.0(patch_hash=09b7b09db1cc0ceb20e6d330677e2a35241ca326b843e9505578fb2ce45ebcc7)': {}
 
   '@xterm/xterm@6.0.0': {}
 

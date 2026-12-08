@@ -18,6 +18,20 @@ export const phaserSfx = {
     layer(ctx, sample("grip"), at + 0.14, out, 0.5, 0.9 * pitch);
     heft(ctx, at + 0.18, out, 0.2);
   },
+  /** Stowed: leather taking it, a knock as it seats, then the strap's snap */
+  holster({ ctx, at, pitch, sample }, out) {
+    layer(ctx, sample("grip"), at, out, 0.55, 0.8 * pitch);
+    noise(ctx, at, 0.12, out, 0.12, "bandpass", 1800, 0.04);
+    heft(ctx, at + 0.1, out, 0.3);
+    layer(ctx, sample("click"), at + 0.28, out, 0.3, 1.5 * pitch);
+  },
+  /** Drawn: the strap's snap undone, leather letting it go, and a sleeve's rustle */
+  draw({ ctx, at, pitch, sample }, out) {
+    layer(ctx, sample("click"), at, out, 0.3, 1.4 * pitch);
+    noise(ctx, at + 0.06, 0.1, out, 0.12, "bandpass", 2400, 0.03);
+    layer(ctx, sample("grip"), at + 0.06, out, 0.45, 1.1 * pitch);
+    layer(ctx, sample("cloth"), at + 0.12, out, 0.3, pitch);
+  },
   /** A snap of current as it holds at full */
   charged({ ctx, at }, out) {
     noise(ctx, at, 0.03, out, 0.3, "bandpass", 3200);

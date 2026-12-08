@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./clips": "./src/clips.ts",
     "./icon": "./src/icon/index.ts",
     "./starship-symbol": "./src/starship-symbol/index.ts"
   },

@@ -554,6 +554,9 @@ const halfSneak = {
   kneeOut: 20,
 };
 
+/** The half crouch's stride: the sneak's, with long alternating steps */
+const halfStride = { ...halfSneak, stagger: 0, stride: 11, duty: 0.65, lift: 1.2, sway: 0.2, bob: 0.3 };
+
 /** The half crouch's strafe, either way: its feet staggered as it stands, the left ahead */
 const halfStrafe = {
   down: 3.8,
@@ -644,17 +647,14 @@ const crouchClips = {
   crouch_half_walk: crouchWalk("crouch_half_walk", halfSneak),
   /** The half crouch's gait: long steps, the feet alternating, each step's foot well ahead of the other */
   crouch_half_stride: {
-    ...crouchWalk("crouch_half_stride", {
-      ...halfSneak,
-      stagger: 0,
-      stride: 11,
-      duty: 0.65,
-      lift: 1.2,
-      sway: 0.2,
-      bob: 0.3,
-    }),
+    ...crouchWalk("crouch_half_stride", halfStride),
     bases: { crouch_half_stride: "crouch_half_walk" },
     own: true,
+  },
+  /** The half crouch's run: the stride's steps quickened, the hips further back, leant a little further */
+  crouch_half_run: {
+    ...crouchWalk("crouch_half_run", { ...halfStride, lean: 36, back: 1.5 }),
+    bases: { crouch_half_run: "crouch_half_stride" },
   },
   crouch_half_strafe_right: crouchStrafe("crouch_half_strafe_right", halfStrafe),
   crouch_half_strafe_left: {
@@ -1074,6 +1074,9 @@ const frontLeeway: Partial<Record<string, number>> = {
 };
 /** Metres a lain fidget may reach up past its base's box: up is their front */
 const upLeeway: Partial<Record<string, number>> = {};
+/** Metres a take may reach behind, and below the floor, past its base's box: hips held further back */
+const backLeeway: Partial<Record<string, number>> = { crouch_half_run: 0.01 };
+const downLeeway: Partial<Record<string, number>> = { crouch_half_run: 0.01 };
 
 //#endregion
 
@@ -1423,6 +1426,8 @@ const outside = takes.filter(([clip, base]) => {
   const [own, room] = [boxOf(clip, written, "head"), boxOf(base, written).expandByScalar(0.005)];
   room.min.z -= frontLeeway[clip] ?? 0; // -z is ahead
   room.max.y += upLeeway[clip] ?? 0;
+  room.max.z += backLeeway[clip] ?? 0;
+  room.min.y -= downLeeway[clip] ?? 0;
   const fits = room.containsBox(own);
   console.log(`${clip}: ${box(own)}, ${fits ? "within" : "OUTSIDE"} ${base}'s ${box(room)}`);
   return !fits;

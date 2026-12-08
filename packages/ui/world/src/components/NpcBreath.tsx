@@ -18,6 +18,10 @@ export default function NpcBreath() {
           const npc = w.n[npcKey];
           const { breath } = npc.anim;
           if (!(breath.amount > 0)) continue; // nearly everyone, nearly always
+          // faded with their room, as their body is, unless lit
+          const lit = npc.npcLit.value * w.view.litNpcsEnabled.value;
+          const seen = Math.max(w.view.fadeRoomsFx.visibilityOf(npc.roomSlot.value), lit);
+          if (seen === 0) continue;
           breath.chest ??= npc.group?.getObjectByName("chest") ?? null;
           if (breath.chest === null) continue;
           // this frame's, which the render has yet to work out
@@ -31,7 +35,7 @@ export default function NpcBreath() {
           const shown = breath.amount * breath.amount * (3 - 2 * breath.amount);
           nowData[i * 4] = breath.full;
           nowData[i * 4 + 1] = breath.drive;
-          nowData[i * 4 + 2] = breath.glow * shown;
+          nowData[i * 4 + 2] = breath.glow * shown * seen;
           nowData[i * 4 + 3] = breath.reach;
           i++;
         }

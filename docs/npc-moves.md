@@ -59,3 +59,10 @@ Only these are `auto`:
 - `separate`'s yielder walking back to where they paused (`docs/separate.md`).
 
 A redirect is no move of its own. It bends a walk already under way, sending no `started-moving` (Via a corner). A paused move resumed is its own move walked on, `auto` as it was. `act`'s moves, e.g. `act patrol`, are not yet `auto`, so they end a pose.
+
+## Stuck
+
+A walk fails `stuck` once it has made little headway for `stuckDuration` (0.8s) in all, after `stuckGrace` (`updateStuck`, `NPCs.tsx`).
+
+- Headway is measured over `stuckWindow` (0.1s), not a frame: under `maxSpeed.walkStill` there is still, `shuffleStill` for a shuffle. So a jitter back and forth, e.g. caught on a navmesh vertex, is still.
+- Within `circling` of the target, getting no nearer for as long is circling. It fails only whilst another npc stands on the target (`isTargetOccupied`).

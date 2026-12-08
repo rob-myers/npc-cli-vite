@@ -94,4 +94,4 @@ const openStorageKey = "breath-controls-open";
 
 const sliderKeys = Object.keys(breathTuneRanges) as (keyof typeof breathTuneRanges)[];
 
-const decimals = { rate: 0, inhale: 2, reach: 3, glow: 2 } satisfies Record<keyof BreathTune, number>;
+const decimals = { rate: 1, inhale: 2, reach: 3, glow: 1 } satisfies Record<keyof BreathTune, number>;

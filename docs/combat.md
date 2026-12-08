@@ -16,8 +16,11 @@ shooting. The ONLY doc for it. Carrying items and the bar are in `docs/inventory
 Two crouches: `crouch_half`, a crouch leant forward, the feet level and the hips back, and `crouch_cover`, a full
 squat behind cover such as a sofa. Each keeps its knees within 0.2m ahead, inside the navmesh's edge by low cover.
 Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as
-`anim.crouchLevel`, `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in that
-crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep.
+`anim.crouchLevel`, `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in
+that crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep. Half
+crouched and `fast`, straight ahead, they run (`crouch_half_run`, 1.2 m/s): the stride's steps quickened, hips further
+back, leant a little further. Its box is the stride's, bar 0.01 behind and below. A drop to a full crouch ends the
+run. So does a raised phaser, as a half-crouch strafe never runs (`docs/npc-strafe.md`).
 Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of `halfSneak` and `halfStrafe` in
 `gen-clip-keys`). So a hand reaches 0.37m ahead at most, short of where low cover drops them to a full crouch.
 
@@ -160,11 +163,15 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   wall. Not whilst it has psi or a reach, nor whilst tucked.
 - **Raised by a wall** (`armHit`), or lowered stood still, the arm goes by way of `sitArmVia`, as sat at a table
   (`byWall` in `setUpper`). Their stance waits until the arm is up. Else either swings the hand out through the wall.
+  A flip folded in (crouched or running) folds back out instead, else its forearm swings out as it comes down.
   An arm the stance holds straight, e.g. `phaser_aim`'s, drops its elbow instead of drawing it back
   (`sitArmVia.straight`).
 - **How fast.** Over `drawInSecs` (0.3s). Crouched, or with contact due before the next poll (`npcSoon`), over
   `quickDrawInSecs` (0.12s). By a wall, door or obstacle, over `wallDrawInSecs` (0.11s), as the gun may be in it
   already.
+- **Walking at a wall, between polls** (`leadWall`, `tuck` only). The wall the last cast found nears by how far they
+  have come since, along its bearing, so each tick works out the draw-in needed with no ray. Led by `wallDrawInSecs`,
+  it is followed at once, never eased: eased, the gun reached through the wall first.
 
 | | someone in the way | drawn in is |
 | --- | --- | --- |

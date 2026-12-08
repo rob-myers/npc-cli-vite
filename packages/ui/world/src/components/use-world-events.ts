@@ -31,6 +31,7 @@ import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcReach from "./npc-reach";
+import * as npcShove from "./npc-shove";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
 
@@ -368,8 +369,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         return arm?.key === "psi" && arm.target === 1;
       },
       makeWayFor(npc) {
-        for (const { npc: other, to } of npc.anim.inTheWay())
-          void state.move({ npcKey: other.key, to, fast: true, near: true }).catch(() => {}); // else they stay put
+        /** Lain already, e.g. getting up, they are pushed off */
+        const lain = npc.anim.fall?.landed === true;
+        const moves = npc.anim.inTheWay().map(({ npc: other, to }) => {
+          const walk = () => state.move({ npcKey: other.key, to, fast: true, near: true });
+          return (lain ? npcShove.stumbleOff(w, other, to, npc.key).catch(walk) : walk()).catch(() => {}); // else they stay put
+        });
+        return moves.length === 0 ? null : Promise.all(moves).then(() => {});
       },
       async move(opts) {
         if (w.client === true) throw Error("mirrored"); // the server moves them
@@ -1049,6 +1055,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-hit":
           case "npc-hurt":
           case "npc-shot":
+          case "npc-shoved":
+          case "phaser-stowed":
           case "psi-action":
           case "sidestep":
           case "speech":
@@ -1642,6 +1650,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           else void npc.fadeSpawn({ at: helper.parseGroundPoint(near.position) }).catch(warn);
         }
       },
+      shove(opts) {
+        return npcShove.shove(w, opts);
+      },
       shuffleClear(npcKey, otherKey) {
         const [npc, other] = [w.n[npcKey], w.n[otherKey]];
         if (npc === undefined || other === undefined) return;
@@ -1791,18 +1802,22 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       syncNpcRoomSlots() {
         const fx = w.view.fadeRoomsFx;
+        const now = fx.now?.() ?? 0; // none on a fade object from before a hot reload
         // Every npc, not just the player: an npc MOVES between rooms, so where they stand is a
         // uniform of their own rather than an attribute fixed when the map loaded
         for (const npc of Object.values(w.n)) {
           const at = w.npc.npcToRoom.get(npc.key);
           const next = at === undefined ? alwaysShownSlot : slotOf(at.gmId, at.roomId);
-          if (next === npc.roomSlot.value) continue;
           // Somebody walking INTO a room that is still arriving keeps the room they came from,
           // which is all there — else they would dim on the threshold, waiting on a room they are
           // already standing in. They take the new one the moment it lands, which is why this runs
           // on the tick as well as on the events that move people between rooms
-          if (fx.isArriving(next) === true && fx.hasArrived(npc.roomSlot.value) === true) continue;
-          npc.roomSlot.value = next;
+          const moved = next !== npc.roomSlot.value;
+          if (moved && !(fx.isArriving(next) === true && fx.hasArrived(npc.roomSlot.value) === true))
+            npc.roomSlot.value = next;
+          // a lit npc keeps their colour as their room fades
+          const lit = npc.npcLit.value * w.view.litNpcsEnabled.value > 0;
+          npc.setHidden(lit === false && now >= (fx.hiddenFrom?.(npc.roomSlot.value) ?? Infinity));
         }
         // those in the player's room are lit more
         if (w.npc != null) w.npc.playerRoom = w.n[w.player.key]?.roomSlot.value ?? neverShownSlot;
@@ -2221,8 +2236,8 @@ export type State = {
   getPoint(npcKey: string): Meta<JshCli.GroundPoint>;
   /** Takes them off their doable toward where they face, with no walk after: the hud-toast's "x" */
   getUp(npcKey: string): Promise<void>;
-  /** Whoever living is where `npc` falls dead steps aside, the player too — see `anim.inTheWay` */
-  makeWayFor(npc: Npc): void;
+  /** Whoever living is where `npc` falls or lies moves off, the player too. `null` if none — see `anim.inTheWay` */
+  makeWayFor(npc: Npc): null | Promise<void>;
   move(opts: JshCli.MoveOpts): Promise<void>;
   /** Stops a walk as if arrived, its `move` still pending. `false` if not walking */
   pauseMove(npcKey: string): boolean;
@@ -2278,6 +2293,8 @@ export type State = {
   navNear(p: Geom.VectJson, within?: 0.1 | 4): null | Geom.VectJson;
   /** The key of the obstacle a doable stands on or in, e.g. its chair, as `obstacleKey`: a fade onto or off it may pass through it */
   obstacleKeyOf(decorKey: undefined | null | string): null | string;
+  /** `npcKey` walks up to `at` and shoves them: they stumble away, or `down` are knocked over — see `npc-shove` */
+  shove(opts: JshCli.ShoveOpts): Promise<void>;
   /** Shuffles `npcKey` off `otherKey` to `dist.overlapClear` from them. A failure leaves them be */
   shuffleClear(npcKey: string, otherKey: string): void;
   /** Steps them on the spot to `groundPoint`, a short way, keeping their facing — see `canShuffle` */

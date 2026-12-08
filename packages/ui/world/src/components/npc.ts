@@ -1,3 +1,4 @@
+import { isScpClipPrefix } from "@npc-cli/media";
 import type { UseStateRef } from "@npc-cli/util";
 import { geomService } from "@npc-cli/util/geom-service";
 import { keys, mapValues } from "@npc-cli/util/legacy/generic";
@@ -32,7 +33,8 @@ import {
   otherNpcLabelColor,
   poseConfig,
 } from "../const.npc";
-import { bodyShapeOf, setBodyShape } from "../service/geometry";
+import { bodyShapeOf } from "../service/body-shape";
+import { setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
 import { bodyPartPoint } from "../service/phaser-beam";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";
@@ -100,6 +102,8 @@ export class Npc {
   /** `1` in the player's room, eased — see `NpcAnimation.tickRoomLit` */
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
+  /** Their room is dark, so nothing of them is drawn — see `syncNpcRoomSlots` */
+  hidden = false;
   /** skin selection */
   skinIndexUniform: ReturnType<typeof uniform<"float", number>>;
   /** `1` to show the head overlay's sides from within too */
@@ -182,6 +186,11 @@ export class Npc {
 
   get clips() {
     return this.skinClips ?? this.w.npc.clips;
+  }
+
+  /** A statue, never seen to move: one whose skin warps it, e.g. 173 — see `statueFrames` */
+  get isStatue() {
+    return this.warpSecs !== null;
   }
 
   /** Which layer of the label texture array is theirs: their pick id */
@@ -503,18 +512,12 @@ export class Npc {
     return out.copy(this.position).setY(this.position.y + this.labelYShiftUniform.value * npcScale);
   }
 
-  /** Slide by `delta` from where they stand, stopped by walls and doors they cannot pass — `null` without an agent */
-  getSlideResult(delta: Geom.VectJson) {
+  /** Slide by `delta` from where they stand, stopped by walls and doors `filter` won't pass — `null` without an agent */
+  getSlideResult(delta: Geom.VectJson, filter = this.queryFilter) {
     const { nodeRef } = this;
     if (nodeRef === null) return null;
     const { x, z } = this.position;
-    const result = moveAlongSurface(
-      this.w.nav.navMesh,
-      nodeRef,
-      [x, 0, z],
-      [x + delta.x, 0, z + delta.y],
-      this.queryFilter,
-    );
+    const result = moveAlongSurface(this.w.nav.navMesh, nodeRef, [x, 0, z], [x + delta.x, 0, z + delta.y], filter);
     return { ...result, groundPoint: { x: result.position[0], y: result.position[2] } };
   }
 
@@ -527,6 +530,7 @@ export class Npc {
 
     // overwrite
     this.skinnedMesh = group.children[0] as THREE.SkinnedMesh;
+    this.skinnedMesh.visible = this.hidden !== true; // a fresh mesh, e.g. a new skin, as dark as their room
     this.position = this.skinnedMesh.position;
     this.rotation = this.skinnedMesh.rotation;
     this.anim.mixer = new THREE.AnimationMixer(group);
@@ -563,7 +567,7 @@ export class Npc {
         const { area } = getNodeByRef(navMesh, nodeRef);
         if (nodeRef === this.nodeRef || isDoorAreaId(area) === false) return true;
         const door = this.w.door.byKey[decodeDoorAreaId(area).gdKey];
-        return door !== undefined && this.w.door.isOpen(door.gmId, door.doorId);
+        return door !== undefined && this.w.door.isHeadedOpen(door); // opening, it will be by the time they reach it
       },
     };
   }
@@ -739,6 +743,13 @@ export class Npc {
     return { room: hit.t * depth, square: Math.abs(nx * sx + nz * sz), dir };
   }
 
+  /** Hidden whilst their room is dark: their mesh is not drawn, as nothing of them would show */
+  setHidden(hidden: boolean) {
+    if (hidden === this.hidden) return;
+    this.hidden = hidden;
+    if (this.skinnedMesh != null) this.skinnedMesh.visible = hidden === false;
+  }
+
   setBubbleHeight(y: number) {
     this.bubbleOffset.y = y;
   }
@@ -809,6 +820,7 @@ export class Npc {
     const base = this.w.npc.clips;
     const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
     const prefix = typeof meta.clips === "string" ? meta.clips : null;
+    if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadLazyClips(); // then syncs again
     this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
     this.skinClips =
       prefix !== null || this.muzzleAvoid === "tuck"

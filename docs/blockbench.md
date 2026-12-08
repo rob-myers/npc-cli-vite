@@ -21,10 +21,21 @@ Npc models are made in Blockbench, which Claude Code can drive through an MCP pl
 ![exporting a smooth curve](blockbench/sample-rate.svg)
 
 The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it as glTF to `current.gltf` beside it: ascii, embedded textures, armature, animations.
+- **Export with NPC Preview at base**, the victim shown, else its swapped materials and reshaped cubes may reach the file (see Previewing skins).
 - **Export at rest.** Show the default pose first (`Animator.showDefaultPose()`, Edit mode alone is not enough). The glTF takes the pose on show as its bind pose, and a posed one breaks every reshaped body (`docs/skins.md`), e.g. a forearm lying across the chest.
 - **Animation Sample Rate is 48** (Settings, Export). A smooth (catmullrom) curve is sampled at that rate, but the exporter drops any sample within one interval of a keyframe. Many clips have keyframes every 1/12s, so at the default 24 nearly every sample is dropped, and the curve becomes straight lines. At 48 every 1/24s sample is kept, and each clip plays as Blockbench previews it.
 - A DEV World loads `current.gltf`, and refetches it on each export (`docs/mcp.md`).
-- The dev server, and the pre-commit hook, write `current.glb` from it (`gen-current-glb`), which production loads. It is deduped, pruned and resampled: a keyframe its neighbours' line matches to within about 2° goes (`resampleTolerance`, 5e-4). That keeps it smaller than a 24 export's, about 77KB brotlied.
+- The dev server, and the pre-commit hook, write `current.glb` from it (`gen-current-glb`), which production loads. It is deduped, pruned and resampled: a keyframe its neighbours' line matches to within about 2° goes (`resampleTolerance`, 5e-4). That keeps it smaller than a 24 export's, about 104KB brotlied.
+- **Lazy clips** go in `current-lazy.glb` instead (`isLazyClip`, in `@npc-cli/media/clips`): the SCPs' own and the attacks' (`attack_*`), with the bones alone, about 112KB brotlied.
+  - It loads once a skin with `clips` meta is worn (`w.npc.loadLazyClips`). Until then they play the shared clips.
+  - A DEV World holds them back from the gltf alike. The debug menu's **animations**, **suppress lazy** keeps them unloaded, as a slow network would.
+- A clip they must show at once stays in `current.glb` (`lazyEagerClips`), e.g. `scp_173_breathe`: a statue must never be seen breathing.
+- **The victim rig.** `current.bbmodel` holds a second rig, `victim` (bones `victim_*`), resting in front of the main one, facing it. An attack clip keys both, the attacker on the main rig.
+  - `gen-current-glb` splits each attack clip: the victim's keys become a clip of their own, `{name}_victim` (`victimClipOf`), on the main rig's bones. A clip that keys only the victim, e.g. a stumble, leaves that alone.
+  - Each victim clip carries `extras.pairAt = { x, z, turn }`: where the victim rests in the attacker's frame, in glTF units (`clip.userData.pairAt` in three). Its root's translation keys are taken from that rest.
+  - Blockbench writes the victim group's turn twice, on its mesh node and on the group beneath. So `pairAt` is read from each rig's topmost node.
+  - Then the victim rig is dropped. A DEV World loading `current.gltf` splits alike (`splitVictimClips`, `service/victim-clips.ts`).
+  - Victim keys on any other clip are dropped with a warning.
 - Compare sizes with `pnpm compare-brotli packages/media/src/blockbench/current/current.glb`.
 
 ## A new clip
@@ -35,6 +46,23 @@ The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it 
 4. A clip that mirrors another, e.g. a left-handed take, is not made in Blockbench. It goes in `fromAnimationClipKey` and the fade table as usual, and in `mirroredClips` by the clip it mirrors (see Mirrored clips).
 
 `talk_left` is the left arm talking: a 2.4s loop of the forearm raised and beating, with an open gesture midway. It moves `leftarm` and `leftforearm` alone, so it plays beside a right arm's pose.
+
+## Previewing skins
+
+A Blockbench plugin shows a rig in an npc's skin and body shape. It changes only what Blockbench draws, so nothing is saved or exported.
+
+- **Building it.** Its source is `scripts/src/blockbench/npc-preview.ts`. `pnpm exec gen-blockbench-plugin` bundles it into `scripts/blockbench/npc-preview.js` (`--watch` rebuilds on each save). The output is not committed.
+- **Loading it.** Load the built file once via File › Plugins › Load Plugin from File. After a rebuild, reload it from the Plugins dialog.
+- **The panel.** **NPC Preview** has two pickers: the attacker (the main rig, `root`) and the victim (the `victim` rig: a click on its label hides it, after which the attacker's picker reads **Skin**). Each is the project's own texture until chosen. The choices are kept for the next time Blockbench opens.
+- **Skins.** A skin is its svg drawn at 256px, else its png scaled up. Each pixel is opaque or clear, as the World cuts at 0.9 alpha.
+- **Body shape.** The skin meta's `scale` and `height` scale the rig, as `syncSkinShape` does. Its `limbs`, `legs`, `body`, `head` and the rest shape the cubes through `shapePositions` (`service/body-shape.ts`), the World's own code.
+- **The skin list.** It comes from `packages/media/src/skin/manifest.json`, found beside the open project, and is read again whenever a project opens. **Refresh skins** reads it on demand.
+- **What it depends on.** Change these with the plugin, then rebuild it:
+  - `service/body-shape.ts`, imported. It must stay free of imports, as the plugin bundles it.
+  - The npc material's 0.9 alpha cut (`alphaTestNode` in `npc-material.ts`), copied in `cutAlpha`.
+  - The skin manifest's form, `byKey` entries with `filename` and `meta`.
+- **What it leaves out.** It draws Blockbench's own shading, so the World's lighting, `fx`, eyes and overlay back faces are not shown. A DEV World refetches `current.gltf` on each export, so check the final look there.
+- **Blockbench's `require`.** Blockbench lends a plugin `require` in its scope, not as a global, so the plugin reaches it by a direct `eval`.
 
 ## Previewing a pose with the phaser
 
@@ -53,7 +81,7 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - Key every bone, even if only at rest, and `skeleton-root`'s position too. A bone a clip leaves unkeyed stays wherever the last clip left it, so they float or lean.
 - Keep it upright and within the run's reach (`x` within ±6.58 px, `z` from -11.1 to 1.4 px): nothing prone.
 - A skin's `muzzleAvoid=tuck` meta plays `phaser_aim_tuck` or `phaser_aim_draw_in` in place of `phaser_aim_avoid` (`docs/combat.md`, Which clip). `phaser_aim_tuck`: drawn in, the gun is held tight to the chest, still pointing ahead. Its forearm has the world orientation of `phaser_aim`'s. Its chest turns the right shoulder back 40°, added to the pose's (`upperAddsTorso`), its right arm turned back as much. Stood still, the hips and legs take 25° of it (`bladeConfig`, `tickBlade`).
-- An idle that reaches further, e.g. hands held at a hunched face, can take a drawn-in take, `{prefix}_breathe_avoid`. Whilst another stands within `poseConfig.idleNear` (1 m), and `holdSecs` after, it plays instead (`syncIdleAvoid` in `NPCs`), as a pose's `avoid` does.
+- An idle that reaches further, e.g. hands held at a hunched face, can take a drawn-in take, `{prefix}_breathe_avoid`. Whilst another stands in front, within `poseConfig.idleNear` (1 m) ahead and `idleWide` (0.5 m) to either side, and `holdSecs` after, it plays instead (`syncIdleAvoid` in `NPCs`), as a pose's `avoid` does.
 - `scp_173_breathe`: a statue. Stood rigid, a head snaps aside for a frame now and then. It has no walk: it is placed, never seen to move.
 - `scp_049_*`: upright, the hands clasped behind, the head tilting as it studies. Its walk is a deliberate stride, arms still.
 - `scp_035_*`: too still, the head tilting with too much interest then snapping back, a forearm twitching. Its walk is too smooth: no bob, no sway.
@@ -68,7 +96,7 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - `scp_939_*`: a low stalk, crouched deep, the clawed arms hanging forward. Its idle tilts its eyeless head one way and the other to listen, and tips it back and holds, as if mimicking a voice. Its walk creeps on the walk's own legs, crouched, the head level. It is `height=1.4`, `agentRadius=1.75`: kept within about 0.4 m. Not on all fours: its body would reach 1.5 m ahead of its centre, past any crowd radius.
 - `scp_457_*`: a man of fire. Its idle sways in a slow wave rising from hips to head, a fine flicker on sharp keys through the head, and the arms rising and falling all the while, out of step, elbows bending so the hands lift toward the shoulders rather than reaching out. Its walk strides hard, the torso twisting, the arms swinging wide, flickering too. Its skin's meta has `agentRadius=1.5`.
 - `scp_682_*`: a restless predator in a deep crouch, its head level. Over a 6s idle the head weaves like a snake, then holds, then snaps at 3s. A shudder runs up the body at 4.5s, its regeneration. The chest swells slowly and empties fast, and the claws twitch. The snap and shudder are linear keys, so they stay sharp. Its walk is a stalk on the walk's own legs, crouched and splayed, the shoulders rolling against each step while the head stays locked forward. Its skin's meta has `agentRadius=1.75`, the most the crowd allows: keep every part within about 0.42 m of its centre, or it reaches into others.
-- `scp_106_*`: stooped and slack, the head lolling, the arms limp. Its walk limps, the right leg dragging stiff.
+- `scp_106_*`: stooped and slack, the head lolling, the arms limp. Its walk limps, the right leg dragging stiff. Its stoop reaches about 0.5 m ahead, so `scp_106_breathe_avoid` draws it up straight, the head raised, to about 0.25 m.
 
 ## The duck
 
@@ -88,6 +116,18 @@ Some clips are made at load by mirroring another, so they are in neither the `.b
 - **Editing one.** Edit the clip it mirrors: its mirror follows on the next export. Never make the mirror in Blockbench too, as the made one replaces it.
 - **Not for** clips whose sides differ on purpose, e.g. `strafe_*`, `shuffle_step_*` and `run_strafe_*`, whose lead foot or timing differs. Nor for one holding something in a hand: the item stays in the right hand whilst the arms swap.
 - `gen-clip-keys` writes only the right crouch strafes. Their left ones are mirrored at load.
+- Lazy clips are mirrored as they load (`loadLazyClips`), e.g. `attack_brace_right_victim` and `attack_stumble_right_loop_victim` from the left's.
+
+## Attack clips
+
+An attack clip keys both rigs, else the victim's alone, e.g. a stumble (see The victim rig). See `docs/scp-attacks.md` for how they play.
+
+- **Stumble loops travel.** `attack_stumble_{forward,back,left}_loop` step for real: each planted foot sweeps steadily under the body for half the cycle, the other swinging back lifted. A loop stepping on the spot skates however it is paced.
+  - Their legs were solved per frame, every 1/24s: the ankles to a planted sweep and a lifted swing, the thigh and shin by two-bone IK. Sideways, the thigh's roll too.
+  - Their sway is in the hips, never the root: the root pivots at head height, so turning it swings the feet.
+  - The hips sit a little lower than at rest, so the legs reach the stride.
+  - Each loop is paced by `shoveConfig.stumbleStride`, measured in the game: twice a planted foot's sweep. Re-measure it after editing one.
+- **Braces.** `attack_brace_{back,forward,left}` teeter from the ankles and catch themselves, the feet planted. The impulse travels down: the chest, then the stomach, then the hips. They reach the way they are pushed, never towards the shover, nor much to either side: check the victim's box over the clip against its rest pose.
 
 ## The run
 

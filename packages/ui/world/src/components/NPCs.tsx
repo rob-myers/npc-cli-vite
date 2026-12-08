@@ -1,4 +1,4 @@
-import { url } from "@npc-cli/media";
+import { isLazyClip, url } from "@npc-cli/media";
 import { type UseStateRef, useStateRef } from "@npc-cli/util";
 import { devCacheBust, getDevCacheBustQueryParam } from "@npc-cli/util/fetch-parsed";
 import { geomService } from "@npc-cli/util/geom-service";
@@ -31,6 +31,7 @@ import {
   closestPolyByAccuracy,
   crowdConfig,
   defaultBreathTune,
+  defaultFadeSecs,
   defaultIdleAnimationClipKey,
   fromAnimationClipKey,
   mirroredClips,
@@ -56,6 +57,7 @@ import { npcJointToPickGreen } from "../service/pick";
 import { neverShownSlot } from "../service/room-slots";
 import { drawLoadingSkin, loadSkinSheetsEach, loadSkinSliceSheets } from "../service/skin-sheets";
 import { getWorldStore } from "../service/storage";
+import { splitVictimClips } from "../service/victim-clips";
 import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
@@ -87,6 +89,9 @@ export default function NPCs() {
       gltf: null,
       gltfHash: 0,
       restored: false,
+      lazyClipsFor: null,
+      lazyClipsLoading: null,
+      lazyClipsSuppressed: import.meta.env.DEV && getWorldStore(w.key).read().suppressLazyClips,
       skin: {
         manifest: { byKey: {} } as AssetsSkinManifestType,
         entries: [] as SkinSheetEntry[],
@@ -369,6 +374,8 @@ export default function NPCs() {
             agent.position[2] = npc.position.z;
             if (npc.isMoving() === true) npc.setHardPin(true); // a walk begun whilst pinned ends at once
             npc.anim.speed = 0;
+            // moved by hand, e.g. stumbling, their body follows into a doorway's sensor
+            positions.push(npc.bodyUid, npc.position.x, npc.position.y, npc.position.z);
             continue;
           }
           // ignore obstacles when nearly arrived to avoid slow-down near nav-edges
@@ -428,12 +435,12 @@ export default function NPCs() {
 
           if (npc.anim.fast === true) {
             // to arrive they walk in — see `walkIn`; gliding through, they keep running
-            const { maxSpeed, walkIn } = agentConfig;
+            const { walkIn } = agentConfig;
             const t =
               npc.anim.arrive === true && npc.via == null ? (targetDist - walkIn.to) / (walkIn.from - walkIn.to) : 1;
             // strafing, as fast as this heading allows
             const strafing = npc.anim.strafing === true;
-            const walk = strafing ? npc.anim.strafeTop.walk : maxSpeed.walk;
+            const walk = strafing ? npc.anim.strafeTop.walk : npc.anim.walkSpeed();
             const run = strafing ? npc.anim.strafeTop.run : npc.anim.runSpeed();
             agent.maxSpeed = walk + (run - walk) * Math.max(0, Math.min(1, t));
           }
@@ -595,6 +602,58 @@ export default function NPCs() {
         if (npc.anim.face.aim?.untilRest === true) npc.anim.face.aim = null;
 
         return npc;
+      },
+      loadLazyClips() {
+        const { gltf } = state;
+        if (gltf === null || state.lazyClipsSuppressed) return Promise.resolve();
+        if (state.lazyClipsFor === gltf) return state.lazyClipsLoading ?? Promise.resolve();
+        state.lazyClipsFor = gltf;
+        return (state.lazyClipsLoading = (async () => {
+          try {
+            // DEV's gltf has them, held back from `clips` so they load as in production
+            const dev = getModelUrl() === url.currentGltf;
+            const { animations } = await (dev ? gltf : new GLTFLoader().loadAsync(devCacheBust(url.currentLazyGlb)));
+            if (state.gltf !== gltf || state.lazyClipsFor !== gltf) return; // a newer model, or suppressed
+            const clips = {} as Record<AnimationClipKey, THREE.AnimationClip>;
+            for (const clip of animations) if (isLazyClip(clip.name)) clips[clip.name as AnimationClipKey] = clip;
+            for (const [key, from] of entries(mirroredClips))
+              if (from !== undefined && from in clips) clips[key] = mirrorClip(clips[from], key);
+            Object.assign(state.clips, clips);
+            Object.assign(state.headYByPose, headYByPoseOf(gltf.scene, clips));
+            state.resyncSkinClips();
+          } catch (e) {
+            state.lazyClipsFor = null;
+            console.error("[NPCs] current-lazy.glb failed to load", e);
+          }
+        })());
+      },
+      resyncSkinClips() {
+        const fade = w.disabled ? 0 : defaultFadeSecs; // a fade never moves whilst paused
+        for (const npc of Object.values(state.npc)) {
+          const prev = npc.clips;
+          npc.syncSkinClips();
+          if (npc.group === null || npc.clips[npc.anim.pose] === prev[npc.anim.pose]) continue;
+          // `setPose` fades out only clips of their new set
+          const kept = new Set(Object.values(npc.clips));
+          for (const clip of Object.values(prev)) {
+            const action = kept.has(clip) ? null : npc.anim.mixer.existingAction(clip);
+            if (action === null) continue;
+            if (fade === 0) action.stop();
+            else action.fadeOut(fade);
+          }
+          npc.anim.setPose(npc.anim.pose, { fade, force: true });
+          npc.anim.poseNow();
+        }
+        w.r3f?.invalidate();
+      },
+      suppressLazyClips(suppressed) {
+        state.lazyClipsSuppressed = suppressed;
+        getWorldStore(w.key).patch({ suppressLazyClips: suppressed });
+        if (suppressed === false) return void state.loadLazyClips();
+        state.lazyClipsFor = null;
+        state.lazyClipsLoading = null;
+        for (const key of keys(state.clips)) if (isLazyClip(key)) state.clips[key] = emptyAnimationClip;
+        state.resyncSkinClips();
       },
       liftBunkLabels() {
         const lies = Object.values(w.decor.byKey).filter(
@@ -816,9 +875,14 @@ export default function NPCs() {
         const now = w.gameTime.now();
         // by room, not the crowd's neighbours, whose range is shorter
         const { x, z } = npc.position;
-        const close = state.near
-          .inReach(npc.key)
-          .some((o) => (o.position.x - x) ** 2 + (o.position.z - z) ** 2 < poseConfig.idleNear ** 2);
+        const [fx, fz] = [-Math.sin(npc.rotation.y), -Math.cos(npc.rotation.y)];
+        const { idleNear, idleWide } = poseConfig;
+        // only someone in front, where the idle reaches
+        const close = state.near.inReach(npc.key).some((o) => {
+          const [dx, dz] = [o.position.x - x, o.position.z - z];
+          const ahead = dx * fx + dz * fz;
+          return ahead > 0 && ahead < idleNear && Math.abs(dx * fz - dz * fx) < idleWide;
+        });
         if (close) avoid.until = now + poseConfig.holdSecs;
         const next = avoid.until > now ? avoid.drawn : avoid.calm;
         const key = defaultIdleAnimationClipKey;
@@ -865,6 +929,11 @@ export default function NPCs() {
         if (Math.abs(deltaAngle(npc.rotation.y, target)) > npcConfig.angle.turnBeforeMove) {
           await npc.look({ at });
         }
+      },
+      async untilLazyClips() {
+        if (state.lazyClipsSuppressed) throw Error("lazy clips suppressed");
+        await state.loadLazyClips();
+        if (state.gltf === null || state.lazyClipsFor !== state.gltf) throw Error("lazy clips failed to load");
       },
       updateIdleOverlap(npc, delta) {
         const { last } = npc;
@@ -927,7 +996,7 @@ export default function NPCs() {
         const cacheBust = getDevCacheBustQueryParam();
         const [gltf, skinManifest] = await Promise.all([
           // busted too, so a devtools reset reloads the model — it is self-contained
-          new GLTFLoader().loadAsync(devCacheBust(getModelUrl())),
+          new GLTFLoader().loadAsync(devCacheBust(getModelUrl())).then((gltf) => (splitVictimClips(gltf), gltf)),
           fetch(`/skin/manifest.json${cacheBust}`).then(async (r) => AssetsSkinManifestSchema.parse(await r.json())),
         ]);
         const sheetImages = loadSkinSheetsEach(w.sheets, skinManifest, cacheBust);
@@ -983,7 +1052,7 @@ export default function NPCs() {
 
     state.gltf = queryData.gltf;
 
-    const anims = queryData.gltf.animations;
+    const anims = queryData.gltf.animations.filter(({ name }) => !isLazyClip(name)); // see `loadLazyClips`
     const clips = mapValues(
       fromAnimationClipKey,
       (_, clipName) => anims.find((c) => c.name === clipName) ?? emptyAnimationClip,
@@ -1002,8 +1071,8 @@ export default function NPCs() {
     );
     /** on new clips show the pose afresh: carrying each old action over revives one caught fading out */
     for (const npc of Object.values(state.npc)) {
-      npc.anim.moveClip = clips[npc.anim.moveClip.name as AnimationClipKey] ?? clips.walk;
-      npc.anim.idleClip = clips[npc.anim.idleClip.name as AnimationClipKey] ?? clips[defaultIdleAnimationClipKey];
+      npc.anim.moveClip = clips[keyOfClip(npc.anim.moveClip)] ?? clips.walk;
+      npc.anim.idleClip = clips[keyOfClip(npc.anim.idleClip)] ?? clips[defaultIdleAnimationClipKey];
       npc.syncSkinClips?.(); // their skin's clips, from the new ones
       if (staleClips.length === 0 || npc.group === null) continue; // unmounted: the mount shows it
       const posed = staleClips.find((clip) => clip.name === npc.anim.pose);
@@ -1070,6 +1139,12 @@ export type State = {
   gltf: GLTF | null;
   /** DEV: hash of the gltf the npc meshes were built from — see `devHotReload` */
   gltfHash: number;
+  /** The model whose lazy clips are loaded or loading — see `loadLazyClips` */
+  lazyClipsFor: GLTF | null;
+  /** DEV: whether lazy clips stay unloaded — see `suppressLazyClips` */
+  lazyClipsSuppressed: boolean;
+  /** The lazy clips' load under way or done, for the model `lazyClipsFor` — see `untilLazyClips` */
+  lazyClipsLoading: null | Promise<void>;
   /** Whether this map's saved npcs are back. Until then a save would overwrite them with fewer — see `persistNpcs` */
   restored: boolean;
   skin: {
@@ -1135,6 +1210,12 @@ export type State = {
   setNpcDo(npcKey: string, decorKey: string | null): void;
   /** Lifts the label of each npc lain beneath a top bunk clear of it, and that of whoever lies on it above theirs */
   liftBunkLabels(): void;
+  /** Loads the lazy clips `current.glb` leaves out, once per model, then gives each npc theirs */
+  loadLazyClips(): Promise<void>;
+  /** Each npc's skin clips again, re-posing those whose clip changed */
+  resyncSkinClips(): void;
+  /** DEV: lazy clips stay unloaded whilst suppressed, as on a slow network, persisted per World */
+  suppressLazyClips(suppressed: boolean): void;
   resetMaterials(npc: Npc): void;
   determineSpawnedAngle(opts: {
     /** Spawn destination */
@@ -1225,6 +1306,8 @@ export type State = {
    * (see `onTick`), so the opening turn would otherwise be spent spinning on the spot. `always` turns them anyway
    */
   turnBeforeMoving(npc: Npc, always?: boolean): Promise<void>;
+  /** Once the lazy clips are loaded, starting their load if need be: an attack's, whoever the attacker */
+  untilLazyClips(): Promise<void>;
   /** Both idle, `npc` overlapping another for `overlapDuration` makes way if it yields: `npc-overlap`, once per spell */
   updateIdleOverlap(npc: Npc, delta: number): void;
   /** Walks a throwaway agent whilst the map loads, so nobody pays for a cold search — see within */
@@ -1246,19 +1329,20 @@ function getArriveDistance(npc: Npc) {
 function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: number): false | "still" | "circling" {
   const { position, last } = npc;
   const { stuckEpsilon, circling } = npcConfig.dist;
-  const { stuckGrace, stuckDuration } = npcConfig.time;
+  const { stuckGrace, stuckDuration, stuckWindow } = npcConfig.time;
 
   // grace whilst accelerating away from standstill
   if (worldSeconds - last.moveTime < stuckGrace) {
     return false;
   }
 
-  const dist = Math.hypot(position.x - last.point.x, position.z - last.point.y);
-  // a shuffle eases in slowly: still only below a speed, as frames vary
-  const still = npc.anim.shuffling ? dist < agentConfig.maxSpeed.shuffleStill * delta : dist < stuckEpsilon;
-  last.stuckAccum += still ? delta : 0;
-  last.point.x = position.x;
-  last.point.y = position.z;
+  // headway each `stuckWindow` of game time, not each frame: so a jitter back and forth, e.g. on a navmesh vertex, is still
+  if (Math.floor(worldSeconds / stuckWindow) !== Math.floor((worldSeconds - delta) / stuckWindow)) {
+    const dist = Math.hypot(position.x - last.point.x, position.z - last.point.y);
+    const { shuffleStill, walkStill } = agentConfig.maxSpeed;
+    if (dist < (npc.anim.shuffling ? shuffleStill : walkStill) * stuckWindow) last.stuckAccum += stuckWindow;
+    [last.point.x, last.point.y] = [position.x, position.z];
+  }
   if (last.stuckAccum > stuckDuration) return "still";
 
   if (targetDist <= circling) {
@@ -1274,13 +1358,18 @@ function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: 
   return false;
 }
 
-/** Pose a spare copy in each clip at its start, and read the head bone's height — once per model */
+/** A clip's key: the one a skin's clip stands in for, else its name */
+function keyOfClip(clip: THREE.AnimationClip) {
+  return (clip.userData.clipKey ?? clip.name) as AnimationClipKey;
+}
+
 /** The glb in production. DEV loads the gltf, or the glb given `?glb` in the page's url */
 function getModelUrl() {
   const glb = !import.meta.env.DEV || new URLSearchParams(location.search).has("glb");
   return glb ? url.currentGlb : url.currentGltf;
 }
 
+/** Pose a spare copy in each clip at its start, and read the head bone's height — once per model */
 function headYByPoseOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THREE.AnimationClip>) {
   const model = SkeletonUtils.clone(scene);
   const head = model.getObjectByName("head");

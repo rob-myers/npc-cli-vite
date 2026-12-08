@@ -412,6 +412,9 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
     case "phasers":
       for (const npcKey of e.npcKeys) heard(npcKey) && playAt(w, e.armed ? "raise" : "lower", npcKey);
       break;
+    case "phaser-stowed":
+      heard(e.npcKey) && playAt(w, e.stowed ? "holster" : "draw", e.npcKey);
+      break;
     case "npc-pre-do":
       hearing.settling.add(e.npcKey);
       break;

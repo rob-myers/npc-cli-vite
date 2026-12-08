@@ -2480,7 +2480,7 @@ function getLastUnknownNaked(opts: Record<string, any>) {
 }
 
 /** Naked args (no colon, no hyphen prefix) not in `booleanJsOptSomewhere`, in order */
-function getUnknownNakeds(opts: Record<string, any>) {
+export function getUnknownNakeds(opts: Record<string, any>) {
   return keys(opts).filter(
     (key) => typeof opts[key] === "boolean" && !(key in booleanJsOptSomewhere) && !key.startsWith("-"),
   );

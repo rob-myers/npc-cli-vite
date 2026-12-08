@@ -7,6 +7,7 @@ import {
   Fn,
   float,
   fwidth,
+  If,
   mix,
   normalize,
   normalLocal,
@@ -18,6 +19,7 @@ import {
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
+import { keepInDarkOf } from "../components/fade-rooms";
 import { type PhaserUniforms, type PhaserView, seenBy } from "./phaser.shader";
 import {
   attachmentBoxes,
@@ -31,7 +33,7 @@ import {
   gunStripY,
   isHole,
 } from "./phaser-gun";
-import { varyingAs } from "./tsl";
+import { bayer4, varyingAs } from "./tsl";
 
 export const MAX_PHASERS = 128;
 
@@ -232,8 +234,14 @@ export function gunNodes(
   const vLocal = varyingAs<"vec4">(vec4(positionLocal, normalLocal.y.lessThan(-0.5).select(1, 0)), "vGunLocal");
   const vForward = vLocal.w;
   const colorNode = Fn(() => {
-    const a = view.objectPick.notEqual(0).select(0, vSeen.mul(view.foldNode));
-    Discard(a.lessThan(1 / 512));
+    const isPick = view.objectPick.notEqual(0);
+    const a = isPick.select(0, vSeen.mul(view.foldNode));
+    /** Kept as its room fades in `sense`, as their body is, though darkened by `a` */
+    const kept = isPick.select(0, vSeen.max(keepInDarkOf(view.fadeRoomsFx)).mul(view.foldNode));
+    // dithered away as its room fades, as their body is: a whole gun's branch, so shown it costs nothing
+    If(kept.lessThan(1), () => {
+      Discard(kept.oneMinus().greaterThan(bayer4()));
+    });
     // each face edged in a line a constant few pixels wide: pixels to the nearest of its triangle's edges that is its face's
     const toEdge = (b: THREE.Node<"float">) => b.div(fwidth(b).max(1e-6)) as THREE.Node<"float">;
     const fromEdge = toEdge(vBary.x).min(toEdge(vBary.y)).min(toEdge(vBary.z));

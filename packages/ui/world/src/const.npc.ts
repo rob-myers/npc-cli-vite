@@ -37,7 +37,11 @@ export const agentConfig = {
     shuffle: 0.25,
     /** Crouched, a shuffle's steady pace, quicker: it is how a sidestep sneaks */
     crouchShuffle: 0.45,
-    /** Slower than this a shuffle is still, for stuck detection: per second, not per frame as `dist.stuckEpsilon` is */
+    /** Half crouched, the stride quickened straight ahead */
+    crouchRun: 1.2,
+    /** Slower than this, over `time.stuckWindow`, a walker is still, for stuck detection */
+    walkStill: 0.15,
+    /** As `walkStill`, for a shuffle: it eases in slowly */
     shuffleStill: 0.02,
   },
   /**
@@ -96,7 +100,7 @@ export const npcConfig = {
     doableFade: 0.8,
     /** Within this, a target behind them is backed onto — past a `wasd_delta --fast` step, so held `s` never turns them */
     backStep: 0.75,
-    /** Below this much movement per frame an npc counts as motionless */
+    /** Metres nearer the target that counts as headway, whilst circling it */
     stuckEpsilon: 0.002,
     /** How far `roomAhead`'s ray leans out towards the side they move: to their hands */
     strafeWallSpan: 0.25,
@@ -129,6 +133,8 @@ export const npcConfig = {
   time: {
     /** Grace after a move starts, before stuck detection applies */
     stuckGrace: 0.5,
+    /** Seconds over which a walker's headway is measured: so a jitter back and forth is no headway */
+    stuckWindow: 0.1,
     /** How long an npc must stay motionless to count as stuck */
     /** try fix choke point slow down */
     stuckDuration: 0.8,
@@ -194,6 +200,19 @@ export const npcMaterialConfig = {
 } as const;
 
 export const fromAnimationClipKey = {
+  attack_shove: true,
+  attack_brace_back_victim: true,
+  attack_brace_forward_victim: true,
+  attack_brace_left_victim: true,
+  attack_brace_right_victim: true,
+  attack_stumble_back_victim: true,
+  attack_stumble_forward_victim: true,
+  attack_stumble_left_victim: true,
+  attack_stumble_right_victim: true,
+  attack_stumble_back_loop_victim: true,
+  attack_stumble_forward_loop_victim: true,
+  attack_stumble_left_loop_victim: true,
+  attack_stumble_right_loop_victim: true,
   backwards: true,
   breathe: true,
   check_wrist: true,
@@ -206,6 +225,7 @@ export const fromAnimationClipKey = {
   crouch_half: true,
   crouch_half_backwards: true,
   crouch_half_strafe_left: true,
+  crouch_half_run: true,
   crouch_half_strafe_right: true,
   crouch_half_stride: true,
   crouch_half_stride_backwards: true,
@@ -268,8 +288,10 @@ export const fromAnimationClipKey = {
   scp_1000_breathe: true,
   scp_1000_walk: true,
   scp_106_breathe: true,
+  scp_106_breathe_avoid: true,
   scp_106_walk: true,
   scp_1471_breathe: true,
+  scp_1471_breathe_avoid: true,
   scp_1471_walk: true,
   scp_173_breathe: true,
   scp_457_breathe: true,
@@ -313,6 +335,8 @@ export const fromAnimationClipKey = {
 
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
+  attack_brace_right_victim: "attack_brace_left_victim",
+  attack_stumble_right_loop_victim: "attack_stumble_left_loop_victim",
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
   die_back_mirror: "die_back",
@@ -660,6 +684,19 @@ export const fadeSecs: Record<
   keyof typeof fromAnimationClipKey,
   Partial<Record<keyof typeof fromAnimationClipKey, number>>
 > = {
+  attack_shove: {},
+  attack_brace_back_victim: {},
+  attack_brace_forward_victim: {},
+  attack_brace_left_victim: {},
+  attack_brace_right_victim: {},
+  attack_stumble_back_victim: {},
+  attack_stumble_forward_victim: {},
+  attack_stumble_left_victim: {},
+  attack_stumble_right_victim: {},
+  attack_stumble_back_loop_victim: {},
+  attack_stumble_forward_loop_victim: {},
+  attack_stumble_left_loop_victim: {},
+  attack_stumble_right_loop_victim: {},
   backwards: { crouch_half_backwards: halfCrouchFadeSecs },
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
   check_wrist: {},
@@ -671,9 +708,10 @@ export const fadeSecs: Record<
   crouch_cover: { breathe: fullCrouchRiseSecs },
   crouch_half: { breathe: halfCrouchFadeSecs },
   crouch_half_backwards: { backwards: halfCrouchFadeSecs },
+  crouch_half_run: { crouch_half_stride: 0.25, walk: halfCrouchFadeSecs, run: halfCrouchFadeSecs },
   crouch_half_strafe_left: {},
   crouch_half_strafe_right: {},
-  crouch_half_stride: { walk: halfCrouchFadeSecs },
+  crouch_half_stride: { walk: halfCrouchFadeSecs, crouch_half_run: 0.25 },
   crouch_half_stride_backwards: { backwards: halfCrouchFadeSecs },
   crouch_half_walk: { walk: halfCrouchFadeSecs },
   crouch_left: {},
@@ -687,10 +725,10 @@ export const fadeSecs: Record<
   drop: {},
   drop_left: {},
   duck: {},
-  get_up_back: { breathe: 0 },
-  get_up_back_mirror: { breathe: 0 },
-  get_up_forward: { breathe: 0 },
-  get_up_forward_mirror: { breathe: 0 },
+  get_up_back: {},
+  get_up_back_mirror: {},
+  get_up_forward: {},
+  get_up_forward_mirror: {},
   idle: { shuffle: 0.15, shuffle_step: 0.2 },
   lie: { lie_left: 0.5, lie_right: 0.5 },
   lie_left: { lie: 0.5, lie_right: 0.6 },
@@ -734,8 +772,10 @@ export const fadeSecs: Record<
   scp_1000_breathe: {},
   scp_1000_walk: {},
   scp_106_breathe: {},
+  scp_106_breathe_avoid: {},
   scp_106_walk: {},
   scp_1471_breathe: {},
+  scp_1471_breathe_avoid: {},
   scp_1471_walk: {},
   scp_173_breathe: {},
   scp_457_breathe: {},
@@ -806,7 +846,7 @@ export const defaultBreathTune: BreathTune = { rate: 14, inhale: 0.4, reach: 0.0
 
 /** `[min, max, step]` of each — see `BreathControls` */
 export const breathTuneRanges = {
-  rate: [2, 40, 1],
+  rate: [2, 40, 0.1],
   inhale: [0.2, 0.8, 0.05],
   reach: [0, 0.1, 0.005],
   glow: [0, 1, 0.05],
@@ -882,8 +922,10 @@ export const poseConfig = {
   gunNear: 0.18,
   /** Metres of navmesh along the arm within which a wall draws it in: its reach less the navmesh's 0.25m short of walls */
   wallNear: 0.4,
-  /** Metres within which another draws a skin's idle in, e.g. `scp_096_breathe_avoid`: it reaches further than an arm */
+  /** Metres ahead within which another draws a skin's idle in, e.g. `scp_096_breathe_avoid`: it reaches further than an arm */
   idleNear: 1,
+  /** Metres to either side of their facing within which another ahead draws it in */
+  idleWide: 0.5,
   /** Seconds they stay drawn in at least, and take to draw in */
   holdSecs: 0.5,
   drawInSecs: 0.15,
@@ -937,6 +979,7 @@ export const gaitStride = {
   crouch_half_strafe_left: 0.25,
   crouch_half_stride: 0.55,
   crouch_half_stride_backwards: 0.55,
+  crouch_half_run: 0.55,
   run: 2.23,
   run_ahead: 1.72,
   run_strafe_right: 0.8,
@@ -983,6 +1026,52 @@ export const duckConfig = { fadeSecs: 0.25 };
 
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;
+
+/** A shove (`act … shove:`), and the stumble or fall it causes — see `docs/scp-attacks.md` */
+export const shoveConfig = {
+  /** Metres between the two agents' edges as the attacker shoves */
+  reachGap: 0.25,
+  /** Metres beyond its reach the attacker may stand and still shove: a crowd keeps bodies apart, so it may stop short */
+  reachSlack: 0.25,
+  /** Seconds into `attack_shove` its hands land */
+  hitSecs: 0.45,
+  /** Metres between their middles as `attack_shove`'s hands meet a chest, as authored. Scaled by the attacker's `widthScale` */
+  contactAt: 0.55,
+  /** Seconds the victim's jolt shows before they stumble */
+  joltSecs: 0.25,
+  /** Metres a shove stumbles them, unless a wall or someone stops it sooner */
+  stumbleBy: 1,
+  /** Metres a statue slides, shoved: heavy, it barely moves */
+  statueBy: 0.15,
+  /** Metres a shove's victim stumbles at least, walls allowing: whom they meet is knocked on as far as it takes */
+  leastBy: 0.5,
+  /** Metres a second a `stumbleBy` stumble sets off at, braking to rest at its end. Braking evenly, a shorter one is slower */
+  stumbleSpeed: 1.6,
+  /** Crouched, lower and steadier, they stumble this share as far, at `crouchedSpeed`, in their crouch's gait */
+  crouchedKeep: 0.6,
+  crouchedSpeed: 0.9,
+  /** Seconds a stumble's end fades into their rest pose */
+  recoverSecs: 0.25,
+  /** Metres of room behind them a contact's flinch needs in full: less, and it is less, so it never leans them through a wall */
+  flinchRoom: 0.4,
+  /** Metres short of a wall a stumble stops, beyond the navmesh's own outset: its clips lean the way they are pushed */
+  wallLean: 0.25,
+  /** Metres of room under which a stood victim braces in place, rather than stumbles */
+  braceUnder: 0.15,
+  /** Metres each way's stumble loop covers a cycle, which paces it: its planted feet's sweep */
+  stumbleStride: { forward: 0.64, back: 0.55, left: 0.35, right: 0.35 },
+  /** Radians off a stumble's line within which the bodies meet: further off, it grazes past */
+  meetRad: (40 * Math.PI) / 180,
+  /** Metres short of whom they meet a stumble ends */
+  contactGap: 0.05,
+  /** Metres whom the shoved meet stumble on, as the bodies meet: further only to make `leastBy` */
+  knockOnBy: 0.4,
+  /** Seconds a shove `down` leaves them on the floor, on game time */
+  downSecs: 3,
+} as const;
+
+/** The frame a statue holds of an attacker's clip, never seen to move — see `npc.isStatue` */
+export const statueFrames: Partial<Record<ClipKey, number>> = { attack_shove: shoveConfig.hitSecs };
 
 /** What psi may do to whom it focuses on: placeholders */
 export const psiActions = ["distract", "rush", "tired", "toilet"] as const;

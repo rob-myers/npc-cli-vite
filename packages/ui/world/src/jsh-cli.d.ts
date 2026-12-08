@@ -145,6 +145,12 @@ declare namespace JshCli {
         npcKeys: string[];
       }
     | {
+        /** Their phaser was put away, else drawn into their hand */
+        key: "phaser-stowed";
+        npcKey: string;
+        stowed: boolean;
+      }
+    | {
         /** A shot left `by`'s phaser: at someone as its beam locks on, else along its aim */
         key: "phaser-fired";
         by: string;
@@ -223,6 +229,14 @@ declare namespace JshCli {
         clip: null | import("./components/NPCs").AnimationClipKey;
         /** Killed: held still once the pain clip ends */
         dead: boolean;
+      }
+    | {
+        /** Shoved by `by`: they stumble `way`, or with `down` are knocked over — see `docs/scp-attacks.md` */
+        key: "npc-shoved";
+        npcKey: string;
+        by: string;
+        down: boolean;
+        way: null | StumbleWay;
       }
     | {
         /** About to look at (if close enough), then fade onto, a free doable */
@@ -354,6 +368,12 @@ declare namespace JshCli {
 
   /** An item mounted from outside the World, e.g. by jsh, which a SkipNet pane shows */
   type SkipNetItem = { key: string; title: string; Component: import("react").ComponentType };
+
+  /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `down` is knocked over. `wait` for its effect to end — see `w.e.shove` */
+  type ShoveOpts = { npcKey: string; at: string; down?: boolean; wait?: boolean; by?: number };
+
+  /** Which way a shove stumbles them, in their own frame */
+  type StumbleWay = "back" | "forward" | "left" | "right";
 
   type MoveOpts = {
     npcKey: string;

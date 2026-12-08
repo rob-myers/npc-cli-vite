@@ -25,10 +25,14 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
   const sightMorph = arrivedAt(initialMode === "sight" ? 1 : 0, nowSecs());
   const sightValue = uniform(new THREE.Vector3(sightMorph.from, sightMorph.to, sightMorph.at));
   const sightAmount = morphNode(sightValue, MODE_FADE_SECS, clockNode);
+  /** `1 - sightAmount`, set by `tick`. A uniform, so cheap per fragment */
+  const keepInDark = uniform(1 - sightMorph.from);
 
   const morphs = Array.from({ length: totalSlots }, () => arrivedAt(1, nowSecs()));
   const morphValues = Array.from({ length: totalSlots }, () => new THREE.Vector3(1, 1, 0));
   const morphArray = uniformArray<"vec3">(morphValues, "vec3");
+  /** When each slot is dark from, by `nowSecs`: worked out once, as `sync` starts its fade */
+  const hiddenFrom = new Float64Array(totalSlots).fill(Number.POSITIVE_INFINITY);
 
   const rooms: Geomorph.GmRoomId[] = [];
   /** Whilst set, frames are asked for — see `keepFramesComing` */
@@ -52,6 +56,7 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
     getVisiblity: fadeAt,
     shade,
     sightNode: sightAmount,
+    keepInDark,
 
     isArriving(slot) {
       // heading for shown and not there yet — the room part way in that an npc walks into
@@ -69,10 +74,11 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
       return morph === undefined ? 1 : morphAt(morph, fadeSecsOf(morph), nowSecs());
     },
 
-    isHidden(slot) {
-      const morph = morphs[slot];
-      return morph !== undefined && morph.to === 0 && settled(morph, fadeSecsOf(morph), nowSecs()) === true;
+    hiddenFrom(slot) {
+      return hiddenFrom[slot] ?? Number.POSITIVE_INFINITY;
     },
+
+    now: nowSecs,
 
     fadeAtPair(slots) {
       return fadeAt(slots.x).max(fadeAt(slots.y));
@@ -137,12 +143,23 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
         }
       }
 
+      /** When `sight` has fully arrived: npcs are hidden only then, as `sense` keeps them dark */
+      const sightFrom =
+        sightMorph.to !== 1
+          ? Number.POSITIVE_INFINITY
+          : sightMorph.from === 1
+            ? sightMorph.at
+            : sightMorph.at + MODE_FADE_SECS;
+
       for (let slot = 0; slot < totalSlots; slot++) {
         const next = showAll === true || slot === alwaysShownSlot || shown.has(slot) ? 1 : 0;
         if (snap === true) Object.assign(morphs[slot], arrivedAt(next, now));
         // measured against the fade UNDER WAY, whose pace decides where it has got to
         else retarget(morphs[slot], next, fadeSecsOf(morphs[slot]), now);
-        morphValues[slot].set(morphs[slot].from, morphs[slot].to, morphs[slot].at);
+        const m = morphs[slot];
+        morphValues[slot].set(m.from, m.to, m.at);
+        const darkFrom = m.to === 1 ? Number.POSITIVE_INFINITY : m.from === 0 ? m.at : m.at + ROOM_FADE_OUT_SECS;
+        hiddenFrom[slot] = Math.max(darkFrom, sightFrom);
       }
 
       keepFramesComing(w);
@@ -175,6 +192,7 @@ export function createFadeRooms(initialMode: FadeRoomsMode = "ship"): FadeRooms 
   /** Moves the clock up to the wall, and gives what it now reads */
   function tick() {
     clockValue.value = nowSecs();
+    keepInDark.value = 1 - morphAt(sightMorph, MODE_FADE_SECS, clockValue.value);
     return clockValue.value;
   }
 }
@@ -258,6 +276,11 @@ export function parseFadeRoomsMode(mode: unknown): FadeRoomsMode {
   return mode === "prod" ? "sight" : mode === "dev" ? "sense" : "ship";
 }
 
+/** `fx.keepInDark`, else worked out on a fade object from before a hot reload */
+export function keepInDarkOf(fx: FadeRooms): THREE.Node<"float"> {
+  return fx.keepInDark ?? fx.sightNode.oneMinus();
+}
+
 /** How long the switch between `"sight"` and `"sense"` takes to play out, in seconds */
 export const MODE_FADE_SECS = 0.7;
 
@@ -305,14 +328,18 @@ export type FadeRooms = {
   hasArrived(slot: number): boolean;
   /** How much of `slot` is shown now, as `getVisiblity` draws it, for what is not drawn by a shader */
   visibilityOf(slot: number): number;
-  /** Whether `slot` is out of view and settled so: nothing in it is drawn */
-  isHidden(slot: number): boolean;
+  /** When `slot` is dark from, by `now`, as the last `sync` set it: never whilst shown, on its way in, or outside `sight` */
+  hiddenFrom(slot: number): number;
+  /** The clock its fades are timed by, in seconds */
+  now(): number;
   /**
    * `1` in `"sight"` mode and `0` in the others, easing between the two as the mode changes — for
    * what the two modes do differently. See the tints in `Floor` and `Obstacles`, which `sight`
    * takes all the way to black
    */
   sightNode: THREE.Node<"float">;
+  /** `1` where npcs in a dark room are kept, drawn black, and `0` in `sight`. Easing as `sightNode` does */
+  keepInDark: THREE.UniformNode<"float", number>;
   /** What a hidden room goes to, from `theme.post.darkBg` — black, bar a light theme */
   shade: THREE.UniformNode<"color", THREE.Color>;
   /** The more opaque of the two slots: walls are (x, x) but in connectors (x, y) satisfies x ≠ y */
