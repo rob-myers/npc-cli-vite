@@ -208,8 +208,8 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
     /** Whether `n` can stop before the meeting */
     const canStop = (n: JshCli.Npc) => n.anim.speed / agentConfig.maxAcceleration.idle <= (x.inSecs ?? 0);
     const [chosen, rest] = [x.yielder, x.npcs.find((n) => n !== x.yielder)];
-    // the other yields in their place if only they can stop in time. Neither can, the one chosen still brakes
-    const swap = rest !== undefined && canStop(chosen) === false && canStop(rest);
+    // the other yields in their place if only they can stop in time, unless attacking. Neither can, the one chosen still brakes
+    const swap = rest !== undefined && canStop(chosen) === false && canStop(rest) && !attacking(rest);
     const [yielder, other] = swap ? [rest, chosen] : [chosen, rest];
     if (other === undefined || s.paused.has(yielder.key)) continue;
     // one about to stop, or stepping aside, is passed, not yielded to: the crowd's avoidance suffices, else a redirect
@@ -346,7 +346,7 @@ function slowFollowers(w: JshCli.WorldState, s: Separate) {
   for (const x of behind) {
     const [follower, leader] = x.npcs;
     const mutual = behind.some((y) => y.npcs[0] === leader && y.npcs[1] === follower);
-    if (byWasd(w, follower) || (mutual && whoYields(w, follower, leader) !== follower)) continue;
+    if (byWasd(w, follower) || attacking(follower) || (mutual && whoYields(w, follower, leader) !== follower)) continue;
     const share = Math.max(0, Math.min(1, (x.gap ?? 0) / settings.watch.closeGap));
     targets.set(follower.key, r.least + (1 - r.least) * share);
     const seen = s.seen.get(x.key);
@@ -532,10 +532,10 @@ function speedOf(npc: JshCli.Npc) {
   return speed < settings.watch.speedMin ? null : speed;
 }
 
-/** As `settings.headOn.who` says, but never a player walking by wasd, whose walks never arrive so cannot pause */
+/** As `settings.headOn.who` says, but never a player walking by wasd, whose walks never arrive so cannot pause, nor an attacker */
 function whoYields(w: JshCli.WorldState, a: JshCli.Npc, b: JshCli.Npc) {
-  if (byWasd(w, a)) return b;
-  if (byWasd(w, b)) return a;
+  if (byWasd(w, a) || attacking(a)) return b;
+  if (byWasd(w, b) || attacking(b)) return a;
   const [da, db] = [a.distanceTo(a.last.dst), b.distanceTo(b.last.dst)];
   switch (settings.headOn.who) {
     case "further":
@@ -548,6 +548,9 @@ function whoYields(w: JshCli.WorldState, a: JshCli.Npc, b: JshCli.Npc) {
 }
 
 const byWasd = (w: JshCli.WorldState, npc: JshCli.Npc) => npc.key === w.player.key && npc.last.dst?.meta?.wasd === true;
+
+/** Mid-attack, e.g. walking up to its victim: it never gives way */
+const attacking = (npc: JshCli.Npc) => npc.anim.attack.acting != null;
 
 //#endregion
 
@@ -952,7 +955,7 @@ function settingsOf(): SeparateSettings {
     watch: { ...settingsDefaults.watch, ...saved?.watch },
     open: { ...settingsDefaults.open, ...saved?.open },
   };
-  if (headOnActs.includes(out.headOn.act) === false) out.headOn.act = "none"; // e.g. saved before a rename
+  if (headOnActs.includes(out.headOn.act) === false) out.headOn.act = settingsDefaults.headOn.act; // e.g. saved before a rename
   if (tooCloseActs.includes(out.tooClose.act) === false) out.tooClose.act = "none";
   out.redirect.acts = redirectsOf(out.redirect.acts) ?? [...settingsDefaults.redirect.acts]; // e.g. saved as one `act`
   sharedFolder.separate = out; // the pane writes to it in place
@@ -1016,7 +1019,7 @@ function redirectsOf(value: unknown) {
 }
 
 const settingsDefaults: SeparateSettings = {
-  headOn: { act: "none", who: "further", step: "now", side: "own", back: "stay", within: 1, maxSecs: 3, slack: 0.2 },
+  headOn: { act: "yield", who: "further", step: "now", side: "own", back: "stay", within: 1, maxSecs: 3, slack: 0.2 },
   redirect: { acts: ["head-on", "stopper"], stillWithin: 0.3, pass: 0.15, detour: 1, soonest: 0.3 },
   tooClose: { act: "none", least: 0.4, easeSecs: 0.3 },
   watch: {
