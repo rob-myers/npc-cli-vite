@@ -9,17 +9,18 @@ import { approach, canBeShoved, glide, isPausedError, unpin } from "./npc-shove"
 import type { State as WorldState } from "./World";
 
 /**
- * `npcKey` walks up to `at`, who turns to it, lifts and bites them, then throws them down lifeless:
- * dead, else with `faint` unconscious until revived. Done once they lie. A statue holds one frame throughout
+ * `npcKey` walks up to `at`, who turns to it, grabs them and attacks by `kind` (`grabClips`), then throws them down
+ * lifeless: dead, else with `faint` unconscious until revived. Done once they lie. A statue holds one frame throughout
  */
-export async function bite(
+export async function grab(
   w: UseStateRef<WorldState>,
-  { npcKey, at, faint = false, task, paused: isPaused = () => false }: JshCli.BiteOpts,
+  { kind, npcKey, at, faint = false, task, paused: isPaused = () => false }: JshCli.GrabOpts,
 ) {
+  const clips = grabClips[kind];
   /** Their eyes shut: from here a kill no longer stops it, so they end lifeless */
-  let bitten = false;
-  /** The next tick, which cancelling `task` ends at once until they are bitten */
-  const tick = () => (task === undefined || bitten ? w.npc.nextTick() : task.wait(w.npc.nextTick()));
+  let lifeless = false;
+  /** The next tick, which cancelling `task` ends at once until they are lifeless */
+  const tick = () => (task === undefined || lifeless ? w.npc.nextTick() : task.wait(w.npc.nextTick()));
   /** Held by a pause, never once killed */
   const paused = () => task?.isCancelled !== true && isPaused();
   await w.npc.untilLazyClips();
@@ -46,19 +47,19 @@ export async function bite(
    * Someone in front, it leans back. Once thrown, they fall regardless
    */
   const holdOn = async () => {
-    if (victim.anim.pose === "attack_crush_drop_victim") return; // the throw, once begun, always completes
+    if (victim.anim.pose === victimKeyOf(clips.drop)) return; // the throw, once begun, always completes
     const who = by.isStatue ? victim : by;
     const key = who.anim.pose;
     const action = who.anim.mixer.existingAction(who.clips[key]);
     const time = action?.time ?? 0; // it runs on as it fades out
     const limp = victim.anim.eyes.look === "shut";
     for (let shown: null | AnimationClipKey = null; paused(); await tick()) {
-      const leaning: boolean = shown === "attack_crush_hold_back";
+      const leaning: boolean = shown !== null && shown === clips.holdBack;
       const hold: AnimationClipKey = limp
-        ? "attack_crush_hang"
-        : !by.isStatue && inFront(w, by, victim, leaning ? frontLetGo : frontWithin)
-          ? "attack_crush_hold_back"
-          : "attack_crush_hold";
+        ? clips.hang
+        : clips.holdBack !== null && !by.isStatue && inFront(w, by, victim, leaning ? frontLetGo : frontWithin)
+          ? clips.holdBack
+          : clips.hold;
       if (hold !== shown) show(hold);
       shown = hold;
     }
@@ -67,17 +68,18 @@ export async function bite(
     who.anim.setPose(key, { force: true });
     action.time = time; // `setPose` played it afresh
   };
-  if (by === victim) throw Error("cannot bite themself");
-  const before = by.anim.attack.acting; // e.g. another bite, which a kill of this one stops waiting for
+  if (by === victim) throw Error(`cannot ${kind} themself`);
+  if (by.isStatue && !clips.statue) throw Error(`a statue cannot ${kind}`);
+  const before = by.anim.attack.acting; // e.g. another grab, which a kill of this one stops waiting for
   if (before !== null) await (task === undefined ? before : task.wait(before));
   if (by.anim.attack.pair != null) throw Error("already holding");
-  if (!canBeBitten(victim)) throw Error("not biteable");
+  if (!canBeGrabbed(victim)) throw Error("not grabbable");
 
   // mid-attack from here, so none make way for it
   await whileActing(
     by.anim,
     (async () => {
-      const seize: AnimationClipKey = "attack_crush_stand";
+      const { seize, act, hang, drop } = clips;
       const pairAt = pairAtOf(by, seize);
       if (pairAt === null) throw Error(`${seize}: no victim half`);
       const reach = Math.hypot(pairAt.x, pairAt.z);
@@ -109,14 +111,14 @@ export async function bite(
         }
         // nowhere to stand, or not got there: straight up to them
         if (spot === null || by.distanceTo(spot) > 0.3 + grabFrom) await approach(w, by, victim, reach);
-        if (!canBeBitten(victim)) throw Error("not biteable"); // e.g. hit meanwhile
+        if (!canBeGrabbed(victim)) throw Error("not grabbable"); // e.g. hit meanwhile
       } catch (e) {
         // its walk never idles on arriving, else it walks on the spot, e.g. paused or killed meanwhile
         by.anim.startIdle({ force: true });
         throw e;
       }
 
-      victim.rejectAll(Error("bitten")); // they stand to be met
+      victim.rejectAll(Error("grabbed")); // they stand to be met
       if (by.isMoving()) by.anim.startIdle({ force: true }); // still striding: stopped, its seize then taking over
       by.anim.stopSecs = 0;
       // its hands meet them exactly where the clip has them, turned to them as it closes. It turns them round itself
@@ -136,10 +138,10 @@ export async function bite(
       let dropped = false;
       try {
         if (by.isStatue) {
-          // the bite's last frame, which the victim's root is held to — see `tickHeld`
-          by.anim.attack.statue = { key: "attack_crush", secs: secs("attack_crush") };
-          by.anim.setPose("attack_crush", { force: true, fade: 0 });
-          victim.anim.setPose(victimKeyOf("attack_crush"), { force: true, fade: 0 }); // in its arms at once
+          // the attack's last frame, which the victim's root is held to — see `tickHeld`
+          by.anim.attack.statue = { key: act, secs: secs(act) };
+          by.anim.setPose(act, { force: true, fade: 0 });
+          victim.anim.setPose(victimKeyOf(act), { force: true, fade: 0 }); // in its arms at once
         }
         if (turned) {
           const turn = twist > 0 ? "attack_crush_turn_mirror" : "attack_crush_turn"; // chest first, the way they turn
@@ -148,48 +150,49 @@ export async function bite(
         }
         if (!by.isStatue) {
           // turned, from where the turn hands over: its hands round them
-          const from = turned ? seizeFrom : 0;
+          const from = turned ? clips.seizeFrom : 0;
           show(seize, from);
           await wait(secs(seize) - from);
         }
-        show("attack_crush");
-        await wait(0.6 * secs("attack_crush"));
+        show(act);
+        await wait(shutAt * secs(act));
         victim.anim.setEyes("shut"); // as the life goes out of them
-        bitten = true;
-        await wait(0.4 * secs("attack_crush"));
+        lifeless = true;
+        await wait((1 - shutAt) * secs(act));
         // limp in its arms, both turn about it at the last, so they fall back with room
         const [ry0, delta] = [by.rotation.y, fallTurn(victim, by.point) ?? 0];
         if (delta !== 0) {
           by.anim.face.target = ry0 + delta;
-          show("attack_crush_hang");
+          show(hang);
           const turnSecs = Math.max(pairTurnMin, Math.abs(delta) / pairTurnRate);
           await wait(turnSecs, (u) => (by.rotation.y = ry0 + delta * u * u * (3 - 2 * u)));
         }
         // whoever stands where they will fall steps aside meanwhile
         for (const { npc, to } of inTheWayBack(victim.anim, victim.rotation.y, victim.point))
           if (npc !== by) void w.e.move({ npcKey: npc.key, to, fast: true, near: true }).catch(() => {});
-        show("attack_crush_drop");
-        await wait(dropLetGo * secs("attack_crush_drop"));
+        show(drop);
+        const letGo = dropLetGo[drop] ?? 0;
+        await wait(letGo * secs(drop));
         const pair = victim.anim.attack.pair;
         if (pair !== null) pair.lie = lieShiftBack(victim.anim, victim.rotation.y); // clear of walls, and whoever stayed
-        endStatueHold(by.anim, "attack_crush"); // a statue's arms open at once as they fall
-        await wait((1 - dropLetGo) * secs("attack_crush_drop"));
+        endStatueHold(by.anim, act); // a statue's arms open at once as they fall
+        await wait((1 - letGo) * secs(drop));
         dropped = true;
       } finally {
-        endStatueHold(by.anim, "attack_crush"); // a statue lets go at once
+        endStatueHold(by.anim, act); // a statue lets go at once
         const held = victim.anim.attack.pair?.with === by;
         if (held && dropped) dropPair(by, victim, faint);
-        else if (held) await releasePair(by, victim); // killed, or hit meanwhile: set down alive
+        else if (held) await releasePair(by, victim, clips.release); // killed, or hit meanwhile: set down alive
         unpin(w, by);
       }
-      w.events.next({ key: "npc-bitten", npcKey: victim.key, by: by.key, faint });
+      w.events.next({ key: clips.event, npcKey: victim.key, by: by.key, faint });
     })(),
     victim,
   );
 }
 
 /**
- * Where `by` stands `reach` from `victim` to bite them: along the line between them, else turned either way.
+ * Where `by` stands `reach` from `victim` to grab them: along the line between them, else turned either way.
  * It turns them after, so they fall back with room. `null` if nowhere
  */
 function grabSpot(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach: number) {
@@ -225,8 +228,8 @@ function inFront(w: UseStateRef<WorldState>, by: Npc, victim: Npc, within: numbe
   });
 }
 
-/** Whether `npc` can be bitten: as shoved, but never a statue. Held or holding, they cannot be */
-function canBeBitten(npc: Npc) {
+/** Whether `npc` can be grabbed: as shoved, but never a statue. Held or holding, they cannot be */
+function canBeGrabbed(npc: Npc) {
   return canBeShoved(npc) && npc.isStatue === false;
 }
 
@@ -235,8 +238,36 @@ const grabTurns = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, Math.PI];
 
 /** Radians they may face away from it and still be seized as they stand, else it turns them round first */
 const turnAbove = 0.35;
-/** Seconds into `attack_crush_stand` that `attack_crush_turn` ends on */
-const seizeFrom = 0.2;
+/** Each grab attack's clips. Facing away, both are first turned by `attack_crush_turn` */
+const grabClips: Record<JshCli.GrabKind, GrabClips> = {
+  bite: {
+    seize: "attack_crush_stand",
+    seizeFrom: 0.2,
+    act: "attack_crush",
+    hold: "attack_crush_hold",
+    holdBack: "attack_crush_hold_back",
+    hang: "attack_crush_hang",
+    drop: "attack_crush_drop",
+    release: "attack_crush_release",
+    event: "npc-bitten",
+    statue: false,
+  },
+  choke: {
+    seize: "attack_choke_stand",
+    seizeFrom: 0,
+    act: "attack_choke",
+    hold: "attack_choke_hold",
+    holdBack: null,
+    hang: "attack_choke_hang",
+    drop: "attack_choke_drop",
+    release: "attack_choke_release",
+    event: "npc-choked",
+    statue: true,
+  },
+};
+
+/** The share of the attack clip at which their eyes shut */
+const shutAt = 0.6;
 
 /** Radians a second it turns them both, holding them */
 const pairTurnRate = 2.5;
@@ -250,3 +281,19 @@ const frontLetGo = 1;
 
 /** Metres from its spot it stops walking and grabs, closing the rest as it seizes them */
 const grabFrom = 0.35;
+
+type GrabClips = {
+  /** Lifts them, from `seizeFrom` seconds in once `attack_crush_turn` has turned them */
+  seize: AnimationClipKey;
+  seizeFrom: number;
+  act: AnimationClipKey;
+  /** Paused: struggling, else leaning back for someone in front, else limp */
+  hold: AnimationClipKey;
+  holdBack: null | AnimationClipKey;
+  hang: AnimationClipKey;
+  drop: AnimationClipKey;
+  release: AnimationClipKey;
+  event: "npc-bitten" | "npc-choked";
+  /** Whether a statue may, holding the attack's last frame throughout */
+  statue: boolean;
+};

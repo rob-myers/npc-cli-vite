@@ -90,6 +90,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
   bite: (value) => [`at:${value}`],
+  choke: (value) => [`at:${value}`],
   face: (value) => [value],
   hide: (value) => [`from:${value}`],
   nudge: (value) => [`from:${value}`],
@@ -126,24 +127,11 @@ const verbs: Record<string, Verb> = {
   },
   /**
    * `at:<npcKey> [faint]`, else the npc bare: walks up, lifts and bites them, and throws them down dead, else `faint`
-   * unconscious. Paused, it holds them until it throws them. Killed, it sets them down alive, unless already bitten
+   * unconscious. Paused, it holds them until it throws them. Killed, it sets them down alive, unless their eyes shut
    */
-  async bite(ctx, opts) {
-    const { w } = ctx.ct;
-    const victim = typeof opts.at === "string" ? opts.at : getFirstUnknownNaked(opts);
-    if (victim === undefined) throw Error("expected at:<npcKey>, or the npc");
-    const at = w.npc.get(victim).key;
-    await resumable(ctx, () =>
-      w.e.bite({
-        npcKey: ctx.npcKey,
-        at,
-        faint: opts.faint === true,
-        task: ctx.task,
-        // paused by more than the World, which holds everything itself
-        paused: () => ctx.ct.api.isRunning() === false && ctx.ct.api.isHeldOnlyBy("world") === false,
-      }),
-    );
-  },
+  bite: grabVerb("bite"),
+  /** As `bite`, but held up by the throat at arm's length */
+  choke: grabVerb("choke"),
   /** `wall`, towards their spot's nearest occluder; else an npc or a spot key */
   async face(ctx, _, [at]) {
     const point = at === undefined ? null : at === "wall" ? await wallPoint(ctx) : await facingPoint(ctx, at);
@@ -761,3 +749,24 @@ export const standConfig = {
   /** How far clear of a door somebody must stand to be out of the traffic through it */
   doorwayClearance: 0.6,
 } as const;
+
+/** A grab attack's verb: `at:<npcKey> [faint]`, else the npc bare */
+function grabVerb(kind: JshCli.GrabKind): Verb {
+  return async (ctx, opts) => {
+    const { w } = ctx.ct;
+    const victim = typeof opts.at === "string" ? opts.at : getFirstUnknownNaked(opts);
+    if (victim === undefined) throw Error("expected at:<npcKey>, or the npc");
+    const at = w.npc.get(victim).key;
+    await resumable(ctx, () =>
+      w.e.grab({
+        kind,
+        npcKey: ctx.npcKey,
+        at,
+        faint: opts.faint === true,
+        task: ctx.task,
+        // paused by more than the World, which holds everything itself
+        paused: () => ctx.ct.api.isRunning() === false && ctx.ct.api.isHeldOnlyBy("world") === false,
+      }),
+    );
+  };
+}

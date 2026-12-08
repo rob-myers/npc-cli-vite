@@ -21,12 +21,11 @@ export function attachPair(by: Npc, victim: Npc, twist = 0) {
 }
 
 /**
- * Let go before the end, e.g. killed: lowered onto their feet by `attack_crush_release`, they stand back in the crowd.
+ * Let go before the end, e.g. killed: lowered onto their feet by `key`, they stand back in the crowd.
  * Not if hurt, as a hit plays its own clip
  */
-export async function releasePair(by: Npc, victim: Npc) {
+export async function releasePair(by: Npc, victim: Npc, key: AnimationClipKey) {
   const { w } = victim;
-  const key: AnimationClipKey = "attack_crush_release";
   if (victim.anim.hurt === null) {
     if (by.isStatue) victim.anim.setPose(victimKeyOf(key), { force: true });
     else by.anim.setPose(key, { force: true });
@@ -117,26 +116,20 @@ export function tickHeld(anim: NpcAnimation, delta: number) {
   if (pair.lie !== undefined) npc.position.add(tmpRoot.set(pair.lie.x * fell, 0, pair.lie.y * fell));
 }
 
-/** How far up they are held, `0` to `1`: lifted by `attack_crush_stand`, lowered by a drop (`fell`) or release */
+/** How far up they are held, `0` to `1`: lifted by a seize (`_stand`), lowered by a drop (`fell`) or release */
 function raised(anim: NpcAnimation, fell: number) {
-  switch (anim.pose) {
-    case "attack_crush_turn_victim":
-    case "attack_crush_turn_mirror_victim":
-      return 0;
-    case "attack_crush_stand_victim":
-      return easedThrough(anim, 0.3, 1);
-    case "attack_crush_drop_victim":
-      return 1 - fell;
-    case "attack_crush_release_victim":
-      return 1 - easedThrough(anim, 0.1, 0.45);
-    default:
-      return 1;
-  }
+  const { pose } = anim;
+  if (pose === "attack_crush_turn_victim" || pose === "attack_crush_turn_mirror_victim") return 0;
+  if (pose.endsWith("_stand_victim")) return easedThrough(anim, 0.3, 1);
+  if (pose.endsWith("_drop_victim")) return 1 - fell;
+  if (pose.endsWith("_release_victim")) return 1 - easedThrough(anim, 0.1, 0.45);
+  return 1;
 }
 
 /** How far through their fall from its let-go they are: `0` before, `1` lain */
 function fallen(anim: NpcAnimation) {
-  return anim.pose === "attack_crush_drop_victim" ? easedThrough(anim, dropLetGo, 1) : 0;
+  const letGo = dropLetGo[anim.pose.replace(/_victim$/, "") as AnimationClipKey];
+  return letGo === undefined ? 0 : easedThrough(anim, letGo, 1);
 }
 
 /** Radians of `twist` still to go: yanked round in the middle of their turn clip, none after */
@@ -170,7 +163,7 @@ export function centreHeld(anim: NpcAnimation) {
 /** Held by a statue, their root stays where its held frame has it, so its arms stay round them as they struggle */
 function holdToFrame(anim: NpcAnimation, by: Npc) {
   const held = by.anim.attack.statue;
-  if (held === null || (anim.pose !== victimKeyOf(held.key) && anim.pose !== "attack_crush_hold_victim")) return; // e.g. paused
+  if (held === null || (anim.pose !== victimKeyOf(held.key) && !anim.pose.endsWith("_hold_victim"))) return; // e.g. paused
   const { npc } = anim;
   const clip = npc.clips[anim.pose];
   const action = anim.mixer.existingAction(clip);
@@ -206,5 +199,8 @@ const tmpNow = new THREE.Vector3();
 /** The share of a taller holder's lift they rise or sink by a second */
 const liftRate = 3;
 
-/** The share of `attack_crush_drop` at which its arms let go and the victim falls */
-export const dropLetGo = 0.24;
+/** The share of each drop at which its hands let go and the victim falls */
+export const dropLetGo: Partial<Record<AnimationClipKey, number>> = {
+  attack_crush_drop: 0.24,
+  attack_choke_drop: 0.26,
+};

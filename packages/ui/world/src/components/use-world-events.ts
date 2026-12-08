@@ -29,8 +29,8 @@ import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
-import * as npcBite from "./npc-bite";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
+import * as npcGrab from "./npc-grab";
 import * as npcReach from "./npc-reach";
 import * as npcShove from "./npc-shove";
 import * as npcWalk from "./npc-walk";
@@ -218,8 +218,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       countPendingMoves(npc, by) {
         state.pendingMoves.set(npc, (state.pendingMoves.get(npc) ?? 0) + by);
       },
-      bite(opts) {
-        return npcBite.bite(w, opts);
+      grab(opts) {
+        return npcGrab.grab(w, opts);
       },
       dispatchToKeyedListeners(e) {
         for (const listener of state.keyedListener.values()) {
@@ -1062,6 +1062,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-shot":
           case "npc-shoved":
           case "npc-bitten":
+          case "npc-choked":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":
@@ -2299,8 +2300,8 @@ export type State = {
   navNear(p: Geom.VectJson, within?: 0.1 | 4): null | Geom.VectJson;
   /** The key of the obstacle a doable stands on or in, e.g. its chair, as `obstacleKey`: a fade onto or off it may pass through it */
   obstacleKeyOf(decorKey: undefined | null | string): null | string;
-  /** `npcKey` walks up to `at`, lifts and bites them, and throws them down dead, else `faint` — see `npc-bite` */
-  bite(opts: JshCli.BiteOpts): Promise<void>;
+  /** `npcKey` walks up to `at`, grabs and attacks them by `kind`, and throws them down dead, else `faint` — see `npc-grab` */
+  grab(opts: JshCli.GrabOpts): Promise<void>;
   /** `npcKey` walks up to `at` and shoves them: they stumble away, or `down` are knocked over — see `npc-shove` */
   shove(opts: JshCli.ShoveOpts): Promise<void>;
   /** Shuffles `npcKey` off `otherKey` to `dist.overlapClear` from them. A failure leaves them be */

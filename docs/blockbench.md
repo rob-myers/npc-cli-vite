@@ -129,7 +129,7 @@ An attack clip keys both rigs, else the victim's alone, e.g. a stumble (see The 
   - Each loop is paced by `shoveConfig.stumbleStride`, measured in the game: twice a planted foot's sweep. Re-measure it after editing one.
 - **Braces.** `attack_brace_{back,forward,left}` teeter from the ankles and catch themselves, the feet planted. The impulse travels down: the chest, then the stomach, then the hips. They reach the way they are pushed, never towards the shover, nor much to either side: check the victim's box over the clip against its rest pose.
 
-- **The crush.** `attack_crush_stand` lifts them, `attack_crush` bites, `attack_crush_drop` tears free as it shoves them off, and they fall back. `attack_crush_hold` loops from the bite's first frame, them struggling, for a pause: their torso rocks and jerks, the head thrown about, the arms flailing, the legs held in. Little twist, as it swings their arms into its head.
+- **The bite.** `attack_crush_stand` lifts them, `attack_crush` bites, `attack_crush_drop` tears free as it shoves them off, and they fall back. `attack_crush_hold` loops from the bite's first frame, them struggling, for a pause: their torso rocks and jerks, the head thrown about, the arms flailing, the legs held in. Little twist, as it swings their arms into its head.
   - `attack_crush_hold_back` is that hold leaning back, for someone in front: its stomach and chest bend back, and they move with its chest, fitted numerically. Their thighs swing in to counter it, so their head and feet come in by about a third.
   - `attack_crush_release` lets go before the end: they are lowered onto their feet and step back to `pairAt`, both ending in `breathe`. Its arms drop first, theirs spreading a little to clear them.
   - `attack_crush_hang` loops from the bite's last frame, for a pause once they are limp: it keeps biting, and their limbs sway a little, lagging as a rag doll's. Their head stays back, as the drop's first frame has it.
@@ -137,6 +137,7 @@ An attack clip keys both rigs, else the victim's alone, e.g. a stumble (see The 
   - As they go limp, its hands shift up under their armpits, so their arms dangle free outside its own. They hang a little out from its chest.
   - Their dangle is simulated: each limb a damped spring, driven by the hold's sway.
   - The drop ends exactly on `die_back`'s last frame, keyed from the same origin, so the corpse takes over without a pop.
+- **The choke.** `attack_choke_stand` grips their throat and lifts them 8px, 2px nearer, at arm's length. Its hands meet their throat, and theirs its wrists: both found numerically, the hands' tips within about 1px. `attack_choke` kicks and claws, then hangs limp. `attack_choke_hold` (2s) and `attack_choke_hang` (3s) loop exactly. `attack_choke_drop` is a shove from the throat into the bite's fall, blended in. `attack_choke_release` sets them down, hands at their throat.
 
 ## The run
 

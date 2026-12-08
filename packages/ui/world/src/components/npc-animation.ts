@@ -2052,6 +2052,14 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_crush_drop_victim",
   "attack_crush_release",
   "attack_crush_release_victim",
+  "attack_choke_stand",
+  "attack_choke_stand_victim",
+  "attack_choke",
+  "attack_choke_victim",
+  "attack_choke_drop",
+  "attack_choke_drop_victim",
+  "attack_choke_release",
+  "attack_choke_release_victim",
 ]);
 
 /** A pose stood still in, whose feet a stance may hold apart */
