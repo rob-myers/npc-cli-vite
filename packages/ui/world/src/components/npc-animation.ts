@@ -1103,12 +1103,12 @@ export class NpcAnimation {
   }
 
   /** Their label's lift in `pose`: as far above their own head as a default npc's is above theirs, scaled with them */
-  labelShiftFor(pose: AnimationClipKey) {
+  labelShiftFor(pose: AnimationClipKey, headY = this.headYGoal) {
     const shift = labelYShiftForClip(pose);
     const defaultHeadY = this.w.npc.headYByPose[pose];
-    if (defaultHeadY === undefined || this.headYGoal === 0) return shift; // e.g. before their first pose
+    if (defaultHeadY === undefined || headY === 0) return shift; // e.g. before their first pose
     const { heightScale, headScale } = this.npc;
-    return this.headYGoal / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
+    return headY / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
   }
 
   /** Start or stop strafing mid-move, as `face.aim` comes or goes: stopping eases out in `syncStrafe` */
