@@ -339,6 +339,7 @@ export const decorSidesOfImg: Record<string, string> = {
   "speaker-box": "#232428",
   "speaker-column": "#232428",
   "speaker-small": "#232428",
+  switch: "#222",
 };
 
 export const decorKeyFallback = "icon--warn";
