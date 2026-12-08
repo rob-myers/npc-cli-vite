@@ -810,8 +810,15 @@ export class Npc {
     // the same skin again, e.g. a reload of the skins, keeps jsh `fx` and their clips
     if (this.skinKey === prevKey) return;
     this.syncSkinFx();
+    const { pose } = this.anim;
+    const held = this.anim.mixer.existingAction(this.clips[pose]);
     this.syncSkinClips();
-    if (this.group !== null) this.anim.setPose(this.anim.pose, { force: true });
+    if (this.group === null) return;
+    if (held?.paused !== true) return void this.anim.setPose(pose, { force: true });
+    // a held pose, e.g. a corpse, is held again at once: faded in, they would rise from the bind pose
+    held.stop();
+    this.anim.setPose(pose, { force: true, fade: 0 });
+    this.anim.holdPose();
   }
 
   /**
