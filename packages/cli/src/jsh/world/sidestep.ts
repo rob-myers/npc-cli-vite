@@ -54,6 +54,7 @@ export async function* sidestep(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
   powerOption(ct, "sidestep", "enable sidestepping", sidestep, () => w.e.keyedTick.has("sidestep")); // the tick outlives a hot reload
   if (args[0] === "off") return off(w);
+  if (args[0] === "config" || args[0] === "cfg") return yield* settings();
   if (args[0] === "status") {
     if (watcher === null) throw Error("sidestep is not running");
     yield* watcher.look.status(w);
@@ -74,7 +75,6 @@ export async function* sidestep(ct: JshCli.RunArg) {
   setChoices(picks);
   watchWalkers(w);
   w.hud?.update();
-  if (args.length === 0) yield* settings();
   if (debug !== undefined) yield* watchChoices(ct, debug === true ? [] : listOf(debug));
 }
 
@@ -119,7 +119,7 @@ function notifyRules(s: Sidestep) {
 
 /** The defaults at `/shared/sidestep`, then any rules on this map as one object by npcKey */
 function* settings(): Generator<unknown> {
-  yield watcher?.s.choices;
+  yield watcher?.s.choices ?? debugChoices();
   const rules = sidestepRules.get();
   if (rules.size > 0) yield Object.fromEntries(rules);
 }
@@ -360,6 +360,7 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle =
   if (npc.isMoving() && returning === false) return "moving";
   if ((npc.isLooking() && s.brushing.has(npc.key) === false) || npc.isFading()) return "busy";
   if (npc.isNotStanding()) return "not standing";
+  if (npc.anim.attack.targetedBy != null) return "attacked"; // manners, not attacks
   // neither a return's moves nor the pause between them hold them, nor a paused move: they stopped to give way
   if (returning === true || skipSettle === true || w.e.pausedMoves.has(npc.key)) return null;
   const since = Math.max(npc.last.idleTime, s.fell.get(npc.key) ?? -Infinity);

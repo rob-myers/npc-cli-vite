@@ -6,7 +6,7 @@ import { deathConfig, flinchConfig, gaitStride, shoveConfig, statueFrames } from
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { endStatueHold } from "./npc-attack";
+import { endStatueHold, whileActing } from "./npc-attack";
 import { pushedBack } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import type { State as WorldState } from "./World";
@@ -25,6 +25,17 @@ export async function shove(
   await by.anim.attack.acting; // e.g. a shove just landed, still following through
   if (!canBeShoved(victim)) throw Error("not shovable");
 
+  // mid-attack from here, so its victim makes way for no one
+  await whileActing(by.anim, shoveNow(w, by, victim, { npcKey, at, down, wait, by: far }), victim);
+}
+
+/** `shove` from walking up to them on, mid-attack */
+async function shoveNow(
+  w: UseStateRef<WorldState>,
+  by: Npc,
+  victim: Npc,
+  { npcKey, at, down, wait, by: far }: Required<JshCli.ShoveOpts>,
+) {
   await approach(w, by, victim, by.agentRadius + victim.agentRadius + shoveConfig.reachGap);
   if (!canBeShoved(victim)) throw Error("not shovable"); // e.g. hit meanwhile
 
@@ -55,8 +66,7 @@ export async function shove(
   const followThrough = (by.isStatue ? Promise.resolve() : w.e.wait(by.clips[clip].duration - shoveConfig.hitSecs))
     .then(() => !by.isStatue && by.anim.pose === clip && by.anim.setPose(by.anim.restKey))
     .finally(() => unpin(w, by));
-  by.anim.attack.acting = followThrough;
-  void followThrough.then(() => by.anim.attack.acting === followThrough && (by.anim.attack.acting = null));
+  void whileActing(by.anim, followThrough); // its next attack waits for it
   const done = Promise.all([effect, followThrough]).finally(() => endStatueHold(by.anim, clip));
   if (wait) await done;
   else done.catch((e) => console.warn("[npc-shove]", e)); // it plays out on its own
@@ -103,12 +113,19 @@ export async function approach(w: UseStateRef<WorldState>, by: Npc, victim: Npc,
   const ready = () => by.distanceTo(victim.point) <= reach + shoveConfig.reachSlack && lineClear(by, victim);
   if (ready()) return;
   let walking = true;
+  let stopped: unknown = null;
   void w.e
     .move({ npcKey: by.key, to: lineClear(by, victim) ? to : victim.point, shuffle: false }) // a walk up, never a shuffle
-    .catch(() => {})
+    .catch((e) => (stopped = e))
     .finally(() => (walking = false));
   while (walking && !ready()) await w.npc.nextTick();
+  if (isPausedError(stopped)) throw stopped; // e.g. its jsh paused: begun again once resumed
   if (!ready()) throw Error("out of reach");
+}
+
+/** Whether `e` stopped a move for a pause, e.g. of its jsh: the attack begins again once resumed */
+export function isPausedError(e: unknown): e is Error {
+  return e instanceof Error && e.message === "paused";
 }
 
 /** Lets go of `glide`'s hard pin, pinned softly where it now stands: else the crowd pulls it back to where it stood */
