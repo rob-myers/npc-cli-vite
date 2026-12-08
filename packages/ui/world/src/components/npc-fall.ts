@@ -129,6 +129,8 @@ export function startRise(anim: NpcAnimation) {
   if (f == null || hurt === null || key === undefined || root == null) return false;
   const end = rootAt(npc.clips[hurt.key], npc.clips[hurt.key].duration, new THREE.Vector3());
   if (end === null) return false;
+  /** Whoever is over them, pushed off whilst their fall is known. The get-up waits on its first frame till done */
+  const clearing = anim.w.e.makeWayFor(npc);
   removeCorpseCollider(anim);
   anim.dead = false;
   anim.setEyes("open");
@@ -137,10 +139,14 @@ export function startRise(anim: NpcAnimation) {
   const shift = near.success
     ? new THREE.Vector2(near.position[0] - start.x, near.position[2] - start.y)
     : new THREE.Vector2();
-  Object.assign(f, { start, from: null, shift, ry: npc.rotation.y, turn: 0, wrote: new THREE.Vector3(Number.NaN) });
+  // as `tickFall` left it: the mixer writes the root only once it moves
+  Object.assign(f, { start, from: null, shift, ry: npc.rotation.y, turn: 0, wrote: root.position.clone() });
   f.rising = { key, hold: end.sub(root.position) };
-  anim.hurt = { key, secs: 0, next: null };
+  const up = (anim.hurt = { key, secs: 0, next: null, rate: clearing === null ? 1 : 0 });
   anim.setPose(key, { force: true, fade: hitConfig.fadeInSecs });
+  const action = anim.mixer.existingAction(npc.clips[key]);
+  action?.setEffectiveTimeScale(up.rate);
+  void clearing?.then(() => anim.hurt === up && action?.setEffectiveTimeScale((up.rate = 1))); // unless hit meanwhile
   anim.w.r3f?.invalidate();
   anim.w.events.next({ key: "npc-hurt", npcKey: npc.key, clip: key, dead: false });
   return true;

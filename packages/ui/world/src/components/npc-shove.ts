@@ -75,6 +75,15 @@ export async function shove(
   else done.catch((e) => console.warn("[npc-shove]", e)); // it plays out on its own
 }
 
+/** `npc` stumbles to `to`, pushed off by `byKey`, e.g. getting up under them */
+export async function stumbleOff(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, byKey: string) {
+  const [dx, dy] = [to.x - npc.position.x, to.y - npc.position.z];
+  const by = Math.hypot(dx, dy);
+  if (by === 0 || !canBeShoved(npc)) return;
+  await w.npc.untilLazyClips();
+  await stumble(w, npc, { x: dx / by, y: dy / by }, { by, byKey });
+}
+
 /**
  * `by` glides straight at `victim` over `secs` of game time, eased, ending `contact` metres from them: the hands meet as authored.
  * Hard pinned, so the crowd never pushes it off its line, nor shuffles it off them mid-shove: `unpin` lets go

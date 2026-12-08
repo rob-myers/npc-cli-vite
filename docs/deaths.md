@@ -109,6 +109,10 @@ the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the 
 - Their fall goes on, rising (`fall.rising`): `tickFall` holds their root back as it lay, and the npc follows their
   hips as when falling, the root going back by as much. So their body never jumps, and their label and shadow stay
   over it. Their label rises over the whole clip.
+- Whoever stands over them stumbles off first (`w.e.makeWayFor`, by the shove's `stumbleOff`), the player too. Their
+  get-up waits on its first frame till all are off (`hurt.rate` 0). Whoever cannot be shoved, e.g. sat, stays put.
+- The rise starts with the root as `tickFall` left it (`fall.wrote`). The mixer only writes a bone that changes, and
+  the get-up's first frame is the fall's last, so the root is held back only once it moves.
 - They are eased onto the navmesh as they rise (the fall's `shift`, to the nearest poly as they start), so the crowd
   never snaps them there once up.
 - Stood, the hold goes (`finishRise`) and they are back in the crowd, in their rest pose. It fades in, so the hold

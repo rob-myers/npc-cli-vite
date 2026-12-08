@@ -369,8 +369,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         return arm?.key === "psi" && arm.target === 1;
       },
       makeWayFor(npc) {
-        for (const { npc: other, to } of npc.anim.inTheWay())
-          void state.move({ npcKey: other.key, to, fast: true, near: true }).catch(() => {}); // else they stay put
+        /** Lain already, e.g. getting up, they are pushed off */
+        const lain = npc.anim.fall?.landed === true;
+        const moves = npc.anim.inTheWay().map(({ npc: other, to }) => {
+          const walk = () => state.move({ npcKey: other.key, to, fast: true, near: true });
+          return (lain ? npcShove.stumbleOff(w, other, to, npc.key).catch(walk) : walk()).catch(() => {}); // else they stay put
+        });
+        return moves.length === 0 ? null : Promise.all(moves).then(() => {});
       },
       async move(opts) {
         if (w.client === true) throw Error("mirrored"); // the server moves them
@@ -2231,8 +2236,8 @@ export type State = {
   getPoint(npcKey: string): Meta<JshCli.GroundPoint>;
   /** Takes them off their doable toward where they face, with no walk after: the hud-toast's "x" */
   getUp(npcKey: string): Promise<void>;
-  /** Whoever living is where `npc` falls dead steps aside, the player too — see `anim.inTheWay` */
-  makeWayFor(npc: Npc): void;
+  /** Whoever living is where `npc` falls or lies moves off, the player too. `null` if none — see `anim.inTheWay` */
+  makeWayFor(npc: Npc): null | Promise<void>;
   move(opts: JshCli.MoveOpts): Promise<void>;
   /** Stops a walk as if arrived, its `move` still pending. `false` if not walking */
   pauseMove(npcKey: string): boolean;
