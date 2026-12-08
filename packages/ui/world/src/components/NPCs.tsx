@@ -357,7 +357,13 @@ export default function NPCs() {
         const { positions } = state.physics;
         const worldSeconds = w.gameTime.now();
 
+        /** Those held, ticked after their holders, whose place and clip they take — see `tickHeld` */
+        let held: undefined | Npc[];
         for (const npc of Object.values(state.npc)) {
+          if (npc.anim.attack.pair?.role === "victim") {
+            (held ??= []).push(npc);
+            continue;
+          }
           npc.anim.tick(delta);
 
           if (npc.agentId === null) {
@@ -466,6 +472,11 @@ export default function NPCs() {
 
           const { x, y, z } = npc.position;
           positions.push(npc.bodyUid, x, y, z);
+        }
+
+        for (const npc of held ?? []) {
+          npc.anim.tick(delta);
+          positions.push(npc.bodyUid, npc.position.x, npc.position.y, npc.position.z); // their doorways and rooms follow
         }
 
         if (positions.length > 0) {

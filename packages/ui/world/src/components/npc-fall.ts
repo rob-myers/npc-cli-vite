@@ -49,6 +49,11 @@ export function inTheWay(anim: NpcAnimation): { npc: Npc; to: Geom.VectJson }[] 
   return inStrip(anim, at, fallWay(side, f.ry + f.turn), deathConfig.lieLength[side], behind);
 }
 
+/** As `inTheWay`, where one facing `ry` would lie, falling back from `at`, e.g. let go by a crush */
+export function inTheWayBack(anim: NpcAnimation, ry: number, at: Geom.VectJson) {
+  return inStrip(anim, at, fallWay("back", ry), deathConfig.lieLength.back);
+}
+
 /** The living in the strip `length` along `way` from `at`, and `behind` before it, each with where they step aside to */
 function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, length: number, behind = 0) {
   /** Their middle stands this far off the fall's line, so the body passes beside them */
@@ -244,6 +249,65 @@ function fitFall(
   return null;
 }
 
+/**
+ * Where one falling back from `from`, by default where they stand, facing `ry`, slides to lie clear of walls:
+ * forward by as much as the room behind is short, and off a short side, as `roomToLie` does a death
+ */
+export function lieShiftBack(anim: NpcAnimation, ry: number, from = anim.npc.point, everyone = true) {
+  const shift = new THREE.Vector2();
+  const near = anim.w.npc.getClosestPoly(from, 0.5);
+  if (near.success === false) return shift;
+  const length = deathConfig.lieLength.back;
+  const way = fallWay("back", ry);
+  const at = { x: near.position[0], y: near.position[2] };
+  shift.set(-way.x, -way.y).multiplyScalar(length - fallRoomBack(anim, ry, at, near.nodeRef, everyone));
+  const body = { x: at.x + shift.x + (way.x * length) / 2, y: at.y + shift.y + (way.y * length) / 2 };
+  const mid = anim.w.npc.getClosestPoly(body, 0.5);
+  if (mid.success) shift.add(roomToLie(anim, ry, { x: mid.position[0], y: mid.position[2] }, mid.nodeRef));
+  return shift;
+}
+
+/**
+ * Metres of floor behind them at `at`, turned to face `ry`, up to a body's length: short of walls and doors they may
+ * not pass, and of `everyone` in the way, else only those who make no way, e.g. a statue
+ */
+function fallRoomBack(anim: NpcAnimation, ry: number, at: Geom.VectJson, nodeRef: null | number, everyone = true) {
+  const { npc } = anim;
+  const way = fallWay("back", ry);
+  let room = deathConfig.lieLength.back;
+  if (nodeRef !== null) room = npc.roomAhead(at, nodeRef, room, way, way, npc.openDoorsFilter).room;
+  for (const other of anim.w.npc.near.inReach(npc.key, 0)) {
+    if (!everyone && !other.isStatue && !other.hardPinned) continue;
+    const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];
+    const along = dx * way.x + dz * way.y;
+    const off = Math.abs(dx * way.y - dz * way.x);
+    if (along > 0 && off < deathConfig.othersWidth + other.agentRadius)
+      room = Math.min(room, Math.max(0, along - other.agentRadius));
+  }
+  return room;
+}
+
+/**
+ * Whether they have room to fall back from `from`, by default where they stand, turned to face `ry`: walls, the dead,
+ * and those who make no way, as the rest step aside. Slid off a wall beside their middle, their whole length too
+ */
+export function fallsBackFrom(anim: NpcAnimation, ry: number, from = anim.npc.point) {
+  const at = anim.w.npc.getClosestPoly(from, 0.5); // e.g. held, they have no agent
+  if (at.success === false) return false;
+  const point = { x: at.position[0], y: at.position[2] };
+  if (!fallFits(anim, "back", ry - anim.npc.rotation.y, point, at.nodeRef, "dead")) return false;
+  if (fallRoomBack(anim, ry, point, at.nodeRef, false) < deathConfig.lieLength.back) return false; // e.g. a statue
+  const way = fallWay("back", ry);
+  const slide = lieShiftBack(anim, ry, point, false); // the room behind them is whole, so only off a wall beside them
+  return [0.4, 0.8, deathConfig.lieLength.back].every((along) => {
+    const [x, y] = [point.x + slide.x + way.x * along, point.y + slide.y + way.y * along];
+    const near = anim.w.npc.getClosestPoly({ x, y }, 0.1);
+    if (near.success === false) return false;
+    const at = { x: near.position[0], y: near.position[2] };
+    return roomToLie(anim, ry, at, near.nodeRef).lengthSq() === 0;
+  });
+}
+
 /** Where they stagger to and fall there, as `staggerSpot`, already known to have no room to fall here */
 function staggerTo(anim: NpcAnimation, clip: AnimationClipKey, dir?: THREE.Vector3) {
   const { npc } = anim;
@@ -338,7 +402,7 @@ function carry(
 }
 
 /** Where `clip` has their root `secs` in, in its parent's frame, else `null` for none */
-function rootAt(clip: THREE.AnimationClip, secs: number, out: THREE.Vector3) {
+export function rootAt(clip: THREE.AnimationClip, secs: number, out: THREE.Vector3) {
   const track = clip.tracks.find((t) => t.name === "skeleton-root.position");
   if (track === undefined) return null;
   const { times, values } = track;

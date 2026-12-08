@@ -4,7 +4,7 @@ import type { HitImpact, NpcAnimation } from "./npc-animation";
 
 /** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
 export function newAttack(): Attack {
-  return { acting: null, targetedBy: null, stumble: null, downed: null, statue: null };
+  return { acting: null, targetedBy: null, stumble: null, downed: null, statue: null, pair: null };
 }
 
 /** Hit whilst knocked down: a kill leaves them dead where they lie, else it only jolts them */
@@ -71,4 +71,6 @@ export type Attack = {
   downed: null | { until: number };
   /** A statue's held frame of an attacker's clip: its rest until it next moves — see `statueFrames` */
   statue: null | { key: AnimationClipKey; secs: number };
+  /** Holding someone, or held by them — see `npc-pair` */
+  pair: null | { with: Npc; role: "attacker" | "victim"; twist?: number; lie?: Geom.VectJson; up?: number };
 };

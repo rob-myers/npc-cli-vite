@@ -141,7 +141,7 @@ function lineClear(a: Npc, b: Npc) {
 }
 
 /** Whether `npc` can be shoved: stood, free, and with an agent to move */
-function canBeShoved(npc: Npc) {
+export function canBeShoved(npc: Npc) {
   const { anim } = npc;
   return (
     npc.agent !== null &&

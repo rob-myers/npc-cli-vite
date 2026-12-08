@@ -64,6 +64,7 @@ import {
 } from "./npc-fall";
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
 import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
+import { centreHeld, tickHeld } from "./npc-pair";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
 
 const emptyMixer = new THREE.AnimationMixer({} as THREE.Object3D);
@@ -1424,12 +1425,14 @@ export class NpcAnimation {
   tick(delta: number) {
     this.tickDuck(delta);
     tickStatueHold(this);
+    tickHeld(this, delta);
     this.mixer.update(delta);
     const dy = this.headYGoal - this.headY;
     if (dy !== 0) this.headY += Math.sign(dy) * Math.min(Math.abs(dy), this.headYRate * delta);
     rebindFall(this);
     tickFall(this);
     tickSettle(this);
+    centreHeld(this);
     undoFlinch(this);
     // as the pose and its arms' clips left them, before either reads them again
     if (this.turn.written === true) {
@@ -2037,6 +2040,18 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_stumble_forward_victim",
   "attack_stumble_left_victim",
   "attack_stumble_right_victim",
+  "attack_crush_stand",
+  "attack_crush_stand_victim",
+  "attack_crush_turn",
+  "attack_crush_turn_victim",
+  "attack_crush_turn_mirror",
+  "attack_crush_turn_mirror_victim",
+  "attack_crush",
+  "attack_crush_victim",
+  "attack_crush_drop",
+  "attack_crush_drop_victim",
+  "attack_crush_release",
+  "attack_crush_release_victim",
 ]);
 
 /** A pose stood still in, whose feet a stance may hold apart */
