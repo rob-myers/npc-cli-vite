@@ -53,7 +53,9 @@ export async function setOff(
   anim.strafeFollowsAim = dragged === false && strafe === undefined; // so an npc armed mid-move strafes at once
   anim.backwards =
     dragged || (anim.strafe === false && (backwards ?? (backstep === true && isBackStep(npc, to, w.npc.config))));
-  if (fast !== undefined) anim.hurry = fast;
+  // `fast` holds for this move alone: a plain move, or coming to rest, gives back their own pace
+  if (fast !== undefined) [anim.wasHurry, anim.hurry] = [anim.wasHurry ?? anim.hurry, fast];
+  else anim.endFast();
   anim.sneak = sneak === true;
   anim.aimAt({ groundPoint: to, result });
   if (dragged === false) await w.npc.turnBeforeMoving(npc, turn); // a look throws "hurt"

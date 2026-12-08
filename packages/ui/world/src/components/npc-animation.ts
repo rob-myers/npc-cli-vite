@@ -93,8 +93,10 @@ export class NpcAnimation {
   /** What `startIdle` returns to, and the gait on show — which follows `speed`, see `syncGait` */
   idleClip = emptyAnimationClip;
   moveClip = emptyAnimationClip;
-  /** They run where they can, until told otherwise — by a move's `fast`, or the player's run button */
+  /** They run where they can: their own pace (`setHurry`, e.g. the player's run), else a move's `fast` for that move */
   hurry = false;
+  /** Their pace before a move's `fast` overrode it, given back as they rest or a plain move takes over */
+  wasHurry = null as null | boolean;
   /** They may run. Not which gait shows — that is `moveClip` */
   get fast() {
     return (
@@ -895,9 +897,17 @@ export class NpcAnimation {
     this.breath.chest = null;
   }
 
-  /** Run, or stop running, mid-move: the gait follows their speed — see `syncGait` */
+  /** Their own pace again, once a move's `fast` is over — see `setOff` */
+  endFast() {
+    if (this.wasHurry == null) return; // e.g. from before a hot reload
+    [this.hurry, this.wasHurry] = [this.wasHurry, null];
+    this.syncMaxSpeed();
+  }
+
+  /** Run, or stop running, mid-move: the gait follows their speed — see `syncGait`. It is their own pace */
   setHurry(hurry: boolean) {
     this.hurry = hurry;
+    if (this.wasHurry != null) this.wasHurry = hurry;
     this.syncMaxSpeed();
   }
 
@@ -1228,6 +1238,7 @@ export class NpcAnimation {
   }
 
   startIdle({ force = false } = {}) {
+    this.endFast();
     this.npc.resolve.move("idle");
     this.npc.endVia();
     if (this.shuffling === true) [this.shuffling, this.strafe] = [false, false];
