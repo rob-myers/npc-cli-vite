@@ -1,17 +1,19 @@
 import type { UseStateRef } from "@npc-cli/util";
+import { deltaAngle } from "maath/misc";
 import { getNodeByRef, moveAlongSurface } from "navcat";
 import * as THREE from "three/webgpu";
 import { deathConfig, flinchConfig, gaitStride, shoveConfig, statueFrames } from "../const.npc";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
+import { endStatueHold } from "./npc-attack";
 import { pushedBack } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import type { State as WorldState } from "./World";
 
 /**
  * `npcKey` walks into reach of `at` and shoves them. They stumble away, or with `down` are knocked over, alive.
- * Done once the shove lands, else with `wait` once its effect is over. A statue warps in already holding its frame
+ * Done once the shove lands, else with `wait` once its effect is over. A statue warps in holding its frame till then
  */
 export async function shove(
   w: UseStateRef<WorldState>,
@@ -23,22 +25,7 @@ export async function shove(
   await by.anim.attack.acting; // e.g. a shove just landed, still following through
   if (!canBeShoved(victim)) throw Error("not shovable");
 
-  const reach = by.agentRadius + victim.agentRadius + shoveConfig.reachGap;
-  const [dx, dz] = [by.position.x - victim.position.x, by.position.z - victim.position.z];
-  const unit = Math.hypot(dx, dz) || 1;
-  const to = { x: victim.position.x + (reach * dx) / unit, y: victim.position.z + (reach * dz) / unit };
-  /** Within reach, e.g. stopped short "stuck" against them, with nothing between them */
-  const ready = () => by.distanceTo(victim.point) <= reach + shoveConfig.reachSlack && lineClear(by, victim);
-  if (!ready()) {
-    // straight up to them, else round by the navmesh, e.g. through a door, until ready
-    let walking = true;
-    void w.e
-      .move({ npcKey, to: lineClear(by, victim) ? to : victim.point })
-      .catch(() => {})
-      .finally(() => (walking = false));
-    while (walking && !ready()) await w.npc.nextTick();
-    if (!ready()) throw Error("out of reach");
-  }
+  await approach(w, by, victim, by.agentRadius + victim.agentRadius + shoveConfig.reachGap);
   if (!canBeShoved(victim)) throw Error("not shovable"); // e.g. hit meanwhile
 
   const clip: AnimationClipKey = "attack_shove";
@@ -70,7 +57,7 @@ export async function shove(
     .finally(() => unpin(w, by));
   by.anim.attack.acting = followThrough;
   void followThrough.then(() => by.anim.attack.acting === followThrough && (by.anim.attack.acting = null));
-  const done = Promise.all([effect, followThrough]);
+  const done = Promise.all([effect, followThrough]).finally(() => endStatueHold(by.anim, clip));
   if (wait) await done;
   else done.catch((e) => console.warn("[npc-shove]", e)); // it plays out on its own
 }
@@ -88,23 +75,44 @@ export async function stumbleOff(w: UseStateRef<WorldState>, npc: Npc, to: Geom.
  * `by` glides straight at `victim` over `secs` of game time, eased, ending `contact` metres from them: the hands meet as authored.
  * Hard pinned, so the crowd never pushes it off its line, nor shuffles it off them mid-shove: `unpin` lets go
  */
-async function glide(w: UseStateRef<WorldState>, by: Npc, victim: Npc, contact: number, secs: number) {
+export async function glide(w: UseStateRef<WorldState>, by: Npc, victim: Npc, contact: number, secs: number) {
   const [x0, z0] = [by.position.x, by.position.z];
   const [dx, dz] = [victim.position.x - x0, victim.position.z - z0];
   const dist = Math.hypot(dx, dz) || 1;
   const gap = dist - contact;
   by.setHardPin(true);
+  /** Facing them, its ahead `-z`: turned to as it goes, so it needs no look first */
+  const [ry0, turn] = [by.rotation.y, deltaAngle(by.rotation.y, Math.atan2(-dx, -dz))];
+  by.anim.face.target = ry0 + turn;
   const t0 = w.gameTime.now();
   for (let u = 0; u < 1; ) {
     if (secs > 0) await w.npc.nextTick();
     u = secs > 0 ? Math.min(1, (w.gameTime.now() - t0) / secs) : 1;
-    const along = gap * u * u * (3 - 2 * u);
-    [by.position.x, by.position.z] = [x0 + (dx / dist) * along, z0 + (dz / dist) * along];
+    const eased = u * u * (3 - 2 * u);
+    [by.position.x, by.position.z] = [x0 + (dx / dist) * gap * eased, z0 + (dz / dist) * gap * eased];
+    by.rotation.y = ry0 + turn * eased;
   }
 }
 
+/** `by` walks within `reach` of `victim` with nothing between them: straight up, else round by the navmesh. Else `out of reach` */
+export async function approach(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach: number) {
+  const [dx, dz] = [by.position.x - victim.position.x, by.position.z - victim.position.z];
+  const unit = Math.hypot(dx, dz) || 1;
+  const to = { x: victim.position.x + (reach * dx) / unit, y: victim.position.z + (reach * dz) / unit };
+  /** Within reach, e.g. stopped short "stuck" against them, with nothing between them */
+  const ready = () => by.distanceTo(victim.point) <= reach + shoveConfig.reachSlack && lineClear(by, victim);
+  if (ready()) return;
+  let walking = true;
+  void w.e
+    .move({ npcKey: by.key, to: lineClear(by, victim) ? to : victim.point, shuffle: false }) // a walk up, never a shuffle
+    .catch(() => {})
+    .finally(() => (walking = false));
+  while (walking && !ready()) await w.npc.nextTick();
+  if (!ready()) throw Error("out of reach");
+}
+
 /** Lets go of `glide`'s hard pin, pinned softly where it now stands: else the crowd pulls it back to where it stood */
-function unpin(w: UseStateRef<WorldState>, by: Npc) {
+export function unpin(w: UseStateRef<WorldState>, by: Npc) {
   by.setHardPin(false);
   by.pinTo(w.npc.getClosestPoly(by.point, 0.1));
 }

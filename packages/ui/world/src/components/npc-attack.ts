@@ -30,6 +30,13 @@ export function tickDowned(anim: NpcAnimation, delta: number) {
   }
 }
 
+/** A statue lets go of `key`'s held frame once its attack is over, back in its rest pose at once: never left reaching out */
+export function endStatueHold(anim: NpcAnimation, key: AnimationClipKey) {
+  if (anim.attack.statue?.key !== key) return; // e.g. moved on meanwhile
+  anim.attack.statue = null;
+  anim.setPose(anim.restKey, { force: true, fade: 0 });
+}
+
 /** A statue's held frame: set before the mixer runs, so its pose never moves */
 export function tickStatueHold(anim: NpcAnimation) {
   const held = anim.attack.statue;

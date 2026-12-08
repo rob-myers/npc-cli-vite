@@ -19,7 +19,7 @@ act scp-682 shove:d-0 down     # knocked over, alive
 4. **Contact.** It turns to them, plays `attack_shove`, and glides hard pinned so its hands meet their chest `hitSecs` in (`glide`, ending `contactAt` apart, scaled by its width). The crowd neither pushes it off its line nor shuffles it off them. It follows through, then is pinned softly where it stands (`unpin`).
 5. **The push** is the attacker's facing. The victim flinches at the chest (`pushFlinch`), less with a wall close behind.
 
-**Statues** (`npc.isStatue`, a skin with `move=warp`, e.g. 173) never play an attack clip. They hold one frame of it, `statueFrames`, as their rest until they next move (`attack.statue`, `tickStatueHold`). So 173 arrives posed, hands out, and the hit lands at once.
+**Statues** (`npc.isStatue`, a skin with `move=warp`, e.g. 173) never play an attack clip. They hold one frame of it, `statueFrames`, as their rest (`attack.statue`, `tickStatueHold`). So 173 arrives posed, hands out, and the hit lands at once. Once the shove's effect is over it snaps back to its rest pose (`endStatueHold`), never left reaching out.
 
 ## The stumble
 
