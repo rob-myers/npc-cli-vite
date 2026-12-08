@@ -17,6 +17,8 @@ import { heading, table } from "./sidestep-lookout";
  * lockstep save issue-1
  * lockstep play issue-1
  * lockstep saved
+ * lockstep remove issue-1
+ * lockstep remove latest
  * lockstep off
  * ```
  */
@@ -64,6 +66,7 @@ export async function* lockstep(ct: JshCli.RunArg) {
     case "save": {
       const name = args[1];
       if (name === undefined) throw Error("usage: lockstep save {name}");
+      if (name === latestName) throw Error(`lockstep save: ${latestName} is the last recording`);
       stopRecording();
       const rec = lastRecording();
       if (rec === null) throw Error("lockstep save: nothing recorded");
@@ -76,8 +79,22 @@ export async function* lockstep(ct: JshCli.RunArg) {
         yield `${name}${rec === null ? "" : `${ansi.Grey} ${summaryOf(rec)}, on ${rec.mapKey}${ansi.Reset}`}`;
       }
       return;
+    case "remove": {
+      const name = args[1];
+      if (name === undefined) throw Error(`usage: lockstep remove {name}, else ${latestName}`);
+      const key = name === latestName ? storageKey : `${savedPrefix}${name}`;
+      if (name === latestName) {
+        stopRecording();
+        recorded = null; // forgotten in memory too
+      } else if (localStorage.getItem(key) === null) throw Error(`lockstep remove: none saved as ${name}`);
+      localStorage.removeItem(key);
+      yield `lockstep: removed ${name === latestName ? "the last recording" : name}`;
+      return;
+    }
     default:
-      throw Error("usage: lockstep [on [hz:64]|off|record|rec|stop|replay|play [{name}]|save {name}|saved]");
+      throw Error(
+        "usage: lockstep [on [hz:64]|off|record|rec|stop|replay|play [{name}]|save {name}|saved|remove {name}|latest]",
+      );
   }
   const { step } = w.gameTime;
   yield step === null ? "lockstep off" : `lockstep on, steps of 1/${1 / step}s game time`;
@@ -428,6 +445,8 @@ const tailSecs = 0.5;
 
 /** The last recording's localStorage key */
 const storageKey = "lockstep:last";
+/** The name `lockstep remove` knows the last recording by */
+const latestName = "latest";
 /** A named recording's localStorage key, before its name */
 const savedPrefix = "lockstep:saved:";
 /** A recording longer than this, as JSON, is kept in memory alone */

@@ -13,6 +13,8 @@ lockstep replay    # as often as you like. `rec` and `play` are short for `recor
 lockstep save foo  # keeps the last recording as foo
 lockstep play foo  # replays foo, which becomes the last recording
 lockstep saved     # lists those kept
+lockstep remove foo     # forgets foo
+lockstep remove latest  # forgets the last recording
 lockstep off
 ```
 
