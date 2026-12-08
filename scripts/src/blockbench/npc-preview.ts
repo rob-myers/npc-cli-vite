@@ -2,7 +2,13 @@
  * Blockbench plugin: shows `current.bbmodel`'s rigs in an npc's skin and body shape. Draws only: nothing is saved or exported.
  * Built by `gen-blockbench-plugin` into `scripts/blockbench/npc-preview.js`. See `docs/blockbench.md`.
  */
-import { bodyShapeOf, fullBodyShape, isPlainShape, shapePositions } from "@npc-cli/ui__world/body-shape";
+import {
+  bodyShapeOf,
+  fullBodyShape,
+  isPlainShape,
+  type JointShifts,
+  shapePositions,
+} from "@npc-cli/ui__world/body-shape";
 import type { BbCube, BbGroup, BlockbenchGlobals } from "./blockbench";
 
 const bb = globalThis as unknown as BlockbenchGlobals;
@@ -33,6 +39,10 @@ const state = {
   materials: {} as Partial<Record<Rig, import("three").ShaderMaterial>>,
   /** Each cube's positions as modelled, and what was last written over them */
   shaped: new Map<string, Shaped>(),
+  /** Each rig's bones moved by its stoop, as the World moves them (`shiftJoints`) */
+  shifts: { attacker: {}, victim: {} } as Record<Rig, JointShifts>,
+  /** Each group's own position, and what was last written over it */
+  moved: new Map<BbGroup, { own: import("three").Vector3; wrote: import("three").Vector3 }>(),
   /** Each skin's texture once loaded, `null` if it failed, shown as the project's own */
   textures: new Map<string, null | import("three").Texture>(),
   /** Each texture loading, by skin key */
@@ -77,17 +87,35 @@ function sync() {
     const height = width * num(meta.height);
     if (group.mesh.scale.x !== width || group.mesh.scale.y !== height) group.mesh.scale.set(width, height, width);
     const cubes = bb.Cube.all.filter((cube) => cube.mesh != null && within(cube, group));
+    const groups = bb.Group.all.filter((g) => g.mesh != null && within(g, group));
     const material = materialFor(rig, key);
     for (const cube of cubes) {
       const target = material ?? ownMaterial(cube);
       if (target !== null && cube.mesh?.material !== target) (cube.mesh as { material: unknown }).material = target;
     }
-    shapeRig(cubes, meta);
+    shapeRig(rig, cubes, groups, meta);
+    shiftGroups(groups, state.shifts[rig]);
   }
 }
 
-/** Shapes `cubes` as `meta`'s body shape, as the World shapes its glTF (`setBodyShape`) */
-function shapeRig(cubes: BbCube[], meta: Record<string, unknown>) {
+/** Moves each group by its rig's stoop, from where Blockbench last put it */
+function shiftGroups(groups: BbGroup[], shifts: JointShifts) {
+  for (const group of groups) {
+    const { position } = group.mesh as import("three").Object3D;
+    const by = shifts[jointOf(group)];
+    let rec = state.moved.get(group);
+    if (rec === undefined && by === undefined) continue;
+    if (rec === undefined || !position.equals(rec.wrote)) {
+      rec = { own: position.clone(), wrote: position.clone() };
+      state.moved.set(group, rec);
+    }
+    const [x, y, z] = by ?? [0, 0, 0];
+    rec.wrote.copy(position.set(rec.own.x + x, rec.own.y + y, rec.own.z + z));
+  }
+}
+
+/** Shapes `rig`'s `cubes` as `meta`'s body shape, as the World shapes its glTF (`setBodyShape`) */
+function shapeRig(rig: Rig, cubes: BbCube[], groups: BbGroup[], meta: Record<string, unknown>) {
   const full = fullBodyShape(bodyShapeOf(meta));
   const key = Object.values(full).join(" ");
   let stale = false;
@@ -111,11 +139,15 @@ function shapeRig(cubes: BbCube[], meta: Record<string, unknown>) {
   let at = 0;
   for (const { bind, cube } of recs) {
     for (let i = 0; i < bind.length; i++) from[at + i] = bind[i] + cube.origin[i % 3];
-    const joint = cube.parent === "root" ? "" : cube.parent.name.replace(/^victim_/, "");
+    const joint = cube.parent === "root" ? "" : jointOf(cube.parent);
     for (let i = 0; i < bind.length / 3; i++) joints.push(joint);
     at += bind.length;
   }
-  const out = isPlainShape(full) ? from : shapePositions(from, joints, full);
+  const jointAt = Object.fromEntries(groups.map((g) => [jointOf(g), g.origin]));
+  const { positions: out, shifts } = isPlainShape(full)
+    ? { positions: from, shifts: {} }
+    : shapePositions(from, joints, full, jointAt);
+  state.shifts[rig] = shifts;
   at = 0;
   for (const rec of recs) {
     const array = rec.attr.array as Float32Array;
@@ -239,9 +271,14 @@ function skinDir() {
   return path.resolve(path.dirname(bb.Project?.save_path ?? ""), "../../skin");
 }
 
-function within(cube: BbCube, group: BbGroup) {
-  for (let p = cube.parent; p !== "root"; p = p.parent) if (p === group) return true;
+function within(node: BbCube | BbGroup, group: BbGroup) {
+  for (let p = node.parent; p !== "root"; p = p.parent) if (p === group) return true;
   return false;
+}
+
+/** The World's bone name for `group`, either rig's */
+function jointOf(group: BbGroup) {
+  return group.name.replace(/^victim_/, "");
 }
 
 function same(a: Float32Array, b: Float32Array) {

@@ -42,6 +42,7 @@ import {
   passerConfig,
   poseConfig,
 } from "../const.npc";
+import type { ShapedBody } from "../service/body-shape";
 import { mirrorClip } from "../service/clips";
 import { corpseCollider } from "../service/corpse-body";
 import {
@@ -1131,7 +1132,7 @@ export type State = {
   /** Metres of the head bone's pivot above an npc's feet, per pose at its start — see `Psi` */
   headYByPose: Record<AnimationClipKey, number>;
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
-  shapeCache: Map<string, Float32Array>;
+  shapeCache: Map<string, ShapedBody>;
   crowd: crowdApi.Crowd;
   /** Whether walkers fold round whom they touch: jsh `sidestep` turns it off, making way itself (`docs/navcat.md`) */
   fold: boolean;

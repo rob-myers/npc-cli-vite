@@ -55,7 +55,7 @@ A Blockbench plugin shows a rig in an npc's skin and body shape. It changes only
 - **Loading it.** Load the built file once via File › Plugins › Load Plugin from File. After a rebuild, reload it from the Plugins dialog.
 - **The panel.** **NPC Preview** has two pickers: the attacker (the main rig, `root`) and the victim (the `victim` rig: a click on its label hides it, after which the attacker's picker reads **Skin**). Each is the project's own texture until chosen. The choices are kept for the next time Blockbench opens.
 - **Skins.** A skin is its svg drawn at 256px, else its png scaled up. Each pixel is opaque or clear, as the World cuts at 0.9 alpha.
-- **Body shape.** The skin meta's `scale` and `height` scale the rig, as `syncSkinShape` does. Its `limbs`, `legs`, `body`, `head` and the rest shape the cubes through `shapePositions` (`service/body-shape.ts`), the World's own code.
+- **Body shape.** The skin meta's `scale` and `height` scale the rig, as `syncSkinShape` does. Its `limbs`, `legs`, `body`, `head` and the rest shape the cubes through `shapePositions` (`service/body-shape.ts`), the World's own code. A `stoop` moves the arm and head groups, as the World moves those bones, and a plain skin puts them back.
 - **The skin list.** It comes from `packages/media/src/skin/manifest.json`, found beside the open project, and is read again whenever a project opens. **Refresh skins** reads it on demand.
 - **What it depends on.** Change these with the plugin, then rebuild it:
   - `service/body-shape.ts`, imported. It must stay free of imports, as the plugin bundles it.

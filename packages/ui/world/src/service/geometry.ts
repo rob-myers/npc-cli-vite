@@ -1,7 +1,14 @@
 import { Rect } from "@npc-cli/util/geom/rect";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { type BodyShape, fullBodyShape, isPlainShape, shapePositions } from "./body-shape";
+import {
+  type BodyShape,
+  fullBodyShape,
+  isPlainShape,
+  type JointShifts,
+  type ShapedBody,
+  shapePositions,
+} from "./body-shape";
 
 /** Clone of unit quad in XZ plane from (0,0,0) to (1,0,1). */
 export function createXzQuad() {
@@ -353,7 +360,7 @@ export function addBodyPartAttr(geo: THREE.BufferGeometry, encode: (jointIndex: 
 }
 
 /**
- * Thins an npc's geometry in its bind pose: see `shapePositions`.
+ * Thins an npc's geometry in its bind pose: see `shapePositions`. A stoop moves some bones too (`shiftJoints`).
  * `cache` holds the bind pose (`bind`) and each shape's positions, shared by every npc of one glTF.
  * Each geometry keeps its bind pose by reference too, in `userData.bind`.
  */
@@ -361,28 +368,66 @@ export function setBodyShape(
   geometry: THREE.BufferGeometry,
   skeleton: THREE.Skeleton,
   shape: BodyShape,
-  cache: Map<string, Float32Array>,
+  cache: Map<string, ShapedBody>,
 ) {
   const full = fullBodyShape(shape);
   const plain = isPlainShape(full);
   if (plain && geometry.userData.shaped !== true) return;
   const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
   const array = pos.array as Float32Array;
-  const cached = cache.get("bind");
-  if (cached !== undefined && cached.length !== array.length) cache.clear();
+  if (cache.get("bind")?.positions?.length !== array.length) cache.clear();
   /** Its own reference first, so a cleared cache never loses a shaped npc's bind pose. Unshaped, its positions are it */
-  const bind: Float32Array = geometry.userData.bind ?? cache.get("bind") ?? array.slice();
+  const bind: Float32Array = geometry.userData.bind ?? cache.get("bind")?.positions ?? array.slice();
   geometry.userData.bind = bind;
-  if (!cache.has("bind")) cache.set("bind", bind);
+  if (!cache.has("bind")) cache.set("bind", { positions: bind, shifts: {} });
   const key = Object.values(full).join(" ");
-  let shaped = plain ? bind : cache.get(key);
+  let shaped = plain ? cache.get("bind") : cache.get(key);
   if (shaped === undefined) {
-    shaped = shapePositions(bind, jointsOf(geometry, skeleton), full);
+    shaped = shapePositions(bind, jointsOf(geometry, skeleton), full, jointsAt(skeleton));
     cache.set(key, shaped);
   }
-  array.set(shaped);
+  array.set(shaped.positions);
   pos.needsUpdate = true;
   geometry.userData.shaped = !plain;
+  shiftJoints(skeleton, shaped.shifts);
+}
+
+/**
+ * Moves each bone of `shifts` by its offset, and keeps it there whatever its clips set.
+ * A clip's position reaches a bone through `fromArray` and `toArray` alone, so they add and remove it.
+ */
+function shiftJoints(skeleton: THREE.Skeleton, shifts: JointShifts) {
+  for (const bone of skeleton.bones) {
+    const was: undefined | THREE.Vector3 = bone.userData.shift;
+    const by = shifts[bone.name];
+    if (was === undefined && by === undefined) continue;
+    const p = bone.position;
+    if (was !== undefined) p.sub(was);
+    if (by === undefined) {
+      delete bone.userData.shift;
+      Reflect.deleteProperty(p, "fromArray");
+      Reflect.deleteProperty(p, "toArray");
+      continue;
+    }
+    const shift = new THREE.Vector3(...by);
+    bone.userData.shift = shift;
+    p.add(shift);
+    Object.assign(p, {
+      fromArray: (a: ArrayLike<number>, o = 0) => p.set(a[o] + shift.x, a[o + 1] + shift.y, a[o + 2] + shift.z),
+      toArray: (a: number[] = [], o = 0) => {
+        [a[o], a[o + 1], a[o + 2]] = [p.x - shift.x, p.y - shift.y, p.z - shift.z];
+        return a;
+      },
+    });
+  }
+}
+
+/** Each bone's position in the bind pose, by name */
+function jointsAt(skeleton: THREE.Skeleton) {
+  const at = new THREE.Matrix4();
+  return Object.fromEntries(
+    skeleton.bones.map((bone, i) => [bone.name, at.copy(skeleton.boneInverses[i]).invert().elements.slice(12, 15)]),
+  );
 }
 
 /** Each vertex's bone name: the one weighing most */

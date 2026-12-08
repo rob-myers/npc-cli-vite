@@ -52,13 +52,15 @@ export function isPlainShape(full: Required<BodyShape>) {
  * Positions shaped from `from`, the bind pose, each vertex of the bone named in `joints`.
  * Each limb is `limbs` of its width about its own axis, the torso `body`, and the legs `legs`.
  * The chest narrows half as much, and the arms stay put. The head is `headDepth` as deep, its face kept.
- * Then `taper` narrows each limb toward its end, `head` scales the head, and `stoop` leans all above the waist forward.
+ * Then `taper` narrows each limb toward its end, `head` scales the head, and `stoop` leans the torso forward.
+ * The arms and head move with it by their bones, as `shifts` says. `jointAt` gives each joint in the bind pose.
  */
 export function shapePositions(
   from: Float32Array,
   joints: string[],
   { limbs, legs, body, headDepth, taper, armTaper, head: headScale, headTop, stoop, height }: Required<BodyShape>,
-) {
+  jointAt: Record<string, ArrayLike<number>>,
+): ShapedBody {
   const out = from.slice();
   const set = (i: number, x: number, y: number, z: number) => out.set([x, y, z], 3 * i);
   const count = from.length / 3;
@@ -136,8 +138,9 @@ export function shapePositions(
       hz + (out[3 * i + 2] - hz) * k,
     );
   }
+  const shifts: JointShifts = {};
   if (stoop !== 0) {
-    /** Above the waist, all leans forward (to `-z`) and down: an arm by its shoulder, so it stays whole */
+    /** Above the waist, the torso leans forward (to `-z`) and down */
     const waist = torsoY[0] + (torsoY[1] - torsoY[0]) * 0.35;
     const top = Math.max(...heads.map((i) => out[3 * i + 1]));
     const lean = (y: number) => Math.max(0, Math.min(1, (y - waist) / (top - waist))) * stoop * (top - waist);
@@ -145,14 +148,27 @@ export function shapePositions(
       out[3 * i + 1] -= d * 0.35;
       out[3 * i + 2] -= d;
     };
-    for (const i of [...torso, ...heads]) shift(i, lean(out[3 * i + 1]));
-    for (const arm of byLimb.slice(0, 2)) {
-      const d = lean(span(arm, 1)[1]);
-      for (const i of arm) shift(i, d);
+    for (const i of torso) shift(i, lean(out[3 * i + 1]));
+    /** Moving the joints, not the vertices, keeps an elbow or neck whole as it bends */
+    for (const name of stoopedJoints) {
+      const d = lean(jointAt[name]?.[1] ?? waist);
+      if (d !== 0) shifts[name] = [0, -d * 0.35, -d];
     }
+    /** The head bone carries the neck's lean, its vertices only the rest */
+    const neck = lean(jointAt.head?.[1] ?? waist);
+    for (const i of heads) shift(i, lean(out[3 * i + 1]) - neck);
   }
-  return out;
+  return { positions: out, shifts };
 }
+
+/** Each bone moved by `stoop`, by name: its offset in the bind pose's frame */
+export type JointShifts = Record<string, [number, number, number]>;
+
+/** A body shape's bind positions, and how far its stoop moves some bones */
+export type ShapedBody = { positions: Float32Array; shifts: JointShifts };
+
+/** The bones a stoop moves, with all below them */
+const stoopedJoints = ["rightarm", "leftarm", "head"];
 
 /** The torso's joints, which narrow about the body's axis */
 const torsoJoints = ["hips", "stomach", "chest"];
