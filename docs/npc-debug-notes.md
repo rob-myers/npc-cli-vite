@@ -20,8 +20,8 @@ pipelines, so the spawn may land before or after the move starts.
 - Within `agent.radius * 2` of the target the update flags switch to `arrivingUpdateFlags`:
   separation without avoidance. The occupant shoves rob away at separation's fixed speed whilst
   the steering pulls him back in. That tug of war is the orbit.
-- `updateStuck` counts frames with under `stuckEpsilon` of movement. An orbiting agent moves
-  plenty, so it never counts as stuck and the move never rejects.
+- `updateStuck` counts time with little headway over `stuckWindow` (under `maxSpeed.walkStill`). An
+  orbiting agent moves plenty, so it never counts as stuck and the move never rejects.
 
 ### Suggestions
 

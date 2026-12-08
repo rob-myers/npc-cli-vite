@@ -1327,19 +1327,20 @@ function getArriveDistance(npc: Npc) {
 function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: number): false | "still" | "circling" {
   const { position, last } = npc;
   const { stuckEpsilon, circling } = npcConfig.dist;
-  const { stuckGrace, stuckDuration } = npcConfig.time;
+  const { stuckGrace, stuckDuration, stuckWindow } = npcConfig.time;
 
   // grace whilst accelerating away from standstill
   if (worldSeconds - last.moveTime < stuckGrace) {
     return false;
   }
 
-  const dist = Math.hypot(position.x - last.point.x, position.z - last.point.y);
-  // a shuffle eases in slowly: still only below a speed, as frames vary
-  const still = npc.anim.shuffling ? dist < agentConfig.maxSpeed.shuffleStill * delta : dist < stuckEpsilon;
-  last.stuckAccum += still ? delta : 0;
-  last.point.x = position.x;
-  last.point.y = position.z;
+  // headway each `stuckWindow` of game time, not each frame: so a jitter back and forth, e.g. on a navmesh vertex, is still
+  if (Math.floor(worldSeconds / stuckWindow) !== Math.floor((worldSeconds - delta) / stuckWindow)) {
+    const dist = Math.hypot(position.x - last.point.x, position.z - last.point.y);
+    const { shuffleStill, walkStill } = agentConfig.maxSpeed;
+    if (dist < (npc.anim.shuffling ? shuffleStill : walkStill) * stuckWindow) last.stuckAccum += stuckWindow;
+    [last.point.x, last.point.y] = [position.x, position.z];
+  }
   if (last.stuckAccum > stuckDuration) return "still";
 
   if (targetDist <= circling) {

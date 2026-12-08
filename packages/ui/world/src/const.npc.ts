@@ -39,7 +39,9 @@ export const agentConfig = {
     crouchShuffle: 0.45,
     /** Half crouched, the stride quickened straight ahead */
     crouchRun: 1.2,
-    /** Slower than this a shuffle is still, for stuck detection: per second, not per frame as `dist.stuckEpsilon` is */
+    /** Slower than this, over `time.stuckWindow`, a walker is still, for stuck detection */
+    walkStill: 0.15,
+    /** As `walkStill`, for a shuffle: it eases in slowly */
     shuffleStill: 0.02,
   },
   /**
@@ -98,7 +100,7 @@ export const npcConfig = {
     doableFade: 0.8,
     /** Within this, a target behind them is backed onto — past a `wasd_delta --fast` step, so held `s` never turns them */
     backStep: 0.75,
-    /** Below this much movement per frame an npc counts as motionless */
+    /** Metres nearer the target that counts as headway, whilst circling it */
     stuckEpsilon: 0.002,
     /** How far `roomAhead`'s ray leans out towards the side they move: to their hands */
     strafeWallSpan: 0.25,
@@ -131,6 +133,8 @@ export const npcConfig = {
   time: {
     /** Grace after a move starts, before stuck detection applies */
     stuckGrace: 0.5,
+    /** Seconds over which a walker's headway is measured: so a jitter back and forth is no headway */
+    stuckWindow: 0.1,
     /** How long an npc must stay motionless to count as stuck */
     /** try fix choke point slow down */
     stuckDuration: 0.8,

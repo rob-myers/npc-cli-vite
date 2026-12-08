@@ -165,7 +165,7 @@ heading from the first step.
 - Small steps (`0.12` m a cycle), a low lift, little bob, each `0.8` s. They key the legs and `skeleton-root` alone.
 - Their pace is `maxSpeed.shuffle` (`0.25` m/s). Within twice their radius of the target the crowd scales speed by
   the distance, which `shuffleSpeed` undoes to its root, so they ease in yet arrive. A shuffle is still for stuck
-  detection only below `maxSpeed.shuffleStill` a second, as easing in it is slower than `stuckEpsilon` a frame at 120fps.
+  detection only below `maxSpeed.shuffleStill`, a walker below `walkStill`, each over `time.stuckWindow`.
 - Above the hips, the clip they rest in plays on (`restUpper`: that clip's upper tracks, `upperOf`), from where it was.
   The shuffle ends in step with it, so the arms never jump, whatever they rest in: `breathe`, `idle`, `pacified`...
 - `shuffle_step_back` is solved with `--axis back`, the right foot lifting at `0.1`. Duty `0.7`, so reversed it puts the
