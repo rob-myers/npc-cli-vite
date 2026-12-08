@@ -1414,7 +1414,7 @@ export class NpcAnimation {
       const offset = i === 2 ? 0.5 : 0;
       action.time = ((phase + offset) % 1) * action.getClip().duration;
     });
-    if (this.strafe === false && walk.weight > 0.99) {
+    if (this.moving === true && this.strafe === false && walk.weight > 0.99) {
       const key = keys[0] === "run_ahead" ? "run" : keys[0]; // its arms swing again
       this.moveClip = clips[key];
       this.setPose(key, { force: true });
