@@ -585,6 +585,8 @@ export const deathConfig = {
   dieRate: [0.85, 1.15] as [number, number],
   /** Metres they lie either side of their middle: a wall nearer pushes them off it as they fall */
   lieWidth: 0.45,
+  /** Metres beyond their feet that getting up off their back stands them: anyone there is moved aside too */
+  riseBack: 0.4,
   /** Metres either side a fall keeps clear of others and corpses: less than `lieWidth`, so bodies may overlap a little */
   othersWidth: 0.25,
   /** Metres of clear floor a fall dead needs along its way: behind them falling back, ahead falling forward */

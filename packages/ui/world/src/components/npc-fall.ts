@@ -44,9 +44,13 @@ export function inTheWay(anim: NpcAnimation): { npc: Npc; to: Geom.VectJson }[] 
   const { fall: f, hurt } = anim;
   if (f == null || hurt === null) return [];
   const side = sideOf(hurt.key);
-  const way = fallWay(side, f.ry + f.turn);
   const at = { x: f.start.x + f.shift.x, y: f.start.y + f.shift.y };
-  const length = deathConfig.lieLength[side];
+  const behind = f.landed === true && side === "back" ? deathConfig.riseBack : 0; // lain, they will get up
+  return inStrip(anim, at, fallWay(side, f.ry + f.turn), deathConfig.lieLength[side], behind);
+}
+
+/** The living in the strip `length` along `way` from `at`, and `behind` before it, each with where they step aside to */
+function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, length: number, behind = 0) {
   /** Their middle stands this far off the fall's line, so the body passes beside them */
   const clear = deathConfig.lieWidth + npcDims.agentRadius;
   return anim.w.npc.near.inReach(anim.npc.key, 0).flatMap((other) => {
@@ -54,7 +58,7 @@ export function inTheWay(anim: NpcAnimation): { npc: Npc; to: Geom.VectJson }[] 
     const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];
     const along = dx * way.x + dz * way.y;
     const across = dx * way.y - dz * way.x;
-    if (along < -npcDims.agentRadius || along > length || Math.abs(across) >= clear) return [];
+    if (along < -npcDims.agentRadius - behind || along > length || Math.abs(across) >= clear) return [];
     const by = (Math.sign(across) || 1) * clear;
     return [{ npc: other, to: { x: at.x + along * way.x + by * way.y, y: at.y + along * way.y - by * way.x } }];
   });
