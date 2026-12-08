@@ -2496,6 +2496,7 @@ const booleanJsOptSomewhere = {
   dead: true,
   detail: true,
   facing: true,
+  faint: true,
   far: true,
   fast: true,
   force: true,

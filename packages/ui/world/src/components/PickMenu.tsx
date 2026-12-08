@@ -1,7 +1,7 @@
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { Picker } from "@npc-cli/util/picker";
 import { PushPinIcon, TargetIcon, TrashIcon } from "@phosphor-icons/react";
-import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useState } from "react";
+import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import { doorHeight } from "../const.env";
 import { npcFxKinds } from "../const.npc";
@@ -29,10 +29,11 @@ export default function PickMenu() {
 
       anchorOf({ target, picked }, out) {
         if ("npcKey" in target) {
-          // the bottom of their label: it keeps still as they animate, e.g. collapsed
+          // the bottom of their label as they stand: it keeps still as they crouch, lie or are held
           const npc = w.n?.[target.npcKey];
           const camera = w.r3f?.camera;
-          return npc === undefined || camera === undefined ? null : npc.getLabelBase(out, camera);
+          if (npc === undefined || camera === undefined) return null;
+          return npc.getLabelBase(out, camera, npc.anim.labelShiftFor("breathe", npc.anim.headYOf("breathe")));
         }
         if ("decorKey" in target) {
           const d = w.decor.byKey[target.decorKey];
@@ -517,8 +518,17 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
             breath
           </Toggle>
         </Tip>
-        <Tip content={npc.anim.dead ? "revive: they get up" : "kill: they fall dead"}>
-          <Toggle on={npc.anim.dead} onClick={act(() => (npc.anim.dead ? npc.revive() : void npc.kill()))}>
+        <Tip content={npc.anim.dead ? "revive: they get up, held they stand at once" : "kill: they fall dead"}>
+          <Toggle
+            on={npc.anim.dead}
+            onClick={act(() => (npc.anim.dead ? npc.revive() : void npc.kill()))}
+            onLong={act(() => {
+              if (npc.anim.dead !== true) return;
+              const near = w.npc.getClosestPoly(npc.point, 0.5);
+              const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
+              void w.npc.spawn({ npcKey, at }).catch(() => {}); // stood where they lie, at once
+            })}
+          >
             dead
           </Toggle>
         </Tip>
@@ -620,10 +630,13 @@ function Button(props: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: React.R
   return <button type="button" tabIndex={-1} {...props} />;
 }
 
-/** A menu's button: amber whilst `on`, dim whilst off, plain if neither */
+/** A menu's button: amber whilst `on`, dim whilst off, plain if neither. Held `longPressMs`, `onLong` in place of a click */
 function Toggle({
   on,
   className,
+  onClick,
+  onLong,
+  onPointerDown,
   ...props
 }: {
   on?: boolean;
@@ -631,10 +644,30 @@ function Toggle({
   disabled?: boolean;
   title?: string;
   onClick(): void;
+  onLong?(): void;
+  /** A tooltip's, as `Tip` renders this as its trigger: run before ours */
+  onPointerDown?: React.PointerEventHandler<HTMLButtonElement>;
   children: ReactNode;
 }) {
+  const press = useRef({ timer: 0, long: false }).current;
+  const release = () => window.clearTimeout(press.timer);
+  const held =
+    onLong === undefined
+      ? { onPointerDown }
+      : {
+          onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+            onPointerDown?.(e);
+            press.long = false;
+            press.timer = window.setTimeout(() => ((press.long = true), onLong()), longPressMs);
+          },
+          onPointerUp: release,
+          onPointerLeave: release,
+          onPointerCancel: release,
+        };
   return (
     <Button
+      onClick={() => press.long === false && onClick()}
+      {...held}
       className={cn(
         actionClass,
         "opacity-100 disabled:cursor-default disabled:opacity-40",
@@ -918,3 +951,6 @@ function sortedClipKeys(clips: Record<AnimationClipKey, unknown>) {
   return sorted;
 }
 const sortedClipKeysCache = new WeakMap<object, AnimationClipKey[]>();
+
+/** Milliseconds a `Toggle` is held for its `onLong` */
+const longPressMs = 500;

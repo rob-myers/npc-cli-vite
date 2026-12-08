@@ -29,6 +29,7 @@ import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
+import * as npcCrush from "./npc-crush";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcReach from "./npc-reach";
 import * as npcShove from "./npc-shove";
@@ -217,6 +218,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       countPendingMoves(npc, by) {
         state.pendingMoves.set(npc, (state.pendingMoves.get(npc) ?? 0) + by);
       },
+      crush(opts) {
+        return npcCrush.crush(w, opts);
+      },
       dispatchToKeyedListeners(e) {
         for (const listener of state.keyedListener.values()) {
           listener(e, w);
@@ -386,6 +390,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (hurt !== null && (shove !== true || (hurt.key !== "pacified" && npc.anim.dragged === false))) {
           throw Error("hurt");
         }
+        if (npc.anim.attack.pair?.role === "victim") throw Error("held");
         // a doable's pin goes as they step off it, any other only by `setHardPin(false)`
         if (npc.hardPinned === true && w.npc.npcToDoable[npcKey] == null) {
           throw Error("hard pinned");
@@ -1056,6 +1061,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-hurt":
           case "npc-shot":
           case "npc-shoved":
+          case "npc-crushed":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":
@@ -2293,6 +2299,8 @@ export type State = {
   navNear(p: Geom.VectJson, within?: 0.1 | 4): null | Geom.VectJson;
   /** The key of the obstacle a doable stands on or in, e.g. its chair, as `obstacleKey`: a fade onto or off it may pass through it */
   obstacleKeyOf(decorKey: undefined | null | string): null | string;
+  /** `npcKey` walks up to `at`, squeezes the life out of them, and drops them dead, else `faint` — see `npc-crush` */
+  crush(opts: JshCli.CrushOpts): Promise<void>;
   /** `npcKey` walks up to `at` and shoves them: they stumble away, or `down` are knocked over — see `npc-shove` */
   shove(opts: JshCli.ShoveOpts): Promise<void>;
   /** Shuffles `npcKey` off `otherKey` to `dist.overlapClear` from them. A failure leaves them be */

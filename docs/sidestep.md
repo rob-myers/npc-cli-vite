@@ -1,6 +1,6 @@
 # Sidestep
 
-jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep` prints its settings, and the profile's `sidestep on` doesn't. `sidestep off` removes it, and ends any `--debug`. From its first run, the bar's options menu has a **sidestep** option, checked whilst on, running `sidestep on` or `off` (`powerOption`, `docs/inventory.md`).
+jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep`, as the profile's `sidestep on`, turns it on quietly. `sidestep config` (or `cfg`) prints its settings. `sidestep off` removes it, and ends any `--debug`. From its first run, the bar's options menu has a **sidestep** option, checked whilst on, running `sidestep on` or `off` (`powerOption`, `docs/inventory.md`).
 
 ![sidestep, overall](sidestep/sidestep-overview.svg)
 
@@ -18,6 +18,9 @@ The diagrams are in `docs/sidestep/`. `diagrams.py` there regenerates heldUp's s
 `SidestepLookout` (`sidestep-lookout.ts`) decides who is in whose way, from its two methods' numbered stages. It is jsh's alone: `sidestep status` is the way in.
 
 **Walkers.** Only moving npcs look. The lookout keeps them from `started-moving`, `stopped-moving` and `removed-npcs`. Each holds cached candidates: their room, and its doors with the room beyond each. Those are placed when they start and on `enter-room`, never per look. Npcs in a room come from the live `w.npc.roomToNpcs`, and a door's `open` from `w.door.byKey`. Sidestep's own movers, stepping aside or going back, look too by default (`chain`), so one npc's step may set others off through a crowd. Untick `chain` in its pane, or `sidestep chain:false`, and they are passed over (`ownMove`): they make way, never ask for it.
+
+**Manners, not attacks.** Sidestep is for social norms alone. The victim of an attack under way, e.g. a crush or a shove walking up to them, makes way for no one (`attack.targetedBy`, `whyNot`'s `attacked`). Others make way for the attacker as for any walker. No one makes way for one stumbling (`ownMove`).
+Not yet: a victim unaware of their attacker, e.g. coming from behind, should keep to manners, making way as for anyone. The mark should hold only whilst they sense them (`docs/perception.md`).
 
 **Coming** (`coming`) runs over every walker each tick. Seen from above, with rob (`W`) walking right:
 
@@ -196,7 +199,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 - A respawn otherwise starts them afresh: their home, why they were skipped and any fall are forgotten (`forget`). Each `lockstep` run starts with one, and its steps are marked `auto`, so a replay has sidestep step them again (`docs/lockstep.md`).
 - `sidestep for:rob,kate kind:wall back:home reach:2` sets it, merged into any already there. `sidestep for:rob` prints rob's choices, and `sidestep for:rob reset` drops the rule.
 - Each is read live (`choicesFor`): `kind` and `tune` by the npc making way, `back` and `returns` by the npc going back, and `chain` by the mover. So `for:` needs no restart.
-- A bare `sidestep` prints the pane's choices, then, if any, this map's rules as one object by npcKey.
+- `sidestep config` (or `cfg`) prints the pane's choices, then, if any, this map's rules as one object by npcKey.
 - `sidestepConfig` in `sidestep.ts` holds the rest: `reactSecs`, `back` (the picker's default), `says` and the settle and return constants.
 - Keep `reactSecs` short: a walker motionless for `stuckDuration` (0.8s) in all is stuck, and their move fails.
 - A running `sidestep --debug` goes quiet once `sidestep.ts` hot-reloads. Kill it and run it again.

@@ -18,7 +18,12 @@ export type BlockbenchGlobals = {
   localStorage: { getItem(key: string): null | string; setItem(key: string, value: string): void };
 };
 
-export type BbGroup = { name: string; parent: BbGroup | "root"; mesh?: Three.Object3D };
+export type BbGroup = {
+  name: string;
+  origin: [number, number, number];
+  parent: BbGroup | "root";
+  mesh?: Three.Object3D;
+};
 
 export type BbCube = {
   uuid: string;

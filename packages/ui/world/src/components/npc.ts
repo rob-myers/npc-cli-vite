@@ -500,16 +500,19 @@ export class Npc {
   }
 
   /** Just below the middle of their label's text, as `camera` sees it: the label faces it, so is offset along its up */
-  getLabelBase(out: THREE.Vector3, camera: THREE.Camera) {
+  getLabelBase(out: THREE.Vector3, camera: THREE.Camera, shift = this.labelYShiftUniform.value) {
     /** Its text's bottom, as a share of the label's half-height up from its middle: its `uv` runs down */
     const below = 1 - 2 * this.labelRectUniform.value.w;
     const up = tmpUp.setFromMatrixColumn(camera.matrixWorld, 1);
-    return this.getLabelPosition(out).addScaledVector(up, below * npcMaterialConfig.labelHalfHeight - labelBaseGap);
+    return this.getLabelPosition(out, shift).addScaledVector(
+      up,
+      below * npcMaterialConfig.labelHalfHeight - labelBaseGap,
+    );
   }
 
-  /** Where their label hangs, in world space */
-  getLabelPosition(out = new THREE.Vector3()) {
-    return out.copy(this.position).setY(this.position.y + this.labelYShiftUniform.value * npcScale);
+  /** Where their label hangs, in world space: lifted `shift`, by default as it is now */
+  getLabelPosition(out = new THREE.Vector3(), shift = this.labelYShiftUniform.value) {
+    return out.copy(this.position).setY(this.position.y + shift * npcScale);
   }
 
   /** Slide by `delta` from where they stand, stopped by walls and doors `filter` won't pass — `null` without an agent */

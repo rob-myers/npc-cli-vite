@@ -64,6 +64,7 @@ import {
 } from "./npc-fall";
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
 import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
+import { centreHeld, tickHeld } from "./npc-pair";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
 
 const emptyMixer = new THREE.AnimationMixer({} as THREE.Object3D);
@@ -93,8 +94,10 @@ export class NpcAnimation {
   /** What `startIdle` returns to, and the gait on show — which follows `speed`, see `syncGait` */
   idleClip = emptyAnimationClip;
   moveClip = emptyAnimationClip;
-  /** They run where they can, until told otherwise — by a move's `fast`, or the player's run button */
+  /** They run where they can: their own pace (`setHurry`, e.g. the player's run), else a move's `fast` for that move */
   hurry = false;
+  /** Their pace before a move's `fast` overrode it, given back as they rest or a plain move takes over */
+  wasHurry = null as null | boolean;
   /** They may run. Not which gait shows — that is `moveClip` */
   get fast() {
     return (
@@ -185,8 +188,6 @@ export class NpcAnimation {
   };
   /** Lain, a look whilst no arm aims: the head turns to `at` by `weight`, eased towards `on` — see `lookLain` */
   lieLook = { on: false, weight: 0, at: new THREE.Vector3() };
-  /** A point the head looks at whilst no aimed arm has it, e.g. psi meeting a shot: `null` for none */
-  headAt = null as null | { at: THREE.Vector3 };
   /** Their breathing: `amount` eases to `on`, and `phase` is in breaths — see `tickBreath` */
   breath = {
     on: false,
@@ -895,9 +896,17 @@ export class NpcAnimation {
     this.breath.chest = null;
   }
 
-  /** Run, or stop running, mid-move: the gait follows their speed — see `syncGait` */
+  /** Their own pace again, once a move's `fast` is over — see `setOff` */
+  endFast() {
+    if (this.wasHurry == null) return; // e.g. from before a hot reload
+    [this.hurry, this.wasHurry] = [this.wasHurry, null];
+    this.syncMaxSpeed();
+  }
+
+  /** Run, or stop running, mid-move: the gait follows their speed — see `syncGait`. It is their own pace */
   setHurry(hurry: boolean) {
     this.hurry = hurry;
+    if (this.wasHurry != null) this.wasHurry = hurry;
     this.syncMaxSpeed();
   }
 
@@ -1013,7 +1022,8 @@ export class NpcAnimation {
 
   /** The ONLY way the clip on show changes: everything else fades out as `next` fades in */
   setPose(next: AnimationClipKey, { fade = fadeSecs[this.pose]?.[next] ?? defaultFadeSecs, force = false } = {}) {
-    this.stopSecs = 0; // any pose asked for, e.g. walking on, takes over
+    // a new pose ends a stop under way. The same pose shown again, e.g. on new clips, leaves it be
+    if (next !== this.pose) this.stopSecs = 0;
     if (next === this.pose && force === false) {
       return;
     }
@@ -1102,12 +1112,12 @@ export class NpcAnimation {
   }
 
   /** Their label's lift in `pose`: as far above their own head as a default npc's is above theirs, scaled with them */
-  labelShiftFor(pose: AnimationClipKey) {
+  labelShiftFor(pose: AnimationClipKey, headY = this.headYGoal) {
     const shift = labelYShiftForClip(pose);
     const defaultHeadY = this.w.npc.headYByPose[pose];
-    if (defaultHeadY === undefined || this.headYGoal === 0) return shift; // e.g. before their first pose
+    if (defaultHeadY === undefined || headY === 0) return shift; // e.g. before their first pose
     const { heightScale, headScale } = this.npc;
-    return this.headYGoal / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
+    return headY / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
   }
 
   /** Start or stop strafing mid-move, as `face.aim` comes or goes: stopping eases out in `syncStrafe` */
@@ -1220,12 +1230,14 @@ export class NpcAnimation {
         : isGait(this.pose);
     if (this.moving === true && shown === true && (this.strafe === false || this.strafing === true)) return;
     this.moving = true;
+    this.stopSecs = 0; // walking on, e.g. as a stop eased out
     this.moveClip = this.npc.clips[clipKey];
     this.gaitSecs = 0;
     this.setPose(clipKey, { force: this.strafing !== this.strafe });
   }
 
   startIdle({ force = false } = {}) {
+    this.endFast();
     this.npc.resolve.move("idle");
     this.npc.endVia();
     if (this.shuffling === true) [this.shuffling, this.strafe] = [false, false];
@@ -1413,12 +1425,14 @@ export class NpcAnimation {
   tick(delta: number) {
     this.tickDuck(delta);
     tickStatueHold(this);
+    tickHeld(this, delta);
     this.mixer.update(delta);
     const dy = this.headYGoal - this.headY;
     if (dy !== 0) this.headY += Math.sign(dy) * Math.min(Math.abs(dy), this.headYRate * delta);
     rebindFall(this);
     tickFall(this);
     tickSettle(this);
+    centreHeld(this);
     undoFlinch(this);
     // as the pose and its arms' clips left them, before either reads them again
     if (this.turn.written === true) {
@@ -1848,9 +1862,7 @@ export class NpcAnimation {
     /** Lain, their look turns the head whilst no arm aims it */
     const look = r.aim === null && this.lieLook.weight > 0 ? this.lieLook : null;
     const turned = this.headTurn.w !== 1; // still easing back from a look
-    const { headAt } = this;
-    if (entry === null || (l.key === null && r.key === null && look === null && headAt === null && turned === false))
-      return false;
+    if (entry === null || (l.key === null && r.key === null && look === null && turned === false)) return false;
     this.headToPose(entry);
     const q = entry.bone.quaternion;
     if (l.key !== null && l.hasHead === true) q.slerp(l.head, l.eased);
@@ -1859,7 +1871,6 @@ export class NpcAnimation {
     if (r.key !== null) q.premultiply(r.level);
     entry.written.copy(q);
     if (r.key !== null && r.aim !== null) this.aimHead(r.aim, (r.aim.head ?? r.aim.weight) * r.eased, delta);
-    else if (headAt !== null) this.aimHead(headAt, 1, delta);
     else if (look !== null) this.aimHead(look, look.weight * look.weight * (3 - 2 * look.weight), delta);
     else this.aimHead(null, 0, delta); // back to none
     releaseUpper(l);
@@ -2029,6 +2040,18 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_stumble_forward_victim",
   "attack_stumble_left_victim",
   "attack_stumble_right_victim",
+  "attack_crush_stand",
+  "attack_crush_stand_victim",
+  "attack_crush_turn",
+  "attack_crush_turn_victim",
+  "attack_crush_turn_mirror",
+  "attack_crush_turn_mirror_victim",
+  "attack_crush",
+  "attack_crush_victim",
+  "attack_crush_drop",
+  "attack_crush_drop_victim",
+  "attack_crush_release",
+  "attack_crush_release_victim",
 ]);
 
 /** A pose stood still in, whose feet a stance may hold apart */

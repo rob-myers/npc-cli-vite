@@ -55,7 +55,7 @@ A Blockbench plugin shows a rig in an npc's skin and body shape. It changes only
 - **Loading it.** Load the built file once via File › Plugins › Load Plugin from File. After a rebuild, reload it from the Plugins dialog.
 - **The panel.** **NPC Preview** has two pickers: the attacker (the main rig, `root`) and the victim (the `victim` rig: a click on its label hides it, after which the attacker's picker reads **Skin**). Each is the project's own texture until chosen. The choices are kept for the next time Blockbench opens.
 - **Skins.** A skin is its svg drawn at 256px, else its png scaled up. Each pixel is opaque or clear, as the World cuts at 0.9 alpha.
-- **Body shape.** The skin meta's `scale` and `height` scale the rig, as `syncSkinShape` does. Its `limbs`, `legs`, `body`, `head` and the rest shape the cubes through `shapePositions` (`service/body-shape.ts`), the World's own code.
+- **Body shape.** The skin meta's `scale` and `height` scale the rig, as `syncSkinShape` does. Its `limbs`, `legs`, `body`, `head` and the rest shape the cubes through `shapePositions` (`service/body-shape.ts`), the World's own code. A `stoop` moves the arm and head groups, as the World moves those bones, and a plain skin puts them back.
 - **The skin list.** It comes from `packages/media/src/skin/manifest.json`, found beside the open project, and is read again whenever a project opens. **Refresh skins** reads it on demand.
 - **What it depends on.** Change these with the plugin, then rebuild it:
   - `service/body-shape.ts`, imported. It must stay free of imports, as the plugin bundles it.
@@ -128,6 +128,15 @@ An attack clip keys both rigs, else the victim's alone, e.g. a stumble (see The 
   - The hips sit a little lower than at rest, so the legs reach the stride.
   - Each loop is paced by `shoveConfig.stumbleStride`, measured in the game: twice a planted foot's sweep. Re-measure it after editing one.
 - **Braces.** `attack_brace_{back,forward,left}` teeter from the ankles and catch themselves, the feet planted. The impulse travels down: the chest, then the stomach, then the hips. They reach the way they are pushed, never towards the shover, nor much to either side: check the victim's box over the clip against its rest pose.
+
+- **The crush.** `attack_crush_stand` lifts them, `attack_crush` squeezes once, `attack_crush_drop` lets them fall. `attack_crush_hold` loops from the squeeze's first frame, them struggling, for a pause: their torso rocks and jerks, the head thrown about, the arms flailing, the legs held in. Little twist, as it swings their arms into its head.
+  - `attack_crush_hold_back` is that hold leaning back, for someone in front: its stomach and chest bend back, and they move with its chest, fitted numerically. Their thighs swing in to counter it, so their head and feet come in by about a third.
+  - `attack_crush_release` lets go before the end: they are lowered onto their feet and step back to `pairAt`, both ending in `breathe`. Its arms drop first, theirs spreading a little to clear them.
+  - `attack_crush_hang` loops from the drop's limp frame, for a pause once they are limp: it breathes, and their limbs sway a little, lagging as a rag doll's.
+  - The hold is chest to chest, both heads bent back. Its arms swing out round their sides, then bend in behind their back. The pose was found numerically: the lowest whose cubes enter theirs by under 1 px.
+  - As they go limp, its hands shift up under their armpits, so their arms dangle free outside its own. They hang a little out from its chest.
+  - Their dangle is simulated: each limb a damped spring, driven by the hold's sway.
+  - The drop ends exactly on `die_back`'s last frame, keyed from the same origin, so the corpse takes over without a pop.
 
 ## The run
 

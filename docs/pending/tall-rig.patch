@@ -1,0 +1,579 @@
+diff --git a/docs/CLAUDE.md b/docs/CLAUDE.md
+index 39282569b..0d7fc6bdf 100644
+--- a/docs/CLAUDE.md
++++ b/docs/CLAUDE.md
+@@ -84,7 +84,7 @@ Each doc below is the ONLY doc for its topic: update it rather than starting ano
+ | Crisp fills | `docs/crisp-fills.md` | A canvas read back as ids (the room-hit canvas, room slots) is filled with `drawPolygonsCrisp`, never `drawPolygons`, whose soft edges blend two ids into a third. |
+ | Obstacle spritesheets | `docs/starship-sheets.md` | `gen-starship-sheets` packs one rect per obstacle polygon of each symbol, keyed `getObstacleSheetKey(symbolKey, obstacleId)` in `sheets.json`. `<Obstacles>` `addUvs` reads it directly. Keyed by index, so re-run it after any MapEdit obstacle change. A symbol's tops can be cut from `starship-symbol/replace/{key}.png` instead: monochrome, white fill and black lines, as the sheet inverts it. |
+ | Npc skins | `docs/skins.md` | `gen-skin-sheets` lays out a 256px cell per skin in `sheets.json`. A DEV World draws `sheet/skin.N.png` from the skins' svgs (else pngs) and saves it, so a build fetches neither. Load a DEV World before committing. Also how to find a skin (namemc tags, via a browser) and make one: classic arms, opaque overlays, the face layout. Shade one as a cartoon: flat colours and sharp shadows, never gradients or noise. jsh `debug_skins rob as:` shows them all. A skin's `fx` meta, jsh `fx` or their menu gives its wearer an effect (`static`, `noir`, `ghost`), a uniform branch in the npc material. |
+-| Blockbench | `docs/blockbench.md` | The npc model, `current.bbmodel`, driven through an MCP plugin. Export `current.gltf` at an Animation Sample Rate of 48, else smooth curves export as straight lines. `gen-current-glb` writes the `current.glb` production loads, resampled to within about 2°. A new clip goes in `fromAnimationClipKey` and the fade table, and an arm's upper clip in `poseConfig.poses` for jsh `pose … as:`. A clip that mirrors another, e.g. `drop_left`, is made at load instead (`mirroredClips`, `service/clips.ts`), never in Blockbench. `run`'s legs are solved by IK, not keyed: re-measure `gaitStride.run` after editing them. The plugin `npc-preview` (`scripts/src/blockbench`) shows rigs in a skin and body shape. It depends on the World: it imports `service/body-shape.ts`, which must stay free of imports, and copies the npc material's 0.9 alpha cut. Change them together. |
++| Blockbench | `docs/blockbench.md` | The npc model, `current.bbmodel`, driven through an MCP plugin. Export `current.gltf` at an Animation Sample Rate of 48, else smooth curves export as straight lines. `gen-current-glb` writes the `current.glb` production loads, resampled to within about 2°. A new clip goes in `fromAnimationClipKey` and the fade table, and an arm's upper clip in `poseConfig.poses` for jsh `pose … as:`. A clip that mirrors another, e.g. `drop_left`, is made at load instead (`mirroredClips`, `service/clips.ts`), never in Blockbench. `run`'s legs are solved by IK, not keyed: re-measure `gaitStride.run` after editing them. The plugin `npc-preview` (`scripts/src/blockbench`) shows rigs in a skin and body shape. It depends on the World: it imports `service/body-shape.ts`, which must stay free of imports, copies the npc material's 0.9 alpha cut, and lengthens its groups by `height` as `syncSkinShape` does the bones. Change them together. |
+ | Slices and eyes | `docs/skin-slices.md` | A slice is a face-sized piece of texture drawn over a skin's face. Each holds that skin's eyes one way: `shut`, `up`, `scared`... An npc's eyes are one uniform, the slice shown (`pose rob eyes:shut`, `blink:2`). None is drawn by hand: the dev server finds each skin's eyes in its png (`meta.eyes`), and a DEV World draws the slices and saves `sheet/skin-slices.N.png`. |
+ | Strafing | `docs/npc-strafe.md` | Whilst `npc.anim.strafe` (by default whilst `face.aim`) they keep their facing. `syncStrafe` blends four directional gaits by heading, paced to the ground each covers. |
+ | Sidestep | `docs/sidestep.md` | jsh `sidestep` has idle npcs make way for a walker coming at them (`SidestepLookout`, `sidestep status`). A `sidestep` op on the fast worker works out `aside`, `turn`, `shuffle`, `back`, `wall`, `doorway` or `stand`, the kind and its tuning set by its SkipNet **avoidance** window's sidestep tab (`sidestep-debug.tsx`, `avoidance.tsx`) or `sidestep kind:wall reach:2`. `sidestep --debug` says and draws each choice. An idle npc a walker's arm brushes turns towards side-on (`brush`, `angle`). If they set off mid-turn, their walk ends it (`startMoving`). With `bend:corner`, a walker bends round an idle npc ahead via one corner instead (`w.e.redirect`, `redirect.ts`). |
+diff --git a/docs/blockbench.md b/docs/blockbench.md
+index 520a4942f..c898a76a2 100644
+--- a/docs/blockbench.md
++++ b/docs/blockbench.md
+@@ -55,7 +55,7 @@ A Blockbench plugin shows a rig in an npc's skin and body shape. It changes only
+ - **Loading it.** Load the built file once via File › Plugins › Load Plugin from File. After a rebuild, reload it from the Plugins dialog.
+ - **The panel.** **NPC Preview** has two pickers: the attacker (the main rig, `root`) and the victim (the `victim` rig: a click on its label hides it, after which the attacker's picker reads **Skin**). Each is the project's own texture until chosen. The choices are kept for the next time Blockbench opens.
+ - **Skins.** A skin is its svg drawn at 256px, else its png scaled up. Each pixel is opaque or clear, as the World cuts at 0.9 alpha.
+-- **Body shape.** The skin meta's `scale` and `height` scale the rig, as `syncSkinShape` does. Its `limbs`, `legs`, `body`, `head` and the rest shape the cubes through `shapePositions` (`service/body-shape.ts`), the World's own code.
++- **Body shape.** The skin meta's `scale` scales the rig, and its `height` lengthens each group's offset from its parent, as `syncSkinShape` lengthens the bones. Blockbench's own offsets are remembered, so a plain skin puts them back, as an export needs. Its `limbs`, `legs`, `body`, `head` and the rest shape the cubes through `shapePositions` (`service/body-shape.ts`), the World's own code.
+ - **The skin list.** It comes from `packages/media/src/skin/manifest.json`, found beside the open project, and is read again whenever a project opens. **Refresh skins** reads it on demand.
+ - **What it depends on.** Change these with the plugin, then rebuild it:
+   - `service/body-shape.ts`, imported. It must stay free of imports, as the plugin bundles it.
+diff --git a/docs/skins.md b/docs/skins.md
+index b892c7306..8635f11fa 100644
+--- a/docs/skins.md
++++ b/docs/skins.md
+@@ -100,15 +100,19 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
+   - `taper=0.35` narrows each limb toward its end to that share, and the torso toward the hips half as much (`scp-650`).
+   - `armTaper=0.75` narrows the arms alone, else they take `taper` (`d-2`).
+   - `headTop=0.7` narrows the head toward its top, e.g. a hood (`cultist-0`). Never round a head by masking its base: the texels cut away are holes.
+-  - `head=1.3` scales the head about its base, the neck (`scp-017`). It keeps its proportions under `height`, which would otherwise squash or stretch it.
++  - `head=1.3` scales the head about its base, the neck (`scp-017`). `height` never stretches the head.
+   - `stoop=0.1` leans all above the waist forward and down, by that share of its height, each arm moved whole by its shoulder (`scp-1000`).
+   - `agentRadius=1.5` makes their crowd agent that much wider (`npc.agentRadius`), so the crowd keeps others off a big body (`scp-1000`). Below `1` it is narrower, e.g. `scp-017`'s `0.65`, matching its `scale`. It is capped at half the crowd's neighbour range (`collisionQueryRange`): the crowd only parts two agents it finds as neighbours, so their radii must add up to no more than that.
+   - The skin is drawn at full width as usual, and squeezed. Thinning a limb by transparent texels instead shows it hollow: through the gaps, its far faces are culled.
+   - Every npc has its own geometry, so others are untouched. `npc.syncSkinShape` applies it with each skin, and restores it for the next.
+   - Each shape is worked out once, then copied in (`w.npc.shapeCache`, keyed by shape, with the bind pose as `bind`). A glTF reload clears it.
+-- A skin whose meta has `scale=0.5` is drawn half size, e.g. `scp-017`, and `height=1.25` a quarter taller, stretched upright alone, e.g. `scp-096` (`npc.widthScale`, `npc.heightScale`). Their shadow and select ring scale with `widthScale` (`NpcShadows`, `NpcRings`). Their label sits as far above their own head as a default npc's is above theirs, scaled with them, a bigger `head` raising it (`anim.labelShiftFor`).
++- A skin whose meta has `scale=0.5` is drawn half size, e.g. `scp-017`, and `height=1.25` a quarter taller, e.g. `scp-096` (`npc.widthScale`, `npc.heightScale`). Each part but the head is lengthened along its own axis, never the mesh stretched upright, so a raised arm or a bent knee stays as long and square as a hanging one:
++  - their bind pose, each vertex about its joint (`shapePositions`);
++  - their bones' rest offsets (`syncSkinShape`);
++  - and their clips' position tracks, a copy per height (`w.npc.clipAtHeight`).
++  - Their head heights per pose are measured on a rig as tall (`w.npc.headYByPoseAt`), and their gaits paced to the longer stride. Their shadow and select ring scale with `widthScale` (`NpcShadows`, `NpcRings`). Their label sits as far above their own head as a default npc's is above theirs, scaled with them, a bigger `head` raising it (`anim.labelShiftFor`).
+   - A door's lintel is about 1.7m, and an npc stands about 1.53m. So past `height=1.1` they stoop to pass through a door, in the `duck` clip added over their gait (`docs/blockbench.md`). They stoop once their head is within 0.7m of its line, stood under it or their path crossing it. They stand once it is 0.35m past, or 0.9m off if they turn away (`doorwayDuck` in `const.env`, `syncDoorwayDuck` in `use-world-events`). Passing by, they stay upright. A crouch hides the stoop. Past `height=1.3` (`crouchAbove`) they crouch instead, e.g. `scp-939`.
+-  - Their agent, gait and stance are unchanged by either. Their head height (`anim.headY`) scales with them, even mid-pose.
++  - Their agent and stance are unchanged by either. Their head height (`anim.headY`) scales with them, even mid-pose.
+   - `scale` only shrinks: it is capped at `1`, since a wider body would reach past its agent, into walls and other npcs. Grow by `height` alone, upright.
+ - A skin's meta can give its wearer clips of their own: `clips=scp_096` plays `scp_096_walk` for `walk`, and so on — see `docs/blockbench.md`.
+ - A skin's meta `move=warp` has every move fade straight there instead of a walk (`w.e.warpTo`, as jsh `warp` does), stopping at a door they can't pass. It blinks, unless `warpSecs=0.3` fades over that many seconds (`scp-173`, `scp-650`).
+diff --git a/packages/ui/world/src/components/NPCs.tsx b/packages/ui/world/src/components/NPCs.tsx
+index 4ec2238b3..301d2b8e2 100644
+--- a/packages/ui/world/src/components/NPCs.tsx
++++ b/packages/ui/world/src/components/NPCs.tsx
+@@ -76,6 +76,8 @@ export default function NPCs() {
+     (): State => ({
+       clips: mapValues(fromAnimationClipKey, () => emptyAnimationClip),
+       headYByPose: mapValues(fromAnimationClipKey, () => 0),
++      clipsAtHeight: new Map(),
++      headYByHeight: new Map(),
+       shapeCache: new Map(),
+       crowd: crowdApi.create(npcDims.maxAgentRadius),
+       fold: true,
+@@ -124,6 +126,24 @@ export default function NPCs() {
+           state.placeNpcAt(npc, result, npc.point);
+         }
+       },
++      clipAtHeight(clip, height) {
++        if (height === 1 || clip.tracks.length === 0) return clip;
++        let byClip = state.clipsAtHeight.get(height);
++        if (byClip === undefined) state.clipsAtHeight.set(height, (byClip = new WeakMap()));
++        let tall = byClip.get(clip);
++        if (tall === undefined) {
++          const tracks = clip.tracks.map((track) => {
++            if (track.name.endsWith(".position") === false) return track;
++            const out = track.clone();
++            for (let i = 1; i < out.values.length; i += 3) out.values[i] *= height;
++            return out;
++          });
++          tall = new THREE.AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
++          tall.userData = clip.userData; // shared, e.g. `pairAt`, `clipKey`
++          byClip.set(clip, tall);
++        }
++        return tall;
++      },
+       compactPickIds() {
+         state.byPickId = {};
+         state.nextPickId = 0;
+@@ -341,6 +361,15 @@ export default function NPCs() {
+       hasDoMeta(meta) {
+         return typeof meta.do === "string" || (meta.obstacle === true && Array.isArray(meta.decorIds));
+       },
++      headYByPoseAt(height) {
++        if (height === 1 || state.gltf === null) return state.headYByPose;
++        let table = state.headYByHeight.get(height);
++        if (table === undefined) {
++          const clips = mapValues(state.clips, (clip) => state.clipAtHeight(clip, height));
++          state.headYByHeight.set(height, (table = headYByPoseOf(state.gltf.scene, clips, height)));
++        }
++        return table;
++      },
+       idleYieldsToIdle(npc, other) {
+         const [a, b] = [npc.last.idleTime, other.last.idleTime];
+         return a === b ? npc.key > other.key : a > b;
+@@ -631,6 +660,7 @@ export default function NPCs() {
+               if (from !== undefined && from in clips) clips[key] = mirrorClip(clips[from], key);
+             Object.assign(state.clips, clips);
+             Object.assign(state.headYByPose, headYByPoseOf(gltf.scene, clips));
++            state.headYByHeight.clear();
+             state.resyncSkinClips();
+           } catch (e) {
+             state.lazyClipsFor = null;
+@@ -1076,6 +1106,7 @@ export default function NPCs() {
+     const pairedClips = keys(clips).map((clipName) => [state.clips[clipName], clips[clipName]] as const);
+     Object.assign(state.clips, clips);
+     state.headYByPose = headYByPoseOf(queryData.gltf.scene, clips);
++    state.headYByHeight.clear();
+ 
+     const staleClips = pairedClips.flatMap(([oldClip, clip]) =>
+       oldClip === clip || oldClip === undefined ? [] : [oldClip],
+@@ -1130,6 +1161,10 @@ export type State = {
+   clips: Record<AnimationClipKey, THREE.AnimationClip>;
+   /** Metres of the head bone's pivot above an npc's feet, per pose at its start — see `Psi` */
+   headYByPose: Record<AnimationClipKey, number>;
++  /** Each clip's copy for a height, its bones lengthened — see `clipAtHeight` */
++  clipsAtHeight: Map<number, WeakMap<THREE.AnimationClip, THREE.AnimationClip>>;
++  /** `headYByPose` for a height, measured on a rig of that height — see `headYByPoseAt` */
++  headYByHeight: Map<number, Record<AnimationClipKey, number>>;
+   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
+   shapeCache: Map<string, Float32Array>;
+   crowd: crowdApi.Crowd;
+@@ -1195,6 +1230,8 @@ export type State = {
+   buildNpcMesh(): Pick<NpcInit, "geometry" | "graph" | "skinnedMesh">;
+   /** Leaves `npc` exactly where it is, at rest — a moving agent would otherwise slide on */
+   clearMomentum(npc: Npc): void;
++  /** `clip` for an npc `height` times as tall: its position tracks' `y` lengthened, as their bones are */
++  clipAtHeight(clip: THREE.AnimationClip, height: number): THREE.AnimationClip;
+   configureCrowd(): void;
+   /** Sets `ambientNode`'s and `sameRoomNode`'s values — called by `onChangeTheme` */
+   setAmbient(next: number, sameRoom: number): void;
+@@ -1284,6 +1321,8 @@ export type State = {
+   getSkinKeyBySkinIndex(skinIndex: number): string | null;
+   getSkinMeta(skinKey: string): Meta;
+   hasDoMeta(meta: Meta): boolean;
++  /** Metres of the head's pivot above the feet per pose, for an npc `height` times as tall */
++  headYByPoseAt(height: number): Record<AnimationClipKey, number>;
+   /** Both idle and overlapping, whether `npc` makes way for `other`: whoever came to rest later */
+   idleYieldsToIdle(npc: Npc, other: Npc): boolean;
+   /** Whether `point` is on the navmesh in a door's area, which a locked door or a full room refuses */
+@@ -1381,8 +1420,13 @@ function getModelUrl() {
+ }
+ 
+ /** Pose a spare copy in each clip at its start, and read the head bone's height — once per model */
+-function headYByPoseOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THREE.AnimationClip>) {
++function headYByPoseOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THREE.AnimationClip>, height = 1) {
+   const model = SkeletonUtils.clone(scene);
++  // its bones lengthened, as a taller npc's are — see `syncSkinShape`
++  if (height !== 1)
++    model.traverse((o) => {
++      if ((o as THREE.Bone).isBone === true) o.position.y *= height;
++    });
+   const head = model.getObjectByName("head");
+   const mixer = new THREE.AnimationMixer(model);
+   return mapValues(clips, (clip) => {
+diff --git a/packages/ui/world/src/components/NpcInstance.tsx b/packages/ui/world/src/components/NpcInstance.tsx
+index 3b078f859..af2bcd234 100644
+--- a/packages/ui/world/src/components/NpcInstance.tsx
++++ b/packages/ui/world/src/components/NpcInstance.tsx
+@@ -22,7 +22,7 @@ function NpcInstance({ npc }: { npc: Npc }) {
+         renderOrder={0}
+         rotation={npc.rotation}
+         skeleton={npc.skinnedMesh.skeleton}
+-        scale={[npcScale * npc.widthScale, npcScale * npc.heightScale, npcScale * npc.widthScale]}
++        scale={npcScale * npc.widthScale}
+       >
+         {bones.length > 0 && <primitive object={bones[0]} />}
+       </skinnedMesh>
+@@ -37,7 +37,9 @@ function NpcInstance({ npc }: { npc: Npc }) {
+ function boundAnyPose(mesh: THREE.SkinnedMesh | null) {
+   if (mesh === null) return;
+   mesh.computeBoundingSphere = function () {
+-    this.boundingSphere = poseSphere.clone().union(labelSphere);
++    const pose = poseSphere.clone();
++    pose.radius *= this.userData.tall ?? 1; // their bones lengthened — see `syncSkinShape`
++    this.boundingSphere = pose.union(labelSphere);
+   };
+   mesh.computeBoundingSphere(); // once, and never refitted to a pose
+ }
+diff --git a/packages/ui/world/src/components/Phasers.tsx b/packages/ui/world/src/components/Phasers.tsx
+index ffc9857f4..4988ba52d 100644
+--- a/packages/ui/world/src/components/Phasers.tsx
++++ b/packages/ui/world/src/components/Phasers.tsx
+@@ -1101,7 +1101,7 @@ export default function Phasers() {
+         const near = room + wallOutset;
+         const { gunBelowHead, gunDrop, gunClear, crouchLean } = phaserConfig;
+         /** A half-crouched gun's underside, which low cover stays under */
+-        const underside = w.npc.headYByPose.crouch_half * npc.heightScale - gunBelowHead - gunDrop;
++        const underside = npc.anim.headYOf("crouch_half") - gunBelowHead - gunDrop;
+         return (
+           wallRoom + crouchLean[npc.anim.crouchLevel] < near ||
+           obstacles.some((o) => o.dist < near && o.top + gunClear > underside)
+@@ -1428,7 +1428,7 @@ export default function Phasers() {
+           const clip = flip ? flipClip : arm.drawsIn === true ? "phaser_aim_draw_in" : "phaser_aim_tuck";
+           npc.setAvoidClip(clip, arm.npcSoon ? phaserConfig.quickDrawInSecs : undefined); // quick if contact is due
+         }
+-        arm.hip = armed === true && avoid && npc.clips[clips.avoid] === w.npc.clips.phaser_aim_draw_in;
++        arm.hip = armed === true && avoid && npc.clips[clips.avoid].name === "phaser_aim_draw_in"; // by name: a tall npc's is a copy
+         const goal = tucked ? clips.avoid : armed === false || rested ? null : avoid ? clips.avoid : clips.pose;
+         const sat = anim.posture === "sit";
+         const shown = anim.upper.target === 1 ? anim.upper.key : null;
+diff --git a/packages/ui/world/src/components/npc-animation.ts b/packages/ui/world/src/components/npc-animation.ts
+index 8feca355f..1de5794ac 100644
+--- a/packages/ui/world/src/components/npc-animation.ts
++++ b/packages/ui/world/src/components/npc-animation.ts
+@@ -462,8 +462,9 @@ export class NpcAnimation {
+ 
+   /** Metres their head's pivot is above their feet in `key`, by the clip that plays, e.g. a skin's own */
+   headYOf(key: AnimationClipKey) {
+-    const { headYByPose } = this.w.npc;
+-    return (headYByPose[this.npc.clips[key]?.name as AnimationClipKey] ?? headYByPose[key]) * this.npc.heightScale;
++    const { heightScale, widthScale } = this.npc;
++    const headYByPose = this.w.npc.headYByPoseAt(heightScale / widthScale);
++    return (headYByPose[this.npc.clips[key]?.name as AnimationClipKey] ?? headYByPose[key]) * widthScale;
+   }
+ 
+   /** The turn's rate now, rad/s, `0` if none — a look superseding it sets off at it */
+@@ -1116,8 +1117,8 @@ export class NpcAnimation {
+     const shift = labelYShiftForClip(pose);
+     const defaultHeadY = this.w.npc.headYByPose[pose];
+     if (defaultHeadY === undefined || headY === 0) return shift; // e.g. before their first pose
+-    const { heightScale, headScale } = this.npc;
+-    return headY / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
++    const { widthScale, headScale } = this.npc;
++    return headY / (npcScale * widthScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
+   }
+ 
+   /** Start or stop strafing mid-move, as `face.aim` comes or goes: stopping eases out in `syncStrafe` */
+@@ -1405,7 +1406,8 @@ export class NpcAnimation {
+ 
+     const [walk] = actions;
+     // `tick`'s pace, a cycle per ground the blend covers
+-    const timeScale = (walk.timeScale * walk.getClip().duration) / (blend(gaitStride) || 1);
++    const tall = this.npc.heightScale / this.npc.widthScale; // longer legs stride further
++    const timeScale = (walk.timeScale * walk.getClip().duration) / (blend(gaitStride) * tall || 1);
+     const phase = walk.time / walk.getClip().duration;
+     actions.forEach((action, i) => {
+       action.timeScale = timeScale;
+@@ -1498,20 +1500,25 @@ export class NpcAnimation {
+       if (this.moving === true && this.shuffling === false) this.syncGait(delta);
+       const key = keyOf(this.moveClip);
+       const action = this.mixer.clipAction(this.moveClip);
++      const tall = this.npc.heightScale / this.npc.widthScale; // longer legs stride further
+       if (this.shuffling === true && isCrouchGait(key) === false) {
+         // at their speed, which the crowd eases to nothing: `syncStrafe` divides by the blend's stride
+         action.timeScale = Math.max(this.speed, shufflePaceMin);
+       } else if (isCrouchGait(key)) {
+         // a cycle a stride, at their speed: a strafe divides by the blend's in `syncStrafe`
+         const pace = Math.max(this.speed, crouchPaceMin);
+-        action.timeScale = this.strafing === true ? pace : pace / gaitStride[key];
++        action.timeScale = this.strafing === true ? pace : pace / (gaitStride[key] * tall);
+       } else if (key === "collapsed_drag") {
+         action.timeScale = Math.max(this.speed, crouchPaceMin) / dragConfig.stride;
+       } else {
+         const pace = Math.max(0.25 / npcScale, this.speed, 0.5);
+         // a straight run a cycle a stride: a strafe divides by the blend's in `syncStrafe`
+         action.timeScale =
+-          key === "run" && this.strafing === false ? (pace * this.moveClip.duration) / gaitStride.run : pace;
++          key === "run" && this.strafing === false
++            ? (pace * this.moveClip.duration) / (gaitStride.run * tall)
++            : this.strafing === true
++              ? pace
++              : pace / tall;
+       }
+       if (this.strafing === true) this.syncStrafe(delta);
+     }
+diff --git a/packages/ui/world/src/components/npc-pair.ts b/packages/ui/world/src/components/npc-pair.ts
+index a595090cf..f74081061 100644
+--- a/packages/ui/world/src/components/npc-pair.ts
++++ b/packages/ui/world/src/components/npc-pair.ts
+@@ -180,7 +180,7 @@ function holdToFrame(anim: NpcAnimation, by: Npc) {
+   if (then === null || now === null) return;
+   const d = then.sub(now);
+   shiftBy(npc, d.x, d.z);
+-  npc.position.y += d.y * npcScale * npc.heightScale;
++  npc.position.y += d.y * npcScale * npc.widthScale; // their clip's root already lengthened
+ }
+ 
+ /** Moves `npc` by `x, z` of their rig's own units, turned with them */
+diff --git a/packages/ui/world/src/components/npc-shove.ts b/packages/ui/world/src/components/npc-shove.ts
+index 1ebee0dfa..a84165376 100644
+--- a/packages/ui/world/src/components/npc-shove.ts
++++ b/packages/ui/world/src/components/npc-shove.ts
+@@ -226,7 +226,9 @@ async function stumble(
+         if (loop !== null && anim.pose === loop) {
+           const pace = Math.max(speed * (1 - u ** 3), stumblePaceMin);
+           const clip = npc.clips[loop];
+-          const stride = level === 0 ? shoveConfig.stumbleStride[way] : gaitStride[loop as keyof typeof gaitStride];
++          const tall = npc.heightScale / npc.widthScale; // longer legs stride further
++          const stride =
++            (level === 0 ? shoveConfig.stumbleStride[way] : gaitStride[loop as keyof typeof gaitStride]) * tall;
+           anim.mixer.clipAction(clip).timeScale = (pace * (level === 0 ? clip.duration : 1)) / stride;
+         }
+         if (met !== null && touching(npc, met)) knockOn();
+diff --git a/packages/ui/world/src/components/npc.ts b/packages/ui/world/src/components/npc.ts
+index 80b4205b8..6cff65246 100644
+--- a/packages/ui/world/src/components/npc.ts
++++ b/packages/ui/world/src/components/npc.ts
+@@ -534,6 +534,8 @@ export class Npc {
+     // overwrite
+     this.skinnedMesh = group.children[0] as THREE.SkinnedMesh;
+     this.skinnedMesh.visible = this.hidden !== true; // a fresh mesh, e.g. a new skin, as dark as their room
++    this.skinnedMesh.userData.tall = this.heightScale / this.widthScale; // see `boundAnyPose`
++    this.skinnedMesh.computeBoundingSphere();
+     this.position = this.skinnedMesh.position;
+     this.rotation = this.skinnedMesh.rotation;
+     this.anim.mixer = new THREE.AnimationMixer(group);
+@@ -823,6 +825,7 @@ export class Npc {
+     const base = this.w.npc.clips;
+     const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
+     const prefix = typeof meta.clips === "string" ? meta.clips : null;
++    const tall = this.heightScale / this.widthScale;
+     if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadLazyClips(); // then syncs again
+     this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
+     this.skinClips =
+@@ -834,9 +837,11 @@ export class Npc {
+             return own;
+           })
+         : null;
++    // taller, their clips lengthen their bones as their rest pose does — see `syncSkinShape`
++    if (tall !== 1) this.skinClips = mapValues(this.skinClips ?? base, (clip) => this.w.npc.clipAtHeight(clip, tall));
+     const idle = defaultIdleAnimationClipKey;
+     const found = prefix === null ? undefined : base[`${prefix}_${idle}_avoid` as AnimationClipKey];
+-    const drawn = found !== undefined && found.tracks.length > 0 ? found : undefined;
++    const drawn = found !== undefined && found.tracks.length > 0 ? this.w.npc.clipAtHeight(found, tall) : undefined;
+     if (drawn !== undefined) drawn.userData.clipKey = idle; // so its pose is the idle's
+     this.idleAvoid =
+       this.skinClips !== null && drawn !== undefined ? { calm: this.skinClips[idle], drawn, until: 0 } : null;
+@@ -854,7 +859,7 @@ export class Npc {
+     const key = poseConfig.poses.aim.avoid;
+     const { clips } = this.w.npc;
+     const own = clips[clip];
+-    const next = own.tracks.length > 0 ? own : clips[key];
++    const next = this.w.npc.clipAtHeight(own.tracks.length > 0 ? own : clips[key], this.heightScale / this.widthScale);
+     if (this.clips[key] === next) return;
+     this.skinClips ??= { ...clips }; // their own, so no one else's changes
+     this.skinClips[key] = next;
+@@ -881,10 +886,17 @@ export class Npc {
+     const num = (value: unknown, fallback = 1) => (typeof value === "number" ? value : fallback);
+     setOverlayBackfaces(this, meta);
+     setBodyShape(this.geometry, this.skinnedMesh.skeleton, bodyShapeOf(meta), this.w.npc.shapeCache);
+-    const prevHeight = this.heightScale;
++    const [prevHeight, prevTall] = [this.heightScale, this.heightScale / this.widthScale];
+     this.widthScale = Math.min(1, num(meta.scale));
+     this.heightScale = this.widthScale * num(meta.height);
+-    this.skinnedMesh.scale.set(npcScale * this.widthScale, npcScale * this.heightScale, npcScale * this.widthScale);
++    const tall = this.heightScale / this.widthScale;
++    // as tall as their bones, each lengthened along its own axis so no pose skews: their mesh scales alike every way
++    this.skinnedMesh.scale.setScalar(npcScale * this.widthScale);
++    for (const bone of this.skinnedMesh.skeleton.bones) {
++      const rest: THREE.Vector3 = (bone.userData.rest ??= bone.position.clone());
++      bone.position.set(rest.x, rest.y * tall, rest.z);
++    }
++    this.skinnedMesh.userData.tall = tall; // see `boundAnyPose`
+     this.anim.headY *= this.heightScale / prevHeight;
+     this.anim.headYGoal *= this.heightScale / prevHeight;
+     this.headScale = num(meta.head);
+@@ -892,6 +904,15 @@ export class Npc {
+     // at most half the crowd's neighbour range, so any two are neighbours before they touch
+     this.agentRadius = Math.min(crowdConfig.collisionQueryRange / 2, npcDims.agentRadius * num(meta.agentRadius));
+     if (this.agent !== null) this.agent.radius = this.agentRadius;
++    if (tall === prevTall) return;
++    this.syncSkinClips();
++    if (this.group === null) return;
++    this.skinnedMesh.computeBoundingSphere();
++    // the mixer puts back what it saved as an action lets go: their rest, as lengthened
++    const { _bindings } = this.anim.mixer as unknown as { _bindings: SavedBinding[] };
++    for (const b of _bindings) if (b.binding.parsedPath.propertyName === "position") b.saveOriginalState();
++    this.anim.setPose(this.anim.pose, { force: true, fade: 0 });
++    this.anim.poseNow();
+   }
+ 
+   /** Shows an effect of `npcFxKinds`, from `0` to `1` of it */
+@@ -984,3 +1005,6 @@ const tmpUp = new THREE.Vector3();
+ function listOf(value: unknown) {
+   return typeof value === "string" ? value.split(",") : [];
+ }
++
++/** A mixer's binding, as three keeps it: what an action lets go of is put back as saved */
++type SavedBinding = { binding: { parsedPath: { propertyName: string } }; saveOriginalState(): void };
+diff --git a/packages/ui/world/src/service/body-shape.ts b/packages/ui/world/src/service/body-shape.ts
+index d025dcb28..4bed563de 100644
+--- a/packages/ui/world/src/service/body-shape.ts
++++ b/packages/ui/world/src/service/body-shape.ts
+@@ -14,7 +14,7 @@ export type BodyShape = {
+   head?: number;
+   /** Scale of the head's top, narrowing it from its base, e.g. a hood */
+   headTop?: number;
+-  /** How tall they are drawn: the mesh's vertical scale, which a scaled head undoes */
++  /** How tall they are: each part but the head lengthened along its own axis, as their bones are */
+   height?: number;
+   /** Forward lean of the upper body, as a share of its height */
+   stoop?: number;
+@@ -38,8 +38,7 @@ export function fullBodyShape(shape: BodyShape): Required<BodyShape> {
+     head,
+     headTop: shape.headTop ?? 1,
+     stoop: shape.stoop ?? 0,
+-    /** Only a scaled head undoes the height, so a cache need not key on it otherwise */
+-    height: head === 1 ? 1 : (shape.height ?? 1),
++    height: shape.height ?? 1,
+   };
+ }
+ 
+@@ -53,11 +52,13 @@ export function isPlainShape(full: Required<BodyShape>) {
+  * Each limb is `limbs` of its width about its own axis, the torso `body`, and the legs `legs`.
+  * The chest narrows half as much, and the arms stay put. The head is `headDepth` as deep, its face kept.
+  * Then `taper` narrows each limb toward its end, `head` scales the head, and `stoop` leans all above the waist forward.
++ * Last, `height` lengthens all but the head about each vertex's joint in `jointAt`, its bind position.
+  */
+ export function shapePositions(
+   from: Float32Array,
+   joints: string[],
+   { limbs, legs, body, headDepth, taper, armTaper, head: headScale, headTop, stoop, height }: Required<BodyShape>,
++  jointAt: Record<string, ArrayLike<number>>,
+ ) {
+   const out = from.slice();
+   const set = (i: number, x: number, y: number, z: number) => out.set([x, y, z], 3 * i);
+@@ -129,12 +130,7 @@ export function shapePositions(
+   for (const i of heads) {
+     /** Narrower toward the top, as `headTop` asks */
+     const k = headScale * (1 + ((headTop - 1) * (out[3 * i + 1] - hy)) / (headY[1] - hy || 1));
+-    set(
+-      i,
+-      hx + (out[3 * i] - hx) * k,
+-      hy + ((out[3 * i + 1] - hy) * headScale) / height,
+-      hz + (out[3 * i + 2] - hz) * k,
+-    );
++    set(i, hx + (out[3 * i] - hx) * k, hy + (out[3 * i + 1] - hy) * headScale, hz + (out[3 * i + 2] - hz) * k);
+   }
+   if (stoop !== 0) {
+     /** Above the waist, all leans forward (to `-z`) and down: an arm by its shoulder, so it stays whole */
+@@ -151,6 +147,13 @@ export function shapePositions(
+       for (const i of arm) shift(i, d);
+     }
+   }
++  if (height !== 1) {
++    // along each part's own axis, `y` in the bind pose: their bones lengthen as much, so no pose skews
++    for (const i of [...torso, ...byLimb.flat()]) {
++      const jy = jointAt[joints[i]]?.[1];
++      if (jy !== undefined) out[3 * i + 1] = jy + (out[3 * i + 1] - jy) * height;
++    }
++  }
+   return out;
+ }
+ 
+diff --git a/packages/ui/world/src/service/geometry.ts b/packages/ui/world/src/service/geometry.ts
+index 1ee1b7d3f..de2a403f5 100644
+--- a/packages/ui/world/src/service/geometry.ts
++++ b/packages/ui/world/src/service/geometry.ts
+@@ -377,7 +377,7 @@ export function setBodyShape(
+   const key = Object.values(full).join(" ");
+   let shaped = plain ? bind : cache.get(key);
+   if (shaped === undefined) {
+-    shaped = shapePositions(bind, jointsOf(geometry, skeleton), full);
++    shaped = shapePositions(bind, jointsOf(geometry, skeleton), full, jointsAt(skeleton));
+     cache.set(key, shaped);
+   }
+   array.set(shaped);
+@@ -385,6 +385,14 @@ export function setBodyShape(
+   geometry.userData.shaped = !plain;
+ }
+ 
++/** Each bone's bind position by name, its bind matrix and rotations none */
++function jointsAt(skeleton: THREE.Skeleton) {
++  const at = new THREE.Matrix4();
++  return Object.fromEntries(
++    skeleton.bones.map((bone, i) => [bone.name, at.copy(skeleton.boneInverses[i]).invert().elements.slice(12, 15)]),
++  );
++}
++
+ /** Each vertex's bone name: the one weighing most */
+ function jointsOf(geometry: THREE.BufferGeometry, skeleton: THREE.Skeleton) {
+   const joints = geometry.getAttribute("skinIndex");
+diff --git a/scripts/src/blockbench/blockbench.ts b/scripts/src/blockbench/blockbench.ts
+index 99f7a4d12..49ca39a46 100644
+--- a/scripts/src/blockbench/blockbench.ts
++++ b/scripts/src/blockbench/blockbench.ts
+@@ -18,7 +18,13 @@ export type BlockbenchGlobals = {
+   localStorage: { getItem(key: string): null | string; setItem(key: string, value: string): void };
+ };
+ 
+-export type BbGroup = { name: string; parent: BbGroup | "root"; mesh?: Three.Object3D };
++export type BbGroup = {
++  name: string;
++  uuid: string;
++  parent: BbGroup | "root";
++  origin: [number, number, number];
++  mesh?: Three.Object3D;
++};
+ 
+ export type BbCube = {
+   uuid: string;
+diff --git a/scripts/src/blockbench/npc-preview.ts b/scripts/src/blockbench/npc-preview.ts
+index 991c6c91f..4f4718999 100644
+--- a/scripts/src/blockbench/npc-preview.ts
++++ b/scripts/src/blockbench/npc-preview.ts
+@@ -33,6 +33,8 @@ const state = {
+   materials: {} as Partial<Record<Rig, import("three").ShaderMaterial>>,
+   /** Each cube's positions as modelled, and what was last written over them */
+   shaped: new Map<string, Shaped>(),
++  /** Each group's offset `y` from its parent as Blockbench drew it, and as lengthened over it — see `lengthen` */
++  lengthened: new Map<string, { own: number; wrote: number }>(),
+   /** Each skin's texture once loaded, `null` if it failed, shown as the project's own */
+   textures: new Map<string, null | import("three").Texture>(),
+   /** Each texture loading, by skin key */
+@@ -74,20 +76,33 @@ function sync() {
+     const meta = state.manifest[key]?.meta ?? {};
+     group.mesh.visible = state.view.visible[rig];
+     const width = Math.min(1, num(meta.scale));
+-    const height = width * num(meta.height);
+-    if (group.mesh.scale.x !== width || group.mesh.scale.y !== height) group.mesh.scale.set(width, height, width);
++    if (group.mesh.scale.x !== width || group.mesh.scale.y !== width) group.mesh.scale.setScalar(width);
+     const cubes = bb.Cube.all.filter((cube) => cube.mesh != null && within(cube, group));
+     const material = materialFor(rig, key);
+     for (const cube of cubes) {
+       const target = material ?? ownMaterial(cube);
+       if (target !== null && cube.mesh?.material !== target) (cube.mesh as { material: unknown }).material = target;
+     }
+-    shapeRig(cubes, meta);
++    shapeRig(cubes, meta, group);
++    lengthen(group, num(meta.height));
+   }
+ }
+ 
+-/** Shapes `cubes` as `meta`'s body shape, as the World shapes its glTF (`setBodyShape`) */
+-function shapeRig(cubes: BbCube[], meta: Record<string, unknown>) {
++/** Each of `rig`'s groups as far from its parent as `tall` lengthens it, along `y`, as the World lengthens its bones */
++function lengthen(rig: BbGroup, tall: number) {
++  for (const group of bb.Group.all) {
++    if (group === rig || group.mesh == null || !within(group, rig)) continue;
++    const { position } = group.mesh;
++    const was = state.lengthened.get(group.uuid);
++    // Blockbench's own, unless it is what was last written: so a frame it did not redraw is not lengthened twice
++    const own = was !== undefined && position.y === was.wrote ? was.own : position.y;
++    position.y = own * tall;
++    state.lengthened.set(group.uuid, { own, wrote: position.y });
++  }
++}
++
++/** Shapes `cubes` as `meta`'s body shape, as the World shapes its glTF (`setBodyShape`). Its joints are `rig`'s groups */
++function shapeRig(cubes: BbCube[], meta: Record<string, unknown>, rig: BbGroup) {
+   const full = fullBodyShape(bodyShapeOf(meta));
+   const key = Object.values(full).join(" ");
+   let stale = false;
+@@ -115,7 +130,10 @@ function shapeRig(cubes: BbCube[], meta: Record<string, unknown>) {
+     for (let i = 0; i < bind.length / 3; i++) joints.push(joint);
+     at += bind.length;
+   }
+-  const out = isPlainShape(full) ? from : shapePositions(from, joints, full);
++  const jointAt = Object.fromEntries(
++    bb.Group.all.filter((g) => within(g, rig)).map((g) => [g.name.replace(/^victim_/, ""), g.origin]),
++  );
++  const out = isPlainShape(full) ? from : shapePositions(from, joints, full, jointAt);
+   at = 0;
+   for (const rec of recs) {
+     const array = rec.attr.array as Float32Array;
+@@ -239,8 +257,8 @@ function skinDir() {
+   return path.resolve(path.dirname(bb.Project?.save_path ?? ""), "../../skin");
+ }
+ 
+-function within(cube: BbCube, group: BbGroup) {
+-  for (let p = cube.parent; p !== "root"; p = p.parent) if (p === group) return true;
++function within(node: BbCube | BbGroup, group: BbGroup) {
++  for (let p = node.parent; p !== "root"; p = p.parent) if (p === group) return true;
+   return false;
+ }
+ 
