@@ -91,6 +91,14 @@ export class SidestepLookout {
         yield { walker: by, npc, eta, passing, hemmed: hem };
       }
 
+      // an open door on their way counts too, so they look again in time for whoever stands just beyond it
+      for (const door of walker.doors)
+        if (door.beyond !== null && w.door.byKey[door.gdKey]?.open === true && crossesWithin(path, door, Infinity))
+          nearest = Math.min(
+            nearest,
+            Math.max(Math.abs(door.centre.x - by.position.x), Math.abs(door.centre.y - by.position.z)),
+          );
+
       // 8. next look: no sooner than they could be in reach of the nearest
       const wait = (nearest - 2 * agent.radius) / Math.max(agent.maxSpeed, c.headingMin) - c.anticipateSecs;
       walker.nextLook = now + Math.min(c.lookMaxSecs, Math.max(c.lookSecs, wait));
@@ -182,6 +190,7 @@ export class SidestepLookout {
     for (const { by, agent, beside } of near) {
       const key = by.key;
       const [heading, path] = [headingOf(by), pathOf(by)]; // once per walker with someone near
+      const headway = headwayOf(agent, path);
       for (const { npc } of beside) {
         seen.add(npc.key);
         const [dx, dy] = [npc.position.x - by.position.x, npc.position.z - by.position.z];
@@ -204,7 +213,7 @@ export class SidestepLookout {
           continue;
         }
         // 5. slowed for `lingerSecs`
-        const slowed = Math.hypot(agent.velocity[0], agent.velocity[2]) < c.slowShare * agent.maxSpeed;
+        const slowed = headway < c.slowShare * agent.maxSpeed;
         const prev = this.beside.get(npc.key);
         if (prev?.walker !== key || slowed === false) {
           this.beside.set(npc.key, { walker: key, since: now }); // timed afresh
@@ -554,6 +563,15 @@ function segsDist([a, b]: readonly [Geom.VectJson, Geom.VectJson], [c, d]: reado
   if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return 0;
   const toSeg = (p: Geom.VectJson, u: Geom.VectJson, v: Geom.VectJson) => geomService.getDistanceToSeg(p.x, p.y, u, v);
   return Math.min(toSeg(a, c, d), toSeg(b, c, d), toSeg(c, a, b), toSeg(d, a, b));
+}
+
+/** Metres a second `agent` goes along `path`: folding round whom it touches, its speed is mostly sideways */
+function headwayOf(agent: NonNullable<JshCli.Npc["agent"]>, path: Geom.VectJson[]) {
+  const [at, next] = path;
+  const [vx, , vz] = agent.velocity;
+  if (next === undefined) return Math.hypot(vx, vz);
+  const [dx, dy] = [next.x - at.x, next.y - at.y];
+  return (vx * dx + vz * dy) / (Math.hypot(dx, dy) || 1);
 }
 
 /** Which way `walker` means to go, their desired velocity, else as they move. Held up, they barely move */

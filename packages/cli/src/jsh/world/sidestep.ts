@@ -175,6 +175,7 @@ function watchWalkers(w: JshCli.WorldState) {
     choices: debugChoices(),
     skipped: new Map(),
     stepping: new Map(),
+    brushing: new Set(),
     perf: newPerf(),
     rulesChanged: new Set(),
   };
@@ -284,6 +285,8 @@ type Sidestep = {
   skipped: Map<string, string>;
   /** Npcs making way: where to once planned, and how far the step has got */
   stepping: Map<string, Stepping>;
+  /** Npcs turning side-on, brushed: a turn a step aside overrides, so not busy */
+  brushing: Set<string>;
   /** What it cost since the last `sidestep status` */
   perf: Perf;
   /** The pane's redraws, on a `for:` change */
@@ -355,7 +358,7 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle =
   if (npc.hardPinned === true) return "hard pinned";
   if (hurt !== null && hurt.key !== "pacified" && dragged === false) return "hurt";
   if (npc.isMoving() && returning === false) return "moving";
-  if (npc.isLooking() || npc.isFading()) return "busy";
+  if ((npc.isLooking() && s.brushing.has(npc.key) === false) || npc.isFading()) return "busy";
   if (npc.isNotStanding()) return "not standing";
   // neither a return's moves nor the pause between them hold them, nor a paused move: they stopped to give way
   if (returning === true || skipSettle === true || w.e.pausedMoves.has(npc.key)) return null;
@@ -809,7 +812,11 @@ function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey
   const { angle } = choicesFor(s, npcKey).brushTurn;
   const by = Math.max(-angle, Math.min(angle, turn));
   emit(w, npcKey, walkerKey, "side-on", true, `brushed, turns ${((by * 180) / Math.PI).toFixed(0)}°`);
-  void npc.look({ at: from + by }).catch(() => {});
+  s.brushing.add(npcKey);
+  void npc
+    .look({ at: from + by })
+    .catch(() => {})
+    .finally(() => s.brushing.delete(npcKey));
 }
 
 /**
