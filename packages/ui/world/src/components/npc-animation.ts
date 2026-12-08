@@ -1013,7 +1013,8 @@ export class NpcAnimation {
 
   /** The ONLY way the clip on show changes: everything else fades out as `next` fades in */
   setPose(next: AnimationClipKey, { fade = fadeSecs[this.pose]?.[next] ?? defaultFadeSecs, force = false } = {}) {
-    this.stopSecs = 0; // any pose asked for, e.g. walking on, takes over
+    // a new pose ends a stop under way. The same pose shown again, e.g. on new clips, leaves it be
+    if (next !== this.pose) this.stopSecs = 0;
     if (next === this.pose && force === false) {
       return;
     }
@@ -1220,6 +1221,7 @@ export class NpcAnimation {
         : isGait(this.pose);
     if (this.moving === true && shown === true && (this.strafe === false || this.strafing === true)) return;
     this.moving = true;
+    this.stopSecs = 0; // walking on, e.g. as a stop eased out
     this.moveClip = this.npc.clips[clipKey];
     this.gaitSecs = 0;
     this.setPose(clipKey, { force: this.strafing !== this.strafe });
