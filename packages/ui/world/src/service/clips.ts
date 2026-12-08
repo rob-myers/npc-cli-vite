@@ -13,5 +13,9 @@ export function mirrorClip(clip: THREE.AnimationClip, name: string) {
       else if (prop === "position") values[i] = -values[i];
     return out;
   });
-  return new THREE.AnimationClip(name, clip.duration, tracks);
+  const mirrored = new THREE.AnimationClip(name, clip.duration, tracks);
+  // a victim half's rest in its attacker's frame, mirrored too
+  const pairAt = clip.userData.pairAt as undefined | { x: number; z: number; turn: number };
+  if (pairAt !== undefined) mirrored.userData = { pairAt: { x: -pairAt.x, z: pairAt.z, turn: -pairAt.turn } };
+  return mirrored;
 }
