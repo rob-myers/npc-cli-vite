@@ -1,5 +1,5 @@
 import type * as THREE from "three/webgpu";
-import { defaultFadeSecs, defaultIdleAnimationClipKey, duckConfig, uprightConfig } from "../const.npc";
+import { defaultFadeSecs, defaultIdleAnimationClipKey, duckConfig, poseConfig, uprightConfig } from "../const.npc";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
 
@@ -31,10 +31,27 @@ export function tickLean(anim: NpcAnimation, delta: number) {
     Object.assign(upright, { clip, weight: 0 });
   }
   if (idle === null || clip === null) return;
+  syncUprightIdle(anim, idle);
   const uprightTo = stood ? uprightShare(anim, idle) : 0;
   if (uprightTo === 0 && upright.weight === 0) return;
   upright.weight = ease(upright.weight, uprightTo, delta / defaultFadeSecs);
   hold(anim, clip, upright.weight, 0);
+}
+
+/** Their skin's idle is the upright take whilst someone is close ahead (`idle.until`), else the calm one */
+function syncUprightIdle(anim: NpcAnimation, idle: NonNullable<Npc["uprightIdle"]>) {
+  const { skinClips } = anim.npc;
+  if (skinClips === null) return;
+  const next = idle.until > anim.w.gameTime.now() ? idle.drawn : idle.calm;
+  const key = defaultIdleAnimationClipKey;
+  const prev = skinClips[key];
+  if (prev === next) return;
+  skinClips[key] = next;
+  if (anim.idleClip === idle.calm || anim.idleClip === idle.drawn) anim.idleClip = next;
+  if (anim.pose !== key) return;
+  anim.setPose(key, { fade: poseConfig.drawInSecs, force: true });
+  // out of their clips now, so `setPose` would leave it playing
+  anim.mixer.existingAction(prev)?.fadeOut(poseConfig.drawInSecs);
 }
 
 /**

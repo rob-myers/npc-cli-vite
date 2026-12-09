@@ -26,11 +26,11 @@ Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of
 
 - **The player's `c`.** Standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles
   half and full crouch (`crouchKey`), but not whilst something in front holds them down.
-- **Dropping for a passer.** Half crouched, they drop to a full crouch for someone close in front whom their lean would
-  meet, coming at them or walked into, or for a wall, jamb or shut door close ahead (`lowerForPasser`, `passerConfig`).
-  They rise once clear for `backSecs` (1.5s). `w.npc.loweredFor` holds who is down for that. Held by a wall alone
-  (`w.npc.wallLowered`), they rise as soon as it is clear, e.g. turned away: its cast is steady, where passers come
-  and go.
+- **Dropping for a passer.** Half crouched, they drop to a full crouch for anyone in the box in front that their lean
+  would meet, as the physics worker finds (`w.physics.boxHits`, `docs/workers.md`), unless dead or lying. Or for a
+  wall, jamb or shut door close ahead (`lowerForPasser`, `passerConfig`). They rise `backSecs` (1.5s) after someone was
+  last there, and at once for a wall alone, e.g. turned away: its cast is steady, where passers come and go.
+  `w.npc.loweredFor` holds who is down, and when someone was last there.
   - Raised, the arm's last cast says what is ahead instead (`w.phasers.wallAhead`), so no ray is added. An obstacle
     counts only if a half-crouched gun cannot clear it, so low cover never holds them down. Lowered, the navmesh is
     cast, and any obstacle counts. So raising by low cover brings them up to a half crouch as the cast lands.

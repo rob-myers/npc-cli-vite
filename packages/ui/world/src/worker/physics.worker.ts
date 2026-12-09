@@ -7,6 +7,7 @@ import {
   createRuntimeCollider,
   exitWithin,
   getColliderDefBodyKey,
+  npcsInBoxes,
   sendPhysicsDebugData,
   setupOrRebuildWorld,
   stepWithin,
@@ -116,31 +117,19 @@ const onMessage = async (e: MessageEvent<WW.MsgToWorker>) => {
     case "send-npc-positions": {
       if (msg.positions.length === 0) break;
 
-      // set kinematic body positions
-      let npcBodyKey = "" as WW.PhysicsBodyKey;
-      const position = {} as { x: number; y: number; z: number };
-      /**
-       * decode: [npcBodyUid, positionX, positionY, positionZ, ...]
-       */
-      for (const [index, value] of msg.positions.entries()) {
-        switch (index % 4) {
-          case 0:
-            npcBodyKey = state.bodyUidToKey[value];
-            break;
-          case 1:
-            position.x = value;
-            break;
-          case 2:
-            position.y = state.agentHeight / 2;
-            break; // overwrite y
-          case 3:
-            position.z = value;
-            // a kinematic body's own move, not a teleport, so its sensors see it come and go
-            (state.bodyKeyToBody.get(npcBodyKey) as RAPIER.RigidBody).setNextKinematicTranslation(position);
-            break;
-        }
+      /** `[uid, x, z, facing, boxKinds, …]` of those with boxes in front */
+      const boxed = [] as number[];
+      const y = state.agentHeight / 2;
+      for (let i = 0; i < msg.positions.length; i += 6) {
+        const [uid, x, , z, facing, kinds] = msg.positions.subarray(i, i + 6);
+        // a kinematic body's own move, not a teleport, so its sensors see it come and go
+        state.bodyKeyToBody.get(state.bodyUidToKey[uid])?.setNextKinematicTranslation({ x, y, z });
+        if (kinds !== 0) boxed.push(uid, x, z, facing, kinds);
       }
       stepWorld(state);
+      const hits = npcsInBoxes(state, boxed, msg.boxSizes);
+      if (hits.length > 0 || hadHits) self.postMessage({ type: "npc-boxes", hits } satisfies WW.MsgFromWorker);
+      hadHits = hits.length > 0;
       break;
     }
     case "setup-physics": {
@@ -153,7 +142,22 @@ const onMessage = async (e: MessageEvent<WW.MsgToWorker>) => {
   }
 };
 
-self.addEventListener("message", onMessage);
+self.addEventListener("message", async (e: MessageEvent<WW.MsgToWorker>) => {
+  await onMessage(e);
+  if (changesBodies.has(e.data?.type)) self.postMessage({ type: "bodies-changed" } satisfies WW.MsgFromWorker);
+});
+
+/** Whether the last `npc-boxes` named anyone: if not, and none now, it is not sent */
+let hadHits = false;
+
+/** Messages adding or removing bodies */
+const changesBodies = new Set<WW.MsgToWorker["type"]>([
+  "add-physics-colliders",
+  "add-physics-npcs",
+  "remove-physics-bodies",
+  "remove-physics-colliders",
+  "setup-physics",
+]);
 
 if (import.meta.hot) {
   import.meta.hot.accept((_newModule) => {

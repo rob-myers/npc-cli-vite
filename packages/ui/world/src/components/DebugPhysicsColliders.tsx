@@ -21,7 +21,10 @@ export function DebugPhysicsColliders({
 }) {
   const { tex, uid } = useMemo(() => createEdgeTexture(), []);
   const { cuboids, circles } = useMemo(() => {
-    const sorted = [...staticColliders].sort((a, b) => lookOf(a).order - lookOf(b).order);
+    // npc bodies move, so Debug's `drawDynamicColliders` draws them
+    const sorted = staticColliders
+      .filter((x) => x.parsedKey[0] !== "npc")
+      .sort((a, b) => lookOf(a).order - lookOf(b).order);
     return { cuboids: sorted.filter(isCuboid), circles: sorted.filter((x) => !isCuboid(x)) };
   }, [staticColliders]);
   const opacityWhenPicking = (opacity: number) => w.view.objectPick.greaterThan(0).select(0, opacity);

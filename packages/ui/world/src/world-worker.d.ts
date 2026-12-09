@@ -116,7 +116,10 @@ declare namespace WW {
     | {
         // 🔔 Float32Array caused issues i.e. decode failed
         type: "send-npc-positions";
+        /** `[uid, x, y, z, facing, boxKinds, …]`: `boxKinds` has a bit per box in front, ordered as `npcBoxKinds` */
         positions: Float64Array;
+        /** `[from, to, side]` of each box kind */
+        boxSizes: Float64Array;
       }
     | {
         type: "setup-physics";
@@ -197,6 +200,15 @@ declare namespace WW {
         type: "world-setup-response";
       }
     | {
+        /** Bodies were added or removed, e.g. for the "colliders" overlay to refetch */
+        type: "bodies-changed";
+      }
+    | {
+        /** Each box in front of an npc that anyone stands in. Sent when there are some, or were last time */
+        type: "npc-boxes";
+        hits: [npcKey: string, kind: number, inside: string[]][];
+      }
+    | {
         type: "npc-collisions";
         collisionStart: { npcKey: string; otherKey: PhysicsBodyKey }[];
         collisionEnd: { npcKey: string; otherKey: PhysicsBodyKey }[];
@@ -209,6 +221,7 @@ declare namespace WW {
       };
 
   type NpcCollisionResponse = Extract<MsgFromWorker, { type: "npc-collisions" }>;
+  type NpcBoxesResponse = Extract<MsgFromWorker, { type: "npc-boxes" }>;
   type WorldSetupResponse = Extract<MsgFromWorker, { type: "world-setup-response" }>;
   type PhysicsDebugDataResponse = Extract<MsgFromWorker, { type: "physics-debug-data-response" }>;
   type TiledNavMeshResponse = Extract<MsgFromNavWorker, { type: "tiled-navmesh-response" }>;

@@ -2,6 +2,7 @@ import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both"
 import { type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
 import {
   agentConfig,
+  heedConfig,
   npcConfig,
   npcFxKinds,
   npcScale,
@@ -1108,27 +1109,46 @@ async function move_next(
         pendingRead = api.read();
         continue;
       }
-      heedWalls(w, npc, next);
-      const unmark = marks.moves(npc.key, [next]);
-      const movePromise =
-        next.meta?.look === true && npc.isStrafing() === false
-          ? npc.look({ at: next }).catch(() => {}) // wasd_delta --nav blocked: turn that way instead
+
+      const step = heedNpcs(w, npc, next);
+      heedWalls(w, npc, step);
+
+      const unmark = marks.moves(npc.key, [step]);
+      /** A step `wasd_delta --nav` blocked turns them that way instead */
+      const turnOnly = next.meta?.look === true && npc.isStrafing() === false;
+
+      await Promise.race([
+        (turnOnly
+          ? npc.look({ at: step }).catch(() => {})
           : movePausable(
-              {
-                ...moveFlags(opts),
-                npcKey: npc.key,
-                to: next,
-                arrive: next.meta?.preventArrive !== true, // for wasd_delta --nav
-              },
+              { ...moveFlags(opts), npcKey: npc.key, to: step, arrive: next.meta?.preventArrive !== true },
               { "not navigable": false, occupied: false, stuck: false, locked: false, "room full": false },
-            );
-      movePromise.then(unmark, unmark);
-      await Promise.race([movePromise, (pendingRead = api.read())]);
+            )
+        ).then(unmark, unmark),
+        (pendingRead = api.read()),
+      ]);
     }
   } finally {
     marks.clear();
     processHandled.dispose();
   }
+}
+
+/**
+ * A step of `wasd_delta` towards someone in `npc`'s heed box, aimed past them instead: along the tangent to `heedConfig.pass`
+ * round them, on the side the step leans, else to the right. So held keys carry them round, heads apart
+ */
+function heedNpcs(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli.PointAnyFormat>) {
+  const other = next.meta?.wasd === true ? w.npc.whoInBox(npc, "heed") : undefined;
+  if (other === undefined) return next;
+  const { x, z } = npc.position;
+  const to = w.helper.parseGroundPoint(next);
+  const [gx, gz, bx, bz] = [to.x - x, to.y - z, other.position.x - x, other.position.z - z];
+  if (gx * bx + gz * bz <= 0) return next; // heading away
+  const [len, dist] = [Math.hypot(gx, gz), Math.hypot(bx, bz)];
+  const side = bx * gz - bz * gx < 0 ? -1 : 1;
+  const angle = Math.atan2(bz, bx) + side * Math.asin(Math.min(1, heedConfig.pass / dist));
+  return { x: x + len * Math.cos(angle), y: z + len * Math.sin(angle), meta: next.meta };
 }
 
 /**

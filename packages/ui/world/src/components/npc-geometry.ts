@@ -42,4 +42,18 @@ export function sideOfDoor(p: Geom.VectJson, door: { src: Geom.VectJson; normal:
   return (p.x - door.src.x) * door.normal.x + (p.y - door.src.y) * door.normal.y;
 }
 
+/** A box in front of an npc: `from` to `to` metres along their facing, `side` either side */
+export type BoxAhead = { from: number; to: number; side: number };
+
+/** The corners of `box` in front of them, as they stand now, closed */
+export function boxAheadOutline(npc: Npc, { from, to, side }: BoxAhead): [number, number][] {
+  const { x, z } = npc.position;
+  const [fx, fz] = [-Math.sin(npc.rotation.y), -Math.cos(npc.rotation.y)];
+  const at = (along: number, across: number): [number, number] => [
+    x + fx * along - fz * across,
+    z + fz * along + fx * across,
+  ];
+  return [at(from, -side), at(to, -side), at(to, side), at(from, side), at(from, -side)];
+}
+
 const tmpVec3 = new THREE.Vector3();

@@ -169,7 +169,7 @@ export class Npc {
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
   /**
-   * Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncCloseAhead`.
+   * Their skin's idle and its drawn-in take, shown until `until`, which `NPCs`' `syncCloseAhead` sets — see `syncUprightIdle`.
    * `upright` is the turn between them, laid over whatever plays — see `tickLean`
    */
   uprightIdle: null | {
