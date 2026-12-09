@@ -38,15 +38,15 @@ export function tickLean(anim: NpcAnimation, delta: number) {
 }
 
 /**
- * How far a leaning skin is drawn up: all the way attacking, holding someone or moving at someone close ahead,
- * `uprightConfig.moving` moving free, not at all whilst its upright idle plays, as that is drawn up already
+ * The share of the lean back to add: all of it attacking, holding someone or with someone close ahead.
+ * Else `uprightConfig.moving` whilst moving. None whilst the upright idle plays, as it is upright already
  */
 function uprightShare(anim: NpcAnimation, idle: NonNullable<Npc["uprightIdle"]>) {
   if (anim.pose === defaultIdleAnimationClipKey && anim.idleClip === idle.drawn) return 0;
   const { pair, acting } = anim.attack;
   if (acting !== null || pair?.role === "attacker") return 1;
-  if (anim.moving !== true) return 0;
-  return idle.until > anim.w.gameTime.now() ? 1 : uprightConfig.moving; // someone close ahead lately: `syncCloseAhead`
+  if (idle.until > anim.w.gameTime.now()) return 1; // someone close ahead lately, e.g. stopping or turning: `syncCloseAhead`
+  return anim.moving === true ? uprightConfig.moving : 0;
 }
 
 /** Plays `clip` held at `secs`, added at `weight`, else stops it at nought */

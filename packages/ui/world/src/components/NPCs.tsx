@@ -375,6 +375,7 @@ export default function NPCs() {
           }
 
           const agent = state.crowd.agents[npc.agentId];
+          if (npc.uprightIdle != null) state.syncCloseAhead(npc); // turning or pinned too, for `tickLean`
           if (npc.hardPinned === true) {
             agent.updateFlags = 0; // neither steered nor separated: see `setHardPin`
             // back from where the crowd's collisions pushed them, so a walker gives way instead
@@ -404,7 +405,6 @@ export default function NPCs() {
           }
 
           state.lowerForPasser(npc); // half crouched, someone or a wall close ahead
-          if (npc.uprightIdle != null) state.syncCloseAhead(npc); // moving too, for `tickLean`
 
           if (!npc.isMoving()) {
             if (speed < 0.05) {
