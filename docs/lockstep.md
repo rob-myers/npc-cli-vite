@@ -57,7 +57,7 @@ kate
 
 jsh behaviours, e.g. `sidestep` and `separate`, may stay on: a run with both replays exactly. Three things make it so.
 
-- **Worker requests hold game time.** Whilst on, no step runs until a jsh request to the nav worker is answered (`w.gameTime.hold`, in `ask`, `worker.main.ts`). So its answer comes at once in game time, however long it took. It costs a frame or two per request at most. Each run's stalls are logged by `lockstep stop`, each replay and a bare `lockstep`, e.g. `stalls: 97 worker requests held game time for 4 frames, 22ms real, longest 7ms` (`w.gameTime.stalls`).
+- **Worker requests hold game time.** Whilst on, no step runs until a jsh request to the nav worker is answered (`w.gameTime.hold`, in `ask`, `worker.main.ts`). So does a move's check that a door bars its way, between rooms (`requestUnreachable`). Else a click late in a frame set off a step later than its replay. So its answer comes at once in game time, however long it took. It costs a frame or two per request at most. Each run's stalls are logged by `lockstep stop`, each replay and a bare `lockstep`, e.g. `stalls: 97 worker requests held game time for 4 frames, 22ms real, longest 7ms` (`w.gameTime.stalls`).
 - **Random numbers are seeded.** `w.gameTime.random()` is `Math.random()` whilst off, and a seeded generator whilst on, started afresh by each run's `restart`. A behaviour draws from it, e.g. sidestep's reaction time.
 - **A behaviour's moves are not input.** It marks them `auto: true`, so `lockstep record` leaves them out, and a replay has the behaviour ask them again. Else they would be asked twice. Sidestep's steps aside and back are.
 

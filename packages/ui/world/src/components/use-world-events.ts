@@ -1365,10 +1365,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
 
         let cancel = (_e: Error): void => {};
         try {
-          const result = await new Promise<WW.UnreachableResult>((resolve, reject) => {
-            state.pendingUnreachable[uid] = { resolve, reject };
-            npc.reject.worker = cancel = reject;
-          });
+          // held, so a move's reply comes at once in lockstep, wherever in the frame it was asked
+          const result = await w.gameTime.hold(
+            new Promise<WW.UnreachableResult>((resolve, reject) => {
+              state.pendingUnreachable[uid] = { resolve, reject };
+              npc.reject.worker = cancel = reject;
+            }),
+          );
           return result.blocked;
         } finally {
           delete state.pendingUnreachable[uid];
