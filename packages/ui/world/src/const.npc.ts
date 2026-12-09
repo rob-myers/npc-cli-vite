@@ -309,8 +309,6 @@ export const fromAnimationClipKey = {
   scp_610_walk: true,
   scp_682_breathe: true,
   scp_682_walk: true,
-  scp_939_breathe: true,
-  scp_939_walk: true,
   shower: true,
   shrug: true,
   shuffle: true,
@@ -809,8 +807,6 @@ export const fadeSecs: Record<
   scp_610_walk: {},
   scp_682_breathe: {},
   scp_682_walk: {},
-  scp_939_breathe: {},
-  scp_939_walk: {},
   shower: {},
   shrug: {},
   // brief, so it must fade quickly to be seen at all

@@ -639,23 +639,6 @@
       },
       "url": "https://namemc.com/skin/1004d5c60ec753ee",
       "svgPath": "skin/scp-682.svg"
-    },
-    "scp-939": {
-      "key": "scp-939",
-      "id": "eed3c82055903f74",
-      "filename": "scp-939--eed3c82055903f74.png",
-      "meta": {
-        "skinKey": "scp-939",
-        "prefix": "scp",
-        "noEyes": true,
-        "height": 1.4,
-        "limbs": 0.7,
-        "taper": 0.4,
-        "clips": "scp_939",
-        "agentRadius": 1.75
-      },
-      "url": "https://namemc.com/skin/eed3c82055903f74",
-      "svgPath": "skin/scp-939.svg"
     }
   }
 }
