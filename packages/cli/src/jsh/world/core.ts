@@ -2047,6 +2047,7 @@ export async function spawn(
 
   // support e.g. `spawn rob at:$( pick 1 )`
   opts.npcKey ??= getFirstUnknownNaked(opts) ?? (api.isTtyAt(0) ? "npc" : "npc-");
+  if (booleanJsOptSomewhere.has(opts.npcKey)) throw Error(`${opts.npcKey}: an option's name, never an npc's`);
 
   /** prevent spawns into rooms where max-walkers is reached i.e. confined spaces */
   const spawnUnderMax = async (o: JshCli.SpawnOpts) => (throwOnMaxWalkers(w, o), w.npc.spawn(o));
@@ -2464,7 +2465,7 @@ function namedNpcs(
  */
 export function getFirstUnknownNaked(opts: Record<string, any>) {
   return keys(opts).find(
-    (key) => typeof opts[key] === "boolean" && !(key in booleanJsOptSomewhere) && !key.startsWith("-"),
+    (key) => typeof opts[key] === "boolean" && !booleanJsOptSomewhere.has(key) && !key.startsWith("-"),
   );
 }
 
@@ -2475,35 +2476,35 @@ export function getFirstUnknownNaked(opts: Record<string, any>) {
  */
 function getLastUnknownNaked(opts: Record<string, any>) {
   return keys(opts).findLast(
-    (key) => typeof opts[key] === "boolean" && !(key in booleanJsOptSomewhere) && !key.startsWith("-"),
+    (key) => typeof opts[key] === "boolean" && !booleanJsOptSomewhere.has(key) && !key.startsWith("-"),
   );
 }
 
 /** Naked args (no colon, no hyphen prefix) not in `booleanJsOptSomewhere`, in order */
 export function getUnknownNakeds(opts: Record<string, any>) {
   return keys(opts).filter(
-    (key) => typeof opts[key] === "boolean" && !(key in booleanJsOptSomewhere) && !key.startsWith("-"),
+    (key) => typeof opts[key] === "boolean" && !booleanJsOptSomewhere.has(key) && !key.startsWith("-"),
   );
 }
 
 /** Forbid certain npcKeys as bare specifiers (over approximation) */
-const booleanJsOptSomewhere = {
-  all: true,
-  along: true,
-  backstep: true,
-  backwards: true,
-  cancel: true,
-  dead: true,
-  detail: true,
-  facing: true,
-  faint: true,
-  far: true,
-  fast: true,
-  force: true,
-  held: true,
-  nav: true,
-  near: true,
-  point: true,
-  shuffle: true,
-  strafe: true,
-};
+const booleanJsOptSomewhere = new Set([
+  "all",
+  "along",
+  "backstep",
+  "backwards",
+  "cancel",
+  "dead",
+  "detail",
+  "facing",
+  "faint",
+  "far",
+  "fast",
+  "force",
+  "held",
+  "nav",
+  "near",
+  "point",
+  "shuffle",
+  "strafe",
+]);
