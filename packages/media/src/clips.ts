@@ -1,6 +1,8 @@
-/** A clip `current.glb` leaves to `current-lazy.glb`: an SCP's own, or an attack's, loaded once needed */
+/** A clip `current.glb` leaves to `current-lazy.glb`: an SCP's own, or an attack's but a grab's, loaded once needed */
 export function isLazyClip(name: string) {
-  return (isScpClipPrefix(name) || isAttackClip(name)) && !lazyEagerClips.has(name);
+  return (
+    (isScpClipPrefix(name) || (isAttackClip(name) && !name.startsWith("attack_grab_"))) && !lazyEagerClips.has(name)
+  );
 }
 
 /** An attack's clip, whose victim rig's keys are a clip of their own — see `victimClipOf` */

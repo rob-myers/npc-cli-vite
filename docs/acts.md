@@ -4,7 +4,7 @@ Npc behaviours on the spots about them, played by hand. `act <verb> <npc> …` (
 
 ![act, its verbs](acts/acts-overview.svg)
 
-Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `shove:rob`, `bite:rob` and `choke:rob` (`at:rob`, or `act kate bite rob`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
+Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `shove:rob` (`at:rob`, or `act kate shove rob`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
 
 | Verb | Does |
 | --- | --- |
@@ -15,8 +15,6 @@ Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob
 | `park rob,kate` | Against a nearby wall, clear of its corners, the room's doorways and others parked: they walk there, then face out. Marked parked (`pred.ts`). One with no clear spot stays put, and one blocked on the way stops: both are named in the error, e.g. `not parked: kate, rob blocked` |
 | `pad kate rob [by:1]`, `pad kate rob walls:0.3 npcs:1` | Where there is room to walk right round them: `walls` metres from walls and doorways, `npcs` from others. `by` is `npcs`. Each defaults to `standConfig.padClearance`: 0.3 from walls, 0.6 from others. They walk there, and are marked padded with it. Those padded with at least as much room stay put, else they are padded again. One with no room, or blocked on the way, is named in the error, e.g. `not padded: kate, rob blocked` |
 | `patrol test-patrol [npc:guard-0] [npcs:$( [] g1 g2 )] [watch:$( [] rob kate )] [say:Stop!] [secs:2] [lookSecs:2] [lookDeg:60]` | Walks a graph until killed, stopping at each node to look either side, else `path:<points>` or `cycle:<points>`. See Patrolling in `docs/graphs.md` |
-| `bite scp-682 at:d-0 [faint]` | Walks up, lifts and bites `at`, and throws them down dead, else with `faint` unconscious until revived. Done once they lie. Paused, it holds them. Killed, it lets them go. See `docs/scp-attacks.md` |
-| `choke scp-682 at:d-0 [faint]` | As `bite`, but held up by the throat at arm's length, kicking until limp (`attack_choke_*`). |
 | `shove scp-682 at:d-0 [by:1] [down] [wait]` | Walks up and shoves `at`, who stumbles `by` metres away, else with `down` is knocked over. Done as the hands land, else with `wait` once its effect is over. See `docs/scp-attacks.md` |
 | `nudge kate [from:rob] [by:0.5]` | Walks `by` metres away from `from`, an npc or a point, else a random way, slid along the navmesh so a wall or a door they cannot pass stops them |
 
@@ -41,3 +39,5 @@ Predicates over npcs are Sets and Maps by npcKey in `/shared/map/{mapKey}/pred` 
 - `act park` records via `parked.mark`. A move, respawn or removal unparks.
 - `padded` beside it is the same for `act pad`: by npcKey, the room they were stood with to walk right round them (`by`, from walls and from others).
 - An npc is parked or padded, never both.
+
+Carrying someone off is not an `act` verb but jsh `grab rob with:scp-1000` (`docs/scp-attacks.md`, Grab and carry).

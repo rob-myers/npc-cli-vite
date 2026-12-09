@@ -103,6 +103,8 @@ import {
 } from "../service/phaser-look";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
+import { interrupts } from "./npc-carry";
+import { flinch } from "./npc-flinch";
 import { WorldContext } from "./world-context";
 
 /**
@@ -988,7 +990,10 @@ export default function Phasers() {
       },
       land(npc, dst, part, outcome, at, from) {
         const hits = outcome === "hit" || outcome === "down" || outcome === "kill";
-        if (hits) void w.e.takeHit(dst.key, part, { at, from, outcome });
+        /** Still holding or held, they only flinch, keeping the hold's pose */
+        const heldOn = hits && interrupts(w, dst, outcome) === false && dst.anim.attack.pair !== null;
+        if (heldOn) flinch(dst.anim, part, at, new THREE.Vector3().subVectors(at, from).normalize());
+        else if (hits) void w.e.takeHit(dst.key, part, { at, from, outcome });
         w.events.next({ key: "npc-shot", by: npc.key, npcKey: dst.key, part, outcome });
         if (hits === false && npc.key === w.player.key) w.hud?.say(outcome);
         // lowered here, not by `disarm`, whose `sync` would tick again mid-tick

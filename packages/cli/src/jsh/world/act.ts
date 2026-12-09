@@ -3,7 +3,6 @@ import { spotKeyRe } from "@npc-cli/ui__world/spot.schema";
 import { Task } from "@npc-cli/util";
 import { Vect } from "@npc-cli/util/geom";
 import { listOf } from "@npc-cli/util/legacy/generic";
-import { getFirstUnknownNaked } from "./core";
 import { graphs } from "./graph";
 import { isSpot, perceive, spotQuery } from "./perception.main";
 import { isPaused, npcQuery, parkedNow, requestDetached, roomOthers } from "./plan.main";
@@ -29,10 +28,6 @@ import { padded, parked } from "./pred";
  * act scp-682 shove:d-0 down
  * act scp-682 shove:d-0 wait
  * act scp-682 shove:d-0 by:2
- * act scp-682 bite:d-0
- * act scp-682 bite:d-0 faint
- * act bite scp-682 d-0
- * act scp-682 bite d-0
  * act patrol test-patrol npc:guard-0 watch:rob
  * act patrol cycle:$( pick 4 ) npcs:$( [] guard-{0..1} ) say:""
  * ```
@@ -73,7 +68,7 @@ export async function act(ct: JshCli.RunArg) {
 function parseAct([first, ...rest]: string[]) {
   if (first !== undefined && npclessVerbs.has(first)) return { verb: first, npcKey: undefined, args: rest };
   if (first !== undefined && Object.hasOwn(verbs, first)) return { verb: first, npcKey: rest[0], args: rest.slice(1) };
-  // as `act scp-682 bite d-0`: the doer, then the verb
+  // as `act scp-682 shove d-0`: the doer, then the verb
   if (rest[0] !== undefined && Object.hasOwn(verbs, rest[0]))
     return { verb: rest[0], npcKey: first, args: rest.slice(1) };
   for (const [i, arg] of rest.entries()) {
@@ -89,8 +84,6 @@ function parseAct([first, ...rest]: string[]) {
 const shorthands: Record<string, (value: string) => string[]> = {
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
-  bite: (value) => [`at:${value}`],
-  choke: (value) => [`at:${value}`],
   face: (value) => [value],
   hide: (value) => [`from:${value}`],
   nudge: (value) => [`from:${value}`],
@@ -125,13 +118,6 @@ const verbs: Record<string, Verb> = {
       await waitSecs(ctx, Number(opts.every ?? 1));
     }
   },
-  /**
-   * `at:<npcKey> [faint]`, else the npc bare: walks up, lifts and bites them, and throws them down dead, else `faint`
-   * unconscious. Paused, it holds them until it throws them. Killed, it sets them down alive, unless their eyes shut
-   */
-  bite: grabVerb("bite"),
-  /** As `bite`, but held up by the throat at arm's length */
-  choke: grabVerb("choke"),
   /** `wall`, towards their spot's nearest occluder; else an npc or a spot key */
   async face(ctx, _, [at]) {
     const point = at === undefined ? null : at === "wall" ? await wallPoint(ctx) : await facingPoint(ctx, at);
@@ -749,24 +735,3 @@ export const standConfig = {
   /** How far clear of a door somebody must stand to be out of the traffic through it */
   doorwayClearance: 0.6,
 } as const;
-
-/** A grab attack's verb: `at:<npcKey> [faint]`, else the npc bare */
-function grabVerb(kind: JshCli.GrabKind): Verb {
-  return async (ctx, opts) => {
-    const { w } = ctx.ct;
-    const victim = typeof opts.at === "string" ? opts.at : getFirstUnknownNaked(opts);
-    if (victim === undefined) throw Error("expected at:<npcKey>, or the npc");
-    const at = w.npc.get(victim).key;
-    await resumable(ctx, () =>
-      w.e.grab({
-        kind,
-        npcKey: ctx.npcKey,
-        at,
-        faint: opts.faint === true,
-        task: ctx.task,
-        // paused by more than the World, which holds everything itself
-        paused: () => ctx.ct.api.isRunning() === false && ctx.ct.api.isHeldOnlyBy("world") === false,
-      }),
-    );
-  };
-}

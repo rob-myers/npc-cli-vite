@@ -19,7 +19,7 @@ The diagrams are in `docs/sidestep/`. `diagrams.py` there regenerates heldUp's s
 
 **Walkers.** Only moving npcs look. The lookout keeps them from `started-moving`, `stopped-moving` and `removed-npcs`. Each holds cached candidates: their room, and its doors with the room beyond each. Those are placed when they start and on `enter-room`, never per look. Npcs in a room come from the live `w.npc.roomToNpcs`, and a door's `open` from `w.door.byKey`. Sidestep's own movers, stepping aside or going back, look too by default (`chain`), so one npc's step may set others off through a crowd. Untick `chain` in its pane, or `sidestep chain:false`, and they are passed over (`ownMove`): they make way, never ask for it.
 
-**Manners, not attacks.** Sidestep is for social norms alone. The victim of an attack under way, e.g. a bite or a shove walking up to them, makes way for no one (`attack.targetedBy`, `whyNot`'s `attacked`). Others make way for the attacker as for any walker. No one makes way for one stumbling (`ownMove`).
+**Manners, not attacks.** Sidestep is for social norms alone. The victim of an attack under way, e.g. a grab or a shove walking up to them, makes way for no one (`attack.targetedBy`, `whyNot`'s `attacked`). Others make way for the attacker as for any walker. No one makes way for one stumbling (`ownMove`).
 Not yet: a victim unaware of their attacker, e.g. coming from behind, should keep to manners, making way as for anyone. The mark should hold only whilst they sense them (`docs/perception.md`).
 
 **Coming** (`coming`) runs over every walker each tick. Seen from above, with rob (`W`) walking right:

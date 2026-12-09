@@ -1,6 +1,6 @@
 # Attacks
 
-An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class: the shove and the bite exist yet. Its clips are lazy, in `current-lazy.glb`, and each victim's half is a clip of its own (`docs/blockbench.md`, The victim rig).
+An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class. Carrying someone off is jsh `grab`, below. Its clips are lazy, in `current-lazy.glb`, and each victim's half is a clip of its own (`docs/blockbench.md`, The victim rig).
 
 The code is `components/npc-shove.ts`, the per-npc state and its per-frame work `components/npc-attack.ts`, the tuning `shoveConfig` in `const.npc.ts`. `w.e.shove` routes to it, and each shove emits `npc-shoved` (`{ npcKey, by, down, way }`).
 
@@ -44,35 +44,34 @@ Driven by hand, not the crowd: the victim is hard pinned and moved each frame (`
 
 With `down` they fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie `downSecs` (3s), eyes open, then get up (`attack.downed`, `tickDowned`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
 
-## Grab attacks
+## Grab and carry
 
 ```sh
-act scp-682 bite:d-0          # dropped dead
-act scp-682 bite:d-0 faint    # dropped unconscious, until revived
-act bite scp-682 d-0          # the same, verb first
-act scp-682 choke:d-0         # held up by the throat instead
+grab rob with:scp-1000          # scp-1000 carries rob off to a room nobody sees
+grab rob scp-1000               # the same
+grab rob with:scp-1000 calmly   # walks, rather than runs
 ```
 
-A grab attack walks up, seizes and lifts its victim, attacks, then throws them down. Each kind has its own clips (`grabClips`): the bite, `attack_crush_*`, and the choke, `attack_choke_*`. The steps below are shared, named by the bite's clips. The code is `components/npc-grab.ts`, the pairing `components/npc-pair.ts`, which knows a clip by its suffix (`_stand`, `_hold`, `_drop`, `_release`). `w.e.grab` routes to it, and each emits `npc-bitten` or `npc-choked` (`{ npcKey, by, faint }`).
+An attacker grabs its victim, lifts them, and carries them to a room the player can't see. It shuts the way in behind them, then leaves them dead, else as `w.e.carryDecide` says: `kill` (the default), `unconscious` or `escape`. What happens there is never shown.
 
-- **Paused** (`kill --STOP`), it holds them as they struggle (`attack_crush_hold`, a loop), then plays on from where it was (`holdOn`). With someone just beyond them (`frontWithin`, 0.8m), it leans back, drawing them in (`attack_crush_hold_back`), until all are `frontLetGo` (1m) away. A statue holds its frame. Paused on the walk, the bite starts afresh on resume. Once their eyes shut, or limp in its arms, they hang as a rag doll instead (`attack_crush_hang`) until dropped, never back to their struggle. The drop then starts from the hang's pose, as after a turn before the throw. Once the throw begins (`attack_crush_drop`), it completes regardless.
-- **Killed** before their eyes shut, it lowers them onto their feet and lets go (`attack_crush_release`, `releasePair`), alive. A statue snaps to rest, and only they play their half. Once their eyes shut a kill no longer stops it (`lifeless`): they end lifeless.
+The lifecycle is jsh: `grabbing` in `jsh/world/grab.main.ts`, a state machine other behaviours call directly. `grab` (`grab.ts`) is a thin command over it. It drives the World's primitives, which only hold and move: `w.e.grab`, `w.e.move` (which carries whoever it holds) and `w.e.letGo`, in `components/npc-carry.ts`, the pairing in `components/npc-pair.ts`.
 
-1. **Who.** The victim must stand free, as for a shove, and not be a statue. Else `not grabbable`. The attacker holds no one already.
-2. **Where.** It stands `pairAt` from them (where the victim rests in its clips, 0.6m), straight at them, on the line between them (`grabSpot`). With no turn about that spot giving them room to fall back, it refuses: `no room to fall` (`fallTurn`, as before the throw). Only walls, the dead and those who make no way count, e.g. a statue: the living step aside, and the attacker moves.
-3. **The grab.** Mid-attack from here (`whileActing`), its victim makes way for no one (`docs/sidestep.md`), and `separate` never has it yield. It walks there without slowing to arrive, and within `grabFrom` grabs at once: it glides hard pinned to exactly `pairAt`, turning to face them, and stays pinned to the end.
-4. **The pair.** The victim leaves the crowd (`attachPair`). Each tick, after the attacker's, they are placed in its frame by `pairAt`, and their half of its clip plays on its clock (`tickHeld`). Their npc is moved to their body, so their shadow and selector follow (`centreHeld`). A taller attacker lifts them by its extra height, eased in and out as its clips lift and lower them (`raised`). `NPCs.tsx` ticks them after their holder, and moves their physics body, so doorways and rooms follow. `w.e.move` refuses them (`held`). A raised phaser is lowered.
-5. **The clips.**
-   - Facing away, `attack_crush_turn` (else its mirror, by the way they turn) wrenches them round by the shoulders: the code turns them, in step with it.
-   - `attack_crush_stand` lifts them, from its middle if turned.
-   - `attack_crush` is a bite: it rears back, lunges into their neck and worries it until they go limp, them shuddering in step. Their eyes shut 60% in.
-   - Limp in its arms (`attack_crush_hang`), it turns them both about itself, least first, so they fall back with room (`fallTurn`, `fallsBackFrom`).
-   - `attack_crush_drop`: a last shake, a tug, then one shove: its arms push them off its chest as its head tears free of their neck, and they fall back (`dropLetGo`, by drop, as they leave its hands). As it begins, whoever stands where they will fall steps aside (`inTheWayBack`). They slide as they fall to lie clear of walls and anyone left, worked out at the let-go (`lieShiftBack`).
-6. **Lifeless.** The drop ends on `die_back`'s last frame, and `restoreDead` lays them there as a corpse, exactly where they lay (`dropPair`), saved with the map. With `faint` they are alive instead, downed until revived, eyes shut. A reload stands them up.
+1. **Who.** The victim must stand free, as for a shove, and not be a statue. Else `not grabbable`. The attacker must stand free too, holding no one, and never be a statue (`a statue cannot grab`).
+2. **The grab** (`w.e.grab`). It walks into reach, then glides to exactly `pairAt` (where the victim rests in its clips, 0.6m), turning them round by the shoulders first if they face away (`attack_grab_turn`, else its mirror), and lifts them (`attack_grab_stand`). Mid-attack from here (`whileActing`), its victim makes way for no one (`docs/sidestep.md`), and `separate` never has it yield. Paused on the way, it starts afresh on resume. Killed before they're held, nothing is left to undo.
+3. **The pair.** The victim leaves the crowd (`attachPair`). Each tick, after the attacker's, they are placed in its frame by `pairAt`, and their half of its clip plays on its clock (`tickHeld`). Their npc is moved to their body, so their shadow and selector follow (`centreHeld`). A taller attacker lifts them by its extra height (`raised`). `w.e.move` refuses them (`held`). A raised phaser is lowered.
+4. **Holding.** Held, the attacker's rest is its hold (`pair.hold`, `attack_grab_hold`): the victim struggles in its arms. With someone just beyond them (`frontWithin`, 0.8m), it pulls them in (`attack_grab_hold_back`), until all are `frontLetGo` (1m) away, moving or not (`tickCarrying`). Its pose having no victim half, e.g. walking or reeling from a hit, they play its hold's half on their own clock (`heldKeyOf`).
+5. **Carrying.** A paired attacker runs as any other, `w.e.move`, unless `calmly` (the walk up too). Its hold's arms are laid over its gait (`setUpper` both sides), and they go with it. Its agent stands midway to their body, so the crowd keeps off both (`agentShift`, `docs/navcat.md`). Paused (`kill --STOP`), its move ends and it stands holding them. Resumed, it walks on.
+6. **Where.** `grabbing.chooseRooms`: nearby rooms by the room graph, nearest first, unseen by the player (`w.e.roomsInView`) and with no lit npc in or near (`w.e.litRooms`), each with a navmesh point inside (`pointIn`). A room it can't reach (`locked`, `room full`) is passed over for the next.
+7. **The door.** On the way, each door they leave the doorway of is shut at once, unless someone else is in it (`shutAsTheyGo`). A held door is shut too, and stays held. Arrived, if the room has one doorway open or shutting (a double door's halves, or a hull door's twin, counting once), it waits for the doorway to clear, shuts it, and waits until it's shut (`shutBehind`).
+8. **The outcome** (`grabbing.decide`). Seen (either lit, or the room in view), only a throw (`attack_grab_drop`: dead, else unconscious) or a put-down (`escape`) plays. Unseen, they're laid there at once, dead or unconscious (`letGo`, `dropPair`). Escaping, they're put down and run back out.
 
-**The choke** holds them up by the throat at arm's length, with no new `pairAt`: the victim rig's rest is arm's length. `attack_choke_stand` grips their throat and lifts them clear of the floor, their hands to its wrists. In `attack_choke` they kick and claw, weakening, then hang limp. It has no hold back: paused, `attack_choke_hold` struggles and `attack_choke_hang` hangs. `attack_choke_drop` shoves them off from the throat, and they fall back. `attack_choke_release` sets them down, clutching their throat. Facing away, it turns them with the bite's `attack_crush_turn` first.
+**Killed** (the `grab` job), it puts them down alive (`attack_grab_release`, `releasePair`).
 
-**Statues** may choke, never bite (`a statue cannot bite`). They hold the attack clip's last frame from the start, the victim in its arms at once, their root held to that frame. At `dropLetGo` the statue snaps back to its rest pose as they fall.
+**Shot.** Whoever is hit reacts. Still paired, either only flinches over the hold, so neither's head swings into the other. Let go, a hit plays as any other. Whether it lets go is `w.e.carryInterrupt` (`{ npcKey, carrier, victim, outcome }`), else a `down` or `kill` of either, as the shot's outcome is decided (`w.phasers.decide`, else the debug phaser badge). Let go, they stand back in the crowd at once (`letGoAt`), unless hit themself, and `grab-interrupted` is emitted. The job ends `interrupted`.
+
+**The throw** turns them both about it first, least first, so they fall back with room (`fallTurn`, `fallsBackFrom`). As it begins, whoever stands where they will fall steps aside (`inTheWayBack`). They slide as they fall to lie clear of walls and anyone left (`lieShiftBack`). The drop ends on `die_back`'s last frame, and `restoreDead` lays them there, saved with the map. Unconscious, they're downed until revived. A reload stands them up.
+
+The grab's clips (`attack_grab_*`) load with `current.glb`, not lazily, so any behaviour may grab at once.
 
 ## Per frame
 

@@ -29,8 +29,8 @@ import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
+import * as npcCarry from "./npc-carry";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
-import * as npcGrab from "./npc-grab";
 import * as npcReach from "./npc-reach";
 import * as npcShove from "./npc-shove";
 import * as npcWalk from "./npc-walk";
@@ -55,6 +55,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       keyedListener: new Map(),
       keyedTick: new Map(),
       litRooms: new Map(),
+      carryDecide: null,
+      carryInterrupt: null,
       movesBegun: new WeakMap(),
       pendingMoves: new WeakMap(),
       pausedMoves: new Map(),
@@ -218,9 +220,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       countPendingMoves(npc, by) {
         state.pendingMoves.set(npc, (state.pendingMoves.get(npc) ?? 0) + by);
       },
-      grab(opts) {
-        return npcGrab.grab(w, opts);
-      },
       dispatchToKeyedListeners(e) {
         for (const listener of state.keyedListener.values()) {
           listener(e, w);
@@ -348,6 +347,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         state.onCarriedChange(npcKey);
         return true;
       },
+      grab(opts) {
+        return npcCarry.grab(w, opts);
+      },
       handle(npcKey, run) {
         if (state.handling.has(npcKey)) return; // one thing at a time
         state.handling.add(npcKey);
@@ -371,6 +373,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       isPsiRaised(npcKey = w.player.key) {
         const arm = w.n?.[npcKey]?.anim.upperLeft;
         return arm?.key === "psi" && arm.target === 1;
+      },
+      letGo(opts) {
+        return npcCarry.letGo(w, opts);
       },
       makeWayFor(npc) {
         /** Lain already, e.g. getting up, they are pushed off */
@@ -1061,8 +1066,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-hurt":
           case "npc-shot":
           case "npc-shoved":
-          case "npc-bitten":
-          case "npc-choked":
+          case "grab-interrupted":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":
@@ -2300,8 +2304,14 @@ export type State = {
   navNear(p: Geom.VectJson, within?: 0.1 | 4): null | Geom.VectJson;
   /** The key of the obstacle a doable stands on or in, e.g. its chair, as `obstacleKey`: a fade onto or off it may pass through it */
   obstacleKeyOf(decorKey: undefined | null | string): null | string;
-  /** `npcKey` walks up to `at`, grabs and attacks them by `kind`, and throws them down dead, else `faint` — see `npc-grab` */
+  /** `npcKey` walks up to `at` and lifts them, held as it walks until `letGo` — see `npc-carry` */
   grab(opts: JshCli.GrabOpts): Promise<void>;
+  /** `npcKey` lets go of whom it holds, as `as` — see `npc-carry` */
+  letGo(opts: JshCli.LetGoOpts): Promise<void>;
+  /** Whether a shot meeting either of a pair lets go, else `undefined` for a `down` or `kill` alone. Set by jsh */
+  carryInterrupt: null | ((meet: JshCli.CarryMeet) => undefined | boolean);
+  /** What becomes of whom `by` carried off, out of sight, else `undefined` to kill them. Set by jsh */
+  carryDecide: null | ((meet: { by: string; npcKey: string }) => undefined | JshCli.CarryOutcome);
   /** `npcKey` walks up to `at` and shoves them: they stumble away, or `down` are knocked over — see `npc-shove` */
   shove(opts: JshCli.ShoveOpts): Promise<void>;
   /** Shuffles `npcKey` off `otherKey` to `dist.overlapClear` from them. A failure leaves them be */
