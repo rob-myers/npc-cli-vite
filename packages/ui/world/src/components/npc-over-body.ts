@@ -139,8 +139,8 @@ function legTurns(o: OverBody, side: number, h: number, forward: THREE.Vector3) 
   /** Where the ankle goes, from the hip */
   const [tf, td] = [f1 + f2, d1 + d2 - h];
   const reach = THREE.MathUtils.clamp(Math.hypot(tf, td), Math.abs(l1 - l2) + 1e-4, l1 + l2);
-  /** `1` if the knee is ahead of the line from hip to ankle, as posed */
-  const bend = f1 * (d1 + d2) - d1 * (f1 + f2) >= 0 ? 1 : -1;
+  /** `1` if the knee is ahead of the line from hip to ankle, as posed. Nearly straight, ahead, as knees bend */
+  const bend = f1 * d2 - d1 * f2 >= -kneeStraight * l1 * l2 ? 1 : -1;
   const atHip = Math.acos(THREE.MathUtils.clamp((l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach), -1, 1));
   const thighTo = Math.atan2(tf, td) + bend * atHip;
   const shinTo = Math.atan2(tf - l1 * Math.sin(thighTo), td - l1 * Math.cos(thighTo));
@@ -212,6 +212,9 @@ const tmpMid = new THREE.Vector3();
 const tmpPivot = new THREE.Vector3();
 const tmpPoint = new THREE.Vector2();
 const tmpQuat = new THREE.Quaternion();
+/** Sine of the backward bend a posed knee needs to be solved bent back: less, it counts as straight */
+const kneeStraight = Math.sin((10 * Math.PI) / 180);
+
 const tmpScale = new THREE.Vector3();
 const tmpSeg = new THREE.Vector3();
 /** Each leg bone's turn forward about `x`, as `legTurns` solves: their front is `-z` */
