@@ -33,7 +33,7 @@ import {
   otherNpcLabelColor,
   poseConfig,
 } from "../const.npc";
-import { bodyShapeOf } from "../service/body-shape";
+import { bodyShapeOf, skinSizeOf } from "../service/body-shape";
 import { uprightClip } from "../service/clips";
 import { setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
@@ -107,6 +107,9 @@ export class Npc {
   hidden = false;
   /** skin selection */
   skinIndexUniform: ReturnType<typeof uniform<"float", number>>;
+  /** The share of their pixels showing skin `skinMorphIndex` instead — see `npc-morph` */
+  skinMorph: THREE.UniformNode<"float", number>;
+  skinMorphIndex: THREE.UniformNode<"float", number>;
   /** `1` to show the head overlay's sides from within too */
   overlayBackfaces: ReturnType<typeof uniform<"float", number>>;
   /** The slice their eyes show — see `NpcAnimation.tickEyes` */
@@ -165,6 +168,8 @@ export class Npc {
 
   /** Their skin's own clips in place of some, else `null` — see `syncSkinClips` */
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
+  /** Whose clips they play, e.g. disguised, else `null` for their own skin's — see `setClipsOf` */
+  clipsFrom: null | string = null;
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
   /**
@@ -272,6 +277,8 @@ export class Npc {
     this.rotation = init.rotation;
     this.skinnedMesh = init.skinnedMesh;
     this.skinIndexUniform = init.skinIndexUniform;
+    this.skinMorph = init.skinMorph;
+    this.skinMorphIndex = init.skinMorphIndex;
     this.eyesUniform = init.eyesUniform;
     this.overlayBackfaces = init.overlayBackfaces;
     this.fxKind = init.fxKind;
@@ -837,7 +844,7 @@ export class Npc {
   syncSkinClips() {
     const prev = this.clips;
     const base = this.w.npc.clips;
-    const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const meta = this.w.npc.getSkinMeta(this.clipsFrom ?? this.skinKey ?? "");
     const prefix = typeof meta.clips === "string" ? meta.clips : null;
     if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadLazyClips(); // then syncs again
     this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
@@ -865,6 +872,13 @@ export class Npc {
     };
     if (this.anim.moveClip !== undefined) this.anim.moveClip = remap(this.anim.moveClip);
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
+  }
+
+  /** Plays skin `skinKey`'s clips, e.g. disguised as its wearer, else `null` their own. Their pose changes at once */
+  setClipsOf(skinKey: null | string) {
+    this.clipsFrom = skinKey;
+    this.syncSkinClips();
+    if (this.group !== null) this.anim.setPose(this.anim.pose, { force: true });
   }
 
   /** Plays `clip` in place of the phaser's avoid clip, their arms easing over `secs` */
@@ -897,11 +911,11 @@ export class Npc {
   syncSkinShape() {
     const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
     const num = (value: unknown, fallback = 1) => (typeof value === "number" ? value : fallback);
+    delete this.skinnedMesh.userData.morphed; // see `npc-morph`
     setOverlayBackfaces(this, meta);
     setBodyShape(this.geometry, this.skinnedMesh.skeleton, bodyShapeOf(meta), this.w.npc.shapeCache);
     const prevHeight = this.heightScale;
-    this.widthScale = Math.min(1, num(meta.scale));
-    this.heightScale = this.widthScale * num(meta.height);
+    ({ width: this.widthScale, height: this.heightScale } = skinSizeOf(meta));
     this.skinnedMesh.scale.set(npcScale * this.widthScale, npcScale * this.heightScale, npcScale * this.widthScale);
     this.anim.headHeight.y *= this.heightScale / prevHeight;
     this.anim.headHeight.goal *= this.heightScale / prevHeight;
@@ -959,6 +973,8 @@ export type NpcInit = {
   rotation: THREE.Euler;
   skinnedMesh: THREE.SkinnedMesh;
   skinIndexUniform: THREE.UniformNode<"float", number>;
+  skinMorph: THREE.UniformNode<"float", number>;
+  skinMorphIndex: THREE.UniformNode<"float", number>;
   eyesUniform: THREE.UniformNode<"float", number>;
   overlayBackfaces: THREE.UniformNode<"float", number>;
   fxKind: THREE.UniformNode<"float", number>;

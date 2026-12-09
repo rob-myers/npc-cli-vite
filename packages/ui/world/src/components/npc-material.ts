@@ -58,6 +58,9 @@ export type NpcUniforms = {
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
   skinIndexUniform: THREE.UniformNode<"float", number>;
+  /** The share of their pixels showing skin `skinMorphIndex` instead, dithered — see `npc-morph` */
+  skinMorph: THREE.UniformNode<"float", number>;
+  skinMorphIndex: THREE.UniformNode<"float", number>;
   /** How much of a stipple a ghost shot has made them — see `NpcGhost` */
   stipple: THREE.UniformNode<"float", number>;
 };
@@ -189,6 +192,8 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     roomLit: uniform(0),
     roomSlot: uniform(alwaysShownSlot, "float"),
     skinIndexUniform: uniform(skinIndex),
+    skinMorph: uniform(0),
+    skinMorphIndex: uniform(0),
     stipple: uniform(0),
   };
 }
@@ -253,7 +258,9 @@ function vertexPosition(u: NpcUniforms, isLabel: THREE.Node<"bool">) {
 
 /** Their skin, and their eyes: one slice of their skin's, over the face — see `docs/skin-slices.md` */
 function skinColor(w: World, u: NpcUniforms) {
-  const skinTex = tslTexture(w.texSkin.tex, uv()).depth(u.skinIndexUniform);
+  // per pixel their own skin, else `skinMorphIndex`'s: one texture fetch either way
+  const skinIndex = mix(u.skinIndexUniform, u.skinMorphIndex, step(bayer4(), u.skinMorph));
+  const skinTex = tslTexture(w.texSkin.tex, uv()).depth(skinIndex);
   const { face } = eyesConfig;
   const faceUv = uv().sub(vec2(face.x, face.y)).div(face.size);
   const inFace = step(0, faceUv.x)
@@ -266,7 +273,7 @@ function skinColor(w: World, u: NpcUniforms) {
     vec2(u.eyesUniform.mod(slicesPerRow), u.eyesUniform.div(slicesPerRow).floor())
       .add(faceUv.clamp(0, 0.999))
       .div(slicesPerRow),
-  ).depth(u.skinIndexUniform);
+  ).depth(skinIndex);
   return { skinTex, skinRgb: mix(skinTex.rgb, eyes.rgb, eyes.a.mul(inFace)) };
 }
 

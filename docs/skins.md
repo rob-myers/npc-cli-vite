@@ -110,7 +110,7 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
   - A door's lintel is about 1.7m, and an npc stands about 1.53m. So past `height=1.12` they stoop (scp-106, at `1.12`, is stooped low enough already) to pass through a door, in the `duck` clip added over their gait (`docs/blockbench.md`). They stoop once their head is within 0.7m of its line, stood under it or their path crossing it. They stand once it is 0.35m past, or 0.9m off if they turn away (`doorwayDuck` in `const.env`, `syncDoorwayDuck` in `use-world-events`). Passing by, they stay upright. A crouch hides the stoop. Past `height=1.3` (`crouchAbove`) they crouch instead.
   - Their agent, gait and stance are unchanged by either. Their head height (`anim.headY`) scales with them, even mid-pose.
   - `scale` only shrinks: it is capped at `1`, since a wider body would reach past its agent, into walls and other npcs. Grow by `height` alone, upright.
-- A skin's meta can give its wearer clips of their own: `clips=scp_096` plays `scp_096_walk` for `walk`, and so on — see `docs/blockbench.md`.
+- A skin's meta can give its wearer clips of their own: `clips=scp_096` plays `scp_096_walk` for `walk`, and so on — see `docs/blockbench.md`. `npc.setClipsOf(skinKey)` plays another skin's instead, e.g. disguised as its wearer (`npc.clipsFrom`), and `null` their own. Mid-walk too: `setPose` fades out any running clip of a set since swapped.
 - A skin's meta `move=warp` has every move fade straight there instead of a walk (`w.e.warpTo`, as jsh `warp` does), stopping at a door they can't pass. It blinks, unless `warpSecs=0.3` fades over that many seconds (`scp-173`, `scp-650`).
 - A skin's meta `cannotDo=sit,lie` refuses those doables: moving, fading or spawning onto one throws `not doable` (`npc.cannotDo`, checked in `findFreeDoMeta`). `scp-173` and `scp-650` stand only.
 - A skin's meta `muzzleAvoid=tuck` has a raised phaser tuck by walls and draw in for people, rather than flip, e.g. `mtf-*` and `chaos-*`: see `docs/combat.md`, Which clip.
@@ -120,6 +120,7 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
   - It is two uniforms, `fxKind` (an index of `npcFxKinds`) and `fxAmount` (`npc.setFx`). Each effect bar `embers` is a uniform branch in `components/npc-material.ts`, so other npcs skip it. `embers` is drawn apart, by `NpcEmbers`.
   - A skin's `fx` is applied at spawn and when the skin changes (`syncSkinFx`), so a reload of the skins keeps one set by hand.
   - An effect can't add a vertex attribute: an npc's mesh already uses all eight vertex buffers WebGPU allows.
+- An npc may show another's skin, a share of their pixels dithered (`skinMorph`, `skinMorphIndex`), as one becomes another (`npc-morph.ts`, jsh `act mtf-0 mimic:scp-096`). One texture fetch either way: the layer is picked per pixel by `mix` and `step`, not `select`, which broke the npc shader.
 - The torso is three cuboids, chest, stomach and hips. The chest's top samples the body top, under the head.
   - Every other top and bottom samples the body bottom, its lower edge at the front. A bend or crouch bares them at the seams.
   - So paint the body bottom as a slice through the torso, e.g. a coat's back and a shirt's front (`ra-1`).

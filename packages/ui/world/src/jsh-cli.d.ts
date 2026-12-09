@@ -239,6 +239,12 @@ declare namespace JshCli {
         way: null | StumbleWay;
       }
     | {
+        /** Engulfed by `by`: they are gone — see `docs/scp-attacks.md` */
+        key: "npc-engulfed";
+        npcKey: string;
+        by: string;
+      }
+    | {
         /** About to look at (if close enough), then fade onto, a free doable */
         key: "npc-pre-do";
         npcKey: string;
@@ -371,6 +377,9 @@ declare namespace JshCli {
 
   /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `down` is knocked over. `wait` for its effect to end — see `w.e.shove` */
   type ShoveOpts = { npcKey: string; at: string; down?: boolean; wait?: boolean; by?: number };
+
+  /** `npcKey` leaps onto `at`, who is gone — see `w.e.engulf` */
+  type EngulfOpts = { npcKey: string; at: string };
 
   /** Which way a shove stumbles them, in their own frame */
   type StumbleWay = "back" | "forward" | "left" | "right";

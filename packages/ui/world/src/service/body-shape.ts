@@ -20,6 +20,12 @@ export type BodyShape = {
   stoop?: number;
 };
 
+/** The size a skin's meta sets: `scale` across, at most `1`, and `height` times that upright */
+export function skinSizeOf(meta: Record<string, unknown>) {
+  const width = Math.min(1, typeof meta.scale === "number" ? meta.scale : 1);
+  return { width, height: width * (typeof meta.height === "number" ? meta.height : 1) };
+}
+
 /** The body shape a skin's meta sets: its numbers alone, the rest left to `fullBodyShape` */
 export function bodyShapeOf(meta: Record<string, unknown>): BodyShape {
   return Object.fromEntries(bodyShapeKeys.flatMap((k) => (typeof meta[k] === "number" ? [[k, meta[k]]] : [])));

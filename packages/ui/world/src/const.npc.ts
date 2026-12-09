@@ -200,6 +200,8 @@ export const npcMaterialConfig = {
 } as const;
 
 export const fromAnimationClipKey = {
+  attack_engulf: true,
+  attack_engulf_victim: true,
   attack_shove: true,
   attack_brace_back_victim: true,
   attack_brace_forward_victim: true,
@@ -698,6 +700,8 @@ export const fadeSecs: Record<
   keyof typeof fromAnimationClipKey,
   Partial<Record<keyof typeof fromAnimationClipKey, number>>
 > = {
+  attack_engulf: {},
+  attack_engulf_victim: {},
   attack_shove: {},
   attack_brace_back_victim: {},
   attack_brace_forward_victim: {},
@@ -1050,6 +1054,22 @@ export const uprightConfig = { moving: 0.35 };
 
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;
+
+/** An engulf (`act … engulf:`): it leaps onto its victim as them, then darkens and they are gone — see `docs/scp-attacks.md` */
+export const engulfConfig = {
+  /** Metres between their middles it leaps from */
+  leapFrom: 1,
+  /** Seconds into `attack_engulf` it leaps, landing on them as them */
+  leapSecs: [0.25, 0.75],
+  /** Its size over theirs, so their surfaces never meet and flicker */
+  coverBy: 1.02,
+  /** The share of its pixels dropped as it lands */
+  clearBy: 0.8,
+  /** Seconds into it that it darkens solid, their struggle slowing to a stop. Then they are gone */
+  solidSecs: [1.9, 2.5],
+  /** Seconds into it that it shrinks back */
+  shrinkSecs: [2.75, 3.3],
+} as const;
 
 /** A shove (`act … shove:`), and the stumble or fall it causes — see `docs/scp-attacks.md` */
 export const shoveConfig = {

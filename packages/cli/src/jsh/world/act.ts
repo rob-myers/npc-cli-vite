@@ -24,6 +24,9 @@ import { padded, parked } from "./pred";
  * act pad kate by:1
  * act pad kate rob walls:0.3 npcs:1
  * act kate nudge:rob
+ * act scp-017 engulf:d-0
+ * act mtf-0 mimic:mtf-2
+ * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 shove:d-0
  * act scp-682 shove:d-0 down
  * act scp-682 shove:d-0 wait
@@ -84,8 +87,10 @@ function parseAct([first, ...rest]: string[]) {
 const shorthands: Record<string, (value: string) => string[]> = {
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
+  engulf: (value) => [`at:${value}`],
   face: (value) => [value],
   hide: (value) => [`from:${value}`],
+  mimic: (value) => [`as:${value}`],
   nudge: (value) => [`from:${value}`],
   shove: (value) => [`at:${value}`],
 };
@@ -178,6 +183,41 @@ const verbs: Record<string, Verb> = {
     const to = await settled(ctx, requestDetached(w, op));
     if (to === null || npc.distanceTo(to) < nudgeMinMove) return; // backed against something
     await goTo(ctx, to);
+  },
+  /**
+   * `as:<npc or skin> [secs:<s>]`: a disguise. They take on its look over `secs` (1), and from halfway its clips.
+   * Killed, they ease back. No npc need wear the skin
+   */
+  async mimic(ctx, opts) {
+    const { w } = ctx.ct;
+    const as = String(opts.as ?? "");
+    const found = w.npc.findSkinKey(as); // the default skin if none matches
+    const skinKey = w.n[as]?.skinKey ?? (as !== "" && found.startsWith(as) ? found : null);
+    if (skinKey == null) throw Error(`${as}: no such npc or skin`);
+    const npc = w.npc.get(ctx.npcKey);
+    const rate = 1 / (typeof opts.secs === "number" && opts.secs > 0 ? opts.secs : 1);
+    const form = w.e.formOf(skinKey);
+    const tickKey = `mimic ${npc.key}`;
+    /** How far mimicked, `0` to `1`, and which way it goes */
+    const s = { u: 0, way: 1, at: w.gameTime.now() };
+    const tick = () => {
+      const now = w.gameTime.now();
+      s.u = Math.min(1, Math.max(0, s.u + s.way * rate * (now - s.at)));
+      s.at = now;
+      if (w.n[npc.key] === npc && (s.way > 0 || s.u > 0)) return w.e.morph(npc.key, form, s.u * s.u * (3 - 2 * s.u));
+      if (w.e.keyedTick.get(tickKey) === tick) w.e.keyedTick.delete(tickKey); // else a newer mimic's
+      if (w.n[npc.key] === npc) w.e.morph(npc.key, null);
+    };
+    w.e.addKeyedTick(tickKey, tick);
+    // killed, they ease back on the World's ticks, so it never waits on a pause
+    await ctx.task.until(() => false).finally(() => (s.way = -1));
+  },
+  /** `at:<npcKey>`: walks up and leaps onto `at`, who is gone */
+  async engulf(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const { w } = ctx.ct;
+    const at = w.npc.get(opts.at).key;
+    await settled(ctx, w.e.engulf({ npcKey: ctx.npcKey, at }));
   },
   /**
    * `at:<npcKey> [by:<m>] [down] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over.

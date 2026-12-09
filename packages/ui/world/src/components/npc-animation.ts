@@ -1057,8 +1057,9 @@ export class NpcAnimation {
     if (kept === false && prev !== null && isGait(this.pose) && isGait(next)) {
       action.time = (prev.time / clips[this.pose].duration) * clips[next].duration;
     }
-    // after `next` plays: a bone no action holds is reset to rest, upright, until the mixer next runs
-    for (const clip of Object.values(clips)) {
+    // after `next` plays: a bone no action holds is reset to rest, upright, until the mixer next runs.
+    // the shared clips too, so one from a set since swapped never plays on, e.g. a walk mid-disguise
+    for (const clip of new Set([...Object.values(clips), ...Object.values(this.w.npc.clips)])) {
       // the duck is added over the pose, weighed by `tickLean`
       if (clip === clips.duck || shown.some((key) => clips[key] === clip)) {
         continue;
@@ -2015,6 +2016,8 @@ const onceClips = new Set<AnimationClipKey>([
   hitConfig.sink,
   ...dieClips,
   ...riseClips,
+  "attack_engulf",
+  "attack_engulf_victim",
   "attack_shove",
   "attack_brace_back_victim",
   "attack_brace_forward_victim",

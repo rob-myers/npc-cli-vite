@@ -29,7 +29,9 @@ import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
+import * as npcEngulf from "./npc-engulf";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
+import * as npcMorph from "./npc-morph";
 import * as npcReach from "./npc-reach";
 import * as npcShove from "./npc-shove";
 import * as npcWalk from "./npc-walk";
@@ -267,10 +269,16 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         });
         return true;
       },
+      engulf(opts) {
+        return npcEngulf.engulf(w, opts);
+      },
       findPathAsync(srcGrKey, dstGrKey, opts) {
         return w.gmRoomGraph.findPathAsync(srcGrKey, dstGrKey, {
           setNodeWeights: opts?.setNodeWeights,
         });
+      },
+      formOf(skinKey, opts) {
+        return npcMorph.formOf(w, skinKey, opts);
       },
       forgetNpcAtDoors(npcKey) {
         const doors = state.npcToDoors[npcKey];
@@ -376,6 +384,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           return (lain ? npcShove.stumbleOff(w, other, to, npc.key).catch(walk) : walk()).catch(() => {}); // else they stay put
         });
         return moves.length === 0 ? null : Promise.all(moves).then(() => {});
+      },
+      morph(npcKey, form, u = 1) {
+        const npc = w.npc.get(npcKey);
+        if (form === null) npcMorph.unmorph(npc);
+        else npcMorph.morph(npc, form, u);
       },
       async move(opts) {
         if (w.client === true) throw Error("mirrored"); // the server moves them
@@ -1057,6 +1070,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-hurt":
           case "npc-shot":
           case "npc-shoved":
+          case "npc-engulfed":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":
@@ -2065,6 +2079,8 @@ export type State = {
   carried: Record<string, persisted.Carried>;
   /** Starts putting an item of theirs (by its key, or the first of a kind) down, a drawn phaser put away first — or revokes `psi`. `false` with no surface in reach that it fits, bar a point which may lie at their feet */
   dropItem(npcKey: string, name: string): boolean;
+  /** `npcKey` leaps onto `at`, who is gone — see `npc-engulf` */
+  engulf(opts: JshCli.EngulfOpts): Promise<void>;
   /** The doors they hold keys to, if any */
   getHeldDoors(npcKey: string): undefined | Geomorph.GmDoorKey[];
   /** Those putting something down or picking something up right now */
@@ -2128,6 +2144,8 @@ export type State = {
   npcToDoors: { [npcKey: string]: { inside: null | Geomorph.GmDoorKey; nearby: Set<Geomorph.GmDoorKey> } };
   /** Takes them off every door's lists, as their exit colliders would, and lets those doors close */
   forgetNpcAtDoors(npcKey: string): void;
+  /** How skin `skinKey` looks, for an npc to `morph` into. No npc need wear it — see `npc-morph` */
+  formOf(skinKey: string, opts?: npcMorph.FormOpts): npcMorph.Form;
   /**
    * Rooms lit BY HAND, shown whatever the player can see — see `setRoomLit`. Distinct from
    * `litRooms`, which is what lit NPCS light, and not gated on `litNpcsEnabled`. Emptied on a map
@@ -2239,6 +2257,8 @@ export type State = {
   getUp(npcKey: string): Promise<void>;
   /** Whoever living is where `npc` falls or lies moves off, the player too. `null` if none — see `anim.inTheWay` */
   makeWayFor(npc: Npc): null | Promise<void>;
+  /** Draws `npcKey` `u` of the way to `form`, after their mixer, else `null` their own look back — see `npc-morph` */
+  morph(npcKey: string, form: null | npcMorph.Form, u?: number): void;
   move(opts: JshCli.MoveOpts): Promise<void>;
   /** Stops a walk as if arrived, its `move` still pending. `false` if not walking */
   pauseMove(npcKey: string): boolean;

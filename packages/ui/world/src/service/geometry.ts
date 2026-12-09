@@ -370,26 +370,61 @@ export function setBodyShape(
   shape: BodyShape,
   cache: Map<string, ShapedBody>,
 ) {
-  const full = fullBodyShape(shape);
-  const plain = isPlainShape(full);
+  const plain = isPlainShape(fullBodyShape(shape));
   if (plain && geometry.userData.shaped !== true) return;
+  const shaped = shapedBodyOf(geometry, skeleton, shape, cache);
+  const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
+  (pos.array as Float32Array).set(shaped.positions);
+  pos.needsUpdate = true;
+  geometry.userData.shaped = !plain;
+  shiftJoints(skeleton, shaped.shifts);
+}
+
+/** Shapes the geometry `u` of the way from shape `from` to `to`, e.g. one npc becoming another. Both are cached */
+export function blendBodyShapes(
+  geometry: THREE.BufferGeometry,
+  skeleton: THREE.Skeleton,
+  from: BodyShape,
+  to: BodyShape,
+  u: number,
+  cache: Map<string, ShapedBody>,
+) {
+  const [a, b] = [shapedBodyOf(geometry, skeleton, from, cache), shapedBodyOf(geometry, skeleton, to, cache)];
   const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
   const array = pos.array as Float32Array;
+  for (let i = 0; i < array.length; i++) array[i] = a.positions[i] + (b.positions[i] - a.positions[i]) * u;
+  pos.needsUpdate = true;
+  geometry.userData.shaped = true;
+  const shifts: JointShifts = {};
+  for (const name of new Set([...Object.keys(a.shifts), ...Object.keys(b.shifts)])) {
+    const [p, q] = [a.shifts[name] ?? [0, 0, 0], b.shifts[name] ?? [0, 0, 0]];
+    shifts[name] = [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u];
+  }
+  shiftJoints(skeleton, shifts);
+}
+
+/** `shape`'s positions and shifts, worked out once per `cache`. The bind pose is kept as `bind` */
+function shapedBodyOf(
+  geometry: THREE.BufferGeometry,
+  skeleton: THREE.Skeleton,
+  shape: BodyShape,
+  cache: Map<string, ShapedBody>,
+) {
+  const full = fullBodyShape(shape);
+  const array = (geometry.getAttribute("position") as THREE.BufferAttribute).array as Float32Array;
   if (cache.get("bind")?.positions?.length !== array.length) cache.clear();
   /** Its own reference first, so a cleared cache never loses a shaped npc's bind pose. Unshaped, its positions are it */
   const bind: Float32Array = geometry.userData.bind ?? cache.get("bind")?.positions ?? array.slice();
   geometry.userData.bind = bind;
   if (!cache.has("bind")) cache.set("bind", { positions: bind, shifts: {} });
+  if (isPlainShape(full)) return cache.get("bind") as ShapedBody;
   const key = Object.values(full).join(" ");
-  let shaped = plain ? cache.get("bind") : cache.get(key);
+  let shaped = cache.get(key);
   if (shaped === undefined) {
     shaped = shapePositions(bind, jointsOf(geometry, skeleton), full, jointsAt(skeleton));
     cache.set(key, shaped);
   }
-  array.set(shaped.positions);
-  pos.needsUpdate = true;
-  geometry.userData.shaped = !plain;
-  shiftJoints(skeleton, shaped.shifts);
+  return shaped;
 }
 
 /**
