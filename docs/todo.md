@@ -29,19 +29,8 @@
   - ✅ `fire medic-1`
   - 🚧 alt look ui
 
-- ❌ scp attack animations (1st attempt)
-  - ✅ same blockbench file `current.bbmodel`
-  - ✅ new blockbench export `current-skins.glb` with scp models and animations
-  - ✅ shove
-    - ✅ shoved statues slide
-    - ✅ downed npcs account for those standing on them
-  - ❌ crush: stand/sit
-    - ✅ stand
-    - ❌ sit
-  - ❌ slash: stand/sit/lie
-
-- SCP attacks, one each
-  - scp-017 (shadow, small): engulf, spreads over the victim, who sinks and is gone
+- 🚧 SCP attacks, one each
+  - 🚧 scp-017 (shadow, small): engulf, spreads over the victim, who sinks and is gone
   - scp-035 (mask): possess, both hands to the victim's face
   - scp-049 (plague doctor): a touch to the chest, and the victim drops dead
   - scp-049-2a / 2b (zombies): one shared clip, grab and claw or bite

@@ -606,6 +606,17 @@
 
 ## By Dec 9th 2026
 
+- ❌ scp attack animations (1st attempt)
+  - ✅ same blockbench file `current.bbmodel`
+  - ✅ new blockbench export `current-skins.glb` with scp models and animations
+  - ✅ shove
+    - ✅ shoved statues slide
+    - ✅ downed npcs account for those standing on them
+  - ❌ crush: stand/sit
+    - ✅ stand
+    - ❌ sit
+  - ❌ slash: stand/sit/lie
+
 - ✅ move stateroom--036 shower do=stand decor point closer to the wall
 - ✅ group motion
   - not bootable so not default
