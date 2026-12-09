@@ -300,10 +300,16 @@ export const fromAnimationClipKey = {
   scp_049_2a_walk: true,
   scp_049_2b_breathe: true,
   scp_049_2b_walk: true,
+  scp_096_backwards: true,
   scp_096_breathe: true,
   scp_096_breathe_avoid: true,
+  scp_096_run: true,
+  scp_096_shuffle: true,
+  scp_096_strafe_left: true,
+  scp_096_strafe_right: true,
   scp_096_walk: true,
   scp_1000_breathe: true,
+  scp_1000_breathe_avoid: true,
   scp_1000_walk: true,
   scp_106_breathe: true,
   scp_106_breathe_avoid: true,
@@ -806,10 +812,16 @@ export const fadeSecs: Record<
   scp_049_2a_walk: {},
   scp_049_2b_breathe: {},
   scp_049_2b_walk: {},
+  scp_096_backwards: {},
   scp_096_breathe: {},
   scp_096_breathe_avoid: {},
+  scp_096_run: {},
+  scp_096_shuffle: {},
+  scp_096_strafe_left: {},
+  scp_096_strafe_right: {},
   scp_096_walk: {},
   scp_1000_breathe: {},
+  scp_1000_breathe_avoid: {},
   scp_1000_walk: {},
   scp_106_breathe: {},
   scp_106_breathe_avoid: {},
@@ -1063,6 +1075,9 @@ export const strafeEaseSecs = 0.25;
 
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
+
+/** A leaning skin's lean back (`tickUpright`): the share of it whilst walking or running free. Attacking or holding someone, all of it */
+export const uprightConfig = { moving: 0.35 };
 
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;

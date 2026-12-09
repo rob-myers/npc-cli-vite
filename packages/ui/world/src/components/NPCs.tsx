@@ -404,6 +404,7 @@ export default function NPCs() {
           }
 
           state.lowerForPasser(npc); // half crouched, someone or a wall close ahead
+          if (npc.uprightIdle != null) state.syncCloseAhead(npc); // moving too, for `tickUpright`
 
           if (!npc.isMoving()) {
             if (speed < 0.05) {
@@ -412,7 +413,6 @@ export default function NPCs() {
             }
             // whatever their speed: pressed against another, the crowd's push never settles
             state.updateIdleOverlap(npc, delta);
-            if (npc.idleAvoid != null) state.syncIdleAvoid(npc);
             continue;
           }
 
@@ -884,27 +884,29 @@ export default function NPCs() {
         else Object.assign(cast, next);
         return walled;
       },
-      syncIdleAvoid(npc) {
-        const avoid = npc.idleAvoid;
-        if (avoid === null || npc.skinClips === null) return;
+      syncCloseAhead(npc) {
+        const idle = npc.uprightIdle;
+        if (idle === null || npc.skinClips === null) return;
         const now = w.gameTime.now();
         // by room, not the crowd's neighbours, whose range is shorter
         const { x, z } = npc.position;
         const [fx, fz] = [-Math.sin(npc.rotation.y), -Math.cos(npc.rotation.y)];
         const { idleNear, idleWide } = poseConfig;
-        // only someone in front, where the idle reaches
-        const close = state.near.inReach(npc.key).some((o) => {
-          const [dx, dz] = [o.position.x - x, o.position.z - z];
-          const ahead = dx * fx + dz * fz;
-          return ahead > 0 && ahead < idleNear && Math.abs(dx * fz - dz * fx) < idleWide;
-        });
-        if (close) avoid.until = now + poseConfig.holdSecs;
-        const next = avoid.until > now ? avoid.drawn : avoid.calm;
+        // only someone in front, where the idle reaches. Holding someone, always, so its head clears them
+        const close =
+          npc.anim.attack.pair?.role === "attacker" ||
+          state.near.inReach(npc.key).some((o) => {
+            const [dx, dz] = [o.position.x - x, o.position.z - z];
+            const ahead = dx * fx + dz * fz;
+            return ahead > 0 && ahead < idleNear && Math.abs(dx * fz - dz * fx) < idleWide;
+          });
+        if (close) idle.until = now + poseConfig.holdSecs;
+        const next = idle.until > now ? idle.drawn : idle.calm;
         const key = defaultIdleAnimationClipKey;
         const prev = npc.skinClips[key];
         if (prev === next) return;
         npc.skinClips[key] = next;
-        if (npc.anim.idleClip === avoid.calm || npc.anim.idleClip === avoid.drawn) npc.anim.idleClip = next;
+        if (npc.anim.idleClip === idle.calm || npc.anim.idleClip === idle.drawn) npc.anim.idleClip = next;
         if (npc.anim.pose !== key) return;
         npc.anim.setPose(key, { fade: poseConfig.drawInSecs, force: true });
         // out of their clips now, so `setPose` would leave it playing
@@ -1210,8 +1212,8 @@ export type State = {
   lowerForPasser(npc: Npc): void;
   /** Whether a wall, jamb or shut door is close before them, facing `(fx, fz)`: cast again once moved or turned, every `wallSecs` */
   wallAhead(npc: Npc, fx: number, fz: number): boolean;
-  /** Their skin's idle drawn in whilst another stands close, e.g. hands at the face, else as it was */
-  syncIdleAvoid(npc: Npc): void;
+  /** Notes whether someone stands close ahead (`uprightIdle.until`), for `tickUpright`. Still, their idle is then the upright one */
+  syncCloseAhead(npc: Npc): void;
   /** Keeps every npc's `mrtNode` in step with `w.view.npcMaskMrt` */
   syncOutlineMask(): void;
   /** Their material and uniforms — see `service/npc-material` */

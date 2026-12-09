@@ -34,6 +34,7 @@ import {
   poseConfig,
 } from "../const.npc";
 import { bodyShapeOf } from "../service/body-shape";
+import { uprightClip } from "../service/clips";
 import { setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
 import { bodyPartPoint } from "../service/phaser-beam";
@@ -167,8 +168,16 @@ export class Npc {
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
-  /** Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncIdleAvoid` */
-  idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
+  /**
+   * Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncCloseAhead`.
+   * `upright` is the turn between them, laid over whatever plays — see `tickUpright`
+   */
+  uprightIdle: null | {
+    calm: THREE.AnimationClip;
+    drawn: THREE.AnimationClip;
+    until: number;
+    upright: THREE.AnimationClip;
+  } = null;
   /** A corner their walk goes via, then on to their agent's old target (`on`). See `walkVia` */
   via: null | {
     /** Where they were as the bend began */
@@ -846,8 +855,10 @@ export class Npc {
     const found = prefix === null ? undefined : base[`${prefix}_${idle}_avoid` as AnimationClipKey];
     const drawn = found !== undefined && found.tracks.length > 0 ? found : undefined;
     if (drawn !== undefined) drawn.userData.clipKey = idle; // so its pose is the idle's
-    this.idleAvoid =
-      this.skinClips !== null && drawn !== undefined ? { calm: this.skinClips[idle], drawn, until: 0 } : null;
+    this.uprightIdle =
+      this.skinClips !== null && drawn !== undefined
+        ? { calm: this.skinClips[idle], drawn, until: 0, upright: uprightClip(this.skinClips[idle], drawn) }
+        : null;
     /** The clip of the same key in their new set, from their old set or the shared one */
     const remap = (clip: THREE.AnimationClip) => {
       const key = keys(prev).find((k) => prev[k] === clip) ?? keys(base).find((k) => base[k] === clip);

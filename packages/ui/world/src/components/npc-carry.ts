@@ -105,7 +105,10 @@ export async function grab(
         const pair = by.anim.attack.pair;
         if (held && pair !== null) {
           pair.hold = "attack_grab_hold";
-          by.anim.setPose(pair.hold, { force: true });
+          // upright, its arms take the hold at once: the lift ends on the hold's first frame
+          if (by.uprightIdle !== null)
+            for (const side of ["right", "left"] as const) by.anim.setUpper(pair.hold, { side, played: true });
+          by.anim.setPose(by.anim.restKey, { force: true });
         } else if (victim.anim.attack.pair?.with === by) await releasePair(by, victim, "attack_grab_release");
       }
     })(),
@@ -167,8 +170,8 @@ export function tickCarrying(anim: NpcAnimation) {
   const within = was === "attack_grab_hold_back" ? frontLetGo : frontWithin;
   const hold = inFront(anim.w, anim.npc, pair.with, within) ? "attack_grab_hold_back" : "attack_grab_hold";
   pair.hold = hold;
-  // its lean handed over as the pose cross-fades, else their head dips into them
-  if (anim.moving === true) {
+  // laid over a gait, or an upright idle (`uprightIdle`). Its lean hands over as the pose cross-fades, else their head dips into them
+  if (anim.moving === true || anim.npc.uprightIdle !== null) {
     for (const side of ["right", "left"] as const)
       if (anim.upperOf(side).key !== hold) anim.setUpper(hold, { side, fadeSecs: defaultFadeSecs });
   } else if (anim.pose.startsWith("attack_grab_hold")) {

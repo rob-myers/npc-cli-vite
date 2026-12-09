@@ -38,6 +38,7 @@ import {
   supportConfig,
   talkConfig,
   upperFadeSecs,
+  uprightConfig,
 } from "../const.npc";
 import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body";
 import { helper } from "../service/helper";
@@ -250,6 +251,8 @@ export class NpcAnimation {
   headShake = null as null | number;
   /** Whether they stoop under a lintel, and how far, eased — see `tickDuck` */
   duck = { on: false, weight: 0 };
+  /** How far a leaning skin is drawn up, eased — see `tickUpright` */
+  upright = { weight: 0, clip: null as null | THREE.AnimationClip };
   /** Whilst they speak: seconds left, seconds in, how far the head's motion is eased in, and whether `talk_left` is ours */
   talking = { secs: 0, t: 0, weight: 0, gesture: false };
   /** A jolt from a shot armour took, easing out, else `null` — see `flinch` */
@@ -326,7 +329,10 @@ export class NpcAnimation {
 
   /** What they stand, sit or lie in at rest: the hurt clip whilst there is one */
   get restKey() {
-    return this.hurt?.key ?? this.attack.statue?.key ?? this.attack.pair?.hold ?? keyOf(this.idleClip);
+    const { statue, pair } = this.attack;
+    // holding someone, its hold, unless it stands upright for it on its own idle — see `tickCarrying`
+    const held = this.npc.uprightIdle === null ? pair?.hold : undefined;
+    return this.hurt?.key ?? statue?.key ?? held ?? keyOf(this.idleClip);
   }
 
   get w(): UseStateRef<import("./World").State> {
@@ -1425,6 +1431,7 @@ export class NpcAnimation {
   /** The ONLY per-frame work: the mixers, the colour fade, the gait's pace, and the facing */
   tick(delta: number) {
     this.tickDuck(delta);
+    this.tickUpright(delta);
     tickStatueHold(this);
     tickHeld(this, delta);
     tickCarrying(this);
@@ -1598,6 +1605,40 @@ export class NpcAnimation {
     action.paused = true;
     action.time = action.getClip().duration;
     action.setEffectiveWeight(duck.weight * duck.weight * (3 - 2 * duck.weight));
+  }
+
+  /**
+   * A leaning skin draws up by its upright idle's turn from its calm one (`uprightIdle.upright`), added over any clip:
+   * all of it attacking, holding someone or moving at someone close ahead, `uprightConfig.moving` of it moving free,
+   * none whilst that idle plays
+   */
+  tickUpright(delta: number) {
+    const { upright } = this;
+    const idle = this.npc.uprightIdle;
+    const clip = idle?.upright ?? null;
+    if (clip !== upright.clip) {
+      if (upright.clip !== null) this.mixer.existingAction(upright.clip)?.stop();
+      Object.assign(upright, { clip, weight: 0 });
+    }
+    if (idle === null || clip === null) return;
+    const drawnIdle = this.pose === defaultIdleAnimationClipKey && this.idleClip === idle.drawn;
+    const { pair, acting } = this.attack;
+    const stood = !drawnIdle && this.posture === "stand" && this.crouched === false;
+    const attacking = acting !== null || pair?.role === "attacker";
+    const moving = this.moving === true;
+    /** Someone close ahead lately, as `syncCloseAhead` notes */
+    const close = moving && idle.until > this.w.gameTime.now();
+    const want = !stood ? 0 : attacking || close ? 1 : moving ? uprightConfig.moving : 0;
+    if (want === 0 && upright.weight === 0) return;
+    const step = delta / defaultFadeSecs;
+    upright.weight =
+      upright.weight < want ? Math.min(want, upright.weight + step) : Math.max(want, upright.weight - step);
+    const action = this.mixer.clipAction(clip);
+    if (upright.weight === 0) return void action.stop();
+    if (action.isScheduled() === false) action.play();
+    action.paused = true;
+    action.time = 0;
+    action.setEffectiveWeight(upright.weight);
   }
 
   /** Stood still, the hips and legs take part of the right arm's clip's torso turn, and the stomach turns back as much */

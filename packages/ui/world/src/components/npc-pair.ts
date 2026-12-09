@@ -155,7 +155,10 @@ export function tickHeld(anim: NpcAnimation, delta: number) {
   if (anim.pose !== half) anim.setPose(half, { force: true });
   const theirs = by.anim.mixer.existingAction(by.clips[key]);
   const ours = anim.mixer.existingAction(npc.clips[half]);
-  if (ours !== null) [ours.time, ours.paused] = theirs?.isRunning() ? [theirs.time, true] : [ours.time, false];
+  /** Their clock: its pose's, else its arms' whilst the hold is laid over a gait or idle */
+  const upper = by.anim.upperOf("right");
+  const clock = theirs?.isRunning() ? theirs.time : upper.key === key ? upper.time : null;
+  if (ours !== null) [ours.time, ours.paused] = clock !== null ? [clock, true] : [ours.time, false];
   // falling, they slide clear of walls as they go down
   if (pair.lie !== undefined) npc.position.add(tmpRoot.set(pair.lie.x * fell, 0, pair.lie.y * fell));
 }

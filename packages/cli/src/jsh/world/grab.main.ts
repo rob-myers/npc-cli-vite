@@ -8,7 +8,7 @@ import { isPaused } from "./plan.main";
 export const grabbing = {
   /**
    * Rooms `by` may take someone, nearest first, each with a point well inside: unseen by the player,
-   * with no lit npc in or beside it
+   * with no lit npc in or beside it, and not tiny, e.g. a fresher
    */
   chooseRooms(w: JshCli.WorldState, by: string) {
     const from = w.npc.npcToRoom.get(by)?.grKey;
@@ -19,7 +19,7 @@ export const grabbing = {
       [...w.e.litRooms.values()].flat().flatMap((room) => roomsWithin(w, room.grKey, litNearDepth)),
     );
     return roomsWithin(w, from, searchDepth).flatMap((grKey) => {
-      if (grKey === from || seen.has(grKey) || litNear.has(grKey)) return [];
+      if (grKey === from || seen.has(grKey) || litNear.has(grKey) || floorArea(w, grKey) < minFloorArea) return [];
       const to = pointIn(w, grKey);
       return to === null ? [] : [{ grKey, to }];
     });
@@ -146,6 +146,16 @@ function pointIn(w: JshCli.WorldState, grKey: Geomorph.GmRoomKey) {
   return null;
 }
 
+/** Square metres of `grKey`'s floor: its outline, less any holes */
+function floorArea(w: JshCli.WorldState, grKey: Geomorph.GmRoomKey) {
+  const node = w.gmRoomGraph.getNode(grKey);
+  const room = node?.type === "room" ? w.gms[node.gmId]?.rooms[node.roomId] : undefined;
+  if (room === undefined) return 0;
+  const area = (pts: Geom.VectJson[]) =>
+    Math.abs(pts.reduce((a, p, i) => a + p.x * pts[(i + 1) % pts.length].y - pts[(i + 1) % pts.length].x * p.y, 0) / 2);
+  return area(room.outline) - room.holes.reduce((a, hole) => a + area(hole), 0);
+}
+
 /** Doors of `grKey` */
 function doorsOf(w: JshCli.WorldState, grKey: Geomorph.GmRoomKey) {
   const node = w.gmRoomGraph.getNode(grKey);
@@ -182,6 +192,8 @@ const letGoAs = {
   escape: ["escape", "escape"],
 } as const satisfies Record<JshCli.CarryOutcome, readonly [JshCli.LetGoOpts["as"], JshCli.LetGoOpts["as"]]>;
 
+/** Square metres a room's floor needs at least: freshers and lockers are 4 or less, the least stateroom 10 */
+const minFloorArea = 8;
 /** Hops on the room graph within which a lit npc's room rules out a room */
 const litNearDepth = 3;
 /** Hops on the room graph it looks for a room within */
