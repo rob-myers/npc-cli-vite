@@ -67,7 +67,7 @@ A behaviour looking every so often waits whilst no one walks, and looks as the f
 
 ## Recording
 
-`lockstep record` first restarts everyone where they stand (see below), then keeps, per step:
+`lockstep record` first restarts everyone where they stand (see below). A move asked meanwhile, e.g. a click whilst paused, is deferred, then asked as recording begins, at step 0 (`deferInput`). Else the restart's second pass would end it. Then it keeps, per step:
 
 - each npc's position, facing, velocity and desired velocity;
 - each move asked for between steps, and after which step. A move asked for outside a tick (`w.ticking`) is input: from jsh, a click or a key. Moves the World asks for within a tick are its own, and happen again by themselves.

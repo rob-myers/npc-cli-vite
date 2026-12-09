@@ -496,7 +496,7 @@ export default function Phasers() {
           if (state.holds(npcKey) && state.canHolster(npcKey)) state.toHip(npcKey, true);
           else state.stowAtOnce(npcKey);
           const anim = w.n?.[npcKey]?.anim;
-          anim?.setNearWall(anim.nearWall, anim.wallRoom); // an arm a wall drew in lets go
+          anim?.setNearWall(anim.wall.near, anim.wall.room); // an arm a wall drew in lets go
         }
         state.disarm(...npcKeys); // its `sync` lowers the arm, even if already lowered
       },
@@ -1445,7 +1445,7 @@ export default function Phasers() {
         const pose = waiting ? null : via ? byAvoid(goal, shown, settled, clips) : goal;
         if (pose === null) {
           // raised still, lain, it is rested slowly. Lowered stood still, by `sitArmVia`, its arc kept in. Not an arm `setNearWall` drew in
-          if (isPhaserPose(shown) && shown !== anim.armIn)
+          if (isPhaserPose(shown) && shown !== anim.wall.armIn)
             anim.setUpper(null, {
               fadeSecs: armed ? phaserConfig.lainLowerSecs : undefined,
               // walking, its swing would take the hand out. A folded flip folds back, else its forearm rolls out

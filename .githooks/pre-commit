@@ -1,4 +1,5 @@
 #!/bin/sh
+set -e
 
 echo "Generating gen-starship-sheets..."
 pnpm gen-starship-sheets
@@ -8,12 +9,14 @@ git add packages/app/public/sheet/ packages/app/public/sheets.json packages/app/
 
 # README's intro is the About modal's text
 if git diff --cached --name-only | grep -q 'packages/app/src/components/about.mdx$'; then
-  pnpm sync-readme && git add README.md
+  pnpm sync-readme
+  git add README.md
 fi
 
 # production loads current.glb and current-lazy.glb, written from a staged current.gltf
 if git diff --cached --name-only | grep -q 'blockbench/current/current.gltf$'; then
-  pnpm exec gen-current-glb && git add 'packages/media/src/blockbench/current/*.glb'
+  pnpm exec gen-current-glb
+  git add 'packages/media/src/blockbench/current/*.glb'
 fi
 
 # warn (only) if a staged skin png/svg is newer than the sheets a DEV World draws — see docs/skins.md

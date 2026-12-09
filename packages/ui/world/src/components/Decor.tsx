@@ -38,7 +38,6 @@ import { addToDecorGrid, queryDecorGridRect, removeFromDecorGrid } from "../serv
 import { helper } from "../service/helper";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
 import { alwaysShownSlot, slotOf } from "../service/room-slots";
-import { bootstrapInstanceColor } from "../service/texture";
 import { selectAs } from "../service/tsl";
 import { getDecorCollidersPayload, isColliderDecor } from "../service/worker-data";
 import { WorldContext } from "./world-context";
@@ -98,7 +97,6 @@ export default function Decor() {
         const { inst } = batch;
         inst.count = batch.count;
         inst.instanceMatrix.needsUpdate = true;
-        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
         for (const attr of Object.values(batch.geo.attributes)) {
           if ((attr as THREE.InstancedBufferAttribute).isInstancedBufferAttribute === true) attr.needsUpdate = true;
         }
@@ -620,11 +618,9 @@ export default function Decor() {
         const batches = [state.runtime, state.runtimeShapes, state.static, state.staticShapes];
         for (const decorKey of decorKeys) {
           const batch = batches.find((x) => decorKey in x.decorKeyToId);
-          batch?.inst.setColorAt(batch.decorKeyToId[decorKey], tmpColor.set(colorRep));
+          if (batch) tmpColor.set(colorRep).toArray(batch.tint, batch.decorKeyToId[decorKey] * 3);
         }
-        for (const { inst } of batches) {
-          if (inst?.instanceColor) inst.instanceColor.needsUpdate = true;
-        }
+        batches.filter((x) => x.inst).forEach(state.flush);
         if (w.disabled) w.view.forceUpdate();
       },
       writeSlot(id, decor, runtime) {
@@ -663,7 +659,7 @@ export default function Decor() {
           ));
           batch.shapeParams.set([1, r, r], id * 3);
         }
-        batch.inst.setColorAt(id, tmpColor.set(decor.meta.color ?? "#00ff88"));
+        tmpColor.set(decor.meta.color ?? "#00ff88").toArray(batch.tint, id * 3);
       },
       writeTextured(batch, id, decor) {
         const entry = w.sheets?.decor[state.getDecorImgKey(decor)];
@@ -694,7 +690,7 @@ export default function Decor() {
           //biome-ignore format: preserve newlines
           batch.inst.setMatrixAt(id, embedXZMat4(tmpMat, { yScale: cuboidIconHeight, yHeight: (decor.meta.y ?? 0) + cuboidIconHeight, mat4: tmpMat4 }));
         }
-        batch.inst.setColorAt(id, tmpColor.set(decor.meta.tint ?? "#ffffff"));
+        tmpColor.set(decor.meta.tint ?? "#ffffff").toArray(batch.tint, id * 3);
         // meta.sides, else an item's, else its image's, else black
         const sides =
           decor.meta.sides ??
@@ -829,7 +825,7 @@ export default function Decor() {
           ),
         );
         const top = createMaterial("decor-tops");
-        top.colorNode = lit(texNode.mul(vec4(0.4, 0.4, 0.4, 1)));
+        top.colorNode = lit(texNode.mul(vec4(attribute<"vec3">("tint", "vec3").mul(0.4), 1)));
         // opaque, else blending scrambles the id — and a transparent icon is hard to pick
         top.outputNode = shadeWhenHidden(w.view.withPickOutput(typeId, 1));
         return [sides, top];
@@ -837,7 +833,7 @@ export default function Decor() {
 
       const createShapeMaterial = (typeId: number) => {
         const material = createMaterial("decor-shapes");
-        material.colorNode = lit(vec4(1, 1, 1, 1)); // white, so `output` carries the instance colour
+        material.colorNode = lit(vec4(attribute<"vec3">("tint", "vec3"), 1));
         material.outputNode = shadeWhenHidden(
           buildShapeOutputNode(w.view.withPickOutput(typeId, 1), w.view.objectPick),
         );
@@ -1021,6 +1017,8 @@ type Batch = {
   geo: THREE.BufferGeometry;
   /** Per instance, the slot of the room the decor stands in — see `service/room-slots` */
   roomSlots: Float32Array;
+  /** Per instance, a top's `meta.tint` or a shape's `meta.color`. Not `instanceColor`, which would tint a cuboid's sides */
+  tint: Float32Array;
 };
 
 type TexBatch = Batch & {
@@ -1051,17 +1049,19 @@ const sideShade = 0.45;
 function createBatch(geo: THREE.BufferGeometry, max: number): Batch {
   const roomSlots = new Float32Array(max * 2).fill(alwaysShownSlot);
   geo.setAttribute("roomSlots", new THREE.InstancedBufferAttribute(roomSlots, 2));
+  const tint = new Float32Array(max * 3).fill(1);
+  geo.setAttribute("tint", new THREE.InstancedBufferAttribute(tint, 3));
   const batch: Batch = {
     inst: null as unknown as THREE.InstancedMesh,
     ref(inst) {
       batch.inst = inst as THREE.InstancedMesh;
-      bootstrapInstanceColor(inst);
     },
     decorKeyToId: {},
     idToDecorKey: [],
     count: 0,
     geo,
     roomSlots,
+    tint,
   };
   return batch;
 }

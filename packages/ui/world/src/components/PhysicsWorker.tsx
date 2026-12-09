@@ -2,7 +2,7 @@ import { useStateRef } from "@npc-cli/util";
 import { debug, warn } from "@npc-cli/util/legacy/generic";
 import { useContext, useEffect } from "react";
 import { helper } from "../service/helper";
-import { corpseOf, parsePhysicsBodyKey } from "../service/physics-bijection";
+import { corpseOf, npcBoxKinds, parsePhysicsBodyKey } from "../service/physics-bijection";
 import { getDecorCollidersPayload, getPhysicsDoorsPayload } from "../service/worker-data";
 import { useWorkerLoadRetry } from "./use-worker-load-retry";
 import { WorldContext } from "./world-context";
@@ -13,6 +13,7 @@ export default function PhysicsWorker() {
 
   const state = useStateRef(
     (): State => ({
+      boxHits: new Map(),
       physicsRebuilds: 0,
       pendingSettles: [],
       reloads: 0,
@@ -58,7 +59,7 @@ export default function PhysicsWorker() {
       },
       onWorkerMessage(e: MessageEvent<WW.MsgFromWorker>) {
         const msg = e.data;
-        debug(`🤖 main thread received "${msg?.type}" from physics worker`);
+        if (msg?.type !== "npc-boxes") debug(`🤖 main thread received "${msg?.type}" from physics worker`);
 
         switch (msg.type) {
           case "npc-collisions": {
@@ -74,6 +75,12 @@ export default function PhysicsWorker() {
             });
             break;
           }
+          case "bodies-changed":
+            break; // for the "colliders" overlay
+          case "npc-boxes":
+            state.boxHits.clear();
+            for (const [npcKey, kind, inside] of msg.hits) state.boxHits.set(`${npcBoxKinds[kind]} ${npcKey}`, inside);
+            break;
           case "physics-debug-data-response": {
             debug("physics debug data:", msg);
             break;
@@ -98,6 +105,14 @@ export default function PhysicsWorker() {
       },
       ping() {
         state.worker.postMessage({ type: "ping" } satisfies WW.MsgToWorker);
+      },
+      postPositions(positions, boxSizes) {
+        // Float32Array caused issues: decode failed
+        const [positions64, sizes64] = [new Float64Array(positions), new Float64Array(boxSizes)];
+        state.worker.postMessage(
+          { type: "send-npc-positions", positions: positions64, boxSizes: sizes64 } satisfies WW.MsgToWorker,
+          [positions64.buffer, sizes64.buffer],
+        );
       },
       settle() {
         if (state.worker === null) return Promise.resolve(); // asked before the worker was up
@@ -162,6 +177,8 @@ export default function PhysicsWorker() {
 }
 
 export type State = {
+  /** Who the worker last saw in each box anyone is in, keyed `{kind} {npcKey}` */
+  boxHits: Map<string, string[]>;
   physicsRebuilds: number;
   /** Resolvers awaiting a `pong`, oldest first — see `settle` */
   pendingSettles: (() => void)[];
@@ -170,6 +187,8 @@ export type State = {
   handlePhysicsCollision(npcKey: string, otherKey: WW.PhysicsBodyKey, isEnter?: boolean): void;
   onWorkerMessage(e: MessageEvent<WW.MsgFromWorker>): void;
   ping(): void;
+  /** Posts a tick's positions, `[uid, x, y, z, facing, boxKinds, …]`, and each box kind's `[from, to, side]` */
+  postPositions(positions: number[], boxSizes: number[]): void;
   /**
    * Resolves once the worker has answered everything posted before now, and we have handled its
    * replies. A ping is the marker: messages keep their order in both directions, so a `pong` can

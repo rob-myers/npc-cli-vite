@@ -6,6 +6,7 @@ import { MAX_NPCS } from "../const.env";
 import { npcShadowRadius } from "../const.npc";
 import { createXzQuad } from "../service/geometry";
 import { selectAs } from "../service/tsl";
+import type { Npc } from "./npc";
 import { WorldContext } from "./world-context";
 
 export default function NpcShadows() {
@@ -13,14 +14,24 @@ export default function NpcShadows() {
 
   const state = useStateRef(
     (): State => ({
+      chests: new WeakMap(),
       shadow: createShadowResources(w.view.objectPick, w.view.foldNode),
+      chestOf(npc) {
+        const { group } = npc;
+        if (group === null) return undefined;
+        if (!state.chests.has(group)) state.chests.set(group, group.getObjectByName("chest"));
+        return state.chests.get(group);
+      },
       onTick() {
         const { xzoData, xzoAttr, geo, mesh } = state.shadow;
 
         let i = 0;
         for (const npc of Object.values(w.n)) {
-          xzoData[i * 4] = npc.position.x;
-          xzoData[i * 4 + 1] = npc.position.z;
+          // held, under their chest: leant back from their holder, their hips are pressed against it
+          const chest = npc.anim.attack.pair?.role === "victim" ? state.chestOf(npc) : undefined;
+          const at = chest?.getWorldPosition(tmpChest) ?? npc.position;
+          xzoData[i * 4] = at.x;
+          xzoData[i * 4 + 1] = at.z;
           // its size: a smaller npc casts a smaller one. Sat or lain, none, as the body no longer hides it
           xzoData[i * 4 + 2] = npc.isNotStanding() ? 0 : npc.widthScale;
           // a shadow goes where the npc casting it goes, faded room and all
@@ -50,8 +61,13 @@ export default function NpcShadows() {
   return <primitive object={state.shadow.mesh} />;
 }
 
+const tmpChest = new THREE.Vector3();
+
 export type State = {
+  /** Each npc mesh's chest bone, found once */
+  chests: WeakMap<THREE.Object3D, THREE.Object3D | undefined>;
   shadow: ReturnType<typeof createShadowResources>;
+  chestOf(npc: Npc): THREE.Object3D | undefined;
   onTick(): void;
 };
 

@@ -17,6 +17,9 @@ export async function planSidestep(
   const roomDoors = map.roomDoors[op.npc.grKey ?? ""] ?? [];
   const npc = op.ownSide ? { ...op.npc, blockedGdKeys: [...op.npc.blockedGdKeys, ...roomDoors] } : op.npc;
   const c = sidestepConfig;
+  /** Metres their bodies are wider than the clearances are made for, added to each: wider bodies keep further apart */
+  const wider = Math.max(0, op.bodies - c.bodies);
+  const pass = c.pass + wider;
   /** Metres of navmesh edge weighed round them: what this kind looks across, so `back` the width `max` on */
   const reach = kind === "back" ? t.back.max + c.wide : Math.max(c.reach, kind === "wall" ? t.wall.reach : 0);
   const heading = unit(walker.heading ?? sub(npc.point, walker.point));
@@ -64,7 +67,7 @@ export async function planSidestep(
    */
   const tooNear = (route: Geom.VectJson[]) => {
     const start = fromWalker(npc.point);
-    const least = Math.min(c.pass, start) - c.closer;
+    const least = Math.min(pass, start) - c.closer;
     const bodies = Math.min(op.bodies, dist(npc.point, walker.point)) - c.closer;
     for (const [a, b] of route.slice(1).map((p, i) => [route[i], p] as const)) {
       const n = Math.ceil(dist(a, b) / c.sampleBy);
@@ -77,7 +80,7 @@ export async function planSidestep(
       }
     }
     const end = fromWalker(route[route.length - 1]);
-    return end < c.pass && end < start + c.gain ? `ends ${end.toFixed(2)}m from ${walker.key}` : null;
+    return end < pass && end < start + c.gain ? `ends ${end.toFixed(2)}m from ${walker.key}` : null;
   };
   /** The route a step walks, else why it makes no way */
   const tryStep = (to: Geom.VectJson, via: null | Geom.VectJson = null) => {
@@ -98,6 +101,15 @@ export async function planSidestep(
   const out = outOfBend(path, npc.point);
   /** The side of `across` they step to first: outward of a bend near them, away from what it bends round, else their own */
   const first = out !== null && dot(across, out) < 0 ? -1 : 1;
+  /** The door of their room whose doorway `p` stands in, else `undefined` */
+  const doorwayAt = (p: Geom.VectJson) =>
+    roomDoors.find((gdKey) => {
+      const frame = map.doorFrames[gdKey];
+      if (frame === undefined) return false;
+      const [along, off] = [sub(frame.dst, frame.src), sub(p, frame.src)];
+      const t = dot(off, along) / dot(along, along);
+      return t >= 0 && t <= 1 && Math.abs(dot(off, frame.normal)) < c.doorwayDepth;
+    });
   /** Whether a spot lies within 45° of that side's normal: else it edges along the walker's path */
   const alongNormal = (spot: Geom.VectJson) => first * dot(unit(sub(spot, npc.point)), across) >= c.normalCos;
 
@@ -108,7 +120,7 @@ export async function planSidestep(
         .then(getSpots)
         .catch(() => null);
       const grKeys = npc.grKey === null ? [] : [npc.grKey];
-      const clear = (spots?.clearOf({ point: npc.point, grKeys }, path, op.others) ?? []).filter(alongNormal);
+      const clear = (spots?.clearOf({ point: npc.point, grKeys }, path, op.others, wider) ?? []).filter(alongNormal);
       /** Why each spot tried was refused, for `--debug` */
       const refused: string[] = [];
       for (const spot of clear.slice(0, c.spotTries)) {
@@ -122,8 +134,9 @@ export async function planSidestep(
       const spotsSaid = `no clear spot${refused.length === 0 ? "" : ` (${refused.join(", ")})`}`;
       for (const sign of [first, -first]) {
         const side = sign === 1 ? "own" : "far";
-        const to = slide(npc, add(npc.point, scale(across, sign * t.aside.by)));
-        const route = to === null ? "no room" : tryStep(to);
+        const to = slide(npc, add(npc.point, scale(across, sign * (t.aside.by + wider))));
+        const doorway = to === null ? undefined : doorwayAt(to);
+        const route = to === null ? "no room" : doorway !== undefined ? `in doorway ${doorway}` : tryStep(to);
         if (to !== null && typeof route !== "string")
           return { ...still, to, faceWalker: true, reason: `across, ${side} side, ${spotsSaid}`, route };
       }
@@ -289,6 +302,8 @@ const sidestepConfig = {
   minMove: 0.2,
   /** Metres of navmesh boundary weighed round them, at least: the room across the walker's way */
   reach: 2,
+  /** Both radii the clearances are made for, e.g. two of rob's: wider bodies add the difference */
+  bodies: 0.4,
   /** A step's route keeps `pass` from the walker, else comes no nearer than they stand less `closer` */
   pass: 0.6,
   closer: 0.05,
@@ -306,6 +321,8 @@ const sidestepConfig = {
   hug: 0.3,
   /** A door's centre must be `clear` of the walker's way to duck through it */
   clear: 0.6,
+  /** A step ending between a door's sides and within this of its line stands in its doorway: a body there blocks it */
+  doorwayDepth: 0.45,
   /** Metres of the line drawn for which way they face */
   faceLine: 0.4,
   /** A spot further than this from the normal of the walker's nearest stretch is no step aside: the cosine (45°) */

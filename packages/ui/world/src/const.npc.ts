@@ -213,24 +213,6 @@ export const fromAnimationClipKey = {
   attack_stumble_forward_loop_victim: true,
   attack_stumble_left_loop_victim: true,
   attack_stumble_right_loop_victim: true,
-  attack_crush_stand: true,
-  attack_crush_stand_victim: true,
-  attack_crush_turn: true,
-  attack_crush_turn_victim: true,
-  attack_crush_turn_mirror: true,
-  attack_crush_turn_mirror_victim: true,
-  attack_crush: true,
-  attack_crush_victim: true,
-  attack_crush_hold: true,
-  attack_crush_hold_victim: true,
-  attack_crush_hold_back: true,
-  attack_crush_hold_back_victim: true,
-  attack_crush_hang: true,
-  attack_crush_hang_victim: true,
-  attack_crush_drop: true,
-  attack_crush_drop_victim: true,
-  attack_crush_release: true,
-  attack_crush_release_victim: true,
   backwards: true,
   breathe: true,
   check_wrist: true,
@@ -300,13 +282,22 @@ export const fromAnimationClipKey = {
   scp_049_2a_walk: true,
   scp_049_2b_breathe: true,
   scp_049_2b_walk: true,
+  scp_096_backwards: true,
   scp_096_breathe: true,
   scp_096_breathe_avoid: true,
+  scp_096_run: true,
+  scp_096_shuffle: true,
+  scp_096_strafe_left: true,
+  scp_096_strafe_right: true,
   scp_096_walk: true,
   scp_1000_breathe: true,
+  scp_1000_breathe_avoid: true,
   scp_1000_walk: true,
+  scp_106_backwards: true,
   scp_106_breathe: true,
   scp_106_breathe_avoid: true,
+  scp_106_strafe_left: true,
+  scp_106_strafe_right: true,
   scp_106_walk: true,
   scp_1471_breathe: true,
   scp_1471_breathe_avoid: true,
@@ -354,8 +345,6 @@ export const fromAnimationClipKey = {
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   attack_brace_right_victim: "attack_brace_left_victim",
-  attack_crush_turn_mirror: "attack_crush_turn",
-  attack_crush_turn_mirror_victim: "attack_crush_turn_victim",
   attack_stumble_right_loop_victim: "attack_stumble_left_loop_victim",
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
@@ -441,10 +430,9 @@ export const sitArmVia = { back: 1, there: 0.5, onFrom: 0.4, slow: 1.6, straight
  * The stomach turns back as much, so above it nothing moves
  */
 /**
- * Half crouched, someone in a box before them drops them to a full crouch, if coming at them or walked into: their lean
- * would meet them. The box is `ahead` to `reach` metres along their facing, `side` either side: `reach` within the crowd's
- * neighbours, `collisionQueryRange`. Clear for `backSecs`, they rise. So does navmesh room ahead under `wallRoom`, cast at
- * most every `wallSecs`, once moved `wallMoved` metres or turned `wallTurned` radians
+ * Half crouched, someone in a box in front drops them to a full crouch: their lean would meet them. The box is `ahead` to
+ * `reach` metres along their facing, `side` either side. Clear for `backSecs`, they rise. So does navmesh room ahead under
+ * `wallRoom`, cast at most every `wallSecs`, once moved `wallMoved` metres or turned `wallTurned` radians
  */
 export const passerConfig = {
   ahead: 0.15,
@@ -456,6 +444,12 @@ export const passerConfig = {
   wallMoved: 0.05,
   wallTurned: 0.1,
 } as const;
+
+/**
+ * The player's box in front, `reach` metres along their facing and `side` either side.
+ * A wasd step towards someone in it is aimed past them instead, `pass` metres from their centre
+ */
+export const heedConfig = { reach: 0.4, side: 0.2, pass: 0.6 } as const;
 
 export const bladeConfig = {
   rad: { phaser_aim_tuck: (25 * Math.PI) / 180 } as Partial<Record<string, number>>,
@@ -719,24 +713,6 @@ export const fadeSecs: Record<
   attack_stumble_forward_loop_victim: {},
   attack_stumble_left_loop_victim: {},
   attack_stumble_right_loop_victim: {},
-  attack_crush_stand: {},
-  attack_crush_stand_victim: {},
-  attack_crush_turn: {},
-  attack_crush_turn_victim: {},
-  attack_crush_turn_mirror: {},
-  attack_crush_turn_mirror_victim: {},
-  attack_crush: {},
-  attack_crush_victim: {},
-  attack_crush_hold: {},
-  attack_crush_hold_victim: {},
-  attack_crush_hold_back: {},
-  attack_crush_hold_back_victim: {},
-  attack_crush_hang: {},
-  attack_crush_hang_victim: {},
-  attack_crush_drop: {},
-  attack_crush_drop_victim: {},
-  attack_crush_release: {},
-  attack_crush_release_victim: {},
   backwards: { crouch_half_backwards: halfCrouchFadeSecs },
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
   check_wrist: {},
@@ -806,13 +782,22 @@ export const fadeSecs: Record<
   scp_049_2a_walk: {},
   scp_049_2b_breathe: {},
   scp_049_2b_walk: {},
+  scp_096_backwards: {},
   scp_096_breathe: {},
   scp_096_breathe_avoid: {},
+  scp_096_run: {},
+  scp_096_shuffle: {},
+  scp_096_strafe_left: {},
+  scp_096_strafe_right: {},
   scp_096_walk: {},
   scp_1000_breathe: {},
+  scp_1000_breathe_avoid: {},
   scp_1000_walk: {},
+  scp_106_backwards: {},
   scp_106_breathe: {},
   scp_106_breathe_avoid: {},
+  scp_106_strafe_left: {},
+  scp_106_strafe_right: {},
   scp_106_walk: {},
   scp_1471_breathe: {},
   scp_1471_breathe_avoid: {},
@@ -1063,6 +1048,9 @@ export const strafeEaseSecs = 0.25;
 
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
+
+/** A leaning skin's lean back (`tickLean`): the share of it whilst walking or running free. Attacking or holding someone, all of it */
+export const uprightConfig = { moving: 0.35 };
 
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;

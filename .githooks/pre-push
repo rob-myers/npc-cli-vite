@@ -1,4 +1,5 @@
 #!/bin/sh
+set -e
 
 echo "Generating gen-starship-sheets..."
 pnpm gen-starship-sheets

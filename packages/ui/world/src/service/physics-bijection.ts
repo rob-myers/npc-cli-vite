@@ -42,3 +42,6 @@ export function npcToBodyKey(npcKey: string) {
 export function parsePhysicsBodyKey(bodyKey: WW.PhysicsBodyKey): WW.PhysicsParsedBodyKey {
   return bodyKey.split(" ") as WW.PhysicsParsedBodyKey;
 }
+
+/** The boxes in front of an npc, along their facing, that the physics worker finds others in. A bit each, in this order */
+export const npcBoxKinds = ["upright", "passer", "heed"] as const;

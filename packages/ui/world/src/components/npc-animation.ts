@@ -14,7 +14,6 @@ import {
   defaultFadeSecs,
   defaultIdleAnimationClipKey,
   dragConfig,
-  duckConfig,
   eyesConfig,
   fadeSecs,
   fidgetClipKeys,
@@ -63,6 +62,7 @@ import {
   tickSettle,
 } from "./npc-fall";
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
+import { newLean, tickLean } from "./npc-lean";
 import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
 import { centreHeld, tickHeld } from "./npc-pair";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
@@ -85,12 +85,8 @@ export class NpcAnimation {
   pose: AnimationClipKey = defaultIdleAnimationClipKey;
   /** Whether `pose` has them stood, sat or lain: kept, as it is read every tick */
   posture: PostureKey = postureOf(defaultIdleAnimationClipKey);
-  /** Metres of the head's pivot above their feet, easing to `headYGoal` as the pose fades in */
-  headY = 0;
-  /** Metres of the head's pivot above their feet in `pose` — see `w.npc.headYByPose` */
-  headYGoal = 0;
-  /** Metres per second `headY` eases at */
-  headYRate = 0;
+  /** Metres of the head's pivot above their feet, easing at `rate` to `goal`, its height in `pose` (`w.npc.headYByPose`) */
+  headHeight = { y: 0, goal: 0, rate: 0 };
   /** What `startIdle` returns to, and the gait on show — which follows `speed`, see `syncGait` */
   idleClip = emptyAnimationClip;
   moveClip = emptyAnimationClip;
@@ -111,14 +107,16 @@ export class NpcAnimation {
   get halfRuns() {
     return this.crouchLevel === 1 && this.strafe === false && this.sneak === false && this.shuffling === false;
   }
-  /** A wall close ahead: see `setNearWall`. `ahead` is square on, which a run's lean would reach, so they slow then walk */
-  nearWall: false | "ahead" | "beside" = false;
-  /** Room to the wall ahead */
-  wallRoom = Infinity;
-  /** The clip `setNearWall` drew their right arm in with, which it alone lets go */
-  armIn: null | AnimationClipKey = null;
-  /** Game time until which `armIn` is held, though the wall is no longer near */
-  armInUntil = 0;
+  /**
+   * A wall close ahead (`ahead` square on, which a run's lean would reach), the room to it, and the clip their right arm
+   * was drawn in with, held until `armInUntil` once clear. Only `setNearWall` lets it go
+   */
+  wall = {
+    near: false as false | "ahead" | "beside",
+    room: Infinity,
+    armIn: null as null | AnimationClipKey,
+    armInUntil: 0,
+  };
   /** The move's INTENT: they back away, facing whence they go — see `w.e.move` */
   backwards = false;
   /** The move's INTENT: they keep their facing, the gait blended by heading — see `syncStrafe` */
@@ -247,8 +245,8 @@ export class NpcAnimation {
   overBody = newOverBody();
   /** Seconds into a shake of the head, else `null` — see `shakeHead` */
   headShake = null as null | number;
-  /** Whether they stoop under a lintel, and how far, eased — see `tickDuck` */
-  duck = { on: false, weight: 0 };
+  /** Leans added over any pose: a stoop under a lintel, a leaning skin drawn up — see `tickLean` */
+  lean = newLean();
   /** Whilst they speak: seconds left, seconds in, how far the head's motion is eased in, and whether `talk_left` is ours */
   talking = { secs: 0, t: 0, weight: 0, gesture: false };
   /** A jolt from a shot armour took, easing out, else `null` — see `flinch` */
@@ -682,7 +680,7 @@ export class NpcAnimation {
     const pose = this.lieAimPoseFor(at);
     if (pose !== null && this.isRolling() === false) this.rollOnto(pose); // a roll cut short by the next jerks them
     this.lieLook.on = true;
-    this.lieLook.at.set(at.x, this.npc.position.y + this.headY, at.y);
+    this.lieLook.at.set(at.x, this.npc.position.y + this.headHeight.y, at.y);
     this.w.r3f?.invalidate();
   }
 
@@ -700,9 +698,9 @@ export class NpcAnimation {
   runSpeed() {
     const { run, runLeast, crouchRun } = agentConfig.maxSpeed;
     if (this.crouched === true) return crouchRun; // a wall square ahead has them stride instead (`wallStops`)
-    if (this.nearWall !== "ahead") return run;
+    if (this.wall.near !== "ahead") return run;
     const { armInNear, walkNear } = npcConfig.dist;
-    const t = THREE.MathUtils.clamp((this.wallRoom - walkNear) / (armInNear.run - walkNear), 0, 1);
+    const t = THREE.MathUtils.clamp((this.wall.room - walkNear) / (armInNear.run - walkNear), 0, 1);
     return runLeast + (run - runLeast) * t;
   }
 
@@ -713,7 +711,7 @@ export class NpcAnimation {
 
   /** Whether a wall square ahead has them walk: within `walkNear`, strafing its share by heading */
   wallStops() {
-    return this.nearWall === "ahead" && this.wallRoom < (this.strafe ? this.strafeWalkNear : npcConfig.dist.walkNear);
+    return this.wall.near === "ahead" && this.wall.room < (this.strafe ? this.strafeWalkNear : npcConfig.dist.walkNear);
   }
 
   /** As the pose left the arm, before `held` reached with it, unless its clip has written it since */
@@ -833,7 +831,7 @@ export class NpcAnimation {
 
   /** They stoop, e.g. under a lintel, over whatever gait they are in. Only whilst stood */
   setDuck(on: boolean) {
-    this.duck.on = on;
+    this.lean.duck.on = on;
   }
 
   /**
@@ -995,28 +993,28 @@ export class NpcAnimation {
    * in as `phaser_aim_avoid` whilst free, e.g. not raised nor reaching. `room` is how far off the wall is
    */
   setNearWall(next: false | "ahead" | "beside", room = Infinity) {
-    this.nearWall = next;
-    this.wallRoom = room;
+    this.wall.near = next;
+    this.wall.room = room;
     this.syncMaxSpeed();
     const now = this.w.gameTime.now();
-    if (next !== false) this.armInUntil = now + npcConfig.time.armInHold;
-    else if (this.armIn !== null && now < this.armInUntil) {
+    if (next !== false) this.wall.armInUntil = now + npcConfig.time.armInHold;
+    else if (this.wall.armIn !== null && now < this.wall.armInUntil) {
       // held a moment, then let go if still clear
-      this.w.e.after(this.armInUntil - now, () => this.nearWall === false && this.setNearWall(false));
+      this.w.e.after(this.wall.armInUntil - now, () => this.wall.near === false && this.setNearWall(false));
       return;
     }
     /** Without a gun in hand the arm swings on: held still, it reads as carrying one */
     const want = next !== false && this.posture === "stand" && this.w.phasers?.holds(this.npc.key) === true;
     // let go, or taken over e.g. raised: no longer ours
-    if (this.upper.target === 0 || this.upper.key !== this.armIn) this.armIn = null;
-    if (want === (this.armIn !== null)) return;
-    if (this.armIn !== null) {
+    if (this.upper.target === 0 || this.upper.key !== this.wall.armIn) this.wall.armIn = null;
+    if (want === (this.wall.armIn !== null)) return;
+    if (this.wall.armIn !== null) {
       this.setUpper(null, { byWall: false }); // no wall near by now: at rest by one, `startIdle` keeps it in
-      this.armIn = null;
+      this.wall.armIn = null;
     } else if (this.upper.target === 0) {
-      this.armIn = poseConfig.poses.aim.avoid;
+      this.wall.armIn = poseConfig.poses.aim.avoid;
       // the player's folds at the elbow first, else the gun swings out into the wall
-      this.setUpper(this.armIn, { byWall: false, fold: this.w.player?.is(this.npc.key) === true });
+      this.setUpper(this.wall.armIn, { byWall: false, fold: this.w.player?.is(this.npc.key) === true });
     }
   }
 
@@ -1061,7 +1059,7 @@ export class NpcAnimation {
     }
     // after `next` plays: a bone no action holds is reset to rest, upright, until the mixer next runs
     for (const clip of Object.values(clips)) {
-      // the duck is added over the pose, weighed by `tickDuck`
+      // the duck is added over the pose, weighed by `tickLean`
       if (clip === clips.duck || shown.some((key) => clips[key] === clip)) {
         continue;
       }
@@ -1099,20 +1097,21 @@ export class NpcAnimation {
     if (this.stance.held === true && this.posture !== "stand") letGo(this.stance);
     /** The pose they look to be in: a fall dead starts stood, but they end lain */
     const looks = dieClips.has(next) ? "lie" : next;
-    this.headYGoal = this.headYOf(looks);
-    if (fade > 0 && this.headY !== 0) this.headYRate = Math.abs(this.headYGoal - this.headY) / fade;
-    else this.headY = this.headYGoal; // e.g. their first pose
+    this.headHeight.goal = this.headYOf(looks);
+    if (fade > 0 && this.headHeight.y !== 0)
+      this.headHeight.rate = Math.abs(this.headHeight.goal - this.headHeight.y) / fade;
+    else this.headHeight.y = this.headHeight.goal; // e.g. their first pose
     this.npc.setBubbleHeight(bubbleHeightForClip(looks));
     this.npc.setLabelYShift(
       this.labelShiftFor(looks),
       crouchMove || looks !== next || rising,
-      rising ? clips[next].duration : crouchMove ? fade : undefined, // a crouch's, in step with `headY`
+      rising ? clips[next].duration : crouchMove ? fade : undefined, // a crouch's, in step with `headHeight`
     );
     this.w.events.next({ key: "npc-posed", npcKey: this.npc.key });
   }
 
   /** Their label's lift in `pose`: as far above their own head as a default npc's is above theirs, scaled with them */
-  labelShiftFor(pose: AnimationClipKey, headY = this.headYGoal) {
+  labelShiftFor(pose: AnimationClipKey, headY = this.headHeight.goal) {
     const shift = labelYShiftForClip(pose);
     const defaultHeadY = this.w.npc.headYByPose[pose];
     if (defaultHeadY === undefined || headY === 0) return shift; // e.g. before their first pose
@@ -1188,7 +1187,7 @@ export class NpcAnimation {
     const { key } = this.upperLeft;
     const free = key === null || (key === "talk_left" && this.talking.gesture === true);
     const upright = this.posture === "stand" || this.posture === "sit";
-    return free && upright && this.support.on === false && this.nearWall === false && this.hurt === null;
+    return free && upright && this.support.on === false && this.wall.near === false && this.hurt === null;
   }
 
   /** Lets go of `talk_left` if we set it, e.g. not a pose's */
@@ -1250,7 +1249,7 @@ export class NpcAnimation {
     }
 
     // at rest by a wall the arm stays in, else the next step flicks it. Else let go, e.g. killed or no longer the player
-    this.setNearWall(this.armIn !== null && this.isWallByArm() ? "beside" : false);
+    this.setNearWall(this.wall.armIn !== null && this.isWallByArm() ? "beside" : false);
     this.npc.last.idleTime = this.w.gameTime.now();
     const agent = this.npc.agent;
 
@@ -1414,7 +1413,7 @@ export class NpcAnimation {
       const offset = i === 2 ? 0.5 : 0;
       action.time = ((phase + offset) % 1) * action.getClip().duration;
     });
-    if (this.strafe === false && walk.weight > 0.99) {
+    if (this.moving === true && this.strafe === false && walk.weight > 0.99) {
       const key = keys[0] === "run_ahead" ? "run" : keys[0]; // its arms swing again
       this.moveClip = clips[key];
       this.setPose(key, { force: true });
@@ -1423,12 +1422,12 @@ export class NpcAnimation {
 
   /** The ONLY per-frame work: the mixers, the colour fade, the gait's pace, and the facing */
   tick(delta: number) {
-    this.tickDuck(delta);
+    tickLean(this, delta);
     tickStatueHold(this);
     tickHeld(this, delta);
     this.mixer.update(delta);
-    const dy = this.headYGoal - this.headY;
-    if (dy !== 0) this.headY += Math.sign(dy) * Math.min(Math.abs(dy), this.headYRate * delta);
+    const dy = this.headHeight.goal - this.headHeight.y;
+    if (dy !== 0) this.headHeight.y += Math.sign(dy) * Math.min(Math.abs(dy), this.headHeight.rate * delta);
     rebindFall(this);
     tickFall(this);
     tickSettle(this);
@@ -1581,21 +1580,6 @@ export class NpcAnimation {
     s.wrote[0].copy(upper.bone.quaternion);
     s.wrote[1].copy(fore.bone.quaternion);
     s.written = true;
-  }
-
-  /** Eases the stoop in or out, held at its deepest and added over the pose */
-  tickDuck(delta: number) {
-    const { duck } = this;
-    const target = duck.on === true && this.posture === "stand" && this.crouched === false ? 1 : 0;
-    if (target === 0 && duck.weight === 0) return;
-    const step = delta / duckConfig.fadeSecs;
-    duck.weight = target === 1 ? Math.min(1, duck.weight + step) : Math.max(0, duck.weight - step);
-    const action = this.mixer.clipAction(this.npc.clips.duck);
-    if (duck.weight === 0) return void action.stop();
-    if (action.isScheduled() === false) action.play();
-    action.paused = true;
-    action.time = action.getClip().duration;
-    action.setEffectiveWeight(duck.weight * duck.weight * (3 - 2 * duck.weight));
   }
 
   /** Stood still, the hips and legs take part of the right arm's clip's torso turn, and the stomach turns back as much */
@@ -2040,18 +2024,6 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_stumble_forward_victim",
   "attack_stumble_left_victim",
   "attack_stumble_right_victim",
-  "attack_crush_stand",
-  "attack_crush_stand_victim",
-  "attack_crush_turn",
-  "attack_crush_turn_victim",
-  "attack_crush_turn_mirror",
-  "attack_crush_turn_mirror_victim",
-  "attack_crush",
-  "attack_crush_victim",
-  "attack_crush_drop",
-  "attack_crush_drop_victim",
-  "attack_crush_release",
-  "attack_crush_release_victim",
 ]);
 
 /** A pose stood still in, whose feet a stance may hold apart */

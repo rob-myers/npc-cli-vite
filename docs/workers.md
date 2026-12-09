@@ -5,7 +5,7 @@ Two web workers live under `packages/ui/world/src/worker/`. Each is owned by a c
 
 | worker | its job | owner | handle |
 |---|---|---|---|
-| `physics.worker.ts` | rapier: npc bodies, door sensors, decor colliders | `PhysicsWorker` | `w.physics` |
+| `physics.worker.ts` | rapier: npc bodies, door sensors, decor colliders, boxes in front of npcs | `PhysicsWorker` | `w.physics` |
 | `nav.worker.ts`, two copies | the navmesh, the room graph and its reachability query, raycasts; jsh's plan ops and perception via `jsh.worker.ts` | `NavWorker` | `w.navWorker`, jsh's `worker.main.ts` |
 
 `w.nav` is the navmesh response the nav worker last sent. It is not the worker.
@@ -58,6 +58,24 @@ They were once one worker. Splitting them means:
 - **A new body is made 1000 below and moved in** (`add-physics-npcs`), then stepped. A body made
   inside a sensor never enters it. Someone seated has no body, so a spawn off a chair into a doorway
   left the door shut.
+
+## Physics: boxes in front of npcs
+
+The worker says who stands in a box in front of an npc, along their facing, each tick. It replaced searches of nearby npcs on the main thread. Three uses read it, through `w.npc.whoInBox`, which skips the dead and those lying:
+
+- `upright`: a leaning skin, e.g. scp-106 or scp-1000, draws up (`syncCloseAhead`, then `syncUprightIdle` in `npc-lean.ts`).
+- `passer`: a half crouch drops to full (`lowerForPasser`, `docs/combat.md`).
+- `heed`: the player's own. A wasd step towards someone in it is aimed past them, along the tangent to `heedConfig.pass` round them, so held keys carry the player round, heads apart (`heedNpcs` in `core.ts`). Walking or running, the head comes forward, so it met theirs at touching distance.
+
+Their sizes are `boxesByKind` in `NPCs.tsx`.
+
+- **Sent.** Each posted body is `[uid, x, y, z, facing, boxKinds]`, written by `w.npc.pushBody`. `boxKinds` has a bit per box, ordered as `npcBoxKinds`. Npcs off the navmesh have none. Idle npcs with boxes are posted every tick too, as they may turn. Each box kind's `[from, to, side]` goes with the message, 6 numbers.
+- **Answered.** The worker steps, then casts each box from the posted place and facing (`intersectionsWithShape`, `npcsInBoxes`). It replies `npc-boxes` with only the boxes someone is in, and not at all when none were last time either. `w.physics.boxHits` holds the latest, keyed `{kind} {npcKey}`.
+- **A query, not a sensor.** A box made per query needs no body of its own to add, remove or respawn. Rapier reports a sensor's enter a step late, where a query sees the bodies just moved.
+- **A tick late.** Replies arrive before the next tick, so a box sees where npcs stood a tick ago. Under load, a few ticks.
+- **Through walls.** A box ignores them. Its reach is short, and a hit through one only leans someone back.
+- **Cost.** 253 npcs walking on `301-101-301`, all boxed: the worker spends 0.5ms stepping and 1.5ms casting a tick, off the main thread.
+- **Seen.** **colliders** in the debug overlay draws npc bodies as rings and boxes as outlines, red whilst someone is in one (`drawDynamicColliders` in `Debug.tsx`). It refetches whenever the worker's bodies change (`bodies-changed`).
 
 ## The jsh plug-in
 

@@ -439,16 +439,20 @@ class MapSpots {
     return grKeys.flatMap((grKey) => this.byRoom.get(grKey) ?? []);
   }
 
-  /** The spots in `npc`'s rooms clear of a walker's `path` and of `others`, not passing the walker, nearest first: making way */
-  clearOf(npc: Pick<WW.SpotNpc, "point" | "grKeys">, path: Geom.VectJson[], others: Geom.VectJson[]) {
+  /**
+   * The spots in `npc`'s rooms clear of a walker's `path` and of `others`, not passing the walker, nearest first: making way.
+   * `wider` metres further for bodies wider than rob's
+   */
+  clearOf(npc: Pick<WW.SpotNpc, "point" | "grKeys">, path: Geom.VectJson[], others: Geom.VectJson[], wider = 0) {
     const [walker, ...corners] = path;
     const legs = corners.map((b, i) => [path[i], b] as const);
+    const clear = makeWay.clear + wider;
     return this.near(npc.point, makeWay.within).filter(
       (s) =>
         placeKinds.includes(s.kind) &&
         (npc.grKeys.length === 0 || (s.grKey !== null && npc.grKeys.includes(s.grKey))) &&
-        legs.every(([a, b]) => distToSeg(s, a, b) >= makeWay.clear) &&
-        others.every((p) => dist(s, p) >= makeWay.clear) &&
+        legs.every(([a, b]) => distToSeg(s, a, b) >= clear) &&
+        others.every((p) => dist(s, p) >= clear) &&
         distToSeg(walker, npc.point, s) >= makeWay.pass,
     );
   }

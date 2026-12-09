@@ -81,14 +81,14 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - Key every bone, even if only at rest, and `skeleton-root`'s position too. A bone a clip leaves unkeyed stays wherever the last clip left it, so they float or lean.
 - Keep it upright and within the run's reach (`x` within ±6.58 px, `z` from -11.1 to 1.4 px): nothing prone.
 - A skin's `muzzleAvoid=tuck` meta plays `phaser_aim_tuck` or `phaser_aim_draw_in` in place of `phaser_aim_avoid` (`docs/combat.md`, Which clip). `phaser_aim_tuck`: drawn in, the gun is held tight to the chest, still pointing ahead. Its forearm has the world orientation of `phaser_aim`'s. Its chest turns the right shoulder back 40°, added to the pose's (`upperAddsTorso`), its right arm turned back as much. Stood still, the hips and legs take 25° of it (`bladeConfig`, `tickBlade`).
-- An idle that reaches further, e.g. hands held at a hunched face, can take a drawn-in take, `{prefix}_breathe_avoid`. Whilst another stands in front, within `poseConfig.idleNear` (1 m) ahead and `idleWide` (0.5 m) to either side, and `holdSecs` after, it plays instead (`syncIdleAvoid` in `NPCs`), as a pose's `avoid` does.
+- An idle that reaches further, e.g. hands held at a hunched face, can take a drawn-in take, `{prefix}_breathe_avoid`. Whilst another stands in front, within `poseConfig.idleNear` (1 m) ahead and `idleWide` (0.5 m) to either side, as the physics worker finds (`syncCloseAhead` in `NPCs`, `docs/workers.md`), and `holdSecs` after, it plays instead (`syncUprightIdle` in `npc-lean.ts`), as a pose's `avoid` does. Its turn from the calm idle is also added over whatever plays whilst they attack or hold someone, so they carry upright too, and a share of it whilst they walk or run free (`uprightConfig.moving`), lest they lean back unnaturally (`uprightClip`, `tickLean`). The hips' turn is added at the stomach, so the legs keep their gait.
 - `scp_173_breathe`: a statue. Stood rigid, a head snaps aside for a frame now and then. It has no walk: it is placed, never seen to move.
 - `scp_049_*`: upright, the hands clasped behind, the head tilting as it studies. Its walk is a deliberate stride, arms still.
 - `scp_035_*`: too still, the head tilting with too much interest then snapping back, a forearm twitching. Its walk is too smooth: no bob, no sway.
 - `scp_017_*`: hunched and utterly still, then a slow head turn. Its walk floats: raised about 0.1m and bobbing once a cycle, it leans in with its arms hanging back and its legs trailing, toes down.
 - `scp_1000_*`: a slow sway, heavy breaths, the head scanning, long arms swinging. Its walk rolls heavily. Its body is big for an agent, so its skin's meta has `agentRadius=1.5`: the crowd keeps others off it.
 - `scp-650` wears `clips=scp_173`: a statue too.
-- `scp_096_*`: hunched, the hands over the face, shoulders heaving in sobs. Its walk shambles in short steps, swaying.
+- `scp_096_*`: hunched, the hands over the face, shoulders heaving in sobs. Its walk shambles in short steps, swaying, the hands over its eyes. `scp_096_breathe_avoid` stands upright, arms against the chest, hands at the face. Every gait covers its eyes: `scp_096_backwards`, `_strafe_left`, `_strafe_right`, `_run` and `_shuffle` are the shared gaits' legs, the hands held over the eyes, a little apart, clear of the face, as in its walk. So no blend of them opens its arms.
 - `scp_049_2a_*`: a gaunt zombie, slack, the head lolled and twitching, the arms half raised. Its walk shambles, lurching side to side.
 - `scp_049_2b_*`: a fresh zombie, slumped on its left leg, the head hanging, the arms limp. Its walk limps, the right leg stiff and dragging. Both have `agentRadius=1.6`. They have no run: hurried, the default `run` plays.
 - `scp_1471_*`: dog-like. A shallow hunch, the long arms dangling. Its idle sniffs in quick bobs, cocks its head one way then the other, and pants. Its walk is a low loping trot, bouncing twice a step, the head low and level. Its skin's meta has `agentRadius=1.5`: its idle stays within that, its walk within about 0.4 m.
@@ -96,14 +96,14 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - `scp_939_*`: a low stalk, crouched deep, the clawed arms hanging forward. Its idle tilts its eyeless head one way and the other to listen, and tips it back and holds, as if mimicking a voice. Its walk creeps on the walk's own legs, crouched, the head level. It is `height=1.4`, `agentRadius=1.75`: kept within about 0.4 m. Not on all fours: its body would reach 1.5 m ahead of its centre, past any crowd radius.
 - `scp_457_*`: a man of fire. Its idle sways in a slow wave rising from hips to head, a fine flicker on sharp keys through the head, and the arms rising and falling all the while, out of step, elbows bending so the hands lift toward the shoulders rather than reaching out. Its walk strides hard, the torso twisting, the arms swinging wide, flickering too. Its skin's meta has `agentRadius=1.5`.
 - `scp_682_*`: a restless predator in a deep crouch, its head level. Over a 6s idle the head weaves like a snake, then holds, then snaps at 3s. A shudder runs up the body at 4.5s, its regeneration. The chest swells slowly and empties fast, and the claws twitch. The snap and shudder are linear keys, so they stay sharp. Its walk is a stalk on the walk's own legs, crouched and splayed, the shoulders rolling against each step while the head stays locked forward. Its skin's meta has `agentRadius=1.75`, the most the crowd allows: keep every part within about 0.42 m of its centre, or it reaches into others.
-- `scp_106_*`: stooped and slack, the head lolling, the arms limp. Its walk limps, the right leg dragging stiff. Its stoop reaches about 0.5 m ahead, so `scp_106_breathe_avoid` draws it up straight, the head raised, to about 0.25 m.
+- `scp_106_*`: stooped and slack, the head lolling, the arms limp. Its walk limps, the right leg dragging stiff. Its stoop reaches about 0.5 m ahead, so `scp_106_breathe_avoid` draws it up straight, the head raised, to about 0.25 m. `scp_106_backwards`, `_strafe_left` and `_strafe_right` are the shared gaits with the arms turned out a third as far (about 4°, as its walk) and held back (40% of the swing, 12° back), so its stoop doesn't carry its hands into whoever it backs from: 0.23m ahead, not 0.44m.
 
 ## The duck
 
 `duck` is a stoop: the back bent forward, the knees a little bent, the head tilted up to look ahead. It is a 0.25s clip from rest to the stoop.
 
 - It is made additive at load, against its first frame (`makeClipAdditive` in `NPCs`), so it adds only the bend over any gait. Their stride and pace stay their own.
-- `anim.setDuck` eases it in or out over `duckConfig.fadeSecs`, held at its last frame (`tickDuck`). Only whilst stood upright, not crouched. `setPose` leaves it be.
+- `anim.setDuck` eases it in or out over `duckConfig.fadeSecs`, held at its last frame (`tickLean`). Only whilst stood upright, not crouched. `setPose` leaves it be.
 - It is never a pose. Chosen by hand (`anim.showClip`, from the context menu or jsh `pose rob as:duck`) it eases in, and another clip chosen ends it. Played as a pose it would loop, and stay.
 - Tall npcs stoop under lintels with it (`docs/skins.md`). It lowers a 1.2-height npc's head about 0.2m. Taller than `doorwayDuck.crouchAbove` (1.3), e.g. `scp-939`, they crouch instead: a stoop deep enough would bend them double. Keep its first key the rest pose, every bone keyed.
 
@@ -128,15 +128,6 @@ An attack clip keys both rigs, else the victim's alone, e.g. a stumble (see The 
   - The hips sit a little lower than at rest, so the legs reach the stride.
   - Each loop is paced by `shoveConfig.stumbleStride`, measured in the game: twice a planted foot's sweep. Re-measure it after editing one.
 - **Braces.** `attack_brace_{back,forward,left}` teeter from the ankles and catch themselves, the feet planted. The impulse travels down: the chest, then the stomach, then the hips. They reach the way they are pushed, never towards the shover, nor much to either side: check the victim's box over the clip against its rest pose.
-
-- **The crush.** `attack_crush_stand` lifts them, `attack_crush` squeezes once, `attack_crush_drop` lets them fall. `attack_crush_hold` loops from the squeeze's first frame, them struggling, for a pause: their torso rocks and jerks, the head thrown about, the arms flailing, the legs held in. Little twist, as it swings their arms into its head.
-  - `attack_crush_hold_back` is that hold leaning back, for someone in front: its stomach and chest bend back, and they move with its chest, fitted numerically. Their thighs swing in to counter it, so their head and feet come in by about a third.
-  - `attack_crush_release` lets go before the end: they are lowered onto their feet and step back to `pairAt`, both ending in `breathe`. Its arms drop first, theirs spreading a little to clear them.
-  - `attack_crush_hang` loops from the drop's limp frame, for a pause once they are limp: it breathes, and their limbs sway a little, lagging as a rag doll's.
-  - The hold is chest to chest, both heads bent back. Its arms swing out round their sides, then bend in behind their back. The pose was found numerically: the lowest whose cubes enter theirs by under 1 px.
-  - As they go limp, its hands shift up under their armpits, so their arms dangle free outside its own. They hang a little out from its chest.
-  - Their dangle is simulated: each limb a damped spring, driven by the hold's sway.
-  - The drop ends exactly on `die_back`'s last frame, keyed from the same origin, so the corpse takes over without a pop.
 
 ## The run
 

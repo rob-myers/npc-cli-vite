@@ -16,6 +16,7 @@ import { selectAs } from "../service/tsl";
 import { MemoizedDebugPhysicsColliders } from "./DebugPhysicsColliders";
 import { DecorInspector } from "./DecorInspector";
 import { Navpaths } from "./Navpaths";
+import { boxAheadOutline } from "./npc-geometry";
 import { SpotOverlay } from "./SpotOverlay";
 import { WorldContext } from "./world-context";
 
@@ -24,7 +25,7 @@ export function Debug() {
   const quad = useMemo(() => createXzQuad(), []);
   const polylinesGeo = useMemo(() => {
     const geo = createXzQuad();
-    // -1 for a disc, -2 an arrowhead, else a segment's dash-and-gap repeats, 0 if solid — see `materials.polylines`
+    // -1 for a disc, -2 an arrowhead, -3 a ring, else a segment's dash-and-gap repeats, 0 if solid — see `materials.polylines`
     geo.setAttribute("shape", new THREE.InstancedBufferAttribute(new Float32Array(maxPolylineInstances), 1));
     // rgb, then opacity
     geo.setAttribute("lineColor", new THREE.InstancedBufferAttribute(new Float32Array(maxPolylineInstances * 4), 4));
@@ -70,12 +71,42 @@ export function Debug() {
       physicsLines: new THREE.BufferGeometry(),
       physicsColliders: [] as (WW.PhysicDebugItem & { parsedKey: WW.PhysicsParsedBodyKey })[],
       physicsCollidersShown: false,
+      dynamicKeys: new Set(),
 
       decodeDebugPointInstanceId(instanceId) {
         const entry = state.debugPointInstanceIdToDecorId[instanceId];
         if (!entry) return null;
         const item = w.gms[entry.gmId]?.decor[entry.decorId];
         return item ? { ...item.meta } : null;
+      },
+      drawDynamicColliders() {
+        const body = state.physicsColliders.find((x) => x.userData.type === "npc")?.userData;
+        const radius = body?.type === "npc" ? body.radius : undefined;
+        const next = new Map<string, Polyline>();
+        for (const npc of Object.values(state.physicsCollidersShown ? (w.n ?? {}) : {})) {
+          const { x, z } = npc.position;
+          if (radius !== undefined) {
+            next.set(`collider npc ${npc.key}`, {
+              points: [[x, z, dynamicHeight]],
+              color: dynamicLooks.npc,
+              discRadius: radius,
+              opacity: 0.4,
+              ring: true,
+            });
+          }
+          for (const { kind, ...box } of w.npc.boxesAhead(npc)) {
+            next.set(`collider ${kind} ${npc.key}`, {
+              points: boxAheadOutline(npc, box).map(([px, pz]) => [px, pz, dynamicHeight]),
+              color: w.physics.boxHits.has(`${kind} ${npc.key}`) ? dynamicLooks.hit : dynamicLooks[kind],
+              discRadius: 0,
+              opacity: 0.5,
+            });
+          }
+        }
+        const gone = [...state.dynamicKeys].filter((key) => next.has(key) === false).map((key) => [key, null] as const);
+        if (next.size === 0 && gone.length === 0) return;
+        state.setPolylines([...next, ...gone]);
+        state.dynamicKeys = new Set(next.keys());
       },
       onPhysicsDebugData(e) {
         if (e.data.type !== "physics-debug-data-response") return;
@@ -93,7 +124,10 @@ export function Debug() {
           physicsLines: new THREE.BufferGeometry(),
         });
         // the listener and the first request are the effect's, below
-        if (shouldShow === false) pause().then(() => w.view.forceUpdate());
+        if (shouldShow === false) {
+          state.drawDynamicColliders();
+          pause().then(() => w.view.forceUpdate());
+        }
       },
       updateDoorNormals() {
         const inst = state.doorNormalsInst;
@@ -199,6 +233,7 @@ export function Debug() {
           dash = 0,
           arrow = 0,
           startDisc = discRadius,
+          ring = false,
         } of state.polylines.values()) {
           const ps = points.slice(0, Math.floor((maxPolylineInstances - offset + 1) / 2));
           if (ps.length === 0) continue;
@@ -209,7 +244,7 @@ export function Debug() {
             const head = arrow > 0 && i > 0 && i === ps.length - 1;
             if (head) writeArrowInstance(inst, offset + i, ps[i - 1], ps[i], arrow);
             else writeDiscInstance(inst, offset + i, x, z, i === 0 ? startDisc : discRadius, y);
-            shape[offset + i] = head ? -2 : -1;
+            shape[offset + i] = head ? -2 : ring ? -3 : -1;
           }
           const segs = ps.slice(1).map((q, i) => [ps[i], q] as const);
           for (const [i, [p, q]] of segs.entries()) {
@@ -258,6 +293,7 @@ export function Debug() {
       state.logGPUInfo = false;
     }
     gl.info.reset();
+    if (state.physicsCollidersShown) state.drawDynamicColliders();
   });
 
   useEffect(() => {
@@ -266,23 +302,20 @@ export function Debug() {
     state.update();
   }, [w.hash, w.gmsData, w.decor?.ready, state.doPointsShown]);
 
-  // "colliders": refetched as decor, which may be a collider, comes and goes
+  // "colliders": refetched whenever the worker's bodies change, e.g. a corpse's
   useEffect(() => {
     const worker = w.physics?.worker;
     if (state.physicsCollidersShown === false || !worker) return;
-    const onMessage = (e: MessageEvent<WW.MsgFromWorker>) => state.onPhysicsDebugData(e);
+    const onMessage = (e: MessageEvent<WW.MsgFromWorker>) =>
+      e.data.type === "bodies-changed" ? refetch() : state.onPhysicsDebugData(e);
     const refetch = debounce(
       () => worker.postMessage({ type: "get-physics-debug-data" } satisfies WW.MsgToWorker),
       100,
     );
     worker.addEventListener("message", onMessage);
     refetch();
-    const sub = w.events.subscribe({
-      next: (e) => void ((e.key === "decor-created" || e.key === "decor-removed") && refetch()),
-    });
     return () => {
       worker.removeEventListener("message", onMessage);
-      sub.unsubscribe();
       refetch.clear();
     };
   }, [state.physicsCollidersShown, w.physics?.worker]);
@@ -320,6 +353,7 @@ export function Debug() {
     };
     // a disc is cut out of the quad, rather than given a geometry of its own
     const disc = smoothstep(0.45, 0.5, uv().sub(0.5).length()).oneMinus();
+    const ring = disc.mul(smoothstep(0.36, 0.4, uv().sub(0.5).length()));
     /** How far inside a triangle cut out of the quad, its tip at the far end: `0` on its two sides */
     const inside = uv().x.oneMinus().sub(uv().y.sub(0.5).abs().mul(2));
     /** An open arrowhead: a band along the triangle's two sides */
@@ -333,9 +367,9 @@ export function Debug() {
     // a dashed segment's gaps are the second half of each repeat along it. A solid one's 0 has none
     const line = selectAs<"float">(uv().x.mul(shape).fract().greaterThan(0.5), float(0), float(1));
     const polylineAlpha = selectAs<"float">(
-      shape.lessThan(-1.5),
-      arrowhead,
-      selectAs<"float">(shape.lessThan(0), disc, line),
+      shape.lessThan(-2.5),
+      ring,
+      selectAs<"float">(shape.lessThan(-1.5), arrowhead, selectAs<"float">(shape.lessThan(0), disc, line)),
     );
     const polylines = create("white", polylineAlpha.mul(lineColor.w), false);
     polylines.colorNode = lineColor.xyz;
@@ -447,6 +481,9 @@ export function Debug() {
 
 const pathWidth = 0.02;
 const maxBoundarySegs = 64;
+/** How "colliders" draws what moves: an npc's body, a box in front of them, and one the worker sees someone in */
+const dynamicLooks = { npc: "#4cf", upright: "white", passer: "yellow", heed: "lime", hit: "red" };
+const dynamicHeight = 0.04;
 /** Across every polyline: a disc per point, plus the lines joining them */
 const maxPolylineInstances = 1024;
 const maxDecorPoints = 1024;
@@ -487,6 +524,8 @@ export type Polyline = {
   arrow?: number;
   /** The first point's disc radius, else `discRadius` */
   startDisc?: number;
+  /** Its discs are unfilled rings */
+  ring?: boolean;
 };
 
 /** A disc of radius `r` centred on `(x, z)` — the quad's disc is cut out by its material */
@@ -576,6 +615,10 @@ export type State = {
     parsedKey: WW.PhysicsParsedBodyKey;
   })[];
   physicsCollidersShown: boolean;
+  /** The polylines `drawDynamicColliders` drew last */
+  dynamicKeys: Set<string>;
+  /** Draws npc bodies and the boxes before them whilst "colliders" shows, else removes them */
+  drawDynamicColliders(): void;
   decodeDebugPointInstanceId(instanceId: number): Meta<Geomorph.GmRoomId> | null;
   updateDoorNormals(): void;
   updateDecorPoints(): void;

@@ -34,6 +34,7 @@ import {
   poseConfig,
 } from "../const.npc";
 import { bodyShapeOf } from "../service/body-shape";
+import { uprightClip } from "../service/clips";
 import { setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
 import { bodyPartPoint } from "../service/phaser-beam";
@@ -166,8 +167,16 @@ export class Npc {
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
-  /** Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncIdleAvoid` */
-  idleAvoid: null | { calm: THREE.AnimationClip; drawn: THREE.AnimationClip; until: number } = null;
+  /**
+   * Their skin's idle and its drawn-in take, shown until `until`, which `NPCs`' `syncCloseAhead` sets — see `syncUprightIdle`.
+   * `upright` is the turn between them, laid over whatever plays — see `tickLean`
+   */
+  uprightIdle: null | {
+    calm: THREE.AnimationClip;
+    drawn: THREE.AnimationClip;
+    until: number;
+    upright: THREE.AnimationClip;
+  } = null;
   /** A corner their walk goes via, then on to their agent's old target (`on`). See `walkVia` */
   via: null | {
     /** Where they were as the bend began */
@@ -375,8 +384,8 @@ export class Npc {
    * @returns whether they had to be moved
    */
   async ensureLegalPosition(): Promise<boolean> {
-    if (this.agentId === null) {
-      return false;
+    if (this.agentId === null || this.anim.attack.pair !== null) {
+      return false; // holding someone, a fade would drop them
     }
 
     const { x, y, z } = this.position;
@@ -810,8 +819,15 @@ export class Npc {
     // the same skin again, e.g. a reload of the skins, keeps jsh `fx` and their clips
     if (this.skinKey === prevKey) return;
     this.syncSkinFx();
+    const { pose } = this.anim;
+    const held = this.anim.mixer.existingAction(this.clips[pose]);
     this.syncSkinClips();
-    if (this.group !== null) this.anim.setPose(this.anim.pose, { force: true });
+    if (this.group === null) return;
+    if (held?.paused !== true) return void this.anim.setPose(pose, { force: true });
+    // a held pose, e.g. a corpse, is held again at once: faded in, they would rise from the bind pose
+    held.stop();
+    this.anim.setPose(pose, { force: true, fade: 0 });
+    this.anim.holdPose();
   }
 
   /**
@@ -838,8 +854,10 @@ export class Npc {
     const found = prefix === null ? undefined : base[`${prefix}_${idle}_avoid` as AnimationClipKey];
     const drawn = found !== undefined && found.tracks.length > 0 ? found : undefined;
     if (drawn !== undefined) drawn.userData.clipKey = idle; // so its pose is the idle's
-    this.idleAvoid =
-      this.skinClips !== null && drawn !== undefined ? { calm: this.skinClips[idle], drawn, until: 0 } : null;
+    this.uprightIdle =
+      this.skinClips !== null && drawn !== undefined
+        ? { calm: this.skinClips[idle], drawn, until: 0, upright: uprightClip(this.skinClips[idle], drawn) }
+        : null;
     /** The clip of the same key in their new set, from their old set or the shared one */
     const remap = (clip: THREE.AnimationClip) => {
       const key = keys(prev).find((k) => prev[k] === clip) ?? keys(base).find((k) => base[k] === clip);
@@ -885,8 +903,8 @@ export class Npc {
     this.widthScale = Math.min(1, num(meta.scale));
     this.heightScale = this.widthScale * num(meta.height);
     this.skinnedMesh.scale.set(npcScale * this.widthScale, npcScale * this.heightScale, npcScale * this.widthScale);
-    this.anim.headY *= this.heightScale / prevHeight;
-    this.anim.headYGoal *= this.heightScale / prevHeight;
+    this.anim.headHeight.y *= this.heightScale / prevHeight;
+    this.anim.headHeight.goal *= this.heightScale / prevHeight;
     this.headScale = num(meta.head);
     this.setLabelYShift(this.anim.labelShiftFor(this.anim.pose));
     // at most half the crowd's neighbour range, so any two are neighbours before they touch

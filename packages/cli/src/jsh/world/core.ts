@@ -2,6 +2,7 @@ import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both"
 import { type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
 import {
   agentConfig,
+  heedConfig,
   npcConfig,
   npcFxKinds,
   npcScale,
@@ -1108,27 +1109,46 @@ async function move_next(
         pendingRead = api.read();
         continue;
       }
-      heedWalls(w, npc, next);
-      const unmark = marks.moves(npc.key, [next]);
-      const movePromise =
-        next.meta?.look === true && npc.isStrafing() === false
-          ? npc.look({ at: next }).catch(() => {}) // wasd_delta --nav blocked: turn that way instead
+
+      const step = heedNpcs(w, npc, next);
+      heedWalls(w, npc, step);
+
+      const unmark = marks.moves(npc.key, [step]);
+      /** A step `wasd_delta --nav` blocked turns them that way instead */
+      const turnOnly = next.meta?.look === true && npc.isStrafing() === false;
+
+      await Promise.race([
+        (turnOnly
+          ? npc.look({ at: step }).catch(() => {})
           : movePausable(
-              {
-                ...moveFlags(opts),
-                npcKey: npc.key,
-                to: next,
-                arrive: next.meta?.preventArrive !== true, // for wasd_delta --nav
-              },
+              { ...moveFlags(opts), npcKey: npc.key, to: step, arrive: next.meta?.preventArrive !== true },
               { "not navigable": false, occupied: false, stuck: false, locked: false, "room full": false },
-            );
-      movePromise.then(unmark, unmark);
-      await Promise.race([movePromise, (pendingRead = api.read())]);
+            )
+        ).then(unmark, unmark),
+        (pendingRead = api.read()),
+      ]);
     }
   } finally {
     marks.clear();
     processHandled.dispose();
   }
+}
+
+/**
+ * A step of `wasd_delta` towards someone in `npc`'s heed box, aimed past them instead: along the tangent to `heedConfig.pass`
+ * round them, on the side the step leans, else to the right. So held keys carry them round, heads apart
+ */
+function heedNpcs(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli.PointAnyFormat>) {
+  const other = next.meta?.wasd === true ? w.npc.whoInBox(npc, "heed") : undefined;
+  if (other === undefined) return next;
+  const { x, z } = npc.position;
+  const to = w.helper.parseGroundPoint(next);
+  const [gx, gz, bx, bz] = [to.x - x, to.y - z, other.position.x - x, other.position.z - z];
+  if (gx * bx + gz * bz <= 0) return next; // heading away
+  const [len, dist] = [Math.hypot(gx, gz), Math.hypot(bx, bz)];
+  const side = bx * gz - bz * gx < 0 ? -1 : 1;
+  const angle = Math.atan2(bz, bx) + side * Math.asin(Math.min(1, heedConfig.pass / dist));
+  return { x: x + len * Math.cos(angle), y: z + len * Math.sin(angle), meta: next.meta };
 }
 
 /**
@@ -1157,7 +1177,7 @@ function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli
   /** A wall by the gun: right of the way they go, else as they face now whilst it is in, e.g. mid-turn */
   const beside = () =>
     npc.roomAhead(npc.point, nodeRef, armInSide, right, right).room < armInSide ||
-    (npc.anim.armIn !== null && npc.anim.isWallByArm());
+    (npc.anim.wall.armIn !== null && npc.anim.isWallByArm());
   npc.anim.setNearWall(room < near ? (ahead ? "ahead" : "beside") : beside() ? "beside" : false, room);
 }
 
@@ -1529,7 +1549,8 @@ async function poseUpper(
   const clips = new Set(postures.flatMap((p) => Object.values(poseClipsOf(entry, p))));
   const mine = () => upper.target === 1 && clips.has(upper.key);
   /** Where they point: on `target`'s head, kept as it is now unless tracked */
-  const fixed = target === undefined ? null : { point: { ...target.point }, y: target.position.y + target.anim.headY };
+  const fixed =
+    target === undefined ? null : { point: { ...target.point }, y: target.position.y + target.anim.headHeight.y };
   /** Tracked, whether they see `target`: out of sight, they point where it was last seen, drawn in */
   const followed = track === true && target !== undefined ? inSight.follow(w, npc.key, target.key) : null;
   /** A gun held up whilst crouched, not raised, gives way */
@@ -1620,7 +1641,7 @@ async function poseUpper(
 
       if (track && target !== undefined && fixed !== null) {
         Object.assign(fixed.point, unseen && followed !== null ? followed.sight.lastSeen : target.point);
-        if (unseen === false) fixed.y = target.position.y + target.anim.headY;
+        if (unseen === false) fixed.y = target.position.y + target.anim.headHeight.y;
       }
       if (fixed !== null && (face.aim === null || face.aim === ownAim)) {
         face.aim = ownAim = { at: fixed.point, rate: 1, untilRest: false };
@@ -2047,6 +2068,7 @@ export async function spawn(
 
   // support e.g. `spawn rob at:$( pick 1 )`
   opts.npcKey ??= getFirstUnknownNaked(opts) ?? (api.isTtyAt(0) ? "npc" : "npc-");
+  if (booleanJsOptSomewhere.has(opts.npcKey)) throw Error(`${opts.npcKey}: an option's name, never an npc's`);
 
   /** prevent spawns into rooms where max-walkers is reached i.e. confined spaces */
   const spawnUnderMax = async (o: JshCli.SpawnOpts) => (throwOnMaxWalkers(w, o), w.npc.spawn(o));
@@ -2464,7 +2486,7 @@ function namedNpcs(
  */
 export function getFirstUnknownNaked(opts: Record<string, any>) {
   return keys(opts).find(
-    (key) => typeof opts[key] === "boolean" && !(key in booleanJsOptSomewhere) && !key.startsWith("-"),
+    (key) => typeof opts[key] === "boolean" && !booleanJsOptSomewhere.has(key) && !key.startsWith("-"),
   );
 }
 
@@ -2475,35 +2497,35 @@ export function getFirstUnknownNaked(opts: Record<string, any>) {
  */
 function getLastUnknownNaked(opts: Record<string, any>) {
   return keys(opts).findLast(
-    (key) => typeof opts[key] === "boolean" && !(key in booleanJsOptSomewhere) && !key.startsWith("-"),
+    (key) => typeof opts[key] === "boolean" && !booleanJsOptSomewhere.has(key) && !key.startsWith("-"),
   );
 }
 
 /** Naked args (no colon, no hyphen prefix) not in `booleanJsOptSomewhere`, in order */
 export function getUnknownNakeds(opts: Record<string, any>) {
   return keys(opts).filter(
-    (key) => typeof opts[key] === "boolean" && !(key in booleanJsOptSomewhere) && !key.startsWith("-"),
+    (key) => typeof opts[key] === "boolean" && !booleanJsOptSomewhere.has(key) && !key.startsWith("-"),
   );
 }
 
 /** Forbid certain npcKeys as bare specifiers (over approximation) */
-const booleanJsOptSomewhere = {
-  all: true,
-  along: true,
-  backstep: true,
-  backwards: true,
-  cancel: true,
-  dead: true,
-  detail: true,
-  facing: true,
-  faint: true,
-  far: true,
-  fast: true,
-  force: true,
-  held: true,
-  nav: true,
-  near: true,
-  point: true,
-  shuffle: true,
-  strafe: true,
-};
+const booleanJsOptSomewhere = new Set([
+  "all",
+  "along",
+  "backstep",
+  "backwards",
+  "cancel",
+  "dead",
+  "detail",
+  "facing",
+  "faint",
+  "far",
+  "fast",
+  "force",
+  "held",
+  "nav",
+  "near",
+  "point",
+  "shuffle",
+  "strafe",
+]);

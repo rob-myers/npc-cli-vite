@@ -26,11 +26,11 @@ Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of
 
 - **The player's `c`.** Standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles
   half and full crouch (`crouchKey`), but not whilst something in front holds them down.
-- **Dropping for a passer.** Half crouched, they drop to a full crouch for someone close in front whom their lean would
-  meet, coming at them or walked into, or for a wall, jamb or shut door close ahead (`lowerForPasser`, `passerConfig`).
-  They rise once clear for `backSecs` (1.5s). `w.npc.loweredFor` holds who is down for that. Held by a wall alone
-  (`w.npc.wallLowered`), they rise as soon as it is clear, e.g. turned away: its cast is steady, where passers come
-  and go.
+- **Dropping for a passer.** Half crouched, they drop to a full crouch for anyone in the box in front that their lean
+  would meet, as the physics worker finds (`w.physics.boxHits`, `docs/workers.md`), unless dead or lying. Or for a
+  wall, jamb or shut door close ahead (`lowerForPasser`, `passerConfig`). They rise `backSecs` (1.5s) after someone was
+  last there, and at once for a wall alone, e.g. turned away: its cast is steady, where passers come and go.
+  `w.npc.loweredFor` holds who is down, and when someone was last there.
   - Raised, the arm's last cast says what is ahead instead (`w.phasers.wallAhead`), so no ray is added. An obstacle
     counts only if a half-crouched gun cannot clear it, so low cover never holds them down. Lowered, the navmesh is
     cast, and any obstacle counts. So raising by low cover brings them up to a half crouch as the cast lands.
@@ -44,9 +44,9 @@ Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of
 
 ![heights, from the side](combat/heights.svg)
 
-The head's pivot (`anim.headY`, from `w.npc.headYByPose`) is 1.18m up stood, 0.91m half crouched and 0.73m fully
-crouched. The gun at full aim is `gunBelowHead` (0.07m) under it. `headY` eases to a new pose's height over its fade
-(`headYGoal`), so a raised gun rises with the body.
+The head's pivot (`anim.headHeight.y`, from `w.npc.headYByPose`) is 1.18m up stood, 0.91m half crouched and 0.73m fully
+crouched. The gun at full aim is `gunBelowHead` (0.07m) under it. `headHeight.y` eases to a new pose's height over its fade
+(`headHeight.goal`), so a raised gun rises with the body.
 
 - **Raised, they stay crouched.** `Phasers` skips its stance, and the aim's clips play over the head and arms as on the
   move. The arms are corrected for the crouch's lean (`leanOfUpper`), so the gun is level.
@@ -588,7 +588,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/components/use-world-player.ts` | the player's `c` (`crouchKey`) |
 | `ui/world/src/components/use-nearby-npcs.ts` | `w.npc.near`: whom an arm is tested against |
 | `cli/src/jsh/world/core.ts` | jsh `aim`, `fire`, `lower`, `stow`, and a pointing arm's draw-in (`poseUpper`, `isNpcAlong`, `isWallAlong`) |
-| `ui/world/src/components/npc-animation.ts` | crouching (`setCrouch`, `crouchLevel`, `rising`), `headY`, the upper clips (`setUpper`, `reswapUpper`, `support`), hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
+| `ui/world/src/components/npc-animation.ts` | crouching (`setCrouch`, `crouchLevel`, `rising`), `headHeight`, the upper clips (`setUpper`, `reswapUpper`, `support`), hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
 | `ui/world/src/components/npc-flinch.ts` | a jolt from a shot, and a hit's held lean (`flinch`, `tickFlinch`) |
 | `ui/world/src/components/npc-clutch.ts` | a hand on the wound (`takeClutch`, `tickClutch`) |
 | `ui/world/src/components/NpcGhost.tsx` | ghost: a dot screen, `w.npcGhost` |
