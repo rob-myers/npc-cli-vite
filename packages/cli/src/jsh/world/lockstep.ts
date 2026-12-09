@@ -118,22 +118,28 @@ async function record(w: JshCli.WorldState, killed: Promise<void>) {
   const doors = Object.fromEntries(
     Object.values(w.door.byKey).map((d) => [d.gdKey, w.door.openRatioArray[d.instanceId]]),
   );
-  if ((await restart(w, { start, doors }, killed)) === false) return null; // killed
-  if (w.gameTime.step === null) throw Error("lockstep record: switched off whilst starting");
+  /** Asks the moves made whilst they are put at their start, e.g. clicks whilst paused, which its second pass would end */
+  const askDeferred = deferInput(w);
+  try {
+    if ((await restart(w, { start, doors }, killed)) === false) return null; // killed
+    if (w.gameTime.step === null) throw Error("lockstep record: switched off whilst starting");
 
-  const rec: Recording = {
-    mapKey: w.mapKey,
-    hz: 1 / step,
-    ...{ start, doors, npcKeys: Object.keys(w.n), moves: [], steps: [] },
-  };
-  w.gameTime.resetStalls();
-  recorded = rec;
-  const input = onInput(w, (opts) => rec.moves.push({ step: rec.steps.length, opts: copyOf(opts) }));
-  w.e.addKeyedTick(lockstepKey, () => rec.steps.push(stateOf(w, rec.npcKeys)));
-  recording = () => {
-    input.unwrap();
-    w.e.keyedTick.delete(lockstepKey);
-  };
+    const rec: Recording = {
+      mapKey: w.mapKey,
+      hz: 1 / step,
+      ...{ start, doors, npcKeys: Object.keys(w.n), moves: [], steps: [] },
+    };
+    w.gameTime.resetStalls();
+    recorded = rec;
+    const input = onInput(w, (opts) => rec.moves.push({ step: rec.steps.length, opts: copyOf(opts) }));
+    w.e.addKeyedTick(lockstepKey, () => rec.steps.push(stateOf(w, rec.npcKeys)));
+    recording = () => {
+      input.unwrap();
+      w.e.keyedTick.delete(lockstepKey);
+    };
+  } finally {
+    askDeferred(); // after `onInput`, so recorded at step 0, where a replay asks them
+  }
   return `lockstep recording ${start.length} npcs, until lockstep stop or replay`;
 }
 
@@ -295,6 +301,24 @@ function switchOff(w: JshCli.WorldState) {
 function orphans(w: JshCli.WorldState) {
   w.e.keyedTick.delete(lockstepKey);
   w.e.move = baseMove(w);
+}
+
+/**
+ * Defers each input move, asked outside a tick and not by a behaviour (`auto`).
+ * Returns what asks them, through `w.e.move` as it then is
+ */
+function deferInput(w: JshCli.WorldState) {
+  const move = baseMove(w);
+  const deferred: (() => void)[] = [];
+  const wrapped: Wrapped = (opts) =>
+    w.ticking === true || opts.auto === true
+      ? move(opts)
+      : new Promise<void>((resolve, reject) => void deferred.push(() => void w.e.move(opts).then(resolve, reject)));
+  w.e.move = Object.assign(wrapped, { base: move });
+  return () => {
+    if (w.e.move === wrapped) w.e.move = move;
+    for (const ask of deferred.splice(0)) ask();
+  };
 }
 
 /** `w.e.move` as the World made it, beneath any wrapper of ours */
