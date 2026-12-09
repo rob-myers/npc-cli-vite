@@ -18,7 +18,7 @@ export function victimBoneOf(nodeName: string) {
   return nodeName.startsWith(victimPrefix) ? nodeName.slice(victimPrefix.length) : null;
 }
 
-/** The victim's half of the paired clip `name`, e.g. `attack_maul_victim` */
+/** The victim's half of the paired clip `name`, e.g. `attack_stumble_back_victim` */
 export function victimClipOf(name: string) {
   return `${name}_victim`;
 }
