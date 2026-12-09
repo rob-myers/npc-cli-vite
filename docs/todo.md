@@ -30,7 +30,8 @@
   - 🚧 alt look ui
 
 - 🚧 SCP attacks, one each
-  - 🚧 scp-017 (shadow, small): engulf, spreads over the victim, who sinks and is gone
+  - ✅ scp-017 (shadow, small): engulf, leaps on as them, see-through, then darkens and they are gone
+    - also `act kate mimic:mtf-1`
   - scp-035 (mask): possess, both hands to the victim's face
   - scp-049 (plague doctor): a touch to the chest, and the victim drops dead
   - scp-049-2a / 2b (zombies): one shared clip, grab and claw or bite
