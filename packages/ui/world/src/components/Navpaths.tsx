@@ -1,4 +1,5 @@
 import { useStateRef } from "@npc-cli/util";
+import { hashText } from "@npc-cli/util/legacy/generic";
 import { useFrame } from "@react-three/fiber";
 import { crowd as crowdApi } from "navcat/blocks";
 import { useContext, useEffect } from "react";
@@ -64,9 +65,13 @@ export function Navpaths() {
             const points = [[x, z], ...agent.corners.map(({ position: p }) => [p[0], p[2]])] as [number, number][];
             // lines alone, no disc per corner, as each takes an instance of Debug's shared mesh
             // biome-ignore format: succint
-            polylines.set(`navpaths-corners:${npc.key}`, { points, color: cornersColor[w.themeKey], discRadius: 0, width: cornerWidth[w.themeKey] });
+            polylines.set(`navpaths-corners:${npc.key}`, { points, color: npcColor(npc.key, w.themeKey), discRadius: 0, width: cornerWidth[w.themeKey] });
             if (marked.has(npc.key)) continue;
-            polylines.set(`navpaths-dst:${npc.key}`, { points: [[tx, tz]], color: markColor, discRadius });
+            polylines.set(`navpaths-dst:${npc.key}`, {
+              points: [[tx, tz]],
+              color: npcColor(npc.key, w.themeKey),
+              discRadius,
+            });
             labels.set(`navpaths-dst:${npc.key}`, { x: tx, y: tz, text: npc.key });
           }
         }
@@ -164,8 +169,10 @@ const discRadius = 0.05;
 /** A corners line's width, in metres: wider on a light floor */
 const cornerWidth = { "dark-theme": 0.012, "light-theme": 0.024 } as const;
 const markColor = "#fbbf24";
-/** Darker on a light floor */
-const cornersColor = { "dark-theme": "dodgerblue", "light-theme": "#0a1f80" } as const;
+/** Their corners and destination: a hue from their key, spread by the golden angle, darker on a light floor */
+function npcColor(npcKey: string, themeKey: keyof typeof cornerWidth) {
+  return `hsl(${Math.round(((hashText(npcKey) >>> 0) * 137.508) % 360)}, 80%, ${themeKey === "dark-theme" ? 60 : 30}%)`;
+}
 
 /** A point on the floor, labelled */
 export type NavpathsMark = {
