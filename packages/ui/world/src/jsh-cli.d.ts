@@ -239,12 +239,6 @@ declare namespace JshCli {
         way: null | StumbleWay;
       }
     | {
-        /** Held by `by`, let go as a shot met either of them — see `w.e.carryInterrupt` */
-        key: "grab-interrupted";
-        npcKey: string;
-        by: string;
-      }
-    | {
         /** About to look at (if close enough), then fade onto, a free doable */
         key: "npc-pre-do";
         npcKey: string;
@@ -377,31 +371,6 @@ declare namespace JshCli {
 
   /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `down` is knocked over. `wait` for its effect to end — see `w.e.shove` */
   type ShoveOpts = { npcKey: string; at: string; down?: boolean; wait?: boolean; by?: number };
-
-  /** `npcKey` walks up to `at` and lifts them, held until let go — see `w.e.grab` */
-  type GrabOpts = {
-    npcKey: string;
-    at: string;
-    /** Cancelled, e.g. by a jsh kill, before they are held: it puts them down */
-    task?: import("@npc-cli/util").Task;
-    /** Whilst true on its way to them, e.g. their jsh job paused, it stops, to start afresh */
-    paused?: () => boolean;
-    /** Runs up to them */
-    fast?: boolean;
-  };
-
-  /** How `npcKey` lets go of whom it holds — see `w.e.letGo` */
-  type LetGoOpts = {
-    npcKey: string;
-    /** Put down alive, else let go to escape, thrown down dead or unconscious, or laid down dead or unconscious unseen */
-    as: "put-down" | "escape" | "thrown" | "thrown-unconscious" | "dead" | "unconscious";
-  };
-
-  /** What becomes of whom an npc carried off — see `w.e.carryDecide` */
-  type CarryOutcome = "kill" | "unconscious" | "escape";
-
-  /** A shot meeting `npcKey`, one of a pair, `carrier` holding `victim` — see `w.e.carryInterrupt` */
-  type CarryMeet = { npcKey: string; carrier: string; victim: string; outcome: ShotOutcome };
 
   /** Which way a shove stumbles them, in their own frame */
   type StumbleWay = "back" | "forward" | "left" | "right";

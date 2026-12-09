@@ -60,8 +60,7 @@ function syncUprightIdle(anim: NpcAnimation, idle: NonNullable<Npc["uprightIdle"
  */
 function uprightShare(anim: NpcAnimation, idle: NonNullable<Npc["uprightIdle"]>) {
   if (anim.pose === defaultIdleAnimationClipKey && anim.idleClip === idle.drawn) return 0;
-  const { pair, acting } = anim.attack;
-  if (acting !== null || pair?.role === "attacker") return 1;
+  if (anim.attack.acting !== null) return 1;
   if (idle.until > anim.w.gameTime.now()) return 1; // someone close ahead lately, e.g. stopping or turning: `syncCloseAhead`
   return anim.moving === true ? uprightConfig.moving : 0;
 }

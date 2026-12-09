@@ -43,7 +43,6 @@ import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import { NpcAnimation } from "./npc-animation";
 import { setOverlayBackfaces } from "./npc-material";
-import { agentShift } from "./npc-pair";
 
 export class Npc {
   key: string;
@@ -936,8 +935,7 @@ export class Npc {
     agent.maxAcceleration = pinned ? 0 : agentConfig.maxAcceleration.idle;
     if (pinned === false) return;
     [agent.velocity, agent.desiredVelocity].forEach((v) => v.fill(0));
-    const { x, z } = agentShift(this); // holding someone, it stands midway
-    [this.position.x, this.position.z] = [agent.position[0] - x, agent.position[2] - z]; // where each tick puts them back
+    [this.position.x, this.position.z] = [agent.position[0], agent.position[2]]; // where each tick puts them back
   }
 }
 

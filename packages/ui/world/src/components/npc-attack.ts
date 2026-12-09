@@ -72,15 +72,5 @@ export type Attack = {
   /** A statue's held frame of an attacker's clip: its rest until it next moves — see `statueFrames` */
   statue: null | { key: AnimationClipKey; secs: number };
   /** Holding someone, or held by them — see `npc-pair` */
-  pair: null | {
-    with: Npc;
-    role: "attacker" | "victim";
-    twist?: number;
-    lie?: Geom.VectJson;
-    up?: number;
-    /** Holding them, the clip it holds them by, pulled in or not — see `tickCarrying` */
-    hold?: AnimationClipKey;
-    /** Its agent from its feet, in its own frame: midway to their body in the hold */
-    mid?: Geom.VectJson;
-  };
+  pair: null | { with: Npc; role: "attacker" | "victim"; twist?: number; lie?: Geom.VectJson; up?: number };
 };

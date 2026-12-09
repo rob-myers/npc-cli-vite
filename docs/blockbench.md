@@ -129,15 +129,6 @@ An attack clip keys both rigs, else the victim's alone, e.g. a stumble (see The 
   - Each loop is paced by `shoveConfig.stumbleStride`, measured in the game: twice a planted foot's sweep. Re-measure it after editing one.
 - **Braces.** `attack_brace_{back,forward,left}` teeter from the ankles and catch themselves, the feet planted. The impulse travels down: the chest, then the stomach, then the hips. They reach the way they are pushed, never towards the shover, nor much to either side: check the victim's box over the clip against its rest pose.
 
-- **The grab.** `attack_grab_stand` lifts them, chest to chest. `attack_grab_hold` loops from its last frame, them struggling in its arms: the attacker's rest whilst it holds them, its arms laid over its gait whilst it walks. `attack_grab_drop` shoves them off its chest, and they fall back. Each loads with `current.glb` (`isLazyClip`).
-  - `attack_grab_hold_back` is that hold leaning back, for someone in front: its stomach and chest bend back, and they move with its chest, fitted numerically. Their thighs swing in to counter it, so their head and feet come in by about a third.
-  - `attack_grab_release` lets go before the end: they are lowered onto their feet and step back to `pairAt`, both ending in `breathe`. Its arms drop first, theirs spreading a little to clear them.
-  - `attack_grab_hang` loops limp in its arms: their limbs sway a little, lagging as a rag doll's.
-  - The hold is chest to chest, both heads bent back. Its arms swing out round their sides, then bend in behind their back. The pose was found numerically: the lowest whose cubes enter theirs by under 1 px.
-  - Their dangle is simulated: each limb a damped spring, driven by the hold's sway.
-  - The drop ends exactly on `die_back`'s last frame, keyed from the same origin, so the corpse takes over without a pop.
-  - `attack_grab_sit` lifts them from a seat into the hold, for a later grab off a chair.
-
 ## The run
 
 `run` is a `0.752` s loop covering `gaitStride.run` (2.23 m) a cycle. Its legs were solved, not keyed by hand, so a planted foot never slides. One model pixel is about `0.053` m in game.

@@ -68,7 +68,6 @@ import { emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./
 import type { BoxAhead } from "./npc-geometry";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
-import { agentShift } from "./npc-pair";
 import { pastVia } from "./npc-walk";
 import useNearbyNpcs from "./use-nearby-npcs";
 import { WorldContext } from "./world-context";
@@ -381,9 +380,8 @@ export default function NPCs() {
           if (npc.hardPinned === true) {
             agent.updateFlags = 0; // neither steered nor separated: see `setHardPin`
             // back from where the crowd's collisions pushed them, so a walker gives way instead
-            const shift = agentShift(npc); // holding someone, it stands midway
-            agent.position[0] = npc.position.x + shift.x;
-            agent.position[2] = npc.position.z + shift.z;
+            agent.position[0] = npc.position.x;
+            agent.position[2] = npc.position.z;
             if (npc.isMoving() === true) npc.setHardPin(true); // a walk begun whilst pinned ends at once
             npc.anim.speed = 0;
             // moved by hand, e.g. stumbling, their body follows into a doorway's sensor
@@ -395,9 +393,8 @@ export default function NPCs() {
           agent.updateFlags = arriving === true ? arrivingUpdateFlags : movingUpdateFlags;
           agent.obstacleAvoidanceQuery.fold = state.fold;
 
-          const shift = agentShift(npc);
-          npc.position.x = agent.position[0] - shift.x;
-          npc.position.z = agent.position[2] - shift.z;
+          npc.position.x = agent.position[0];
+          npc.position.z = agent.position[2];
           const [vx, , vz] = agent.velocity;
           const speed = Math.hypot(vx, vz);
           npc.anim.speed = speed; // paces the gait — after arriving too, whilst it fades out
@@ -886,8 +883,7 @@ export default function NPCs() {
       syncCloseAhead(npc) {
         const idle = npc.uprightIdle;
         if (idle === null) return;
-        // holding someone, always, so its head clears them
-        if (npc.anim.attack.pair?.role === "attacker" || state.whoInBox(npc, "upright") !== undefined) {
+        if (state.whoInBox(npc, "upright") !== undefined) {
           idle.until = w.gameTime.now() + poseConfig.holdSecs;
         }
       },

@@ -39,5 +39,3 @@ Predicates over npcs are Sets and Maps by npcKey in `/shared/map/{mapKey}/pred` 
 - `act park` records via `parked.mark`. A move, respawn or removal unparks.
 - `padded` beside it is the same for `act pad`: by npcKey, the room they were stood with to walk right round them (`by`, from walls and from others).
 - An npc is parked or padded, never both.
-
-Carrying someone off is not an `act` verb but jsh `grab rob with:scp-1000` (`docs/scp-attacks.md`, Grab and carry).

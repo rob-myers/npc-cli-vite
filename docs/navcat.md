@@ -17,7 +17,6 @@ An npc's agent radius is `npc.agentRadius`: `npcDims.agentRadius` (0.2m), times 
 - Separation goes by distance alone. Only collision uses the radii, pushing two apart to their sum.
 - Door areas and the physics body stay sized for the usual radius, as a big body is no wider.
 - Arrival slows within twice an agent's radius, so a bigger one eases in from further out.
-- Holding someone, an npc's agent stands midway to their body, wide enough for both, under the same cap (`agentShift`, `npc-pair.ts`). The npc stands that far behind it. Letting go puts it back.
 
 ## Short moves
 

@@ -2514,7 +2514,6 @@ const booleanJsOptSomewhere = new Set([
   "along",
   "backstep",
   "backwards",
-  "calmly",
   "cancel",
   "dead",
   "detail",

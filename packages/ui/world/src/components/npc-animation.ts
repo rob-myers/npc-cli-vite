@@ -43,7 +43,6 @@ import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { hitDowned, newAttack, tickDowned, tickStatueHold } from "./npc-attack";
-import { tickCarrying } from "./npc-carry";
 import { newClutch, takeClutch, tickClutch } from "./npc-clutch";
 import { restoreDead } from "./npc-death";
 import {
@@ -324,10 +323,7 @@ export class NpcAnimation {
 
   /** What they stand, sit or lie in at rest: the hurt clip whilst there is one */
   get restKey() {
-    const { statue, pair } = this.attack;
-    // holding someone, its hold, unless it stands upright for it on its own idle — see `tickCarrying`
-    const held = this.npc.uprightIdle === null ? pair?.hold : undefined;
-    return this.hurt?.key ?? statue?.key ?? held ?? keyOf(this.idleClip);
+    return this.hurt?.key ?? this.attack.statue?.key ?? keyOf(this.idleClip);
   }
 
   get w(): UseStateRef<import("./World").State> {
@@ -1429,7 +1425,6 @@ export class NpcAnimation {
     tickLean(this, delta);
     tickStatueHold(this);
     tickHeld(this, delta);
-    tickCarrying(this);
     this.mixer.update(delta);
     const dy = this.headHeight.goal - this.headHeight.y;
     if (dy !== 0) this.headHeight.y += Math.sign(dy) * Math.min(Math.abs(dy), this.headHeight.rate * delta);
@@ -2029,16 +2024,6 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_stumble_forward_victim",
   "attack_stumble_left_victim",
   "attack_stumble_right_victim",
-  "attack_grab_stand",
-  "attack_grab_stand_victim",
-  "attack_grab_turn",
-  "attack_grab_turn_victim",
-  "attack_grab_turn_mirror",
-  "attack_grab_turn_mirror_victim",
-  "attack_grab_drop",
-  "attack_grab_drop_victim",
-  "attack_grab_release",
-  "attack_grab_release_victim",
 ]);
 
 /** A pose stood still in, whose feet a stance may hold apart */
@@ -2156,14 +2141,7 @@ const upperTracks = new WeakMap<
   { tracks: Map<string, THREE.Interpolant>; torso: THREE.Interpolant[]; adds: boolean; levels: boolean }
 >();
 /** Clips whose stomach and chest keys are ADDED to the pose's torso, moving it. Any other's only say how its arms lean */
-const upperAddsTorso = new Set<string>([
-  "sit_reach",
-  "phaser_aim_tuck",
-  "phaser_aim_draw_in",
-  // carrying, leant back as held still, so their head clears whom they hold
-  "attack_grab_hold",
-  "attack_grab_hold_back",
-]);
+const upperAddsTorso = new Set<string>(["sit_reach", "phaser_aim_tuck", "phaser_aim_draw_in"]);
 /** `upperAddsTorso` clips whose arms hold as keyed on the clip's own torso, e.g. level whilst a crouch leans */
 const upperLevelsArms = new Set<string>(["phaser_aim_draw_in"]);
 /** The chest stays the pose's, though its lean is the clip's — see `tickUpper` */
