@@ -1,6 +1,5 @@
 #!/bin/sh
 set -e
-. .githooks/env.sh
 
 echo "Generating gen-starship-sheets..."
 pnpm gen-starship-sheets
