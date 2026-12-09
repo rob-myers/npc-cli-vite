@@ -404,7 +404,7 @@ export default function NPCs() {
           }
 
           state.lowerForPasser(npc); // half crouched, someone or a wall close ahead
-          if (npc.uprightIdle != null) state.syncCloseAhead(npc); // moving too, for `tickUpright`
+          if (npc.uprightIdle != null) state.syncCloseAhead(npc); // moving too, for `tickLean`
 
           if (!npc.isMoving()) {
             if (speed < 0.05) {
@@ -1212,7 +1212,7 @@ export type State = {
   lowerForPasser(npc: Npc): void;
   /** Whether a wall, jamb or shut door is close before them, facing `(fx, fz)`: cast again once moved or turned, every `wallSecs` */
   wallAhead(npc: Npc, fx: number, fz: number): boolean;
-  /** Notes whether someone stands close ahead (`uprightIdle.until`), for `tickUpright`. Still, their idle is then the upright one */
+  /** Notes whether someone stands close ahead (`uprightIdle.until`), for `tickLean`. Still, their idle is then the upright one */
   syncCloseAhead(npc: Npc): void;
   /** Keeps every npc's `mrtNode` in step with `w.view.npcMaskMrt` */
   syncOutlineMask(): void;

@@ -170,7 +170,7 @@ export class Npc {
   muzzleAvoid: "flip" | "tuck" = "flip";
   /**
    * Their skin's idle and its drawn-in take, shown until `until` — see `NPCs`' `syncCloseAhead`.
-   * `upright` is the turn between them, laid over whatever plays — see `tickUpright`
+   * `upright` is the turn between them, laid over whatever plays — see `tickLean`
    */
   uprightIdle: null | {
     calm: THREE.AnimationClip;
@@ -904,8 +904,8 @@ export class Npc {
     this.widthScale = Math.min(1, num(meta.scale));
     this.heightScale = this.widthScale * num(meta.height);
     this.skinnedMesh.scale.set(npcScale * this.widthScale, npcScale * this.heightScale, npcScale * this.widthScale);
-    this.anim.headY *= this.heightScale / prevHeight;
-    this.anim.headYGoal *= this.heightScale / prevHeight;
+    this.anim.headHeight.y *= this.heightScale / prevHeight;
+    this.anim.headHeight.goal *= this.heightScale / prevHeight;
     this.headScale = num(meta.head);
     this.setLabelYShift(this.anim.labelShiftFor(this.anim.pose));
     // at most half the crowd's neighbour range, so any two are neighbours before they touch

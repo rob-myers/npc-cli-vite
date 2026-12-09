@@ -1076,7 +1076,7 @@ export const strafeEaseSecs = 0.25;
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
 
-/** A leaning skin's lean back (`tickUpright`): the share of it whilst walking or running free. Attacking or holding someone, all of it */
+/** A leaning skin's lean back (`tickLean`): the share of it whilst walking or running free. Attacking or holding someone, all of it */
 export const uprightConfig = { moving: 0.35 };
 
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */

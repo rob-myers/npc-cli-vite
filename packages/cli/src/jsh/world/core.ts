@@ -1157,7 +1157,7 @@ function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli
   /** A wall by the gun: right of the way they go, else as they face now whilst it is in, e.g. mid-turn */
   const beside = () =>
     npc.roomAhead(npc.point, nodeRef, armInSide, right, right).room < armInSide ||
-    (npc.anim.armIn !== null && npc.anim.isWallByArm());
+    (npc.anim.wall.armIn !== null && npc.anim.isWallByArm());
   npc.anim.setNearWall(room < near ? (ahead ? "ahead" : "beside") : beside() ? "beside" : false, room);
 }
 
@@ -1529,7 +1529,8 @@ async function poseUpper(
   const clips = new Set(postures.flatMap((p) => Object.values(poseClipsOf(entry, p))));
   const mine = () => upper.target === 1 && clips.has(upper.key);
   /** Where they point: on `target`'s head, kept as it is now unless tracked */
-  const fixed = target === undefined ? null : { point: { ...target.point }, y: target.position.y + target.anim.headY };
+  const fixed =
+    target === undefined ? null : { point: { ...target.point }, y: target.position.y + target.anim.headHeight.y };
   /** Tracked, whether they see `target`: out of sight, they point where it was last seen, drawn in */
   const followed = track === true && target !== undefined ? inSight.follow(w, npc.key, target.key) : null;
   /** A gun held up whilst crouched, not raised, gives way */
@@ -1620,7 +1621,7 @@ async function poseUpper(
 
       if (track && target !== undefined && fixed !== null) {
         Object.assign(fixed.point, unseen && followed !== null ? followed.sight.lastSeen : target.point);
-        if (unseen === false) fixed.y = target.position.y + target.anim.headY;
+        if (unseen === false) fixed.y = target.position.y + target.anim.headHeight.y;
       }
       if (fixed !== null && (face.aim === null || face.aim === ownAim)) {
         face.aim = ownAim = { at: fixed.point, rate: 1, untilRest: false };

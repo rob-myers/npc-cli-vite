@@ -157,7 +157,7 @@ export function bodyPart(npc: Npc, part: null | string) {
 export function bodyPartPoint(npc: Npc, part: null | string, out: THREE.Vector3) {
   const found = bodyPart(npc, part);
   if (found === null) {
-    return out.set(npc.position.x, npc.position.y + npc.anim.headY + beamConfig.headAbove, npc.position.z);
+    return out.set(npc.position.x, npc.position.y + npc.anim.headHeight.y + beamConfig.headAbove, npc.position.z);
   }
   found.bone.updateWorldMatrix(true, false); // else a frame stale: the frameloop is on demand
   const end = limbEnds[found.bone.name];

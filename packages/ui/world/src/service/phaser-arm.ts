@@ -189,7 +189,7 @@ export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3)
 }
 
 /** Their gun's height at full aim, stood or crouched */
-export const gunY = (npc: Npc) => npc.anim.headY - phaserConfig.gunBelowHead;
+export const gunY = (npc: Npc) => npc.anim.headHeight.y - phaserConfig.gunBelowHead;
 
 /** The line between their shoulder joints on the ground, as last drawn: else `null` without both bones */
 export function shouldersOf(npc: Npc): null | Seg {
@@ -399,7 +399,7 @@ export function armAimAt(npc: Npc, arm: ArmEntry, on: undefined | Npc, inReach: 
   const ahead = phaserConfig.aimAhead;
   return out.set(
     x - Math.sin(ry) * ahead,
-    y + npc.anim.headY + ahead * Math.tan(arm.pitch ?? 0),
+    y + npc.anim.headHeight.y + ahead * Math.tan(arm.pitch ?? 0),
     z - Math.cos(ry) * ahead,
   );
 }
