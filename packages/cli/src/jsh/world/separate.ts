@@ -459,7 +459,7 @@ function meetingOf(a: JshCli.Npc, b: JshCli.Npc, la: Leg[], lb: Leg[]): null | {
   // nearest now: they part from here on. Only bodies meeting: nearer than `clearance` they just brush past
   if (t === 0 || d >= radiusOf(a) + radiusOf(b)) return null;
   const [qa, qb] = [stateAt(la, t), stateAt(lb, t)];
-  if (comingAt(qa, qb) === false) return null;
+  if (comingAt(wayAt(la, t), wayAt(lb, t)) === false) return null;
   return { at: { x: (qa.x + qb.x) / 2, y: (qa.y + qb.y) / 2 }, t };
 }
 
@@ -523,6 +523,12 @@ function stateAt(legs: Leg[], t: number) {
   }
   const dt = t - leg.t0;
   return { x: leg.x + leg.vx * dt, y: leg.y + leg.vy * dt, vx: leg.vx, vy: leg.vy };
+}
+
+/** The way they go at `t`, else, stood past their last corner, the way they came: their route goes on beyond it */
+function wayAt(legs: Leg[], t: number) {
+  const leg = legs.find((l) => t < l.t1) ?? legs[legs.length - 1];
+  return { vx: leg.vx, vy: leg.vy };
 }
 
 /** Their speed, else `null` when barely moving */
