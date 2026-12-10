@@ -23,6 +23,12 @@ export const newOverBody = () => ({
   root: null as null | Written<THREE.Vector3>,
   /** Metres their root is raised, eased: with both feet on a body they stand on it */
   rise: 0,
+  /** Metres each foot, left then right, is lifted, eased */
+  lift: [0, 0],
+  /** Radians each of thigh, shin and foot, left then right, is turned, eased towards its solve */
+  turns: [0, 0, 0, 0, 0, 0],
+  /** Each foot's last sampled lift, where its sole was and the bodies under it: stood still, it is reused */
+  sampled: [newSampled(), newSampled()],
   /** Whether each foot, left then right, is planted on a body: one landing there jolts it */
   planted: [false, false],
   written: false,
@@ -53,19 +59,58 @@ export function liftOverBody(anim: NpcAnimation) {
  */
 export function tickOverBody(o: OverBody, anim: NpcAnimation, delta: number) {
   const on = o.on.size > 0 && anim.dead !== true && anim.posture === "stand";
-  if (on === false && o.rise === 0) return;
+  o.lift ??= [0, 0]; // none on one from before hmr
+  o.turns ??= [0, 0, 0, 0, 0, 0];
+  o.sampled ??= [newSampled(), newSampled()];
+  const turned = o.turns.some((t) => t !== 0);
+  if (on === false && o.rise === 0 && o.lift[0] === 0 && o.lift[1] === 0 && !turned) return;
+  if (anim.npc.hidden === true) {
+    if (on) overCuboids(o, anim);
+    else {
+      o.lift.fill(0);
+      o.planted.fill(false);
+    }
+    if (o.rise !== o.lift[0]) {
+      o.rise = o.lift[0];
+      anim.npc.syncLabelLift();
+    }
+    return;
+  }
   const { group } = anim.npc;
   if (group === null || findBones(o, anim, group) === false) return;
   o.root?.bone.updateWorldMatrix(true, false);
   for (const bone of o.chain) bone.updateWorldMatrix(false, false);
-  const lifts = on ? [footLift(o, anim, 0), footLift(o, anim, 1)] : [0, 0];
+  /** The way the thighs' parent faces, unlike the group, which is not turned with them */
+  const pelvis = o.legs[0].bone.parent ?? group;
+  const forward = tmpForward.setFromMatrixColumn(pelvis.matrixWorld, 2).setY(0).normalize().negate();
+  /** Walking, where each foot will soon be: it lifts before it gets there */
+  const ahead = anim.moving === true ? tmpAhead.copy(forward).multiplyScalar(corpseConfig.lookAhead) : null;
+  // the bodies under them, found once for both feet
+  tmpBodies.length = 0;
+  if (on)
+    for (const key of o.on) {
+      const other = anim.w.npc.npc[key]?.anim;
+      if (other?.fall?.body?.parts !== undefined) tmpBodies.push(other); // no `parts` on a body from before hmr
+    }
+  const now = on ? [footLift(o, anim, 0, forward, ahead), footLift(o, anim, 1, forward, ahead)] : [0, 0];
+  const { lift: up, settle } = corpseConfig;
+  const lifts = (o.lift = now.map((goal, i) => {
+    const prev = o.lift[i];
+    return goal > prev ? Math.min(goal, prev + delta * up) : Math.max(goal, prev - delta * settle);
+  }));
   /** Fully crouched, they rise to the higher foot as running, since a squat's knee bends no further */
   const squat = anim.crouchLevel === 2;
-  const goal = (squat || (anim.hurry === true && anim.moving === true) ? Math.max : Math.min)(lifts[0], lifts[1]);
-  const [prev, step] = [o.rise, delta * corpseConfig.speed];
-  const rise = (o.rise = THREE.MathUtils.clamp(goal, prev - step, prev + step));
+  const [low, high] = [Math.min(lifts[0], lifts[1]), Math.max(lifts[0], lifts[1])];
+  /** The lower foot's lift: walking, high enough the higher foot's knee can reach the rest */
+  const walkGoal = anim.moving === true ? Math.max(low, high - corpseConfig.legReach) : low;
+  const goal = squat || (anim.hurry === true && anim.moving === true) ? high : walkGoal;
+  const prev = o.rise;
+  const { riseEase, speed, stoodDrop } = corpseConfig;
+  /** Stood with a foot still on it, they sink slowly: off it, at once */
+  const rate = goal < prev && anim.moving !== true && high > 0 ? stoodDrop : speed;
+  const rise = (o.rise = easeTo(prev, goal, delta, riseEase, rate));
   if (rise !== prev) anim.npc.syncLabelLift();
-  if (rise === 0 && lifts[0] === 0 && lifts[1] === 0) return;
+  if (rise === 0 && lifts[0] === 0 && lifts[1] === 0 && !turned) return;
   if (rise > 0 && o.root !== null) {
     const { bone, base, wrote } = o.root;
     const scale = bone.parent === null ? 1 : tmpScale.setFromMatrixScale(bone.parent.matrixWorld).y;
@@ -73,16 +118,36 @@ export function tickOverBody(o: OverBody, anim: NpcAnimation, delta: number) {
     bone.position.y += rise / scale;
     wrote.copy(bone.position);
   }
-  /** The way the thighs' parent faces, unlike the group, which is not turned with them */
-  const pelvis = o.legs[0].bone.parent ?? group;
-  const forward = tmpForward.setFromMatrixColumn(pelvis.matrixWorld, 2).setY(0).normalize().negate();
   // squatting, the lower foot reaches down
   for (const side of [0, 1]) legTurns(o, side, squat ? lifts[side] - rise : Math.max(0, lifts[side] - rise), forward);
   o.legs.forEach((leg, i) => {
+    // a nearly straight leg needs a large turn for a small lift, so its solve leaps
+    o.turns[i] = easeTo(o.turns[i], tmpTurns[i], delta, corpseConfig.legEase, corpseConfig.legTurnRate);
     leg.base.copy(leg.bone.quaternion);
-    leg.wrote.copy(leg.bone.quaternion.premultiply(tmpQuat.setFromAxisAngle(xAxis, tmpTurns[i])));
+    leg.wrote.copy(leg.bone.quaternion.premultiply(tmpQuat.setFromAxisAngle(xAxis, o.turns[i])));
   });
   o.written = true;
+}
+
+/**
+ * Out of sight, each body under them is a uniform cuboid, its box at its highest part's height: no bones are read
+ * or written. Seen again, their lift eases on from here. Stepping onto one still jolts it and is heard
+ */
+function overCuboids(o: OverBody, anim: NpcAnimation) {
+  const { position, key } = anim.npc;
+  let [up, under] = [0, null as null | NpcAnimation];
+  for (const other of o.on) {
+    const corpse = anim.w.npc.npc[other]?.anim;
+    const body = corpse?.fall?.body;
+    if (corpse === undefined || body?.box === undefined) continue; // no `box` on a body from before hmr
+    if (body.box.containsPoint(toBody(position.x - body.x, position.z - body.z, body.ry, tmpPoint)) === false) continue;
+    const top = (body.top ?? 0) * corpseConfig.give + corpseConfig.clear;
+    if (top > up) [up, under] = [top, corpse];
+  }
+  if (under !== null && o.planted[0] === false) jolt(under, position, key);
+  o.planted.fill(under !== null);
+  o.lift.fill(up);
+  o.turns.fill(0);
 }
 
 /** Puts back what `tickOverBody` last wrote, unless something has written over it since */
@@ -139,10 +204,9 @@ function legTurns(o: OverBody, side: number, h: number, forward: THREE.Vector3) 
   /** Where the ankle goes, from the hip */
   const [tf, td] = [f1 + f2, d1 + d2 - h];
   const reach = THREE.MathUtils.clamp(Math.hypot(tf, td), Math.abs(l1 - l2) + 1e-4, l1 + l2);
-  /** `1` if the knee is ahead of the line from hip to ankle, as posed. Nearly straight, ahead, as knees bend */
-  const bend = f1 * d2 - d1 * f2 >= -kneeStraight * l1 * l2 ? 1 : -1;
   const atHip = Math.acos(THREE.MathUtils.clamp((l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach), -1, 1));
-  const thighTo = Math.atan2(tf, td) + bend * atHip;
+  // the knee ahead of the line from hip to ankle, as knees bend: a choice by the pose would flip mid-stride
+  const thighTo = Math.atan2(tf, td) + atHip;
   const shinTo = Math.atan2(tf - l1 * Math.sin(thighTo), td - l1 * Math.cos(thighTo));
   const [thighBy, shinBy] = [turnOf(thighTo - Math.atan2(f1, d1)), turnOf(shinTo - Math.atan2(f2, d2))];
   tmpTurns[at] = thighBy;
@@ -150,14 +214,22 @@ function legTurns(o: OverBody, side: number, h: number, forward: THREE.Vector3) 
   tmpTurns[at + 2] = -shinBy;
 }
 
+/** `from` eased towards `to`, `ease` of the way a second, at most `rate` a second, `to` once close */
+function easeTo(from: number, to: number, delta: number, ease: number, rate: number) {
+  const step = delta * rate;
+  const next = from + THREE.MathUtils.clamp((to - from) * (1 - Math.exp(-delta * ease)), -step, step);
+  return Math.abs(to - next) < 1e-4 ? to : next;
+}
+
 /** An angle's difference as a turn, from `-π` to `π` */
 const turnOf = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
- * Metres a foot lifts so its sole's heel, middle and toe clear the body parts under them by `clear`, up their ramps.
- * Planted there, as its pose has it, after not, the body is jolted
+ * Metres a foot lifts so its sole's heel, middle and toe clear the body parts under them by `clear`, up their ramps,
+ * and the toe `ahead` if given, and `fill` either side, bridging a narrow gap. Planted there, as its pose has it, after not,
+ * the body is jolted
  */
-function footLift(o: OverBody, anim: NpcAnimation, i: number) {
+function footLift(o: OverBody, anim: NpcAnimation, i: number, forward: THREE.Vector3, ahead: null | THREE.Vector3) {
   const foot = o.legs[i * 3 + 2].bone;
   const sole = o.soles[i];
   const mid = sole.getCenter(tmpMid);
@@ -166,23 +238,46 @@ function footLift(o: OverBody, anim: NpcAnimation, i: number) {
   points[1].set(mid.x, sole.min.y, mid.z).applyMatrix4(foot.matrixWorld);
   points[2].set(mid.x, sole.min.y, sole.max.z).applyMatrix4(foot.matrixWorld);
   let [most, under] = [0, null as null | NpcAnimation];
-  for (const p of points)
-    for (const key of o.on) {
-      const other = anim.w.npc.npc[key]?.anim;
-      const body = other?.fall?.body;
-      if (other === undefined || body?.parts === undefined) continue; // no `parts` on a body from before hmr
-      const at = toBody(p.x - body.x, p.z - body.z, body.ry, tmpPoint);
-      if (upRamp(body.hull, at) === 0) continue;
-      for (const part of body.parts) {
-        const up = upRamp(part.hull, at);
-        if (up === 0) continue;
-        under = other;
-        most = Math.max(most, up * (part.top + corpseConfig.clear) - p.y);
+  // stood still, the same bodies under the same sole give the same lift: one test, rather than sampling
+  const last = o.sampled[i];
+  const bodies = tmpBodies.length === 0 ? null : tmpBodies[0].fall?.body;
+  if (
+    anim.moving !== true &&
+    last.bodies === bodies &&
+    last.count === tmpBodies.length &&
+    last.at.distanceToSquared(points[1]) < stillWithin
+  )
+    return last.lift;
+  /** Swinging, the toe where it will soon be: planted, it stays where it is */
+  const looks = ahead !== null && Math.min(points[0].y, points[1].y, points[2].y) > corpseConfig.swingAbove;
+  if (looks) points[3].copy(points[2]).add(ahead);
+  for (let j = 0; j < (looks ? 4 : 3); j++)
+    for (const [f, s] of around) {
+      const p = points[j];
+      // `f` along their facing, `s` across it
+      const x = p.x + forward.x * f - forward.z * s;
+      const z = p.z + forward.z * f + forward.x * s;
+      for (const other of tmpBodies) {
+        const body = other.fall?.body;
+        if (body == null) continue;
+        const at = toBody(x - body.x, z - body.z, body.ry, tmpPoint);
+        if (body.box?.containsPoint(at) === false || upRamp(body.hull, at) === 0) continue; // no `box` before hmr
+        for (const part of body.parts) {
+          if (part.box?.containsPoint(at) === false) continue; // no `box` on a body from before hmr
+          const up = upRamp(part.hull, at);
+          if (up === 0) continue;
+          if (j < 3 && f === 0 && s === 0) under = other; // where the foot is, not ahead nor about
+          most = Math.max(most, up * (part.top * corpseConfig.give + corpseConfig.clear) - p.y);
+        }
       }
     }
   const planted = under !== null && Math.min(points[0].y, points[1].y, points[2].y) < plantedBelow;
   if (under !== null && planted && o.planted[i] === false) jolt(under, points[1], anim.npc.key);
   o.planted[i] = planted;
+  last.at.copy(points[1]);
+  last.lift = most;
+  last.bodies = bodies;
+  last.count = tmpBodies.length;
   return most;
 }
 
@@ -212,13 +307,36 @@ const tmpMid = new THREE.Vector3();
 const tmpPivot = new THREE.Vector3();
 const tmpPoint = new THREE.Vector2();
 const tmpQuat = new THREE.Quaternion();
-/** Sine of the backward bend a posed knee needs to be solved bent back: less, it counts as straight */
-const kneeStraight = Math.sin((10 * Math.PI) / 180);
 
 const tmpScale = new THREE.Vector3();
 const tmpSeg = new THREE.Vector3();
 /** Each leg bone's turn forward about `x`, as `legTurns` solves: their front is `-z` */
 const tmpTurns = [0, 0, 0, 0, 0, 0];
-/** A sole's heel, middle and toe */
-const tmpSoles = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+/** A foot's last sample, none at first */
+function newSampled() {
+  return {
+    at: new THREE.Vector3(Number.NaN),
+    lift: 0,
+    bodies: null as null | undefined | import("../service/corpse-body").CorpseBody,
+    count: 0,
+  };
+}
+
+/** Squared metres a still sole may move and keep its last sample */
+const stillWithin = 0.01 ** 2;
+
+/** The corpses under them this tick */
+const tmpBodies: NpcAnimation[] = [];
+/** A sole's heel, middle and toe, then the toe ahead */
+const tmpSoles = Array.from({ length: 4 }, () => new THREE.Vector3());
+const tmpAhead = new THREE.Vector3();
+/**
+ * Where about a sole point the body is sampled, along their facing and across it — see `corpseConfig.fill`.
+ * Across alone: along it, the sole's own points and the toe ahead already sample it
+ */
+const around = [
+  [0, 0],
+  [0, corpseConfig.fill],
+  [0, -corpseConfig.fill],
+];
 const xAxis = new THREE.Vector3(1, 0, 0);

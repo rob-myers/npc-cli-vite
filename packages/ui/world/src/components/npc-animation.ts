@@ -1090,8 +1090,11 @@ export class NpcAnimation {
     const crouchMove = isCrouch(this.pose) || isCrouch(next) || this.npc.labelMove != null;
     const rising = riseClips.has(next); // their label rises with them, over the whole clip
     const { group } = this.npc;
-    if (stanceConfig.on && group !== null && isStride(this.pose) && isStill(next))
+    if (stanceConfig.on && group !== null && isStride(this.pose) && isStill(next)) {
+      undoOverBody(this.overBody); // as posed: a corpse's lift, held as well, would lift them twice
       takeStance(this.stance, group, this.npc);
+      tickOverBody(this.overBody, this, 0); // and put back at once, else a frame drawn without it
+    }
     this.pose = next;
     this.posture = postureOf(next);
     // sat or lain they are elsewhere, and a hold easing out would slide them on the seat

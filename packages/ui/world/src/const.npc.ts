@@ -623,11 +623,31 @@ export const deathConfig = {
 /** Over a corpse, a sole clears their body by `clear`. Its sensor is `margin` wider */
 export const corpseConfig = {
   clear: 0.03,
-  margin: 0.3,
-  /** Metres in from their body's edge its height ramps up over */
-  ramp: 0.04,
-  /** Metres a second their hips rise or drop, as they step on or off */
-  speed: 2,
+  /** The share of a part's height a foot stands on: a body gives underfoot, so a step onto it is no chair */
+  give: 0.7,
+  /** Metres its sensor reaches past the body: a striding foot lifts before it lands */
+  margin: 0.6,
+  /** Metres in from their body's edge its height ramps up over, so a foot lifts smoothly across it */
+  ramp: 0.1,
+  /** Metres a second their hips rise or drop at most, as they step on or off, easing towards it by `riseEase` a second */
+  speed: 4,
+  riseEase: 12,
+  /** Metres a second their hips drop at most whilst stood on it: their feet shuffling into place never bob them */
+  stoodDrop: 0.15,
+  /** Metres a second a foot's lift eases down, stepping off or over a gap */
+  settle: 1.5,
+  /** Metres a second it eases up: walking, it starts `lookAhead` metres early, so it is up before the body */
+  lift: 3,
+  lookAhead: 0.3,
+  /** Metres a foot's sole is up in its own stride when swinging: only a swinging foot looks ahead, a planted one stays put */
+  swingAbove: 0.03,
+  /** Metres about each sole point the body is sampled too: a gap narrower than twice this, e.g. between legs, holds the foot up */
+  fill: 0.15,
+  /** How quickly each leg's turn follows its solve, a share per second, and its radians a second at most */
+  legEase: 12,
+  legTurnRate: 6,
+  /** Metres a foot lifts by its knee alone: their hips rise to leave the higher foot no more */
+  legReach: 0.2,
 };
 
 /**
