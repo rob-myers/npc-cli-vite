@@ -308,6 +308,10 @@ cost (real ms)
 
 Each plan's lines replace that npc's last, all of a tick's drawn together in one redraw (`flush`, `w.debug.setPolylines`, where `null` removes a line). It asks only for a frame (`w.r3f.invalidate`). `w.view.forceUpdate` would run a tick, whose events queue another `flush`, freezing the page. With `chain`, skips whose walker is sidestep's own mover go unsaid and undrawn: in a crowd there are too many. For a big crowd, `sidestep --debug:rob` keeps it to what involves rob, and `--debug:rob,kate` to either. Choices are World events (`key: "sidestep"`), so `events` shows them too. One `--debug` runs at a time: a new one ends the last (`endDebug`), whose cleanup leaves the new one's listener be.
 
+## Auto-exit
+
+`sidestep` also walks idle npcs out of rooms with `auto-exit`, by default (`leave`, `sidestep leave:false`). See Max walkers in `docs/npc-placement.md`.
+
 ## Walking scenarios
 
 jsh `debug_walks` (`debug-walks.ts`, run by `debug.ts`) walks a crowd through set scenarios, flagging any that go wrong. Run it with `sidestep` and `separate` on, as the default profile has them, and their `--debug` too to see why.
