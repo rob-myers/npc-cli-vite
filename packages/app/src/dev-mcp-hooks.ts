@@ -316,8 +316,8 @@ const bannerId = "dev-mcp-banner";
 const bannerFadeMs = 200;
 /** Top-centre of the page, over every ui. Informative only, so it takes no pointer events */
 const bannerClass =
-  "fixed -translate-x-1/2 z-9999 pointer-events-none select-none flex items-center gap-3 px-3.5 py-2 rounded-md border border-yellow-200/20 bg-neutral-950/85 shadow-lg backdrop-blur-sm font-mono text-[0.65rem] uppercase tracking-[0.25em] whitespace-nowrap text-yellow-200/70 transition-opacity duration-200";
-const spinnerClass = "size-3 shrink-0 rounded-full border-[1.5px] border-current border-b-transparent animate-spin";
+  "fixed -translate-x-1/2 z-9999 pointer-events-none select-none flex items-center gap-4 px-6 py-2.5 rounded border border-yellow-200/30 bg-black/75 font-mono text-sm uppercase tracking-[0.25em] sm:tracking-[0.4em] whitespace-nowrap text-yellow-200/80 transition-opacity duration-200";
+const spinnerClass = "size-4 shrink-0 rounded-full border-2 border-current border-b-transparent animate-spin";
 /** Claude's message under it, e.g. what a demo shows now: see `say` */
 const sayClass = "max-w-md whitespace-normal text-sm normal-case leading-snug tracking-normal text-yellow-50/95";
 
