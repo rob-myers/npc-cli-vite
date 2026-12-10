@@ -489,7 +489,7 @@
         },
         {
           "id": "838a74b8-2a87-4724-83dc-049dac6150fd",
-          "name": "decor point label=fresher max-walkers=1",
+          "name": "decor point label=fresher max-walkers=1 auto-exit",
           "locked": true,
           "visible": true,
           "transform": {

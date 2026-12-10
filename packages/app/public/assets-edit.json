@@ -417,6 +417,7 @@
             "point": true,
             "label": "fresher",
             "max-walkers": 1,
+            "auto-exit": true,
             "img": "label",
             "transform": [0.5, 0, 0, 0.5, 10.1625, 6.275],
             "direction": {"x": 1, "y": 0}
@@ -30624,6 +30625,7 @@
             "point": true,
             "label": "fresher",
             "max-walkers": 1,
+            "auto-exit": true,
             "img": "label",
             "transform": [0.5, 0, 0, 0.5, 10.1625, 6.275],
             "direction": {"x": 1, "y": 0}
@@ -43940,6 +43942,7 @@
             "point": true,
             "label": "fresher",
             "max-walkers": 1,
+            "auto-exit": true,
             "img": "label",
             "transform": [
               0.5,
