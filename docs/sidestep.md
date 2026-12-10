@@ -308,6 +308,27 @@ cost (real ms)
 
 Each plan's lines replace that npc's last, all of a tick's drawn together in one redraw (`flush`, `w.debug.setPolylines`, where `null` removes a line). It asks only for a frame (`w.r3f.invalidate`). `w.view.forceUpdate` would run a tick, whose events queue another `flush`, freezing the page. With `chain`, skips whose walker is sidestep's own mover go unsaid and undrawn: in a crowd there are too many. For a big crowd, `sidestep --debug:rob` keeps it to what involves rob, and `--debug:rob,kate` to either. Choices are World events (`key: "sidestep"`), so `events` shows them too. One `--debug` runs at a time: a new one ends the last (`endDebug`), whose cleanup leaves the new one's listener be.
 
+## Walking scenarios
+
+jsh `debug_walks` (`debug-walks.ts`, run by `debug.ts`) walks a crowd through set scenarios, flagging any that go wrong. Run it with `sidestep` and `separate` on, as the default profile has them, and their `--debug` too to see why.
+
+```sh
+debug_walks                       # lists this map's scenarios
+debug_walks run &                 # runs them all, one line each, then those flagged
+debug_walks run from:12 &
+debug_walks run 41                # one alone
+debug_walks run 41 record:walk-41 # one alone, as a lockstep recording saved by name
+```
+
+- Each map's scenarios are data, `debug-walks.{mapKey}.json`. Only `102-only` has any: 64, in two corridors, a room and doorway `g0d35`.
+- A scenario is `{ name, starts, goals, fast, delays }`, one entry per npc. A `null` goal stays idle.
+- They are head-ons, a line whose leader stops short, walkers through idle npcs, converging, a room swap and the doorway.
+- Each spawns 2 to 5 npcs, `t0` to `t4`, points the camera at them, waits `delays`, then moves them, running if `fast`.
+- It flags a stall (walking under 0.15m/s for 0.5s), a weave (heading over 25° either side of the goal within 2s), a failed move, and a timeout (16s).
+- Follow is off whilst it runs. Whilst Claude drives the page, the "mcp testing" banner names each scenario.
+- A kill removes `t0` to `t4`.
+- `record:` respawns everyone in place first (`lockstepApi.record`), so the recording starts with the scenario's npcs. It leaves lockstep on.
+
 ## Known limits
 
 **Two idle npcs just stopped across a walker's way.** `lockstep play scenario-46` (`V converge n5 r2`): `t4` and `t3` stop side by side in the vertical corridor as `t1` comes, 0.36m apart between bodies, `t4` against the navmesh's edge. `t1` is held up until `t3` steps aside.

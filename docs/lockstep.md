@@ -40,6 +40,7 @@ kate
 - **To check something is repeatable**, replay twice. Both replays should say `identical`.
 - The last recording is kept in localStorage (`lockstep:last`), so it outlives a hot reload or a page load. One over 2M characters as JSON (`maxSavedChars`) is kept in memory alone. A replay refuses one recorded on another map.
 - `lockstep save {name}` keeps it under `lockstep:saved:{name}` too, e.g. one repro per bug.
+- Other jsh records through `lockstepApi` (`record`, `saveAs`), e.g. `debug_walks run 41 record:walk-41` (`docs/sidestep.md`).
 - Idle steps are trimmed as a recording stops: all but `leadSecs` (0.25s) before the first change, and all but `tailSecs` (0.5s) after the last. A restart has everyone long stood (see below), so nothing waits on the time since it.
 - A move asked for during a replay, e.g. a click, is counted and reported, as it may make the replay differ.
 
