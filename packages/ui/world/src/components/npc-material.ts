@@ -4,6 +4,7 @@ import {
   cameraProjectionMatrix,
   cameraViewMatrix,
   colorSpaceToWorking,
+  dot,
   Fn,
   float,
   frontFacing,
@@ -31,7 +32,7 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { skinSliceDims } from "../const.both";
-import { eyesConfig, ghostConfig, npcFxKinds, npcMaterialConfig, shroudConfig } from "../const.npc";
+import { decayConfig, eyesConfig, ghostConfig, npcFxKinds, npcMaterialConfig, shroudConfig } from "../const.npc";
 import { noirTone } from "../service/extra-fx";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
 import { alwaysShownSlot } from "../service/room-slots";
@@ -102,7 +103,7 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   const { skinTex, skinRgb } = skinColor(w, u);
   // ADDED rather than multiplied, so it lights the body rather than tinting whatever the
   // skin happened to be — a dark uniform takes a rim as readily as a pale one
-  const litRgb = shrouded(u, skinRgb)
+  const litRgb = shrouded(u, decayed(u, skinRgb))
     .mul(exposure(w, litAmount, u.roomLit, shared, fold))
     .add(vec3(...npcMaterialConfig.rim.color).mul(rim(fold)));
   // `alphaTestNode` below gives way with this, or the body would be discarded whole the
@@ -260,7 +261,7 @@ function vertexPosition(u: NpcUniforms, isLabel: THREE.Node<"bool">) {
 function skinColor(w: World, u: NpcUniforms) {
   // per pixel their own skin, else `skinMorphIndex`'s: one texture fetch either way
   const skinIndex = mix(u.skinIndexUniform, u.skinMorphIndex, step(bayer4(), u.skinMorph));
-  const skinTex = tslTexture(w.texSkin.tex, uv()).depth(skinIndex);
+  const skinTex = tslTexture(w.texSkin.tex, stripped(u, uv())).depth(skinIndex);
   const { face } = eyesConfig;
   const faceUv = uv().sub(vec2(face.x, face.y)).div(face.size);
   const inFace = step(0, faceUv.x)
@@ -275,6 +276,63 @@ function skinColor(w: World, u: NpcUniforms) {
       .div(slicesPerRow),
   ).depth(skinIndex);
   return { skinTex, skinRgb: mix(skinTex.rgb, eyes.rgb, eyes.a.mul(inFace)) };
+}
+
+/** Their strip of skin here, each `decayConfig.band` texels tall: how far up it, and random numbers of its own */
+function stripOf() {
+  const rows = uv().y.mul(64 / decayConfig.band);
+  const random = (k: number) =>
+    sin(
+      rows
+        .floor()
+        .mul(12.9898)
+        .add(k * 78.233),
+    )
+      .mul(43758.5453)
+      .fract();
+  return { within: rows.fract(), random };
+}
+
+/**
+ * `at` slid sideways by their `decay` effect, strip by strip, as if coming apart. A uniform branch.
+ * Kept within its 4-texel column, so it never reads another face: every face edge is on one
+ */
+function stripped(u: NpcUniforms, at: THREE.Node<"vec2">) {
+  return Fn(() => {
+    const out = vec2(at).toVar();
+    If(u.fxKind.equal(decayKind), () => {
+      const shift = stripOf()
+        .random(1)
+        .sub(0.5)
+        .mul(2 * decayConfig.shift)
+        .mul(u.fxAmount)
+        .div(64);
+      const column = at.x.mul(16).floor().div(16);
+      out.x.assign(at.x.add(shift).clamp(column, column.add(1 / 16 - 1 / 1024)));
+    });
+    return out;
+  })();
+}
+
+/** Their skin decayed, by their `decay` effect: grey, each strip's tone off a little, its seam dark. A uniform branch */
+function decayed(u: NpcUniforms, rgb: THREE.Node<"vec3">) {
+  return Fn(() => {
+    const out = vec3(rgb).toVar();
+    If(u.fxKind.equal(decayKind), () => {
+      const { lean, tint, seam, seamDark, tone } = decayConfig;
+      const { within, random } = stripOf();
+      const grey = vec3(...tint).mul(dot(rgb, vec3(0.2126, 0.7152, 0.0722)));
+      const toned = mix(rgb, grey, lean).mul(
+        random(2)
+          .sub(0.5)
+          .mul(2 * tone)
+          .add(1),
+      );
+      const seamed = toned.mul(mix(float(1), float(seamDark), step(within, seam)));
+      out.assign(mix(rgb, seamed, u.fxAmount));
+    });
+    return out;
+  })();
 }
 
 /**
@@ -359,3 +417,4 @@ const staticKind = npcFxKinds.indexOf("static");
 const noirKind = npcFxKinds.indexOf("noir");
 const ghostKind = npcFxKinds.indexOf("ghost");
 const shroudKind = npcFxKinds.indexOf("shroud");
+const decayKind = npcFxKinds.indexOf("decay");

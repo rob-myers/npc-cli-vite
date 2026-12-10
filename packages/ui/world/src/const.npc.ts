@@ -634,7 +634,7 @@ export const corpseConfig = {
  * Effects an npc may show, by `fxKind`: a skin's `fx` meta, else jsh `fx` — see `docs/skins.md`.
  * Sorted, but `none` stays first: index `0` is the default.
  */
-export const npcFxKinds = ["none", "embers", "ghost", "noir", "shroud", "static"] as const;
+export const npcFxKinds = ["none", "decay", "embers", "ghost", "noir", "shroud", "static"] as const;
 
 /**
  * An `embers` effect's sparks, rising off the body and fading: how many each, metres across, seconds each lasts,
@@ -661,6 +661,20 @@ export const emberConfig = {
 
 /** A shroud's cloth colour (linear): their rim alone shows their shape */
 export const shroudConfig = { color: [0, 0, 0] } as const;
+
+/**
+ * Decay, as scp-035's spent host: their skin leant `lean` of the way to a tinted grey, and cut into strips coming apart.
+ * Each strip is `band` texels tall, slid up to `shift` texels, a `seam` of it darkened by `seamDark`, its tone off by `tone`
+ */
+export const decayConfig = {
+  lean: 0.85,
+  tint: [0.94, 1, 0.9],
+  band: 1.5,
+  shift: 0.6,
+  seam: 0.14,
+  seamDark: 0.45,
+  tone: 0.12,
+} as const;
 
 /** Ghost and static: a shot passes through them, as they become a stipple or a dot screen — see `NpcGhost` */
 export const ghostConfig = {

@@ -551,7 +551,9 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
           className="pointer-events-auto w-[13ch] shrink-0 justify-between border-white/20 bg-black/60 text-white"
           popupClassName="font-mono"
           onChange={(next) => {
+            const amount = w.n[npcKey]?.fxAmount.value;
             w.n[npcKey]?.setSkin(next);
+            w.n[npcKey]?.setFx(fxKind, amount); // the fx picked stays
             w.view.forceUpdate(); // shown even paused
             touch();
           }}
