@@ -9,6 +9,7 @@ import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScre
 import { slotOf } from "../service/room-slots";
 import BreathControls from "./BreathControls";
 import type { AnimationClipKey } from "./NPCs";
+import SkinParts from "./SkinParts";
 import { WorldContext } from "./world-context";
 
 /**
@@ -560,6 +561,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
         />
         <DeleteButton label="remove" onDelete={() => (w.e.removeNpcs(npcKey), w.r3f?.invalidate())} />
       </div>
+      <SkinParts npc={npc} onChange={touch} />
       {npcKey === w.player?.key && <BreathControls w={w} />}
     </>
   );

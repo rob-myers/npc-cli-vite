@@ -7,13 +7,13 @@ import type { Npc } from "./npc";
 import type { State as WorldState } from "./World";
 
 /**
- * How skin `skinKey` looks, for an npc to `morph` into: its size, `scale` times, body shape and skin unless `skin: false`.
- * With `poseOf`, that npc's pose, else the skin's clips. No npc need wear it
+ * How skin `skinKey` looks, for an npc to `morph` into: its size, `scale` times, body shape and skin unless `skin: false`,
+ * with `remap` over it, e.g. its wearer's. With `poseOf`, that npc's pose, else the skin's clips. No npc need wear it
  */
 export function formOf(
   w: UseStateRef<WorldState>,
   skinKey: string,
-  { scale = 1, skin = true, poseOf }: FormOpts = {},
+  { scale = 1, skin = true, remap = "", poseOf }: FormOpts = {},
 ): Form {
   const meta = w.npc.getSkinMeta(skinKey);
   const { width, height } = skinSizeOf(meta);
@@ -24,7 +24,8 @@ export function formOf(
     shape: bodyShapeOf(meta),
     pose: poseOf?.skinnedMesh.skeleton.bones.map((b) => ({ p: b.position.clone(), q: b.quaternion.clone() })) ?? null,
     clips: poseOf === undefined ? skinKey : null,
-    skin: skin ? w.npc.getSkinIndexBySkinKey(skinKey) : null,
+    skin,
+    remap,
   };
 }
 
@@ -36,7 +37,7 @@ export function morph(npc: Npc, form: Form, u: number) {
   if (u <= 0) return;
   const { skeleton, userData } = npc.skinnedMesh;
   /** What their size and shape last were, so a morph held still costs no geometry upload */
-  const sized = `${form.of} ${form.width} ${u}`;
+  const sized = `${form.of} ${form.width} ${form.skin} ${form.remap} ${u}`;
   if (userData.morphed !== sized) {
     userData.morphed = sized;
     const [w, h] = [
@@ -45,6 +46,13 @@ export function morph(npc: Npc, form: Form, u: number) {
     ];
     npc.skinnedMesh.scale.set(npcScale * w, npcScale * h, npcScale * w);
     blendBodyShapes(npc.geometry, skeleton, shapeOf(npc), form.shape, u, npc.w.npc.shapeCache);
+    // their skin and its remap over the npc's own, dithered in: remapped once, then eased by its share
+    const skin = `${form.of} ${form.skin} ${form.remap}`;
+    if (userData.morphSkin === skin) npc.shareSkin(morphBy, u);
+    else {
+      userData.morphSkin = skin;
+      npc.remapSkin(form.skin ? `reset all:${form.of} ${form.remap}` : "reset", { by: morphBy, share: u });
+    }
   }
   // both rigs are one glTF's
   for (const [i, bone] of skeleton.bones.entries()) {
@@ -53,15 +61,14 @@ export function morph(npc: Npc, form: Form, u: number) {
     bone.position.lerp(to.p, u);
     bone.quaternion.slerp(to.q, u);
   }
-  npc.skinMorph.value = form.skin === null ? 0 : u;
-  npc.skinMorphIndex.value = form.skin ?? 0;
   const clips = u >= 0.5 ? form.clips : null;
   if ((npc.clipsFrom ?? null) !== clips) npc.setClipsOf(clips);
 }
 
 /** Their own look back: size, body shape, skin and clips. Their pose is their clip's next tick */
 export function unmorph(npc: Npc) {
-  npc.skinMorph.value = 0;
+  npc.remapSkin("reset", { by: morphBy });
+  delete npc.skinnedMesh.userData.morphSkin;
   npc.syncSkinShape();
   if (npc.clipsFrom != null) npc.setClipsOf(null);
 }
@@ -70,7 +77,10 @@ function shapeOf(npc: Npc) {
   return bodyShapeOf(npc.w.npc.getSkinMeta(npc.skinKey ?? ""));
 }
 
-export type FormOpts = { scale?: number; skin?: boolean; poseOf?: Npc };
+export type FormOpts = { scale?: number; skin?: boolean; remap?: string; poseOf?: Npc };
+
+/** Whose skin patches a morph's are — see `npc.remapSkin` */
+const morphBy = "morph";
 
 /** How an npc looks: see `formOf` */
 export type Form = {
@@ -83,6 +93,8 @@ export type Form = {
   pose: null | { p: THREE.Vector3; q: THREE.Quaternion }[];
   /** The skin whose clips they play, else `null` to keep one's own */
   clips: null | string;
-  /** Their skin's layer, else `null` to keep one's own */
-  skin: null | number;
+  /** Whether their skin shows too, dithered in */
+  skin: boolean;
+  /** A skin remap over it, e.g. its wearer's — see `npc.remapSkin` */
+  remap: string;
 };

@@ -196,7 +196,7 @@ const verbs: Record<string, Verb> = {
     if (skinKey == null) throw Error(`${as}: no such npc or skin`);
     const npc = w.npc.get(ctx.npcKey);
     const rate = 1 / (typeof opts.secs === "number" && opts.secs > 0 ? opts.secs : 1);
-    const form = w.e.formOf(skinKey);
+    const form = w.e.formOf(skinKey, { remap: w.n[as]?.skinRemap }); // their remap too
     const tickKey = `mimic ${npc.key}`;
     /** How far mimicked, `0` to `1`, and which way it goes */
     const s = { u: 0, way: 1, at: w.gameTime.now() };

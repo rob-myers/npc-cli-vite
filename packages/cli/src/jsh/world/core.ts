@@ -10,6 +10,8 @@ import {
   type PoseKey,
   poseConfig,
   psiActions,
+  skinPartGroups,
+  skinParts,
 } from "@npc-cli/ui__world/const.npc";
 import { mapGroupsOf } from "@npc-cli/ui__world/geomorph";
 import { attachmentReach, type GunAttachment, gunAttachments } from "@npc-cli/ui__world/phaser-gun";
@@ -1983,12 +1985,15 @@ export function shield(
  * skin npc:rob as:medic-0
  * skin rob postdoc-0
  * skin rob as:r
+ * skin rob head:medic-1
+ * skin rob faceOverlay:scp-035 arms:d-0
+ * skin rob rightArm:d-0@leftArm
+ * skin rob head:own
+ * skin rob reset
  * ```
+ * A part, e.g. `head:medic-1`, shows another skin's there alone (`npc.remapSkin`). `own` takes it back, `reset` all.
  */
-export async function* skin(
-  { api, args, w }: JshCli.RunArg,
-  opts: { npcKey: string; as?: string } = api.jsArg(args, { npc: "npcKey" }),
-) {
+export async function* skin({ api, args, w }: JshCli.RunArg, opts: SkinOpts = api.jsArg(args, { npc: "npcKey" })) {
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
   if (opts.npcKey === undefined) {
     const keys = w.npc.skin.entries.map((entry) => entry.key);
@@ -2006,6 +2011,16 @@ export async function* skin(
     return;
   }
   const npc = w.npc.get(opts.npcKey);
+  const isPart = (key: string) => {
+    const name = key.replace(/(Base|Overlay)$/, "");
+    return name in skinParts || name in skinPartGroups;
+  };
+  const tokens = keys(opts).flatMap((key) => (isPart(key) ? [`${key}:${opts[key]}`] : []));
+  if (opts.reset === true) tokens.unshift("reset");
+  if (tokens.length > 0) {
+    npc.remapSkin(tokens.join(" "));
+    return void w.view.forceUpdate();
+  }
   const prefix = `${(opts.as ??= getLastUnknownNaked(opts) ?? "robot-0")}`;
   const skinKey = w.npc.findSkinKey(prefix);
   // no match gives the default, which is not what was asked for
@@ -2015,6 +2030,9 @@ export async function* skin(
   npc.setSkin(skinKey);
   w.view.forceUpdate();
 }
+
+/** `skin`'s options: besides these, a part's remap, e.g. `head: "medic-1"` */
+type SkinOpts = { npcKey: string; as?: string; reset?: boolean } & Record<string, unknown>;
 
 /** A skin's meta as its svg title gives it, e.g. `noEyes limbs=0.5`: `eyes` if found, `prefix` only if not its key's */
 function describeSkinMeta(skinKey: string, meta: Meta) {

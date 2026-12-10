@@ -9,6 +9,7 @@ import {
   float,
   frontFacing,
   If,
+  Loop,
   mix,
   modelWorldMatrix,
   mrt,
@@ -24,6 +25,7 @@ import {
   step,
   texture as tslTexture,
   uniform,
+  uniformArray,
   uv,
   vec2,
   vec3,
@@ -32,7 +34,15 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { skinSliceDims } from "../const.both";
-import { decayConfig, eyesConfig, ghostConfig, npcFxKinds, npcMaterialConfig, shroudConfig } from "../const.npc";
+import {
+  decayConfig,
+  eyesConfig,
+  ghostConfig,
+  maxSkinPatches,
+  npcFxKinds,
+  npcMaterialConfig,
+  shroudConfig,
+} from "../const.npc";
 import { noirTone } from "../service/extra-fx";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
 import { alwaysShownSlot } from "../service/room-slots";
@@ -59,9 +69,11 @@ export type NpcUniforms = {
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
   skinIndexUniform: THREE.UniformNode<"float", number>;
-  /** The share of their pixels showing skin `skinMorphIndex` instead, dithered — see `npc-morph` */
-  skinMorph: THREE.UniformNode<"float", number>;
-  skinMorphIndex: THREE.UniformNode<"float", number>;
+  skinPatchCount: THREE.UniformNode<"float", number>;
+  /** Each skin patch's layer, the share of its pixels shown, and the offset its region is read from */
+  skinPatchFrom: SkinPatchArray;
+  /** Each skin patch's region of their skin, `[x, y, width, height]` as shares of it — see `npc.remapSkin` */
+  skinPatchRects: SkinPatchArray;
   /** How much of a stipple a ghost shot has made them — see `NpcGhost` */
   stipple: THREE.UniformNode<"float", number>;
 };
@@ -72,6 +84,8 @@ export type NpcMaterial = NpcUniforms & {
 };
 
 type World = import("@npc-cli/util").UseStateRef<WorldState>;
+
+type SkinPatchArray = ReturnType<typeof uniformArray<"vec4">>;
 
 /** Uniforms every npc's material reads, so a theme or slider change is a value write */
 type NpcShared = { ambient: THREE.Node<"float">; dim: THREE.Node<"float">; sameRoom: THREE.Node<"float"> };
@@ -193,8 +207,15 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     roomLit: uniform(0),
     roomSlot: uniform(alwaysShownSlot, "float"),
     skinIndexUniform: uniform(skinIndex),
-    skinMorph: uniform(0),
-    skinMorphIndex: uniform(0),
+    skinPatchCount: uniform(0),
+    skinPatchFrom: uniformArray(
+      Array.from({ length: maxSkinPatches }, () => new THREE.Vector4()),
+      "vec4",
+    ),
+    skinPatchRects: uniformArray(
+      Array.from({ length: maxSkinPatches }, () => new THREE.Vector4()),
+      "vec4",
+    ),
     stipple: uniform(0),
   };
 }
@@ -259,9 +280,9 @@ function vertexPosition(u: NpcUniforms, isLabel: THREE.Node<"bool">) {
 
 /** Their skin, and their eyes: one slice of their skin's, over the face — see `docs/skin-slices.md` */
 function skinColor(w: World, u: NpcUniforms) {
-  // per pixel their own skin, else `skinMorphIndex`'s: one texture fetch either way
-  const skinIndex = mix(u.skinIndexUniform, u.skinMorphIndex, step(bayer4(), u.skinMorph));
-  const skinTex = tslTexture(w.texSkin.tex, stripped(u, uv())).depth(skinIndex);
+  // one texture fetch, patched or not
+  const { layer, at } = patched(u);
+  const skinTex = tslTexture(w.texSkin.tex, stripped(u, at)).depth(layer);
   const { face } = eyesConfig;
   const faceUv = uv().sub(vec2(face.x, face.y)).div(face.size);
   const inFace = step(0, faceUv.x)
@@ -274,8 +295,34 @@ function skinColor(w: World, u: NpcUniforms) {
     vec2(u.eyesUniform.mod(slicesPerRow), u.eyesUniform.div(slicesPerRow).floor())
       .add(faceUv.clamp(0, 0.999))
       .div(slicesPerRow),
-  ).depth(skinIndex);
+  ).depth(layer);
   return { skinTex, skinRgb: mix(skinTex.rgb, eyes.rgb, eyes.a.mul(inFace)) };
+}
+
+/**
+ * Their skin's layer and uv here, else the last skin patch over it: another skin's, perhaps another of its regions.
+ * Dithered in by its share. A uniform branch: an npc without patches skips it — see `npc.remapSkin`
+ */
+function patched(u: NpcUniforms) {
+  const out = Fn(() => {
+    const own = vec3(u.skinIndexUniform, uv()).toVar();
+    If(u.skinPatchCount.greaterThan(0), () => {
+      const [p, dither] = [uv(), bayer4()];
+      Loop(maxSkinPatches, ({ i }) => {
+        const [r, from] = [u.skinPatchRects.element(i), u.skinPatchFrom.element(i)];
+        // half-open, so a face's neighbour never takes its edge
+        const inX = step(r.x, p.x).mul(step(r.x.add(r.z), p.x).oneMinus());
+        const inY = step(r.y, p.y).mul(step(r.y.add(r.w), p.y).oneMinus());
+        const on = inX
+          .mul(inY)
+          .mul(step(dither, from.y))
+          .mul(step(float(i), u.skinPatchCount.sub(1)));
+        own.assign(mix(own, vec3(from.x, p.add(from.zw)), on));
+      });
+    });
+    return own;
+  })();
+  return { layer: out.x, at: out.yz };
 }
 
 /** Their strip of skin here, each `decayConfig.band` texels tall: how far up it, and random numbers of its own */

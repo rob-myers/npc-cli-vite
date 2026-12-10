@@ -226,6 +226,8 @@ export type PersistedNpc = {
   phaser?: "stowed" | "disarmed" | "armed";
   /** Set whilst they crouched */
   crouch?: "half" | "full";
+  /** Their skin remap, if any, e.g. `head:medic-1` — see `npc.remapSkin` */
+  skinRemap?: string;
 };
 
 /** How the camera frames the floor: its vertical fov, and the metres of floor seen at each zoom stop */

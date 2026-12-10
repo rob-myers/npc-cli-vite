@@ -676,6 +676,33 @@ export const decayConfig = {
   tone: 0.12,
 } as const;
 
+/** scp-035's mask, a skin remap: its skin's head overlay face over the wearer's — see `npc.remapSkin` */
+export const maskConfig = { remap: "faceOverlay:scp-035" } as const;
+
+/**
+ * A skin's parts: each one's base and overlay as `[x, y, width, height]` of its 64px layout, `all` the whole.
+ * Each skin is a layer of the texture array, so a part is the same in each — see `npc.remapSkin`
+ */
+export const skinParts = {
+  all: { base: [0, 0, 64, 64], overlay: null },
+  head: { base: [0, 0, 32, 16], overlay: [32, 0, 32, 16] },
+  face: { base: [8, 8, 8, 8], overlay: [40, 8, 8, 8] },
+  body: { base: [16, 16, 24, 16], overlay: [16, 32, 24, 16] },
+  rightArm: { base: [40, 16, 16, 16], overlay: [40, 32, 16, 16] },
+  leftArm: { base: [32, 48, 16, 16], overlay: [48, 48, 16, 16] },
+  rightLeg: { base: [0, 16, 16, 16], overlay: [0, 32, 16, 16] },
+  leftLeg: { base: [16, 48, 16, 16], overlay: [0, 48, 16, 16] },
+} as const;
+
+/** Parts named together in a skin remap */
+export const skinPartGroups = { arms: ["rightArm", "leftArm"], legs: ["rightLeg", "leftLeg"] } as const;
+
+export type SkinPart = keyof typeof skinParts;
+export type SkinLayer = "base" | "overlay";
+
+/** The most skin patches an npc shows at once: a part's layer each */
+export const maxSkinPatches = 16;
+
 /** Ghost and static: a shot passes through them, as they become a stipple or a dot screen — see `NpcGhost` */
 export const ghostConfig = {
   /** How much of either look their body takes, over `inSecs` as the shot locks on, which waits till then */

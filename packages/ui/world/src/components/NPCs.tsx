@@ -720,8 +720,6 @@ export default function NPCs() {
         mat.npcLit.value = npc.lit === true ? 1 : 0;
         mat.dotScreen.value = npc.dotScreen?.value ?? 0; // undefined on an npc from before hmr
         mat.stipple.value = npc.stipple?.value ?? 0;
-        mat.skinMorph.value = npc.skinMorph?.value ?? 0;
-        mat.skinMorphIndex.value = npc.skinMorphIndex?.value ?? 0;
         mat.roomLit.value = npc.roomLit?.value ?? 0;
         mat.roomSlot.value = npc.roomSlot.value; // fresh uniforms, but they stand where they did
         mat.labelYShiftUniform.value = npc.labelYShiftUniform.value; // ...and their label sits where it did
@@ -730,6 +728,7 @@ export default function NPCs() {
         mat.fxKind.value = npc.fxKind?.value ?? 0; // undefined on an npc from before hmr
         mat.fxAmount.value = npc.fxAmount?.value ?? 1;
         Object.assign(npc, mat);
+        npc.syncSkinPatches?.(); // fresh uniforms, but their patches stay
         npc.epochMs = Date.now(); // invalidate React.Memo
       },
       async spawn({ npcKey, at, as: skinPrefix, angle, facing, dead = false }) {
@@ -1088,6 +1087,7 @@ export default function NPCs() {
       if (skinKey === null) continue;
       npc.setSkin(skinKey);
       npc.syncSkinClips?.(); // their skin's meta may have changed, its key not
+      npc.syncSkinPatches?.(); // the skins' layers may have moved
     }
     w.setNextPending({ gltf: false, skins: false });
   }, [queryData]);
