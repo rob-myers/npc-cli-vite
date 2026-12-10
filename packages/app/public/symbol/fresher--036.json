@@ -23,7 +23,7 @@
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
       "type": "group",
-      "expanded": false,
+      "expanded": true,
       "children": [
         {
           "id": "744c20e4-2968-96bb-45d0-8915c6e7e0c5",
@@ -38,6 +38,19 @@
           "cssTransform": "matrix(1, 0, 0, 1, 9.8, 3.8)"
         },
         {
+          "id": "abcf0d19-a430-4f02-bfa8-5c0c89e1bd86",
+          "name": "decor point do=stand on y=0 idle=wash_hands",
+          "locked": true,
+          "visible": true,
+          "transform": {"a": 0, "b": -1, "c": 1, "d": 0, "e": 17, "f": 36},
+          "type": "image",
+          "srcType": "decor",
+          "srcKey": "arrow",
+          "baseRect": {"width": 6, "height": 6},
+          "offset": {"x": 0, "y": 0},
+          "cssTransform": "matrix(0, -1, 1, 0, 17, 36)"
+        },
+        {
           "id": "c5c92249-dcfb-bed9-4534-00cd9f53de2c",
           "name": "counter--010 y=0.71",
           "locked": true,
@@ -48,6 +61,19 @@
           "baseRect": {"width": 20, "height": 18},
           "offset": {"x": 0, "y": -0.3},
           "cssTransform": "matrix(1, 0, 0, 1, 49.8, 3.8)"
+        },
+        {
+          "id": "bdb946ae-ac52-4d96-8d2c-ad770846ce0c",
+          "name": "decor point do=stand on y=0 idle=wash_hands",
+          "locked": true,
+          "visible": true,
+          "transform": {"a": 0, "b": -1, "c": 1, "d": 0, "e": 57, "f": 36},
+          "type": "image",
+          "srcType": "decor",
+          "srcKey": "arrow",
+          "baseRect": {"width": 6, "height": 6},
+          "offset": {"x": 0, "y": 0},
+          "cssTransform": "matrix(0, -1, 1, 0, 57, 36)"
         },
         {
           "id": "76f52006-fb77-385f-20d9-f981e20a7049",
@@ -106,11 +132,11 @@
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
       "type": "group",
-      "expanded": false,
+      "expanded": true,
       "children": [
         {
           "id": "1ff1e2e9-3e9b-f339-67b1-0ecca6a5ff45",
-          "name": "obstacle table surface y=0.7",
+          "name": "obstacle table surface y=0.7 nav-outset=6",
           "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": -2, "f": -2},
@@ -127,7 +153,7 @@
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
       "type": "group",
-      "expanded": true,
+      "expanded": false,
       "children": [
         {
           "id": "0f74c5f9-9b82-dc55-52f6-767fb3c84da9",

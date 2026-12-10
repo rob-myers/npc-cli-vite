@@ -18,7 +18,7 @@
     },
     {
       "id": "c3d2d9fc-3b0e-4f8f-a085-bb05367d2b57",
-      "name": "obstacle sink",
+      "name": "obstacle sink nav-outset=6",
       "locked": true,
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": -0.5, "f": -0.5},
