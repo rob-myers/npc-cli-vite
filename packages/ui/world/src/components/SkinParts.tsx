@@ -130,7 +130,7 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
                   hover?.part === part ? "text-amber-200" : "text-white/50",
                 )}
               >
-                {part}
+                {part === "face" && !layered ? "mask" : part}
               </span>
               {pickersOf(npc, part, layered).map(({ layer, value, token }) => (
                 <div
@@ -270,7 +270,10 @@ function skinOf(npc: Npc, part: SkinPart, layer: SkinLayer) {
 /** The part hovered, and its layer if a picker of one */
 type Hover = null | { part: SkinPart; layer: null | SkinLayer };
 
-/** The pickers of `part`: one per layer if `layered`, else one for both, `mixed` where they differ */
+/**
+ * The pickers of `part`: one per layer if `layered`, else one for both, `mixed` where they differ.
+ * Simple, the face's sets its overlay alone
+ */
 function pickersOf(npc: Npc, part: SkinPart, layered: boolean) {
   const [base, overlay] = [skinOf(npc, part, "base"), skinOf(npc, part, "overlay")];
   if (layered) {
@@ -279,6 +282,8 @@ function pickersOf(npc: Npc, part: SkinPart, layered: boolean) {
       { layer: "overlay" as const, value: overlay, token: `${part}Overlay` },
     ];
   }
+  // the face's overlay alone, its features or a mask: its base goes with the head
+  if (part === "face") return [{ layer: "overlay" as const, value: overlay, token: "faceOverlay" }];
   const value = skinParts[part].overlay === null || base === overlay ? base : "mixed";
   return [{ layer: null, value, token: part }];
 }
