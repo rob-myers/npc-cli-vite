@@ -498,13 +498,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             : ((await state.besideDoable(dst, npc.point, grKey, doResult.meta.decorKey, null, npc.key)) ??
               // nowhere beside it: from outside its room's door, rather than from wherever they are
               (inRoom || grKey === undefined ? null : state.closestExitFrom(grKey, npc)));
-        if (npc.last.dst !== dst) return;
         /** Up to it first, on their side short of the navmesh's edge, else to its room's doorway */
         const via =
           doorway ??
           (refused && !inRoom
             ? state.closestExitFrom(grKey, npc)
-            : beside && backOff(beside, npc.point, dst, dist.doableFade));
+            : beside && (await backOff(w, beside, npc.point, dst, dist.doableFade)));
+        if (npc.last.dst !== dst) return;
         if (via !== null) {
           if (w.npc.npcToDoable[npc.key] != null) await state.stepOff(npc, via); // off their own first, so they walk
           if (npc.last.dst !== dst) return;
