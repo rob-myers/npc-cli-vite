@@ -2,12 +2,12 @@ import type { UseStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
 import { getNodeByRef, moveAlongSurface } from "navcat";
 import * as THREE from "three/webgpu";
-import { deathConfig, flinchConfig, gaitStride, shoveConfig, statueFrames } from "../const.npc";
+import { deathConfig, flinchConfig, gaitStride, hitConfig, shoveConfig, statueFrames } from "../const.npc";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { endStatueHold, nextTickOr, whileActing } from "./npc-attack";
-import { pushedBack } from "./npc-fall";
+import { pushedBack, sinkClear } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import type { State as WorldState } from "./World";
 
@@ -349,7 +349,14 @@ function roomToStumble(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson,
  * `npc` is knocked over by a push along `dir`: the death fall's fit and clip, alive unless `kill`.
  * Alive, they get up after `downSecs`, done once up (see `npc-attack`). Killed, done once landed
  */
-async function knockDown(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson, kill: boolean, limp: boolean) {
+async function knockDown(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  dir: Geom.VectJson,
+  kill: boolean,
+  limp: boolean,
+  sitUp = false,
+) {
   if (npc.anim.hurt !== null || npc.anim.dead) return; // e.g. shot mid-stumble
   npc.rejectAll(Error("shoved"));
   // a door they may open is opened first, so the fall fits through it
@@ -361,11 +368,38 @@ async function knockDown(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJso
   const at = npc.position.clone().setY(npc.position.y + 1.1);
   if (w.phasers?.isArmed(npc.key)) w.phasers.disarm(npc.key); // as a shot down does
   npc.anim.setHurt(clip, { part: "chest", at, dir: push, outcome: kill ? "kill" : "hit", limp });
-  if (!kill) npc.anim.attack.downed = { until: w.gameTime.now() + shoveConfig.downSecs };
+  if (!kill) npc.anim.attack.downed = { until: w.gameTime.now() + shoveConfig.downSecs, sitUp };
+  if (sitUp) npc.anim.setEyes("shut"); // out cold
   w.e.makeWayFor(npc);
-  // its effect is over once they are back up, or killed, once landed
+  // its effect is over once they are back up, or sat up, or killed, once landed
   if (kill) while (npc.anim.dead && npc.anim.fall?.landed !== true) await w.npc.nextTick();
-  else while (npc.anim.attack.downed !== null || npc.anim.hurt !== null) await w.npc.nextTick();
+  else while (npc.anim.attack.downed !== null || (!sitUp && npc.anim.hurt !== null)) await w.npc.nextTick();
+}
+
+/**
+ * `npc`, put down stood on a corpse, is knocked off it as a shove `down` would along `dir`, the shot's way:
+ * they stumble, fall over out cold, then sit up into `collapsed`. `false` if they are not, e.g. not on one
+ */
+export function knockOff(w: UseStateRef<WorldState>, npc: Npc, part: string, dir?: THREE.Vector3) {
+  const clip = npc.anim.hitClipFor(part, "down", dir);
+  if (dir === undefined || clip !== hitConfig.sink || sinkClear(npc.anim, npc.point) || !canBeShoved(npc)) return false;
+  const len = Math.hypot(dir.x, dir.z) || 1;
+  const push = { x: dir.x / len, y: dir.z / len };
+  const { clearBy, leastBy, fallAt } = shoveConfig;
+  /** Far enough along the push that where they lie and sit up is off it, else as far as it may */
+  const clear =
+    clearBy.find((d) => sinkClear(npc.anim, { x: npc.point.x + d * push.x, y: npc.point.y + d * push.y })) ??
+    clearBy[clearBy.length - 1];
+  /** A stumble's length, so it has gone `clear` as it falls, `fallAt` of its time in: it eases, as `stumble` does */
+  const by = clear / ((4 * fallAt - fallAt ** 4) / 3);
+  const limp = npc.clipsFrom === deathConfig.limpSet;
+  w.events.next({ key: "npc-hit", npcKey: npc.key, part, clip });
+  void w.npc
+    .untilLazyClips()
+    .then(() => stumble(w, npc, push, { by, byKey: npc.key, knocks: true, need: Math.min(by, leastBy), fallAt }))
+    .then(() => knockDown(w, npc, push, false, limp, true))
+    .catch((e) => console.warn("[npc-shove]", e));
+  return true;
 }
 
 /** The doors on the navmesh polys `refs`, e.g. those a slide crossed */

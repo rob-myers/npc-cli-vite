@@ -81,7 +81,11 @@ export type Attack = {
   /** Stumbling from a shove, driven by hand: the crowd's walkers ignore them — see `npc-shove` */
   stumble: null | { way: JshCli.StumbleWay };
   /** Knocked down alive, held on the fall's last frame until `until` in game seconds, then up — see `npc-shove` */
-  downed: null | { until: number };
+  downed: null | {
+    until: number;
+    /** Rising, they go no further than sitting, then sink into `collapsed` — see `anim.sitUp` */
+    sitUp?: boolean;
+  };
   /** A statue's held frame of an attacker's clip: its rest until it next moves — see `statueFrames` */
   statue: null | { key: AnimationClipKey; secs: number };
   /** Holding someone, or held by them — see `npc-pair` */

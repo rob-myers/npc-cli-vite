@@ -1870,6 +1870,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const npc = w.n[npcKey];
         if (npc === undefined || npc.anim.staggering === true) return; // killed already
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
+        // put down stood on a corpse, they are knocked off it — see `knockOff`
+        if (impact?.outcome === "down" && part !== null && npcShove.knockOff(w, npc, part, dir)) return;
         const clip = impact?.outcome === "kill" ? npc.anim.hitClipFor(part, impact.outcome, dir) : null;
         const to = npc.anim.staggerSpot(clip, dir)?.at;
         const from = npc.position.clone();

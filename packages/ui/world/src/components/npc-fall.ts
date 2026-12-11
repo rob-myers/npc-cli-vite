@@ -151,7 +151,8 @@ export function startRise(anim: NpcAnimation) {
     : new THREE.Vector2();
   // as `tickFall` left it: the mixer writes the root only once it moves
   Object.assign(f, { start, from: null, shift, ry: npc.rotation.y, turn: 0, wrote: root.position.clone() });
-  f.rising = { key, hold: end.sub(root.position) };
+  // come round from a fall on a corpse, they rise only as far as sitting — see `anim.sitUp`
+  f.rising = { key, hold: end.sub(root.position), sitUp: anim.attack.downed?.sitUp };
   const up = (anim.hurt = { key, secs: 0, next: null, rate: clearing === null ? 1 : 0 });
   anim.setPose(key, { force: true, fade: hitConfig.fadeInSecs });
   const action = anim.mixer.existingAction(npc.clips[key]);
@@ -361,6 +362,13 @@ function staggerTo(anim: NpcAnimation, clip: AnimationClipKey, dir?: THREE.Vecto
       if (fit !== null) return { at, fit };
     }
   return null;
+}
+
+/** Whether no corpse lies where they would sink at `at`, facing as they do — see `hitConfig.sinkFoot` */
+export function sinkClear(anim: NpcAnimation, at: Geom.VectJson) {
+  const { back, ahead, half } = hitConfig.sinkFoot;
+  const way = { x: -Math.sin(anim.npc.rotation.y), y: -Math.cos(anim.npc.rotation.y) };
+  return stripClear(anim, { x: at.x - back * way.x, y: at.y - back * way.y }, way, back + ahead, half, false);
 }
 
 /** Whether falling from `at` to `side`, turned `turn`, has clear floor for their length, and none of `others` on it */

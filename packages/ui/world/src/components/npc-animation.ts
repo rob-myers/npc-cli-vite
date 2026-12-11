@@ -238,7 +238,7 @@ export class NpcAnimation {
     /** Lying still, where their body lies, for others to step over — see `npc-over-body` */
     body?: null | CorpseBody;
     /** Getting up: their get-up clip, their root held back as it lay, and a clip asked for meanwhile — see `startRise` */
-    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey };
+    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey; sitUp?: boolean };
   };
   /** Risen, the hold on their root, fading with the rise's clip — see `tickSettle` */
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
@@ -516,6 +516,25 @@ export class NpcAnimation {
     if (outcome === "kill" && posture === "stand")
       return deathConfig.die[pushedBack(dir, this.npc.rotation.y) ? "back" : "forward"];
     return sink ? hitConfig.sink : hitConfig.clips[posture][region];
+  }
+
+  /** Off the floor: their corpse's collider gone, the rise's hold let go, back in the crowd on the nearest poly if any */
+  leaveFall(snap: boolean) {
+    removeCorpseCollider(this);
+    finishRise(this, snap);
+    this.fall = null;
+    const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
+    if (near.success === true) this.w.npc.placeNpcAt(this.npc, near);
+  }
+
+  /** Come round from a fall, e.g. put down on a corpse: risen as far as sitting, they sink into `collapsed` there */
+  sitUp() {
+    this.leaveFall(false);
+    const key = (hitConfig.next[hitConfig.sink] ?? hitConfig.sink) as AnimationClipKey;
+    this.hurt = { key, secs: 0, next: null };
+    this.setPose(key, { force: true, fade: deathConfig.sitUpFadeSecs });
+    this.setEyes("scared"); // until released, as a sink is
+    this.w.events.next({ key: "npc-hurt", npcKey: this.npc.key, clip: key, dead: false });
   }
 
   /** Hit whilst collapsed: a stood pain clip would stand them, so they stay down, jolted. Killed, they stop there */
@@ -964,12 +983,7 @@ export class NpcAnimation {
       this.setEyes("open");
       if (this.fall != null) {
         asked = this.fall.rising?.next;
-        removeCorpseCollider(this);
-        finishRise(this, snap);
-        this.fall = null;
-        // back in the crowd, on the nearest poly: none near, they stay where they lie
-        const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
-        if (near.success === true) this.w.npc.placeNpcAt(this.npc, near);
+        this.leaveFall(snap);
       }
     }
     const fade = key !== null ? hitConfig.fadeInSecs : snap ? 0 : undefined;
@@ -1750,6 +1764,8 @@ export class NpcAnimation {
     const { duration } = this.npc.clips[hurt.key];
     if (this.dead === true && hurt.secs >= duration) return; // held on its last frame
     hurt.secs += delta * (hurt.rate ?? 1);
+    if (this.fall?.rising?.sitUp === true && hurt.secs >= (deathConfig.sitUpSecs[hurt.key] ?? duration))
+      return this.sitUp();
     if (hurt.secs < duration && !highEnough(this)) return; // e.g. a crouch asked for blends in early
     if (hurt.next === null) return this.dead === true ? this.holdStill() : this.setHurt(null);
     this.hurt = { key: hurt.next, secs: 0, next: null };

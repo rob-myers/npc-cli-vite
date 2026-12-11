@@ -4,7 +4,7 @@ import { PushPinIcon, TargetIcon, TrashIcon } from "@phosphor-icons/react";
 import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import { doorHeight } from "../const.env";
-import { npcFxKinds } from "../const.npc";
+import { defaultIdleAnimationClipKey, npcFxKinds } from "../const.npc";
 import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScreen } from "../service/overlay";
 import { slotOf } from "../service/room-slots";
 import BreathControls from "./BreathControls";
@@ -457,7 +457,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
 
   return (
     <>
-      {/* one row that never wraps: where they are, their pose and their effect */}
+      {/* one row that never wraps: where they are, their pose, and standing them at rest */}
       <div className="flex max-w-56 items-center gap-1">
         {grKey !== undefined && <Info label="room">{grKey}</Info>}
         <Picker
@@ -472,25 +472,17 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
             touch();
           }}
         />
-        <Picker
-          value={fxKind}
-          options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "no fx" } : kind))}
-          title="fx"
-          titleSide="right"
-          // keeps its width, the pose truncating instead, and looks off until chosen
-          className={cn(
-            "pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white",
-            fxKind === "none" && "opacity-50",
-          )}
-          popupClassName="font-mono"
-          onChange={(next) => {
-            w.n[npcKey]?.setFx(next);
-            w.r3f?.invalidate(); // shown even paused
-            touch();
-          }}
-        />
+        <Tip content="stand: back on their feet, breathing">
+          <Toggle
+            className="shrink-0"
+            disabled={npc.anim.hurt === null && npc.anim.pose === defaultIdleAnimationClipKey}
+            onClick={act(() => npc.anim.showClip(defaultIdleAnimationClipKey))}
+          >
+            stand
+          </Toggle>
+        </Tip>
       </div>
-      {/* one wrapping row: what they have, lit if so, their skin */}
+      {/* one wrapping row: what they have, and what they are doing, lit if so */}
       <div className="flex max-w-56 flex-wrap items-center gap-1">
         {itemToggle("psi")}
         {npcKey === w.player?.key ? (
@@ -546,11 +538,14 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
             {item.text}
           </Toggle>
         ))}
+      </div>
+      {/* one row: their skin, their effect, and removing them */}
+      <div className="flex max-w-56 items-center gap-1">
         <Picker
           value={npc.skinKey ?? ""}
           options={w.npc.skin.entries.map((entry) => entry.key)}
           title="skin"
-          // as wide as the longest key, so a change of skin never rewraps the row
+          // as wide as the longest key, so a change of skin never moves the rest
           className="pointer-events-auto w-[13ch] shrink-0 justify-between border-white/20 bg-black/60 text-white"
           popupClassName="font-mono"
           onChange={(next) => {
@@ -558,6 +553,23 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
             w.n[npcKey]?.setSkin(next);
             w.n[npcKey]?.setFx(fxKind, amount); // the fx picked stays
             w.view.forceUpdate(); // shown even paused
+            touch();
+          }}
+        />
+        <Picker
+          value={fxKind}
+          options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "no fx" } : kind))}
+          title="fx"
+          titleSide="right"
+          // looks off until chosen
+          className={cn(
+            "pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white",
+            fxKind === "none" && "opacity-50",
+          )}
+          popupClassName="font-mono"
+          onChange={(next) => {
+            w.n[npcKey]?.setFx(next);
+            w.r3f?.invalidate(); // shown even paused
             touch();
           }}
         />
@@ -700,10 +712,14 @@ function DeleteButton({ label = "delete", onDelete }: { label?: string; onDelete
     <Tip content={label}>
       <Button
         aria-label={label}
-        className={cn(actionClass, "flex items-center text-red-300", confirming && "ring-1 ring-red-500")}
+        className={cn(
+          actionClass,
+          "flex items-center border border-red-400/50 px-2 py-1 text-red-300 hover:border-red-300",
+          confirming && "ring-1 ring-red-500",
+        )}
         onClick={() => (confirming ? onDelete() : setConfirming(true))}
       >
-        <TrashIcon className="size-3" weight="bold" />
+        <TrashIcon className="size-3.5" weight="bold" />
       </Button>
     </Tip>
   );

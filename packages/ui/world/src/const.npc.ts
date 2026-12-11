@@ -602,6 +602,8 @@ export const hitConfig = {
   } as Partial<Record<ClipKey, ClipKey>>,
   /** Put down stood, a torso hit sinks them where they stand into `collapsed` */
   sink: "collapse" as ClipKey,
+  /** The floor `sink` takes up, along their facing from `back` behind to `ahead`, `half` either side: kept clear of corpses */
+  sinkFoot: { back: 0.25, ahead: 0.65, half: 0.3 },
   /** Seconds a hurt clip fades in over, so its first jolt reads */
   fadeInSecs: 0.08,
 };
@@ -620,6 +622,15 @@ export const deathConfig = {
   byHand: { die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
   >,
+  /** Seconds into each get-up they sit, hips on the floor: one come round goes no further, into `collapsed` */
+  sitUpSecs: {
+    get_up_back: 0.95,
+    get_up_back_mirror: 0.95,
+    get_up_forward: 1.2,
+    get_up_forward_mirror: 1.2,
+  } as Partial<Record<ClipKey, number>>,
+  /** Seconds they blend from sitting up into `collapsed` */
+  sitUpFadeSecs: 0.5,
   /** Revived, they get up by these, by the clip they fell by: one with none is let go at once */
   getUp: {
     die_back: "get_up_back",
@@ -1275,6 +1286,8 @@ export const shoveConfig = {
   downSecs: 3,
   /** How far through its stumble a shove `down` or `kill` falls, still moving */
   fallAt: 0.5,
+  /** Metres one knocked off a corpse may go before falling, the least that clears it first — see `knockOff` */
+  clearBy: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
 } as const;
 
 /** The frame a statue holds of an attacker's clip, never seen to move — see `npc.isStatue` */
