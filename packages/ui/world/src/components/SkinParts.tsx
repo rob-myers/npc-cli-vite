@@ -60,14 +60,14 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
           </button>
         )}
       </div>
-      {/* their remap's code, e.g. `head:medic-1 faceOverlay:scp-035`: copied by its icon, edited by a click */}
+      {/* their remap's code, e.g. `head:medic-1 face+:scp-035`: copied by its icon, edited by a click */}
       {(npc.skinRemap !== "" || editing || open) && (
         <div className="flex min-w-0 items-center gap-1">
           {editing ? (
             <input
               autoFocus
               defaultValue={npc.skinRemap}
-              placeholder="head:medic-1 faceOverlay:scp-035"
+              placeholder="head:medic-1 mask:scp-035"
               spellCheck={false}
               className="min-w-0 flex-1 rounded border border-white/20 bg-black/60 px-1.5 py-0.5 font-mono text-[11px] text-white"
               onBlur={() => setEditing(false)}
@@ -278,12 +278,12 @@ function pickersOf(npc: Npc, part: SkinPart, layered: boolean) {
   const [base, overlay] = [skinOf(npc, part, "base"), skinOf(npc, part, "overlay")];
   if (layered) {
     return [
-      { layer: "base" as const, value: base, token: `${part}Base` },
-      { layer: "overlay" as const, value: overlay, token: `${part}Overlay` },
+      { layer: "base" as const, value: base, token: `${part}-` },
+      { layer: "overlay" as const, value: overlay, token: `${part}+` },
     ];
   }
   // the face's overlay alone, its features or a mask: its base goes with the head
-  if (part === "face") return [{ layer: "overlay" as const, value: overlay, token: "faceOverlay" }];
+  if (part === "face") return [{ layer: "overlay" as const, value: overlay, token: "face+" }];
   const value = skinParts[part].overlay === null || base === overlay ? base : "mixed";
   return [{ layer: null, value, token: part }];
 }

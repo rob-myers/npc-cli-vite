@@ -893,8 +893,8 @@ export class Npc {
   }
 
   /**
-   * Shows other skins' parts over theirs, by tokens `{part}[Base|Overlay]:{skin}[@{part}]`, e.g. `head:medic-1`,
-   * `faceOverlay:scp-035`, `arms:d-0`, `rightArm:d-0@leftArm`. `own` takes a part back, `reset` all of them.
+   * Shows other skins' parts over theirs, by tokens `{part}[-|+]:{skin}[@{part}]`: `-` the base, `+` the overlay, else both.
+   * E.g. `head:medic-1`, `mask:scp-035` (`face+`), `arms:d-0`, `rightArm:d-0@leftArm`. `own` takes a part back, `reset` all.
    * Patches `by` another, e.g. a morph, cover their own, `share` of their pixels dithered in — see `skinParts`
    */
   remapSkin(spec: string, { by, share = 1 }: { by?: string; share?: number } = {}) {
@@ -933,14 +933,14 @@ export class Npc {
     }
   }
 
-  /** Their own skin remap, as `remapSkin` takes it, e.g. `head:medic-1 faceOverlay:scp-035` */
+  /** Their own skin remap, as `remapSkin` takes it, e.g. `head:medic-1 face+:scp-035` */
   get skinRemap() {
     const own = (this.skinPatches ?? []).filter((p) => p.by === undefined);
     const tokens = own.flatMap((p) => {
       const twin = own.find((q) => q.part === p.part && q.layer !== p.layer);
       const both = twin?.skinKey === p.skinKey && twin.from === p.from;
       if (both && p.layer === "overlay") return []; // said once, by its base
-      const layer = both || p.part === "all" ? "" : p.layer === "base" ? "Base" : "Overlay";
+      const layer = both || p.part === "all" ? "" : p.layer === "base" ? "-" : "+";
       return [`${p.part}${layer}:${p.skinKey}${p.from === undefined ? "" : `@${p.from}`}`];
     });
     return tokens.join(" ");
@@ -1072,8 +1072,10 @@ export type SkinPatch = {
 
 /** One token of `remapSkin` as the patches it makes, a `null` skin taking a part back */
 function skinTokenPatches(w: Npc["w"], token: string) {
-  const usage = "{part}[Base|Overlay]:{skin|own}[@{part}]";
-  const [, name, which, value, from] = token.match(/^(\w+?)(Base|Overlay)?:([\w-]+?)(?:@(\w+))?$/) ?? [];
+  const usage = "{part}[-|+]:{skin|own}[@{part}]";
+  // `mask` is the face's overlay. `Base` and `Overlay` are the old `-` and `+`, still in saved maps
+  const [, name, which, value, from] =
+    token.replace(/^mask:/, "face+:").match(/^(\w+?)(-|\+|Base|Overlay)?:([\w-]+?)(?:@(\w+))?$/) ?? [];
   if (name === undefined) throw Error(`skin remap "${token}": expected ${usage}`);
   const parts: readonly SkinPart[] | null =
     name in skinPartGroups
@@ -1085,7 +1087,8 @@ function skinTokenPatches(w: Npc["w"], token: string) {
   if (from !== undefined && !(from in skinParts)) throw Error(`skin remap "${token}": no part "${from}"`);
   const skinKey = value === "own" ? null : w.npc.findSkinKey(value);
   if (skinKey !== null && !skinKey.startsWith(value)) throw Error(`skin remap "${token}": no skin "${value}"`);
-  const layers: SkinLayer[] = which === undefined ? ["base", "overlay"] : [which === "Base" ? "base" : "overlay"];
+  const layers: SkinLayer[] =
+    which === undefined ? ["base", "overlay"] : [which === "-" || which === "Base" ? "base" : "overlay"];
   return parts.flatMap((part) =>
     layers.flatMap((layer) =>
       skinParts[part][layer] === null ? [] : [{ part, layer, from: from as SkinPart | undefined, skinKey }],

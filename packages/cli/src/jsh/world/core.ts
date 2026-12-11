@@ -1986,12 +1986,14 @@ export function shield(
  * skin rob postdoc-0
  * skin rob as:r
  * skin rob head:medic-1
- * skin rob faceOverlay:scp-035 arms:d-0
+ * skin rob mask:scp-035 arms:d-0
+ * skin rob head-:medic-1 body+:d-0
  * skin rob rightArm:d-0@leftArm
  * skin rob head:own
  * skin rob reset
  * ```
- * A part, e.g. `head:medic-1`, shows another skin's there alone (`npc.remapSkin`). `own` takes it back, `reset` all.
+ * A part, e.g. `head:medic-1`, shows another skin's there alone (`npc.remapSkin`): `head-` its base, `head+` its overlay.
+ * `mask` is `face+`. `own` takes it back, `reset` all.
  */
 export async function* skin({ api, args, w }: JshCli.RunArg, opts: SkinOpts = api.jsArg(args, { npc: "npcKey" })) {
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
@@ -2012,8 +2014,8 @@ export async function* skin({ api, args, w }: JshCli.RunArg, opts: SkinOpts = ap
   }
   const npc = w.npc.get(opts.npcKey);
   const isPart = (key: string) => {
-    const name = key.replace(/(Base|Overlay)$/, "");
-    return name in skinParts || name in skinPartGroups;
+    const name = key.replace(/(-|\+|Base|Overlay)$/, "");
+    return name === "mask" || name in skinParts || name in skinPartGroups;
   };
   const tokens = keys(opts).flatMap((key) => (isPart(key) ? [`${key}:${opts[key]}`] : []));
   if (opts.reset === true) tokens.unshift("reset");
