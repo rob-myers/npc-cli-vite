@@ -118,15 +118,21 @@ export function engulfVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
   };
 }
 
-/** scp-049 near: its leather creaking in bursts now and then, more often moving (`level`) */
-export function doctorVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams): HeldVoice {
+/** scp-049 near: murmuring as it studies, a recorded "hmm" or "ahh", and walking, its coat creaking (`level` its speed) */
+export function doctorVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams, sample: Sample): HeldVoice {
   const v = voiceOf(ctx, dest);
+  sample("ponder"); // fetched as it is first heard
   let moving = params.level;
   v.recur(
-    () => about(mix(doctor.creakSecs, moving)),
+    () => about(mix(doctor.waitSecs, moving)),
     () => {
-      const count = 1 + Math.floor(Math.random() * doctor.burst);
-      for (let i = 0, at = ctx.currentTime; i < count; i++, at += 0.15 + Math.random() * 0.6) creak(ctx, v.out, at);
+      const at = ctx.currentTime;
+      if (Math.random() < moving * doctor.creaks) {
+        const count = 1 + Math.floor(Math.random() * doctor.burst);
+        for (let i = 0, t = at; i < count; i++, t += 0.15 + Math.random() * 0.6) creak(ctx, v.out, t);
+      } else {
+        layer(ctx, sample("ponder"), at, v.out, doctor.ponder, between(doctor.rate, Math.random()));
+      }
     },
   );
   return {
@@ -197,12 +203,15 @@ export function sobsVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams
   echo.buffer = echoOf(ctx);
   sob.connect(echo).connect(gain(ctx, sobs.echo)).connect(v.out);
   let moving = params.level;
+  /** Whether it has sobbed yet: the first comes soon after it is heard, as soon as the sobs load */
+  let sobbed = false;
   v.recur(
-    () => about(mix(sobs.burstSecs, moving)),
+    () => (sobbed ? about(mix(sobs.burstSecs, moving)) : between(sobs.firstSecs, Math.random())),
     () => {
       const buffer = sample("sob");
       if (buffer === null) return;
       layer(ctx, buffer, ctx.currentTime, sob, 1, between(sobs.rate, Math.random()));
+      sobbed = true;
     },
   );
   return {
@@ -531,8 +540,11 @@ const shadow = {
 } as const;
 /** scp-035's host's drips a second, still then moving */
 const decay = { dripsPerSec: [0.4, 2], level: 0.18 } as const;
-/** scp-049's seconds between bursts of creaks, still then moving, and the most in a burst */
-const doctor = { creakSecs: [7, 3.5], burst: 3, level: 1 } as const;
+/**
+ * scp-049's: seconds between sounds still then moving, the share that creak at full speed, the most creaks in a burst,
+ * and a recorded murmur's level and rate, slowed to sound older
+ */
+const doctor = { waitSecs: [5, 3], creaks: 0.6, burst: 3, ponder: 0.7, rate: [0.86, 0.94], level: 1 } as const;
 /**
  * The 049-2s': each kind's groan in Hz, how often it rattles and its scream's rate as a roar.
  * Then seconds between groans still then moving, and the vowel's bands
@@ -553,8 +565,15 @@ const ghoul = {
 const ghoulOf = (pick?: number) => ghoul.kinds[pick === 1 ? 1 : 0];
 /** `attack_claw`'s seconds: its swipe, its hands landing as `clawConfig.hitSecs` has it, and the left's lag */
 const claw = { clipSecs: 1.4, swipeSecs: 0.38, hitSecs: 0.5, lagSecs: 0.12, level: 0.9 } as const;
-/** scp-096's sobbing: seconds between, still then moving, its rate, the muffle's cutoff and the echo's share */
-const sobs = { burstSecs: [6, 3], rate: [0.86, 0.92], muffleHz: 1100, echo: 0.4, level: 0.65 } as const;
+/** scp-096's sobbing: seconds between, still then moving, before the first, its rate, the muffle's cutoff and the echo's share */
+const sobs = {
+  burstSecs: [3, 1.8],
+  firstSecs: [0.3, 1],
+  rate: [0.86, 0.92],
+  muffleHz: 1100,
+  echo: 0.4,
+  level: 0.65,
+} as const;
 /** scp-096's screams whilst raging */
 const wail = { level: 0.5 } as const;
 /** `attack_maul`'s seconds, as `maulConfig` has its seize: its roar's rate (else pitch), and a blow every `blowSecs` from `flurrySecs` */

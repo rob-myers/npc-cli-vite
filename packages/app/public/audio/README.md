@@ -70,3 +70,5 @@ Fetched only once an SCP is heard (`wholeBanks`).
 - `tear-0`: "Pound of Flesh 2" by magnuswaker, https://freesound.org/s/528263/.
 - `tear-1`: "Squelching SFX [15]" by SoundDesignForYou, https://freesound.org/s/649971/, at 0.15 s.
 - `tear-2..4`: "Squelching SFX [13]" by SoundDesignForYou, https://freesound.org/s/649973/, at 0.18, 2.11 and 1.32 s.
+- `ponder-0..12`: "Hmm Ahh.wav" by esperar, https://freesound.org/s/170781/, at 0.89, 3.59, 6.40, 9.31, 16.83,
+  19.49, 22.19, 24.41, 26.96, 29.28, 32.73, 35.38 and 38.36 s: scp-049 thinking aloud. Mono 32 kHz 56 kbps.
