@@ -96,6 +96,8 @@ type NpcShared = {
   sameRoom: THREE.Node<"float">;
   /** A baked effect's texture node — see `NpcFxMaps` */
   fxMap: (kind: FxMapKind) => THREE.Node<"vec4">;
+  /** `1` once that map is baked, else its effect is skipped */
+  fxReady: (kind: FxMapKind) => THREE.Node<"float">;
 };
 
 /**
@@ -125,7 +127,7 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   const { skinTex, skinRgb } = skinColor(w, u);
   // ADDED rather than multiplied, so it lights the body rather than tinting whatever the
   // skin happened to be — a dark uniform takes a rim as readily as a pale one
-  const fx = fxMapped(u, shared.fxMap, skinRgb);
+  const fx = fxMapped(u, shared, skinRgb);
   const litRgb = shrouded(u, fx.rgb)
     .mul(exposure(w, litAmount, u.roomLit, shared, fold))
     .add(vec3(...npcMaterialConfig.rim.color).mul(rim(fold)));
@@ -336,11 +338,11 @@ function patched(u: NpcUniforms) {
 }
 
 /** Their skin as rgb and alpha, with an effect baked by `NpcFxMaps`: `decay` or `nerves`. A uniform branch */
-function fxMapped(u: NpcUniforms, fxMap: NpcShared["fxMap"], rgb: THREE.Node<"vec3">) {
+function fxMapped(u: NpcUniforms, { fxMap, fxReady }: NpcShared, rgb: THREE.Node<"vec3">) {
   return Fn(() => {
     const out = vec4(rgb, 1).toVar();
     const t = u.fxAmount;
-    If(u.fxKind.equal(decayKind), () => {
+    If(u.fxKind.equal(decayKind).and(fxReady("decay").greaterThan(0)), () => {
       const { age, cracks, holes, rot } = decayConfig;
       const m = fxMap("decay");
       const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -359,7 +361,7 @@ function fxMapped(u: NpcUniforms, fxMap: NpcShared["fxMap"], rgb: THREE.Node<"ve
       aged.assign(mix(aged, vec3(...cracks.color), step(m.b, t.mul(0.5))));
       aged.assign(mix(aged, vec3(...holes.color), step(m.a, t.mul(holes.share + holes.rim))));
       out.assign(vec4(aged, step(t.mul(holes.share), m.a)));
-    }).ElseIf(u.fxKind.equal(nervesKind), () => {
+    }).ElseIf(u.fxKind.equal(nervesKind).and(fxReady("nerves").greaterThan(0)), () => {
       const m = fxMap("nerves");
       const { sheath, core, flesh } = nervesConfig;
       const kind = m.b.mul(4);

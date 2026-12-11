@@ -1,4 +1,17 @@
-import { attribute, clamp, dot, float, min, mix, select, texture as tslTexture, uv, vec3, vec4 } from "three/tsl";
+import {
+  attribute,
+  clamp,
+  dot,
+  float,
+  min,
+  mix,
+  select,
+  texture as tslTexture,
+  uniform,
+  uv,
+  vec3,
+  vec4,
+} from "three/tsl";
 import * as THREE from "three/webgpu";
 import { decayConfig, nervesConfig } from "../const.npc";
 import { varyingAs } from "../service/tsl";
@@ -13,8 +26,8 @@ export class NpcFxMaps {
   baking = new Set<FxMapKind>();
   /** Each kind's texture node, shared by every npc material, read at `uv()` */
   nodes = new Map<FxMapKind, THREE.TextureNode>();
-  /** Stands in until a kind is first baked, so a material never reads a target before it is drawn */
-  placeholder = createTarget(1);
+  /** Each kind's `1` once baked: until then the npc material skips it, so an npc showing it looks as usual */
+  readies = new Map<FxMapKind, THREE.UniformNode<"float", number>>();
   /** Each kind's target, drawn into before any material reads it, else three remakes its texture under them */
   targets = new Map<FxMapKind, THREE.RenderTarget>();
 
@@ -25,10 +38,6 @@ export class NpcFxMaps {
 
   /** Bakes `kind` off the main thread's critical path: its pipeline is compiled asynchronously */
   async bake(kind: FxMapKind, w: WorldState) {
-    const renderer = w.r3f?.gl as THREE.WebGPURenderer | undefined;
-    const geometry = (w.npc?.gltf?.scene.getObjectByProperty("isSkinnedMesh", true) as THREE.Mesh | undefined)
-      ?.geometry;
-    if (renderer === undefined || geometry === undefined) return;
     this.baking.add(kind);
     const def: FxMapDef = fxMapDefs[kind];
     const material = new THREE.MeshBasicNodeMaterial({
@@ -40,25 +49,40 @@ export class NpcFxMaps {
     });
     let source: THREE.CanvasTexture | undefined;
     try {
+      // until booted a draw whose pipeline is not ready is skipped (`deferPipelines`), so the bake would draw nothing
+      while (!((w.e?.bootedAt ?? 0) > 0)) await new Promise((resolve) => requestAnimationFrame(resolve));
+      const renderer = w.r3f?.gl as THREE.WebGPURenderer | undefined;
+      const geometry = (w.npc?.gltf?.scene.getObjectByProperty("isSkinnedMesh", true) as THREE.Mesh | undefined)
+        ?.geometry;
+      if (renderer === undefined || geometry === undefined) return;
       source = def.source === undefined ? undefined : await loadSource(def.source, def.size);
       material.vertexNode = vec4(uv().x.mul(2).sub(1), uv().y.oneMinus().mul(2).sub(1), 0, 1); // v down, as a texture's rows
       const bind = varyingAs<"vec3">(attribute<"vec3">("position", "vec3"), "vFxBind");
       material.fragmentNode = def.paint(bind, source === undefined ? undefined : tslTexture(source));
-      const mesh = Object.assign(new THREE.Mesh(geometry, material), { frustumCulled: false });
+      // a scene of its own, so compile and draw share a cache key, else the draw makes its pipeline again, synchronously
+      const scene = new THREE.Scene().add(Object.assign(new THREE.Mesh(geometry, material), { frustumCulled: false }));
       const camera = new THREE.OrthographicCamera();
-      await renderer.compileAsync(mesh, camera);
-      const [before, face, level, mrt] = [
-        renderer.getRenderTarget(),
-        renderer.getActiveCubeFace(),
-        renderer.getActiveMipmapLevel(),
-        renderer.getMRT(),
-      ];
-      renderer.setMRT(null);
-      renderer.setRenderTarget(this.target(kind));
-      renderer.render(mesh, camera);
-      renderer.setRenderTarget(before, face, level);
-      renderer.setMRT(mrt);
+      /** Runs `fn` drawing into the target, restoring the renderer's at once, so no frame of the World's lands in it */
+      const intoTarget = <T>(fn: () => T) => {
+        const [before, face, level, mrt] = [
+          renderer.getRenderTarget(),
+          renderer.getActiveCubeFace(),
+          renderer.getActiveMipmapLevel(),
+          renderer.getMRT(),
+        ];
+        renderer.setMRT(null);
+        renderer.setRenderTarget(this.target(kind));
+        try {
+          return fn();
+        } finally {
+          renderer.setRenderTarget(before, face, level);
+          renderer.setMRT(mrt);
+        }
+      };
+      await intoTarget(() => renderer.compileAsync(scene, camera)); // for the target, read as it starts
+      intoTarget(() => renderer.render(scene, camera));
       this.node(kind).value = this.target(kind).texture; // the same texture on a re-bake
+      this.ready(kind).value = 1;
       this.baked.add(kind);
       w.r3f?.invalidate();
     } finally {
@@ -70,8 +94,15 @@ export class NpcFxMaps {
 
   node(kind: FxMapKind) {
     let node = this.nodes.get(kind);
-    if (node === undefined) this.nodes.set(kind, (node = tslTexture(this.placeholder.texture)));
+    // its own 1px stand-in until baked: kinds sharing one would share one binding, each reading the first baked
+    if (node === undefined) this.nodes.set(kind, (node = tslTexture(createTarget(1).texture)));
     return node;
+  }
+
+  ready(kind: FxMapKind) {
+    let ready = this.readies.get(kind);
+    if (ready === undefined) this.readies.set(kind, (ready = uniform(0)));
+    return ready;
   }
 
   /** What each channel of `kind`'s map does in the npc material, for the debug menu's **fx maps** */

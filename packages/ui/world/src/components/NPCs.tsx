@@ -147,7 +147,8 @@ export default function NPCs() {
       createMaterials(pickId, skinIndex) {
         const { ambientNode: ambient, dimNode: dim, sameRoomNode: sameRoom } = state;
         const fxMap = (kind: FxMapKind) => state.fxMaps.node(kind);
-        const mat = createNpcMaterial(w, pickId, skinIndex, { ambient, dim, sameRoom, fxMap });
+        const fxReady = (kind: FxMapKind) => state.fxMaps.ready(kind);
+        const mat = createNpcMaterial(w, pickId, skinIndex, { ambient, dim, sameRoom, fxMap, fxReady });
         setOverlayBackfaces(mat, state.getSkinMeta(state.getSkinKeyBySkinIndex(skinIndex) ?? ""));
         return mat;
       },

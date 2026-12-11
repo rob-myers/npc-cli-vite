@@ -35,10 +35,13 @@ An effect painted on the body is baked once into a 256px texture in the skin's u
 - **The bake** draws the model at its uvs, each fragment given its bind position. A kind's `paint` turns that into rgba: noise, a distance, e.g. from the spine, or what a drawing holds there.
   - `decay` is noise alone: stain, grime and hole noise, and the distance to a crack.
   - `nerves` reads its drawing, packing each texel's kind (sheath, core, muscle, striation) into one channel, beside the spread from the spine.
-- **On first use.** Nothing is made at boot but a 1px placeholder. A kind bakes the first time an npc shows it (`npc.setFx`), its pipeline compiled asynchronously, and its node then points at its target for good.
+- **On first use.** Nothing is made at boot but a 1px placeholder for each. A kind bakes the first time an npc shows it (`npc.setFx`), its pipeline compiled asynchronously, and its node then points at its target for good. Until then the material skips that effect (`fxReady`), so the npc looks as usual.
 - **Pitfalls**, each met once.
   - A target is drawn into before any material reads it. Else three remakes its texture as an attachment, and the materials' binding goes stale: they show nothing, or noise.
   - A re-bake draws into the same target. Never dispose one a material is bound to.
+  - Each kind has its own placeholder. Two sharing one share one binding in the material, so both read whichever was baked first.
+  - A bake waits for the World to boot. Before, `deferPipelines` skips a draw whose pipeline is not ready, so it would draw nothing, and an npc restored with `decay` would show no body at all.
+  - It compiles with its target set, and draws a `Scene`, not a bare mesh. Else the draw cannot use the compiled pipeline and makes another synchronously, a stall on a cold GPU.
   - Its rows run down, as a texture's: the bake puts uv `v` at the top. The wrong way round, the head reads the legs.
   - `resetMaterials` alone leaves the mesh on its old material, so `setFx` then changes nothing. Respawn the npc instead.
 - **Seeing them.** The World menu's debug **fx maps** shows each map in use as stored, then its channels alone (`FxMapsModal`, `service/debug.tsx`).
