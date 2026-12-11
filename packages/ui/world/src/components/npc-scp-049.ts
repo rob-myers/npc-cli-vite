@@ -5,7 +5,7 @@ import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { nextTickOr, whileActing } from "./npc-attack";
 import { formOf, morph, unmorph } from "./npc-morph";
-import { attachPair, letGoAt, pairAtOf, settlePair } from "./npc-pair";
+import { attachPair, letGoAt, pairAtOf, pairOf, settlePair } from "./npc-pair";
 import { approach, canBeShoved, glide, unpin } from "./npc-shove";
 import type { State as WorldState } from "./World";
 
@@ -23,16 +23,6 @@ export async function touch(w: UseStateRef<WorldState>, { npcKey, at, signal }: 
 export async function claw(w: UseStateRef<WorldState>, { npcKey, at, signal }: JshCli.ClawOpts) {
   const [by, victim] = await pairOf(w, npcKey, at, "claw");
   await whileActing(by.anim, clawNow(w, by, victim, signal), victim);
-}
-
-/** The attacker and their victim, once the attack clips have loaded and its last attack is done, else why not */
-async function pairOf(w: UseStateRef<WorldState>, npcKey: string, at: string, verb: string) {
-  await w.npc.untilLazyClips();
-  const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
-  if (by === victim) throw Error(`cannot ${verb} themself`);
-  await by.anim.attack.acting; // e.g. still letting go
-  if (!canBeShoved(victim)) throw Error(`not ${verb}able`);
-  return [by, victim] as const;
 }
 
 /** Whether `victim`'s skin is immune to `by`'s, by its meta `immune`, e.g. `immune=scp-049` */
@@ -78,7 +68,7 @@ async function touchNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal
 /** `victim` falls dead, limp, away from `by` */
 function dieLimp(w: UseStateRef<WorldState>, victim: Npc, by: Npc) {
   victim.rejectAll(Error("touched"));
-  w.e.revokeItem(victim.key, "phaser"); // so no 049-2 rises armed
+  if (w.phasers?.isArmed(victim.key)) w.phasers.disarm(victim.key);
   const away = new THREE.Vector3(victim.position.x - by.position.x, 0, victim.position.z - by.position.z).normalize();
   const at = victim.position.clone().setY(victim.position.y + 1.5);
   victim.anim.setHurt(deathConfig.die.back, { part: "head", at, dir: away, outcome: "kill", limp: true });
@@ -104,6 +94,7 @@ async function riseAs(w: UseStateRef<WorldState>, npc: Npc, into: string, byKey:
   unmorph(npc);
   if (!lying()) return; // revived meanwhile: still themselves
   npc.setSkin(into);
+  if (w.e.hasItem(npc.key, "phaser")) w.phasers?.stow(npc.key); // a 049-2 carries it holstered
   npc.revive();
   w.events.next({ key: "npc-cured", npcKey: npc.key, by: byKey, as: into });
 }

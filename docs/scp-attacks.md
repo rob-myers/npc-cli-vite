@@ -81,8 +81,8 @@ scp-049 lays a bare hand on its victim's cheek, and they die, then rise a 049-2 
 
 - **Immune.** A skin whose meta names it in `immune`, e.g. the mtf skins' `immune=scp-049`, fails `immune`.
 - **The touch.** It walks up, glides into the clip's own gap and pins them (`attachPair`), so skin really meets skin. `attack_touch` reaches its right hand round from behind it to their cheek at `touchSecs`, holding it whilst they stiffen and shudder, their knees then softening.
-- **Death.** At `letGoSecs` it lets go and they fall dead, limp (`die_brain_dead`). Their phaser is taken away (`revokeItem`), so no 049-2 is armed.
-- **Rising.** On game time, outliving the act: once landed and `riseAfterSecs` lain, they morph into a 049-2 over `morphSecs` (`npc-morph.ts`), take its skin, and get up as one. Which, of `turnInto`, is `w.gameTime.random()`'s, so `lockstep` replays it. It emits `npc-cured`.
+- **Death.** At `letGoSecs` it lets go and they fall dead, limp (`die_brain_dead`), a drawn phaser lowered.
+- **Rising.** On game time, outliving the act: once landed and `riseAfterSecs` lain, they morph into a 049-2 over `morphSecs` (`npc-morph.ts`), take its skin, and get up as one, any phaser stowed (`w.phasers.stow`). Which, of `turnInto`, is `w.gameTime.random()`'s, so `lockstep` replays it. It emits `npc-cured`.
 - **Paused or killed** before `touchSecs`, it lets go, no harm done, and `act` begins again once resumed. After, the touch is done: they die and rise all the same.
 
 ## The claw
@@ -92,6 +92,21 @@ act scp-049-2a attack:kate
 ```
 
 A 049-2 lurches up and claws them (`npc-scp-049.ts`, `clawConfig`): it walks within both radii and `reachGap`, turns to them, and glides so `attack_claw`'s hands land on their chest at `hitSecs`. They take a hit there, a flinch and a hand to the wound, and recover. It emits `npc-clawed`. Paused or killed before it lands, it stops.
+
+## The maul
+
+```sh
+act scp-096 attack:kate
+```
+
+scp-096 screams, sprints at them and tears them down dead (`npc-scp-096.ts`, `maulConfig`). Any npc in scp-096's skin may.
+
+- **Rage.** It wears the clip set `scp_096_rage` (`npc.setClipsOf`), turns to them and plays `scp_096_scream`, its face uncovered and its arms raised high overhead, folded as they pass its front. Those within `screamClear` are moved off first.
+- **Sprint.** It runs at `sprintScale` times its pace, again should they get away, at most `tries` times. Anyone its body would meet within `pushAhead` ahead is knocked aside with a stumble (`stumbleOff`), the player too, so a doorway never holds it (`pushAside`). Held up `stallSecs`, e.g. beside someone at a corner, anyone touching it is knocked away.
+- **Walkers.** Its arms reach past the crowd's radius as it runs, so whilst it sprints its radius is `rageRadius`, and its neighbours are found twice that far out (`agent.collisionQueryRange`, for it alone). The crowd keeps walkers off its arms. It closes the last steps at its own radius.
+- **Maul.** It glides into the clip's own gap and pins them (`attachPair`). `attack_maul` seizes them at `seizeSecs`, rains blows on them, then drags them to their knees. At `letGoSecs` they fall dead, backwards, a drawn phaser lowered. It emits `npc-mauled`.
+- **Calm.** However it ends, it gives back its own clips, pace and radius.
+- **Paused or killed** before the seize, it calms, no harm done, and `act` begins again once resumed. After, they die all the same. Killed mid-sprint it runs on a few steps as it slows.
 
 ## Techniques
 

@@ -125,7 +125,7 @@ export async function glide(
 }
 
 /** `by` walks within `reach` of `victim` with nothing between them: straight up, else round by the navmesh. Else `out of reach` */
-export async function approach(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach: number) {
+export async function approach(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach: number, { fast = false } = {}) {
   const [dx, dz] = [by.position.x - victim.position.x, by.position.z - victim.position.z];
   const unit = Math.hypot(dx, dz) || 1;
   const to = { x: victim.position.x + (reach * dx) / unit, y: victim.position.z + (reach * dz) / unit };
@@ -135,7 +135,7 @@ export async function approach(w: UseStateRef<WorldState>, by: Npc, victim: Npc,
   let walking = true;
   let stopped: unknown = null;
   void w.e
-    .move({ npcKey: by.key, to: lineClear(by, victim) ? to : victim.point, shuffle: false }) // a walk up, never a shuffle
+    .move({ npcKey: by.key, to: lineClear(by, victim) ? to : victim.point, shuffle: false, fast }) // never a shuffle
     .catch((e) => (stopped = e))
     .finally(() => (walking = false));
   while (walking && !ready()) await w.npc.nextTick();

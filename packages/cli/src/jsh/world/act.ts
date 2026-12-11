@@ -30,6 +30,7 @@ import { padded, parked } from "./pred";
  * act d-0 mask:d-1
  * act scp-049 attack:kate
  * act scp-049-2a attack:kate
+ * act scp-096 attack:kate
  * act mtf-0 mimic:mtf-2
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 shove:d-0
@@ -249,6 +250,7 @@ const verbs: Record<string, Verb> = {
    * `at:<npcKey>`: an SCP's own attack, by its skin.
    * - scp-049 touches `at`, who dies and rises a 049-2.
    * - scp-049-2 claws them.
+   * - scp-096 screams, sprints at them and mauls them dead.
    *
    * Paused before it lands, they let go, and begin again once resumed
    */
@@ -618,6 +620,7 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
   "scp-049": (w, opts) => w.e.touch(opts),
   "scp-049-2a": (w, opts) => w.e.claw(opts),
   "scp-049-2b": (w, opts) => w.e.claw(opts),
+  "scp-096": (w, opts) => w.e.maul(opts),
 };
 
 /** Seconds the mask's old host stands brain dead before its new host shoves them dead */

@@ -209,6 +209,8 @@ export const fromAnimationClipKey = {
   attack_grab_turn_mirror_victim: true,
   attack_mask: true,
   attack_mask_victim: true,
+  attack_maul: true,
+  attack_maul_victim: true,
   attack_shove: true,
   attack_touch: true,
   attack_touch_victim: true,
@@ -307,7 +309,10 @@ export const fromAnimationClipKey = {
   scp_096_backwards: true,
   scp_096_breathe: true,
   scp_096_breathe_avoid: true,
+  scp_096_rage_breathe: true,
+  scp_096_rage_run: true,
   scp_096_run: true,
+  scp_096_scream: true,
   scp_096_shuffle: true,
   scp_096_strafe_left: true,
   scp_096_strafe_right: true,
@@ -805,6 +810,35 @@ export const clawConfig = {
   hitSecs: 0.5,
 } as const;
 
+/** scp-096's rage and maul (`act … attack:`): it screams, sprints at them and tears them down — see `docs/scp-attacks.md` */
+export const maulConfig = {
+  /** Clip set it wears whilst raging, e.g. `scp_096_rage_run` */
+  rageSet: "scp_096_rage",
+  /** Its agent's pace whilst raging, times its own */
+  sprintScale: 1.6,
+  /** Its agent's radius whilst it sprints, past its reach, so the crowd keeps walkers off its arms */
+  rageRadius: 0.6,
+  /** Metres within which others are moved off before it screams, its arms raised */
+  screamClear: 0.8,
+  /** Times it runs at them, should they get away */
+  tries: 3,
+  /** Metres ahead within which those its body would meet are knocked aside as it sprints */
+  pushAhead: 1,
+  /** Seconds held up before anyone touching it is knocked away, and before one knocked aside may be again */
+  stallSecs: 0.4,
+  repushSecs: 1.5,
+  /** Metres they stumble aside */
+  pushBy: 0.9,
+  /** Seconds it glides into the clip's own gap, turning to them */
+  glideSecs: 0.3,
+  /** Seconds the victim takes to ease into their place, facing it */
+  settleSecs: 0.5,
+  /** Seconds into `attack_maul` its hands seize them: after this, nothing saves them */
+  seizeSecs: 0.35,
+  /** Seconds into it that it lets go, and they fall dead */
+  letGoSecs: 2.5,
+} as const;
+
 export const maskConfig = {
   remap: "face+:scp-035",
   skinKey: "scp-035",
@@ -899,6 +933,8 @@ export const fadeSecs: Record<
   attack_grab_turn_mirror_victim: {},
   attack_mask: {},
   attack_mask_victim: {},
+  attack_maul: {},
+  attack_maul_victim: {},
   attack_shove: {},
   attack_touch: {},
   attack_touch_victim: {},
@@ -997,7 +1033,10 @@ export const fadeSecs: Record<
   scp_096_backwards: {},
   scp_096_breathe: {},
   scp_096_breathe_avoid: {},
+  scp_096_rage_breathe: {},
+  scp_096_rage_run: {},
   scp_096_run: {},
+  scp_096_scream: {},
   scp_096_shuffle: {},
   scp_096_strafe_left: {},
   scp_096_strafe_right: {},

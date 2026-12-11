@@ -35,6 +35,7 @@ import * as npcMask from "./npc-mask";
 import * as npcMorph from "./npc-morph";
 import * as npcReach from "./npc-reach";
 import * as npcScp049 from "./npc-scp-049";
+import * as npcScp096 from "./npc-scp-096";
 import * as npcShove from "./npc-shove";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
@@ -392,6 +393,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       mask(opts) {
         return npcMask.mask(w, opts);
+      },
+      maul(opts) {
+        return npcScp096.maul(w, opts);
       },
       morph(npcKey, form, u = 1) {
         const npc = w.npc.get(npcKey);
@@ -1082,6 +1086,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-masked":
           case "npc-cured":
           case "npc-clawed":
+          case "npc-mauled":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":
@@ -2127,6 +2132,8 @@ export type State = {
   claw(opts: JshCli.ClawOpts): Promise<void>;
   /** `npcKey`, wearing scp-035's mask, passes it to `at`, and is left brain dead — see `npc-mask` */
   mask(opts: JshCli.MaskOpts): Promise<void>;
+  /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead — see `npc-scp-096` */
+  maul(opts: JshCli.MaulOpts): Promise<void>;
   /** The doors they hold keys to, if any */
   getHeldDoors(npcKey: string): undefined | Geomorph.GmDoorKey[];
   /** Those putting something down or picking something up right now */

@@ -264,6 +264,12 @@ declare namespace JshCli {
         by: string;
       }
     | {
+        /** Mauled dead by scp-096 `by` — see `docs/scp-attacks.md` */
+        key: "npc-mauled";
+        npcKey: string;
+        by: string;
+      }
+    | {
         /** About to look at (if close enough), then fade onto, a free doable */
         key: "npc-pre-do";
         npcKey: string;
@@ -416,6 +422,9 @@ declare namespace JshCli {
 
   /** `npcKey`, a 049-2, claws `at` — see `w.e.claw` */
   type ClawOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them — see `w.e.maul` */
+  type MaulOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
   /** Which way a shove stumbles them, in their own frame */
   type StumbleWay = "back" | "forward" | "left" | "right";

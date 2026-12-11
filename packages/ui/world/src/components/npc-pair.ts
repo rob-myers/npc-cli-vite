@@ -1,3 +1,4 @@
+import type { UseStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
 import { npcScale } from "../const.npc";
@@ -5,6 +6,18 @@ import type { PairAt } from "../service/victim-clips";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
+import { canBeShoved } from "./npc-shove";
+import type { State as WorldState } from "./World";
+
+/** The attacker and their victim, once the attack clips have loaded and its last attack is done, else why not */
+export async function pairOf(w: UseStateRef<WorldState>, npcKey: string, at: string, verb: string) {
+  await w.npc.untilLazyClips();
+  const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
+  if (by === victim) throw Error(`cannot ${verb} themself`);
+  await by.anim.attack.acting; // e.g. still letting go
+  if (!canBeShoved(victim)) throw Error(`not ${verb}able`);
+  return [by, victim] as const;
+}
 
 /**
  * `victim` is held by `by`: off any seat, hard pinned in the crowd, set from `by` each tick — see `tickHeld`.
