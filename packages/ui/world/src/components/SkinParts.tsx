@@ -1,7 +1,7 @@
 import { cn, tw } from "@npc-cli/util";
 import { tryLocalStorageGetParsed, tryLocalStorageSet } from "@npc-cli/util/legacy/generic";
 import { Picker } from "@npc-cli/util/picker";
-import { CaretDownIcon, CaretRightIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretRightIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { useContext, useState } from "react";
 import {
   defaultIdleAnimationClipKey,
@@ -63,10 +63,23 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
           <Caret className="size-3 shrink-0" />
           remap
         </button>
-        {npc.skinRemap !== "" && (
-          <button type="button" className={resetClass} onClick={() => remap("reset")}>
+        {(npc.skinRemap !== "" || npc.clipsFrom !== null) && (
+          <span className="flex items-center gap-1 text-white/50">
+            <ArrowCounterClockwiseIcon className="size-3" weight="bold" />
             reset
-          </button>
+            <span className={resetGroupClass}>
+              {npc.skinRemap !== "" && (
+                <button type="button" className={resetClass} onClick={() => remap("reset")}>
+                  skins
+                </button>
+              )}
+              {npc.clipsFrom !== null && (
+                <button type="button" className={resetClass} onClick={() => (npc.setClipsOf(null), onChange())}>
+                  clips
+                </button>
+              )}
+            </span>
+          </span>
         )}
       </div>
       {/* their remap's code, e.g. `head:medic-1 face+:scp-035`: copied by its icon, edited by a click */}
@@ -355,6 +368,10 @@ const views: Record<"all" | "head", { parts: readonly SkinPart[]; height: number
   head: { parts: ["head", "face"], height: 84 },
 };
 
+/** The resets after their label, one pill: a segment per override worn */
+const resetGroupClass = tw(
+  "flex items-center overflow-hidden rounded border border-amber-300/40 text-[11px] leading-none",
+);
 const resetClass = tw(
-  "cursor-pointer rounded border border-amber-300/60 bg-amber-400/20 px-1.5 text-amber-100 hover:bg-amber-400/35",
+  "cursor-pointer border-l border-amber-300/30 px-1.5 py-0.5 text-amber-100 first:border-l-0 hover:bg-amber-400/25",
 );
