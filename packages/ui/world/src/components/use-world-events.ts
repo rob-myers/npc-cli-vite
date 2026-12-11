@@ -1159,6 +1159,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               phaser: state.phaserStateOf(npc.key),
               crouch: npc.anim.dead === true ? undefined : ([undefined, "half", "full"] as const)[npc.anim.crouchLevel],
               skinRemap: npc.skinRemap || undefined,
+              fx: npc.fx,
             })),
           },
         });
@@ -1460,7 +1461,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
         const npcs = saved?.npcs ?? [];
-        for (const { key, at, angle, skinKey, decorKey, lit, access, dead, phaser, crouch, skinRemap } of npcs) {
+        for (const { key, at, angle, skinKey, decorKey, lit, access, dead, phaser, crouch, skinRemap, fx } of npcs) {
           if (key === w.player.key || w.n[key] !== undefined) {
             continue;
           }
@@ -1481,6 +1482,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (phaser === "armed") w.phasers?.arm(key, { snap: true });
             state.restoreAccess({ key, access });
             if (skinRemap !== undefined) spawned?.remapSkin(skinRemap);
+            if (fx !== undefined) spawned?.setFx(fx.kind, fx.amount);
           } catch (e) {
             warn(`${key}: could not restore`, e); // e.g. no longer placable
           }

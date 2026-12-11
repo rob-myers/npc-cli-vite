@@ -1004,6 +1004,12 @@ export class Npc {
     if (this.agent !== null) this.agent.radius = this.agentRadius;
   }
 
+  /** Their effect and how much of it shows, as saved, else `undefined` for none */
+  get fx() {
+    const kind = npcFxKinds[this.fxKind?.value ?? 0];
+    return kind === undefined || kind === "none" ? undefined : { kind, amount: this.fxAmount.value };
+  }
+
   /** Shows an effect of `npcFxKinds`, from `0` to `1` of it */
   setFx(kind: string, amount = 1) {
     if (this.fxKind === undefined) return; // before hmr
