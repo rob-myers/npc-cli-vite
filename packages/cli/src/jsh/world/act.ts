@@ -594,7 +594,7 @@ function nudgeFrom(ctx: Ctx, from: unknown, by: number): Geom.VectJson {
 }
 
 /** Seconds the mask's old host stands brain dead before its new host shoves them dead */
-const maskSlackSecs = 1.2;
+const maskSlackSecs = 2.3;
 
 /** What `promise` resolves, unless the task is cancelled: with no timeout it never gives `undefined` */
 const settled = <T>(ctx: Ctx, promise: Promise<T>) => ctx.task.wait(promise) as Promise<T>;

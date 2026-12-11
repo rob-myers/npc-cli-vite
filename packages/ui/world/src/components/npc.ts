@@ -901,12 +901,12 @@ export class Npc {
 
   /**
    * Plays skin `skinKey`'s clips, e.g. disguised as its wearer, else `null` their own.
-   * Their pose changes at once, unless hurt: a fresh pose would stand them up
+   * Their pose changes at once, over `fade` seconds if given, unless hurt: a fresh pose would stand them up
    */
-  setClipsOf(skinKey: null | string) {
+  setClipsOf(skinKey: null | string, fade?: number) {
     this.clipsFrom = skinKey;
     this.syncSkinClips();
-    if (this.group !== null && this.anim.hurt === null) this.anim.setPose(this.anim.pose, { force: true });
+    if (this.group !== null && this.anim.hurt === null) this.anim.setPose(this.anim.pose, { force: true, fade });
   }
 
   /**

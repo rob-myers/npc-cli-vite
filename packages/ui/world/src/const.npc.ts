@@ -787,8 +787,12 @@ export const maskConfig = {
   passSecs: [1.8, 2.4],
   /** Seconds into it the new host's decay fades in, as a host's always is */
   decaySecs: [1.8, 3.6],
-  /** Seconds into it the old host, the mask gone, lets go and is left brain dead */
+  /** Seconds into it the old host, the mask gone, lets go */
   limpSecs: 2.6,
+  /** Seconds they then stand dazed, as they were, before going brain dead */
+  dazeSecs: 0.8,
+  /** Seconds the brain dead clips fade in over: their head sinks slowly */
+  brainDeadFadeSecs: 1.5,
   /** Radians off facing it past which they are grabbed and turned first (`attack_grab_turn`), else eased round */
   grabOver: 0.6,
 } as const;

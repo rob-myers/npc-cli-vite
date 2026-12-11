@@ -90,8 +90,11 @@ async function maskNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?
   }
   // the mask's walk and idle go with it
   victim.setClipsOf(maskConfig.skinKey);
-  by.setClipsOf(deathConfig.limpSet);
   by.setFx("decay", 1);
+  // dazed a moment, they go brain dead slowly, whatever stops the act meanwhile
+  void w.e
+    .wait(maskConfig.dazeSecs)
+    .then(() => w.n[by.key] === by && by.setClipsOf(deathConfig.limpSet, maskConfig.brainDeadFadeSecs));
   w.events.next({ key: "npc-masked", npcKey: victim.key, by: by.key });
   // the new host's decay fades in, as the old host stands brain dead
   void (async () => {
