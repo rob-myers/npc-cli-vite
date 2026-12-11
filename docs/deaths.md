@@ -71,7 +71,8 @@ A fall must fit (`fitDeath`).
 - **Walls all round.** They collapse where they stand (`hitConfig.sink`), held on its last frame. They then have no
   corpse body to step over.
 - **Making way.** Whoever living stands where a body will lie steps out of its strip, quickly, to the nearer side
-  (`anim.inTheWay`, `w.e.makeWayFor`), far enough that it passes beside them, the player too.
+  (`anim.inTheWay`, `w.e.makeWayFor`), far enough that it passes beside them, the player too. Those by the same doors count
+  (`atDoors`), so a body falling across a doorway clears whoever stands beyond it.
   One who cannot move, e.g. hard pinned or hurt, stays put.
 
 ## Walking over a corpse

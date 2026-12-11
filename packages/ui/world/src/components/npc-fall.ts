@@ -58,7 +58,9 @@ export function inTheWayBack(anim: NpcAnimation, ry: number, at: Geom.VectJson) 
 function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, length: number, behind = 0) {
   /** Their middle stands this far off the fall's line, so the body passes beside them */
   const clear = deathConfig.lieWidth + npcDims.agentRadius;
-  return anim.w.npc.near.inReach(anim.npc.key, 0).flatMap((other) => {
+  const { near } = anim.w.npc;
+  // and those by the doors they are by, so a body falling across a doorway clears whoever stands beyond it
+  return near.atDoors(anim.npc.key, near.inReach(anim.npc.key, 0)).flatMap((other) => {
     if (other.anim.dead === true || other.anim.fall != null) return [];
     const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];
     const along = dx * way.x + dz * way.y;
