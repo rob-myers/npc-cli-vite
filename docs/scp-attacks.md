@@ -81,7 +81,7 @@ What the engulf does that other attacks may reuse.
 - **Held in the crowd.** One moved by hand, e.g. held, gliding or stumbling, keeps their agent, hard pinned (`npc.setHardPin`). Each tick the code places them, and the pinned write-back in `NPCs.tsx` undoes the crowd's push. Walkers steer round them, else stop `stuck`, and two pinned may overlap. Not for one who merges with another (engulf) or lies dead (a corpse's sensor). Placed off the navmesh, their agent is too.
 - **See-through.** Ease `npc.stipple`, a ghost's dither. The material has no alpha blend.
 - **Stilled.** Ease a clip's `timeScale` to `0`, freezing them mid-motion.
-- **Removed mid-clip.** Hide the mesh before `removeNpcs`, else it draws a frame in its bind pose.
+- **Removed mid-clip.** `removeNpcs` hides the mesh before stopping its mixer, else a frame drawn before it unmounts shows it in its bind pose, e.g. paused.
 
 ## Knocked down
 

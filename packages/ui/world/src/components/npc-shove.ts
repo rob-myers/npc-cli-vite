@@ -74,7 +74,7 @@ async function shoveNow(
         knocks: true,
         need: Math.min(far, shoveConfig.leastBy),
         fallAt: falls ? shoveConfig.fallAt : undefined,
-      }).then(() => falls && knockDown(w, victim, dir, kill, limp));
+      }).then(() => (falls ? knockDown(w, victim, dir, kill, limp) : undefined));
   const followThrough = (by.isStatue ? Promise.resolve() : w.e.wait(by.clips[clip].duration - shoveConfig.hitSecs))
     .then(() => !by.isStatue && by.anim.pose === clip && by.anim.setPose(by.anim.restKey))
     .finally(() => unpin(w, by));

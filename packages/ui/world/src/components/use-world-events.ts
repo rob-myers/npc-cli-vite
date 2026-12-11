@@ -1299,6 +1299,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.npc.removeAgents(npcs);
 
         for (const npc of npcs) {
+          // hidden first: until its mesh unmounts, a frame drawn would show it in its bind pose
+          if (npc.group !== null) npc.group.visible = false;
           npc.anim.mixer.stopAllAction();
           npc.material.dispose();
           npc.geometry.dispose();
