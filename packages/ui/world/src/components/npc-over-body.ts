@@ -141,7 +141,7 @@ function overCuboids(o: OverBody, anim: NpcAnimation) {
     const body = corpse?.fall?.body;
     if (corpse === undefined || body?.box === undefined) continue; // no `box` on a body from before hmr
     if (body.box.containsPoint(toBody(position.x - body.x, position.z - body.z, body.ry, tmpPoint)) === false) continue;
-    const top = (body.top ?? 0) * corpseConfig.give + corpseConfig.clear;
+    const top = Math.max(0, (body.top ?? 0) - corpseConfig.sink) + corpseConfig.clear;
     if (top > up) [up, under] = [top, corpse];
   }
   if (under !== null && o.planted[0] === false) jolt(under, position, key);
@@ -267,7 +267,7 @@ function footLift(o: OverBody, anim: NpcAnimation, i: number, forward: THREE.Vec
           const up = upRamp(part.hull, at);
           if (up === 0) continue;
           if (j < 3 && f === 0 && s === 0) under = other; // where the foot is, not ahead nor about
-          most = Math.max(most, up * (part.top * corpseConfig.give + corpseConfig.clear) - p.y);
+          most = Math.max(most, up * (Math.max(0, part.top - corpseConfig.sink) + corpseConfig.clear) - p.y);
         }
       }
     }

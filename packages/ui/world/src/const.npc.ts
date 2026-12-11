@@ -670,8 +670,8 @@ export const deathConfig = {
 /** Over a corpse, a sole clears their body by `clear`. Its sensor is `margin` wider */
 export const corpseConfig = {
   clear: 0.03,
-  /** The share of a part's height a foot stands on: a body gives underfoot, so a step onto it is no chair */
-  give: 0.7,
+  /** Metres a foot sinks into a part underfoot: a body gives, so a step onto it is no chair. The same however high it lies */
+  sink: 0.08,
   /** Metres its sensor reaches past the body: a striding foot lifts before it lands */
   margin: 0.6,
   /** Metres in from their body's edge its height ramps up over, so a foot lifts smoothly across it */
