@@ -129,6 +129,10 @@ Synthesised, over a few recorded layers (`phaser.ts`).
 - `absorb` is a shot's charge soaked up: its `shock` cut short, and a sawtooth sinking under it. Armour's lasts
   `absorbSecs`, a wall's or door's longer, `struckSecs`.
 - A held voice's key goes in `holdKeys` and its builder in `holds`: it returns `set` and `stop`.
+- **Keep a held voice light.** Its sources run on the audio thread for as long as it is held, e.g. whilst an SCP is heard.
+  - One looped noise per voice, every layer filtering its own band from it: never a noise per layer. Bands apart, no one hears they share it (e.g. `shadowVoice`'s `noise` in `scp.ts`).
+  - Sounds now and then, e.g. drips, creaks or groans, come on `recur`'s random waits (`about`), so a timer wakes once a sound, never polling.
+  - A one-off sound's nodes are made as it plays and stop after it.
 
 ## Door sounds
 

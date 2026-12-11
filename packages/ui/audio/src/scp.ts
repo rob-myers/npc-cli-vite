@@ -8,6 +8,8 @@ import { envelope, sfxLevel, sweep } from "./synth";
  */
 export function shadowVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
   const v = voiceOf(ctx, dest);
+  /** One noise for its every layer: each takes its own band, so none hears the sharing */
+  const noise = v.start(loopNoise(ctx));
   const drone = gain(ctx, 0.5);
   for (const hz of shadow.droneHz) v.start(osc(ctx, "sine", hz)).connect(drone);
   drone.connect(v.out);
@@ -16,14 +18,14 @@ export function shadowVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
   v.start(osc(ctx, "sine", shadow.breathRate))
     .connect(gain(ctx, 0.2))
     .connect(breath.gain);
-  v.start(loopNoise(ctx)).connect(band).connect(breath).connect(v.out);
+  noise.connect(band).connect(breath).connect(v.out);
   const whisperBand = filter(ctx, "bandpass", 2600, 4);
   const whisper = gain(ctx, 0);
   for (const hz of shadow.flickerHz)
     v.start(osc(ctx, "sine", hz))
       .connect(gain(ctx, 0.03))
       .connect(whisper.gain);
-  v.start(loopNoise(ctx)).connect(whisperBand).connect(whisper).connect(v.out);
+  noise.connect(whisperBand).connect(whisper).connect(v.out);
   // the wind: resonant bands wandering in pitch, each at its own slow rate, swelling in gusts
   const wind = gain(ctx, 0);
   const gust = gain(ctx, 1);
@@ -34,7 +36,7 @@ export function shadowVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
     const windBand = filter(ctx, "bandpass", hz, q);
     const wandering = v.start(osc(ctx, "sine", rate[0]));
     wandering.connect(gain(ctx, hz * wander)).connect(windBand.frequency);
-    v.start(loopNoise(ctx)).connect(windBand).connect(gain(ctx, share)).connect(gust);
+    noise.connect(windBand).connect(gain(ctx, share)).connect(gust);
     return { wandering, rate };
   });
   gust.connect(wind).connect(v.out);
@@ -61,7 +63,7 @@ export function decayVoice(ctx: AudioContext, dest: AudioNode, params: HoldParam
   let moving = params.level;
   // each drip after a random wait for the rate they drip at, so the timer wakes once a drip
   v.recur(
-    () => -Math.log(1 - Math.random()) / mix(decay.dripsPerSec, moving),
+    () => about(1 / mix(decay.dripsPerSec, moving)),
     () => drip(ctx, v.out, ctx.currentTime),
   );
   return {
@@ -79,9 +81,11 @@ export function decayVoice(ctx: AudioContext, dest: AudioNode, params: HoldParam
  */
 export function engulfVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
   const v = voiceOf(ctx, dest);
+  /** One noise for its every layer: each takes its own band, so none hears the sharing */
+  const noise = v.start(loopNoise(ctx));
   const rushBand = filter(ctx, "lowpass", 200, 1.2);
   const rush = gain(ctx, 0);
-  v.start(loopNoise(ctx)).connect(rushBand).connect(rush).connect(v.out);
+  noise.connect(rushBand).connect(rush).connect(v.out);
   const sub = gain(ctx, 0);
   v.start(osc(ctx, "sine", 42))
     .connect(sub)
@@ -91,7 +95,7 @@ export function engulfVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
     v.start(osc(ctx, "sine", hz))
       .connect(gain(ctx, 0.25))
       .connect(struggle.gain);
-  v.start(loopNoise(ctx))
+  noise
     .connect(filter(ctx, "lowpass", 240, 1))
     .connect(struggle)
     .connect(v.out);
@@ -215,6 +219,8 @@ function closingNoise(
 const ease = (param: AudioParam, value: number, at: number, secs = 0.08) => param.setTargetAtTime(value, at, secs);
 /** From `low` to `high` by `level`, evenly in pitch */
 const between = ([low, high]: readonly [number, number], level: number) => low * (high / low) ** level;
+/** A random wait averaging `secs`, as between drops of rain, so a timer wakes only when something sounds */
+const about = (secs: number) => -Math.log(1 - Math.random()) * secs;
 /** From `a` to `b` by `level` */
 const mix = ([a, b]: readonly [number, number], level: number) => a + (b - a) * level;
 /** How far `t` is through `[from, to]`, `0` to `1` */
