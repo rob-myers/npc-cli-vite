@@ -156,6 +156,19 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
         };
         sing();
       },
+      playScp({ key, secs }, moving) {
+        const audio = getAudio();
+        const from = performance.now();
+        const hold = () => {
+          const u = (performance.now() - from) / 1000 / secs;
+          if (u >= 1) return audio.release(key, "desk");
+          // an attack, how far through its clip, else how fast they move
+          const level = key === "engulf" ? u : moving ? 1 : 0;
+          audio.hold(key, "desk", { level, pan: 0, gain: 1 });
+          requestAnimationFrame(hold);
+        };
+        hold();
+      },
       playStep(run) {
         state.stepSide = state.stepSide === "left" ? "right" : "left";
         getAudio().step({ side: state.stepSide, run, level: run ? 1 : 0.7 });
@@ -423,6 +436,17 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
               >
                 psi
               </button>
+              {scpDemos.map((demo) => (
+                <button
+                  key={demo.key}
+                  type="button"
+                  title={demo.title}
+                  className={cn(buttonClass, "h-7 w-full text-[9px] tracking-wider uppercase")}
+                  onClick={(e) => state.playScp(demo, e.shiftKey)}
+                >
+                  {demo.label}
+                </button>
+              ))}
             </div>
             {fader("world", worldColour)}
             <Readout value={config.world} colour={worldColour} />
@@ -689,6 +713,8 @@ type State = {
   playDoor(voice: DoorVoice, shut: boolean): void;
   /** Sings what psi raised sings, a while */
   playPsi(): void;
+  /** Holds an SCP's sound a while: an attack through its clip, else stood, or `moving` */
+  playScp(demo: ScpDemo, moving: boolean): void;
   /** Plays a step, a running one if `run` */
   playStep(run: boolean): void;
   /** Draws the meters and the spectrum each frame, whilst live and in sight */
@@ -757,6 +783,13 @@ const sfxLabels: Record<SfxKey, string> = {
 const fxKeys = sfxKeys.filter((key) => sfxBus(key) === "fx");
 /** The doors' sounds besides opening and shutting, on the world strip */
 const worldKeys = sfxKeys.filter((key) => sfxBus(key) === "world" && key !== "opened" && key !== "closed");
+/** The SCPs' sounds on the world strip, and how long each plays: an attack its clip's length */
+const scpDemos = [
+  { key: "shadow", label: "scp-017", secs: 5, title: "scp-017 near, shift moving" },
+  { key: "engulf", label: "engulf", secs: 3.7, title: "scp-017 engulfing someone" },
+  { key: "decay", label: "scp-035", secs: 5, title: "scp-035's host near, shift moving" },
+] as const;
+type ScpDemo = (typeof scpDemos)[number];
 /** How long the desk's psi sings */
 const psiDemoMs = 16000;
 /** How long the desk's door moves, as the World's at `doorSpeed` */

@@ -15,6 +15,7 @@ doors' sounds, the Audio pane's desk, and the jsh commands that play them in the
 | `ui/audio/src/nodes.ts` | node builders, a noise buffer, the room and the hall |
 | `ui/audio/src/items.ts` | items put down and taken up |
 | `ui/audio/src/body.ts` | a body falling dead, and a foot coming down on one |
+| `ui/audio/src/scp.ts` | the SCPs' held voices: scp-017 and scp-035's host near, and scp-017's engulf |
 | `ui/audio/src/Audio.tsx` | the desk: a strip per channel, the help tour, the node graph |
 | `ui/audio/src/graph-data.ts` | the node graph's layout. Keep it in step with the engine |
 | `cli/src/jsh/world/audio.ts` | jsh `sounds` and `sfx`, and reading the player's footfalls |
@@ -170,6 +171,21 @@ On the `world` bus (`body.ts`), from samples other sounds use too.
 | `tread` | `corpse-stepped`: a foot planted on a corpse (`npc-over-body`'s jolt) | a muffled thud, softer, and a rustle |
 
 One killed with walls all round collapses where they stand, with no fall, so no `fall` is heard.
+
+## SCP sounds
+
+On the `world` bus (`scp.ts`), all synthesised: held voices, renewed each tick by jsh `sounds` (`syncScp`) for each heard SCP, so a pause, leaving earshot or an attack ending lets them die away.
+
+| key (held) | when | sound |
+| --- | --- | --- |
+| `shadow` | scp-017 heard (its skin) | a slow beating drone, dark breathing noise, faint whispers, and a wind: resonant bands wandering in pitch, gusting. Still, it blows softly and slowly, a gust every 20 s; moving, it rises and quickens |
+| `decay` | scp-035 heard: its skin, or whoever wears its mask | drips, quicker moving |
+| `engulf` | scp-017 posed `attack_engulf` | a rush building as it leaps, a swallow as it lands, their struggle muffled until it darkens solid, a low closing as it shrinks back |
+
+- **Heard.** Each fades with the square of its distance from the player, gone by `scpHearMetres` (8 m).
+- **Level.** The idle voices' `level` is their speed over `scpFullSpeed` (1.5 m/s). The engulf's is how far through its clip, read off the mixer, so the sound follows the clip whatever stops it.
+- **Its moments** are seconds into `attack_engulf`, copied from `engulfConfig`, as audio never imports the World. Change them together.
+- **The desk.** The world strip has a button for each: **scp-017** and **scp-035** hold a while, shift moving. **engulf** plays its attack through.
 
 ## Psi
 

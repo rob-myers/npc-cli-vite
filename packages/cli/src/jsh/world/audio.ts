@@ -236,6 +236,7 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
     }
     for (const npc of heard) {
       syncCharge(w, npc, charges);
+      syncScp(w, npc, player);
       if (npc.group == null) continue;
       // sat or lain, a foot moving is no step, as rolling over in bed: read afresh once up
       if (npc.isNotStanding()) {
@@ -293,6 +294,29 @@ function syncCharge(w: JshCli.WorldState, npc: JshCli.Npc, charges: Map<string, 
     if (w.phasers?.isCooling(npc.key) === true) getAudio().sfx("cool", { ...heardAt(w, npc.position), amount: was });
   }
 }
+
+/**
+ * An SCP near the player: scp-017 or scp-035's host, louder moving, and scp-017's engulf as its clip plays.
+ * Fading steeply with distance, gone by `scpHearMetres`
+ */
+function syncScp(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
+  const kind = npc.skinKey === "scp-017" ? "shadow" : scp035(npc) ? "decay" : null;
+  if (kind === null || npc.anim.dead) return;
+  const dist = Math.hypot(npc.position.x - player.position.x, npc.position.z - player.position.z);
+  const near = Math.max(0, 1 - dist / hearConfig.scpHearMetres);
+  if (near === 0) return;
+  const heard = heardAt(w, npc.position);
+  const at = { ...heard, gain: heard.gain * near * near };
+  // scp-017 engulfing, as far through its clip
+  const engulfing = npc.anim.pose === "attack_engulf" ? npc.anim.mixer.existingAction(npc.clips.attack_engulf) : null;
+  if (engulfing !== null)
+    getAudio().hold("engulf", npc.key, { level: Math.min(1, engulfing.time / engulfing.getClip().duration), ...at });
+  const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
+  getAudio().hold(kind, npc.key, { level: Math.min(1, Math.hypot(vx, vz) / hearConfig.scpFullSpeed), ...at });
+}
+
+/** Whether `npc` is scp-035: its skin, or wearing its mask */
+const scp035 = (npc: JshCli.Npc) => npc.skinKey === "scp-035" || npc.skinRemap.includes(":scp-035");
 
 /** `npc`'s footfall as the player hears it: quieter, fading out by `hearMetres`, panned across the view */
 function heardFrom(w: JshCli.WorldState, player: JshCli.Npc, npc: JshCli.Npc, footfall: Footfall): Footfall {
@@ -365,6 +389,9 @@ function doorsInReach(w: JshCli.WorldState, player: JshCli.Npc) {
 }
 
 const hearConfig = {
+  /** Metres a second at which an SCP is heard moving fully, and beyond which it is not heard — see `syncScp` */
+  scpFullSpeed: 1.5,
+  scpHearMetres: 8,
   /** How often the npcs near the player are found, in game seconds */
   everySecs: 0.5,
   /** Beyond this, an npc's steps are not heard */
