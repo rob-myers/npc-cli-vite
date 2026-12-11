@@ -46,7 +46,7 @@ export function inTheWay(anim: NpcAnimation): { npc: Npc; to: Geom.VectJson }[] 
   const side = sideOf(hurt.key);
   const at = { x: f.start.x + f.shift.x, y: f.start.y + f.shift.y };
   const behind = f.landed === true && side === "back" ? deathConfig.riseBack : 0; // lain, they will get up
-  return inStrip(anim, at, fallWay(side, f.ry + f.turn), deathConfig.lieLength[side], behind);
+  return inStrip(anim, at, fallWay(side, f.ry + f.turn + liesOf(hurt.key)), deathConfig.lieLength[side], behind);
 }
 
 /** As `inTheWay`, where one facing `ry` would lie, falling back from `at`, e.g. let go by a bite */
@@ -75,10 +75,11 @@ export function startFall(anim: NpcAnimation, turn: number, slide: null | Geom.V
   const hips = npc.group?.getObjectByName("hips");
   if (hips === undefined) return;
   const ry = npc.rotation.y;
+  const lies = anim.hurt === null ? 0 : liesOf(anim.hurt.key);
   // whilst their agent still gives their poly. A stagger's slide, from where it takes them
   const at = slide === null ? npc.point : { x: npc.point.x + slide.x, y: npc.point.y + slide.y };
   const near = slide === null ? null : anim.w.npc.getClosestPoly(at, 0.1);
-  const shift = roomToLie(anim, ry + turn, at, near === null ? npc.nodeRef : near.success ? near.nodeRef : null);
+  const shift = roomToLie(anim, ry + turn + lies, at, near === null ? npc.nodeRef : near.success ? near.nodeRef : null);
   if (slide !== null) shift.add(slide);
   Object.assign(anim.face, { rate: 0, turn: null, aim: null }); // they turn by `turn` alone
   anim.w.npc.removeAgents([npc], { keepPhysics: true });
@@ -105,7 +106,7 @@ export function tickFall(anim: NpcAnimation) {
   f.from ??= travel.clone(); // getting up, as they lay
   travel.sub(f.from);
   // their hips, as `hipsOffset` left them
-  if (f.landed !== true && tmpFallAt.y - npc.position.y < deathConfig.fellHipsY) {
+  if (f.landed !== true && tmpFallAt.y - npc.position.y < (byHandOf(hurt.key)?.fellHipsY ?? deathConfig.fellHipsY)) {
     f.landed = true;
     anim.w.events.next({ key: "npc-fell", npcKey: npc.key });
   }
@@ -220,8 +221,39 @@ export function hipsOffset(anim: NpcAnimation, hips: THREE.Object3D, out: THREE.
 /** Each clip made by mirroring another, by the clip it mirrors — see `mirroredClips` */
 export const mirrorOf = new Map(Object.entries(mirroredClips).map(([to, from]) => [from, to as AnimationClipKey]));
 
-/** Clips they fall by, and their mirrors, which a fall plays either at random */
-export const dieClips = new Set(Object.values(deathConfig.die).flatMap((key) => [key, mirrorOf.get(key) ?? key]));
+/** Clips a shot's fall is fitted to, and their mirrors, which a fall plays either at random */
+export const fittedDieClips = new Set(Object.values(deathConfig.die).flatMap((key) => [key, mirrorOf.get(key) ?? key]));
+
+/** Clips they fall dead by, those played by hand included */
+export const dieClips = new Set([
+  ...fittedDieClips,
+  ...(Object.keys(deathConfig.byHand) as AnimationClipKey[]).flatMap((key) => [key, mirrorOf.get(key) ?? key]),
+]);
+
+/** A death played by hand where it fits, `key` or its mirror, and the radians they turn as they fall */
+export function fitByHand(anim: NpcAnimation, key: AnimationClipKey): [AnimationClipKey, number] {
+  const base = (mirroredClips[key] ?? key) as AnimationClipKey;
+  const both = [base, mirrorOf.get(base) ?? base];
+  if (Math.random() < 0.5) both.reverse(); // either way round
+  const { point, nodeRef } = anim.npc;
+  for (const others of ["all", "dead", "none"] as const)
+    for (const turn of deathConfig.fitTurns)
+      for (const clip of both)
+        if (fallFits(anim, "forward", turn + liesOf(clip), point, nodeRef, others)) return [clip, turn];
+  return [both[0], 0];
+}
+
+/** A death played by hand, by its clip or the one it mirrors — see `deathConfig.byHand` */
+function byHandOf(key: AnimationClipKey) {
+  return deathConfig.byHand[(mirroredClips[key] ?? key) as AnimationClipKey];
+}
+
+/** Radians off their facing a death's body lies, e.g. `die_side` to their left, its mirror to their right */
+export function liesOf(key: AnimationClipKey) {
+  const way = byHandOf(key)?.way;
+  const lies = way === "left" ? Math.PI / 2 : way === "right" ? -Math.PI / 2 : 0;
+  return mirroredClips[key] === undefined ? lies : -lies;
+}
 
 /** Clips they get up by */
 export const riseClips = new Set(Object.values(deathConfig.getUp).flatMap((key) => key ?? []));

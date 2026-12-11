@@ -240,6 +240,8 @@ export const fromAnimationClipKey = {
   die_back_mirror: true,
   die_forward: true,
   die_forward_mirror: true,
+  die_side: true,
+  die_side_mirror: true,
   drop: true,
   drop_left: true,
   duck: true,
@@ -247,6 +249,8 @@ export const fromAnimationClipKey = {
   get_up_back_mirror: true,
   get_up_forward: true,
   get_up_forward_mirror: true,
+  get_up_side: true,
+  get_up_side_mirror: true,
   idle: true,
   lie: true,
   lie_left: true,
@@ -350,9 +354,11 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   crouch_strafe_left: "crouch_strafe_right",
   die_back_mirror: "die_back",
   die_forward_mirror: "die_forward",
+  die_side_mirror: "die_side",
   drop_left: "drop",
   get_up_back_mirror: "get_up_back",
   get_up_forward_mirror: "get_up_forward",
+  get_up_side_mirror: "get_up_side",
   lie_right: "lie_left",
   pain_arm_right: "pain_arm_left",
   pain_leg_right: "pain_leg_left",
@@ -588,12 +594,18 @@ export const hitConfig = {
 export const deathConfig = {
   /** Killed stood, they fall dead the way the shot pushes, held on its last frame: shot from the front, `back` */
   die: { back: "die_back", forward: "die_forward" } satisfies Record<string, ClipKey>,
+  /** Deaths played by hand, never fitted to a shot: the way each falls (its mirror the other), and its hips' height as it lands */
+  byHand: { die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
+    Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
+  >,
   /** Revived, they get up by these, by the clip they fell by: one with none is let go at once */
   getUp: {
     die_back: "get_up_back",
     die_back_mirror: "get_up_back_mirror",
     die_forward: "get_up_forward",
     die_forward_mirror: "get_up_forward_mirror",
+    die_side: "get_up_side",
+    die_side_mirror: "get_up_side_mirror",
   } as Partial<Record<ClipKey, ClipKey>>,
   /** A death plays at a random rate between these, so no two fall in step */
   dieRate: [0.85, 1.15] as [number, number],
@@ -831,6 +843,8 @@ export const fadeSecs: Record<
   die_back_mirror: {},
   die_forward: {},
   die_forward_mirror: {},
+  die_side: {},
+  die_side_mirror: {},
   drop: {},
   drop_left: {},
   duck: {},
@@ -838,6 +852,8 @@ export const fadeSecs: Record<
   get_up_back_mirror: {},
   get_up_forward: {},
   get_up_forward_mirror: {},
+  get_up_side: {},
+  get_up_side_mirror: {},
   idle: { shuffle: 0.15, shuffle_step: 0.2 },
   lie: { lie_left: 0.5, lie_right: 0.5 },
   lie_left: { lie: 0.5, lie_right: 0.6 },

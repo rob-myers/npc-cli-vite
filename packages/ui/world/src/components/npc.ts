@@ -623,12 +623,20 @@ export class Npc {
     return this.anim.strafe;
   }
 
-  /** Killed at once, as by a shot in the chest from in front: they fall dead, staggering first if need be */
-  kill() {
+  /**
+   * Killed at once, as by a shot in the chest from in front: they fall dead, staggering first if need be.
+   * Else they fall by `clip`, a death played by hand, e.g. `die_side`
+   */
+  kill(clip?: AnimationClipKey) {
     const at = bodyPartPoint(this, "chest", new THREE.Vector3());
     const ry = this.rotation.y;
-    const from = at.clone().add(new THREE.Vector3(-Math.sin(ry), 0, -Math.cos(ry))); // their front is -z
-    return this.w.e.takeHit(this.key, "chest", { at, from, outcome: "kill" });
+    const ahead = new THREE.Vector3(-Math.sin(ry), 0, -Math.cos(ry)); // their front is -z
+    if (clip === undefined)
+      return this.w.e.takeHit(this.key, "chest", { at, from: at.clone().add(ahead), outcome: "kill" });
+    this.rejectAll(Error("killed"));
+    this.anim.setHurt(clip, { part: "chest", at, dir: ahead.negate(), outcome: "kill" });
+    this.w.events.next({ key: "npc-hit", npcKey: this.key, part: "chest", clip });
+    this.w.e.makeWayFor(this);
   }
 
   /** Back to life: fallen, they get up first (`deathConfig.getUp`), else they are let go at once */

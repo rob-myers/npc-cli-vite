@@ -25,6 +25,8 @@ import { padded, parked } from "./pred";
  * act pad kate rob walls:0.3 npcs:1
  * act kate nudge:rob
  * act scp-017 engulf:d-0
+ * act kill vic clip:die_side
+ * act revive vic
  * act mtf-0 mimic:mtf-2
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 shove:d-0
@@ -218,6 +220,17 @@ const verbs: Record<string, Verb> = {
     const { w } = ctx.ct;
     const at = w.npc.get(opts.at).key;
     await settled(ctx, w.e.engulf({ npcKey: ctx.npcKey, at }));
+  },
+  /** `[clip:<clip>]`: falls dead at once by `clip`, a death clip, e.g. `die_side`, else as if shot in the chest */
+  async kill(ctx, opts) {
+    const { w } = ctx.ct;
+    const clip = opts.clip === undefined ? undefined : String(opts.clip);
+    if (clip !== undefined && !(clip.startsWith("die_") && clip in w.npc.clips)) throw Error(`${clip}: no such death`);
+    w.npc.get(ctx.npcKey).kill(clip as Parameters<JshCli.Npc["kill"]>[0]);
+  },
+  /** Dead or unconscious, they get up */
+  async revive(ctx) {
+    ctx.ct.w.npc.get(ctx.npcKey).revive();
   },
   /**
    * `at:<npcKey> [by:<m>] [down] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over.

@@ -17,6 +17,8 @@ Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob
 | `patrol test-patrol [npc:guard-0] [npcs:$( [] g1 g2 )] [watch:$( [] rob kate )] [say:Stop!] [secs:2] [lookSecs:2] [lookDeg:60]` | Walks a graph until killed, stopping at each node to look either side, else `path:<points>` or `cycle:<points>`. See Patrolling in `docs/graphs.md` |
 | `shove scp-682 at:d-0 [by:1] [down] [wait]` | Walks up and shoves `at`, who stumbles `by` metres away, else with `down` is knocked over. Done as the hands land, else with `wait` once its effect is over. See `docs/scp-attacks.md` |
 | `engulf scp-017 at:d-0` | Leaps onto `at` and becomes them, then darkens, and they are gone. See `docs/scp-attacks.md` |
+| `kill vic [clip:die_side]` | Falls dead at once, by `clip`, a death clip, else as if shot in the chest. See `docs/deaths.md` |
+| `revive vic` | Dead or unconscious, they get up. See `docs/deaths.md` |
 | `mimic mtf-0 as:mtf-2 [secs:1]` | A disguise: their look, eased in over `secs`, and from halfway their clips, till killed. `as` is an npc or a skin, worn by no one perhaps (`npc-morph.ts`) |
 | `nudge kate [from:rob] [by:0.5]` | Walks `by` metres away from `from`, an npc or a point, else a random way, slid along the navmesh so a wall or a door they cannot pass stops them |
 

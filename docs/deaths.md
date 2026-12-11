@@ -23,6 +23,8 @@ A `kill` holds them still once its clip ends (`anim.dead`, `holdStill`).
   own frame).
   - Shot from in front, `die_back`: onto their back, arms a little out, the head about 1m behind where they stood.
   - Else `die_forward`: reaching to catch themselves, onto their front, the head about 1m ahead.
+- Deaths played by hand, by `npc.kill(clip)` (`deathConfig.byHand`, with the way each falls). Never fitted to a shot, but fitted to the floor: the clip or its mirror, turned as little as will do, so the body lies clear of walls (`fitByHand`). The living make way, as for a shot:
+  - `die_side`: knees crumpling, then onto their side, legs folded.
 - Each death plays mirrored half the time (`mirroredClips`, made at load: see Mirrored clips in `docs/blockbench.md`),
   at a random rate within `deathConfig.dieRate`. The hurt clock runs at that rate too, so the fall's turn and hold keep
   pace.
@@ -112,7 +114,7 @@ Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`
 ## Getting up
 
 `npc.revive()`, or `pose npc-0 as:breathe`, is `setHurt(null)`. Fallen, they get up first, by `deathConfig.getUp` of
-the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the death's last.
+the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the death's last. Those played by hand have their own: `get_up_side` off their side.
 
 - Their fall goes on, rising (`fall.rising`): `tickFall` holds their root back as it lay, and the npc follows their
   hips as when falling, the root going back by as much. So their body never jumps, and their label and shadow stay

@@ -48,7 +48,9 @@ import { restoreDead } from "./npc-death";
 import {
   dieClips,
   finishRise,
+  fitByHand,
   fitDeath,
+  fittedDieClips,
   highEnough,
   inTheWay,
   mirrorOf,
@@ -925,10 +927,10 @@ export class NpcAnimation {
     const kill = impact?.outcome === "kill";
     /** Radians they turn as they fall dead, to fit — see `fitDeath` */
     let [turn, slide] = [0, null as null | Geom.VectJson];
-    if (key !== null && dieClips.has(key)) {
+    if (key !== null && fittedDieClips.has(key)) {
       [key, turn, slide] = fitDeath(this, key, impact?.dir);
       if (Math.random() < 0.5) key = mirrorOf.get(key) ?? key; // either way round
-    }
+    } else if (key !== null && dieClips.has(key)) [key, turn] = fitByHand(this, key);
     /** The looped clip they are in, e.g. pacified or collapsed: a pain clip goes back to it */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false ? this.hurt.key : null;
     const pacified = held !== null && isPacified(held);
