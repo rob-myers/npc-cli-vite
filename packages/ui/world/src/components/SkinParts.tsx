@@ -3,7 +3,13 @@ import { tryLocalStorageGetParsed, tryLocalStorageSet } from "@npc-cli/util/lega
 import { Picker } from "@npc-cli/util/picker";
 import { CaretDownIcon, CaretRightIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { useContext, useState } from "react";
-import { type SkinLayer, type SkinPart, skinParts } from "../const.npc";
+import {
+  defaultIdleAnimationClipKey,
+  fromAnimationClipKey,
+  type SkinLayer,
+  type SkinPart,
+  skinParts,
+} from "../const.npc";
 import Fold from "./Fold";
 import type { Npc } from "./npc";
 import { WorldContext } from "./world-context";
@@ -27,6 +33,9 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const skins = w.npc?.skin.entries.map((entry) => entry.key) ?? [];
+  /** The clip set they play instead of their own, by prefix, e.g. `scp_035` for skin `scp-035` */
+  const clipsMeta = npc.clipsFrom === null ? null : w.npc?.getSkinMeta(npc.clipsFrom);
+  const worn = npc.clipsFrom === null ? "own" : typeof clipsMeta?.clips === "string" ? clipsMeta.clips : npc.clipsFrom;
 
   /** Applies `spec` to their skin, shown even paused */
   const remap = (spec: string) => {
@@ -47,12 +56,12 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
           type="button"
           className={cn(
             "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left hover:text-white",
-            npc.skinRemap === "" ? "text-white/50" : "text-sky-300",
+            npc.skinRemap === "" && npc.clipsFrom === null ? "text-white/50" : "text-sky-300",
           )}
           onClick={() => (toggleOpen(), onChange())}
         >
           <Caret className="size-3 shrink-0" />
-          skin remap
+          remap
         </button>
         {npc.skinRemap !== "" && (
           <button type="button" className={resetClass} onClick={() => remap("reset")}>
@@ -105,6 +114,20 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
       )}
       {error !== null && <span className="text-[11px] text-red-400">{error}</span>}
       <Fold open={open} className="flex flex-col gap-1">
+        {/* the clips they play, their own or a clip set's — see `npc.setClipsOf` */}
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] leading-none text-white/50">clips</span>
+          <div className="min-w-0 flex-1">
+            <Picker
+              value={worn}
+              options={["own", ...clipSets]}
+              title="clips played instead of their own"
+              className={cn(pickerClass, worn === "own" && "opacity-50")}
+              popupClassName="font-mono"
+              onChange={(next) => (npc.setClipsOf(next === "own" ? null : next), onChange())}
+            />
+          </div>
+        </div>
         {/* its height eases between views. Every part is kept, so those outside one fade */}
         <div
           className="relative overflow-hidden transition-[height] duration-300 ease-out"
@@ -125,7 +148,7 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
             >
               <span
                 className={cn(
-                  "text-[10px] uppercase leading-none tracking-wide",
+                  "text-[10px] leading-none",
                   side === "right" && "text-right",
                   hover?.part === part ? "text-amber-200" : "text-white/50",
                 )}
@@ -290,6 +313,11 @@ function pickersOf(npc: Npc, part: SkinPart, layered: boolean) {
 
 /** The panel in pixels: its picker columns each side, the figure centred between */
 const frame = { width: 240, height: 272, column: 62 };
+
+/** Clip sets by prefix, each with its own idle, e.g. `scp_096`, `slack` */
+const clipSets = Object.keys(fromAnimationClipKey).flatMap((key) =>
+  key.endsWith(`_${defaultIdleAnimationClipKey}`) ? [key.slice(0, -defaultIdleAnimationClipKey.length - 1)] : [],
+);
 
 /** Each part's pickers, by side and top: their right on the viewer's left, as seen from the front */
 const partLayout: { part: Exclude<SkinPart, "all">; side: "left" | "right"; top: number }[] = [

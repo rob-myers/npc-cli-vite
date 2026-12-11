@@ -236,11 +236,17 @@ declare namespace JshCli {
         npcKey: string;
         by: string;
         down: boolean;
-        way: null | StumbleWay;
+        way: StumbleWay;
       }
     | {
         /** Engulfed by `by`: they are gone — see `docs/scp-attacks.md` */
         key: "npc-engulfed";
+        npcKey: string;
+        by: string;
+      }
+    | {
+        /** Masked by `by`: they wear scp-035's mask now, and `by` is slack — see `docs/scp-attacks.md` */
+        key: "npc-masked";
         npcKey: string;
         by: string;
       }
@@ -376,10 +382,21 @@ declare namespace JshCli {
   type SkipNetItem = { key: string; title: string; Component: import("react").ComponentType };
 
   /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `down` is knocked over. `wait` for its effect to end — see `w.e.shove` */
-  type ShoveOpts = { npcKey: string; at: string; down?: boolean; wait?: boolean; by?: number };
+  type ShoveOpts = {
+    npcKey: string;
+    at: string;
+    down?: boolean;
+    kill?: boolean;
+    wait?: boolean;
+    by?: number;
+    signal?: AbortSignal;
+  };
 
   /** `npcKey` leaps onto `at`, who is gone — see `w.e.engulf` */
   type EngulfOpts = { npcKey: string; at: string };
+
+  /** `npcKey`, wearing scp-035's mask, passes it to `at` — see `w.e.mask` */
+  type MaskOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
   /** Which way a shove stumbles them, in their own frame */
   type StumbleWay = "back" | "forward" | "left" | "right";

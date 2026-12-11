@@ -27,10 +27,12 @@ import { padded, parked } from "./pred";
  * act scp-017 engulf:d-0
  * act kill vic clip:die_side
  * act revive vic
+ * act d-0 mask:d-1
  * act mtf-0 mimic:mtf-2
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 shove:d-0
  * act scp-682 shove:d-0 down
+ * act scp-682 shove:d-0 kill
  * act scp-682 shove:d-0 wait
  * act scp-682 shove:d-0 by:2
  * act patrol test-patrol npc:guard-0 watch:rob
@@ -56,14 +58,21 @@ export async function act(ct: JshCli.RunArg) {
     () => ct.api.isRunning() === false,
     () => 1000 * ct.w.gameTime.now(),
   );
-  const rejectAll = (e: Error) => npcKeys.forEach((key) => ct.w.n[key]?.rejectAll(e));
+  /** Aborted with a pause or kill, as World work it started stops, e.g. a mask passing */
+  const stops = new Set<AbortController>();
+  const rejectAll = (e: Error) => {
+    npcKeys.forEach((key) => ct.w.n[key]?.rejectAll(e));
+    stops.forEach((stop) => stop.abort(e));
+  };
   const handlers = ct.api.handleStatus({
     cleanup: () => (task.cancel(), rejectAll(Error("killed"))),
     // paused by more than the World, which holds them itself, they stop, to go on once resumed
     onSuspend: () => (ct.api.isHeldOnlyBy("world") === false && rejectAll(Error("paused")), true),
   });
   try {
-    await task.run(() => found({ ct, npcKey: npcKeys[0] ?? "", npcKeys, task }, ct.api.jsArg(opts) as Opts, opts));
+    await task.run(() =>
+      found({ ct, npcKey: npcKeys[0] ?? "", npcKeys, task, stops }, ct.api.jsArg(opts) as Opts, opts),
+    );
   } finally {
     handlers.dispose();
   }
@@ -92,6 +101,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
   engulf: (value) => [`at:${value}`],
   face: (value) => [value],
   hide: (value) => [`from:${value}`],
+  mask: (value) => [`at:${value}`],
   mimic: (value) => [`as:${value}`],
   nudge: (value) => [`from:${value}`],
   shove: (value) => [`at:${value}`],
@@ -103,7 +113,7 @@ const severalVerbs = new Set(["park", "pad"]);
 const npclessVerbs = new Set(["patrol"]);
 
 /** What a verb runs with: its npc (the first of `npcKeys`), and a game-time task a kill cancels */
-type Ctx = { ct: JshCli.RunArg; npcKey: string; npcKeys: string[]; task: Task };
+type Ctx = { ct: JshCli.RunArg; npcKey: string; npcKeys: string[]; task: Task; stops: Set<AbortController> };
 type Opts = Record<string, undefined | string | number | boolean | unknown[]>;
 type Verb = (ctx: Ctx, opts: Opts, args: string[]) => Promise<void>;
 
@@ -233,7 +243,20 @@ const verbs: Record<string, Verb> = {
     ctx.ct.w.npc.get(ctx.npcKey).revive();
   },
   /**
-   * `at:<npcKey> [by:<m>] [down] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over.
+   * `at:<npcKey>`: wearing scp-035's mask, walks up and passes it to `at`. Left slack, `at` shoves them dead.
+   * Paused before it passes, they let go, and begin again once resumed
+   */
+  async mask(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const { w } = ctx.ct;
+    const at = w.npc.get(opts.at).key;
+    ctx.npcKeys.push(at); // so a pause or kill stops their shove too
+    await resumable(ctx, (signal) => w.e.mask({ npcKey: ctx.npcKey, at, signal }));
+    await waitSecs(ctx, maskSlackSecs);
+    await resumable(ctx, (signal) => w.e.shove({ npcKey: at, at: ctx.npcKey, kill: true, wait: true, signal }));
+  },
+  /**
+   * `at:<npcKey> [by:<m>] [down] [kill] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over, `kill` dead.
    * Ends as it lands, else `wait` for its effect
    */
   async shove(ctx, opts) {
@@ -242,7 +265,8 @@ const verbs: Record<string, Verb> = {
     if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
     const { w } = ctx.ct;
     const at = w.npc.get(opts.at).key;
-    await settled(ctx, w.e.shove({ npcKey: ctx.npcKey, at, by, down: opts.down === true, wait: opts.wait === true }));
+    const [down, kill, wait] = [opts.down === true, opts.kill === true, opts.wait === true];
+    await resumable(ctx, (signal) => w.e.shove({ npcKey: ctx.npcKey, at, by, down, kill, wait, signal }));
   },
   /**
    * `[walls:<m>] [npcs:<m>]`: where there is room to walk right round them, from walls and doorways, and from others.
@@ -569,19 +593,24 @@ function nudgeFrom(ctx: Ctx, from: unknown, by: number): Geom.VectJson {
   return { x: x + by * Math.cos(angle), y: y + by * Math.sin(angle) };
 }
 
+/** Seconds the mask's old host stands slack before its new host shoves them dead */
+const maskSlackSecs = 1.2;
+
 /** What `promise` resolves, unless the task is cancelled: with no timeout it never gives `undefined` */
 const settled = <T>(ctx: Ctx, promise: Promise<T>) => ctx.task.wait(promise) as Promise<T>;
 
-/** What `start` resolves, started again once resumed whenever a pause rejects it */
-async function resumable<T>(ctx: Ctx, start: () => Promise<T>): Promise<T> {
+/** What `start` resolves, started again once resumed whenever a pause rejects it. Its `signal` aborts on a pause or kill */
+async function resumable<T>(ctx: Ctx, start: (signal: AbortSignal) => Promise<T>): Promise<T> {
   while (true) {
+    const stop = new AbortController();
+    ctx.stops.add(stop);
     const ended = await settled(
       ctx,
-      start().then(
+      start(stop.signal).then(
         (value) => ({ value }),
         (e) => (isPaused(e) ? null : Promise.reject(e)),
       ),
-    );
+    ).finally(() => ctx.stops.delete(stop));
     if (ended !== null) return ended.value;
     await ctx.task.wait(ctx.ct.api.awaitResume());
   }

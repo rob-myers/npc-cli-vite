@@ -1,10 +1,23 @@
+import type { UseStateRef } from "@npc-cli/util";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { HitImpact, NpcAnimation } from "./npc-animation";
+import type { State as WorldState } from "./World";
 
 /** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
 export function newAttack(): Attack {
   return { acting: null, targetedBy: null, stumble: null, downed: null, statue: null, pair: null };
+}
+
+/** The next tick, else `signal`'s reason once it aborts, even whilst the World is paused: e.g. its jsh paused */
+export function nextTickOr(w: UseStateRef<WorldState>, signal?: AbortSignal) {
+  if (signal === undefined) return w.npc.nextTick();
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    void w.npc.nextTick().then(() => (signal.removeEventListener("abort", onAbort), resolve()));
+  });
 }
 
 /** Hit whilst knocked down: a kill leaves them dead where they lie, else it only jolts them */
@@ -72,5 +85,13 @@ export type Attack = {
   /** A statue's held frame of an attacker's clip: its rest until it next moves — see `statueFrames` */
   statue: null | { key: AnimationClipKey; secs: number };
   /** Holding someone, or held by them — see `npc-pair` */
-  pair: null | { with: Npc; role: "attacker" | "victim"; twist?: number; lie?: Geom.VectJson; up?: number };
+  pair: null | {
+    with: Npc;
+    role: "attacker" | "victim";
+    twist?: number;
+    lie?: Geom.VectJson;
+    up?: number;
+    /** How far they were from their place and facing in their holder's frame as held, eased away — see `settlePair` */
+    settle?: { x: number; z: number; turn: number; from: number; secs: number };
+  };
 };

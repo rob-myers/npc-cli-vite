@@ -23,6 +23,7 @@ A `kill` holds them still once its clip ends (`anim.dead`, `holdStill`).
   own frame).
   - Shot from in front, `die_back`: onto their back, arms a little out, the head about 1m behind where they stood.
   - Else `die_forward`: reaching to catch themselves, onto their front, the head about 1m ahead.
+  - Limp, `die_slack` instead of `die_back`, along the same path: no recoil, the arms trailing (`deathConfig.limp`, `HitImpact.limp`). The mask's old host, shoved whilst wearing the `slack` clips (`docs/scp-attacks.md`).
 - Deaths played by hand, by `npc.kill(clip)` (`deathConfig.byHand`, with the way each falls). Never fitted to a shot, but fitted to the floor: the clip or its mirror, turned as little as will do, so the body lies clear of walls (`fitByHand`). The living make way, as for a shot:
   - `die_side`: knees crumpling, then onto their side, legs folded.
 - Each death plays mirrored half the time (`mirroredClips`, made at load: see Mirrored clips in `docs/blockbench.md`),

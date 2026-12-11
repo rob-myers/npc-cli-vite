@@ -11,12 +11,13 @@ act scp-682 shove:d-0          # done as the hands land
 act scp-682 shove:d-0 wait     # done once its effect is over
 act scp-682 shove:d-0 by:2     # stronger: stumbles up to 2m
 act scp-682 shove:d-0 down     # knocked over, alive
+act scp-682 shove:d-0 kill     # knocked over, dead
 ```
 
 1. **Clips.** It waits for the lazy clips (`w.npc.untilLazyClips`), loading them if need be. Suppressed, it fails `lazy clips suppressed`.
 2. **Who.** The victim must stand free: not hurt, dead, downed, stumbling or hard pinned, e.g. sat. Else `not shovable`.
 3. **Reach.** Mid-attack from here (`whileActing`), its victim makes way for no one (`docs/sidestep.md`), and `separate` never has it yield. Both agents' radii plus `reachGap`, give or take `reachSlack`, so a big SCP stands off further. It needs a clear line to them too (`lineClear`): no wall, nor a door shut or shutting. Not ready, it walks straight up to them, else round by the navmesh, e.g. through a door, until ready. Failing that, `out of reach`.
-4. **Contact.** It turns to them, plays `attack_shove`, and glides hard pinned so its hands meet their chest `hitSecs` in (`glide`, ending `contactAt` apart, scaled by its width). The crowd neither pushes it off its line nor shuffles it off them. It follows through, then is pinned softly where it stands (`unpin`).
+4. **Contact.** It turns to them, plays `attack_shove`, and glides hard pinned so its hands meet their chest `hitSecs` in (`glide`, ending `contactAt` apart, scaled by its width). The crowd neither pushes it off its line nor shuffles it off them. It follows through, then is pinned softly where it stands (`unpin`). Paused or killed before the hands land (`signal`, from jsh `act`), it stops, back at rest and unpinned, and a pause begins again once resumed. After, the push plays out.
 5. **The push** is the attacker's facing. The victim flinches at the chest (`pushFlinch`), less with a wall close behind.
 
 **Statues** (`npc.isStatue`, a skin with `move=warp`, e.g. 173) never play an attack clip. They hold one frame of it, `statueFrames`, as their rest (`attack.statue`, `tickStatueHold`). So 173 arrives posed, hands out, and the hit lands at once. Once the shove's effect is over it snaps back to its rest pose (`endStatueHold`), never left reaching out.
@@ -54,6 +55,22 @@ scp-017 leaps onto its victim and becomes them (`npc-morph.ts`). It darkens over
 - **The shrink.** Over `shrinkSecs` it goes back to its own size, shape and pose.
 - **Cut short.** Hit, it stops, and they stand as they were. Unengulfable before it lands, e.g. sat or hurt, it fails `missed`.
 
+## The mask
+
+```sh
+skin d-0 mask:scp-035   # wears the mask
+act d-0 mask:d-1
+```
+
+scp-035 is its mask, worn by any npc as a skin remap (`maskConfig`). Its host takes a victim's face in both hands and draws it to its own, and the mask passes over (`npc-mask.ts`). As it ends it emits `npc-masked`.
+
+- **The reach.** It walks up, then glides into the clip's own gap, turning to them (`glide`). Facing more than `grabOver` off, they are grabbed and turned round first (`attack_grab_turn`), else eased round (`settlePair`). It holds them by `attachPair`, their half of `attack_mask` played in step: they stiffen, arms at their sides, eyes `scared`.
+- **The pass.** Their faces meet almost touching, `passSecs` in. The mask dithers off one face and onto the other, as patches placed `by` the pass (`npc.shareSkin`). Then it is the new host's own remap, saved with the map.
+- **After.** The old host, the mask gone, lets go at `limpSecs`, decayed fully, and goes slack: stood, but no longer in control of their body (clips `slack`, `deathConfig.limpSet`). Moved meanwhile, e.g. by `sidestep`, they move slack too: sleepily, at `limpPace` (half) of every gait's speed, never running (`anim.pace`). `w.e.mask` ends there. jsh `act … mask:` then waits `maskSlackSecs` (in `act.ts`) and has the new host shove them over dead (`shove` with `kill`), ending once they land. A host is always decayed: the new one's fades in over `decaySecs`. Either's `fx` is saved with them.
+- **Cut short.** Hit, it lets go, and the mask goes back to its old host. Without the mask it fails `wears no mask`.
+- **Paused or killed.** `w.e.mask` takes a `signal`. Aborted before the mask has passed, it lets go at once, even whilst the World is paused, and the mask goes back. After the pass it only lets go sooner. jsh `act … mask:` aborts it on a kill, or a pause by more than the World (`resumable`, `stops`), and once resumed begins again. Paused after the pass, the shove waits, then goes on. Paused before its hands land, it stops and begins again. Killed then, the old host is left slack and alive.
+- **Heights.** The clip assumes two of one height. A taller host lifts its victim (`tickHeld`). A taller victim is not yet met face to face.
+
 ## Techniques
 
 What the engulf does that other attacks may reuse.
@@ -61,19 +78,22 @@ What the engulf does that other attacks may reuse.
 - **Travel in code.** A clip plays in place, and the code glides and turns the npc onto a target, perhaps moving. No clip per approach angle.
 - **Becoming another** (`npc-morph.ts`). `formOf(w, skinKey)` is how a skin looks, worn by no one perhaps: its size, body shape, skin (`skin: false` keeps one's own, as the engulf does), a `remap` over it, and clips, else with `poseOf` an npc's pose. `morph(npc, form, u)` draws another `u` of the way to it, after their mixer, each tick, its clips from halfway (`npc.setClipsOf`). `unmorph` undoes it all. From jsh, `w.e.formOf` and `w.e.morph` (`null` undoes), as jsh `act mtf-0 mimic:mtf-2` does: a disguise till killed. E.g. a victim turning into a 049-2.
 - **Out of the crowd.** `removeAgents` with `keepPhysics`, then `placeNpcAt` to rejoin. Two bodies may overlap with no pin, as a pinned npc blocks walkers. Meanwhile `w.npc.pushBody` each tick, else its physics body stays where it left, steering walkers round nothing (`heed`).
+- **Held in the crowd.** One moved by hand, e.g. held, gliding or stumbling, keeps their agent, hard pinned (`npc.setHardPin`). Each tick the code places them, and the pinned write-back in `NPCs.tsx` undoes the crowd's push. Walkers steer round them, else stop `stuck`, and two pinned may overlap. Not for one who merges with another (engulf) or lies dead (a corpse's sensor). Placed off the navmesh, their agent is too.
 - **See-through.** Ease `npc.stipple`, a ghost's dither. The material has no alpha blend.
 - **Stilled.** Ease a clip's `timeScale` to `0`, freezing them mid-motion.
 - **Removed mid-clip.** Hide the mesh before `removeNpcs`, else it draws a frame in its bind pose.
 
 ## Knocked down
 
-With `down` they fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie `downSecs` (3s), eyes open, then get up (`attack.downed`, `tickDowned`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
+With `down` they stumble back as from a plain shove, then fall `fallAt` of the way through it, still moving. They fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie `downSecs` (3s), eyes open, then get up (`attack.downed`, `tickDowned`). With `kill` they never get up: dead once they land, and the shove's effect is over. Shoved whilst wearing the `slack` clips, e.g. the mask's old host, they fall limp, by `die_slack` along `die_back`'s path (`deathConfig.limp`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
 
 ## Pairing
 
-`components/npc-pair.ts` holds one npc in another's attack, for a clip with a victim half. Nothing pairs yet: the SCPs' own attacks are to come.
+`components/npc-pair.ts` holds one npc in another's attack, for a clip with a victim half, e.g. the mask's.
 
-- `attachPair(by, victim, twist)` takes the victim out of the crowd. Each tick, after the attacker's, `tickHeld` places them in its frame by `pairAt` and plays their half of its clip in step. `centreHeld` then moves the npc to their body, so their shadow and selector follow.
+- `settlePair` eases a victim held a little off their place and facing into it, rather than at once.
+- `attack_grab_turn` (mirrored, `attack_grab_turn_mirror`) is a generic grab: the attacker takes their shoulders and turns them round to face it, `attachPair`'s `twist` turned away over it. Any paired attack may play it first.
+- `attachPair(by, victim, twist)` hard pins the victim, kept in the crowd so others steer round them: one pushing in stops `stuck`. The crowd's push between the two is undone each tick, as for any pinned npc. Each tick, after the attacker's, `tickHeld` places them in its frame by `pairAt` and plays their half of its clip in step. `centreHeld` then moves the npc to their body, so their shadow and selector follow.
 - A taller attacker lifts them higher (`raised`). A `_turn` clip twists them round, and from a `_drop` they fall at `dropLetGo`.
 - `releasePair` lowers them onto their feet by a clip, `dropPair` leaves them dead or unconscious, and `letGoAt` lets go at once.
 - Held, they refuse moves (`held`), and neither is faded to a legal place (`ensureLegalPosition`).

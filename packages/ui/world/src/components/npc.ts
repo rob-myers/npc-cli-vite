@@ -864,7 +864,13 @@ export class Npc {
     const prev = this.clips;
     const base = this.w.npc.clips;
     const meta = this.w.npc.getSkinMeta(this.clipsFrom ?? this.skinKey ?? "");
-    const prefix = typeof meta.clips === "string" ? meta.clips : null;
+    /** A skin's clips, else a clip set worn alone, e.g. `slack`: any prefix with its own idle */
+    const prefix =
+      typeof meta.clips === "string"
+        ? meta.clips
+        : this.clipsFrom !== null && base[`${this.clipsFrom}_${defaultIdleAnimationClipKey}` as AnimationClipKey]
+          ? this.clipsFrom
+          : null;
     if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadLazyClips(); // then syncs again
     this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
     this.skinClips =
@@ -893,11 +899,14 @@ export class Npc {
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
   }
 
-  /** Plays skin `skinKey`'s clips, e.g. disguised as its wearer, else `null` their own. Their pose changes at once */
+  /**
+   * Plays skin `skinKey`'s clips, e.g. disguised as its wearer, else `null` their own.
+   * Their pose changes at once, unless hurt: a fresh pose would stand them up
+   */
   setClipsOf(skinKey: null | string) {
     this.clipsFrom = skinKey;
     this.syncSkinClips();
-    if (this.group !== null) this.anim.setPose(this.anim.pose, { force: true });
+    if (this.group !== null && this.anim.hurt === null) this.anim.setPose(this.anim.pose, { force: true });
   }
 
   /**

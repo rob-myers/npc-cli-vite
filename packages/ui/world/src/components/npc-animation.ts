@@ -102,7 +102,8 @@ export class NpcAnimation {
       this.hurry === true &&
       this.backwards === false &&
       (this.crouched === false || this.halfRuns) &&
-      this.wallStops() === false
+      this.wallStops() === false &&
+      this.pace === 1
     );
   }
   /** Half crouched they may run straight ahead: not strafing, sneaking or shuffling. Fully crouched, never */
@@ -691,9 +692,14 @@ export class NpcAnimation {
     const { maxSpeed } = agentConfig;
     if (this.dragged === true) return dragConfig.speed;
     if (this.strafe === true && this.crouched === false)
-      return this.fast === true ? strafeSpeed.run_ahead : strafeSpeed.walk;
-    if (this.backwards === true && this.crouched === false) return maxSpeed.backwards;
-    return this.fast === true ? this.runSpeed() : this.walkSpeed();
+      return this.pace * (this.fast === true ? strafeSpeed.run_ahead : strafeSpeed.walk);
+    if (this.backwards === true && this.crouched === false) return this.pace * maxSpeed.backwards;
+    return this.pace * (this.fast === true ? this.runSpeed() : this.walkSpeed());
+  }
+
+  /** Their share of every gait's speed: slack, a sleepy walk, never a run */
+  get pace() {
+    return this.npc.clipsFrom === deathConfig.limpSet ? deathConfig.limpPace : 1;
   }
 
   /** A straight run's top speed. A wall square ahead slows it to `runLeast` at `walkNear` */
@@ -930,6 +936,7 @@ export class NpcAnimation {
     if (key !== null && fittedDieClips.has(key)) {
       [key, turn, slide] = fitDeath(this, key, impact?.dir);
       if (Math.random() < 0.5) key = mirrorOf.get(key) ?? key; // either way round
+      if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
     } else if (key !== null && dieClips.has(key)) [key, turn] = fitByHand(this, key);
     /** The looped clip they are in, e.g. pacified or collapsed: a pain clip goes back to it */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false ? this.hurt.key : null;
@@ -1345,7 +1352,7 @@ export class NpcAnimation {
   shuffleSpeed() {
     const { agent, position } = this.npc;
     const { shuffle, crouchShuffle } = agentConfig.maxSpeed;
-    const pace = this.crouched === true ? crouchShuffle : shuffle;
+    const pace = this.pace * (this.crouched === true ? crouchShuffle : shuffle);
     if (agent === null) return pace;
     const [tx, , tz] = agent.targetPosition;
     const [d, r] = [Math.hypot(tx - position.x, tz - position.z), 2 * agent.radius];
@@ -1406,7 +1413,11 @@ export class NpcAnimation {
     this.strafeWalkNear = blend(npcConfig.dist.strafeWalkNear, runStrafeClipKeys);
     // as fast as that way allows, running whilst `fast`
     if (agent !== null && this.strafe === true)
-      agent.maxSpeed = this.shuffling ? this.shuffleSpeed() : this.fast === true ? strafeTop.run : blend(strafeSpeed);
+      agent.maxSpeed = this.shuffling
+        ? this.shuffleSpeed()
+        : this.fast === true
+          ? strafeTop.run
+          : this.pace * blend(strafeSpeed);
 
     const [walk] = actions;
     // `tick`'s pace, a cycle per ground the blend covers
@@ -2023,6 +2034,12 @@ const onceClips = new Set<AnimationClipKey>([
   ...riseClips,
   "attack_engulf",
   "attack_engulf_victim",
+  "attack_grab_turn",
+  "attack_grab_turn_victim",
+  "attack_grab_turn_mirror",
+  "attack_grab_turn_mirror_victim",
+  "attack_mask",
+  "attack_mask_victim",
   "attack_shove",
   "attack_brace_back_victim",
   "attack_brace_forward_victim",
@@ -2206,7 +2223,14 @@ function setSitArmVia([arm, forearm]: UpperBone[], [toArm, toForearm]: THREE.Qua
   toForearm.copy(toArm).invert().multiply(arm.base).multiply(forearm.base);
 }
 /** A phaser hit: the part met, where and which way, and its outcome */
-export type HitImpact = { part: string; at: THREE.Vector3; dir: THREE.Vector3; outcome: HitOutcome };
+export type HitImpact = {
+  part: string;
+  at: THREE.Vector3;
+  dir: THREE.Vector3;
+  outcome: HitOutcome;
+  /** Falls limp, e.g. shoved whilst `slack` — see `deathConfig.limp` */
+  limp?: boolean;
+};
 
 /** A shot that hits: they recover, are put down, or die */
 export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "down" | "kill">;

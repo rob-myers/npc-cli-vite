@@ -31,6 +31,7 @@ import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcEngulf from "./npc-engulf";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
+import * as npcMask from "./npc-mask";
 import * as npcMorph from "./npc-morph";
 import * as npcReach from "./npc-reach";
 import * as npcShove from "./npc-shove";
@@ -384,6 +385,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           return (lain ? npcShove.stumbleOff(w, other, to, npc.key).catch(walk) : walk()).catch(() => {}); // else they stay put
         });
         return moves.length === 0 ? null : Promise.all(moves).then(() => {});
+      },
+      mask(opts) {
+        return npcMask.mask(w, opts);
       },
       morph(npcKey, form, u = 1) {
         const npc = w.npc.get(npcKey);
@@ -1071,6 +1075,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-shot":
           case "npc-shoved":
           case "npc-engulfed":
+          case "npc-masked":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":
@@ -1462,7 +1467,21 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
         const npcs = saved?.npcs ?? [];
-        for (const { key, at, angle, skinKey, decorKey, lit, access, dead, phaser, crouch, skinRemap, clips, fx } of npcs) {
+        for (const {
+          key,
+          at,
+          angle,
+          skinKey,
+          decorKey,
+          lit,
+          access,
+          dead,
+          phaser,
+          crouch,
+          skinRemap,
+          clips,
+          fx,
+        } of npcs) {
           if (key === w.player.key || w.n[key] !== undefined) {
             continue;
           }
@@ -2091,6 +2110,8 @@ export type State = {
   dropItem(npcKey: string, name: string): boolean;
   /** `npcKey` leaps onto `at`, who is gone — see `npc-engulf` */
   engulf(opts: JshCli.EngulfOpts): Promise<void>;
+  /** `npcKey`, wearing scp-035's mask, passes it to `at`, and is left slack — see `npc-mask` */
+  mask(opts: JshCli.MaskOpts): Promise<void>;
   /** The doors they hold keys to, if any */
   getHeldDoors(npcKey: string): undefined | Geomorph.GmDoorKey[];
   /** Those putting something down or picking something up right now */

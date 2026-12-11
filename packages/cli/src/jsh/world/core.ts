@@ -1993,9 +1993,10 @@ export function shield(
  * skin rob reset
  * skin rob clips:scp-035
  * skin rob clips:own
+ * skin rob clips:slack
  * ```
  * A part, e.g. `head:medic-1`, shows another skin's there alone (`npc.remapSkin`): `head-` its base, `head+` its overlay.
- * `mask` is `face+`. `own` takes it back, `reset` all. `clips` plays another skin's clips, e.g. scp-035's walk, `own` its own.
+ * `mask` is `face+`. `own` takes it back, `reset` all. `clips` plays another skin's clips, e.g. scp-035's walk, or a set by its prefix, e.g. `slack`. `own` its own.
  */
 export async function* skin({ api, args, w }: JshCli.RunArg, opts: SkinOpts = api.jsArg(args, { npc: "npcKey" })) {
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
@@ -2022,7 +2023,10 @@ export async function* skin({ api, args, w }: JshCli.RunArg, opts: SkinOpts = ap
   const tokens = keys(opts).flatMap((key) => (isPart(key) ? [`${key}:${opts[key]}`] : []));
   if (opts.reset === true) tokens.unshift("reset");
   if (tokens.length > 0) npc.remapSkin(tokens.join(" "));
-  if (typeof opts.clips === "string") npc.setClipsOf(opts.clips === "own" ? null : skinKeyOf(w, opts.clips));
+  if (typeof opts.clips === "string")
+    npc.setClipsOf(
+      opts.clips === "own" ? null : `${opts.clips}_breathe` in w.npc.clips ? opts.clips : skinKeyOf(w, opts.clips),
+    );
   if (tokens.length > 0 || opts.clips !== undefined) return void w.view.forceUpdate();
   npc.setSkin(skinKeyOf(w, `${(opts.as ??= getLastUnknownNaked(opts) ?? "robot-0")}`));
   w.view.forceUpdate();

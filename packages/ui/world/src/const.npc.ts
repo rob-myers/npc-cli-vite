@@ -202,6 +202,12 @@ export const npcMaterialConfig = {
 export const fromAnimationClipKey = {
   attack_engulf: true,
   attack_engulf_victim: true,
+  attack_grab_turn: true,
+  attack_grab_turn_victim: true,
+  attack_grab_turn_mirror: true,
+  attack_grab_turn_mirror_victim: true,
+  attack_mask: true,
+  attack_mask_victim: true,
   attack_shove: true,
   attack_brace_back_victim: true,
   attack_brace_forward_victim: true,
@@ -242,6 +248,8 @@ export const fromAnimationClipKey = {
   die_forward_mirror: true,
   die_side: true,
   die_side_mirror: true,
+  die_slack: true,
+  die_slack_mirror: true,
   drop: true,
   drop_left: true,
   duck: true,
@@ -332,6 +340,11 @@ export const fromAnimationClipKey = {
   sit_rub_chin: true,
   sit_shrug: true,
   sit_toilet: true,
+  slack_backwards: true,
+  slack_breathe: true,
+  slack_strafe_left: true,
+  slack_strafe_right: true,
+  slack_walk: true,
   strafe_left: true,
   strafe_right: true,
   talk_left: true,
@@ -349,12 +362,15 @@ export const fromAnimationClipKey = {
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   attack_brace_right_victim: "attack_brace_left_victim",
+  attack_grab_turn_mirror: "attack_grab_turn",
+  attack_grab_turn_mirror_victim: "attack_grab_turn_victim",
   attack_stumble_right_loop_victim: "attack_stumble_left_loop_victim",
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
   die_back_mirror: "die_back",
   die_forward_mirror: "die_forward",
   die_side_mirror: "die_side",
+  die_slack_mirror: "die_slack",
   drop_left: "drop",
   get_up_back_mirror: "get_up_back",
   get_up_forward_mirror: "get_up_forward",
@@ -594,6 +610,12 @@ export const hitConfig = {
 export const deathConfig = {
   /** Killed stood, they fall dead the way the shot pushes, held on its last frame: shot from the front, `back` */
   die: { back: "die_back", forward: "die_forward" } satisfies Record<string, ClipKey>,
+  /** Clip set of one who has lost control of their body, e.g. `slack_breathe`, `slack_walk`. Shoved over, they fall limp */
+  limpSet: "slack",
+  /** Their share of every gait's speed whilst wearing `limpSet`: sleepy */
+  limpPace: 0.5,
+  /** A limp body falls by these instead, along the same path */
+  limp: { die_back: "die_slack", die_back_mirror: "die_slack_mirror" } as Partial<Record<ClipKey, ClipKey>>,
   /** Deaths played by hand, never fitted to a shot: the way each falls (its mirror the other), and its hips' height as it lands */
   byHand: { die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
@@ -606,6 +628,8 @@ export const deathConfig = {
     die_forward_mirror: "get_up_forward_mirror",
     die_side: "get_up_side",
     die_side_mirror: "get_up_side_mirror",
+    die_slack: "get_up_back",
+    die_slack_mirror: "get_up_back_mirror",
   } as Partial<Record<ClipKey, ClipKey>>,
   /** A death plays at a random rate between these, so no two fall in step */
   dieRate: [0.85, 1.15] as [number, number],
@@ -738,8 +762,25 @@ export const nervesConfig = {
   ],
 } as const;
 
-/** scp-035's mask, a skin remap: its skin's head overlay face over the wearer's — see `npc.remapSkin` */
-export const maskConfig = { remap: "faceOverlay:scp-035" } as const;
+/** scp-035's mask, a skin remap of its skin's face overlay, and its passing to another (`act … mask:`) — see `docs/scp-attacks.md` */
+export const maskConfig = {
+  remap: "face+:scp-035",
+  skinKey: "scp-035",
+  /** Seconds it glides into the clip's own gap, turning to them */
+  glideSecs: 0.3,
+  /** Seconds the victim takes to ease into their place, facing it */
+  settleSecs: 0.5,
+  /** Seconds into `attack_mask` its hands meet their face */
+  gripSecs: 0.6,
+  /** Seconds into it the faces meet, the mask passing from one to the other */
+  passSecs: [1.8, 2.4],
+  /** Seconds into it the new host's decay fades in, as a host's always is */
+  decaySecs: [1.8, 3.6],
+  /** Seconds into it the old host, the mask gone, lets go and goes slack */
+  limpSecs: 2.6,
+  /** Radians off facing it past which they are grabbed and turned first (`attack_grab_turn`), else eased round */
+  grabOver: 0.6,
+} as const;
 
 /**
  * A skin's parts: each one's base and overlay as `[x, y, width, height]` of its 64px layout, `all` the whole.
@@ -805,6 +846,12 @@ export const fadeSecs: Record<
 > = {
   attack_engulf: {},
   attack_engulf_victim: {},
+  attack_grab_turn: {},
+  attack_grab_turn_victim: {},
+  attack_grab_turn_mirror: {},
+  attack_grab_turn_mirror_victim: {},
+  attack_mask: {},
+  attack_mask_victim: {},
   attack_shove: {},
   attack_brace_back_victim: {},
   attack_brace_forward_victim: {},
@@ -845,6 +892,8 @@ export const fadeSecs: Record<
   die_forward_mirror: {},
   die_side: {},
   die_side_mirror: {},
+  die_slack: {},
+  die_slack_mirror: {},
   drop: {},
   drop_left: {},
   duck: {},
@@ -937,6 +986,11 @@ export const fadeSecs: Record<
   sit_rub_chin: {},
   sit_shrug: {},
   sit_toilet: {},
+  slack_backwards: {},
+  slack_breathe: {},
+  slack_strafe_left: {},
+  slack_strafe_right: {},
+  slack_walk: {},
   strafe_left: {},
   strafe_right: {},
   talk_left: {},
@@ -1219,6 +1273,8 @@ export const shoveConfig = {
   knockOnBy: 0.4,
   /** Seconds a shove `down` leaves them on the floor, on game time */
   downSecs: 3,
+  /** How far through its stumble a shove `down` or `kill` falls, still moving */
+  fallAt: 0.5,
 } as const;
 
 /** The frame a statue holds of an attacker's clip, never seen to move — see `npc.isStatue` */

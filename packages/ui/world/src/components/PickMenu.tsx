@@ -452,6 +452,8 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
   };
   const hasPhaser = w.e.hasItem(npcKey, "phaser");
   const fxKind = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
+  /** The clip their pose plays, e.g. `slack_breathe` for `breathe` */
+  const played = npc.clips[npc.anim.pose]?.name ?? npc.anim.pose;
 
   return (
     <>
@@ -461,7 +463,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
         <Picker
           value={npc.anim.pose}
           options={sortedClipKeys(npc.clips)}
-          title="anim"
+          title={played === npc.anim.pose ? "anim" : `anim: ${played}`}
           className="pointer-events-auto border-white/20 bg-black/60 text-white"
           popupClassName="font-mono"
           onChange={(next) => {
