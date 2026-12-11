@@ -245,7 +245,7 @@ declare namespace JshCli {
         by: string;
       }
     | {
-        /** Masked by `by`: they wear scp-035's mask now, and `by` is slack — see `docs/scp-attacks.md` */
+        /** Masked by `by`: they wear scp-035's mask now, and `by` is brain dead — see `docs/scp-attacks.md` */
         key: "npc-masked";
         npcKey: string;
         by: string;

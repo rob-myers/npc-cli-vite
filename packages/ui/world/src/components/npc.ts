@@ -864,7 +864,7 @@ export class Npc {
     const prev = this.clips;
     const base = this.w.npc.clips;
     const meta = this.w.npc.getSkinMeta(this.clipsFrom ?? this.skinKey ?? "");
-    /** A skin's clips, else a clip set worn alone, e.g. `slack`: any prefix with its own idle */
+    /** A skin's clips, else a clip set worn alone, e.g. `brain_dead`: any prefix with its own idle */
     const prefix =
       typeof meta.clips === "string"
         ? meta.clips

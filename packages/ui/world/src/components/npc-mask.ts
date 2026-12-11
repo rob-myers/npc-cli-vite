@@ -10,7 +10,7 @@ import type { State as WorldState } from "./World";
 
 /**
  * `npcKey`, wearing scp-035's mask, takes `at`'s face in its hands and draws it to its own: the mask passes over.
- * `at` is its new host, decayed as its hosts are, and the old host is left slack.
+ * `at` is its new host, decayed as its hosts are, and the old host is left brain dead.
  * Once `signal` aborts, e.g. its jsh paused, it lets go at once: if not yet passed, the mask goes back
  */
 export async function mask(w: UseStateRef<WorldState>, { npcKey, at, signal }: JshCli.MaskOpts) {
@@ -93,7 +93,7 @@ async function maskNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?
   by.setClipsOf(deathConfig.limpSet);
   by.setFx("decay", 1);
   w.events.next({ key: "npc-masked", npcKey: victim.key, by: by.key });
-  // the new host's decay fades in, as the old host stands slack
+  // the new host's decay fades in, as the old host stands brain dead
   void (async () => {
     for (let t = w.gameTime.now() - t0; t < decaySecs[1] && w.n[victim.key] === victim; t = w.gameTime.now() - t0) {
       victim.setFx("decay", Math.max(decayed, between(t, decaySecs)));

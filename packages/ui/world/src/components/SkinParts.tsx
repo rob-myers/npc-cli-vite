@@ -314,7 +314,7 @@ function pickersOf(npc: Npc, part: SkinPart, layered: boolean) {
 /** The panel in pixels: its picker columns each side, the figure centred between */
 const frame = { width: 240, height: 272, column: 62 };
 
-/** Clip sets by prefix, each with its own idle, e.g. `scp_096`, `slack` */
+/** Clip sets by prefix, each with its own idle, e.g. `scp_096`, `brain_dead` */
 const clipSets = Object.keys(fromAnimationClipKey).flatMap((key) =>
   key.endsWith(`_${defaultIdleAnimationClipKey}`) ? [key.slice(0, -defaultIdleAnimationClipKey.length - 1)] : [],
 );

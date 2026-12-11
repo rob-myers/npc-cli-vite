@@ -62,7 +62,7 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 **Bend** (`bendable`): a walker bends round an idle npc on their way via one corner, as one walk (`w.e.redirect`, `docs/npc-moves.md`), so the npc need not step aside. Each walker's own `bend` says whether (`corner`, else `none`, the default), from the pane's **bend** picker or `sidestep bend:corner ahead:2.5`, per npc by `for:`.
 
-A slow npc (`anim.pace` under 1, e.g. slack) is always bent round, whatever the walker's `bend`: once found `coming`, the walker tries a corner past them (`bendPast`), and asks them to make way only if there is none, or the bend fails. A slack body is too slow to step aside in time.
+A slow npc (`anim.pace` under 1, e.g. brain dead) is always bent round, whatever the walker's `bend`: once found `coming`, the walker tries a corner past them (`bendPast`), and asks them to make way only if there is none, or the bend fails. A brain dead body is too slow to step aside in time.
 
 ![a bend's corner, from above](sidestep/redirect-corner.svg)
 

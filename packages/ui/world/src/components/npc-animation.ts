@@ -697,7 +697,7 @@ export class NpcAnimation {
     return this.pace * (this.fast === true ? this.runSpeed() : this.walkSpeed());
   }
 
-  /** Their share of every gait's speed: slack, a sleepy walk, never a run */
+  /** Their share of every gait's speed: brain dead, a sleepy walk, never a run */
   get pace() {
     return this.npc.clipsFrom === deathConfig.limpSet ? deathConfig.limpPace : 1;
   }
@@ -2228,7 +2228,7 @@ export type HitImpact = {
   at: THREE.Vector3;
   dir: THREE.Vector3;
   outcome: HitOutcome;
-  /** Falls limp, e.g. shoved whilst `slack` — see `deathConfig.limp` */
+  /** Falls limp, e.g. shoved whilst `brain_dead` — see `deathConfig.limp` */
   limp?: boolean;
 };
 

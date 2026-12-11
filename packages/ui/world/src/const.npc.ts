@@ -222,6 +222,11 @@ export const fromAnimationClipKey = {
   attack_stumble_left_loop_victim: true,
   attack_stumble_right_loop_victim: true,
   backwards: true,
+  brain_dead_backwards: true,
+  brain_dead_breathe: true,
+  brain_dead_strafe_left: true,
+  brain_dead_strafe_right: true,
+  brain_dead_walk: true,
   breathe: true,
   check_wrist: true,
   collapse: true,
@@ -244,12 +249,12 @@ export const fromAnimationClipKey = {
   crouch_walk: true,
   die_back: true,
   die_back_mirror: true,
+  die_brain_dead: true,
+  die_brain_dead_mirror: true,
   die_forward: true,
   die_forward_mirror: true,
   die_side: true,
   die_side_mirror: true,
-  die_slack: true,
-  die_slack_mirror: true,
   drop: true,
   drop_left: true,
   duck: true,
@@ -340,11 +345,6 @@ export const fromAnimationClipKey = {
   sit_rub_chin: true,
   sit_shrug: true,
   sit_toilet: true,
-  slack_backwards: true,
-  slack_breathe: true,
-  slack_strafe_left: true,
-  slack_strafe_right: true,
-  slack_walk: true,
   strafe_left: true,
   strafe_right: true,
   talk_left: true,
@@ -368,9 +368,9 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
   die_back_mirror: "die_back",
+  die_brain_dead_mirror: "die_brain_dead",
   die_forward_mirror: "die_forward",
   die_side_mirror: "die_side",
-  die_slack_mirror: "die_slack",
   drop_left: "drop",
   get_up_back_mirror: "get_up_back",
   get_up_forward_mirror: "get_up_forward",
@@ -610,12 +610,12 @@ export const hitConfig = {
 export const deathConfig = {
   /** Killed stood, they fall dead the way the shot pushes, held on its last frame: shot from the front, `back` */
   die: { back: "die_back", forward: "die_forward" } satisfies Record<string, ClipKey>,
-  /** Clip set of one who has lost control of their body, e.g. `slack_breathe`, `slack_walk`. Shoved over, they fall limp */
-  limpSet: "slack",
+  /** Clip set of one who has lost control of their body, e.g. `brain_dead_breathe`, `brain_dead_walk`. Shoved over, they fall limp */
+  limpSet: "brain_dead",
   /** Their share of every gait's speed whilst wearing `limpSet`: sleepy */
   limpPace: 0.5,
   /** A limp body falls by these instead, along the same path */
-  limp: { die_back: "die_slack", die_back_mirror: "die_slack_mirror" } as Partial<Record<ClipKey, ClipKey>>,
+  limp: { die_back: "die_brain_dead", die_back_mirror: "die_brain_dead_mirror" } as Partial<Record<ClipKey, ClipKey>>,
   /** Deaths played by hand, never fitted to a shot: the way each falls (its mirror the other), and its hips' height as it lands */
   byHand: { die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
@@ -624,12 +624,12 @@ export const deathConfig = {
   getUp: {
     die_back: "get_up_back",
     die_back_mirror: "get_up_back_mirror",
+    die_brain_dead: "get_up_back",
+    die_brain_dead_mirror: "get_up_back_mirror",
     die_forward: "get_up_forward",
     die_forward_mirror: "get_up_forward_mirror",
     die_side: "get_up_side",
     die_side_mirror: "get_up_side_mirror",
-    die_slack: "get_up_back",
-    die_slack_mirror: "get_up_back_mirror",
   } as Partial<Record<ClipKey, ClipKey>>,
   /** A death plays at a random rate between these, so no two fall in step */
   dieRate: [0.85, 1.15] as [number, number],
@@ -776,7 +776,7 @@ export const maskConfig = {
   passSecs: [1.8, 2.4],
   /** Seconds into it the new host's decay fades in, as a host's always is */
   decaySecs: [1.8, 3.6],
-  /** Seconds into it the old host, the mask gone, lets go and goes slack */
+  /** Seconds into it the old host, the mask gone, lets go and is left brain dead */
   limpSecs: 2.6,
   /** Radians off facing it past which they are grabbed and turned first (`attack_grab_turn`), else eased round */
   grabOver: 0.6,
@@ -866,6 +866,11 @@ export const fadeSecs: Record<
   attack_stumble_left_loop_victim: {},
   attack_stumble_right_loop_victim: {},
   backwards: { crouch_half_backwards: halfCrouchFadeSecs },
+  brain_dead_backwards: {},
+  brain_dead_breathe: {},
+  brain_dead_strafe_left: {},
+  brain_dead_strafe_right: {},
+  brain_dead_walk: {},
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
   check_wrist: {},
   collapse: { collapsed: 0 },
@@ -888,12 +893,12 @@ export const fadeSecs: Record<
   crouch_walk: {},
   die_back: {},
   die_back_mirror: {},
+  die_brain_dead: {},
+  die_brain_dead_mirror: {},
   die_forward: {},
   die_forward_mirror: {},
   die_side: {},
   die_side_mirror: {},
-  die_slack: {},
-  die_slack_mirror: {},
   drop: {},
   drop_left: {},
   duck: {},
@@ -986,11 +991,6 @@ export const fadeSecs: Record<
   sit_rub_chin: {},
   sit_shrug: {},
   sit_toilet: {},
-  slack_backwards: {},
-  slack_breathe: {},
-  slack_strafe_left: {},
-  slack_strafe_right: {},
-  slack_walk: {},
   strafe_left: {},
   strafe_right: {},
   talk_left: {},

@@ -2110,7 +2110,7 @@ export type State = {
   dropItem(npcKey: string, name: string): boolean;
   /** `npcKey` leaps onto `at`, who is gone — see `npc-engulf` */
   engulf(opts: JshCli.EngulfOpts): Promise<void>;
-  /** `npcKey`, wearing scp-035's mask, passes it to `at`, and is left slack — see `npc-mask` */
+  /** `npcKey`, wearing scp-035's mask, passes it to `at`, and is left brain dead — see `npc-mask` */
   mask(opts: JshCli.MaskOpts): Promise<void>;
   /** The doors they hold keys to, if any */
   getHeldDoors(npcKey: string): undefined | Geomorph.GmDoorKey[];

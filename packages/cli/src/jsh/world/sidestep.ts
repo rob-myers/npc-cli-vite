@@ -252,7 +252,7 @@ function watchWalkers(w: JshCli.WorldState) {
     ))
       bendPast(w, s, look, walker, npc, now);
     for (const { walker, npc, eta, passing, hemmed } of look.coming(w, now, askable, ownMove)) {
-      // one slow to make way, e.g. slack, is gone round instead, if there is room and no bend round them failed
+      // one slow to make way, e.g. brain dead, is gone round instead, if there is room and no bend round them failed
       const failed = look.bent.has(`${npc.key} ${walker.key}`);
       if (npc.anim.pace < 1 && passing === false && failed === false && bendPast(w, s, look, walker, npc, now))
         continue;

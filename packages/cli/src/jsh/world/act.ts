@@ -243,7 +243,7 @@ const verbs: Record<string, Verb> = {
     ctx.ct.w.npc.get(ctx.npcKey).revive();
   },
   /**
-   * `at:<npcKey>`: wearing scp-035's mask, walks up and passes it to `at`. Left slack, `at` shoves them dead.
+   * `at:<npcKey>`: wearing scp-035's mask, walks up and passes it to `at`. Left brain dead, `at` shoves them dead.
    * Paused before it passes, they let go, and begin again once resumed
    */
   async mask(ctx, opts) {
@@ -593,7 +593,7 @@ function nudgeFrom(ctx: Ctx, from: unknown, by: number): Geom.VectJson {
   return { x: x + by * Math.cos(angle), y: y + by * Math.sin(angle) };
 }
 
-/** Seconds the mask's old host stands slack before its new host shoves them dead */
+/** Seconds the mask's old host stands brain dead before its new host shoves them dead */
 const maskSlackSecs = 1.2;
 
 /** What `promise` resolves, unless the task is cancelled: with no timeout it never gives `undefined` */

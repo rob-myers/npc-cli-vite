@@ -1993,10 +1993,10 @@ export function shield(
  * skin rob reset
  * skin rob clips:scp-035
  * skin rob clips:own
- * skin rob clips:slack
+ * skin rob clips:brain_dead
  * ```
  * A part, e.g. `head:medic-1`, shows another skin's there alone (`npc.remapSkin`): `head-` its base, `head+` its overlay.
- * `mask` is `face+`. `own` takes it back, `reset` all. `clips` plays another skin's clips, e.g. scp-035's walk, or a set by its prefix, e.g. `slack`. `own` its own.
+ * `mask` is `face+`. `own` takes it back, `reset` all. `clips` plays another skin's clips, e.g. scp-035's walk, or a set by its prefix, e.g. `brain_dead`. `own` its own.
  */
 export async function* skin({ api, args, w }: JshCli.RunArg, opts: SkinOpts = api.jsArg(args, { npc: "npcKey" })) {
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;

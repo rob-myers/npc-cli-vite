@@ -452,7 +452,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
   };
   const hasPhaser = w.e.hasItem(npcKey, "phaser");
   const fxKind = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
-  /** The clip their pose plays, e.g. `slack_breathe` for `breathe` */
+  /** The clip their pose plays, e.g. `brain_dead_breathe` for `breathe` */
   const played = npc.clips[npc.anim.pose]?.name ?? npc.anim.pose;
 
   return (
