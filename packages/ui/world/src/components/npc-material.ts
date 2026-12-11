@@ -9,6 +9,7 @@ import {
   float,
   frontFacing,
   If,
+  int,
   Loop,
   mix,
   modelWorldMatrix,
@@ -42,7 +43,10 @@ import {
   nervesConfig,
   npcFxKinds,
   npcMaterialConfig,
+  type SkinPart,
   shroudConfig,
+  skinPartGroups,
+  skinParts,
 } from "../const.npc";
 import { noirTone } from "../service/extra-fx";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
@@ -88,6 +92,7 @@ export type NpcMaterial = NpcUniforms & {
 type World = import("@npc-cli/util").UseStateRef<WorldState>;
 
 type SkinPatchArray = ReturnType<typeof uniformArray<"vec4">>;
+type FloatArray = ReturnType<typeof uniformArray<"float">>;
 
 /** Uniforms every npc's material reads, so a theme or slider change is a value write */
 type NpcShared = {
@@ -98,6 +103,10 @@ type NpcShared = {
   fxMap: (kind: FxMapKind) => THREE.Node<"vec4">;
   /** `1` once that map is baked, else its effect is skipped */
   fxReady: (kind: FxMapKind) => THREE.Node<"float">;
+  /** Each 4px cell of the skin layout's part and layer, as an id from `1`, else `0` — see `skinCellPartIds` */
+  skinCellParts: FloatArray;
+  /** Each skin layer's worn parts, a bit per id — see `wornBits` */
+  skinWorn: FloatArray;
 };
 
 /**
@@ -124,10 +133,10 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   const isMain = groupIdAttr.lessThan(0.5);
   const isPickMode = w.view.objectPick.notEqual(0);
 
-  const { skinTex, skinRgb } = skinColor(w, u);
+  const { skinTex, skinRgb, layer, at } = skinColor(w, u);
   // ADDED rather than multiplied, so it lights the body rather than tinting whatever the
   // skin happened to be — a dark uniform takes a rim as readily as a pale one
-  const fx = fxMapped(u, shared, skinRgb);
+  const fx = fxMapped(u, shared, skinRgb, layer, at);
   const litRgb = shrouded(u, fx.rgb)
     .mul(exposure(w, litAmount, u.roomLit, shared, fold))
     .add(vec3(...npcMaterialConfig.rim.color).mul(rim(fold)));
@@ -308,7 +317,7 @@ function skinColor(w: World, u: NpcUniforms) {
       .add(faceUv.clamp(0, 0.999))
       .div(slicesPerRow),
   ).depth(layer);
-  return { skinTex, skinRgb: mix(skinTex.rgb, eyes.rgb, eyes.a.mul(inFace)) };
+  return { skinTex, skinRgb: mix(skinTex.rgb, eyes.rgb, eyes.a.mul(inFace)), layer, at };
 }
 
 /**
@@ -338,7 +347,14 @@ function patched(u: NpcUniforms) {
 }
 
 /** Their skin as rgb and alpha, with an effect baked by `NpcFxMaps`: `decay` or `nerves`. A uniform branch */
-function fxMapped(u: NpcUniforms, { fxMap, fxReady }: NpcShared, rgb: THREE.Node<"vec3">) {
+function fxMapped(
+  u: NpcUniforms,
+  shared: NpcShared,
+  rgb: THREE.Node<"vec3">,
+  layer: THREE.Node<"float">,
+  at: THREE.Node<"vec2">,
+) {
+  const { fxMap, fxReady } = shared;
   return Fn(() => {
     const out = vec4(rgb, 1).toVar();
     const t = u.fxAmount;
@@ -360,7 +376,7 @@ function fxMapped(u: NpcUniforms, { fxMap, fxReady }: NpcShared, rgb: THREE.Node
       aged.assign(mix(aged, vec3(...rot.deepColor), step(m.r, share.mul(rot.deep)).max(inStain.mul(pit))));
       aged.assign(mix(aged, vec3(...cracks.color), step(m.b, t.mul(0.5))));
       aged.assign(mix(aged, vec3(...holes.color), step(m.a, t.mul(holes.share + holes.rim))));
-      out.assign(vec4(aged, step(t.mul(holes.share), m.a)));
+      out.assign(mix(vec4(aged, step(t.mul(holes.share), m.a)), vec4(rgb, 1), wornAt(shared, layer, at)));
     }).ElseIf(u.fxKind.equal(nervesKind).and(fxReady("nerves").greaterThan(0)), () => {
       const m = fxMap("nerves");
       const { sheath, core, flesh } = nervesConfig;
@@ -368,10 +384,30 @@ function fxMapped(u: NpcUniforms, { fxMap, fxReady }: NpcShared, rgb: THREE.Node
       const drawn = vec3(...sheath).toVar();
       for (const [k, color] of [core, flesh[0], flesh[1]].entries())
         drawn.assign(mix(drawn, vec3(...color), step(k + 1, kind)));
-      out.assign(vec4(mix(rgb, drawn, step(m.r, t).mul(m.g)), 1));
+      out.assign(
+        vec4(
+          mix(
+            rgb,
+            drawn,
+            step(m.r, t)
+              .mul(m.g)
+              .mul(wornAt(shared, layer, at).oneMinus()),
+          ),
+          1,
+        ),
+      );
     });
     return out;
   })();
+}
+
+/** `1` where the skin shown names this part `worn`, e.g. scp-035's mask, own or remapped: not flesh, so a flesh effect leaves it */
+function wornAt({ skinCellParts, skinWorn }: NpcShared, layer: THREE.Node<"float">, at: THREE.Node<"vec2">) {
+  const cell = at.mul(16).floor().clamp(0, 15);
+  const id = skinCellParts.element(int(cell.y.mul(16).add(cell.x)));
+  const bits = skinWorn.element(int(layer));
+  // in ints: a float `bits / 2^id` may fall just short, e.g. 8 / 8 as 0.99999
+  return float(int(bits).shiftRight(int(id)).bitAnd(1));
 }
 
 /**
@@ -458,3 +494,36 @@ const ghostKind = npcFxKinds.indexOf("ghost");
 const shroudKind = npcFxKinds.indexOf("shroud");
 const decayKind = npcFxKinds.indexOf("decay");
 const nervesKind = npcFxKinds.indexOf("nerves");
+
+/** The skin layout's parts, bar `all`, whose order gives their ids */
+const fxParts = (Object.keys(skinParts) as SkinPart[]).filter((part) => part !== "all");
+
+/** Each 4px cell of the 64px skin layout's part and layer, as an id from `1` (`1 + 2 × part + overlay`), else `0`. A face covers its head */
+export const skinCellPartIds = (() => {
+  const ids = new Array<number>(256).fill(0);
+  for (const [i, part] of fxParts.entries())
+    for (const [j, layer] of (["base", "overlay"] as const).entries()) {
+      const [x, y, w, h] = skinParts[part][layer] ?? [0, 0, 0, 0];
+      for (let cy = y / 4; cy < (y + h) / 4; cy++)
+        for (let cx = x / 4; cx < (x + w) / 4; cx++) ids[cy * 16 + cx] = 1 + 2 * i + j;
+    }
+  return ids;
+})();
+
+/** A skin's worn parts, not flesh, from its `worn` meta, e.g. `face+` or `head,arms-`: a bit per id of `skinCellPartIds` */
+export function wornBits(meta: Meta) {
+  const names = typeof meta.worn === "string" ? meta.worn.split(",") : [];
+  let bits = 0;
+  for (const [i, part] of fxParts.entries())
+    for (const [j, layer] of (["base", "overlay"] as const).entries())
+      if (
+        names.some((token) => {
+          const [, name, which] = token.match(/^(\w+)([-+])?$/) ?? [];
+          const group: readonly string[] = skinPartGroups[name as keyof typeof skinPartGroups] ?? [name];
+          const named = name === "all" || group.includes(part) || (name === "head" && part === "face"); // the face is the head's front
+          return named && (which === undefined || (which === "-") === (layer === "base"));
+        })
+      )
+        bits |= 1 << (1 + 2 * i + j);
+  return bits;
+}

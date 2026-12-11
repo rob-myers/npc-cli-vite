@@ -434,7 +434,8 @@
         "skinKey": "scp-035",
         "prefix": "scp",
         "noEyes": true,
-        "clips": "scp_035"
+        "clips": "scp_035",
+        "worn": "face+"
       },
       "url": "https://namemc.com/skin/28c17d137a221e1d",
       "svgPath": "skin/scp-035.svg"

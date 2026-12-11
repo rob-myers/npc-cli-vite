@@ -20,7 +20,7 @@ import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 // deep import: the `Addons.js` barrel drags all 268 example modules into the bundle
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import { uniform } from "three/tsl";
+import { uniform, uniformArray } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { AssetsSkinManifestSchema, type AssetsSkinManifestType, type SkinSheetEntry } from "../assets.schema";
 import { npcDims, skinSliceDims } from "../const.both";
@@ -67,7 +67,7 @@ import { Npc, type NpcInit } from "./npc";
 import { emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
-import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
+import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces, skinCellPartIds, wornBits } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
 import { pastVia } from "./npc-walk";
 import useNearbyNpcs from "./use-nearby-npcs";
@@ -90,6 +90,8 @@ export default function NPCs() {
       dimNode: uniform(w.npcBrightness),
       ambientNode: uniform(w.getTheme().npcs.ambient),
       sameRoomNode: uniform(w.getTheme().npcs.sameRoom),
+      skinCellParts: uniformArray(skinCellPartIds, "float"),
+      skinWorn: uniformArray(new Array<number>(maxSkinLayers).fill(0), "float"),
       playerRoom: neverShownSlot,
       gltf: null,
       gltfHash: 0,
@@ -148,7 +150,16 @@ export default function NPCs() {
         const { ambientNode: ambient, dimNode: dim, sameRoomNode: sameRoom } = state;
         const fxMap = (kind: FxMapKind) => state.fxMaps.node(kind);
         const fxReady = (kind: FxMapKind) => state.fxMaps.ready(kind);
-        const mat = createNpcMaterial(w, pickId, skinIndex, { ambient, dim, sameRoom, fxMap, fxReady });
+        const { skinCellParts, skinWorn } = state;
+        const mat = createNpcMaterial(w, pickId, skinIndex, {
+          ambient,
+          dim,
+          sameRoom,
+          fxMap,
+          fxReady,
+          skinCellParts,
+          skinWorn,
+        });
         setOverlayBackfaces(mat, state.getSkinMeta(state.getSkinKeyBySkinIndex(skinIndex) ?? ""));
         return mat;
       },
@@ -1089,6 +1100,7 @@ export default function NPCs() {
     // an added skin shifts the indices, so each npc keeps theirs by key
     const skinKeys = Object.values(state.npc).map((npc) => [npc, state.getSkinKeyBySkinIndex(npc.skinIndex)] as const);
     state.skin = { entries: Object.values(w.sheets.skin), manifest: queryData.skinManifest };
+    for (const [i, { key }] of state.skin.entries.entries()) state.skinWorn.array[i] = wornBits(state.getSkinMeta(key));
     for (const [npc, skinKey] of skinKeys) {
       if (skinKey === null) continue;
       npc.setSkin(skinKey);
@@ -1136,6 +1148,10 @@ export type State = {
   ambientNode: THREE.UniformNode<"float", number>;
   /** The exposure added to those in the player's room, from `theme.npcs.sameRoom` */
   sameRoomNode: THREE.UniformNode<"float", number>;
+  /** Each 4px cell of the skin layout's part, shared by every npc material — see `skinCellPartIds` */
+  skinCellParts: ReturnType<typeof uniformArray<"float">>;
+  /** Each skin layer's worn parts, not flesh — see `wornBits` */
+  skinWorn: ReturnType<typeof uniformArray<"float">>;
   /** The player's room slot, so those in it are lit more — see `syncNpcRoomSlots` and `NpcAnimation.tickRoomLit` */
   playerRoom: number;
   gltf: GLTF | null;
@@ -1492,3 +1508,6 @@ const boxesByKind = {
 };
 /** `[from, to, side]` of each, ordered as `npcBoxKinds`, for the worker */
 const boxSizes = npcBoxKinds.flatMap((kind) => [boxesByKind[kind].from, boxesByKind[kind].to, boxesByKind[kind].side]);
+
+/** The most skin layers whose worn parts the npc material reads */
+const maxSkinLayers = 256;

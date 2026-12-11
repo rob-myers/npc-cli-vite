@@ -47,6 +47,14 @@ An effect painted on the body is baked once into a 256px texture in the skin's u
 - **Seeing them.** The World menu's debug **fx maps** shows each map in use as stored, then its channels alone (`FxMapsModal`, `service/debug.tsx`).
 - **In DEV** an edit to an fx svg bakes again (`watch-fx-svgs.ts`, after a `pnpm dev` restart), as does any `NPCs` hot reload, e.g. of `const.npc` (`fxMaps.reset`).
 
+### Worn parts
+
+A skin's `worn` meta names its parts that are worn, not flesh, e.g. scp-035's `worn=face+`: its mask. The flesh effects, `decay` and `nerves`, leave them as they are wherever they show: on their own wearer, or on another by a skin remap. So a decaying host's mask stays whole. Effects on the whole look (`ghost`, `static`, `noir`, `shroud`) still apply.
+
+- Names are remap tokens, e.g. `face+`, `head-`, `head` or a group's `arms+`, or `all`, comma separated. `head` takes in the face, its front.
+- Each 4px cell of the skin layout has a part and layer id (`skinCellPartIds`), and each skin a bitmask of its worn ids (`wornBits`, refreshed as the skins load). Both are shared uniform arrays.
+- Per pixel, the effect branch reads the id at the skin texel shown and tests its skin's bit in ints (`wornAt`): two lookups, no loop, and nothing for an npc without an effect. A float test may fall just short, e.g. `8 / 2^3` as `0.99999`.
+
 ### Drawing one
 
 - An svg in the skin's 256px layout, `packages/app/public/fx/{kind}.svg`, named as its def's `source`. Faces are where `docs/skins.md` says (Where each face is), four units to a skin pixel.
