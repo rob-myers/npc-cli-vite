@@ -252,6 +252,10 @@ function watchWalkers(w: JshCli.WorldState) {
     ))
       bendPast(w, s, look, walker, npc, now);
     for (const { walker, npc, eta, passing, hemmed } of look.coming(w, now, askable, ownMove)) {
+      // one slow to make way, e.g. slack, is gone round instead, if there is room and no bend round them failed
+      const failed = look.bent.has(`${npc.key} ${walker.key}`);
+      if (npc.anim.pace < 1 && passing === false && failed === false && bendPast(w, s, look, walker, npc, now))
+        continue;
       look.noteAsked(npc.key, walker.key, now);
       makeWay(w, npc, walker, s, {
         cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}`,
@@ -867,7 +871,7 @@ function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey
 
 /**
  * `walker` bends round idle `npc` via one corner, rather than `npc` stepping aside, which it is asked not to meanwhile.
- * Refused, sidestep goes on as it would
+ * `true` if it set off to. Refused, sidestep goes on as it would
  */
 function bendPast(
   w: JshCli.WorldState,
@@ -906,10 +910,17 @@ function bendPast(
   look.noteAsked(npc.key, walker.key, now);
   void bendVia(w, walker, corner)
     .then((why) => {
-      if (why !== null) look.asked.delete(npc.key);
+      if (why !== null) failedBend(look, npc, walker);
       emit(w, npc.key, walker.key, "bend", why === null, why ?? `${corner.detour.toFixed(2)}m further`);
     })
-    .catch((e) => emit(w, npc.key, walker.key, "bend", false, `${e}`));
+    .catch((e) => (failedBend(look, npc, walker), emit(w, npc.key, walker.key, "bend", false, `${e}`)));
+  return true;
+}
+
+/** A bend round `npc` failed: they may be asked again, and are not bent round again this walk */
+function failedBend(look: SidestepLookout, npc: JshCli.Npc, walker: JshCli.Npc) {
+  look.asked.delete(npc.key);
+  look.bent.set(`${npc.key} ${walker.key}`, walker.key);
 }
 
 /** Tells the World, and so `--debug`, what `npcKey` did for `walker` or didn't, and why */

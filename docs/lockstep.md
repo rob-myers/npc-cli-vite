@@ -35,7 +35,8 @@ kate
 ```
 
 - **Its hud-toast** stays over the bar from its first run until closed: `lockstep`, green whilst on, with a power button (`lockstep on` or `off`) and close (`lockstep off`, then gone). Record and replay from jsh.
-- **Ctrl-C** ends `lockstep record` or `lockstep replay` at once, even whilst the World is paused.
+- **Ctrl-C** ends `lockstep record` or `lockstep replay` at once, even whilst the World is paused. A replay's npcs still moving stop.
+- **A replay plays to the end** of its recording, even once it differs, and says where it first did.
 - **To debug a bad case**, record it once, then replay it whilst changing code. A change that alters the run shows as a difference at the step it first takes effect.
 - **To check something is repeatable**, replay twice. Both replays should say `identical`.
 - The last recording is kept in localStorage (`lockstep:last`), so it outlives a hot reload or a page load. One over 2M characters as JSON (`maxSavedChars`) is kept in memory alone. A replay refuses one recorded on another map.
