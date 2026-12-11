@@ -200,6 +200,7 @@ export const npcMaterialConfig = {
 } as const;
 
 export const fromAnimationClipKey = {
+  attack_claw: true,
   attack_engulf: true,
   attack_engulf_victim: true,
   attack_grab_turn: true,
@@ -209,6 +210,8 @@ export const fromAnimationClipKey = {
   attack_mask: true,
   attack_mask_victim: true,
   attack_shove: true,
+  attack_touch: true,
+  attack_touch_victim: true,
   attack_brace_back_victim: true,
   attack_brace_forward_victim: true,
   attack_brace_left_victim: true,
@@ -774,6 +777,34 @@ export const nervesConfig = {
 } as const;
 
 /** scp-035's mask, a skin remap of its skin's face overlay, and its passing to another (`act … mask:`) — see `docs/scp-attacks.md` */
+/** scp-049's touch, bare skin on skin, and its victim rising a 049-2 (`act … attack:`) — see `docs/scp-attacks.md` */
+export const cureConfig = {
+  /** Seconds it glides into the clip's own gap, turning to them */
+  glideSecs: 0.3,
+  /** Seconds the victim takes to ease into their place, facing it */
+  settleSecs: 0.5,
+  /** Seconds into `attack_touch` its palm meets their cheek: after this, nothing saves them */
+  touchSecs: 0.8,
+  /** Seconds into it that it lets them go, and they fall dead */
+  letGoSecs: 2.1,
+  /** Seconds they lie dead, once landed, before the change starts */
+  riseAfterSecs: 3,
+  /** Seconds they change into a 049-2, lying there */
+  morphSecs: 2.5,
+  /** What they become, chosen by `w.gameTime.random()` so `lockstep` replays it */
+  turnInto: ["scp-049-2a", "scp-049-2b"],
+} as const;
+
+/** scp-049-2's clumsy claw (`act … attack:`): it hurts, nothing more */
+export const clawConfig = {
+  /** Metres past both radii it walks up to */
+  reachGap: 0.25,
+  /** Metres apart, scaled by its width, its hands meet their chest */
+  contactAt: 0.55,
+  /** Seconds into `attack_claw` its hands land */
+  hitSecs: 0.5,
+} as const;
+
 export const maskConfig = {
   remap: "face+:scp-035",
   skinKey: "scp-035",
@@ -859,6 +890,7 @@ export const fadeSecs: Record<
   keyof typeof fromAnimationClipKey,
   Partial<Record<keyof typeof fromAnimationClipKey, number>>
 > = {
+  attack_claw: {},
   attack_engulf: {},
   attack_engulf_victim: {},
   attack_grab_turn: {},
@@ -868,6 +900,8 @@ export const fadeSecs: Record<
   attack_mask: {},
   attack_mask_victim: {},
   attack_shove: {},
+  attack_touch: {},
+  attack_touch_victim: {},
   attack_brace_back_victim: {},
   attack_brace_forward_victim: {},
   attack_brace_left_victim: {},

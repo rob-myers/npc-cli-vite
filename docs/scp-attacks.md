@@ -71,6 +71,28 @@ scp-035 is its mask, worn by any npc as a skin remap (`maskConfig`). Its host ta
 - **Paused or killed.** `w.e.mask` takes a `signal`. Aborted before the mask has passed, it lets go at once, even whilst the World is paused, and the mask goes back. After the pass it only lets go sooner. jsh `act … mask:` aborts it on a kill, or a pause by more than the World (`resumable`, `stops`), and once resumed begins again. Paused after the pass, the shove waits, then goes on. Paused before its hands land, it stops and begins again. Killed then, the old host is left brain dead and alive.
 - **Heights.** The clip assumes two of one height. A taller host lifts its victim (`tickHeld`). A taller victim is not yet met face to face.
 
+## The touch
+
+```sh
+act scp-049 attack:d-0
+```
+
+scp-049 lays a bare hand on its victim's cheek, and they die, then rise a 049-2 (`npc-scp-049.ts`, `cureConfig`). Any npc in scp-049's skin may.
+
+- **Immune.** A skin whose meta names it in `immune`, e.g. the mtf skins' `immune=scp-049`, fails `immune`.
+- **The touch.** It walks up, glides into the clip's own gap and pins them (`attachPair`), so skin really meets skin. `attack_touch` reaches its right hand round from behind it to their cheek at `touchSecs`, holding it whilst they stiffen and shudder, their knees then softening.
+- **Death.** At `letGoSecs` it lets go and they fall dead, limp (`die_brain_dead`).
+- **Rising.** On game time, outliving the act: once landed and `riseAfterSecs` lain, they morph into a 049-2 over `morphSecs` (`npc-morph.ts`), take its skin, and get up as one. Which, of `turnInto`, is `w.gameTime.random()`'s, so `lockstep` replays it. It emits `npc-cured`.
+- **Paused or killed** before `touchSecs`, it lets go, no harm done, and `act` begins again once resumed. After, the touch is done: they die and rise all the same.
+
+## The claw
+
+```sh
+act scp-049-2a attack:kate
+```
+
+A 049-2 lurches up and claws them (`npc-scp-049.ts`, `clawConfig`): it walks within both radii and `reachGap`, turns to them, and glides so `attack_claw`'s hands land on their chest at `hitSecs`. They take a hit there, a flinch and a hand to the wound, and recover. It emits `npc-clawed`. Paused or killed before it lands, it stops.
+
 ## Techniques
 
 What the engulf does that other attacks may reuse.

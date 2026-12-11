@@ -267,7 +267,8 @@
         "skinKey": "mtf-0",
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
-        "noEyes": true
+        "noEyes": true,
+        "immune": "scp-049"
       },
       "url": "https://namemc.com/skin/543f56fb2b80fc9a",
       "svgPath": "skin/mtf-0.svg"
@@ -280,6 +281,7 @@
         "skinKey": "mtf-1",
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
+        "immune": "scp-049",
         "eyes": {"open": [1, 4, 2, 1], "pupil": [2, 4, 1, 1]}
       },
       "url": "https://namemc.com/skin/e4d405deeb9ce415",
@@ -293,7 +295,8 @@
         "skinKey": "mtf-2",
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
-        "noEyes": true
+        "noEyes": true,
+        "immune": "scp-049"
       },
       "url": "https://namemc.com/skin/c447b8bcb6c785c0",
       "svgPath": "skin/mtf-2.svg"

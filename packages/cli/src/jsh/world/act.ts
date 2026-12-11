@@ -28,6 +28,8 @@ import { padded, parked } from "./pred";
  * act kill vic clip:die_side
  * act revive vic
  * act d-0 mask:d-1
+ * act scp-049 attack:kate
+ * act scp-049-2a attack:kate
  * act mtf-0 mimic:mtf-2
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 shove:d-0
@@ -96,6 +98,7 @@ function parseAct([first, ...rest]: string[]) {
 
 /** `act <npc> <verb>:<value>`: the args each verb takes `value` as */
 const shorthands: Record<string, (value: string) => string[]> = {
+  attack: (value) => [`at:${value}`],
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
   engulf: (value) => [`at:${value}`],
@@ -241,6 +244,23 @@ const verbs: Record<string, Verb> = {
   /** Dead or unconscious, they get up */
   async revive(ctx) {
     ctx.ct.w.npc.get(ctx.npcKey).revive();
+  },
+  /**
+   * `at:<npcKey>`: an SCP's own attack, by its skin.
+   * - scp-049 touches `at`, who dies and rises a 049-2.
+   * - scp-049-2 claws them.
+   *
+   * Paused before it lands, they let go, and begin again once resumed
+   */
+  async attack(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const { w } = ctx.ct;
+    const at = w.npc.get(opts.at).key;
+    const skinKey = w.npc.get(ctx.npcKey).skinKey ?? "";
+    const run = attacks[skinKey];
+    if (run === undefined) throw Error(`${skinKey}: no attack`);
+    ctx.npcKeys.push(at); // so a pause or kill stops them too
+    await resumable(ctx, (signal) => run(w, { npcKey: ctx.npcKey, at, signal }));
   },
   /**
    * `at:<npcKey>`: wearing scp-035's mask, walks up and passes it to `at`. Left brain dead, `at` shoves them dead.
@@ -592,6 +612,13 @@ function nudgeFrom(ctx: Ctx, from: unknown, by: number): Geom.VectJson {
   const angle = Math.random() * 2 * Math.PI;
   return { x: x + by * Math.cos(angle), y: y + by * Math.sin(angle) };
 }
+
+/** Each SCP's own attack, by its skin — see `act attack` */
+const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => Promise<void>> = {
+  "scp-049": (w, opts) => w.e.touch(opts),
+  "scp-049-2a": (w, opts) => w.e.claw(opts),
+  "scp-049-2b": (w, opts) => w.e.claw(opts),
+};
 
 /** Seconds the mask's old host stands brain dead before its new host shoves them dead */
 const maskSlackSecs = 2.3;

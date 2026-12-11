@@ -34,6 +34,7 @@ import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcMask from "./npc-mask";
 import * as npcMorph from "./npc-morph";
 import * as npcReach from "./npc-reach";
+import * as npcScp049 from "./npc-scp-049";
 import * as npcShove from "./npc-shove";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
@@ -385,6 +386,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           return (lain ? npcShove.stumbleOff(w, other, to, npc.key).catch(walk) : walk()).catch(() => {}); // else they stay put
         });
         return moves.length === 0 ? null : Promise.all(moves).then(() => {});
+      },
+      claw(opts) {
+        return npcScp049.claw(w, opts);
       },
       mask(opts) {
         return npcMask.mask(w, opts);
@@ -1076,6 +1080,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-shoved":
           case "npc-engulfed":
           case "npc-masked":
+          case "npc-cured":
+          case "npc-clawed":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":
@@ -1953,6 +1959,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             .addScaled(door.normal, doorConfig.doorwayOut * (indexOfRoomId === 0 ? 1 : -1)), // out of the way of the door
         };
       },
+      touch(opts) {
+        return npcScp049.touch(w, opts);
+      },
       toggleDoor(gdKey, opts = {}) {
         const door = w.door.byKey[gdKey];
         if (!door) {
@@ -2114,6 +2123,8 @@ export type State = {
   dropItem(npcKey: string, name: string): boolean;
   /** `npcKey` leaps onto `at`, who is gone — see `npc-engulf` */
   engulf(opts: JshCli.EngulfOpts): Promise<void>;
+  /** `npcKey`, a 049-2, claws `at`, who is hurt — see `npc-scp-049` */
+  claw(opts: JshCli.ClawOpts): Promise<void>;
   /** `npcKey`, wearing scp-035's mask, passes it to `at`, and is left brain dead — see `npc-mask` */
   mask(opts: JshCli.MaskOpts): Promise<void>;
   /** The doors they hold keys to, if any */
@@ -2165,6 +2176,8 @@ export type State = {
   takeHit(...args: Parameters<import("./NPCs").State["hit"]>): Promise<void>;
   /** Starts taking a runtime decor with `meta.item` off the map — `false` if it is no item, in another room, or they have no room */
   takeItem(npcKey: string, decorKey: string): boolean;
+  /** `npcKey`, wearing scp-049's skin, touches `at`, who dies and rises a 049-2 — see `npc-scp-049` */
+  touch(opts: JshCli.TouchOpts): Promise<void>;
   /** Set by `onChangeMap`, consumed by `onBootstrapMap`: this map is not the page's first */
   changingMap: boolean;
   /** When the first map was on screen, its shaders warmed, else `0`. Never reset */

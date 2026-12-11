@@ -4,7 +4,7 @@ Npc behaviours on the spots about them, played by hand. `act <verb> <npc> …` (
 
 ![act, its verbs](acts/acts-overview.svg)
 
-Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `shove:rob` (`at:rob`, or `act kate shove rob`), `engulf:rob` (`at:rob`), `mask:rob` (`at:rob`), `mimic:rob` (`as:rob`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
+Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `shove:rob` (`at:rob`, or `act kate shove rob`), `engulf:rob` (`at:rob`), `attack:rob` (`at:rob`), `mask:rob` (`at:rob`), `mimic:rob` (`as:rob`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
 
 | Verb | Does |
 | --- | --- |
@@ -19,6 +19,7 @@ Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob
 | `engulf scp-017 at:d-0` | Leaps onto `at` and becomes them, then darkens, and they are gone. See `docs/scp-attacks.md` |
 | `kill vic [clip:die_side]` | Falls dead at once, by `clip`, a death clip, else as if shot in the chest. See `docs/deaths.md` |
 | `revive vic` | Dead or unconscious, they get up. See `docs/deaths.md` |
+| `attack scp-049 at:d-0` | An SCP's own attack, by its skin: scp-049 touches `at`, who dies and rises a 049-2, and a 049-2 claws them. Paused, they let go and begin again once resumed (`npc-scp-049.ts`, `docs/scp-attacks.md`) |
 | `mask d-0 at:d-1` | Wearing scp-035's mask, they pass it to `at` face to face, and are left brain dead. `at`, its new host, decays as hosts do, and shoves them dead. Paused, they let go and begin again once resumed (`npc-mask.ts`, `docs/scp-attacks.md`) |
 | `mimic mtf-0 as:mtf-2 [secs:1]` | A disguise: their look, eased in over `secs`, and from halfway their clips, till killed. `as` is an npc or a skin, worn by no one perhaps (`npc-morph.ts`) |
 | `nudge kate [from:rob] [by:0.5]` | Walks `by` metres away from `from`, an npc or a point, else a random way, slid along the navmesh so a wall or a door they cannot pass stops them |

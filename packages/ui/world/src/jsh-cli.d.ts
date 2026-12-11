@@ -251,6 +251,19 @@ declare namespace JshCli {
         by: string;
       }
     | {
+        /** Touched dead by scp-049 `by`, they have risen `as` a 049-2 — see `docs/scp-attacks.md` */
+        key: "npc-cured";
+        npcKey: string;
+        by: string;
+        as: string;
+      }
+    | {
+        /** Clawed by a 049-2 `by`: hurt — see `docs/scp-attacks.md` */
+        key: "npc-clawed";
+        npcKey: string;
+        by: string;
+      }
+    | {
         /** About to look at (if close enough), then fade onto, a free doable */
         key: "npc-pre-do";
         npcKey: string;
@@ -397,6 +410,12 @@ declare namespace JshCli {
 
   /** `npcKey`, wearing scp-035's mask, passes it to `at` — see `w.e.mask` */
   type MaskOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey`, wearing scp-049's skin, touches `at`, who dies and rises a 049-2 — see `w.e.touch` */
+  type TouchOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey`, a 049-2, claws `at` — see `w.e.claw` */
+  type ClawOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
   /** Which way a shove stumbles them, in their own frame */
   type StumbleWay = "back" | "forward" | "left" | "right";
