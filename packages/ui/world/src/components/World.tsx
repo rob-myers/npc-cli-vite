@@ -437,6 +437,10 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
             state.setNextPending({ gltf: true });
             queryClientApi.queryClient.invalidateQueries({ queryKey: ["skins-and-gltf"] });
           }],
+          [devMessageFromServer.fxSvgsChanged, () => {
+            debug("[World] fx svgs changed: rebaking");
+            state.npc?.fxMaps.reset(state);
+          }],
           [devMessageFromServer.skinSvgsChanged, async () => {
             debug("[World] skin svgs changed");
             await queryClientApi.queryClient.invalidateQueries({ queryKey: ["sheets"] });

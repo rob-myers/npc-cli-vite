@@ -39,6 +39,7 @@ import {
   eyesConfig,
   ghostConfig,
   maxSkinPatches,
+  nervesConfig,
   npcFxKinds,
   npcMaterialConfig,
   shroudConfig,
@@ -48,6 +49,7 @@ import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
 import { alwaysShownSlot } from "../service/room-slots";
 import { bayer4, selectAs } from "../service/tsl";
 import { keepInDarkOf } from "./fade-rooms";
+import type { FxMapKind } from "./npc-fx-maps";
 import type { State as WorldState } from "./World";
 
 /** An npc's uniforms: their values are written, so the material is never rebuilt */
@@ -88,7 +90,13 @@ type World = import("@npc-cli/util").UseStateRef<WorldState>;
 type SkinPatchArray = ReturnType<typeof uniformArray<"vec4">>;
 
 /** Uniforms every npc's material reads, so a theme or slider change is a value write */
-type NpcShared = { ambient: THREE.Node<"float">; dim: THREE.Node<"float">; sameRoom: THREE.Node<"float"> };
+type NpcShared = {
+  ambient: THREE.Node<"float">;
+  dim: THREE.Node<"float">;
+  sameRoom: THREE.Node<"float">;
+  /** A baked effect's texture node — see `NpcFxMaps` */
+  fxMap: (kind: FxMapKind) => THREE.Node<"vec4">;
+};
 
 /**
  * An npc's material and its uniforms: their body, and their label in the same draw.
@@ -117,7 +125,8 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   const { skinTex, skinRgb } = skinColor(w, u);
   // ADDED rather than multiplied, so it lights the body rather than tinting whatever the
   // skin happened to be — a dark uniform takes a rim as readily as a pale one
-  const litRgb = shrouded(u, decayed(u, skinRgb))
+  const fx = fxMapped(u, shared.fxMap, skinRgb);
+  const litRgb = shrouded(u, fx.rgb)
     .mul(exposure(w, litAmount, u.roomLit, shared, fold))
     .add(vec3(...npcMaterialConfig.rim.color).mul(rim(fold)));
   // `alphaTestNode` below gives way with this, or the body would be discarded whole the
@@ -125,6 +134,7 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   const mainColor = vec4(
     mix(vec3(0).mul(positionLocal.y), mix(litRgb, dotScreen(litRgb), staticAmount(u)), u.colorScale),
     skinTex.a
+      .mul(fx.a)
       .mul(fold)
       .mul(shownFace(u))
       .mul(stippled(u, isPickMode, bodyTint.max(keepInDarkOf(w.view.fadeRoomsFx)))),
@@ -282,7 +292,7 @@ function vertexPosition(u: NpcUniforms, isLabel: THREE.Node<"bool">) {
 function skinColor(w: World, u: NpcUniforms) {
   // one texture fetch, patched or not
   const { layer, at } = patched(u);
-  const skinTex = tslTexture(w.texSkin.tex, stripped(u, at)).depth(layer);
+  const skinTex = tslTexture(w.texSkin.tex, at).depth(layer);
   const { face } = eyesConfig;
   const faceUv = uv().sub(vec2(face.x, face.y)).div(face.size);
   const inFace = step(0, faceUv.x)
@@ -325,58 +335,38 @@ function patched(u: NpcUniforms) {
   return { layer: out.x, at: out.yz };
 }
 
-/** Their strip of skin here, each `decayConfig.band` texels tall: how far up it, and random numbers of its own */
-function stripOf() {
-  const rows = uv().y.mul(64 / decayConfig.band);
-  const random = (k: number) =>
-    sin(
-      rows
-        .floor()
-        .mul(12.9898)
-        .add(k * 78.233),
-    )
-      .mul(43758.5453)
-      .fract();
-  return { within: rows.fract(), random };
-}
-
-/**
- * `at` slid sideways by their `decay` effect, strip by strip, as if coming apart. A uniform branch.
- * Kept within its 4-texel column, so it never reads another face: every face edge is on one
- */
-function stripped(u: NpcUniforms, at: THREE.Node<"vec2">) {
+/** Their skin as rgb and alpha, with an effect baked by `NpcFxMaps`: `decay` or `nerves`. A uniform branch */
+function fxMapped(u: NpcUniforms, fxMap: NpcShared["fxMap"], rgb: THREE.Node<"vec3">) {
   return Fn(() => {
-    const out = vec2(at).toVar();
+    const out = vec4(rgb, 1).toVar();
+    const t = u.fxAmount;
     If(u.fxKind.equal(decayKind), () => {
-      const shift = stripOf()
-        .random(1)
-        .sub(0.5)
-        .mul(2 * decayConfig.shift)
-        .mul(u.fxAmount)
-        .div(64);
-      const column = at.x.mul(16).floor().div(16);
-      out.x.assign(at.x.add(shift).clamp(column, column.add(1 / 16 - 1 / 1024)));
-    });
-    return out;
-  })();
-}
-
-/** Their skin decayed, by their `decay` effect: grey, each strip's tone off a little, its seam dark. A uniform branch */
-function decayed(u: NpcUniforms, rgb: THREE.Node<"vec3">) {
-  return Fn(() => {
-    const out = vec3(rgb).toVar();
-    If(u.fxKind.equal(decayKind), () => {
-      const { lean, tint, seam, seamDark, tone } = decayConfig;
-      const { within, random } = stripOf();
-      const grey = vec3(...tint).mul(dot(rgb, vec3(0.2126, 0.7152, 0.0722)));
-      const toned = mix(rgb, grey, lean).mul(
-        random(2)
-          .sub(0.5)
-          .mul(2 * tone)
-          .add(1),
-      );
-      const seamed = toned.mul(mix(float(1), float(seamDark), step(within, seam)));
-      out.assign(mix(rgb, seamed, u.fxAmount));
+      const { age, cracks, holes, rot } = decayConfig;
+      const m = fxMap("decay");
+      const lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+      const g = m.g.mul(2);
+      const pit = step(0.99, g);
+      const low = g.sub(pit);
+      const aged = mix(mix(rgb, vec3(lum), t.mul(rot.drain)), vec3(0.3), t.mul(age.fade))
+        .mul(float(1).sub(low.mul(t).mul(age.grime)))
+        .toVar();
+      const share = t.mul(rot.cover);
+      const inStain = step(m.r, share);
+      const stain = mix(vec3(...rot.mould), vec3(...rot.bruise), low).mul(lum.mul(2 * rot.show).add(1 - rot.show));
+      aged.assign(mix(aged, stain, inStain));
+      aged.assign(mix(aged, vec3(...rot.rimColor), inStain.mul(step(share.sub(rot.rim), m.r))));
+      aged.assign(mix(aged, vec3(...rot.deepColor), step(m.r, share.mul(rot.deep)).max(inStain.mul(pit))));
+      aged.assign(mix(aged, vec3(...cracks.color), step(m.b, t.mul(0.5))));
+      aged.assign(mix(aged, vec3(...holes.color), step(m.a, t.mul(holes.share + holes.rim))));
+      out.assign(vec4(aged, step(t.mul(holes.share), m.a)));
+    }).ElseIf(u.fxKind.equal(nervesKind), () => {
+      const m = fxMap("nerves");
+      const { sheath, core, flesh } = nervesConfig;
+      const kind = m.b.mul(4);
+      const drawn = vec3(...sheath).toVar();
+      for (const [k, color] of [core, flesh[0], flesh[1]].entries())
+        drawn.assign(mix(drawn, vec3(...color), step(k + 1, kind)));
+      out.assign(vec4(mix(rgb, drawn, step(m.r, t).mul(m.g)), 1));
     });
     return out;
   })();
@@ -465,3 +455,4 @@ const noirKind = npcFxKinds.indexOf("noir");
 const ghostKind = npcFxKinds.indexOf("ghost");
 const shroudKind = npcFxKinds.indexOf("shroud");
 const decayKind = npcFxKinds.indexOf("decay");
+const nervesKind = npcFxKinds.indexOf("nerves");

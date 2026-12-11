@@ -654,7 +654,7 @@ export const corpseConfig = {
  * Effects an npc may show, by `fxKind`: a skin's `fx` meta, else jsh `fx` — see `docs/skins.md`.
  * Sorted, but `none` stays first: index `0` is the default.
  */
-export const npcFxKinds = ["none", "decay", "embers", "ghost", "noir", "shroud", "static"] as const;
+export const npcFxKinds = ["none", "decay", "embers", "ghost", "nerves", "noir", "shroud", "static"] as const;
 
 /**
  * An `embers` effect's sparks, rising off the body and fading: how many each, metres across, seconds each lasts,
@@ -682,18 +682,48 @@ export const emberConfig = {
 /** A shroud's cloth colour (linear): their rim alone shows their shape */
 export const shroudConfig = { color: [0, 0, 0] } as const;
 
-/**
- * Decay, as scp-035's spent host: their skin leant `lean` of the way to a tinted grey, and cut into strips coming apart.
- * Each strip is `band` texels tall, slid up to `shift` texels, a `seam` of it darkened by `seamDark`, its tone off by `tone`
- */
+/** Decay, as scp-035's spent host: old and falling apart, whatever they wear — see `docs/skins.md` */
 export const decayConfig = {
-  lean: 0.85,
-  tint: [0.94, 1, 0.9],
-  band: 1.5,
-  shift: 0.6,
-  seam: 0.14,
-  seamDark: 0.45,
-  tone: 0.12,
+  /** Their body withered, multiplying their skin's own shape — see `npc.syncSkinShape` */
+  wither: { limbs: 0.86, body: 0.92, taper: 0.85 },
+  /** Their skin faded `fade` towards grey and dirtied by `grime` */
+  age: { fade: 0.3, grime: 0.45 },
+  /** Lines `width` wide where noise `scale` times the rot's crosses its middle, finer ones `fine` as wide */
+  cracks: { scale: 1.4, width: 0.03, fine: 0.6, color: [0.03, 0.02, 0.01] },
+  /** Holes rotted through, `share` of them at full effect, a charred `rim` round each */
+  holes: { share: 0.14, rim: 0.05, color: [0.05, 0.03, 0.015] },
+  /**
+   * Stains `scale` model units across on their body as bound. `cover` is stained at full effect, with a `rim`,
+   * lesions `deep` within and `pits` of them, each a `texel` across. `show` is how much skin shows through
+   */
+  rot: {
+    texel: 0.012,
+    scale: 0.2,
+    cover: 0.32,
+    rim: 0.05,
+    deep: 0.3,
+    pits: 0.12,
+    drain: 0.6,
+    show: 0.6,
+    mould: [0.5, 0.48, 0.22],
+    bruise: [0.34, 0.2, 0.24],
+    rimColor: [0.12, 0.08, 0.03],
+    deepColor: [0.04, 0.025, 0.012],
+  },
+} as const;
+
+/** scp-610's nerves: a nervous system drawn in the skin's layout (`/fx/nerves.svg`), spreading from the spine over their skin */
+export const nervesConfig = {
+  /** Model units from the spine the last of them shows at, at full effect, and how ragged its spread is */
+  reach: 0.8,
+  ragged: 0.25,
+  sheath: [0.32, 0.02, 0.05],
+  core: [0.92, 0.16, 0.2],
+  /** Muscle under the limbs' nerves, drawn with a green over 0.25: its body, and its striations over 0.45 */
+  flesh: [
+    [0.66, 0.24, 0.27],
+    [0.86, 0.5, 0.46],
+  ],
 } as const;
 
 /** scp-035's mask, a skin remap: its skin's head overlay face over the wearer's — see `npc.remapSkin` */

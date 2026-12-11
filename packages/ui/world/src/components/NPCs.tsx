@@ -65,6 +65,7 @@ import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
 import { emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
@@ -80,6 +81,7 @@ export default function NPCs() {
       clips: mapValues(fromAnimationClipKey, () => emptyAnimationClip),
       headYByPose: mapValues(fromAnimationClipKey, () => 0),
       shapeCache: new Map(),
+      fxMaps: new NpcFxMaps(),
       crowd: crowdApi.create(npcDims.maxAgentRadius),
       fold: true,
       defaultSkinKey: "medic-0",
@@ -144,7 +146,8 @@ export default function NPCs() {
       },
       createMaterials(pickId, skinIndex) {
         const { ambientNode: ambient, dimNode: dim, sameRoomNode: sameRoom } = state;
-        const mat = createNpcMaterial(w, pickId, skinIndex, { ambient, dim, sameRoom });
+        const fxMap = (kind: FxMapKind) => state.fxMaps.node(kind);
+        const mat = createNpcMaterial(w, pickId, skinIndex, { ambient, dim, sameRoom, fxMap });
         setOverlayBackfaces(mat, state.getSkinMeta(state.getSkinKeyBySkinIndex(skinIndex) ?? ""));
         return mat;
       },
@@ -215,6 +218,8 @@ export default function NPCs() {
          */
         swapNpcClasses(Object.values(state.npc));
         if (newGltf === true) state.shapeCache.clear();
+        Object.setPrototypeOf(state.fxMaps, NpcFxMaps.prototype); // bakes by the latest code
+        state.fxMaps.reset(w);
         for (const npc of Object.values(state.npc)) {
           // `NpcInstance` carries their position and rotation over to the new mesh
           if (newGltf === true) {
@@ -1115,6 +1120,8 @@ export type State = {
   headYByPose: Record<AnimationClipKey, number>;
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
   shapeCache: Map<string, ShapedBody>;
+  /** Effects baked on first use, e.g. `decay` — see `NpcFxMaps` */
+  fxMaps: NpcFxMaps;
   crowd: crowdApi.Crowd;
   /** Whether walkers fold round whom they touch: jsh `sidestep` turns it off, making way itself (`docs/navcat.md`) */
   fold: boolean;

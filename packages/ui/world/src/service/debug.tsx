@@ -3,7 +3,7 @@ import { cn, Tip } from "@npc-cli/util";
 import { Rect } from "@npc-cli/util/geom/rect";
 import { preventPopupGestures, useSvgZoom } from "@npc-cli/util/use-svg-zoom";
 import { ArrowSquareOutIcon, XIcon } from "@phosphor-icons/react";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { type ContextType, useContext, useEffect, useMemo, useState } from "react";
 import { WorldContext } from "../components/world-context";
 import { eyeFrames, skinSliceDims } from "../const.both";
 import { gmFloorExtraScale, roomHitTextureScaleDown, worldToSguScale } from "../const.env";
@@ -455,6 +455,124 @@ export function SkirtsModal({ open, onOpenChange, container }: DebugModalProps) 
   );
 }
 
+/** Each baked npc effect's map, a channel at a time: a click on it steps on, and its text says what the shader does with it */
+export function FxMapsModal({ open, onOpenChange, container }: DebugModalProps) {
+  const w = useContext(WorldContext);
+  const [maps, setMaps] = useState<Awaited<ReturnType<typeof readFxMaps>>>([]);
+  const [shown, setShown] = useState<Record<string, number>>({});
+  const [reads, setReads] = useState(0);
+
+  useEffect(() => {
+    if (open === false || w.r3f == null || w.npc == null) return;
+    let live = true;
+    void readFxMaps(w).then((next) => live && setMaps(next));
+    return () => void (live = false);
+  }, [open, reads]);
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal container={container}>
+        <Dialog.Backdrop className="absolute inset-0 z-50 bg-black/60" />
+        <Dialog.Popup
+          className={cn(
+            "absolute left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2",
+            "bg-slate-900 border border-slate-700 rounded-lg shadow-2xl",
+            "max-w-3xl w-[90%] max-h-[90%] flex flex-col",
+          )}
+        >
+          <div className="flex items-center justify-between gap-4 px-4 py-3 border-b border-slate-700">
+            <div className="flex items-baseline gap-2">
+              <Dialog.Title className="text-sm font-semibold text-slate-200">Baked npc fx</Dialog.Title>
+              <span className="text-xs text-slate-500">{maps.length} in use, docs/npc-fx.md</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="rounded px-2 py-0.5 text-xs text-slate-300 hover:bg-slate-700 cursor-pointer"
+                onClick={() => setReads((n) => n + 1)}
+              >
+                read again
+              </button>
+              <Dialog.Close className="p-1 hover:bg-slate-700 rounded cursor-pointer">
+                <XIcon className="size-5 text-slate-400" />
+              </Dialog.Close>
+            </div>
+          </div>
+          <div className="flex flex-wrap justify-center gap-4 overflow-y-auto p-4">
+            {maps.length === 0 && (
+              <p className="text-xs text-slate-500">None baked: no npc shows a baked effect yet.</p>
+            )}
+            {maps.map(({ kind, size, canvases }) => {
+              const channel = shown[kind] ?? 0;
+              const show = (next: number) => setShown((s) => ({ ...s, [kind]: next }));
+              return (
+                <figure key={kind} className="flex w-72 flex-col gap-2 rounded-md border border-slate-700/70 p-2">
+                  <figcaption className="flex items-baseline justify-between text-xs">
+                    <span className="font-medium text-slate-200">{kind}</span>
+                    <span className="font-mono text-slate-500">{size}px</span>
+                  </figcaption>
+                  <button
+                    type="button"
+                    className="aspect-square w-full cursor-pointer rounded bg-slate-800 [&>canvas]:size-full [&>canvas]:[image-rendering:pixelated]"
+                    title="next channel"
+                    onClick={() => show((channel + 1) % fxMapChannels.length)}
+                    ref={(el) => void (canvases[channel] && el?.replaceChildren(canvases[channel]))}
+                  />
+                  <div className="flex gap-1">
+                    {fxMapChannels.map((name, i) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className={cn(
+                          "flex-1 cursor-pointer rounded py-0.5 font-mono text-xs",
+                          i === channel ? "bg-slate-600 text-slate-100" : "text-slate-400 hover:bg-slate-800",
+                        )}
+                        onClick={() => show(i)}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="min-h-12 text-xs leading-snug text-slate-300">
+                    {w.npc.fxMaps.channelsOf(kind)[fxMapChannels[channel]]}
+                  </p>
+                </figure>
+              );
+            })}
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** Each baked map read back as a grey canvas per channel */
+async function readFxMaps(w: ContextType<typeof WorldContext>) {
+  const { fxMaps } = w.npc;
+  const maps = [];
+  for (const [kind, target] of fxMaps.targets) {
+    if (!fxMaps.baked.has(kind)) continue;
+    const { width, height } = target;
+    const pixels = (await w.r3f.gl.readRenderTargetPixelsAsync(target, 0, 0, width, height)) as Uint8Array;
+    // each row padded to WebGPU's 256-byte alignment
+    const rowBytes = Math.ceil((width * 4) / 256) * 256;
+    const canvases = fxMapChannels.map((_, channel) => {
+      const image = new ImageData(width, height);
+      for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+          const [src, dst] = [y * rowBytes + x * 4, (y * width + x) * 4];
+          image.data.fill(pixels[src + channel], dst, dst + 3);
+          image.data[dst + 3] = 255;
+        }
+      const canvas = Object.assign(document.createElement("canvas"), { width, height });
+      canvas.getContext("2d")?.putImageData(image, 0, 0);
+      return canvas;
+    });
+    maps.push({ kind, size: width, canvases });
+  }
+  return maps;
+}
+
 export function SkinsModal({ open, onOpenChange, container }: DebugModalProps) {
   const w = useContext(WorldContext);
   const { entries, manifest } = w.npc.skin;
@@ -697,3 +815,5 @@ function pickBest(
   }
   return candidates[bestIdx];
 }
+
+const fxMapChannels = ["r", "g", "b", "a"] as const;

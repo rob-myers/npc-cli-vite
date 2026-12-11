@@ -23,6 +23,7 @@ import { npcDims } from "../const.both";
 import {
   agentConfig,
   crowdConfig,
+  decayConfig,
   defaultIdleAnimationClipKey,
   defaultNpcLabelColor,
   maxSkinPatches,
@@ -38,7 +39,7 @@ import {
   skinPartGroups,
   skinParts,
 } from "../const.npc";
-import { bodyShapeOf, skinSizeOf } from "../service/body-shape";
+import { type BodyShape, bodyShapeOf, fullBodyShape, skinSizeOf } from "../service/body-shape";
 import { uprightClip } from "../service/clips";
 import { setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
@@ -47,6 +48,7 @@ import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijectio
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import { NpcAnimation } from "./npc-animation";
+import { isFxMapKind } from "./npc-fx-maps";
 import { type NpcUniforms, setOverlayBackfaces } from "./npc-material";
 
 export class Npc {
@@ -989,7 +991,7 @@ export class Npc {
     const num = (value: unknown, fallback = 1) => (typeof value === "number" ? value : fallback);
     delete this.skinnedMesh.userData.morphed; // see `npc-morph`
     setOverlayBackfaces(this, meta);
-    setBodyShape(this.geometry, this.skinnedMesh.skeleton, bodyShapeOf(meta), this.w.npc.shapeCache);
+    setBodyShape(this.geometry, this.skinnedMesh.skeleton, this.withered(bodyShapeOf(meta)), this.w.npc.shapeCache);
     const prevHeight = this.heightScale;
     ({ width: this.widthScale, height: this.heightScale } = skinSizeOf(meta));
     this.skinnedMesh.scale.set(npcScale * this.widthScale, npcScale * this.heightScale, npcScale * this.widthScale);
@@ -1005,8 +1007,27 @@ export class Npc {
   /** Shows an effect of `npcFxKinds`, from `0` to `1` of it */
   setFx(kind: string, amount = 1) {
     if (this.fxKind === undefined) return; // before hmr
+    const was = this.fxKind.value;
     this.fxKind.value = Math.max(0, (npcFxKinds as readonly string[]).indexOf(kind));
     this.fxAmount.value = amount;
+    if (isFxMapKind(kind)) this.w.npc.fxMaps?.ensure(kind, this.w);
+    // decaying, their body withers: once, as it starts or ends
+    if ((was === decayKind) !== (this.fxKind.value === decayKind)) this.syncSkinShape();
+  }
+
+  /** `shape` withered by `decay`, if they show it, else as it is */
+  withered(shape: BodyShape): BodyShape {
+    if (this.fxKind?.value !== decayKind) return shape;
+    const { limbs, body, taper } = decayConfig.wither;
+    const full = fullBodyShape(shape);
+    return {
+      ...shape,
+      limbs: full.limbs * limbs,
+      legs: full.legs * limbs,
+      body: full.body * body,
+      taper: full.taper * taper,
+      armTaper: full.armTaper * taper,
+    };
   }
 
   /** Holds them where their agent stands, e.g. at a doable on the navmesh, or lets them go as idle */
@@ -1132,3 +1153,5 @@ const tmpUp = new THREE.Vector3();
 function listOf(value: unknown) {
   return typeof value === "string" ? value.split(",") : [];
 }
+
+const decayKind = npcFxKinds.indexOf("decay");

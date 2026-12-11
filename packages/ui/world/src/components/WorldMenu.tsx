@@ -41,7 +41,7 @@ import {
   getPresetCameraView,
   minNearView,
 } from "../service/camera-view";
-import { GeomorphGraphsModal, RoomHitModal, SkinsModal, SkirtsModal } from "../service/debug";
+import { FxMapsModal, GeomorphGraphsModal, RoomHitModal, SkinsModal, SkirtsModal } from "../service/debug";
 import { extraFxKeys } from "../service/extra-fx";
 import { mapGroupsOf } from "../service/geomorph";
 import { isRenamableMap } from "../service/map-rename";
@@ -84,6 +84,7 @@ export function WorldMenu() {
       resizing: false,
       skinDebugOpen: false,
       skirtsOpen: false,
+      fxMapsOpen: false,
       stateSelectOpen: false,
       themeEditorOpen: false,
       themeEditorRef: null as any,
@@ -402,6 +403,9 @@ export function WorldMenu() {
         break;
       case "skirts":
         state.set({ skirtsOpen: true });
+        break;
+      case "fx maps":
+        state.set({ fxMapsOpen: true });
         break;
       case "colliders":
         w.debug?.showPhysicsColliders();
@@ -1088,6 +1092,11 @@ export function WorldMenu() {
         onOpenChange={(open) => state.set({ skirtsOpen: open })}
         container={w.rootEl}
       />
+      <FxMapsModal
+        open={state.fxMapsOpen}
+        onOpenChange={(open) => state.set({ fxMapsOpen: open })}
+        container={w.rootEl}
+      />
     </>
   );
 }
@@ -1188,7 +1197,13 @@ function MenuShell({
       onOpenChange={(open, { reason, event }) => {
         if (open) {
           state.set({ menuOpen: true });
-        } else if (state.debugHitOpen || state.gmGraphsOpen || state.skinDebugOpen || state.skirtsOpen) {
+        } else if (
+          state.debugHitOpen ||
+          state.gmGraphsOpen ||
+          state.skinDebugOpen ||
+          state.skirtsOpen ||
+          state.fxMapsOpen
+        ) {
           // a press or escape in a debug modal is for the modal
         } else if (
           reason === "outside-press" &&
@@ -1588,6 +1603,8 @@ export type State = {
   skinDebugOpen: boolean;
   /** The obstacle skirts modal, from the "skirts" option */
   skirtsOpen: boolean;
+  /** The baked npc fx modal, from the "fx maps" option */
+  fxMapsOpen: boolean;
   /** The column was just dragged, so the button released on swallows its click */
   dragged: boolean;
   /** The fade button's pending long press, else `0` */
@@ -1748,7 +1765,7 @@ const hudDebugPrefix = "hud debug ";
 const hudDebugItems = [{ key: "phaser", value: `${hudDebugPrefix}phaser`, section: "debug" }];
 
 /** Debug options that each open a modal, picked from "modals" */
-const modalItems = ["graphs", "room hit", "skins", "skirts"].map((value) => ({ key: value, value }));
+const modalItems = ["fx maps", "graphs", "room hit", "skins", "skirts"].map((value) => ({ key: value, value }));
 
 /** A section's label in a multiselect's popup, e.g. the "hud" select's "layout" */
 const sectionLabelClass = tw(

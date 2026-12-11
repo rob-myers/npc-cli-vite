@@ -1,0 +1,63 @@
+# Npc fx
+
+Effects on an npc's look, all drawn by the npc material itself (`components/npc-material.ts`). None adds a draw call. The costliest adds one texture fetch.
+
+## Setting one
+
+- A skin's meta gives its wearer one: `fx=noir`, with `fxAmount=0.5` for half of it. It is applied at spawn and when the skin changes (`syncSkinFx`), so a reload of the skins keeps one set by hand.
+- jsh `fx` lists them, and `fx rob ghost` sets one. So does the **fx** select in their menu (`PickMenu`).
+- `npc.setFx(kind, amount)` sets two uniforms, `fxKind` (an index of `npcFxKinds`) and `fxAmount`.
+
+## How it is drawn
+
+- Each effect is a uniform branch on `fxKind` in the material, so an npc without it skips it.
+- An effect may not add a vertex attribute: the mesh already uses all eight vertex buffers WebGPU allows.
+- `embers` alone is drawn apart, by `NpcEmbers`.
+
+## The effects
+
+| Effect | Look | How |
+| --- | --- | --- |
+| `static` | A dot screen, as one shot so (`docs/combat.md`) | Screen space |
+| `ghost` | A stipple dropping half their screen pixels | Screen space (`stippled`) |
+| `noir` | The frame grade's grey | `noirTone`, `service/extra-fx.ts` |
+| `shroud` | Cloth of `shroudConfig.color`, their rim alone showing their shape | Replaces the skin |
+| `embers` | Sparks rising off them, cooling as they fade, e.g. `scp-457` | `NpcEmbers`, `emberConfig` |
+| `decay` | scp-035's host: faded, grimed, cracked, rotting, holed. Their body withers a little (`npc.withered`) | Baked, from noise (`decayConfig`) |
+| `nerves` | scp-610's: nerves in red over their skin and limbs of flesh, spreading from the spine | Baked, from an svg (`nervesConfig`) |
+
+Each one's share grows with `fxAmount`.
+
+## Baked effects
+
+An effect painted on the body is baked once into a 256px texture in the skin's uv layout (`NpcFxMaps`, `components/npc-fx-maps.ts`, `w.npc.fxMaps`). The material reads it at the mesh's own `uv()` in one fetch, and thresholds it by `fxAmount` (`fxMapped`). So dozens of noise samples a pixel are paid once, by the GPU, rather than every frame.
+
+- **The bake** draws the model at its uvs, each fragment given its bind position. A kind's `paint` turns that into rgba: noise, a distance, e.g. from the spine, or what a drawing holds there.
+  - `decay` is noise alone: stain, grime and hole noise, and the distance to a crack.
+  - `nerves` reads its drawing, packing each texel's kind (sheath, core, muscle, striation) into one channel, beside the spread from the spine.
+- **On first use.** Nothing is made at boot but a 1px placeholder. A kind bakes the first time an npc shows it (`npc.setFx`), its pipeline compiled asynchronously, and its node then points at its target for good.
+- **Pitfalls**, each met once.
+  - A target is drawn into before any material reads it. Else three remakes its texture as an attachment, and the materials' binding goes stale: they show nothing, or noise.
+  - A re-bake draws into the same target. Never dispose one a material is bound to.
+  - Its rows run down, as a texture's: the bake puts uv `v` at the top. The wrong way round, the head reads the legs.
+  - `resetMaterials` alone leaves the mesh on its old material, so `setFx` then changes nothing. Respawn the npc instead.
+- **Seeing them.** The World menu's debug **fx maps** shows each map in use as stored, then its channels alone (`FxMapsModal`, `service/debug.tsx`).
+- **In DEV** an edit to an fx svg bakes again (`watch-fx-svgs.ts`, after a `pnpm dev` restart), as does any `NPCs` hot reload, e.g. of `const.npc` (`fxMaps.reset`).
+
+### Drawing one
+
+- An svg in the skin's 256px layout, `packages/app/public/fx/{kind}.svg`, named as its def's `source`. Faces are where `docs/skins.md` says (Where each face is), four units to a skin pixel.
+- Draw each part where its faces are, and again in its overlay's place, else a jacket or hat hides it.
+- A line crossing from face to face lines up at their shared edge, e.g. a rib wrapping round the torso, or a nerve from the torso's foot into a leg's top.
+- Tell what each pixel is by colour, as the bake reads it: `nerves` takes a green over 0.25 as flesh, else nerve.
+- `fx/nerves.svg` is written by `pnpm exec gen-nerves-svg` (`scripts/src/bins/gen-nerves-svg.ts`).
+
+### Adding one
+
+1. Add its kind to `npcFxKinds` and its tuning to `const.npc`.
+2. Add a `paint` to `fxMapDefs`, with a `source` if it reads a drawing.
+3. Add its branch to `fxMapped`, reading `fxMap(kind)`.
+
+## Skin remaps
+
+The other texture trick: an npc shows other skins' parts over theirs by offsetting uvs per part, still one fetch (`docs/skins.md`, Skin remaps).
