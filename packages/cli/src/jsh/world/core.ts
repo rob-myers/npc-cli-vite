@@ -1991,9 +1991,11 @@ export function shield(
  * skin rob rightArm:d-0@leftArm
  * skin rob head:own
  * skin rob reset
+ * skin rob clips:scp-035
+ * skin rob clips:own
  * ```
  * A part, e.g. `head:medic-1`, shows another skin's there alone (`npc.remapSkin`): `head-` its base, `head+` its overlay.
- * `mask` is `face+`. `own` takes it back, `reset` all.
+ * `mask` is `face+`. `own` takes it back, `reset` all. `clips` plays another skin's clips, e.g. scp-035's walk, `own` its own.
  */
 export async function* skin({ api, args, w }: JshCli.RunArg, opts: SkinOpts = api.jsArg(args, { npc: "npcKey" })) {
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
@@ -2019,22 +2021,22 @@ export async function* skin({ api, args, w }: JshCli.RunArg, opts: SkinOpts = ap
   };
   const tokens = keys(opts).flatMap((key) => (isPart(key) ? [`${key}:${opts[key]}`] : []));
   if (opts.reset === true) tokens.unshift("reset");
-  if (tokens.length > 0) {
-    npc.remapSkin(tokens.join(" "));
-    return void w.view.forceUpdate();
-  }
-  const prefix = `${(opts.as ??= getLastUnknownNaked(opts) ?? "robot-0")}`;
-  const skinKey = w.npc.findSkinKey(prefix);
-  // no match gives the default, which is not what was asked for
-  if (skinKey.startsWith(prefix) === false) {
-    throw Error(`skin "${prefix}" not found`);
-  }
-  npc.setSkin(skinKey);
+  if (tokens.length > 0) npc.remapSkin(tokens.join(" "));
+  if (typeof opts.clips === "string") npc.setClipsOf(opts.clips === "own" ? null : skinKeyOf(w, opts.clips));
+  if (tokens.length > 0 || opts.clips !== undefined) return void w.view.forceUpdate();
+  npc.setSkin(skinKeyOf(w, `${(opts.as ??= getLastUnknownNaked(opts) ?? "robot-0")}`));
   w.view.forceUpdate();
 }
 
 /** `skin`'s options: besides these, a part's remap, e.g. `head: "medic-1"` */
-type SkinOpts = { npcKey: string; as?: string; reset?: boolean } & Record<string, unknown>;
+type SkinOpts = { npcKey: string; as?: string; reset?: boolean; clips?: string } & Record<string, unknown>;
+
+/** The skin key `prefix` begins, else an error: no match gives the default, which is not what was asked for */
+function skinKeyOf(w: JshCli.RunArg["w"], prefix: string) {
+  const skinKey = w.npc.findSkinKey(prefix);
+  if (skinKey.startsWith(prefix) === false) throw Error(`skin "${prefix}" not found`);
+  return skinKey;
+}
 
 /** A skin's meta as its svg title gives it, e.g. `noEyes limbs=0.5`: `eyes` if found, `prefix` only if not its key's */
 function describeSkinMeta(skinKey: string, meta: Meta) {

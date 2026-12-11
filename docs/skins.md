@@ -111,6 +111,7 @@ remaps each npc by key when the skins change (`NPCs.tsx`).
   - Their agent, gait and stance are unchanged by either. Their head height (`anim.headY`) scales with them, even mid-pose.
   - `scale` only shrinks: it is capped at `1`, since a wider body would reach past its agent, into walls and other npcs. Grow by `height` alone, upright.
 - A skin's meta can give its wearer clips of their own: `clips=scp_096` plays `scp_096_walk` for `walk`, and so on — see `docs/blockbench.md`. `npc.setClipsOf(skinKey)` plays another skin's instead, e.g. disguised as its wearer (`npc.clipsFrom`), and `null` their own. Mid-walk too: `setPose` fades out any running clip of a set since swapped.
+  - jsh `skin kate clips:scp-035` plays another skin's clips instead, e.g. a masked host's walk, and `clips:own` her own (`npc.setClipsOf`). Saved with the map.
 - A skin's meta `move=warp` has every move fade straight there instead of a walk (`w.e.warpTo`, as jsh `warp` does), stopping at a door they can't pass. It blinks, unless `warpSecs=0.3` fades over that many seconds (`scp-173`, `scp-650`).
 - A skin's meta `cannotDo=sit,lie` refuses those doables: moving, fading or spawning onto one throws `not doable` (`npc.cannotDo`, checked in `findFreeDoMeta`). `scp-173` and `scp-650` stand only.
 - A skin's meta `muzzleAvoid=tuck` has a raised phaser tuck by walls and draw in for people, rather than flip, e.g. `mtf-*` and `chaos-*`: see `docs/combat.md`, Which clip.
