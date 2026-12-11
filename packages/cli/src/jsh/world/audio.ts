@@ -4,6 +4,7 @@ import {
   doorVoices,
   type Footfall,
   getAudio,
+  type HoldKey,
   isDoorVoice,
   isSfxKey,
   isStepSet,
@@ -296,24 +297,42 @@ function syncCharge(w: JshCli.WorldState, npc: JshCli.Npc, charges: Map<string, 
 }
 
 /**
- * An SCP near the player: scp-017 or scp-035's host, louder moving, and scp-017's engulf as its clip plays.
+ * An SCP near the player, by its skin or scp-035's mask, louder moving, and its attack as the clip plays.
  * Fading steeply with distance, gone by `scpHearMetres`
  */
 function syncScp(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
-  const kind = npc.skinKey === "scp-017" ? "shadow" : scp035(npc) ? "decay" : null;
-  if (kind === null || npc.anim.dead) return;
+  const voice = scpVoices[npc.skinKey ?? ""] ?? (scp035(npc) ? scpVoices["scp-035"] : undefined);
+  if (voice === undefined || npc.anim.dead) return;
   const dist = Math.hypot(npc.position.x - player.position.x, npc.position.z - player.position.z);
   const near = Math.max(0, 1 - dist / hearConfig.scpHearMetres);
   if (near === 0) return;
-  const heard = heardAt(w, npc.position);
-  const at = { ...heard, gain: heard.gain * near * near };
-  // scp-017 engulfing, as far through its clip
-  const engulfing = npc.anim.pose === "attack_engulf" ? npc.anim.mixer.existingAction(npc.clips.attack_engulf) : null;
-  if (engulfing !== null)
-    getAudio().hold("engulf", npc.key, { level: Math.min(1, engulfing.time / engulfing.getClip().duration), ...at });
+  const at = heardAt(w, npc.position);
+  at.gain *= near * near; // a fresh object each call, so scaled in place
+  // attacking, as far through its clip
+  const attack = scpAttacks[npc.anim.pose];
+  const acting = attack && npc.anim.mixer.existingAction(npc.clips[npc.anim.pose]);
+  if (attack && acting)
+    getAudio().hold(attack, npc.key, {
+      level: Math.min(1, acting.time / acting.getClip().duration),
+      ...at,
+      pick: voice.pick,
+    });
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
-  getAudio().hold(kind, npc.key, { level: Math.min(1, Math.hypot(vx, vz) / hearConfig.scpFullSpeed), ...at });
+  const level = Math.min(1, Math.hypot(vx, vz) / hearConfig.scpFullSpeed);
+  getAudio().hold(voice.key, npc.key, { level, ...at, pick: voice.pick });
 }
+
+/** Each SCP's held voice by its skin, and which of it */
+const scpVoices: Record<string, { key: HoldKey; pick?: number }> = {
+  "scp-017": { key: "shadow" },
+  "scp-035": { key: "decay" },
+  "scp-049": { key: "doctor" },
+  "scp-049-2a": { key: "ghoul", pick: 0 },
+  "scp-049-2b": { key: "ghoul", pick: 1 },
+};
+
+/** Each SCP attack's held voice by its clip */
+const scpAttacks: Partial<Record<string, HoldKey>> = { attack_engulf: "engulf", attack_claw: "claw" };
 
 /** Whether `npc` is scp-035: its skin, or wearing its mask */
 const scp035 = (npc: JshCli.Npc) => npc.skinKey === "scp-035" || npc.skinRemap.includes(":scp-035");

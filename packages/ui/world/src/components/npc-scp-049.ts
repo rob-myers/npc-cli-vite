@@ -78,7 +78,7 @@ async function touchNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal
 /** `victim` falls dead, limp, away from `by` */
 function dieLimp(w: UseStateRef<WorldState>, victim: Npc, by: Npc) {
   victim.rejectAll(Error("touched"));
-  if (w.phasers?.isArmed(victim.key)) w.phasers.disarm(victim.key);
+  w.e.revokeItem(victim.key, "phaser"); // so no 049-2 rises armed
   const away = new THREE.Vector3(victim.position.x - by.position.x, 0, victim.position.z - by.position.z).normalize();
   const at = victim.position.clone().setY(victim.position.y + 1.5);
   victim.anim.setHurt(deathConfig.die.back, { part: "head", at, dir: away, outcome: "kill", limp: true });

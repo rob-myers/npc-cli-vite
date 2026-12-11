@@ -184,12 +184,15 @@ On the `world` bus (`scp.ts`), all synthesised: held voices, renewed each tick b
 | --- | --- | --- |
 | `shadow` | scp-017 heard (its skin) | a slow beating drone, dark breathing noise, faint whispers, and a wind: resonant bands wandering in pitch, gusting. Still, it blows softly and slowly, a gust every 20 s; moving, it rises and quickens |
 | `decay` | scp-035 heard: its skin, or whoever wears its mask | drips, quicker moving |
+| `doctor` | scp-049 heard | its leather creaking in bursts of one to three now and then, more often moving |
+| `ghoul` | a 049-2 heard (`pick` 0 for 2a, 1 for 2b) | deep, slow groans at odd times, more often moving. 2a's higher, with a twitchy rattle; 2b's lower |
 | `engulf` | scp-017 posed `attack_engulf` | a rush building as it leaps, a swallow as it lands, their struggle muffled until it darkens solid, a low closing as it shrinks back |
+| `claw` | a 049-2 posed `attack_claw` (`pick` as `ghoul`'s) | a distorted roar as it rears, a sharp swipe, and each hand landing in a heavy thud, a tear and a crunch, the left just after the right |
 
 - **Heard.** Each fades with the square of its distance from the player, gone by `scpHearMetres` (8 m).
 - **Level.** The idle voices' `level` is their speed over `scpFullSpeed` (1.5 m/s). The engulf's is how far through its clip, read off the mixer, so the sound follows the clip whatever stops it.
-- **Its moments** are seconds into `attack_engulf`, copied from `engulfConfig`, as audio never imports the World. Change them together.
-- **The desk.** The world strip has a button for each: **scp-017** and **scp-035** hold a while, shift moving. **engulf** plays its attack through.
+- **Its moments** are seconds into `attack_engulf` and `attack_claw`, copied from `engulfConfig` and `clawConfig`, as audio never imports the World. Change them together.
+- **The desk.** The world strip has a button for each: **scp-017**, **scp-035**, **scp-049**, **049-2a** and **049-2b** hold a while, shift moving. **engulf** and **claw** play their attacks through.
 
 ## Psi
 

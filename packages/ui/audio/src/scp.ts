@@ -117,6 +117,70 @@ export function engulfVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
   };
 }
 
+/** scp-049 near: its leather creaking in bursts now and then, more often moving (`level`) */
+export function doctorVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  let moving = params.level;
+  v.recur(
+    () => about(mix(doctor.creakSecs, moving)),
+    () => {
+      const count = 1 + Math.floor(Math.random() * doctor.burst);
+      for (let i = 0, at = ctx.currentTime; i < count; i++, at += 0.15 + Math.random() * 0.6) creak(ctx, v.out, at);
+    },
+  );
+  return {
+    set({ level, pan, gain: heard }, at) {
+      moving = level;
+      v.place(pan, heard * doctor.level, at);
+    },
+    stop: v.stop,
+  };
+}
+
+/**
+ * A 049-2 near, `pick` 0 for 2a and 1 for 2b: guttural groans at odd times, more often moving (`level`).
+ * 2a's are higher, with a twitchy rattle. 2b's are lower
+ */
+export function ghoulVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  const kind = ghoulOf(params.pick);
+  let moving = params.level;
+  v.recur(
+    () => about(mix(ghoul.groanSecs, moving)),
+    () => {
+      const at = ctx.currentTime;
+      groan(ctx, v.out, at, kind.hz * (0.9 + Math.random() * 0.2));
+      if (Math.random() < kind.rattle) rattle(ctx, v.out, at + 0.4 + Math.random() * 1.2);
+    },
+  );
+  return {
+    set({ level, pan, gain: heard }, at) {
+      moving = level;
+      v.place(pan, heard * ghoul.level, at);
+    },
+    stop: v.stop,
+  };
+}
+
+/**
+ * A 049-2 clawing, `pick` as `ghoulVoice`'s, `level` how far through `attack_claw`:
+ * a roar as it rears, a swipe, and its hands landing, the left a moment after the right
+ */
+export function clawVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  const { hz } = ghoulOf(params.pick);
+  return {
+    set({ level, pan, gain: heard }, at) {
+      const t = level * claw.clipSecs;
+      v.once("roar", () => roar(ctx, v.out, at, hz));
+      if (t >= claw.swipeSecs) v.once("swipe", () => swipe(ctx, v.out, at));
+      if (t >= claw.hitSecs) v.once("hit", () => (rend(ctx, v.out, at, 1), rend(ctx, v.out, at + claw.lagSecs, 0.6)));
+      v.place(pan, heard * claw.level, at);
+    },
+    stop: v.stop,
+  };
+}
+
 /** A held voice's frame: its level and pan, the sources it starts, a timer it runs, its moments, and stopping them all */
 function voiceOf(ctx: AudioContext, dest: AudioNode) {
   const out = gain(ctx, 0);
@@ -216,6 +280,112 @@ function closingNoise(
   source.stop(at + secs + 0.1);
 }
 
+/** Leather creaking: a few grains of noise through a sharp resonance, close together */
+function creak(ctx: AudioContext, out: AudioNode, at: number) {
+  grains(ctx, out, at, {
+    count: 4 + Math.floor(Math.random() * 4),
+    hz: 1400 + Math.random() * 900,
+    q: 8,
+    gap: 0.015,
+    level: 5,
+  });
+}
+
+/** A groan: a buzzy tone at `hz`, sagging, through two vowel bands */
+function groan(ctx: AudioContext, out: AudioNode, at: number, hz: number) {
+  const secs = 1.6 + Math.random() * 1.2;
+  const throat = osc(ctx, "sawtooth", hz);
+  sweep(throat.frequency, hz, hz * 0.7, at, secs);
+  const shake = osc(ctx, "sine", 2 + Math.random() * 1.5);
+  shake.connect(gain(ctx, hz * 0.03)).connect(throat.frequency);
+  const voice = envelope(ctx, at, 0.5, secs, 0.5);
+  for (const [band, q] of ghoul.vowel) throat.connect(filter(ctx, "bandpass", band, q)).connect(voice);
+  voice.connect(out);
+  for (const source of [throat, shake]) {
+    source.start(at);
+    source.stop(at + secs + 0.4);
+  }
+}
+
+/** A roar as it rears: a growl from `hz` rising to a scream, strained to tearing, rasping */
+function roar(ctx: AudioContext, out: AudioNode, at: number, hz: number) {
+  const secs = 0.6;
+  const strain = shaperOf(ctx, 5);
+  const voice = envelope(ctx, at, 0.05, secs, 0.8);
+  for (const [type, from] of [
+    ["sawtooth", 1.6],
+    ["square", 0.8],
+  ] as const) {
+    const throat = osc(ctx, type, hz * from);
+    sweep(throat.frequency, hz * from, hz * from * 2, at, secs);
+    throat.connect(strain);
+    throat.start(at);
+    throat.stop(at + secs + 0.3);
+  }
+  for (const [band, q] of ghoul.vowel) strain.connect(filter(ctx, "bandpass", band * 1.4, q)).connect(voice);
+  voice.connect(out);
+  closingNoise(ctx, out, at, 2400, 700, secs, 0.6);
+}
+
+/** A swipe through the air: noise rising in pitch, quickly */
+function swipe(ctx: AudioContext, out: AudioNode, at: number) {
+  const source = loopNoise(ctx);
+  const band = filter(ctx, "bandpass", 500, 1.5);
+  sweep(band.frequency, 500, 4000, at, 0.12);
+  source
+    .connect(band)
+    .connect(envelope(ctx, at, 0.05, 0.1, 1.6))
+    .connect(out);
+  source.start(at, Math.random());
+  source.stop(at + 0.35);
+}
+
+/** A hand landing, by `level`: a heavy thud, flesh tearing, a crunch */
+function rend(ctx: AudioContext, out: AudioNode, at: number, level: number) {
+  const body = osc(ctx, "sine", 110);
+  sweep(body.frequency, 110, 40, at, 0.18);
+  body.connect(envelope(ctx, at, 0.003, 0.25, 1.6 * level)).connect(out);
+  body.start(at);
+  body.stop(at + 0.4);
+  closingNoise(ctx, out, at, 4000, 400, 0.22, 1.2 * level);
+  grains(ctx, out, at + 0.01, { count: 5, hz: 900, q: 3, gap: 0.012, level: 2 * level });
+}
+
+/** A soft clip `drive` times over */
+function shaperOf(ctx: AudioContext, drive: number) {
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = Float32Array.from({ length: 256 }, (_, i) => Math.tanh(drive * (i / 127.5 - 1)));
+  return shaper;
+}
+
+/** A twitch: a quick rattle in the throat */
+function rattle(ctx: AudioContext, out: AudioNode, at: number) {
+  grains(ctx, out, at, { count: 6, hz: 1400, q: 6, gap: 0.06, level: 0.6 });
+}
+
+/** `count` grains of one noise through a resonance at `hz`, each `gap` to twice it after the last */
+function grains(
+  ctx: AudioContext,
+  out: AudioNode,
+  at: number,
+  { count, hz, q, gap, level }: { count: number; hz: number; q: number; gap: number; level: number },
+) {
+  const source = loopNoise(ctx);
+  const env = gain(ctx, 0);
+  source
+    .connect(env)
+    .connect(filter(ctx, "bandpass", hz, q))
+    .connect(out);
+  let t = at;
+  for (let i = 0; i < count; i++, t += gap * (1 + Math.random())) {
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(level, t + 0.002);
+    env.gain.setTargetAtTime(0, t + 0.002, 0.006);
+  }
+  source.start(at, Math.random());
+  source.stop(t + 0.05);
+}
+
 const ease = (param: AudioParam, value: number, at: number, secs = 0.08) => param.setTargetAtTime(value, at, secs);
 /** From `low` to `high` by `level`, evenly in pitch */
 const between = ([low, high]: readonly [number, number], level: number) => low * (high / low) ** level;
@@ -247,6 +417,28 @@ const shadow = {
 } as const;
 /** scp-035's host's drips a second, still then moving */
 const decay = { dripsPerSec: [0.4, 2], level: 0.18 } as const;
+/** scp-049's seconds between bursts of creaks, still then moving, and the most in a burst */
+const doctor = { creakSecs: [7, 3.5], burst: 3, level: 1 } as const;
+/**
+ * The 049-2s': each kind's groan in Hz and how often it rattles, seconds between groans still then moving,
+ * and the vowel's bands
+ */
+const ghoul = {
+  kinds: [
+    { hz: 55, rattle: 0.5 },
+    { hz: 40, rattle: 0 },
+  ],
+  groanSecs: [6, 3],
+  vowel: [
+    [260, 4],
+    [600, 5],
+  ],
+  level: 0.4,
+} as const;
+/** A 049-2's kind by `pick`: 0 for 2a, 1 for 2b */
+const ghoulOf = (pick?: number) => ghoul.kinds[pick === 1 ? 1 : 0];
+/** `attack_claw`'s seconds: its swipe, its hands landing as `clawConfig.hitSecs` has it, and the left's lag */
+const claw = { clipSecs: 1.4, swipeSecs: 0.38, hitSecs: 0.5, lagSecs: 0.12, level: 0.9 } as const;
 /** `attack_engulf`'s seconds, as `engulfConfig` has them: audio never imports the World */
 const engulf = {
   clipSecs: 3.7,

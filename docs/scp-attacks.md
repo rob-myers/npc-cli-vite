@@ -81,7 +81,7 @@ scp-049 lays a bare hand on its victim's cheek, and they die, then rise a 049-2 
 
 - **Immune.** A skin whose meta names it in `immune`, e.g. the mtf skins' `immune=scp-049`, fails `immune`.
 - **The touch.** It walks up, glides into the clip's own gap and pins them (`attachPair`), so skin really meets skin. `attack_touch` reaches its right hand round from behind it to their cheek at `touchSecs`, holding it whilst they stiffen and shudder, their knees then softening.
-- **Death.** At `letGoSecs` it lets go and they fall dead, limp (`die_brain_dead`).
+- **Death.** At `letGoSecs` it lets go and they fall dead, limp (`die_brain_dead`). Their phaser is taken away (`revokeItem`), so no 049-2 is armed.
 - **Rising.** On game time, outliving the act: once landed and `riseAfterSecs` lain, they morph into a 049-2 over `morphSecs` (`npc-morph.ts`), take its skin, and get up as one. Which, of `turnInto`, is `w.gameTime.random()`'s, so `lockstep` replays it. It emits `npc-cured`.
 - **Paused or killed** before `touchSecs`, it lets go, no harm done, and `act` begins again once resumed. After, the touch is done: they die and rise all the same.
 

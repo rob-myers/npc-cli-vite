@@ -156,15 +156,15 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
         };
         sing();
       },
-      playScp({ key, secs }, moving) {
+      playScp({ key, secs, ...demo }, moving) {
         const audio = getAudio();
         const from = performance.now();
         const hold = () => {
           const u = (performance.now() - from) / 1000 / secs;
           if (u >= 1) return audio.release(key, "desk");
           // an attack, how far through its clip, else how fast they move
-          const level = key === "engulf" ? u : moving ? 1 : 0;
-          audio.hold(key, "desk", { level, pan: 0, gain: 1 });
+          const level = key === "engulf" || key === "claw" ? u : moving ? 1 : 0;
+          audio.hold(key, "desk", { level, pan: 0, gain: 1, pick: "pick" in demo ? demo.pick : undefined });
           requestAnimationFrame(hold);
         };
         hold();
@@ -438,7 +438,7 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
               </button>
               {scpDemos.map((demo) => (
                 <button
-                  key={demo.key}
+                  key={demo.label}
                   type="button"
                   title={demo.title}
                   className={cn(buttonClass, "h-7 w-full text-[9px] tracking-wider uppercase")}
@@ -788,6 +788,10 @@ const scpDemos = [
   { key: "shadow", label: "scp-017", secs: 5, title: "scp-017 near, shift moving" },
   { key: "engulf", label: "engulf", secs: 3.7, title: "scp-017 engulfing someone" },
   { key: "decay", label: "scp-035", secs: 5, title: "scp-035's host near, shift moving" },
+  { key: "doctor", label: "scp-049", secs: 8, title: "scp-049 near, shift moving" },
+  { key: "ghoul", label: "049-2a", secs: 8, title: "scp-049-2a near, shift moving", pick: 0 },
+  { key: "ghoul", label: "049-2b", secs: 8, title: "scp-049-2b near, shift moving", pick: 1 },
+  { key: "claw", label: "claw", secs: 1.4, title: "scp-049-2a clawing someone", pick: 0 },
 ] as const;
 type ScpDemo = (typeof scpDemos)[number];
 /** How long the desk's psi sings */
