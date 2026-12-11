@@ -6,7 +6,17 @@ import { gain, panner } from "./nodes";
 import { chargeVoice, phaserSfx } from "./phaser";
 import { postureSfx } from "./posture";
 import type { SampleBank } from "./samples";
-import { clawVoice, decayVoice, doctorVoice, engulfVoice, ghoulVoice, shadowVoice } from "./scp";
+import {
+  clawVoice,
+  decayVoice,
+  doctorVoice,
+  engulfVoice,
+  ghoulVoice,
+  maulVoice,
+  shadowVoice,
+  sobsVoice,
+  wailVoice,
+} from "./scp";
 import { sfxLevel } from "./synth";
 
 /** The sound effects, synthesised over a few recorded layers — see `docs/audio.md` */
@@ -78,6 +88,9 @@ export const holdKeys = [
   "doctor",
   "ghoul",
   "claw",
+  "sobs",
+  "wail",
+  "maul",
 ] as const;
 export type HoldKey = (typeof holdKeys)[number];
 
@@ -102,6 +115,9 @@ export const holds: Record<
   doctor: doctorVoice,
   ghoul: ghoulVoice,
   claw: clawVoice,
+  sobs: sobsVoice,
+  wail: wailVoice,
+  maul: maulVoice,
 };
 
 /** The bus a held voice plays through */

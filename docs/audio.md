@@ -40,8 +40,9 @@ doors' sounds, the Audio pane's desk, and the jsh commands that play them in the
   `keydown`. `warmAudio()` waits for one of those before making the engine, so nothing is refused at page load.
 - **Not during the boot.** jsh `sounds` calls `warmAudio()`, and plays anything, only once the World has booted
   (`w.e.bootedAt`) and the page is idle. Its samples would otherwise compete with the boot on a phone.
-- **Samples.** All CC0, in named banks (`sampleFiles`), fetched as the engine is made, bar the lazy `psi`: 26 steps (216 KB) and the
-  effects' layers (252 KB). `pickSample` never plays one twice running. A layer not yet loaded is left out.
+- **Samples.** All CC0, in named banks (`sampleFiles`), fetched as the engine is made, bar the lazy `psi` and the SCPs' `sob`, `scream` and `tear` (164 KB): 26 steps
+  (216 KB) and the effects' layers (252 KB). The SCPs' banks are fetched whole once a voice asks for any of them (`wantBank`).
+  `pickSample` picks among those loaded, never one twice running. A layer not yet loaded is left out.
 - **Hot reload.** The context, samples, listeners, config and status are kept on `import.meta.hot.data`.
   - An edit of any audio module re-runs `engine.ts`, which replaces the engine an older copy made.
   - Vite runs no `dispose` for a module that is not itself the boundary, so the swap is done at the module's top.
@@ -67,7 +68,7 @@ doors' sounds, the Audio pane's desk, and the jsh commands that play them in the
 ## Footsteps
 
 - **Synced to feet** (`footfalls`, in jsh `sounds`), not to World events: the player's, and those of npcs near them.
-  - Every `everySecs` (0.5 game seconds) it finds the npcs in reach of the player, through open doors
+  - Every `everySecs` (0.5 game seconds) it finds the npcs in reach of the player, up to `doors` (2) open doors away
     (`w.npc.near.inReach`), within `hearMetres` (10 m), the nearest `maxNear` (6). Each tick it reads only their feet,
     and the player's.
   - An npc's step is quieter (`npcLevel`), fading with distance to silence at `hearMetres`, and panned by where they
@@ -178,7 +179,7 @@ One killed with walls all round collapses where they stand, with no fall, so no 
 
 ## SCP sounds
 
-On the `world` bus (`scp.ts`), all synthesised: held voices, renewed each tick by jsh `sounds` (`syncScp`) for each heard SCP, so a pause, leaving earshot or an attack ending lets them die away.
+On the `world` bus (`scp.ts`), synthesised, bar scp-096's sobs and screams and the attacks' tears: held voices, renewed each tick by jsh `sounds` (`syncScp`) for each heard SCP, so a pause, leaving earshot or an attack ending lets them die away.
 
 | key (held) | when | sound |
 | --- | --- | --- |
@@ -186,13 +187,16 @@ On the `world` bus (`scp.ts`), all synthesised: held voices, renewed each tick b
 | `decay` | scp-035 heard: its skin, or whoever wears its mask | drips, quicker moving |
 | `doctor` | scp-049 heard | its leather creaking in bursts of one to three now and then, more often moving |
 | `ghoul` | a 049-2 heard (`pick` 0 for 2a, 1 for 2b) | deep, slow groans at odd times, more often moving. 2a's higher, with a twitchy rattle; 2b's lower |
+| `sobs` | scp-096 heard, calm | a recorded sob now and then (`sob`), more often moving, pitched down a little and muffled, as behind its hands, with a dark echo (`echoOf`). It fetches the scream and tear banks too, before it rages |
+| `wail` | scp-096 raging, wearing `scp_096_rage` | a recorded scream (`scream`) as it starts, then again and again as it sprints, on a timer of its own, so it screams once the screams load |
 | `engulf` | scp-017 posed `attack_engulf` | a rush building as it leaps, a swallow as it lands, their struggle muffled until it darkens solid, a low closing as it shrinks back |
-| `claw` | a 049-2 posed `attack_claw` (`pick` as `ghoul`'s) | a distorted roar as it rears, a sharp swipe, and each hand landing in a heavy thud, a tear and a crunch, the left just after the right |
+| `claw` | a 049-2 posed `attack_claw` (`pick` as `ghoul`'s) | a scream pitched down as it rears (a synthesised roar until the screams load), a sharp swipe, and each hand landing in a heavy thud and a tear (`tear`), the left just after the right |
+| `maul` | scp-096 posed `attack_maul` | a scream pitched down as it seizes them, a flurry of blows, each a thud and a tear, and a last heavy tear as it drags them down |
 
 - **Heard.** Each fades with the square of its distance from the player, gone by `scpHearMetres` (8 m).
 - **Level.** The idle voices' `level` is their speed over `scpFullSpeed` (1.5 m/s). The engulf's is how far through its clip, read off the mixer, so the sound follows the clip whatever stops it.
-- **Its moments** are seconds into `attack_engulf` and `attack_claw`, copied from `engulfConfig` and `clawConfig`, as audio never imports the World. Change them together.
-- **The desk.** The world strip has a button for each: **scp-017**, **scp-035**, **scp-049**, **049-2a** and **049-2b** hold a while, shift moving. **engulf** and **claw** play their attacks through.
+- **Its moments** are seconds into `attack_engulf`, `attack_claw` and `attack_maul`, copied from `engulfConfig`, `clawConfig` and `maulConfig`, as audio never imports the World. Change them together.
+- **The desk.** The world strip has a button for each: **scp-017**, **scp-035**, **scp-049**, **049-2a**, **049-2b**, **scp-096** and **wail** hold a while, shift moving. **engulf**, **claw** and **maul** play their attacks through.
 
 ## Psi
 

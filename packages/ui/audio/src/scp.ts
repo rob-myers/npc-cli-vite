@@ -1,6 +1,7 @@
 import { filter, gain, getPinkNoise, osc, panner } from "./nodes";
+import type { SampleBank } from "./samples";
 import type { HeldVoice, HoldParams } from "./sfx";
-import { envelope, sfxLevel, sweep } from "./synth";
+import { envelope, layer, sfxLevel, sweep } from "./synth";
 
 /**
  * scp-017 near: a slow beating drone, dark breathing noise and faint flickering whispers.
@@ -141,9 +142,10 @@ export function doctorVoice(ctx: AudioContext, dest: AudioNode, params: HoldPara
  * A 049-2 near, `pick` 0 for 2a and 1 for 2b: guttural groans at odd times, more often moving (`level`).
  * 2a's are higher, with a twitchy rattle. 2b's are lower
  */
-export function ghoulVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams): HeldVoice {
+export function ghoulVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams, sample: Sample): HeldVoice {
   const v = voiceOf(ctx, dest);
   const kind = ghoulOf(params.pick);
+  for (const bank of ["scream", "tear"] as const) sample(bank); // fetched before it claws
   let moving = params.level;
   v.recur(
     () => about(mix(ghoul.groanSecs, moving)),
@@ -166,16 +168,99 @@ export function ghoulVoice(ctx: AudioContext, dest: AudioNode, params: HoldParam
  * A 049-2 clawing, `pick` as `ghoulVoice`'s, `level` how far through `attack_claw`:
  * a roar as it rears, a swipe, and its hands landing, the left a moment after the right
  */
-export function clawVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams): HeldVoice {
+export function clawVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams, sample: Sample): HeldVoice {
   const v = voiceOf(ctx, dest);
-  const { hz } = ghoulOf(params.pick);
+  const kind = ghoulOf(params.pick);
   return {
     set({ level, pan, gain: heard }, at) {
       const t = level * claw.clipSecs;
-      v.once("roar", () => roar(ctx, v.out, at, hz));
+      v.once("roar", () => roarOf(ctx, v.out, at, sample("scream"), kind.roarRate, kind.hz));
       if (t >= claw.swipeSecs) v.once("swipe", () => swipe(ctx, v.out, at));
-      if (t >= claw.hitSecs) v.once("hit", () => (rend(ctx, v.out, at, 1), rend(ctx, v.out, at + claw.lagSecs, 0.6)));
+      if (t >= claw.hitSecs)
+        v.once(
+          "hit",
+          () => (rend(ctx, v.out, at, 1, sample("tear")), rend(ctx, v.out, at + claw.lagSecs, 0.6, sample("tear"))),
+        );
       v.place(pan, heard * claw.level, at);
+    },
+    stop: v.stop,
+  };
+}
+
+/** scp-096 near: sobbing now and then, more often moving (`level`). Muffled behind its hands, with a dark echo */
+export function sobsVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams, sample: Sample): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  for (const bank of ["sob", "scream", "tear"] as const) sample(bank); // fetched before it rages
+  const sob = filter(ctx, "lowpass", sobs.muffleHz, 0.7);
+  sob.connect(gain(ctx, 1 - sobs.echo)).connect(v.out);
+  const echo = ctx.createConvolver();
+  echo.buffer = echoOf(ctx);
+  sob.connect(echo).connect(gain(ctx, sobs.echo)).connect(v.out);
+  let moving = params.level;
+  v.recur(
+    () => about(mix(sobs.burstSecs, moving)),
+    () => {
+      const buffer = sample("sob");
+      if (buffer === null) return;
+      layer(ctx, buffer, ctx.currentTime, sob, 1, between(sobs.rate, Math.random()));
+    },
+  );
+  return {
+    set({ level, pan, gain: heard }, at) {
+      moving = level;
+      v.place(pan, heard * sobs.level, at);
+    },
+    stop: v.stop,
+  };
+}
+
+/** scp-096 raging: it screams as it starts, then again and again as it sprints (`level`) */
+export function wailVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams, sample: Sample): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  let [moving, screamed, wait] = [params.level, false, 0];
+  /** Screams if it may, then the seconds until it next tries: soon whilst the screams load */
+  const scream = () => {
+    const buffer = sample("scream");
+    if (buffer === null) return 0.1;
+    if (screamed && moving <= 0.5) return 0.3;
+    const rate = 0.95 + Math.random() * 0.1;
+    layer(ctx, buffer, ctx.currentTime, v.out, 1, rate);
+    screamed = true;
+    return buffer.duration / rate + about(0.6);
+  };
+  v.recur(
+    () => wait,
+    () => (wait = scream()),
+  );
+  return {
+    set({ level, pan, gain: heard }, at) {
+      moving = level;
+      v.place(pan, heard * wail.level, at);
+    },
+    stop: v.stop,
+  };
+}
+
+/**
+ * scp-096 mauling, `level` how far through `attack_maul`:
+ * a roar as it seizes them, a flurry of blows, and a last heavy tear as it drags them down
+ */
+export function maulVoice(ctx: AudioContext, dest: AudioNode, _params: HoldParams, sample: Sample): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  return {
+    set({ level, pan, gain: heard }, at) {
+      const t = level * maul.clipSecs;
+      if (t >= maul.seizeSecs)
+        v.once("seize", () => roarOf(ctx, v.out, at, sample("scream"), maul.roarRate, maul.roarHz));
+      for (let i = 0; i < maul.blows; i++)
+        if (t >= maul.flurrySecs + i * maul.blowSecs)
+          v.once(`blow${i}`, () => rend(ctx, v.out, at, i % 2 ? 0.6 : 1, sample("tear")));
+      if (t >= maul.dragSecs)
+        v.once(
+          "drag",
+          () => (rend(ctx, v.out, at, 1.3, sample("tear")), closingNoise(ctx, v.out, at, 1800, 150, 0.6, 0.8)),
+        );
+      v.place(pan, heard * maul.level, at);
     },
     stop: v.stop,
   };
@@ -341,14 +426,21 @@ function swipe(ctx: AudioContext, out: AudioNode, at: number) {
 }
 
 /** A hand landing, by `level`: a heavy thud, flesh tearing, a crunch */
-function rend(ctx: AudioContext, out: AudioNode, at: number, level: number) {
+function rend(ctx: AudioContext, out: AudioNode, at: number, level: number, tear: null | AudioBuffer) {
   const body = osc(ctx, "sine", 110);
   sweep(body.frequency, 110, 40, at, 0.18);
   body.connect(envelope(ctx, at, 0.003, 0.25, 1.6 * level)).connect(out);
   body.start(at);
   body.stop(at + 0.4);
+  if (tear !== null) return layer(ctx, tear, at, out, 0.9 * level, 0.9 + Math.random() * 0.2);
   closingNoise(ctx, out, at, 4000, 400, 0.22, 1.2 * level);
   grains(ctx, out, at + 0.01, { count: 5, hz: 900, q: 3, gap: 0.012, level: 2 * level });
+}
+
+/** A recorded scream at `rate`, as a roar, else a synthesised one from `hz` before the screams load */
+function roarOf(ctx: AudioContext, out: AudioNode, at: number, scream: null | AudioBuffer, rate: number, hz: number) {
+  if (scream === null) return roar(ctx, out, at, hz);
+  layer(ctx, scream, at, out, 1, rate * (0.95 + Math.random() * 0.1));
 }
 
 /** A soft clip `drive` times over */
@@ -386,6 +478,28 @@ function grains(
   source.stop(t + 0.05);
 }
 
+/** A dark room's echo, 1.8 s of decaying noise, darker as it dies, made once per context */
+function echoOf(ctx: BaseAudioContext) {
+  let echo = echoes.get(ctx);
+  if (echo !== undefined) return echo;
+  const secs = 1.8;
+  echo = ctx.createBuffer(2, Math.floor(secs * ctx.sampleRate), ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const data = echo.getChannelData(c);
+    let last = 0;
+    for (let i = 0; i < data.length; i++) {
+      const u = i / data.length;
+      last += (Math.random() * 2 - 1 - last) * (0.5 - 0.4 * u); // smoothed more as it dies, so darker
+      data[i] = last * (1 - u) ** 3;
+    }
+  }
+  echoes.set(ctx, echo);
+  return echo;
+}
+const echoes = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+/** A sample of `bank`, loading it whole the first time, else `null` until it has */
+type Sample = (bank: SampleBank, pick?: number) => null | AudioBuffer;
 const ease = (param: AudioParam, value: number, at: number, secs = 0.08) => param.setTargetAtTime(value, at, secs);
 /** From `low` to `high` by `level`, evenly in pitch */
 const between = ([low, high]: readonly [number, number], level: number) => low * (high / low) ** level;
@@ -420,13 +534,13 @@ const decay = { dripsPerSec: [0.4, 2], level: 0.18 } as const;
 /** scp-049's seconds between bursts of creaks, still then moving, and the most in a burst */
 const doctor = { creakSecs: [7, 3.5], burst: 3, level: 1 } as const;
 /**
- * The 049-2s': each kind's groan in Hz and how often it rattles, seconds between groans still then moving,
- * and the vowel's bands
+ * The 049-2s': each kind's groan in Hz, how often it rattles and its scream's rate as a roar.
+ * Then seconds between groans still then moving, and the vowel's bands
  */
 const ghoul = {
   kinds: [
-    { hz: 55, rattle: 0.5 },
-    { hz: 40, rattle: 0 },
+    { hz: 55, rattle: 0.5, roarRate: 0.8 },
+    { hz: 40, rattle: 0, roarRate: 0.65 },
   ],
   groanSecs: [6, 3],
   vowel: [
@@ -439,6 +553,22 @@ const ghoul = {
 const ghoulOf = (pick?: number) => ghoul.kinds[pick === 1 ? 1 : 0];
 /** `attack_claw`'s seconds: its swipe, its hands landing as `clawConfig.hitSecs` has it, and the left's lag */
 const claw = { clipSecs: 1.4, swipeSecs: 0.38, hitSecs: 0.5, lagSecs: 0.12, level: 0.9 } as const;
+/** scp-096's sobbing: seconds between, still then moving, its rate, the muffle's cutoff and the echo's share */
+const sobs = { burstSecs: [6, 3], rate: [0.86, 0.92], muffleHz: 1100, echo: 0.4, level: 0.65 } as const;
+/** scp-096's screams whilst raging */
+const wail = { level: 0.5 } as const;
+/** `attack_maul`'s seconds, as `maulConfig` has its seize: its roar's rate (else pitch), and a blow every `blowSecs` from `flurrySecs` */
+const maul = {
+  clipSecs: 2.6,
+  seizeSecs: 0.35,
+  flurrySecs: 0.5,
+  blowSecs: 0.175,
+  blows: 9,
+  dragSecs: 2.2,
+  roarHz: 90,
+  roarRate: 0.85,
+  level: 0.8,
+} as const;
 /** `attack_engulf`'s seconds, as `engulfConfig` has them: audio never imports the World */
 const engulf = {
   clipSecs: 3.7,

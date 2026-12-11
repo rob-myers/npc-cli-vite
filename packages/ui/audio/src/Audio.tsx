@@ -163,7 +163,7 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
           const u = (performance.now() - from) / 1000 / secs;
           if (u >= 1) return audio.release(key, "desk");
           // an attack, how far through its clip, else how fast they move
-          const level = key === "engulf" || key === "claw" ? u : moving ? 1 : 0;
+          const level = key === "engulf" || key === "claw" || key === "maul" ? u : moving ? 1 : 0;
           audio.hold(key, "desk", { level, pan: 0, gain: 1, pick: "pick" in demo ? demo.pick : undefined });
           requestAnimationFrame(hold);
         };
@@ -792,6 +792,9 @@ const scpDemos = [
   { key: "ghoul", label: "049-2a", secs: 8, title: "scp-049-2a near, shift moving", pick: 0 },
   { key: "ghoul", label: "049-2b", secs: 8, title: "scp-049-2b near, shift moving", pick: 1 },
   { key: "claw", label: "claw", secs: 1.4, title: "scp-049-2a clawing someone", pick: 0 },
+  { key: "sobs", label: "scp-096", secs: 10, title: "scp-096 near, shift moving" },
+  { key: "wail", label: "wail", secs: 4, title: "scp-096 raging, shift sprinting" },
+  { key: "maul", label: "maul", secs: 2.6, title: "scp-096 mauling someone" },
 ] as const;
 type ScpDemo = (typeof scpDemos)[number];
 /** How long the desk's psi sings */
