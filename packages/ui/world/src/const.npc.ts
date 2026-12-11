@@ -470,6 +470,8 @@ export const passerConfig = {
   side: 0.3,
   backSecs: 1.5,
   wallRoom: 0.2,
+  /** Metres a wall cast reaches: the most any caller asks of it */
+  wallCast: 1,
   wallSecs: 0.1,
   wallMoved: 0.05,
   wallTurned: 0.1,
@@ -1299,7 +1301,11 @@ export const strafeEaseSecs = 0.25;
 export const duckConfig = { fadeSecs: 0.25 };
 
 /** A leaning skin's lean back (`tickLean`): the share of it whilst walking or running free. Attacking or holding someone, all of it */
-export const uprightConfig = { moving: 0.35 };
+export const uprightConfig = {
+  moving: 0.35,
+  /** Metres of floor ahead, times their height, under which a leaning skin draws up: its hunch would reach a wall or shut door */
+  wallRoom: 0.45,
+};
 
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;

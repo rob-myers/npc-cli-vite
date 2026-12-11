@@ -42,6 +42,7 @@ import {
   npcSpawnConfig,
   passerConfig,
   poseConfig,
+  uprightConfig,
 } from "../const.npc";
 import type { ShapedBody } from "../service/body-shape";
 import { mirrorClip } from "../service/clips";
@@ -873,35 +874,37 @@ export default function NPCs() {
         return others.find((o) => o !== undefined && o.anim.dead !== true && o.anim.posture !== "lie");
       },
       wallAhead(npc) {
-        const { wallRoom, wallSecs, wallMoved, wallTurned } = passerConfig;
         // raised, the arm's cast says what is ahead, so no ray is cast: low cover a half-crouched gun clears is none
-        const byArm = w.phasers?.wallAhead(npc, wallRoom) ?? null;
-        if (byArm !== null) return byArm;
+        return w.phasers?.wallAhead(npc, passerConfig.wallRoom) ?? state.roomAheadOf(npc) < passerConfig.wallRoom;
+      },
+      roomAheadOf(npc) {
+        const { wallCast, wallSecs, wallMoved, wallTurned } = passerConfig;
         const { key, nodeRef, point, rotation } = npc;
-        if (nodeRef === null) return false;
+        if (nodeRef === null) return Infinity;
         const now = w.gameTime.now();
         /** Doors near them open now: one closing (or opening) makes them cast again at once */
         let doors = 0;
         for (const gdKey of w.e.npcToDoors[key]?.nearby ?? []) if (w.door.byKey[gdKey]?.open === true) doors++;
         const cast = state.wallCasts.get(key);
         const still =
-          cast !== undefined &&
+          cast?.room !== undefined && // unset before hmr
           cast.doors === doors &&
           (now - cast.at < wallSecs ||
             (Math.hypot(point.x - cast.x, point.y - cast.y) < wallMoved &&
               Math.abs(deltaAngle(cast.ry, rotation.y)) < wallTurned));
-        if (still === true) return cast.walled;
+        if (still === true) return cast.room;
         const facing = { x: -Math.sin(rotation.y), y: -Math.cos(rotation.y) };
-        const walled = npc.roomAhead(point, nodeRef, wallRoom, facing, facing, npc.openDoorsFilter).room < wallRoom;
-        const next = { x: point.x, y: point.y, ry: rotation.y, at: now, doors, walled };
+        const { room } = npc.roomAhead(point, nodeRef, wallCast, facing, facing, npc.openDoorsFilter);
+        const next = { x: point.x, y: point.y, ry: rotation.y, at: now, doors, room };
         if (cast === undefined) state.wallCasts.set(key, next);
         else Object.assign(cast, next);
-        return walled;
+        return room;
       },
       syncCloseAhead(npc) {
         const idle = npc.uprightIdle;
         if (idle === null) return;
-        if (state.whoInBox(npc, "upright") !== undefined) {
+        const walled = state.roomAheadOf(npc) < uprightConfig.wallRoom * npc.heightScale;
+        if (walled || state.whoInBox(npc, "upright") !== undefined) {
           idle.until = w.gameTime.now() + poseConfig.holdSecs;
         }
       },
@@ -1195,7 +1198,7 @@ export type State = {
   /** Who is lowered for someone or a wall close ahead, by npcKey: when someone was last there, `-Infinity` if only a wall */
   loweredFor: Map<string, number>;
   /** Each half crouched npc's last wall cast, by npcKey: where they stood and faced, when, doors near them open, and the wall */
-  wallCasts: Map<string, { x: number; y: number; ry: number; at: number; doors: number; walled: boolean }>;
+  wallCasts: Map<string, { x: number; y: number; ry: number; at: number; doors: number; room: number }>;
   tickResolvers: (() => void)[];
 
   /** A fresh mesh cloned from `gltf`, with its own skeleton and the label quad merged in */
@@ -1219,9 +1222,11 @@ export type State = {
   lowerForPasser(npc: Npc): void;
   /** Someone in their `kind` of box, as the worker last found, neither dead nor lying */
   whoInBox(npc: Npc, kind: (typeof npcBoxKinds)[number]): undefined | Npc;
-  /** Whether a wall, jamb or shut door is close in front: by their raised arm's cast, else a ray cast again once moved or turned, every `wallSecs` */
+  /** Metres of floor in front before a wall, jamb or shut door, up to `wallCast`: a ray cast again once moved or turned, every `wallSecs` */
+  roomAheadOf(npc: Npc): number;
+  /** Whether a wall, jamb or shut door is close in front: by their raised arm's cast, else `roomAheadOf` */
   wallAhead(npc: Npc): boolean;
-  /** Notes whether someone stands close ahead (`uprightIdle.until`), for `tickLean` */
+  /** Notes whether someone, a wall or a shut door is close ahead (`uprightIdle.until`), for `tickLean` */
   syncCloseAhead(npc: Npc): void;
   /** Keeps every npc's `mrtNode` in step with `w.view.npcMaskMrt` */
   syncOutlineMask(): void;
