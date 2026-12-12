@@ -638,6 +638,8 @@ const settled = <T>(ctx: Ctx, promise: Promise<T>) => ctx.task.wait(promise) as 
 /** What `start` resolves, started again once resumed whenever a pause rejects it. Its `signal` aborts on a pause or kill */
 async function resumable<T>(ctx: Ctx, start: (signal: AbortSignal) => Promise<T>): Promise<T> {
   while (true) {
+    // paused already, e.g. at once on spawning: too soon for `act`'s pause handler to stop it
+    if (ctx.ct.api.isRunning() === false) await ctx.task.wait(ctx.ct.api.awaitResume());
     const stop = new AbortController();
     ctx.stops.add(stop);
     const ended = await settled(
