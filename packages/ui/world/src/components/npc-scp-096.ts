@@ -1,11 +1,12 @@
 import type { UseStateRef } from "@npc-cli/util";
 import * as THREE from "three/webgpu";
-import { crowdConfig, deathConfig, maulConfig } from "../const.npc";
+import { crowdConfig, deathConfig, maulConfig, shoveConfig } from "../const.npc";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { nextTickOr, whileActing } from "./npc-attack";
+import { follow } from "./npc-follow";
 import { attachPair, letGoAt, pairAtOf, pairOf, settlePair } from "./npc-pair";
-import { approach, canBeShoved, glide, isPausedError, stumbleOff, unpin } from "./npc-shove";
+import { canBeShoved, glide, lineClear, stumbleOff, unpin } from "./npc-shove";
 import type { State as WorldState } from "./World";
 
 /**
@@ -106,16 +107,17 @@ async function scream(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?:
   while (w.gameTime.now() - t0 < by.clips[clip].duration) await nextTickOr(w, signal);
 }
 
-/** It runs within `gap` of them, again should they get away, at most `tries` times. Never once `signal` aborts */
-async function sprint(w: UseStateRef<WorldState>, by: Npc, victim: Npc, gap: number, signal?: AbortSignal) {
-  for (let tries = 1; ; tries++) {
-    try {
-      return await approach(w, by, victim, gap, { fast: true });
-    } catch (e) {
-      if (signal?.aborted === true) throw signal.reason;
-      if (isPausedError(e) || tries >= maulConfig.tries || !canBeShoved(victim)) throw e;
-    }
-  }
+/** It runs after them, wherever they go, until within `gap` with a clear line, or they can no longer be mauled */
+function sprint(w: UseStateRef<WorldState>, by: Npc, victim: Npc, gap: number, signal?: AbortSignal) {
+  const reached = () => by.distanceTo(victim.point) <= gap + shoveConfig.reachSlack && lineClear(by, victim);
+  return follow(w, {
+    npcKey: by.key,
+    at: victim.key,
+    gap,
+    fast: true,
+    signal,
+    until: () => !canBeShoved(victim) || reached(),
+  });
 }
 
 /**

@@ -144,7 +144,7 @@ export async function approach(w: UseStateRef<WorldState>, by: Npc, victim: Npc,
 }
 
 /** Whether `e` stopped a move for a pause, e.g. of its jsh: the attack begins again once resumed */
-export function isPausedError(e: unknown): e is Error {
+function isPausedError(e: unknown): e is Error {
   return e instanceof Error && e.message === "paused";
 }
 

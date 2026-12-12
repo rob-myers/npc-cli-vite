@@ -835,8 +835,6 @@ export const maulConfig = {
   rageRadius: 0.6,
   /** Metres within which others are moved off before it screams, its arms raised */
   screamClear: 0.8,
-  /** Times it runs at them, should they get away */
-  tries: 3,
   /** Metres ahead within which those its body would meet are knocked aside as it sprints */
   pushAhead: 1,
   /** Seconds held up before anyone touching it is knocked away, and before one knocked aside may be again */

@@ -67,6 +67,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       shownRays: new Map(),
       pendingRays: new Map(),
       npcToAccess: {},
+      npcAllAccess: new Set(),
       npcToDoors: {},
       pendingUnreachable: {},
       roomWalkers: new Map(),
@@ -583,8 +584,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (door.open === true && (planning === true || state.doorToNpcs[door.gdKey]?.nearby.has(npcKey))) {
           return true;
         }
-        // only if npc has been granted access
-        return !!state.npcToAccess[npcKey]?.[door.gdKey];
+        // only with access: by their skin, else a key
+        return state.npcAllAccess.has(npcKey) || !!state.npcToAccess[npcKey]?.[door.gdKey];
       },
       obstacleKeyOf(decorKey) {
         const meta = w.decor.byKey[decorKey ?? ""]?.meta;
@@ -699,6 +700,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         state.doorToNpcs = {};
         state.externalNpcs = new Set();
         state.npcToAccess = {};
+        state.npcAllAccess.clear();
         Object.assign(w.npc, { doableToNpc: {}, npcToDoable: {}, npcToRoom: new Map(), roomToNpcs: [] });
         state.npcToDoors = {};
         state.handLitRooms = new Set(); // a `grKey` means nothing to the map coming in
@@ -1323,6 +1325,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           delete w.n[npc.key];
           w.npc.setNpcDo(npc.key, null);
           state.litRooms.delete(npc.key);
+          state.npcAllAccess.delete(npc.key);
           state.insideDoorways.delete(npc.key); // their exit colliders come too late
           state.forgetNpcAtDoors(npc.key); // ...else a door they were near stays open
           state.abortPausedMove(npc.key);
@@ -1360,12 +1363,18 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const nodes = w.gmRoomGraph.nodesArray;
         const locked = new Uint8Array(nodes.length);
         const open = new Uint8Array(nodes.length);
+        /** Locked doors they may open. Sent apart from `locked`, which stays the same for all, so the worker's cache holds */
+        const accessDoorIndices: number[] = [];
         for (const [index, node] of nodes.entries()) {
           if (node.type !== "door") continue;
           // a full room's door is as locked to them, keys or not, and never open to slip through
           const refused = state.refusesWalker(node.gdKey, npc.key);
-          locked[index] = w.d[node.gdKey]?.locked === true || refused ? 1 : 0;
-          open[index] = w.d[node.gdKey]?.open === true && !refused ? 1 : 0;
+          const door = w.d[node.gdKey];
+          locked[index] = door?.locked === true || refused ? 1 : 0;
+          open[index] = door?.open === true && !refused ? 1 : 0;
+          // a locked door they can open, by keys or `allAccess`, is a way through for them alone
+          if (door?.locked === true && !refused && state.npcCanAccess(npc.key, node.gdKey, false))
+            accessDoorIndices.push(index);
         }
 
         const uid = shortUuid.generate();
@@ -1375,12 +1384,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             uid,
             srcIndex,
             dstIndex,
-            // likewise: an npc holds few keys, read afresh each time
-            accessDoorIndices: Object.entries(state.npcToAccess[npc.key] ?? {}).flatMap(([gdKey, granted]) =>
-              granted === true && state.refusesWalker(gdKey as Geomorph.GmDoorKey, npc.key) === false
-                ? (w.gmRoomGraph.getNode(gdKey as Geomorph.GmDoorKey)?.index ?? [])
-                : [],
-            ),
+            accessDoorIndices,
             locked,
             open,
           } satisfies WW.MsgToNavWorker,
@@ -2202,6 +2206,8 @@ export type State = {
   doorToNpcs: { [gmDoorKey: Geomorph.GmDoorKey]: { nearby: Set<string>; inside: Set<string> } };
   externalNpcs: Set<string>;
   npcToAccess: { [npcKey: string]: { [gdKey: string]: boolean } };
+  /** Npcs whose skin's `allAccess` meta opens any door bar a sealed one, e.g. scp-096 */
+  npcAllAccess: Set<string>;
   npcToDoors: { [npcKey: string]: { inside: null | Geomorph.GmDoorKey; nearby: Set<Geomorph.GmDoorKey> } };
   /** Takes them off every door's lists, as their exit colliders would, and lets those doors close */
   forgetNpcAtDoors(npcKey: string): void;

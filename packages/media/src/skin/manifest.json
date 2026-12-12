@@ -502,7 +502,8 @@
         "body": 0.6,
         "height": 1.25,
         "headDepth": 0.8,
-        "clips": "scp_096"
+        "clips": "scp_096",
+        "allAccess": true
       },
       "url": "https://namemc.com/skin/95fcf188bec2b0eb",
       "svgPath": "skin/scp-096.svg"

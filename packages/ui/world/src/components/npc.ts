@@ -988,9 +988,11 @@ export class Npc {
     this.anim.reswapUpper(key, secs);
   }
 
-  /** Their skin's `move`, `warpSecs`, `ignoreHits` and `cannotDo` meta */
+  /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo` and `allAccess` meta */
   syncSkinTraits() {
-    const { move, warpSecs, ignoreHits, cannotDo } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const { move, warpSecs, ignoreHits, cannotDo, allAccess } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    if (allAccess === true) this.w.e.npcAllAccess.add(this.key);
+    else this.w.e.npcAllAccess.delete(this.key);
     this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
     this.ignoreHits = new Set(listOf(ignoreHits) as JshCli.ShotOutcome[]);
     this.cannotDo = new Set(listOf(cannotDo));

@@ -33,6 +33,7 @@ Likewise we could have `auto` doors which are not `proximity` i.e. automatically
 - **A press** on a door, its switch or its door spot toggles it, whilst **toggle doors** is on in the debug menu (`w.e.onPickDoor`).
 - **Access** (`w.e.toggleDoor`): no npc, i.e. a press or jsh, always has it. Shutting needs none.
   Opening a locked door needs `w.e.npcCanAccess`: keys (see `docs/inventory.md`), or the door already open.
+  A skin whose meta has `allAccess` opens every door bar a sealed one, keys or not, e.g. scp-096 (`w.e.npcAllAccess`). `requestUnreachable` sends them apart from `locked`, so the worker's cache holds.
 
 ## Locking
 
