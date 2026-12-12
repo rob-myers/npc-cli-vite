@@ -116,10 +116,8 @@ declare namespace WW {
     | {
         // 🔔 Float32Array caused issues i.e. decode failed
         type: "send-npc-positions";
-        /** `[uid, x, y, z, facing, boxKinds, …]`: `boxKinds` has a bit per box in front, ordered as `npcBoxKinds` */
+        /** `[uid, x, y, z, facing, boxKinds, …]`: a bit per box in front, ordered as `npcBoxKinds`, then `runningBoxBit` */
         positions: Float64Array;
-        /** `[from, to, side]` of each box kind */
-        boxSizes: Float64Array;
       }
     | {
         type: "setup-physics";
@@ -127,6 +125,8 @@ declare namespace WW {
         npcs: NpcDef[];
         doors: PhysicsDoorDef[];
         runtimeColliderDefs: WW.PhysicsColliderDef[];
+        /** `[from, to, side, runAhead]` of each box kind, ordered as `npcBoxKinds` (`npcBoxDims`) */
+        boxSizes: number[];
       };
 
   type AddPhysicsColliders = Extract<PhysicsMsgToWorker, { type: "add-physics-colliders" }>;

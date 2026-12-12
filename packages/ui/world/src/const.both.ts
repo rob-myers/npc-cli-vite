@@ -10,6 +10,19 @@ export const npcDims = {
   shutDoorKeepOut: 0.05,
 } as const;
 
+/**
+ * The boxes in front of an npc the physics worker looks in, by kind, as `npcBoxKinds` orders them: `from` to `to` metres
+ * along their facing, `side` either side, and `runAhead` further whilst they run
+ */
+export const npcBoxDims = {
+  /** A leaner's idle, e.g. `scp_096_breathe_avoid`, reaching further than an arm */
+  upright: { from: 0, to: 1, side: 0.5, runAhead: 0 },
+  /** A half croucher's lean */
+  passer: { from: 0.15, to: 0.7, side: 0.3, runAhead: 0 },
+  /** One who heeds: running, they meet sooner */
+  heed: { from: 0, to: 0.4, side: 0.2, runAhead: 0.7 },
+} as const;
+
 /** A skin's slices, in pixels: a `cell` is a grid of them, and `maxSkins` sizes `w.texSkinSlices` — see `docs/skin-slices.md` */
 export const skinSliceDims = { cell: 128, slice: 32, maxSkins: 32 } as const;
 

@@ -1,6 +1,7 @@
 import { useStateRef } from "@npc-cli/util";
 import { debug, warn } from "@npc-cli/util/legacy/generic";
 import { useContext, useEffect } from "react";
+import { npcBoxDims } from "../const.both";
 import { helper } from "../service/helper";
 import { corpseOf, npcBoxKinds, parsePhysicsBodyKey } from "../service/physics-bijection";
 import { getDecorCollidersPayload, getPhysicsDoorsPayload } from "../service/worker-data";
@@ -106,13 +107,12 @@ export default function PhysicsWorker() {
       ping() {
         state.worker.postMessage({ type: "ping" } satisfies WW.MsgToWorker);
       },
-      postPositions(positions, boxSizes) {
+      postPositions(positions) {
         // Float32Array caused issues: decode failed
-        const [positions64, sizes64] = [new Float64Array(positions), new Float64Array(boxSizes)];
-        state.worker.postMessage(
-          { type: "send-npc-positions", positions: positions64, boxSizes: sizes64 } satisfies WW.MsgToWorker,
-          [positions64.buffer, sizes64.buffer],
-        );
+        const positions64 = new Float64Array(positions);
+        state.worker.postMessage({ type: "send-npc-positions", positions: positions64 } satisfies WW.MsgToWorker, [
+          positions64.buffer,
+        ]);
       },
       settle() {
         if (state.worker === null) return Promise.resolve(); // asked before the worker was up
@@ -168,6 +168,10 @@ export default function PhysicsWorker() {
       })),
       doors: getPhysicsDoorsPayload(w.gms),
       runtimeColliderDefs: getDecorCollidersPayload(Object.values(w.decor.runtime?.byKey ?? {})),
+      boxSizes: npcBoxKinds.flatMap((kind) => {
+        const { from, to, side, runAhead } = npcBoxDims[kind];
+        return [from, to, side, runAhead];
+      }),
     } satisfies WW.MsgToWorker);
 
     w.events.next({ key: "requested-physics" });
@@ -188,7 +192,7 @@ export type State = {
   onWorkerMessage(e: MessageEvent<WW.MsgFromWorker>): void;
   ping(): void;
   /** Posts a tick's positions, `[uid, x, y, z, facing, boxKinds, …]`, and each box kind's `[from, to, side]` */
-  postPositions(positions: number[], boxSizes: number[]): void;
+  postPositions(positions: number[]): void;
   /**
    * Resolves once the worker has answered everything posted before now, and we have handled its
    * replies. A ping is the marker: messages keep their order in both directions, so a `pong` can

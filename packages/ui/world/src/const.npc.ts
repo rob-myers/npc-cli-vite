@@ -466,14 +466,11 @@ export const sitArmVia = { back: 1, there: 0.5, onFrom: 0.4, slow: 1.6, straight
  * The stomach turns back as much, so above it nothing moves
  */
 /**
- * Half crouched, someone in a box in front drops them to a full crouch: their lean would meet them. The box is `ahead` to
- * `reach` metres along their facing, `side` either side. Clear for `backSecs`, they rise. So does navmesh room ahead under
- * `wallRoom`, cast at most every `wallSecs`, once moved `wallMoved` metres or turned `wallTurned` radians
+ * Half crouched, someone in their `passer` box (`npcBoxDims`) drops them to a full crouch: their lean would meet them.
+ * Clear for `backSecs`, they rise. So does navmesh room ahead under `wallRoom`, cast at most every `wallSecs`, once moved
+ * `wallMoved` metres or turned `wallTurned` radians
  */
 export const passerConfig = {
-  ahead: 0.15,
-  reach: 0.7,
-  side: 0.3,
   backSecs: 1.5,
   wallRoom: 0.2,
   /** Metres a wall cast reaches: the most any caller asks of it */
@@ -483,11 +480,8 @@ export const passerConfig = {
   wallTurned: 0.1,
 } as const;
 
-/**
- * The player's box in front, `reach` metres along their facing and `side` either side.
- * A wasd step towards someone in it is aimed past them instead, `pass` metres from their centre
- */
-export const heedConfig = { reach: 0.4, side: 0.2, pass: 0.6 } as const;
+/** A wasd step towards someone in the player's `heed` box (`npcBoxDims`) is aimed past them instead, `pass` metres from their centre */
+export const heedConfig = { pass: 0.6 } as const;
 
 export const bladeConfig = {
   rad: { phaser_aim_tuck: (25 * Math.PI) / 180 } as Partial<Record<string, number>>,
@@ -1221,10 +1215,6 @@ export const poseConfig = {
   gunNear: 0.18,
   /** Metres of navmesh along the arm within which a wall draws it in: its reach less the navmesh's 0.25m short of walls */
   wallNear: 0.4,
-  /** Metres ahead within which another draws a skin's idle in, e.g. `scp_096_breathe_avoid`: it reaches further than an arm */
-  idleNear: 1,
-  /** Metres to either side of their facing within which another ahead draws it in */
-  idleWide: 0.5,
   /** Seconds they stay drawn in at least, and take to draw in */
   holdSecs: 0.5,
   drawInSecs: 0.15,

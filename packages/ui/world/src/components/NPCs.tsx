@@ -23,7 +23,7 @@ import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { uniform, uniformArray } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { AssetsSkinManifestSchema, type AssetsSkinManifestType, type SkinSheetEntry } from "../assets.schema";
-import { npcDims, skinSliceDims } from "../const.both";
+import { npcBoxDims, npcDims, skinSliceDims } from "../const.both";
 
 import {
   agentConfig,
@@ -34,7 +34,6 @@ import {
   defaultFadeSecs,
   defaultIdleAnimationClipKey,
   fromAnimationClipKey,
-  heedConfig,
   mirroredClips,
   npcConfig,
   npcMaterialConfig,
@@ -55,7 +54,7 @@ import {
 } from "../service/geometry";
 import { helper } from "../service/helper";
 import { npcHot, swapNpcClasses } from "../service/npc-hot";
-import { npcBoxKinds, npcToBodyKey } from "../service/physics-bijection";
+import { type NpcBoxKinds, npcBoxKinds, npcToBodyKey, runningBoxBit } from "../service/physics-bijection";
 import { npcJointToPickGreen } from "../service/pick";
 import { neverShownSlot } from "../service/room-slots";
 import { drawLoadingSkin, loadSkinSheetsEach, loadSkinSliceSheets } from "../service/skin-sheets";
@@ -505,7 +504,7 @@ export default function NPCs() {
         }
 
         if (positions.length > 0) {
-          w.physics.postPositions(positions, boxSizes);
+          w.physics.postPositions(positions);
           positions.length = 0;
           state.postedBodies.clear();
         }
@@ -842,12 +841,18 @@ export default function NPCs() {
         return upright | passer | heed;
       },
       boxesAhead(npc) {
-        const kinds = state.boxKindsOf(npc);
-        return npcBoxKinds.flatMap((kind, i) => ((kinds & (1 << i)) === 0 ? [] : [{ kind, ...boxesByKind[kind] }]));
+        const [kinds, running] = [state.boxKindsOf(npc), npc.anim.running];
+        return npcBoxKinds.flatMap((kind, i) => {
+          if ((kinds & (1 << i)) === 0) return [];
+          const { from, to, side, runAhead } = npcBoxDims[kind];
+          return [{ kind, from, to: running ? to + runAhead : to, side }];
+        });
       },
       pushBody(npc, at) {
         const { x, z } = npc.position;
-        state.physics.positions.push(npc.bodyUid, at?.x ?? x, 0, at?.y ?? z, npc.rotation.y, state.boxKindsOf(npc));
+        const kinds = state.boxKindsOf(npc);
+        const bits = kinds !== 0 && npc.anim.running ? kinds | runningBoxBit : kinds;
+        state.physics.positions.push(npc.bodyUid, at?.x ?? x, 0, at?.y ?? z, npc.rotation.y, bits);
         state.postedBodies.add(npc.bodyUid);
       },
       lowerForPasser(npc) {
@@ -1216,14 +1221,14 @@ export type State = {
   syncCorpseColliders(): void;
   /** A bit per box in front of them the worker looks in, ordered as `npcBoxKinds`. None off the navmesh */
   boxKindsOf(npc: Npc): number;
-  /** Where `syncCloseAhead` and `lowerForPasser` look in front of them */
-  boxesAhead(npc: Npc): (BoxAhead & { kind: (typeof npcBoxKinds)[number] })[];
+  /** Where `syncCloseAhead` and `lowerForPasser` look in front of them, each reaching its kind's `runAhead` further whilst they run */
+  boxesAhead(npc: Npc): (BoxAhead & { kind: NpcBoxKinds })[];
   /** Queues their body's place and facing for the worker, with their box kinds. At `at`, e.g. placed, else where they stand */
   pushBody(npc: Npc, at?: Geom.VectJson): void;
   /** Half crouched, a full crouch for someone or a wall close in front. Clear, half again */
   lowerForPasser(npc: Npc): void;
   /** Someone in their `kind` of box, as the worker last found, neither dead nor lying */
-  whoStandsInBox(npc: Npc, kind: (typeof npcBoxKinds)[number]): undefined | Npc;
+  whoStandsInBox(npc: Npc, kind: NpcBoxKinds): undefined | Npc;
   /** Metres of floor in front before a wall, jamb or shut door, up to `wallCast`: a ray cast again once moved or turned, every `wallSecs` */
   roomAheadOf(npc: Npc): number;
   /** Whether a wall, jamb or shut door is close in front: by their raised arm's cast, else `roomAheadOf` */
@@ -1508,15 +1513,8 @@ import.meta.hot?.on("vite:beforeUpdate", (payload) => {
 });
 
 /** Each box in front of an npc, by kind */
-const boxesByKind = {
-  upright: { from: 0, to: poseConfig.idleNear, side: poseConfig.idleWide },
-  passer: { from: passerConfig.ahead, to: passerConfig.reach, side: passerConfig.side },
-  heed: { from: 0, to: heedConfig.reach, side: heedConfig.side },
-};
 /** None in a box, shared rather than made afresh each tick */
 const noKeys: readonly string[] = [];
-/** `[from, to, side]` of each, ordered as `npcBoxKinds`, for the worker */
-const boxSizes = npcBoxKinds.flatMap((kind) => [boxesByKind[kind].from, boxesByKind[kind].to, boxesByKind[kind].side]);
 
 /** The most skin layers whose worn parts the npc material reads */
 const maxSkinLayers = 256;

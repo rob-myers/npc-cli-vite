@@ -127,7 +127,7 @@ const onMessage = async (e: MessageEvent<WW.MsgToWorker>) => {
         if (kinds !== 0) boxed.push(uid, x, z, facing, kinds);
       }
       stepWorld(state);
-      const hits = npcsInBoxes(state, boxed, msg.boxSizes);
+      const hits = npcsInBoxes(state, boxed);
       if (hits.length > 0 || hadHits) self.postMessage({ type: "npc-boxes", hits } satisfies WW.MsgFromWorker);
       hadHits = hits.length > 0;
       break;

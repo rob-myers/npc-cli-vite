@@ -19,6 +19,7 @@ export const workerStore: UseBoundStore<WithImmer<StoreApi<WorkerStoreState>>> =
         fps: 60,
         agentHeight: 1.5,
         agentRadius: 0.2,
+        dynamicBoxes: [],
       }),
       { name: "physics.store", anonymousActionType: "physics.store" },
     ),
@@ -30,6 +31,8 @@ export type WorkerStoreState = PhysicsState &
     fps: number;
     agentHeight: number;
     agentRadius: number;
+    /** Each box kind in front of an npc, made once at setup, ordered as `npcBoxKinds` */
+    dynamicBoxes: { from: number; to: number; runAhead: number; shape: RAPIER.Cuboid }[];
   };
 
 type PhysicsState = {
