@@ -1782,6 +1782,7 @@
         "point": true,
         "label": "fresher",
         "max-walkers": 1,
+        "auto-exit": true,
         "img": "label",
         "transform": [0.5, 0, 0, 0.5, 19.175, 7.7875],
         "y": 0.01,

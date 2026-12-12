@@ -260,7 +260,7 @@ type Props = {
 };
 
 /** One npc's own sidestep over the defaults: only the fields it sets */
-export type SidestepRule = Partial<Pick<SidestepDebugState, "kind" | "back" | "chain" | "brush" | "bend">> & {
+export type SidestepRule = Partial<Pick<SidestepDebugState, "kind" | "back" | "chain" | "leave" | "brush" | "bend">> & {
   tune?: Partial<Record<WW.SidestepYield, Record<string, number>>>;
   /** `null` overrides a default fallback with none */
   orElse?: Partial<Record<WW.SidestepYield, SidestepElse | null>>;
@@ -288,6 +288,8 @@ export type SidestepDebugState = {
   open: SidestepOpen;
   /** Npcs stepping aside or going back look too, as walkers: crowds may chain */
   chain: boolean;
+  /** Npcs stood a while in a room with `auto-exit` walk out of it */
+  leave: boolean;
   /** What an idle npc a walker's arm brushes does, unless making way */
   brush: SidestepBrush;
   /** `angle`: the most they turn towards side-on, in radians */

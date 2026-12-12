@@ -1342,8 +1342,8 @@ export function WorldView(props: React.PropsWithChildren) {
         const onZoomWheel = (e: WheelEvent) => state.onZoomWheel(e);
         const onBlur = () => state.onBlur();
         w.rootEl.addEventListener("keydown", onKeyDown);
-        w.rootEl.addEventListener("keyup", onKeyUp);
-        w.rootEl.addEventListener("focusout", onBlur);
+        // heard anywhere, so a key held as focus leaves the World, e.g. for a jobs panel button, is still let go
+        window.addEventListener("keyup", onKeyUp);
         window.addEventListener("blur", onBlur);
         /** Asks before the page closes just after a key over the World, e.g. ctrl or cmd with the w-key. A reload is let through */
         const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -1356,8 +1356,7 @@ export function WorldView(props: React.PropsWithChildren) {
         return () => {
           ro.disconnect();
           w.rootEl?.removeEventListener("keydown", onKeyDown);
-          w.rootEl?.removeEventListener("keyup", onKeyUp);
-          w.rootEl?.removeEventListener("focusout", onBlur);
+          window.removeEventListener("keyup", onKeyUp);
           window.removeEventListener("blur", onBlur);
           window.removeEventListener("beforeunload", onBeforeUnload);
           w.rootEl?.removeEventListener("wheel", onZoomWheel, { capture: true });

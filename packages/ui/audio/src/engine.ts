@@ -2,7 +2,16 @@ import { soundMute } from "@npc-cli/util/sound-mute";
 import { isPsiVoice, type PsiVoice } from "./choir";
 import type { DoorVoice } from "./doors";
 import { gain, limiter, room, warmHall } from "./nodes";
-import { bankSize, loadSamples, pickSample, type SampleBank, type Samples, samplesKey, wantSample } from "./samples";
+import {
+  bankSize,
+  loadSamples,
+  pickSample,
+  type SampleBank,
+  type Samples,
+  samplesKey,
+  wantBank,
+  wantSample,
+} from "./samples";
 import {
   type HeldVoice,
   type HoldKey,
@@ -204,7 +213,10 @@ function createEngine() {
       const heldKey = `${key}:${id}`;
       let entry = held.get(heldKey);
       if (entry === undefined) {
-        const sample = (bank: SampleBank, pick?: number) => pickSample(samples, bank, pick);
+        const sample = (bank: SampleBank, pick?: number) => {
+          wantBank(ctx, samples, bank);
+          return pickSample(samples, bank, pick);
+        };
         const voice = holds[key](ctx, holdBus(key) === "world" ? world : fx, params, sample);
         held.set(heldKey, (entry = { voice, params: null, until: 0 }));
       }

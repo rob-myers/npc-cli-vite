@@ -604,6 +604,47 @@
     - uis-loaded event fires once
     - exit-or-hide event has at least 60s between firing
 
+## By Dec 9th 2026
+
+- ❌ scp attack animations (1st attempt)
+  - ✅ same blockbench file `current.bbmodel`
+  - ✅ new blockbench export `current-skins.glb` with scp models and animations
+  - ✅ shove
+    - ✅ shoved statues slide
+    - ✅ downed npcs account for those standing on them
+  - ❌ crush: stand/sit
+    - ✅ stand
+    - ❌ sit
+  - ❌ slash: stand/sit/lie
+
+- ✅ move stateroom--036 shower do=stand decor point closer to the wall
+- ✅ group motion
+  - not bootable so not default
+  - ✅ can unpause `pick | move foo` whilst paused and specify many moves
+  - ✅ can toggle WORLD_PAUSABLE ptag
+  - ✅ WORLD_PAUSABLE toggle persisted for autorun commands
+  - ✅ new navpaths overlay shows crowd destinations
+  - ✅ improve colliding npc behaviour meets round corner
+    - ✅ can pause/resume an npc during a move
+    - ✅ `separate --debug` indicates issues
+    - ✅ `separate on` in PROFILE
+  - ❌ Decorator overlay
+- ✅ move "sidestep" and "separate" toasts into WorldHud settings
+- ✅ align "lockstep" toast with other
+- ✅ long press npc should not say "..." any more
+- ✅ overlay "decorations" -> "decor keys"
+- ✅ review medic skin faces
+- ✅ SkipNet has show desktop button also for mobile
+- ✅ SkipNet Stack allows intermediate expand when all collapsed
+- ✅ toggle crouch arm height issue
+- ✅ aim tuck can still aim?
+- ✅ account for longer phaser with attachments
+- ✅ check phasers through walls/doors
+- ✅ head intersect problems
+  - scp 1000 vs mtf-0 whilst walking into each other
+  - scp 096 vis scp-106 whilst both walking
+- ✅ potential bug: started lockstep whilst paused
+
 ## By Nov 30th 2026
 
 - ✅ avoid jerky max-look on turn

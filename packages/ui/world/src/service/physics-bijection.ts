@@ -45,3 +45,8 @@ export function parsePhysicsBodyKey(bodyKey: WW.PhysicsBodyKey): WW.PhysicsParse
 
 /** The boxes in front of an npc, along their facing, that the physics worker finds others in. A bit each, in this order */
 export const npcBoxKinds = ["upright", "passer", "heed"] as const;
+
+/** A bit after the kinds, set whilst they run: each box reaches its kind's `runAhead` further */
+export const runningBoxBit = 1 << npcBoxKinds.length;
+
+export type NpcBoxKinds = (typeof npcBoxKinds)[number];

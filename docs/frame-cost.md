@@ -23,6 +23,8 @@ floor `fx.keepInDark` (a uniform, `1 - sightNode`) skips it, and `hiddenFrom` wa
   gun's shader dithers it only whilst its room fades, a branch the whole gun takes alike.
 - **Hidden, what is only for show waits** (`NpcAnimation.tick`): the left hand's grip (`tickSupport`), the label's glide,
   the breath (`tickBreath`), the eyes and the room tint. Each picks up where it was as their room fades in.
+- **Hidden over a corpse, it is a uniform cuboid** (`overCuboids`): one box test, no bones read or written, about 0.3µs
+  a tick against 9µs. Their hips still rise onto it, so they are about right when seen, and a step onto it is still heard.
 
 ### Only cosmetic work
 

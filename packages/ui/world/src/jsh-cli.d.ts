@@ -236,7 +236,38 @@ declare namespace JshCli {
         npcKey: string;
         by: string;
         down: boolean;
-        way: null | StumbleWay;
+        way: StumbleWay;
+      }
+    | {
+        /** Engulfed by `by`: they are gone — see `docs/scp-attacks.md` */
+        key: "npc-engulfed";
+        npcKey: string;
+        by: string;
+      }
+    | {
+        /** Masked by `by`: they wear scp-035's mask now, and `by` is brain dead — see `docs/scp-attacks.md` */
+        key: "npc-masked";
+        npcKey: string;
+        by: string;
+      }
+    | {
+        /** Touched dead by scp-049 `by`, they have risen `as` a 049-2 — see `docs/scp-attacks.md` */
+        key: "npc-cured";
+        npcKey: string;
+        by: string;
+        as: string;
+      }
+    | {
+        /** Clawed by a 049-2 `by`: hurt — see `docs/scp-attacks.md` */
+        key: "npc-clawed";
+        npcKey: string;
+        by: string;
+      }
+    | {
+        /** Mauled dead by scp-096 `by` — see `docs/scp-attacks.md` */
+        key: "npc-mauled";
+        npcKey: string;
+        by: string;
       }
     | {
         /** About to look at (if close enough), then fade onto, a free doable */
@@ -370,7 +401,40 @@ declare namespace JshCli {
   type SkipNetItem = { key: string; title: string; Component: import("react").ComponentType };
 
   /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `down` is knocked over. `wait` for its effect to end — see `w.e.shove` */
-  type ShoveOpts = { npcKey: string; at: string; down?: boolean; wait?: boolean; by?: number };
+  type ShoveOpts = {
+    npcKey: string;
+    at: string;
+    down?: boolean;
+    kill?: boolean;
+    wait?: boolean;
+    by?: number;
+    signal?: AbortSignal;
+  };
+
+  /** `npcKey` leaps onto `at`, who is gone — see `w.e.engulf` */
+  type EngulfOpts = { npcKey: string; at: string };
+
+  /** `npcKey`, wearing scp-035's mask, passes it to `at` — see `w.e.mask` */
+  type MaskOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey`, wearing scp-049's skin, touches `at`, who dies and rises a 049-2 — see `w.e.touch` */
+  type TouchOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey`, a 049-2, claws `at` — see `w.e.claw` */
+  type ClawOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them — see `w.e.maul` */
+  type MaulOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey` walks after `at`, waiting `gap` metres off, running if `fast`, until `until()` holds — see `w.e.follow` */
+  type FollowOpts = {
+    npcKey: string;
+    at: string;
+    gap?: number;
+    fast?: boolean;
+    until?: () => boolean;
+    signal?: AbortSignal;
+  };
 
   /** Which way a shove stumbles them, in their own frame */
   type StumbleWay = "back" | "forward" | "left" | "right";

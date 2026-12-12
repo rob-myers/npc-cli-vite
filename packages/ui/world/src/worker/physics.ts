@@ -1,5 +1,5 @@
 import RAPIER, { ColliderDesc, RigidBodyType } from "@dimforge/rapier3d-compat";
-import { addBodyKeyUidRelation, npcToBodyKey, parsePhysicsBodyKey } from "../service/physics-bijection";
+import { addBodyKeyUidRelation, npcToBodyKey, parsePhysicsBodyKey, runningBoxBit } from "../service/physics-bijection";
 import { type WorkerStoreState, workerStore } from "./physics.store";
 
 export const wallHeight: typeof import("../const.env")["wallHeight"] = 1.8;
@@ -229,6 +229,8 @@ export async function setupOrRebuildWorld(msg: WW.SetupPhysicsWorld) {
 
   createDoorSensors(msg.doors);
 
+  createDynamicBoxes(msg.boxSizes);
+
   restoreNpcs(msg.npcs);
 
   restoreRuntimeColliders(msg.runtimeColliderDefs);
@@ -269,43 +271,57 @@ export function stepWorld(state: WorkerStoreState) {
   return collisionStart;
 }
 
-/** Each box in front of an npc that anyone is in. `boxed` is `[uid, x, z, facing, boxKinds, …]`, `sizes` each kind's `[from, to, side]` */
-export function npcsInBoxes(state: WorkerStoreState, boxed: number[], sizes: Float64Array) {
+/** One `Cuboid` per box kind in front of an npc, from each kind's `[from, to, side, runAhead]` */
+function createDynamicBoxes(boxSizes: number[]) {
+  const state = workerStore.getState();
   const h = state.agentHeight / 2;
-  const shapes = Array.from({ length: sizes.length / 3 }, (_, k) => {
-    const [from, to, side] = sizes.subarray(3 * k, 3 * k + 3);
-    return { mid: (from + to) / 2, shape: new RAPIER.Cuboid(side, h, (to - from) / 2) };
+  state.dynamicBoxes = Array.from({ length: boxSizes.length / 4 }, (_, k) => {
+    const [from, to, side, runAhead] = boxSizes.slice(4 * k, 4 * k + 4);
+    return { from, to, runAhead, shape: new RAPIER.Cuboid(side, h, (to - from) / 2) };
   });
+}
+
+/**
+ * Each box in front of an npc that anyone is in. `boxed` is `[uid, x, z, facing, boxKinds, …]`.
+ * A box's far end is its `runAhead` further whilst `runningBoxBit` is set
+ */
+export function npcsInBoxes(state: WorkerStoreState, boxed: number[]) {
   const hits = [] as WW.NpcBoxesResponse["hits"];
+  /** Who is in the box being cast, reused for each */
+  const found = [] as string[];
+  const onHit = (collider: RAPIER.Collider) => {
+    const key = state.bodyHandleToKey.get(collider.parent()?.handle ?? -1);
+    if (key?.startsWith("npc ") === true) found.push(key.slice("npc ".length));
+    return true;
+  };
+  boxAt.y = state.agentHeight / 2;
   for (let i = 0; i < boxed.length; i += 5) {
-    const [uid, x, z, facing, kinds] = boxed.slice(i, i + 5);
-    const bodyKey = state.bodyUidToKey[uid];
+    const bodyKey = state.bodyUidToKey[boxed[i]];
     const own = state.bodyKeyToBody.get(bodyKey);
     if (own === undefined) continue;
-    const rotation = getQuaternionFromAxisAngle(unitYAxis, facing);
-    shapes.forEach(({ mid, shape }, kind) => {
-      if ((kinds & (1 << kind)) === 0) return;
-      const at = { x: x - Math.sin(facing) * mid, y: h, z: z - Math.cos(facing) * mid };
-      const inside = [] as string[];
-      state.world.intersectionsWithShape(
-        at,
-        rotation,
-        shape,
-        (collider) => {
-          const key = state.bodyHandleToKey.get(collider.parent()?.handle ?? -1);
-          if (key?.startsWith("npc ") === true) inside.push(key.slice("npc ".length));
-          return true;
-        },
-        RAPIER.QueryFilterFlags.EXCLUDE_FIXED,
-        undefined,
-        undefined,
-        own,
-      );
-      if (inside.length > 0) hits.push([bodyKey.slice("npc ".length), kind, inside]);
-    });
+    const [x, z, facing, kinds] = [boxed[i + 1], boxed[i + 2], boxed[i + 3], boxed[i + 4]];
+    const [sin, cos] = [Math.sin(facing), Math.cos(facing)];
+    boxTurn.y = Math.sin(facing / 2);
+    boxTurn.w = Math.cos(facing / 2);
+    for (let kind = 0; kind < state.dynamicBoxes.length; kind++) {
+      if ((kinds & (1 << kind)) === 0) continue;
+      const { from, to, runAhead, shape } = state.dynamicBoxes[kind];
+      const ahead = (kinds & runningBoxBit) === 0 ? 0 : runAhead;
+      const mid = (from + to + ahead) / 2;
+      shape.halfExtents.z = (to - from + ahead) / 2;
+      [boxAt.x, boxAt.z] = [x - sin * mid, z - cos * mid];
+      found.length = 0;
+      const { EXCLUDE_FIXED } = RAPIER.QueryFilterFlags;
+      state.world.intersectionsWithShape(boxAt, boxTurn, shape, onHit, EXCLUDE_FIXED, undefined, undefined, own);
+      if (found.length > 0) hits.push([bodyKey.slice("npc ".length), kind, found.slice()]);
+    }
   }
   return hits;
 }
+
+/** A box's centre and its turn about the vertical, reused by `npcsInBoxes` */
+const boxAt = { x: 0, y: 0, z: 0 };
+const boxTurn = { x: 0, y: 0, z: 0, w: 1 };
 
 /** Steps, then reports each npc already inside a new sensor as entering it: rapier never does */
 export function stepWithin(state: WorkerStoreState, sensors: RAPIER.RigidBody[]) {

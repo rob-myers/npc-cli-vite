@@ -49,6 +49,8 @@ ticks nothing, so the state does not change and the wait goes on.
 the task on starting, cancels it on every way out in one place, and runs as `await task.run(async () => { ... })`. A
 command calls it, and its kill cleanup calls the owner's `cancel()`. None does so at present.
 
+**Or the World code takes an `AbortSignal`**, which the command aborts on a kill or pause, e.g. `w.e.mask`'s `signal`, from `act`'s `resumable`. Its waits race the signal, so it lets go at once, even whilst the World is paused.
+
 ## Where it is not used
 
 The npc's own promises (`npc.look`, `npc.move`, `npc.resolve`, `npc.reject` in `npc.ts` and `npc-animation.ts`)

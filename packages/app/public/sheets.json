@@ -1236,14 +1236,6 @@
       "sheetId": 1,
       "originalWidth": 64,
       "originalHeight": 64
-    },
-    "scp-939": {
-      "key": "scp-939",
-      "filename": "scp-939--eed3c82055903f74.png",
-      "rect": {"x": 776, "y": 1034, "width": 256, "height": 256},
-      "sheetId": 1,
-      "originalWidth": 64,
-      "originalHeight": 64
     }
   },
   "skinSheetDims": [
@@ -1496,13 +1488,8 @@
       "key": "scp-682",
       "rect": {"x": 782, "y": 782, "width": 128, "height": 128},
       "sheetId": 0
-    },
-    "scp-939": {
-      "key": "scp-939",
-      "rect": {"x": 912, "y": 2, "width": 128, "height": 128},
-      "sheetId": 0
     }
   },
-  "skinSlicesSheetDims": [{"width": 1042, "height": 912}],
+  "skinSlicesSheetDims": [{"width": 912, "height": 912}],
   "hash": {}
 }

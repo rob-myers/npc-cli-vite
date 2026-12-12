@@ -27,8 +27,8 @@ Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of
 - **The player's `c`.** Standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles
   half and full crouch (`crouchKey`), but not whilst something in front holds them down.
 - **Dropping for a passer.** Half crouched, they drop to a full crouch for anyone in the box in front that their lean
-  would meet, as the physics worker finds (`w.physics.boxHits`, `docs/workers.md`), unless dead or lying. Or for a
-  wall, jamb or shut door close ahead (`lowerForPasser`, `passerConfig`). They rise `backSecs` (1.5s) after someone was
+  would meet, as jsh `dodgem` finds (`w.npc.lowerFor`, `docs/dodgem.md`), unless dead or lying. Or for a
+  wall, jamb or shut door close ahead (`lowerNearWalls`, `passerConfig`). They rise `backSecs` (1.5s) after someone was
   last there, and at once for a wall alone, e.g. turned away: its cast is steady, where passers come and go.
   `w.npc.loweredFor` holds who is down, and when someone was last there.
   - Raised, the arm's last cast says what is ahead instead (`w.phasers.wallAhead`), so no ray is added. An obstacle
@@ -418,6 +418,7 @@ Its pain clip plays once. After a `hit` they go back to rest, or to what they we
 
 - A head shot's clip ends slumped, so goes straight on.
 - `collapse` (1.65s) is a stunned sway, then the left knee gives and they sink where they stand. It ends on `collapsed`'s first frame, so goes straight on. Their eyes are `scared` from then until released.
+- Put down stood where a corpse lies, so `collapse` would sit them on it (`sinkClear`, `hitConfig.sinkFoot`), they are knocked off it as a shove `down` would along the shot (`knockOff`): they stumble, fall over as the dead do, alive, and lie out cold `downSecs` (3s), eyes shut. Then they get up only as far as sitting (`deathConfig.sitUpSecs`) and sink into `collapsed` (`anim.sitUp`).
 - A hurt clip fades in over `hitConfig.fadeInSecs`, so its first jolt reads.
 - Collapsed, the right forearm lies across the lap, so a gun in hand stays clear of others' feet.
 - Pacified or collapsed lasts until released: `pose npc-0 as:breathe`, or `as:sit` / `as:lie`.
@@ -583,7 +584,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/service/phaser-beam.shader.ts` | the beam and its ball, one instance per beam segment shown |
 | `ui/world/src/service/phaser-impact.shader.ts` | rings where shots land, one instance per impact still fading |
 | `ui/world/src/service/phaser.shader.ts` | what the gun and beam share: the beam's colour, `seenBy` |
-| `ui/world/src/components/NPCs.tsx` | `w.npc.hit`, `lowerForPasser` |
+| `ui/world/src/components/NPCs.tsx` | `w.npc.hit`, `lowerNearWalls`, `lowerFor` |
 | `ui/world/src/components/npc.ts` | `muzzleAvoid`, `setAvoidClip` |
 | `ui/world/src/components/use-world-player.ts` | the player's `c` (`crouchKey`) |
 | `ui/world/src/components/use-nearby-npcs.ts` | `w.npc.near`: whom an arm is tested against |

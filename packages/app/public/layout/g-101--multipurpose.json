@@ -6408,6 +6408,7 @@
         "meta": {
           "obstacle": true,
           "sink": true,
+          "nav-outset": 6,
           "symKey": "counter--010",
           "origObstacleId": 0
         }
@@ -6424,6 +6425,7 @@
       "meta": {
         "obstacle": true,
         "sink": true,
+        "nav-outset": 6,
         "symKey": "counter--010",
         "origObstacleId": 0
       }
@@ -7266,6 +7268,7 @@
         "meta": {
           "obstacle": true,
           "sink": true,
+          "nav-outset": 6,
           "symKey": "counter--010",
           "origObstacleId": 0
         }
@@ -7282,6 +7285,7 @@
       "meta": {
         "obstacle": true,
         "sink": true,
+        "nav-outset": 6,
         "symKey": "counter--010",
         "origObstacleId": 0
       }
@@ -7303,6 +7307,7 @@
         "meta": {
           "obstacle": true,
           "sink": true,
+          "nav-outset": 6,
           "symKey": "counter--010",
           "origObstacleId": 0
         }
@@ -7319,6 +7324,7 @@
       "meta": {
         "obstacle": true,
         "sink": true,
+        "nav-outset": 6,
         "symKey": "counter--010",
         "origObstacleId": 0
       }
@@ -7520,6 +7526,7 @@
         "meta": {
           "obstacle": true,
           "sink": true,
+          "nav-outset": 6,
           "symKey": "counter--010",
           "origObstacleId": 0
         }
@@ -7536,6 +7543,7 @@
       "meta": {
         "obstacle": true,
         "sink": true,
+        "nav-outset": 6,
         "symKey": "counter--010",
         "origObstacleId": 0
       }
@@ -7557,6 +7565,7 @@
         "meta": {
           "obstacle": true,
           "sink": true,
+          "nav-outset": 6,
           "symKey": "counter--010",
           "origObstacleId": 0
         }
@@ -7573,6 +7582,7 @@
       "meta": {
         "obstacle": true,
         "sink": true,
+        "nav-outset": 6,
         "symKey": "counter--010",
         "origObstacleId": 0
       }

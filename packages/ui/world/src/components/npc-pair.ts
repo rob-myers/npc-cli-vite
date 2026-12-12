@@ -1,20 +1,34 @@
+import type { UseStateRef } from "@npc-cli/util";
+import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
 import { npcScale } from "../const.npc";
 import type { PairAt } from "../service/victim-clips";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
+import { canBeShoved } from "./npc-shove";
+import type { State as WorldState } from "./World";
+
+/** The attacker and their victim, once the attack clips have loaded and its last attack is done, else why not */
+export async function pairOf(w: UseStateRef<WorldState>, npcKey: string, at: string, verb: string) {
+  await w.npc.untilLazyClips();
+  const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
+  if (by === victim) throw Error(`cannot ${verb} themself`);
+  await by.anim.attack.acting; // e.g. still letting go
+  if (!canBeShoved(victim)) throw Error(`not ${verb}able`);
+  return [by, victim] as const;
+}
 
 /**
- * `victim` is held by `by`: off any seat and out of the crowd, set from `by` each tick — see `tickHeld`.
+ * `victim` is held by `by`: off any seat, hard pinned in the crowd, set from `by` each tick — see `tickHeld`.
  * `twist` is radians they are turned from facing it, which a turn clip takes away
  */
 export function attachPair(by: Npc, victim: Npc, twist = 0) {
   const { w } = victim;
   victim.rejectAll(Error("held"));
   if (w.npc.npcToDoable[victim.key] != null) w.npc.setNpcDo(victim.key, null);
-  victim.setHardPin(false);
-  w.npc.removeAgents([victim], { keepPhysics: true });
+  // kept in the crowd, so others steer round them, and pinned where `tickHeld` puts them
+  victim.setHardPin(true);
   by.anim.attack.pair = { with: victim, role: "attacker" };
   victim.anim.attack.pair = { with: by, role: "victim", twist };
 }
@@ -69,6 +83,7 @@ export function letGoAt(by: Npc, victim: Npc) {
 /** Unpaired, the victim on `by`'s floor, their body where it was. Their hips as they were, else `null` */
 function letGo(by: Npc, victim: Npc) {
   by.anim.attack.pair = victim.anim.attack.pair = null;
+  victim.setHardPin(false);
   const before = victim.group?.getObjectByName("hips")?.getWorldPosition(new THREE.Vector3()) ?? null;
   const top = victim.group?.getObjectByName("skeleton-root")?.parent;
   if (top != null) {
@@ -77,6 +92,22 @@ function letGo(by: Npc, victim: Npc) {
   }
   victim.position.y = by.position.y;
   return before;
+}
+
+/**
+ * `victim`, just held, eases into their place in `clip` over `secs` of game time, rather than at once.
+ * Kept in `by`'s frame, so they follow it meanwhile. Unless `turns`, their facing is left to the clip
+ */
+export function settlePair(by: Npc, victim: Npc, clip: AnimationClipKey, secs: number, turns = true) {
+  const pair = victim.anim.attack.pair;
+  const at = pairAtOf(by, clip);
+  if (pair?.with !== by || at === null) return;
+  const ry = by.rotation.y;
+  const [s, c] = [Math.sin(ry), Math.cos(ry)];
+  const dx = victim.position.x - (by.position.x + at.x * c + at.z * s);
+  const dz = victim.position.z - (by.position.z - at.x * s + at.z * c);
+  const turn = turns ? deltaAngle(ry + at.turn, victim.rotation.y) : 0;
+  pair.settle = { x: dx * c - dz * s, z: dx * s + dz * c, turn, from: victim.w.gameTime.now(), secs };
 }
 
 /** Where `victim` rests in `by`'s frame by `clip`'s victim half, in world units */
@@ -109,12 +140,25 @@ export function tickHeld(anim: NpcAnimation, delta: number) {
       : (by.heightScale - 1) * Math.max(0, hips.matrixWorld.elements[13] - npc.position.y) * pair.up;
   npc.position.set(by.position.x + at.x * c + at.z * s, by.position.y + lift, by.position.z - at.x * s + at.z * c);
   npc.rotation.y = ry + at.turn + twistLeft(anim, pair.twist ?? 0);
+  if (pair.settle !== undefined) settleBy(npc, pair, c, s);
   if (anim.pose !== half) anim.setPose(half, { force: true });
   const theirs = by.anim.mixer.existingAction(by.clips[key]);
   const ours = anim.mixer.existingAction(npc.clips[half]);
   if (ours !== null) [ours.time, ours.paused] = theirs?.isRunning() ? [theirs.time, true] : [ours.time, false];
   // falling, they slide clear of walls as they go down
   if (pair.lie !== undefined) npc.position.add(tmpRoot.set(pair.lie.x * fell, 0, pair.lie.y * fell));
+}
+
+/** What is left of their settling into place, eased, in their holder's frame `c` and `s` */
+function settleBy(npc: Npc, pair: NonNullable<NpcAnimation["attack"]["pair"]>, c: number, s: number) {
+  const settle = pair.settle;
+  if (settle === undefined) return;
+  const u = Math.min(1, (npc.w.gameTime.now() - settle.from) / settle.secs);
+  const left = 1 - u * u * (3 - 2 * u);
+  npc.position.x += (settle.x * c + settle.z * s) * left;
+  npc.position.z += (-settle.x * s + settle.z * c) * left;
+  npc.rotation.y += settle.turn * left;
+  if (u >= 1) delete pair.settle;
 }
 
 /** How far up they are held, `0` to `1`: lifted by a seize (`_stand`), lowered by a drop (`fell`) or release */

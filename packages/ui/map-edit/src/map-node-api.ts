@@ -111,6 +111,8 @@ export const devMessageFromServer = {
   currentGltfChanged: "current-gltf-changed",
   recomputedPathManifest: "map-edit:recompute-path-manifest",
   decorSheetsRebuilt: "decor-sheets-rebuilt",
+  /** An npc effect's drawing changed, e.g. `public/fx/nerves.svg`, so its map bakes again */
+  fxSvgsChanged: "fx-svgs-changed",
   skinSheetsRebuilding: "skin-sheets-rebuilding",
   skinSheetsRebuilt: "skin-sheets-rebuilt",
   skinSvgsChanged: "skin-svgs-changed",

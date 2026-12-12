@@ -41,3 +41,10 @@ A room's first label may set `max-walkers=N`, read once into `maxWalkers` on its
 - Between its doables they hop, at most `doableLook` each, e.g. toilet, toilet, sink, then out.
 - A walk onto its floor is refused as at a locked door: it stops outside and fails `room full` (`docs/doors.md`). So do `spawn` and `warp` onto it.
 - Refused, they shake their head (`w.e.roomFull`, which gives the error).
+
+**Auto-exit**, so an idle npc never holds such a room full, nor blocks its doorway, deadlocking walkers on the navmesh:
+
+- A room's label may also set `auto-exit` (3s), or `auto-exit=N`, which jsh `sidestep` reads with each room's doors (`autoExitsOf`), again on `map-settled`. E.g. `bridge--042`'s fresher has it, its lockers not.
+- An npc who comes to rest or spawns on its floor walks out of its nearest door after that many seconds (`w.e.closestExitFrom`). Stopped in its doorway, on either side, after `doorwaySecs` (0.5s).
+- Not the player, nor one at a doable, hurt, or moved meanwhile.
+- jsh `sidestep` does it (`autoExit` in `sidestep.ts`), on its `stopped-moving` and `spawned` events. `sidestep leave:false` turns it off.

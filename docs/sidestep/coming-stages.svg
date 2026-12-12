@@ -50,7 +50,7 @@
 
     <rect x="60" y="362" width="400" height="44" rx="8" fill="#262a31" stroke="#3a404a"/>
     <text x="76" y="380" fill="#e6e6e6" font-weight="600">6  on course</text>
-    <text x="76" y="397" fill="#9aa0a6" font-size="12">within 0.3m of the walker's path (collideNear)</text>
+    <text x="76" y="397" fill="#9aa0a6" font-size="12">within both radii + 0.1m of the walker's path</text>
 
     <rect x="60" y="424" width="400" height="44" rx="8" fill="#262a31" stroke="#3a404a"/>
     <text x="76" y="442" fill="#e6e6e6" font-weight="600">7  soon</text>

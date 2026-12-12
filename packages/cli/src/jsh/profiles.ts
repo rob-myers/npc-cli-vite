@@ -7,6 +7,7 @@ awaitWorld
 predicates
 inventory
 comms
+dodgem
 sidestep on
 separate on
 sounds

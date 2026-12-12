@@ -185,11 +185,11 @@
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
       "type": "group",
-      "expanded": false,
+      "expanded": true,
       "children": [
         {
           "id": "6ac43e5a-e7a6-43ed-9930-93b48368811f",
-          "name": "decor point label=fresher max-walkers=1",
+          "name": "decor point label=fresher max-walkers=1 auto-exit",
           "locked": true,
           "visible": true,
           "transform": {

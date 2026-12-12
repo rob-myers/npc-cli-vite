@@ -70,13 +70,8 @@ export class SidestepLookout {
           this.note(npc.key, "failed-free");
           continue;
         }
-        // 6. on course: the walker's body would meet theirs, or graze them pressed to the navmesh's edge
-        const off = offPath(npc.point, path);
-        const grazes =
-          off > c.collideNear &&
-          off <= agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin &&
-          pressedPast(w, by, npc, path);
-        if (off > c.collideNear && grazes === false) {
+        // 6. on course: the walker's body would meet theirs
+        if (offPath(npc.point, path) > agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin) {
           this.note(npc.key, "failed-course");
           continue;
         }
@@ -424,7 +419,7 @@ export function* table(header: string[], rows: (string | number)[][], lastColor 
  * - `failed-box`: within `reach` of the walker in both x and z? Else too far to matter yet
  * - `failed-ahead`: in front of the walker's heading? Else falling away behind
  * - `failed-free`: free to move (`isFree`), and not yet asked by this walker this approach? Else left be
- * - `failed-course`: within `collideNear` of the walker's path? Else their bodies won't meet
+ * - `failed-course`: within both radii and `pathMargin` of the walker's path? Else their bodies won't meet
  * - `failed-soon`: reached within `anticipateSecs`, before the walker stops? Else not yet, or never
  * - `passed-coming`: passed every test, so yielded to make way
  */
@@ -435,7 +430,7 @@ type Tally = { since: number; looks: Map<string, number>; tested: Map<string, Ma
 export const lookoutConfig = {
   /** Within this of a walker, the crowd's `collisionQueryRange`, its avoidance holds one up */
   dist: 0.7,
-  /** Held up: the walker's way within both agents' radii and this of them, so their bodies meet */
+  /** Coming and held up: the walker's way within both agents' radii and this of them, so their bodies meet */
   pathMargin: 0.1,
   /** Held up: the walker below this share of their top speed, for `lingerSecs`. Sooner than `stuckDuration` */
   slowShare: 0.5,
@@ -445,11 +440,8 @@ export const lookoutConfig = {
   /** Coming: game seconds between a walker's looks, at most `lookMaxSecs` whilst nobody is near */
   lookSecs: 0.1,
   lookMaxSecs: 1,
-  /** Coming: reached within this many seconds, the walker's way within `collideNear` metres of them */
+  /** Coming: reached within this many seconds */
   anticipateSecs: 0.7,
-  collideNear: 0.3,
-  /** Coming: a way passing within both radii and `pathMargin`, with under this of navmesh beyond it, is on course too */
-  swerveRoom: 0.2,
   /** Half an arm's thickness: arms touch once their centre lines are twice this apart */
   armHalf: 0.06,
   /** Arms brush once they pass this far into each other */
@@ -490,17 +482,6 @@ function carriedOn(path: Geom.VectJson[], heading: null | Geom.VectJson, metres:
 /** Metres from `p` to the nearest leg of `path` */
 export function offPath(p: Geom.VectJson, path: Geom.VectJson[]) {
   return Math.min(...path.map((a, i) => geomService.getDistanceToSeg(p.x, p.y, a, path[i + 1] ?? a)));
-}
-
-/** Whether `walker`'s `path`, where nearest `npc`, has under `swerveRoom` of navmesh beyond it, away from `npc` */
-function pressedPast(w: JshCli.WorldState, walker: JshCli.Npc, npc: JshCli.Npc, path: Geom.VectJson[]) {
-  const q = nearestOnPath(npc.point, path);
-  const len = dist(q, npc.point);
-  const poly = w.npc.getClosestPoly(q, 0.1);
-  if (len < 1e-6 || poly.success === false) return false;
-  const away = { x: (q.x - npc.point.x) / len, y: (q.y - npc.point.y) / len };
-  const { swerveRoom } = lookoutConfig;
-  return walker.roomAhead(q, poly.nodeRef, swerveRoom, away, away).room < swerveRoom;
 }
 
 /** Whether `walker`'s `path` heads between `npc` and another idle npc, too close together to pass */

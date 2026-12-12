@@ -533,6 +533,23 @@ function extractDecorPolyFromMapEditNode(node: DecorImageMapNode, meta: Meta): P
   return poly;
 }
 
+/** The id of the last of `obstacles` a decor's `on` names: any, or with `on=sink` the last tagged `sink` */
+function lastOn(obstacles: Poly[], on: true | string) {
+  const id = obstacles.findLastIndex((o) => on === true || o.meta[on] === true);
+  return id >= 0 ? id : undefined;
+}
+
+/** Links each decor with `meta.onSymbol` to an obstacle of that instance, as its id in `obstacles` */
+function linkOnToInstances(decor: Poly[], obstacles: Poly[], instances: Map<number, Geomorph.FlatSymbol>) {
+  for (const d of decor) {
+    const instance = instances.get(d.meta.onSymbol);
+    delete d.meta.onSymbol;
+    if (instance === undefined) continue;
+    const id = lastOn(instance.obstacles, d.meta.on);
+    if (id !== undefined) d.meta.obstacleId = obstacles.indexOf(instance.obstacles[id]);
+  }
+}
+
 /**
  * - Mutates `flattened`
  * - Returns flattened symbol.
@@ -543,12 +560,17 @@ export function flattenSymbol(symbol: Geomorph.Symbol, flattened: AssetsType["fl
   /** Sub-symbols tagged `optional`. They are kept apart for the parent to choose from. */
   const optionalParts: NonNullable<Geomorph.FlatSymbol["optionalParts"]> = [];
 
-  const flats = symbols.flatMap(({ symbolKey, meta, transform }) => {
+  /** Each kept instance, by its index in `symbols` */
+  const instances = new Map<number, Geomorph.FlatSymbol>();
+  const flats = symbols.flatMap(({ symbolKey, meta, transform }, i) => {
     const flat = flattened[symbolKey];
     if (flat) {
       const instance = instantiateFlatSymbol(flat, meta, transform);
       // a hull symbol has no parent, so its optional sub-symbols always stay
-      if (meta.optional !== true || isHull === true) return instance;
+      if (meta.optional !== true || isHull === true) {
+        instances.set(i, instance);
+        return instance;
+      }
       optionalParts.push({ tags: Object.keys(meta).filter((tag) => meta[tag] === true), flat: instance });
       return [];
     } else {
@@ -558,6 +580,8 @@ export function flattenSymbol(symbol: Geomorph.Symbol, flattened: AssetsType["fl
   });
 
   const { flatDoors, flatDecor } = computeFlatDoorsDecorObstacles(symbol.key, symbol, flats);
+  const flatObstacles = obstacles.concat(flats.flatMap((x) => x.obstacles));
+  linkOnToInstances(flatDecor, flatObstacles, instances);
   const flatWindows = windows.map((x) => x.cleanClone()).concat(flats.flatMap((x) => x.windows));
 
   return (flattened[key] = {
@@ -574,7 +598,7 @@ export function flattenSymbol(symbol: Geomorph.Symbol, flattened: AssetsType["fl
     // aggregated and cloned
     doors: flatDoors,
     decor: flatDecor,
-    obstacles: obstacles.concat(flats.flatMap((x) => x.obstacles)),
+    obstacles: flatObstacles,
     unsorted: unsorted.concat(flats.flatMap((x) => x.unsorted)),
     walls: walls.concat(flats.flatMap((x) => x.walls)),
     windows: flatWindows,
@@ -832,6 +856,8 @@ export function parseSymbolFromSavedFile(savedFile: MapEditSavedSymbol): Geomorp
   };
 
   let roomLabel = undefined as string | undefined;
+  /** Decor points can be linked to previous symbol's obstacles via `on` */
+  let afterSymbol = null as null | number;
 
   for (const node of allNodes) {
     const ownTags = textToTags(node.name);
@@ -847,6 +873,7 @@ export function parseSymbolFromSavedFile(savedFile: MapEditSavedSymbol): Geomorp
           transform: { ...node.transform },
           meta,
         });
+      if (node.srcKey !== null) afterSymbol = symbols.length - 1;
       continue;
     }
 
@@ -882,17 +909,13 @@ export function parseSymbolFromSavedFile(savedFile: MapEditSavedSymbol): Geomorp
     }
 
     if (meta.decor === true) {
-      if (meta.on === true) {
-        // decor can be "on" last obstacle
-        const obstacleId = polysLookup.obstacles.length - 1;
-        if (obstacleId >= 0) {
-          meta.obstacleId = obstacleId;
-        }
-      }
+      if (meta.on !== undefined && afterSymbol !== null) meta.onSymbol = afterSymbol;
+      else if (meta.on !== undefined) meta.obstacleId = lastOn(polysLookup.obstacles, meta.on);
       roomLabel = typeof meta.label === "string" ? meta.label : roomLabel;
     }
 
     if (meta.obstacle === true) {
+      afterSymbol = null;
       // link to original symbol
       meta.symKey = savedFile.key;
       // local id inside SVG symbol

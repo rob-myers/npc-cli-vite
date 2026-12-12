@@ -1,4 +1,5 @@
 import { getFirstUnknownNaked, getUnknownNakeds } from "./core";
+import { debugWalks } from "./debug-walks";
 import { npcQuery, plan } from "./plan.main";
 
 /**
@@ -116,6 +117,20 @@ export async function* debug_skins(
     verify: true,
   });
   for (const { npcKey, error } of failed) yield `${npcKey}: ${error}`;
+}
+
+/**
+ * Walking scenarios on the current map, each flagging stalls and weaves. See `debug-walks.ts`.
+ * ```sh
+ * debug_walks
+ * debug_walks run
+ * debug_walks run from:12
+ * debug_walks run 12
+ * debug_walks run 7 record:walk-7
+ * ```
+ */
+export async function* debug_walks(ct: JshCli.RunArg) {
+  yield* debugWalks(ct);
 }
 
 /**

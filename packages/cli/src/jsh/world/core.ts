@@ -2,7 +2,6 @@ import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both"
 import { type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
 import {
   agentConfig,
-  heedConfig,
   npcConfig,
   npcFxKinds,
   npcScale,
@@ -10,6 +9,8 @@ import {
   type PoseKey,
   poseConfig,
   psiActions,
+  skinPartGroups,
+  skinParts,
 } from "@npc-cli/ui__world/const.npc";
 import { mapGroupsOf } from "@npc-cli/ui__world/geomorph";
 import { attachmentReach, type GunAttachment, gunAttachments } from "@npc-cli/ui__world/phaser-gun";
@@ -1110,7 +1111,7 @@ async function move_next(
         continue;
       }
 
-      const step = heedNpcs(w, npc, next);
+      const step = turnStep(w, npc, next);
       heedWalls(w, npc, step);
 
       const unmark = marks.moves(npc.key, [step]);
@@ -1134,21 +1135,13 @@ async function move_next(
   }
 }
 
-/**
- * A step of `wasd_delta` towards someone in `npc`'s heed box, aimed past them instead: along the tangent to `heedConfig.pass`
- * round them, on the side the step leans, else to the right. So held keys carry them round, heads apart
- */
-function heedNpcs(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli.PointAnyFormat>) {
-  const other = next.meta?.wasd === true ? w.npc.whoInBox(npc, "heed") : undefined;
-  if (other === undefined) return next;
-  const { x, z } = npc.position;
-  const to = w.helper.parseGroundPoint(next);
-  const [gx, gz, bx, bz] = [to.x - x, to.y - z, other.position.x - x, other.position.z - z];
-  if (gx * bx + gz * bz <= 0) return next; // heading away
-  const [len, dist] = [Math.hypot(gx, gz), Math.hypot(bx, bz)];
-  const side = bx * gz - bz * gx < 0 ? -1 : 1;
-  const angle = Math.atan2(bz, bx) + side * Math.asin(Math.min(1, heedConfig.pass / dist));
-  return { x: x + len * Math.cos(angle), y: z + len * Math.sin(angle), meta: next.meta };
+/** A step of `wasd_delta` as each of `w.e.keyedStep` turns it in turn, e.g. jsh `dodgem` past whom they heed */
+function turnStep(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli.PointAnyFormat>) {
+  if (next.meta?.wasd !== true || w.e.keyedStep.size === 0) return next;
+  const from = w.helper.parseGroundPoint(next);
+  let to: null | Geom.VectJson = null;
+  for (const turn of w.e.keyedStep.values()) to = turn(w, npc, to ?? from) ?? to;
+  return to === null ? next : { x: to.x, y: to.y, meta: next.meta };
 }
 
 /**
@@ -1983,12 +1976,20 @@ export function shield(
  * skin npc:rob as:medic-0
  * skin rob postdoc-0
  * skin rob as:r
+ * skin rob head:medic-1
+ * skin rob mask:scp-035 arms:d-0
+ * skin rob head-:medic-1 body+:d-0
+ * skin rob rightArm:d-0@leftArm
+ * skin rob head:own
+ * skin rob reset
+ * skin rob clips:scp-035
+ * skin rob clips:own
+ * skin rob clips:brain_dead
  * ```
+ * A part, e.g. `head:medic-1`, shows another skin's there alone (`npc.remapSkin`): `head-` its base, `head+` its overlay.
+ * `mask` is `face+`. `own` takes it back, `reset` all. `clips` plays another skin's clips, e.g. scp-035's walk, or a set by its prefix, e.g. `brain_dead`. `own` its own.
  */
-export async function* skin(
-  { api, args, w }: JshCli.RunArg,
-  opts: { npcKey: string; as?: string } = api.jsArg(args, { npc: "npcKey" }),
-) {
+export async function* skin({ api, args, w }: JshCli.RunArg, opts: SkinOpts = api.jsArg(args, { npc: "npcKey" })) {
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
   if (opts.npcKey === undefined) {
     const keys = w.npc.skin.entries.map((entry) => entry.key);
@@ -2006,14 +2007,30 @@ export async function* skin(
     return;
   }
   const npc = w.npc.get(opts.npcKey);
-  const prefix = `${(opts.as ??= getLastUnknownNaked(opts) ?? "robot-0")}`;
-  const skinKey = w.npc.findSkinKey(prefix);
-  // no match gives the default, which is not what was asked for
-  if (skinKey.startsWith(prefix) === false) {
-    throw Error(`skin "${prefix}" not found`);
-  }
-  npc.setSkin(skinKey);
+  const isPart = (key: string) => {
+    const name = key.replace(/(-|\+|Base|Overlay)$/, "");
+    return name === "mask" || name in skinParts || name in skinPartGroups;
+  };
+  const tokens = keys(opts).flatMap((key) => (isPart(key) ? [`${key}:${opts[key]}`] : []));
+  if (opts.reset === true) tokens.unshift("reset");
+  if (tokens.length > 0) npc.remapSkin(tokens.join(" "));
+  if (typeof opts.clips === "string")
+    npc.setClipsOf(
+      opts.clips === "own" ? null : `${opts.clips}_breathe` in w.npc.clips ? opts.clips : skinKeyOf(w, opts.clips),
+    );
+  if (tokens.length > 0 || opts.clips !== undefined) return void w.view.forceUpdate();
+  npc.setSkin(skinKeyOf(w, `${(opts.as ??= getLastUnknownNaked(opts) ?? "robot-0")}`));
   w.view.forceUpdate();
+}
+
+/** `skin`'s options: besides these, a part's remap, e.g. `head: "medic-1"` */
+type SkinOpts = { npcKey: string; as?: string; reset?: boolean; clips?: string } & Record<string, unknown>;
+
+/** The skin key `prefix` begins, else an error: no match gives the default, which is not what was asked for */
+function skinKeyOf(w: JshCli.RunArg["w"], prefix: string) {
+  const skinKey = w.npc.findSkinKey(prefix);
+  if (skinKey.startsWith(prefix) === false) throw Error(`skin "${prefix}" not found`);
+  return skinKey;
 }
 
 /** A skin's meta as its svg title gives it, e.g. `noEyes limbs=0.5`: `eyes` if found, `prefix` only if not its key's */
@@ -2188,6 +2205,7 @@ export function unlock(
  * w npc.spawn "{ npcKey: 'foo-bar-baz', at: $( pick 1 | map point ) }"
  * w npc.spawn "{ npcKey: 'foo-bar-baz', at: $( pick 1 ) }"
  * w door.setOpen 0 21 true
+ * w n.scp-096 | w npc.whoStandsInBox - upright
  * ```
  *
  * - can always `ctrl-c`, even without cleaning up ongoing computations

@@ -21,6 +21,8 @@ type Predicates = {
   padded: Map<string, { walls: number; npcs: number }>;
   /** By npcKey, their own sidestep over `/shared/sidestep`, kept for a respawn */
   sidestep: Map<string, SidestepRule>;
+  /** By npcKey, whether they heed others close ahead, over the default: the player alone (`dodgem heed`) */
+  dodgem: Map<string, boolean>;
   // ...
 };
 
@@ -37,6 +39,7 @@ const pred = sharedMapSlot<Predicates>("pred", () => ({
   parked: new Map(),
   padded: new Map(),
   sidestep: new Map(),
+  dodgem: new Map(),
 }));
 
 pred.setHandler(function onWorldEvent(e, w) {
@@ -149,6 +152,15 @@ function syncLastPicked(p: Predicates) {
 /** `sidestep`'s per-npc rules on this map. An object, so no shell function is made of it */
 export const sidestepRules = {
   get: () => pred.get().sidestep,
+};
+
+/** `dodgem heed`'s overrides */
+export const dodgemRules = {
+  get() {
+    const p = pred.get();
+    if (p.dodgem instanceof Map === false) p.dodgem = new Map(); // e.g. a map visited before it held them
+    return p.dodgem;
+  },
 };
 
 /** `park`'s and `pad`'s side — objects, so no shell function is made of them. One or the other */

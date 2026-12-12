@@ -116,6 +116,7 @@ Which way (`getWasdDirection`, `syncWasdHeading`, `snapHeading`):
 - The arrow keys look rather than move, the same four ways (`lookTurnByCode`).
 - The heading is taken as the first move key goes down (`wasdHeading`), and kept whilst any is held, so a camera turn mid-walk does not swerve them.
 - A move key pressed afresh whilst another is held takes the heading again, from the view as it is then (`onKeyDown`). So after a camera turn, a tap re-aims.
+- A held key stays held whilst another ui is clicked, e.g. a jsh job's pause, and back in the World. Its key-up is heard on the window (`onKeyUp`), so it is let go wherever it is released. Only the window losing focus, e.g. another tab, lets go of every key (`onBlur`).
 
 Whilst a `wasd_delta` runs (`isWasdDriven`: it asked `getWasdDirection` within `wasdAlign.drivenMs`):
 - A held move key turns the view towards the nearest axis, until just within 20° of it (`alignWasdAzimuth`). No further: the view keeps its slant.

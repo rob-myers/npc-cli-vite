@@ -47,6 +47,20 @@ Anything else ends the pause (`abortPausedMove`): a new move of theirs bar a sho
 - Meanwhile there is no arrival, nor a fast move's walk-in.
 - It refuses unless they are walking, not shuffling nor paused. A new move, a pause, `rejectAll` or an arrival forgets `via`.
 
+## Re-aimed, following
+
+`npcWalk.retarget(w, npc, to)` re-aims a walk at a new target under the same move, as a map edit re-aims one: their crowd target, `last.dst`, its room and `targetDistance` change, with no turn and the gait kept. Its stuck counters are kept, so a blocked walk is still found. It refuses unless they are walking, not shuffling, bending or paused.
+
+`w.e.follow({ npcKey, at, gap, fast, until, signal })` walks one after another, knowing where they are (`npc-follow.ts`, `followConfig`, jsh `act kate follow:rob`). Each tick it checks, in order:
+1. Another's move of theirs pending, e.g. `sidestep`'s step aside: it leaves them be.
+2. Within `gap` with a clear line: it ends its own walk, turns to them and waits.
+3. Waiting, and not yet `resumeBy` further off: it keeps waiting.
+4. Its walk under way: once they have moved `reaimBy` from where it heads, at most every `reaimSecs`, it re-aims (`retarget`). If refused, e.g. bending round someone, its walk goes on.
+5. A walk ended stuck, locked out or in a full room under `retrySecs` ago: it holds.
+6. Else it sets off: a behaviour move (`auto`) to their point.
+
+It ends once `until()` holds, `signal` aborts, or either is removed or dies. scp-096's chase is one, fast, until within reach (`docs/scp-attacks.md`).
+
 ## Behaviour moves
 
 A move a behaviour asks for, not input, is marked `auto: true` (`JshCli.MoveOpts`). `started-moving` carries it.

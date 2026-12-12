@@ -226,6 +226,12 @@ export type PersistedNpc = {
   phaser?: "stowed" | "disarmed" | "armed";
   /** Set whilst they crouched */
   crouch?: "half" | "full";
+  /** Their skin remap, if any, e.g. `head:medic-1` — see `npc.remapSkin` */
+  skinRemap?: string;
+  /** Whose skin's clips they play, if not their own, e.g. `scp-035` — see `npc.setClipsOf` */
+  clips?: string;
+  /** Their effect, if any, and how much of it shows, e.g. a decaying host — see `npc.setFx` */
+  fx?: { kind: string; amount: number };
 };
 
 /** How the camera frames the floor: its vertical fov, and the metres of floor seen at each zoom stop */
