@@ -6,6 +6,17 @@ import { gain, panner } from "./nodes";
 import { chargeVoice, phaserSfx } from "./phaser";
 import { postureSfx } from "./posture";
 import type { SampleBank } from "./samples";
+import {
+  clawVoice,
+  decayVoice,
+  doctorVoice,
+  engulfVoice,
+  ghoulVoice,
+  maulVoice,
+  shadowVoice,
+  sobsVoice,
+  wailVoice,
+} from "./scp";
 import { sfxLevel } from "./synth";
 
 /** The sound effects, synthesised over a few recorded layers — see `docs/audio.md` */
@@ -66,7 +77,21 @@ export const sfxBus = (key: SfxKey) => (key in phaserSfx ? "fx" : "world");
 export type HoldParams = { level: number; pan: number; gain: number; voice?: DoorVoice; pick?: number };
 export type HeldVoice = { set(params: HoldParams, at: number): void; stop(at: number): void };
 
-export const holdKeys = ["charge", "door", "choir", "chant"] as const;
+export const holdKeys = [
+  "charge",
+  "door",
+  "choir",
+  "chant",
+  "shadow",
+  "decay",
+  "engulf",
+  "doctor",
+  "ghoul",
+  "claw",
+  "sobs",
+  "wail",
+  "maul",
+] as const;
 export type HoldKey = (typeof holdKeys)[number];
 
 /** Each held voice's builder, given the params it is first held with */
@@ -84,6 +109,15 @@ export const holds: Record<
   door: doorVoice,
   choir: choirVoice,
   chant: chantVoice,
+  shadow: shadowVoice,
+  decay: decayVoice,
+  engulf: engulfVoice,
+  doctor: doctorVoice,
+  ghoul: ghoulVoice,
+  claw: clawVoice,
+  sobs: sobsVoice,
+  wail: wailVoice,
+  maul: maulVoice,
 };
 
 /** The bus a held voice plays through */

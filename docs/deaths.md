@@ -23,6 +23,9 @@ A `kill` holds them still once its clip ends (`anim.dead`, `holdStill`).
   own frame).
   - Shot from in front, `die_back`: onto their back, arms a little out, the head about 1m behind where they stood.
   - Else `die_forward`: reaching to catch themselves, onto their front, the head about 1m ahead.
+  - Limp, `die_brain_dead` instead of `die_back`, along the same path: no recoil, the arms trailing (`deathConfig.limp`, `HitImpact.limp`). The mask's old host, shoved whilst wearing the `brain_dead` clips (`docs/scp-attacks.md`).
+- Deaths played by hand, by `npc.kill(clip)` (`deathConfig.byHand`, with the way each falls). Never fitted to a shot, but fitted to the floor: the clip or its mirror, turned as little as will do, so the body lies clear of walls (`fitByHand`). The living make way, as for a shot:
+  - `die_side`: knees crumpling, then onto their side, legs folded.
 - Each death plays mirrored half the time (`mirroredClips`, made at load: see Mirrored clips in `docs/blockbench.md`),
   at a random rate within `deathConfig.dieRate`. The hurt clock runs at that rate too, so the fall's turn and hold keep
   pace.
@@ -68,7 +71,8 @@ A fall must fit (`fitDeath`).
 - **Walls all round.** They collapse where they stand (`hitConfig.sink`), held on its last frame. They then have no
   corpse body to step over.
 - **Making way.** Whoever living stands where a body will lie steps out of its strip, quickly, to the nearer side
-  (`anim.inTheWay`, `w.e.makeWayFor`), far enough that it passes beside them, the player too.
+  (`anim.inTheWay`, `w.e.makeWayFor`), far enough that it passes beside them, the player too. Those by the same doors count
+  (`atDoors`), so a body falling across a doorway clears whoever stands beyond it.
   One who cannot move, e.g. hard pinned or hurt, stays put.
 
 ## Walking over a corpse
@@ -77,10 +81,11 @@ Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`
 
 - **Its body.** Once its die clip is held, a corpse keeps where it lies (`fall.body`, `service/corpse-body.ts`).
   - Its footprint `hull` is a convex hull of its parts' boxes, head to shins, arms included.
-  - Each part keeps its own hull and height (`parts`), so the gaps between limbs are floor.
+  - Each part keeps its own hull and height (`parts`), so the gaps between limbs are floor. A foot samples the body `fill`
+    about it too, so a narrow gap, e.g. between the legs, holds it up rather than dropping it in.
   - The head is no higher than the highest other part, since the big head would have them stand high on it.
   - A part's height ramps up over `ramp` from its hull's edge (`upRamp`).
-- **Its sensor.** A rect round the hull, `margin` wider, is posted to the physics worker as `corpse-{npcKey}`
+- **Its sensor.** A rect round the hull, `margin` wider, so a striding foot lifts before it lands, is posted to the physics worker as `corpse-{npcKey}`
   (`postCorpseCollider`).
   - Its `enter-collider` and `exit-collider` carry `meta.corpse`, and fill a walker's `overBody.on`.
   - A sensor made round someone still reports them entering, e.g. on a page load (`stepWithin` in the physics worker).
@@ -89,10 +94,17 @@ Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`
     (`exitWithin`), but whoever was on it is let off at once.
   - A physics rebuild loses it, so `w.npc.syncCorpseColliders` posts each again.
 - **Feet.** Whilst `on` holds a corpse, each foot lifts so its sole's heel, middle and toe clear the parts under them
-  by `clear` (`footLift`).
-  - The leg is solved side on to lift its ankle straight up (`legTurns`), from the leg as posed, its knee bent the
-    way it was and the foot kept level. Their hips stay.
-  - With both feet on it, their root rises towards the lower foot's lift, at `speed` either way. So they stand on it.
+  by `clear` (`footLift`), standing on `give` of a part's height, as a body gives underfoot. A lift eases up at `lift` and
+  down at `settle`. A swinging foot also samples its toe `lookAhead` ahead, so it is up before the body: a planted one
+  stays put. The bodies under them are found once a tick, and a part or body's box is tested before its hull. Stood still, a
+  foot keeps its last sample while its sole stays within 1cm over the same bodies (`sampled`). Out of sight
+  (`npc.hidden`), each body is a uniform cuboid, its box at its highest part's height (`overCuboids`, `docs/frame-cost.md`).
+  - The leg is solved side on to lift its ankle straight up (`legTurns`), from the leg as posed, its knee bent forward
+    and the foot kept level. Their hips stay. Each joint's turn eases towards its solve (`legEase`), at most `legTurnRate`
+    a second: a nearly straight leg needs a large turn for a small lift, so its solve leaps from frame to frame.
+  - Their root rises towards the lower foot's lift, eased (`riseEase`) and at most `speed` either way, so with both feet on it they stand on it. Walking, it rises at least far enough that the higher foot's knee reaches the rest (`legReach`): stepping on, the leading leg never goes through the body. Stood still, it stays at the lower foot's, so no foot hangs in the air, and sinks at most `stoodDrop` whilst a foot is
+    still on it, so feet shuffling into place never bob them. Stopping on a body, the stance (`docs/npc-stance.md`) is
+    taken from the pose without the lift, else it is held and lifted again.
     Running, one foot at most is down, so it rises towards the higher instead, and they rise over it.
   - Fully crouched it rises towards the higher too, since a squat's knee bends no further. The lower foot reaches
     down.
@@ -104,7 +116,7 @@ Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`
 ## Getting up
 
 `npc.revive()`, or `pose npc-0 as:breathe`, is `setHurt(null)`. Fallen, they get up first, by `deathConfig.getUp` of
-the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the death's last.
+the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the death's last. Those played by hand have their own: `get_up_side` off their side.
 
 - Their fall goes on, rising (`fall.rising`): `tickFall` holds their root back as it lay, and the npc follows their
   hips as when falling, the root going back by as much. So their body never jumps, and their label and shadow stay

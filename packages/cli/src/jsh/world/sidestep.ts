@@ -46,6 +46,7 @@ import { heading, headingOf, offPath, pathOf, pathOnTo, SidestepLookout, table }
  * sidestep kind:wall reach:2
  * sidestep kind:aside else:back
  * sidestep chain:false
+ * sidestep leave:false
  * sidestep status
  * sidestep off
  * ```
@@ -178,6 +179,7 @@ function watchWalkers(w: JshCli.WorldState) {
     brushing: new Set(),
     perf: newPerf(),
     rulesChanged: new Set(),
+    autoExit: autoExitsOf(w),
   };
   const look = new SidestepLookout(w);
   watcher = { look, s };
@@ -212,9 +214,16 @@ function watchWalkers(w: JshCli.WorldState) {
   w.e.addKeyedListener("sidestep", (e, w) => {
     // after `pred` points at the new map's rules
     if (e.key === "map-settled") queueMicrotask(() => notifyRules(s));
+    if (e.key === "map-settled") s.autoExit = autoExitsOf(w);
     if (w.client === true) return;
     if (e.key === "npc-hurt" && e.clip === "collapsed") s.fell.set(e.npcKey, w.gameTime.now());
     if (e.key === "spawned") forget(s, e.npcKey); // a respawn starts afresh, e.g. each `lockstep` run
+    if (e.key === "stopped-moving" || e.key === "spawned") {
+      const gdKey = w.e.insideDoorways.get(e.npcKey)?.gdKey;
+      const grKey = gdKey ? s.autoExit.doors.get(gdKey) : w.npc.npcToRoom.get(e.npcKey)?.grKey;
+      const secs = grKey && s.autoExit.rooms.get(grKey);
+      if (grKey && secs) autoExit(w, s, e.npcKey, grKey, gdKey ? Math.min(secs, doorwaySecs) : secs);
+    }
     look.onEvent(e, w);
   });
   w.e.addKeyedTick("sidestep", (w) => {
@@ -243,6 +252,10 @@ function watchWalkers(w: JshCli.WorldState) {
     ))
       bendPast(w, s, look, walker, npc, now);
     for (const { walker, npc, eta, passing, hemmed } of look.coming(w, now, askable, ownMove)) {
+      // one slow to make way, e.g. brain dead, is gone round instead, if there is room and no bend round them failed
+      const failed = look.bent.has(`${npc.key} ${walker.key}`);
+      if (npc.anim.pace < 1 && passing === false && failed === false && bendPast(w, s, look, walker, npc, now))
+        continue;
       look.noteAsked(npc.key, walker.key, now);
       makeWay(w, npc, walker, s, {
         cause: `coming ${eta.toFixed(1)}s${passing ? ", passing" : ""}`,
@@ -271,6 +284,37 @@ function watchWalkers(w: JshCli.WorldState) {
   });
 }
 
+/** `npcKey` stood still `secs`, in room `grKey` or its doorway, walks out of its nearest door */
+function autoExit(w: JshCli.WorldState, s: Sidestep, npcKey: string, grKey: Geomorph.GmRoomKey, secs: number) {
+  const npc = w.n[npcKey];
+  if (!npc || npcKey === w.player.key || !choicesFor(s, npcKey).leave) return;
+  const moveId = w.e.movesBegun.get(npc);
+  w.e.after(secs, () => {
+    const to = stayedPut(w, npc, moveId) ? w.e.closestExitFrom(grKey, npc) : null;
+    if (to !== null) void w.e.move({ npcKey, to, auto: true }).catch(() => {});
+  });
+}
+
+/** Each room whose label has `auto-exit` (bare, `autoExitSecs`), and its doors */
+function autoExitsOf(w: JshCli.WorldState): Sidestep["autoExit"] {
+  const autoExit: Sidestep["autoExit"] = { rooms: new Map(), doors: new Map() };
+  for (const room of w.gmRoomGraph.nodesArray) {
+    const exit =
+      room.type === "room" ? w.gmsData.byKey[w.gms[room.gmId].key].roomMeta[room.roomId]?.["auto-exit"] : null;
+    const secs = exit === true ? autoExitSecs : typeof exit === "number" ? exit : null;
+    if (room.type !== "room" || secs === null) continue;
+    autoExit.rooms.set(room.grKey, secs);
+    for (const door of w.gmRoomGraph.getSuccs(room as Graph.GmRoomGraphNode))
+      if (door.type === "door") autoExit.doors.set(door.gdKey, room.grKey);
+  }
+  return autoExit;
+}
+
+/** Whether `npc` is still about, `moveId` still their last move, and free to walk off: not hurt nor at a doable */
+function stayedPut(w: JshCli.WorldState, npc: JshCli.Npc, moveId: undefined | number) {
+  return w.n[npc.key] === npc && w.e.movesBegun.get(npc) === moveId && !npc.anim.hurt && !w.npc.npcToDoable[npc.key];
+}
+
 /** What the watcher keeps, by npcKey */
 type Sidestep = {
   /** When they collapsed, in world seconds */
@@ -291,6 +335,8 @@ type Sidestep = {
   perf: Perf;
   /** The pane's redraws, on a `for:` change */
   rulesChanged: Set<() => void>;
+  /** Rooms with `auto-exit`: their seconds, by room, and the room, by its doors */
+  autoExit: { rooms: Map<Geomorph.GmRoomKey, number>; doors: Map<Geomorph.GmDoorKey, Geomorph.GmRoomKey> };
 };
 
 /** A step under way: where to once planned, its stage and since when, and their `spawns` then, for `sidestep status` */
@@ -623,6 +669,7 @@ function debugChoices(): SidestepDebugState {
     returns: { ...returnDefaults, ...saved?.returns },
     open: { tune: true, returns: true, rules: true, brush: true, bend: true, ...saved?.open },
     chain: saved?.chain ?? true,
+    leave: saved?.leave ?? true,
     brush: saved?.brush ?? "turn",
     brushTurn: { ...brushTurnDefaults, ...saved?.brushTurn },
     bend: saved?.bend ?? "none",
@@ -684,6 +731,7 @@ function ruleOf(
   }
   for (const [key, value] of Object.entries(rest)) {
     if (key === "chain" && typeof value === "boolean") rule.chain = value;
+    else if (key === "leave" && typeof value === "boolean") rule.leave = value;
     else if (typeof value === "number" && key in returnDefaults) rule.returns = { ...rule.returns, [key]: value };
     else if (typeof value === "number" && key in brushTurnDefaults)
       rule.brushTurn = { ...rule.brushTurn, [key]: value };
@@ -692,7 +740,7 @@ function ruleOf(
       rule.tune = { ...rule.tune, [tuned]: { ...rule.tune?.[tuned], [key]: value } };
     else
       throw Error(
-        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), ...Object.keys(brushTurnDefaults), ...Object.keys(bendDefaults), "chain", "brush", "bend", "else"].join(", ")}`,
+        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), ...Object.keys(brushTurnDefaults), ...Object.keys(bendDefaults), "chain", "leave", "brush", "bend", "else"].join(", ")}`,
       );
   }
   return rule;
@@ -703,6 +751,7 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
   if (rule.kind !== undefined) into.kind = rule.kind;
   if (rule.back !== undefined) into.back = rule.back;
   if (rule.chain !== undefined) into.chain = rule.chain;
+  if (rule.leave !== undefined) into.leave = rule.leave;
   if (rule.brush !== undefined) into.brush = rule.brush;
   if (rule.brushTurn !== undefined) into.brushTurn = { ...into.brushTurn, ...rule.brushTurn };
   if (rule.bend !== undefined) into.bend = rule.bend;
@@ -822,7 +871,7 @@ function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey
 
 /**
  * `walker` bends round idle `npc` via one corner, rather than `npc` stepping aside, which it is asked not to meanwhile.
- * Refused, sidestep goes on as it would
+ * `true` if it set off to. Refused, sidestep goes on as it would
  */
 function bendPast(
   w: JshCli.WorldState,
@@ -861,10 +910,17 @@ function bendPast(
   look.noteAsked(npc.key, walker.key, now);
   void bendVia(w, walker, corner)
     .then((why) => {
-      if (why !== null) look.asked.delete(npc.key);
+      if (why !== null) failedBend(look, npc, walker);
       emit(w, npc.key, walker.key, "bend", why === null, why ?? `${corner.detour.toFixed(2)}m further`);
     })
-    .catch((e) => emit(w, npc.key, walker.key, "bend", false, `${e}`));
+    .catch((e) => (failedBend(look, npc, walker), emit(w, npc.key, walker.key, "bend", false, `${e}`)));
+  return true;
+}
+
+/** A bend round `npc` failed: they may be asked again, and are not bent round again this walk */
+function failedBend(look: SidestepLookout, npc: JshCli.Npc, walker: JshCli.Npc) {
+  look.asked.delete(npc.key);
+  look.bent.set(`${npc.key} ${walker.key}`, walker.key);
 }
 
 /** Tells the World, and so `--debug`, what `npcKey` did for `walker` or didn't, and why */
@@ -1053,6 +1109,9 @@ const lineStyles: Record<ThemeName, { width: number; opacity: number; discRadius
   dark: { width: 0.012, opacity: 0.8, discRadius: 0.04 },
   light: { width: 0.026, opacity: 1, discRadius: 0.055 },
 };
+
+/** Game seconds an npc stops in a room with a bare `auto-exit`, or in its doorway, before leaving it */
+const [autoExitSecs, doorwaySecs] = [3, 0.5];
 
 const sidestepConfig = {
   /** Game seconds before they react, at random between these. Kept short: a walker held up too long is stuck */

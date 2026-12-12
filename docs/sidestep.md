@@ -35,7 +35,7 @@ Each npc goes through the stages in turn, and their outcome is tallied for `side
 3. **box:** `|dx|` and `|dz|` within `reach`, a cheap square test before any distance or path work.
 4. **ahead** of them. Someone behind the walker never needs to move.
 5. **free**, and not yet made way for them this approach (`asked`, forgotten once that walker stops, goes or passes them, or after `askedSecs`). **Hemmed** (`hemmed`): the walker's path heads between them and another idle npc, too close together to pass: nearer their midpoint than half the distance between them. They need not have settled, as `heldUp`, so they make way as the walker comes, by a `turn` whatever their kind (`makeWay`'s `only`): a half-step widens the gap enough.
-6. **on course:** their path, not just their heading, within `collideNear` (0.3m) of them. So a walker turning a corner is judged by where they will go. Or within both radii and `pathMargin`, where the walker is pressed to the navmesh's edge: under `swerveRoom` (0.2m) beyond their path there, away from the npc (`pressedPast`, one ray). Such a walker cannot swerve, so would graze them, held up.
+6. **on course:** their path, not just their heading, within both radii and `pathMargin` (0.1m) of them, so their bodies meet. So a walker turning a corner is judged by where they will go. With the fold off (`sidestep on`), a walker grazing them is held up, so a graze counts too.
 7. **soon:** reached within `anticipateSecs` (0.7s), the gap between their bodies over the walker's speed, and before the walker arrives where they are going.
    - A walker passing through, not arriving (`anim.arrive` false, e.g. a wasd step), has no arrival test. Their path is carried on `reach` along their heading (`carriedOn`), as a wasd step's ends 0.6m ahead. Else stages 6 and 7 failed until they nearly met.
 8. **next look:** no sooner than they could reach the nearest candidate, measured as in the box, between `lookSecs` (0.1s) and `lookMaxSecs` (1s). An open door on their way counts as a candidate there, so they look again in time for whoever stands just beyond it. Anyone stopping or going has every walker look at once.
@@ -61,6 +61,8 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 `sidestep status` tables what `coming` tested: see sidestep status.
 
 **Bend** (`bendable`): a walker bends round an idle npc on their way via one corner, as one walk (`w.e.redirect`, `docs/npc-moves.md`), so the npc need not step aside. Each walker's own `bend` says whether (`corner`, else `none`, the default), from the pane's **bend** picker or `sidestep bend:corner ahead:2.5`, per npc by `for:`.
+
+A slow npc (`anim.pace` under 1, e.g. brain dead) is always bent round, whatever the walker's `bend`: once found `coming`, the walker tries a corner past them (`bendPast`), and asks them to make way only if there is none, or the bend fails. A brain dead body is too slow to step aside in time.
 
 ![a bend's corner, from above](sidestep/redirect-corner.svg)
 
@@ -307,6 +309,31 @@ cost (real ms)
 - teal: their way back, said as `kate returns: last 0.8m, rob 1.6m off` or `kate returns: home 1.2m after 2 steps, rob stopped 1.1m off`, else `kate didn't return: …` in red
 
 Each plan's lines replace that npc's last, all of a tick's drawn together in one redraw (`flush`, `w.debug.setPolylines`, where `null` removes a line). It asks only for a frame (`w.r3f.invalidate`). `w.view.forceUpdate` would run a tick, whose events queue another `flush`, freezing the page. With `chain`, skips whose walker is sidestep's own mover go unsaid and undrawn: in a crowd there are too many. For a big crowd, `sidestep --debug:rob` keeps it to what involves rob, and `--debug:rob,kate` to either. Choices are World events (`key: "sidestep"`), so `events` shows them too. One `--debug` runs at a time: a new one ends the last (`endDebug`), whose cleanup leaves the new one's listener be.
+
+## Auto-exit
+
+`sidestep` also walks idle npcs out of rooms with `auto-exit`, by default (`leave`, `sidestep leave:false`). See Max walkers in `docs/npc-placement.md`.
+
+## Walking scenarios
+
+jsh `debug_walks` (`debug-walks.ts`, run by `debug.ts`) walks a crowd through set scenarios, flagging any that go wrong. Run it with `sidestep` and `separate` on, as the default profile has them, and their `--debug` too to see why.
+
+```sh
+debug_walks                       # lists this map's scenarios
+debug_walks run &                 # runs them all, one line each, then those flagged
+debug_walks run from:12 &
+debug_walks run 41                # one alone
+debug_walks run 41 record:walk-41 # one alone, as a lockstep recording saved by name
+```
+
+- Each map's scenarios are data, `debug-walks.{mapKey}.json`. Only `102-only` has any: 64, in two corridors, a room and doorway `g0d35`.
+- A scenario is `{ name, starts, goals, fast, delays }`, one entry per npc. A `null` goal stays idle.
+- They are head-ons, a line whose leader stops short, walkers through idle npcs, converging, a room swap and the doorway.
+- Each spawns 2 to 5 npcs, `t0` to `t4`, points the camera at them, waits `delays`, then moves them, running if `fast`.
+- It flags a stall (walking under 0.15m/s for 0.5s), a weave (heading over 25° either side of the goal within 2s), a failed move, and a timeout (16s).
+- Follow is off whilst it runs. Whilst Claude drives the page, the "mcp testing" banner names each scenario.
+- A kill removes `t0` to `t4`.
+- `record:` respawns everyone in place first (`lockstepApi.record`), so the recording starts with the scenario's npcs. It leaves lockstep on.
 
 ## Known limits
 

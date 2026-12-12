@@ -1,0 +1,171 @@
+import type { UseStateRef } from "@npc-cli/util";
+import * as THREE from "three/webgpu";
+import { crowdConfig, deathConfig, maulConfig, shoveConfig } from "../const.npc";
+import type { AnimationClipKey } from "./NPCs";
+import type { Npc } from "./npc";
+import { nextTickOr, whileActing } from "./npc-attack";
+import { follow } from "./npc-follow";
+import { attachPair, letGoAt, pairAtOf, pairOf, settlePair } from "./npc-pair";
+import { canBeShoved, glide, lineClear, stumbleOff, unpin } from "./npc-shove";
+import type { State as WorldState } from "./World";
+
+/**
+ * `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead.
+ * Once `signal` aborts before it seizes them, e.g. its jsh paused, it calms, no harm done
+ */
+export async function maul(w: UseStateRef<WorldState>, { npcKey, at, signal }: JshCli.MaulOpts) {
+  const [by, victim] = await pairOf(w, npcKey, at, "maul");
+  await whileActing(by.anim, maulNow(w, by, victim, signal), victim);
+}
+
+/** `maul` from its scream on, raging until done however it ends */
+async function maulNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
+  const clip: AnimationClipKey = "attack_maul";
+  const at = pairAtOf(by, clip);
+  if (at === null) throw Error(`${clip}: no victim half`);
+  const gap = Math.hypot(at.x, at.z);
+  const radius = rage(by);
+  try {
+    await scream(w, by, victim, signal);
+    const stopPushing = pushAside(w, by, victim);
+    try {
+      await sprint(w, by, victim, maulConfig.rageRadius + victim.agentRadius + 0.1, signal); // as near as its wide body goes
+      setRadius(by, radius);
+      await sprint(w, by, victim, gap, signal);
+    } finally {
+      stopPushing();
+    }
+    if (!canBeShoved(victim)) throw Error("not maulable"); // e.g. hit meanwhile
+    if (by.isMoving()) by.anim.startIdle({ force: true });
+    await glide(w, by, victim, gap, maulConfig.glideSecs, signal);
+    by.anim.setPose(clip, { force: true });
+    attachPair(by, victim);
+    settlePair(by, victim, clip, maulConfig.settleSecs);
+    /** Whether its hands have seized them: then nothing saves them */
+    let seized = false;
+    const t0 = w.gameTime.now();
+    try {
+      for (let t = 0; t < maulConfig.letGoSecs; t = w.gameTime.now() - t0) {
+        await nextTickOr(w, signal);
+        if (by.anim.pose !== clip || by.anim.hurt !== null || victim.anim.attack.pair?.with !== by)
+          throw Error("interrupted");
+        seized ||= t >= maulConfig.seizeSecs;
+      }
+    } catch (e) {
+      if (!seized) throw e; // seized, they die all the same
+    } finally {
+      if (victim.anim.attack.pair?.with === by) letGoAt(by, victim);
+      unpin(w, by);
+    }
+    dieTorn(w, victim, by);
+  } finally {
+    calm(by, radius);
+  }
+}
+
+/** Wears its rage: its clips, a sprinter's pace, and a radius that keeps walkers off its arms. Returns its own radius */
+function rage(by: Npc) {
+  const radius = by.agentRadius;
+  by.setClipsOf(maulConfig.rageSet);
+  setRadius(by, maulConfig.rageRadius);
+  if (by.agent !== null) by.agent.speedScale = maulConfig.sprintScale;
+  return radius;
+}
+
+/** Gives back its own clips, pace and `radius`. A scream cut short is let go first, else it would play again */
+function calm(by: Npc, radius: number) {
+  if (by.anim.pose === "scp_096_scream" && by.anim.hurt === null) by.anim.setPose(by.anim.restKey, { force: true });
+  by.setClipsOf(null);
+  setRadius(by, radius);
+  if (by.agent !== null) by.agent.speedScale = 1;
+}
+
+/** Its crowd radius, its neighbours found twice that far out, so it steers round them before they touch */
+function setRadius(by: Npc, radius: number) {
+  by.agentRadius = radius;
+  if (by.agent === null) return;
+  by.agent.radius = radius;
+  by.agent.collisionQueryRange = Math.max(crowdConfig.collisionQueryRange, 2 * radius);
+}
+
+/** It turns to them, moves off those its raised arms would reach, and screams through to the end */
+async function scream(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
+  if (by.isMoving()) by.anim.startIdle({ force: true });
+  await by.look({ at: victim.key });
+  for (const { npc, dist } of w.npc.near.beside(by.key, maulConfig.screamClear)) {
+    if (npc === victim || !canBeShoved(npc)) continue;
+    const off = (maulConfig.screamClear - dist + 0.2) / (dist || 1);
+    const to = {
+      x: npc.position.x + (npc.position.x - by.position.x) * off,
+      y: npc.position.z + (npc.position.z - by.position.z) * off,
+    };
+    void w.e.move({ npcKey: npc.key, to, fast: true, near: true }).catch(() => {}); // else they stay put
+  }
+  const clip: AnimationClipKey = "scp_096_scream";
+  by.anim.setPose(clip, { force: true });
+  const t0 = w.gameTime.now();
+  while (w.gameTime.now() - t0 < by.clips[clip].duration) await nextTickOr(w, signal);
+}
+
+/** It runs after them, wherever they go, until within `gap` with a clear line, or they can no longer be mauled */
+function sprint(w: UseStateRef<WorldState>, by: Npc, victim: Npc, gap: number, signal?: AbortSignal) {
+  const reached = () => by.distanceTo(victim.point) <= gap + shoveConfig.reachSlack && lineClear(by, victim);
+  return follow(w, {
+    npcKey: by.key,
+    at: victim.key,
+    gap,
+    fast: true,
+    signal,
+    until: () => !canBeShoved(victim) || reached(),
+  });
+}
+
+/**
+ * Whilst it sprints, each tick, those its body would meet ahead are knocked aside, never `victim`.
+ * Stalled a while, e.g. beside someone at a corner, anyone touching it is knocked away. Returns its stop
+ */
+function pushAside(w: UseStateRef<WorldState>, by: Npc, victim: Npc) {
+  const { pushAhead, pushBy, stallSecs, repushSecs } = maulConfig;
+  /** When each was last knocked aside */
+  const pushedAt = new Map<string, number>();
+  let movingAt = w.gameTime.now();
+  const key = `maul-push ${by.key}`;
+  w.e.addKeyedTick(key, () => {
+    const now = w.gameTime.now();
+    const [vx, , vz] = by.agent?.velocity ?? [0, 0, 0];
+    const speed = Math.hypot(vx, vz);
+    if (speed >= 0.5) movingAt = now;
+    const stalled = now - movingAt > stallSecs;
+    if (speed < 0.5 && !stalled) return;
+    const [ux, uz] = speed > 0 ? [vx / speed, vz / speed] : [-Math.sin(by.rotation.y), -Math.cos(by.rotation.y)];
+    for (const { npc, dist } of w.npc.near.beside(by.key, pushAhead)) {
+      if (npc === victim || now - (pushedAt.get(npc.key) ?? -Infinity) < repushSecs || !canBeShoved(npc)) continue;
+      const [dx, dz] = [npc.position.x - by.position.x, npc.position.z - by.position.z];
+      const [along, across] = [dx * ux + dz * uz, dz * ux - dx * uz]; // `across` to its left, positive
+      const reach = by.agentRadius + npc.agentRadius;
+      const inWay = stalled ? dist < reach + 0.15 : along > -0.1 && Math.abs(across) < reach;
+      if (!inWay) continue;
+      pushedAt.set(npc.key, now);
+      // stalled, straight away from it. Else aside, the way they already stand, and a little on
+      const side = across >= 0 ? 1 : -1;
+      const [px, pz] = stalled
+        ? [dx / (dist || 1), dz / (dist || 1)]
+        : [-uz * side * 0.9 + ux * 0.4, ux * side * 0.9 + uz * 0.4];
+      void stumbleOff(w, npc, { x: npc.position.x + pushBy * px, y: npc.position.z + pushBy * pz }, by.key).catch(
+        () => {}, // else they stay put
+      );
+    }
+  });
+  return () => void w.e.keyedTick.delete(key);
+}
+
+/** `victim` falls dead, torn down, away from `by` */
+function dieTorn(w: UseStateRef<WorldState>, victim: Npc, by: Npc) {
+  victim.rejectAll(Error("mauled"));
+  if (w.phasers?.isArmed(victim.key)) w.phasers.disarm(victim.key);
+  const away = new THREE.Vector3(victim.position.x - by.position.x, 0, victim.position.z - by.position.z).normalize();
+  const at = victim.position.clone().setY(victim.position.y + 0.8);
+  victim.anim.setHurt(deathConfig.die.back, { part: "chest", at, dir: away, outcome: "kill" });
+  w.e.makeWayFor(victim);
+  w.events.next({ key: "npc-mauled", npcKey: victim.key, by: by.key });
+}

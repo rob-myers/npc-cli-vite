@@ -2,6 +2,7 @@ import { tryLocalStorageGetParsed, tryLocalStorageSet } from "@npc-cli/util/lega
 import { CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { type ReactNode, useState } from "react";
 import { type BreathTune, breathTuneRanges, defaultBreathTune } from "../const.npc";
+import Fold from "./Fold";
 import type { State as WorldState } from "./World";
 
 /** The player's breathing, as `tickBreath` moves them: folded away until asked for */
@@ -40,8 +41,8 @@ export default function BreathControls({ w }: { w: WorldState }) {
           </button>
         )}
       </div>
-      {open === true &&
-        sliderKeys.map((key) => (
+      <Fold open={open} className="flex flex-col gap-1">
+        {sliderKeys.map((key) => (
           <Slider
             key={key}
             label={key}
@@ -52,6 +53,7 @@ export default function BreathControls({ w }: { w: WorldState }) {
             {tune[key].toFixed(decimals[key])}
           </Slider>
         ))}
+      </Fold>
     </div>
   );
 }

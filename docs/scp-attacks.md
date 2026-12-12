@@ -11,12 +11,13 @@ act scp-682 shove:d-0          # done as the hands land
 act scp-682 shove:d-0 wait     # done once its effect is over
 act scp-682 shove:d-0 by:2     # stronger: stumbles up to 2m
 act scp-682 shove:d-0 down     # knocked over, alive
+act scp-682 shove:d-0 kill     # knocked over, dead
 ```
 
 1. **Clips.** It waits for the lazy clips (`w.npc.untilLazyClips`), loading them if need be. Suppressed, it fails `lazy clips suppressed`.
 2. **Who.** The victim must stand free: not hurt, dead, downed, stumbling or hard pinned, e.g. sat. Else `not shovable`.
 3. **Reach.** Mid-attack from here (`whileActing`), its victim makes way for no one (`docs/sidestep.md`), and `separate` never has it yield. Both agents' radii plus `reachGap`, give or take `reachSlack`, so a big SCP stands off further. It needs a clear line to them too (`lineClear`): no wall, nor a door shut or shutting. Not ready, it walks straight up to them, else round by the navmesh, e.g. through a door, until ready. Failing that, `out of reach`.
-4. **Contact.** It turns to them, plays `attack_shove`, and glides hard pinned so its hands meet their chest `hitSecs` in (`glide`, ending `contactAt` apart, scaled by its width). The crowd neither pushes it off its line nor shuffles it off them. It follows through, then is pinned softly where it stands (`unpin`).
+4. **Contact.** It turns to them, plays `attack_shove`, and glides hard pinned so its hands meet their chest `hitSecs` in (`glide`, ending `contactAt` apart, scaled by its width). The crowd neither pushes it off its line nor shuffles it off them. It follows through, then is pinned softly where it stands (`unpin`). Paused or killed before the hands land (`signal`, from jsh `act`), it stops, back at rest and unpinned, and a pause begins again once resumed. After, the push plays out.
 5. **The push** is the attacker's facing. The victim flinches at the chest (`pushFlinch`), less with a wall close behind.
 
 **Statues** (`npc.isStatue`, a skin with `move=warp`, e.g. 173) never play an attack clip. They hold one frame of it, `statueFrames`, as their rest (`attack.statue`, `tickStatueHold`). So 173 arrives posed, hands out, and the hit lands at once. Once the shove's effect is over it snaps back to its rest pose (`endStatueHold`), never left reaching out.
@@ -40,15 +41,96 @@ Driven by hand, not the crowd: the victim is hard pinned and moved each frame (`
 
 **Bracing.** Stood with under `braceUnder` (0.15m) of room, they brace in place instead: `attack_brace_{way}_victim`, a teeter from the ankles and a catch. It never reaches towards the shover, only the way they are pushed.
 
+## The engulf
+
+```sh
+act scp-017 attack:d-0
+```
+
+scp-017 leaps onto its victim and becomes them (`npc-morph.ts`). It darkens over them, they are gone, and it shrinks back where they stood (`npc-engulf.ts`, `engulfConfig`). As they go it emits `npc-engulfed`. No pairing: it lands on them.
+
+- **The leap.** From `leapFrom` (1m), over `leapSecs`. `attack_engulf` plays in place: the code glides and turns it onto them, tracking them as they move. It leaves the crowd till the end, so it never pushes them, and they need no pin: a pinned npc blocks walkers.
+- **Becoming them.** Over the leap it morphs into their size, body shape and pose, `coverBy` (2%) bigger, so their surfaces never meet. It turns see-through too, `clearBy` (80%) of its pixels dropped (`npc.stipple`).
+- **The hold.** Landed, they stop and struggle in `attack_engulf_victim`, eyes `scared`, followed by it. Unlike a shove's victim they still make way, e.g. `sidestep`, or go where sent: it follows them, and they struggle again once still. Over `solidSecs` it darkens solid and their struggle slows to a stop. Then they are removed, their mesh hidden first, else drawn a frame in its bind pose.
+- **The shrink.** Over `shrinkSecs` it goes back to its own size, shape and pose.
+- **Cut short.** Hit, it stops, and they stand as they were. Unengulfable before it lands, e.g. sat or hurt, it fails `missed`.
+
+## The mask
+
+```sh
+skin d-0 mask:scp-035   # wears the mask
+act d-0 attack:d-1       # its wearer passes it on, whatever their skin
+```
+
+scp-035 is its mask, worn by any npc as a skin remap, or by scp-035 itself, whose face overlay it is (`maskConfig`, `w.e.wearsMask`). Its host takes a victim's face in both hands and draws it to its own, and the mask passes over (`npc-mask.ts`). As it ends it emits `npc-masked`.
+
+- **The reach.** It walks up, then glides into the clip's own gap, turning to them (`glide`). Facing more than `grabOver` off, they are grabbed and turned round first (`attack_grab_turn`), else eased round (`settlePair`). It holds them by `attachPair`, their half of `attack_mask` played in step: they stiffen, arms at their sides, eyes `scared`.
+- **The pass.** Their faces meet almost touching, `passSecs` in. The mask dithers off one face and onto the other, as patches placed `by` the pass (`npc.shareSkin`). Then it is the new host's own remap, saved with the map. scp-035 itself, its own face being the mask, takes the victim's face overlay in its place.
+- **After.** The old host, the mask gone, lets go at `limpSecs`, decayed fully, stands dazed `dazeSecs`, then is left brain dead, the clips fading in over `brainDeadFadeSecs` so the head sinks slowly: stood, but no longer in control of their body (clips `brain_dead`, `deathConfig.limpSet`). Moved meanwhile, e.g. by `sidestep`, they move brain dead too: sleepily, at `limpPace` (half) of every gait's speed, never running (`anim.pace`). `w.e.mask` ends there. jsh `act … attack:` then waits `maskSlackSecs` (in `act.ts`) and has the new host shove them over dead (`shove` with `kill`), ending once they land. A host is always decayed: the new one's fades in over `decaySecs`. Either's `fx` is saved with them.
+- **Cut short.** Hit, it lets go, and the mask goes back to its old host. Without the mask it fails `wears no mask`, and on one already masked `already masked`.
+- **Paused or killed.** `w.e.mask` takes a `signal`. Aborted before the mask has passed, it lets go at once, even whilst the World is paused, and the mask goes back. After the pass it only lets go sooner. jsh `act … attack:` aborts it on a kill, or a pause by more than the World (`resumable`, `stops`), and once resumed begins again. Paused after the pass, the shove waits, then goes on. Paused before its hands land, it stops and begins again. Killed then, the old host is left brain dead and alive.
+- **Heights.** The clip assumes two of one height. A taller host lifts its victim (`tickHeld`). A taller victim is not yet met face to face.
+
+## The touch
+
+```sh
+act scp-049 attack:d-0
+```
+
+scp-049 lays a bare hand on its victim's cheek, and they die, then rise a 049-2 (`npc-scp-049.ts`, `cureConfig`). Any npc in scp-049's skin may.
+
+- **Immune.** A skin whose meta names it in `immune`, e.g. the mtf skins' `immune=scp-049`, fails `immune`.
+- **The touch.** It walks up, glides into the clip's own gap and pins them (`attachPair`), so skin really meets skin. `attack_touch` reaches its right hand round from behind it to their cheek at `touchSecs`, holding it whilst they stiffen and shudder, their knees then softening.
+- **Death.** At `letGoSecs` it lets go and they fall dead, limp (`die_brain_dead`), a drawn phaser lowered.
+- **Rising.** On game time, outliving the act: once landed and `riseAfterSecs` lain, they morph into a 049-2 over `morphSecs` (`npc-morph.ts`), take its skin, and get up as one, any phaser stowed (`w.phasers.stow`). Which, of `turnInto`, is `w.gameTime.random()`'s, so `lockstep` replays it. It emits `npc-cured`.
+- **Paused or killed** before `touchSecs`, it lets go, no harm done, and `act` begins again once resumed. After, the touch is done: they die and rise all the same.
+
+## The claw
+
+```sh
+act scp-049-2a attack:kate
+```
+
+A 049-2 lurches up and claws them (`npc-scp-049.ts`, `clawConfig`): it walks within both radii and `reachGap`, turns to them, and glides so `attack_claw`'s hands land on their chest at `hitSecs`. They take a hit there, a flinch and a hand to the wound, and recover. It emits `npc-clawed`. Paused or killed before it lands, it stops.
+
+## The maul
+
+```sh
+act scp-096 attack:kate
+```
+
+scp-096 screams, sprints at them and tears them down dead (`npc-scp-096.ts`, `maulConfig`). Any npc in scp-096's skin may.
+
+- **Rage.** It wears the clip set `scp_096_rage` (`npc.setClipsOf`), turns to them and plays `scp_096_scream`, its face uncovered and its arms raised high overhead, folded as they pass its front. Those within `screamClear` are moved off first.
+- **Sprint.** It follows them at `sprintScale` times its pace (`w.e.follow`, fast), re-aimed as they move, until within reach with a clear line. Anyone its body would meet within `pushAhead` ahead is knocked aside with a stumble (`stumbleOff`), the player too, so a doorway never holds it (`pushAside`). Its skin's `allAccess` opens any door bar a sealed one, so a lock never does either. Held up `stallSecs`, e.g. beside someone at a corner, anyone touching it is knocked away.
+- **Walkers.** Its arms reach past the crowd's radius as it runs, so whilst it sprints its radius is `rageRadius`, and its neighbours are found twice that far out (`agent.collisionQueryRange`, for it alone). The crowd keeps walkers off its arms. It closes the last steps at its own radius.
+- **Maul.** It glides into the clip's own gap and pins them (`attachPair`). `attack_maul` seizes them at `seizeSecs`, rains blows on them, then drags them to their knees. At `letGoSecs` they fall dead, backwards, a drawn phaser lowered. It emits `npc-mauled`.
+- **Calm.** However it ends, it gives back its own clips, pace and radius.
+- **Paused or killed** before the seize, it calms, no harm done, and `act` begins again once resumed. After, they die all the same. Killed mid-sprint it runs on a few steps as it slows.
+
+## Techniques
+
+What the engulf does that other attacks may reuse.
+
+- **Travel in code.** A clip plays in place, and the code glides and turns the npc onto a target, perhaps moving. No clip per approach angle.
+- **Becoming another** (`npc-morph.ts`). `formOf(w, skinKey)` is how a skin looks, worn by no one perhaps: its size, body shape, skin (`skin: false` keeps one's own, as the engulf does), a `remap` over it, and clips, else with `poseOf` an npc's pose. `morph(npc, form, u)` draws another `u` of the way to it, after their mixer, each tick, its clips from halfway (`npc.setClipsOf`). `unmorph` undoes it all. From jsh, `w.e.formOf` and `w.e.morph` (`null` undoes), as jsh `act mtf-0 mimic:mtf-2` does: a disguise till killed. E.g. a victim turning into a 049-2.
+- **Out of the crowd.** `removeAgents` with `keepPhysics`, then `placeNpcAt` to rejoin. Two bodies may overlap with no pin, as a pinned npc blocks walkers. Meanwhile `w.npc.pushBody` each tick, else its physics body stays where it left, steering walkers round nothing (`heed`).
+- **Held in the crowd.** One moved by hand, e.g. held, gliding or stumbling, keeps their agent, hard pinned (`npc.setHardPin`). Each tick the code places them, and the pinned write-back in `NPCs.tsx` undoes the crowd's push. Walkers steer round them, else stop `stuck`, and two pinned may overlap. Not for one who merges with another (engulf) or lies dead (a corpse's sensor). Placed off the navmesh, their agent is too.
+- **See-through.** Ease `npc.stipple`, a ghost's dither. The material has no alpha blend.
+- **Stilled.** Ease a clip's `timeScale` to `0`, freezing them mid-motion.
+- **Removed mid-clip.** `removeNpcs` hides the mesh before stopping its mixer, else a frame drawn before it unmounts shows it in its bind pose, e.g. paused.
+
 ## Knocked down
 
-With `down` they fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie `downSecs` (3s), eyes open, then get up (`attack.downed`, `tickDowned`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
+With `down` they stumble back as from a plain shove, then fall `fallAt` of the way through it, still moving. They fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie `downSecs` (3s), eyes open, then get up (`attack.downed`, `tickDowned`). With `kill` they never get up: dead once they land, and the shove's effect is over. Shoved whilst wearing the `brain_dead` clips, e.g. the mask's old host, they fall limp, by `die_brain_dead` along `die_back`'s path (`deathConfig.limp`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
 
 ## Pairing
 
-`components/npc-pair.ts` holds one npc in another's attack, for a clip with a victim half. Nothing pairs yet: the SCPs' own attacks are to come.
+`components/npc-pair.ts` holds one npc in another's attack, for a clip with a victim half, e.g. the mask's.
 
-- `attachPair(by, victim, twist)` takes the victim out of the crowd. Each tick, after the attacker's, `tickHeld` places them in its frame by `pairAt` and plays their half of its clip in step. `centreHeld` then moves the npc to their body, so their shadow and selector follow.
+- `settlePair` eases a victim held a little off their place and facing into it, rather than at once.
+- `attack_grab_turn` (mirrored, `attack_grab_turn_mirror`) is a generic grab: the attacker takes their shoulders and turns them round to face it, `attachPair`'s `twist` turned away over it. Any paired attack may play it first.
+- `attachPair(by, victim, twist)` hard pins the victim, kept in the crowd so others steer round them: one pushing in stops `stuck`. The crowd's push between the two is undone each tick, as for any pinned npc. Each tick, after the attacker's, `tickHeld` places them in its frame by `pairAt` and plays their half of its clip in step. `centreHeld` then moves the npc to their body, so their shadow and selector follow.
 - A taller attacker lifts them higher (`raised`). A `_turn` clip twists them round, and from a `_drop` they fall at `dropLetGo`.
 - `releasePair` lowers them onto their feet by a clip, `dropPair` leaves them dead or unconscious, and `letGoAt` lets go at once.
 - Held, they refuse moves (`held`), and neither is faded to a legal place (`ensureLegalPosition`).

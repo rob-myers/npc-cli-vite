@@ -48,7 +48,9 @@ import { restoreDead } from "./npc-death";
 import {
   dieClips,
   finishRise,
+  fitByHand,
   fitDeath,
+  fittedDieClips,
   highEnough,
   inTheWay,
   mirrorOf,
@@ -100,7 +102,8 @@ export class NpcAnimation {
       this.hurry === true &&
       this.backwards === false &&
       (this.crouched === false || this.halfRuns) &&
-      this.wallStops() === false
+      this.wallStops() === false &&
+      this.pace === 1
     );
   }
   /** Half crouched they may run straight ahead: not strafing, sneaking or shuffling. Fully crouched, never */
@@ -235,7 +238,7 @@ export class NpcAnimation {
     /** Lying still, where their body lies, for others to step over — see `npc-over-body` */
     body?: null | CorpseBody;
     /** Getting up: their get-up clip, their root held back as it lay, and a clip asked for meanwhile — see `startRise` */
-    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey };
+    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey; sitUp?: boolean };
   };
   /** Risen, the hold on their root, fading with the rise's clip — see `tickSettle` */
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
@@ -515,6 +518,25 @@ export class NpcAnimation {
     return sink ? hitConfig.sink : hitConfig.clips[posture][region];
   }
 
+  /** Off the floor: their corpse's collider gone, the rise's hold let go, back in the crowd on the nearest poly if any */
+  leaveFall(snap: boolean) {
+    removeCorpseCollider(this);
+    finishRise(this, snap);
+    this.fall = null;
+    const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
+    if (near.success === true) this.w.npc.placeNpcAt(this.npc, near);
+  }
+
+  /** Come round from a fall, e.g. put down on a corpse: risen as far as sitting, they sink into `collapsed` there */
+  sitUp() {
+    this.leaveFall(false);
+    const key = (hitConfig.next[hitConfig.sink] ?? hitConfig.sink) as AnimationClipKey;
+    this.hurt = { key, secs: 0, next: null };
+    this.setPose(key, { force: true, fade: deathConfig.sitUpFadeSecs });
+    this.setEyes("scared"); // until released, as a sink is
+    this.w.events.next({ key: "npc-hurt", npcKey: this.npc.key, clip: key, dead: false });
+  }
+
   /** Hit whilst collapsed: a stood pain clip would stand them, so they stay down, jolted. Killed, they stop there */
   hitDown(impact?: HitImpact) {
     takeClutch(this.clutch, this, impact);
@@ -689,9 +711,14 @@ export class NpcAnimation {
     const { maxSpeed } = agentConfig;
     if (this.dragged === true) return dragConfig.speed;
     if (this.strafe === true && this.crouched === false)
-      return this.fast === true ? strafeSpeed.run_ahead : strafeSpeed.walk;
-    if (this.backwards === true && this.crouched === false) return maxSpeed.backwards;
-    return this.fast === true ? this.runSpeed() : this.walkSpeed();
+      return this.pace * (this.fast === true ? strafeSpeed.run_ahead : strafeSpeed.walk);
+    if (this.backwards === true && this.crouched === false) return this.pace * maxSpeed.backwards;
+    return this.pace * (this.fast === true ? this.runSpeed() : this.walkSpeed());
+  }
+
+  /** Their share of every gait's speed: brain dead, a sleepy walk, never a run */
+  get pace() {
+    return this.npc.clipsFrom === deathConfig.limpSet ? deathConfig.limpPace : 1;
   }
 
   /** A straight run's top speed. A wall square ahead slows it to `runLeast` at `walkNear` */
@@ -925,10 +952,11 @@ export class NpcAnimation {
     const kill = impact?.outcome === "kill";
     /** Radians they turn as they fall dead, to fit — see `fitDeath` */
     let [turn, slide] = [0, null as null | Geom.VectJson];
-    if (key !== null && dieClips.has(key)) {
+    if (key !== null && fittedDieClips.has(key)) {
       [key, turn, slide] = fitDeath(this, key, impact?.dir);
       if (Math.random() < 0.5) key = mirrorOf.get(key) ?? key; // either way round
-    }
+      if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
+    } else if (key !== null && dieClips.has(key)) [key, turn] = fitByHand(this, key);
     /** The looped clip they are in, e.g. pacified or collapsed: a pain clip goes back to it */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false ? this.hurt.key : null;
     const pacified = held !== null && isPacified(held);
@@ -955,12 +983,7 @@ export class NpcAnimation {
       this.setEyes("open");
       if (this.fall != null) {
         asked = this.fall.rising?.next;
-        removeCorpseCollider(this);
-        finishRise(this, snap);
-        this.fall = null;
-        // back in the crowd, on the nearest poly: none near, they stay where they lie
-        const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
-        if (near.success === true) this.w.npc.placeNpcAt(this.npc, near);
+        this.leaveFall(snap);
       }
     }
     const fade = key !== null ? hitConfig.fadeInSecs : snap ? 0 : undefined;
@@ -1057,8 +1080,9 @@ export class NpcAnimation {
     if (kept === false && prev !== null && isGait(this.pose) && isGait(next)) {
       action.time = (prev.time / clips[this.pose].duration) * clips[next].duration;
     }
-    // after `next` plays: a bone no action holds is reset to rest, upright, until the mixer next runs
-    for (const clip of Object.values(clips)) {
+    // after `next` plays: a bone no action holds is reset to rest, upright, until the mixer next runs.
+    // the shared clips too, so one from a set since swapped never plays on, e.g. a walk mid-disguise
+    for (const clip of new Set([...Object.values(clips), ...Object.values(this.w.npc.clips)])) {
       // the duck is added over the pose, weighed by `tickLean`
       if (clip === clips.duck || shown.some((key) => clips[key] === clip)) {
         continue;
@@ -1089,8 +1113,11 @@ export class NpcAnimation {
     const crouchMove = isCrouch(this.pose) || isCrouch(next) || this.npc.labelMove != null;
     const rising = riseClips.has(next); // their label rises with them, over the whole clip
     const { group } = this.npc;
-    if (stanceConfig.on && group !== null && isStride(this.pose) && isStill(next))
+    if (stanceConfig.on && group !== null && isStride(this.pose) && isStill(next)) {
+      undoOverBody(this.overBody); // as posed: a corpse's lift, held as well, would lift them twice
       takeStance(this.stance, group, this.npc);
+      tickOverBody(this.overBody, this, 0); // and put back at once, else a frame drawn without it
+    }
     this.pose = next;
     this.posture = postureOf(next);
     // sat or lain they are elsewhere, and a hold easing out would slide them on the seat
@@ -1339,7 +1366,7 @@ export class NpcAnimation {
   shuffleSpeed() {
     const { agent, position } = this.npc;
     const { shuffle, crouchShuffle } = agentConfig.maxSpeed;
-    const pace = this.crouched === true ? crouchShuffle : shuffle;
+    const pace = this.pace * (this.crouched === true ? crouchShuffle : shuffle);
     if (agent === null) return pace;
     const [tx, , tz] = agent.targetPosition;
     const [d, r] = [Math.hypot(tx - position.x, tz - position.z), 2 * agent.radius];
@@ -1400,7 +1427,11 @@ export class NpcAnimation {
     this.strafeWalkNear = blend(npcConfig.dist.strafeWalkNear, runStrafeClipKeys);
     // as fast as that way allows, running whilst `fast`
     if (agent !== null && this.strafe === true)
-      agent.maxSpeed = this.shuffling ? this.shuffleSpeed() : this.fast === true ? strafeTop.run : blend(strafeSpeed);
+      agent.maxSpeed = this.shuffling
+        ? this.shuffleSpeed()
+        : this.fast === true
+          ? strafeTop.run
+          : this.pace * blend(strafeSpeed);
 
     const [walk] = actions;
     // `tick`'s pace, a cycle per ground the blend covers
@@ -1733,6 +1764,8 @@ export class NpcAnimation {
     const { duration } = this.npc.clips[hurt.key];
     if (this.dead === true && hurt.secs >= duration) return; // held on its last frame
     hurt.secs += delta * (hurt.rate ?? 1);
+    if (this.fall?.rising?.sitUp === true && hurt.secs >= (deathConfig.sitUpSecs[hurt.key] ?? duration))
+      return this.sitUp();
     if (hurt.secs < duration && !highEnough(this)) return; // e.g. a crouch asked for blends in early
     if (hurt.next === null) return this.dead === true ? this.holdStill() : this.setHurt(null);
     this.hurt = { key: hurt.next, secs: 0, next: null };
@@ -2015,7 +2048,21 @@ const onceClips = new Set<AnimationClipKey>([
   hitConfig.sink,
   ...dieClips,
   ...riseClips,
+  "attack_engulf",
+  "attack_engulf_victim",
+  "attack_grab_turn",
+  "attack_grab_turn_victim",
+  "attack_grab_turn_mirror",
+  "attack_grab_turn_mirror_victim",
+  "attack_mask",
+  "attack_mask_victim",
+  "attack_maul",
+  "attack_maul_victim",
   "attack_shove",
+  "scp_096_scream",
+  "attack_claw",
+  "attack_touch",
+  "attack_touch_victim",
   "attack_brace_back_victim",
   "attack_brace_forward_victim",
   "attack_brace_left_victim",
@@ -2198,7 +2245,14 @@ function setSitArmVia([arm, forearm]: UpperBone[], [toArm, toForearm]: THREE.Qua
   toForearm.copy(toArm).invert().multiply(arm.base).multiply(forearm.base);
 }
 /** A phaser hit: the part met, where and which way, and its outcome */
-export type HitImpact = { part: string; at: THREE.Vector3; dir: THREE.Vector3; outcome: HitOutcome };
+export type HitImpact = {
+  part: string;
+  at: THREE.Vector3;
+  dir: THREE.Vector3;
+  outcome: HitOutcome;
+  /** Falls limp, e.g. shoved whilst `brain_dead` — see `deathConfig.limp` */
+  limp?: boolean;
+};
 
 /** A shot that hits: they recover, are put down, or die */
 export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "down" | "kill">;

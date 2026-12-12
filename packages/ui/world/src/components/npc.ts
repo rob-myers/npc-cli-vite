@@ -23,8 +23,10 @@ import { npcDims } from "../const.both";
 import {
   agentConfig,
   crowdConfig,
+  decayConfig,
   defaultIdleAnimationClipKey,
   defaultNpcLabelColor,
+  maxSkinPatches,
   npcConfig,
   npcFxKinds,
   npcLabelWeight,
@@ -32,8 +34,12 @@ import {
   npcScale,
   otherNpcLabelColor,
   poseConfig,
+  type SkinLayer,
+  type SkinPart,
+  skinPartGroups,
+  skinParts,
 } from "../const.npc";
-import { bodyShapeOf } from "../service/body-shape";
+import { type BodyShape, bodyShapeOf, fullBodyShape, skinSizeOf } from "../service/body-shape";
 import { uprightClip } from "../service/clips";
 import { setBodyShape } from "../service/geometry";
 import { helper } from "../service/helper";
@@ -42,7 +48,8 @@ import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijectio
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import { NpcAnimation } from "./npc-animation";
-import { setOverlayBackfaces } from "./npc-material";
+import { isFxMapKind } from "./npc-fx-maps";
+import { type NpcUniforms, setOverlayBackfaces } from "./npc-material";
 
 export class Npc {
   key: string;
@@ -107,6 +114,12 @@ export class Npc {
   hidden = false;
   /** skin selection */
   skinIndexUniform: ReturnType<typeof uniform<"float", number>>;
+  /** Their skin patches' uniforms — see `remapSkin` */
+  skinPatchCount: NpcUniforms["skinPatchCount"];
+  skinPatchFrom: NpcUniforms["skinPatchFrom"];
+  skinPatchRects: NpcUniforms["skinPatchRects"];
+  /** Parts of other skins shown over theirs, in the order drawn — see `remapSkin` */
+  skinPatches: SkinPatch[] = [];
   /** `1` to show the head overlay's sides from within too */
   overlayBackfaces: ReturnType<typeof uniform<"float", number>>;
   /** The slice their eyes show — see `NpcAnimation.tickEyes` */
@@ -165,6 +178,8 @@ export class Npc {
 
   /** Their skin's own clips in place of some, else `null` — see `syncSkinClips` */
   skinClips: null | Record<AnimationClipKey, THREE.AnimationClip> = null;
+  /** Whose clips they play, e.g. disguised, else `null` for their own skin's — see `setClipsOf` */
+  clipsFrom: null | string = null;
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
   /**
@@ -272,6 +287,9 @@ export class Npc {
     this.rotation = init.rotation;
     this.skinnedMesh = init.skinnedMesh;
     this.skinIndexUniform = init.skinIndexUniform;
+    this.skinPatchCount = init.skinPatchCount;
+    this.skinPatchFrom = init.skinPatchFrom;
+    this.skinPatchRects = init.skinPatchRects;
     this.eyesUniform = init.eyesUniform;
     this.overlayBackfaces = init.overlayBackfaces;
     this.fxKind = init.fxKind;
@@ -605,12 +623,20 @@ export class Npc {
     return this.anim.strafe;
   }
 
-  /** Killed at once, as by a shot in the chest from in front: they fall dead, staggering first if need be */
-  kill() {
+  /**
+   * Killed at once, as by a shot in the chest from in front: they fall dead, staggering first if need be.
+   * Else they fall by `clip`, a death played by hand, e.g. `die_side`
+   */
+  kill(clip?: AnimationClipKey) {
     const at = bodyPartPoint(this, "chest", new THREE.Vector3());
     const ry = this.rotation.y;
-    const from = at.clone().add(new THREE.Vector3(-Math.sin(ry), 0, -Math.cos(ry))); // their front is -z
-    return this.w.e.takeHit(this.key, "chest", { at, from, outcome: "kill" });
+    const ahead = new THREE.Vector3(-Math.sin(ry), 0, -Math.cos(ry)); // their front is -z
+    if (clip === undefined)
+      return this.w.e.takeHit(this.key, "chest", { at, from: at.clone().add(ahead), outcome: "kill" });
+    this.rejectAll(Error("killed"));
+    this.anim.setHurt(clip, { part: "chest", at, dir: ahead.negate(), outcome: "kill" });
+    this.w.events.next({ key: "npc-hit", npcKey: this.key, part: "chest", clip });
+    this.w.e.makeWayFor(this);
   }
 
   /** Back to life: fallen, they get up first (`deathConfig.getUp`), else they are let go at once */
@@ -837,8 +863,14 @@ export class Npc {
   syncSkinClips() {
     const prev = this.clips;
     const base = this.w.npc.clips;
-    const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
-    const prefix = typeof meta.clips === "string" ? meta.clips : null;
+    const meta = this.w.npc.getSkinMeta(this.clipsFrom ?? this.skinKey ?? "");
+    /** A skin's clips, else a clip set worn alone, e.g. `brain_dead`: any prefix with its own idle */
+    const prefix =
+      typeof meta.clips === "string"
+        ? meta.clips
+        : this.clipsFrom !== null && base[`${this.clipsFrom}_${defaultIdleAnimationClipKey}` as AnimationClipKey]
+          ? this.clipsFrom
+          : null;
     if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadLazyClips(); // then syncs again
     this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
     this.skinClips =
@@ -867,6 +899,83 @@ export class Npc {
     if (this.anim.idleClip !== undefined) this.anim.idleClip = remap(this.anim.idleClip);
   }
 
+  /**
+   * Plays skin `skinKey`'s clips, e.g. disguised as its wearer, else `null` their own.
+   * Their pose changes at once, over `fade` seconds if given, unless hurt: a fresh pose would stand them up
+   */
+  setClipsOf(skinKey: null | string, fade?: number) {
+    this.clipsFrom = skinKey;
+    this.syncSkinClips();
+    if (this.group !== null && this.anim.hurt === null) this.anim.setPose(this.anim.pose, { force: true, fade });
+  }
+
+  /**
+   * Shows other skins' parts over theirs, by tokens `{part}[-|+]:{skin}[@{part}]`: `-` the base, `+` the overlay, else both.
+   * E.g. `head:medic-1`, `mask:scp-035` (`face+`), `arms:d-0`, `rightArm:d-0@leftArm`. `own` takes a part back, `reset` all.
+   * Patches `by` another, e.g. a morph, cover their own, `share` of their pixels dithered in — see `skinParts`
+   */
+  remapSkin(spec: string, { by, share = 1 }: { by?: string; share?: number } = {}) {
+    let patches = this.skinPatches ?? []; // none before hmr
+    for (const token of spec.split(/\s+/).filter(Boolean)) {
+      if (token === "reset") {
+        patches = patches.filter((p) => p.by !== by);
+        continue;
+      }
+      for (const { part, layer, from, skinKey } of skinTokenPatches(this.w, token)) {
+        const key = `${part}.${layer}`;
+        patches = patches.filter((p) => p.by !== by || p.key !== key);
+        if (skinKey !== null) patches.push({ key, by, part, layer, from, skinKey, share });
+      }
+    }
+    if (patches.length > maxSkinPatches) throw Error(`${this.key}: at most ${maxSkinPatches} skin patches`);
+    // their own first, so another's, e.g. a disguise, covers them. Then larger parts first, so a face covers its head
+    const areaOf = ({ part, layer }: SkinPatch) => {
+      const [, , w, h] = skinParts[part][layer] ?? [0, 0, 0, 0];
+      return w * h;
+    };
+    const order = (ps: SkinPatch[]) => ps.sort((a, b) => areaOf(b) - areaOf(a));
+    this.skinPatches = [
+      ...order(patches.filter((p) => p.by === undefined)),
+      ...order(patches.filter((p) => p.by !== undefined)),
+    ];
+    this.syncSkinPatches();
+  }
+
+  /** Sets the share of the patches placed `by` another, e.g. a morph easing in, without remapping */
+  shareSkin(by: string, share: number) {
+    for (const [i, patch] of (this.skinPatches ?? []).entries()) {
+      if (patch.by !== by) continue;
+      patch.share = share;
+      (this.skinPatchFrom.array as THREE.Vector4[])[i].y = share;
+    }
+  }
+
+  /** Their own skin remap, as `remapSkin` takes it, e.g. `head:medic-1 face+:scp-035` */
+  get skinRemap() {
+    const own = (this.skinPatches ?? []).filter((p) => p.by === undefined);
+    const tokens = own.flatMap((p) => {
+      const twin = own.find((q) => q.part === p.part && q.layer !== p.layer);
+      const both = twin?.skinKey === p.skinKey && twin.from === p.from;
+      if (both && p.layer === "overlay") return []; // said once, by its base
+      const layer = both || p.part === "all" ? "" : p.layer === "base" ? "-" : "+";
+      return [`${p.part}${layer}:${p.skinKey}${p.from === undefined ? "" : `@${p.from}`}`];
+    });
+    return tokens.join(" ");
+  }
+
+  /** Writes their skin patches to their material, e.g. once the skins' layers have moved */
+  syncSkinPatches() {
+    const patches = this.skinPatches ?? []; // none before hmr
+    for (const [i, { part, layer, from = part, skinKey, share = 1 }] of patches.entries()) {
+      const [x, y, w, h] = (skinParts[part][layer] ?? [0, 0, 0, 0]).map((n) => n / 64);
+      const [fx, fy] = (skinParts[from][layer] ?? [0, 0]).map((n) => n / 64);
+      (this.skinPatchRects.array as THREE.Vector4[])[i].set(x, y, w, h);
+      const index = this.w.npc.getSkinIndexBySkinKey(skinKey);
+      (this.skinPatchFrom.array as THREE.Vector4[])[i].set(index, share, fx - x, fy - y);
+    }
+    this.skinPatchCount.value = patches.length;
+  }
+
   /** Plays `clip` in place of the phaser's avoid clip, their arms easing over `secs` */
   setAvoidClip(clip: AnimationClipKey, secs?: number) {
     const key = poseConfig.poses.aim.avoid;
@@ -879,9 +988,11 @@ export class Npc {
     this.anim.reswapUpper(key, secs);
   }
 
-  /** Their skin's `move`, `warpSecs`, `ignoreHits` and `cannotDo` meta */
+  /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo` and `allAccess` meta */
   syncSkinTraits() {
-    const { move, warpSecs, ignoreHits, cannotDo } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const { move, warpSecs, ignoreHits, cannotDo, allAccess } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    if (allAccess === true) this.w.e.npcAllAccess.add(this.key);
+    else this.w.e.npcAllAccess.delete(this.key);
     this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
     this.ignoreHits = new Set(listOf(ignoreHits) as JshCli.ShotOutcome[]);
     this.cannotDo = new Set(listOf(cannotDo));
@@ -897,11 +1008,11 @@ export class Npc {
   syncSkinShape() {
     const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
     const num = (value: unknown, fallback = 1) => (typeof value === "number" ? value : fallback);
+    delete this.skinnedMesh.userData.morphed; // see `npc-morph`
     setOverlayBackfaces(this, meta);
-    setBodyShape(this.geometry, this.skinnedMesh.skeleton, bodyShapeOf(meta), this.w.npc.shapeCache);
+    setBodyShape(this.geometry, this.skinnedMesh.skeleton, this.withered(bodyShapeOf(meta)), this.w.npc.shapeCache);
     const prevHeight = this.heightScale;
-    this.widthScale = Math.min(1, num(meta.scale));
-    this.heightScale = this.widthScale * num(meta.height);
+    ({ width: this.widthScale, height: this.heightScale } = skinSizeOf(meta));
     this.skinnedMesh.scale.set(npcScale * this.widthScale, npcScale * this.heightScale, npcScale * this.widthScale);
     this.anim.headHeight.y *= this.heightScale / prevHeight;
     this.anim.headHeight.goal *= this.heightScale / prevHeight;
@@ -912,11 +1023,36 @@ export class Npc {
     if (this.agent !== null) this.agent.radius = this.agentRadius;
   }
 
+  /** Their effect and how much of it shows, as saved, else `undefined` for none */
+  get fx() {
+    const kind = npcFxKinds[this.fxKind?.value ?? 0];
+    return kind === undefined || kind === "none" ? undefined : { kind, amount: this.fxAmount.value };
+  }
+
   /** Shows an effect of `npcFxKinds`, from `0` to `1` of it */
   setFx(kind: string, amount = 1) {
     if (this.fxKind === undefined) return; // before hmr
+    const was = this.fxKind.value;
     this.fxKind.value = Math.max(0, (npcFxKinds as readonly string[]).indexOf(kind));
     this.fxAmount.value = amount;
+    if (isFxMapKind(kind)) this.w.npc.fxMaps?.ensure(kind, this.w);
+    // decaying, their body withers: once, as it starts or ends
+    if ((was === decayKind) !== (this.fxKind.value === decayKind)) this.syncSkinShape();
+  }
+
+  /** `shape` withered by `decay`, if they show it, else as it is */
+  withered(shape: BodyShape): BodyShape {
+    if (this.fxKind?.value !== decayKind) return shape;
+    const { limbs, body, taper } = decayConfig.wither;
+    const full = fullBodyShape(shape);
+    return {
+      ...shape,
+      limbs: full.limbs * limbs,
+      legs: full.legs * limbs,
+      body: full.body * body,
+      taper: full.taper * taper,
+      armTaper: full.armTaper * taper,
+    };
   }
 
   /** Holds them where their agent stands, e.g. at a doable on the navmesh, or lets them go as idle */
@@ -939,6 +1075,46 @@ export class Npc {
   }
 }
 
+/**
+ * Skin `skinKey`'s `from` part (else `part`) shown over `layer` of `part` of theirs, `share` of its pixels (else all).
+ * Placed `by` another, e.g. a morph, else their own — see `remapSkin`
+ */
+export type SkinPatch = {
+  key: string;
+  by?: string;
+  part: SkinPart;
+  layer: SkinLayer;
+  from?: SkinPart;
+  skinKey: string;
+  share?: number;
+};
+
+/** One token of `remapSkin` as the patches it makes, a `null` skin taking a part back */
+function skinTokenPatches(w: Npc["w"], token: string) {
+  const usage = "{part}[-|+]:{skin|own}[@{part}]";
+  // `mask` is the face's overlay. `Base` and `Overlay` are the old `-` and `+`, still in saved maps
+  const [, name, which, value, from] =
+    token.replace(/^mask:/, "face+:").match(/^(\w+?)(-|\+|Base|Overlay)?:([\w-]+?)(?:@(\w+))?$/) ?? [];
+  if (name === undefined) throw Error(`skin remap "${token}": expected ${usage}`);
+  const parts: readonly SkinPart[] | null =
+    name in skinPartGroups
+      ? skinPartGroups[name as keyof typeof skinPartGroups]
+      : name in skinParts
+        ? [name as SkinPart]
+        : null;
+  if (parts === null) throw Error(`skin remap "${token}": no part "${name}"`);
+  if (from !== undefined && !(from in skinParts)) throw Error(`skin remap "${token}": no part "${from}"`);
+  const skinKey = value === "own" ? null : w.npc.findSkinKey(value);
+  if (skinKey !== null && !skinKey.startsWith(value)) throw Error(`skin remap "${token}": no skin "${value}"`);
+  const layers: SkinLayer[] =
+    which === undefined ? ["base", "overlay"] : [which === "-" || which === "Base" ? "base" : "overlay"];
+  return parts.flatMap((part) =>
+    layers.flatMap((layer) =>
+      skinParts[part][layer] === null ? [] : [{ part, layer, from: from as SkinPart | undefined, skinKey }],
+    ),
+  );
+}
+
 export type NpcInit = {
   key: string;
   colorScale: THREE.UniformNode<"float", number>;
@@ -959,6 +1135,9 @@ export type NpcInit = {
   rotation: THREE.Euler;
   skinnedMesh: THREE.SkinnedMesh;
   skinIndexUniform: THREE.UniformNode<"float", number>;
+  skinPatchCount: NpcUniforms["skinPatchCount"];
+  skinPatchFrom: NpcUniforms["skinPatchFrom"];
+  skinPatchRects: NpcUniforms["skinPatchRects"];
   eyesUniform: THREE.UniformNode<"float", number>;
   overlayBackfaces: THREE.UniformNode<"float", number>;
   fxKind: THREE.UniformNode<"float", number>;
@@ -1002,3 +1181,5 @@ const tmpUp = new THREE.Vector3();
 function listOf(value: unknown) {
   return typeof value === "string" ? value.split(",") : [];
 }
+
+const decayKind = npcFxKinds.indexOf("decay");

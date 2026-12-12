@@ -4,7 +4,7 @@ Npc behaviours on the spots about them, played by hand. `act <verb> <npc> …` (
 
 ![act, its verbs](acts/acts-overview.svg)
 
-Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `shove:rob` (`at:rob`, or `act kate shove rob`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
+Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `follow:rob` (`at:rob`), `shove:rob` (`at:rob`, or `act kate shove rob`), `attack:rob` (`at:rob`), `mimic:rob` (`as:rob`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
 
 | Verb | Does |
 | --- | --- |
@@ -15,7 +15,12 @@ Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob
 | `park rob,kate` | Against a nearby wall, clear of its corners, the room's doorways and others parked: they walk there, then face out. Marked parked (`pred.ts`). One with no clear spot stays put, and one blocked on the way stops: both are named in the error, e.g. `not parked: kate, rob blocked` |
 | `pad kate rob [by:1]`, `pad kate rob walls:0.3 npcs:1` | Where there is room to walk right round them: `walls` metres from walls and doorways, `npcs` from others. `by` is `npcs`. Each defaults to `standConfig.padClearance`: 0.3 from walls, 0.6 from others. They walk there, and are marked padded with it. Those padded with at least as much room stay put, else they are padded again. One with no room, or blocked on the way, is named in the error, e.g. `not padded: kate, rob blocked` |
 | `patrol test-patrol [npc:guard-0] [npcs:$( [] g1 g2 )] [watch:$( [] rob kate )] [say:Stop!] [secs:2] [lookSecs:2] [lookDeg:60]` | Walks a graph until killed, stopping at each node to look either side, else `path:<points>` or `cycle:<points>`. See Patrolling in `docs/graphs.md` |
-| `shove scp-682 at:d-0 [by:1] [down] [wait]` | Walks up and shoves `at`, who stumbles `by` metres away, else with `down` is knocked over. Done as the hands land, else with `wait` once its effect is over. See `docs/scp-attacks.md` |
+| `shove scp-682 at:d-0 [by:1] [down] [kill] [wait]` | Walks up and shoves `at`, who stumbles `by` metres away, else with `down` is knocked over, or with `kill` falls dead. Done as the hands land, else with `wait` once its effect is over. See `docs/scp-attacks.md` |
+| `kill vic [clip:die_side]` | Falls dead at once, by `clip`, a death clip, else as if shot in the chest. See `docs/deaths.md` |
+| `revive vic` | Dead or unconscious, they get up. See `docs/deaths.md` |
+| `attack scp-049 at:d-0` | An SCP's own attack. The wearer of scp-035's mask passes it to `at`, who shoves them dead (`w.e.wearsMask`). Else by their skin: scp-017 leaps onto `at` and becomes them, then darkens, and they are gone; scp-049 touches `at`, who dies and rises a 049-2; a 049-2 claws them; scp-096 screams, sprints at them and mauls them dead. Paused, they let go and begin again once resumed, bar the engulf (`npc-engulf.ts`, `npc-mask.ts`, `npc-scp-049.ts`, `npc-scp-096.ts`, `docs/scp-attacks.md`) |
+| `mimic mtf-0 as:mtf-2 [secs:1]` | A disguise: their look, eased in over `secs`, and from halfway their clips, till killed. `as` is an npc or a skin, worn by no one perhaps (`npc-morph.ts`) |
+| `follow kate at:rob [fast] [gap:1.2]` | Walks after them, knowing where they are, re-aimed as they move, through doors, waiting `gap` off facing them, until killed (`w.e.follow`, `docs/npc-moves.md`) |
 | `nudge kate [from:rob] [by:0.5]` | Walks `by` metres away from `from`, an npc or a point, else a random way, slid along the navmesh so a wall or a door they cannot pass stops them |
 
 ![hide and avoid](acts/hide-vs-avoid.svg)

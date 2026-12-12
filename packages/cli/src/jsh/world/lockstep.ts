@@ -103,6 +103,18 @@ export async function* lockstep(ct: JshCli.RunArg) {
   if (step !== null) yield stallsOf(w);
 }
 
+/** For other jsh, e.g. `debug_walks`: an object, so no command */
+export const lockstepApi = {
+  record,
+  /** Ends the recording and keeps it as `name`, saying what it kept */
+  saveAs(name: string) {
+    stopRecording();
+    const rec = lastRecording();
+    if (rec === null) throw Error("lockstep: nothing recorded");
+    return `lockstep ${name}: ${summaryOf(rec)}, ${save(rec, `${savedPrefix}${name}`)}`;
+  },
+};
+
 /** Switches lockstep on if off, respawns everyone in place, settled, then keeps each step's state and the moves asked for between steps */
 async function record(w: JshCli.WorldState, killed: Promise<void>) {
   if (w.gameTime.step === null) {
@@ -256,12 +268,16 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>) {
     w.e.addKeyedTick(lockstepKey, () => {
       steps++;
       if (w.gameTime.step === null) return finished.resolve(); // switched off, e.g. by its hud-toast
-      diff = divergenceOf(rec, steps, stateOf(w, rec.npcKeys));
-      if (diff !== null || steps >= rec.steps.length) return finished.resolve();
+      diff ??= divergenceOf(rec, steps, stateOf(w, rec.npcKeys)); // the first, played on to the end
+      if (steps >= rec.steps.length) return finished.resolve();
       const step = steps;
       queueMicrotask(() => ask(step));
     });
-    await Promise.race([finished.promise, killed]);
+    // killed, those moving stop where they are
+    await Promise.race([
+      finished.promise,
+      killed.then(() => rec.npcKeys.forEach((key) => w.n[key]?.isMoving() && w.n[key].rejectAll(Error("killed")))),
+    ]);
   } finally {
     input.unwrap();
     w.e.keyedTick.delete(lockstepKey);

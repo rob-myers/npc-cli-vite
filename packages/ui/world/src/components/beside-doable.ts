@@ -60,10 +60,22 @@ export async function besideDoable(
   return leastBlocked(tried, casts, own);
 }
 
-/** `p` moved back towards `from` until about `min` from `at`, e.g. off the navmesh's edge beside a doable */
-export function backOff(p: Geom.VectJson, from: Geom.VectJson, at: Geom.VectJson, min: number): Geom.VectJson {
+/**
+ * `p` moved back towards `from` until about `min` from `at`, e.g. off the navmesh's edge beside a doable.
+ * It stays put rather than cross a wall or shut door, e.g. a partition between `from` and `at`
+ */
+export async function backOff(
+  w: UseStateRef<WorldState>,
+  p: Geom.VectJson,
+  from: Geom.VectJson,
+  at: Geom.VectJson,
+  min: number,
+): Promise<Geom.VectJson> {
   const t = (min - Math.hypot(p.x - at.x, p.y - at.y)) / Math.hypot(p.x - from.x, p.y - from.y);
-  return t > 0 && t < 1 ? { x: p.x + (from.x - p.x) * t, y: p.y + (from.y - p.y) * t } : p;
+  if (!(t > 0 && t < 1)) return p;
+  const q = { x: p.x + (from.x - p.x) * t, y: p.y + (from.y - p.y) * t };
+  const cast = await w.e.raycast(p, q).catch(() => null); // throws for `q` in no room, e.g. on a wall
+  return cast?.hit === null && cast.hitDoor === null ? q : p;
 }
 
 /** Metres between the points `besideDoable` tries, the ways it tries round the doable, and metres a radian off costs */

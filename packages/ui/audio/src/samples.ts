@@ -20,11 +20,17 @@ export const sampleFiles = {
   shock: numbered("sfx/shock-", 1),
   static: numbered("sfx/static-", 1),
   psi: ["sfx/psi-1", "sfx/psi-3"],
+  sob: numbered("sfx/sob-", 6),
+  scream: numbered("sfx/scream-", 4),
+  tear: numbered("sfx/tear-", 5),
+  ponder: numbered("sfx/ponder-", 13),
 };
 
 export type SampleBank = keyof typeof sampleFiles;
 /** Banks fetched only once one of theirs is wanted, all together, then each decoded once wanted (`wantSample`) */
-const lazyBanks: SampleBank[] = ["psi"];
+const lazyBanks: SampleBank[] = ["psi", "sob", "scream", "tear", "ponder"];
+/** Lazy banks small enough to fetch and decode whole once any of theirs is wanted, e.g. by an SCP's voice (`wantBank`) */
+const wholeBanks: SampleBank[] = ["sob", "scream", "tear", "ponder"];
 const sampleBanks = (Object.keys(sampleFiles) as SampleBank[]).filter((bank) => !lazyBanks.includes(bank));
 
 /** Filled in as they arrive, so each plays once it has. A lazy bank's are each missing until wanted */
@@ -41,7 +47,7 @@ export type Samples = Record<SampleBank, AudioBuffer[]> & {
 /** Where the samples are served from — see its README for their sources */
 const samplesUrl = "/audio/";
 /** Changes with the files, so a hot reload fetches them again. Bump its version when they change in place */
-export const samplesKey = JSON.stringify([samplesUrl, sampleFiles, lazyBanks, 12]);
+export const samplesKey = JSON.stringify([samplesUrl, sampleFiles, lazyBanks, 16]);
 
 export function loadSamples(ctx: BaseAudioContext): Samples {
   const samples = { ready: Promise.resolve(), last: {}, loading: {}, fetched: {} } as Samples;
@@ -77,16 +83,21 @@ export function wantSample(ctx: BaseAudioContext, samples: Samples, bank: Sample
   return false;
 }
 
+/** Wants every sample of `bank`, if it is one of the `wholeBanks` */
+export function wantBank(ctx: BaseAudioContext, samples: Samples, bank: SampleBank) {
+  if (wholeBanks.includes(bank)) for (let i = 0; i < bankSize(bank); i++) wantSample(ctx, samples, bank, i);
+}
+
 /** How many samples `bank` has, loaded or not */
 export const bankSize = (bank: SampleBank) => sampleFiles[bank].length;
 
-/** A sample of `bank`: its `pick`th, else one never the last again. `null` before they load */
+/** A sample of `bank`: its `pick`th, else a loaded one never the last again. `null` before they load */
 export function pickSample(samples: Samples, bank: SampleBank, pick?: number) {
   const buffers = samples[bank];
   if (buffers.length === 0) return null;
   if (pick !== undefined) return buffers[pick % buffers.length] ?? null;
-  let i = Math.floor(Math.random() * buffers.length);
-  if (i === samples.last[bank] && buffers.length > 1) i = (i + 1) % buffers.length;
+  const loaded = buffers.flatMap((buffer, i) => (buffer === undefined || i === samples.last[bank] ? [] : [i]));
+  const i = loaded.length > 0 ? loaded[Math.floor(Math.random() * loaded.length)] : (samples.last[bank] ?? 0);
   samples.last[bank] = i;
   return buffers[i] ?? null;
 }

@@ -57,3 +57,18 @@ third faded.
 - `zap-5`: "Synthesised Electricity" by RICHERlandTV, https://freesound.org/s/661677/.
 - `shock-0`: "welder 4.wav" by SpeedY, https://freesound.org/s/62925/.
 - `static-0`: "Electro_Static.mp3" by FireSail_Labs, https://freesound.org/s/108859/.
+
+SCP voices, from Freesound (CC0), via each sound's high-quality mp3 preview. Cut as the sound effects are, from just
+before each onset, faded out over their last 20 to 30%, a peak at -3 dB, mono mp3: sobs 22.05 kHz 40 kbps (heard through
+a 1100 Hz lowpass), screams 32 kHz 64 kbps (their previews hold little above 11 kHz), tears 48 kHz 96 kbps.
+Fetched only once an SCP is heard (`wholeBanks`).
+
+- `sob-0..5`: "Crying Man" by scottemoil, https://freesound.org/s/263776/, at 12.92, 15.31, 40.22, 43.90, 59.87 and
+  66.18 s.
+- `scream-0..2`: "Monster screams.wav" by gpag1, https://freesound.org/s/391552/, at 17.45, 63.95 and 68.95 s.
+- `scream-3`: "Monster Scream" by DavidJohnson2019, https://freesound.org/s/794212/.
+- `tear-0`: "Pound of Flesh 2" by magnuswaker, https://freesound.org/s/528263/.
+- `tear-1`: "Squelching SFX [15]" by SoundDesignForYou, https://freesound.org/s/649971/, at 0.15 s.
+- `tear-2..4`: "Squelching SFX [13]" by SoundDesignForYou, https://freesound.org/s/649973/, at 0.18, 2.11 and 1.32 s.
+- `ponder-0..12`: "Hmm Ahh.wav" by esperar, https://freesound.org/s/170781/, at 0.89, 3.59, 6.40, 9.31, 16.83,
+  19.49, 22.19, 24.41, 26.96, 29.28, 32.73, 35.38 and 38.36 s: scp-049 thinking aloud. Mono 32 kHz 56 kbps.

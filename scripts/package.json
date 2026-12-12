@@ -29,6 +29,7 @@
     "gen-current-glb": "./src/bins/gen-current-glb.ts",
     "gen-blockbench-plugin": "./src/bins/gen-blockbench-plugin.ts",
     "gen-strafe-keys": "./src/bins/gen-strafe-keys.ts",
+    "gen-nerves-svg": "./src/bins/gen-nerves-svg.ts",
     "gen-phaser-icon": "./src/bins/gen-phaser-icon.ts",
     "gen-ui": "./src/bins/gen-ui.ts"
   },

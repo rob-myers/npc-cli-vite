@@ -200,7 +200,20 @@ export const npcMaterialConfig = {
 } as const;
 
 export const fromAnimationClipKey = {
+  attack_claw: true,
+  attack_engulf: true,
+  attack_engulf_victim: true,
+  attack_grab_turn: true,
+  attack_grab_turn_victim: true,
+  attack_grab_turn_mirror: true,
+  attack_grab_turn_mirror_victim: true,
+  attack_mask: true,
+  attack_mask_victim: true,
+  attack_maul: true,
+  attack_maul_victim: true,
   attack_shove: true,
+  attack_touch: true,
+  attack_touch_victim: true,
   attack_brace_back_victim: true,
   attack_brace_forward_victim: true,
   attack_brace_left_victim: true,
@@ -214,6 +227,11 @@ export const fromAnimationClipKey = {
   attack_stumble_left_loop_victim: true,
   attack_stumble_right_loop_victim: true,
   backwards: true,
+  brain_dead_backwards: true,
+  brain_dead_breathe: true,
+  brain_dead_strafe_left: true,
+  brain_dead_strafe_right: true,
+  brain_dead_walk: true,
   breathe: true,
   check_wrist: true,
   collapse: true,
@@ -236,8 +254,12 @@ export const fromAnimationClipKey = {
   crouch_walk: true,
   die_back: true,
   die_back_mirror: true,
+  die_brain_dead: true,
+  die_brain_dead_mirror: true,
   die_forward: true,
   die_forward_mirror: true,
+  die_side: true,
+  die_side_mirror: true,
   drop: true,
   drop_left: true,
   duck: true,
@@ -245,6 +267,8 @@ export const fromAnimationClipKey = {
   get_up_back_mirror: true,
   get_up_forward: true,
   get_up_forward_mirror: true,
+  get_up_side: true,
+  get_up_side_mirror: true,
   idle: true,
   lie: true,
   lie_left: true,
@@ -285,7 +309,10 @@ export const fromAnimationClipKey = {
   scp_096_backwards: true,
   scp_096_breathe: true,
   scp_096_breathe_avoid: true,
+  scp_096_rage_breathe: true,
+  scp_096_rage_run: true,
   scp_096_run: true,
+  scp_096_scream: true,
   scp_096_shuffle: true,
   scp_096_strafe_left: true,
   scp_096_strafe_right: true,
@@ -309,8 +336,6 @@ export const fromAnimationClipKey = {
   scp_610_walk: true,
   scp_682_breathe: true,
   scp_682_walk: true,
-  scp_939_breathe: true,
-  scp_939_walk: true,
   shower: true,
   shrug: true,
   shuffle: true,
@@ -345,14 +370,19 @@ export const fromAnimationClipKey = {
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   attack_brace_right_victim: "attack_brace_left_victim",
+  attack_grab_turn_mirror: "attack_grab_turn",
+  attack_grab_turn_mirror_victim: "attack_grab_turn_victim",
   attack_stumble_right_loop_victim: "attack_stumble_left_loop_victim",
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
   die_back_mirror: "die_back",
+  die_brain_dead_mirror: "die_brain_dead",
   die_forward_mirror: "die_forward",
+  die_side_mirror: "die_side",
   drop_left: "drop",
   get_up_back_mirror: "get_up_back",
   get_up_forward_mirror: "get_up_forward",
+  get_up_side_mirror: "get_up_side",
   lie_right: "lie_left",
   pain_arm_right: "pain_arm_left",
   pain_leg_right: "pain_leg_left",
@@ -440,6 +470,8 @@ export const passerConfig = {
   side: 0.3,
   backSecs: 1.5,
   wallRoom: 0.2,
+  /** Metres a wall cast reaches: the most any caller asks of it */
+  wallCast: 1,
   wallSecs: 0.1,
   wallMoved: 0.05,
   wallTurned: 0.1,
@@ -580,6 +612,8 @@ export const hitConfig = {
   } as Partial<Record<ClipKey, ClipKey>>,
   /** Put down stood, a torso hit sinks them where they stand into `collapsed` */
   sink: "collapse" as ClipKey,
+  /** The floor `sink` takes up, along their facing from `back` behind to `ahead`, `half` either side: kept clear of corpses */
+  sinkFoot: { back: 0.25, ahead: 0.65, half: 0.3 },
   /** Seconds a hurt clip fades in over, so its first jolt reads */
   fadeInSecs: 0.08,
 };
@@ -588,12 +622,35 @@ export const hitConfig = {
 export const deathConfig = {
   /** Killed stood, they fall dead the way the shot pushes, held on its last frame: shot from the front, `back` */
   die: { back: "die_back", forward: "die_forward" } satisfies Record<string, ClipKey>,
+  /** Clip set of one who has lost control of their body, e.g. `brain_dead_breathe`, `brain_dead_walk`. Shoved over, they fall limp */
+  limpSet: "brain_dead",
+  /** Their share of every gait's speed whilst wearing `limpSet`: sleepy */
+  limpPace: 0.5,
+  /** A limp body falls by these instead, along the same path */
+  limp: { die_back: "die_brain_dead", die_back_mirror: "die_brain_dead_mirror" } as Partial<Record<ClipKey, ClipKey>>,
+  /** Deaths played by hand, never fitted to a shot: the way each falls (its mirror the other), and its hips' height as it lands */
+  byHand: { die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
+    Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
+  >,
+  /** Seconds into each get-up they sit, hips on the floor: one come round goes no further, into `collapsed` */
+  sitUpSecs: {
+    get_up_back: 0.95,
+    get_up_back_mirror: 0.95,
+    get_up_forward: 1.2,
+    get_up_forward_mirror: 1.2,
+  } as Partial<Record<ClipKey, number>>,
+  /** Seconds they blend from sitting up into `collapsed` */
+  sitUpFadeSecs: 0.5,
   /** Revived, they get up by these, by the clip they fell by: one with none is let go at once */
   getUp: {
     die_back: "get_up_back",
     die_back_mirror: "get_up_back_mirror",
+    die_brain_dead: "get_up_back",
+    die_brain_dead_mirror: "get_up_back_mirror",
     die_forward: "get_up_forward",
     die_forward_mirror: "get_up_forward_mirror",
+    die_side: "get_up_side",
+    die_side_mirror: "get_up_side_mirror",
   } as Partial<Record<ClipKey, ClipKey>>,
   /** A death plays at a random rate between these, so no two fall in step */
   dieRate: [0.85, 1.15] as [number, number],
@@ -623,18 +680,38 @@ export const deathConfig = {
 /** Over a corpse, a sole clears their body by `clear`. Its sensor is `margin` wider */
 export const corpseConfig = {
   clear: 0.03,
-  margin: 0.3,
-  /** Metres in from their body's edge its height ramps up over */
-  ramp: 0.04,
-  /** Metres a second their hips rise or drop, as they step on or off */
-  speed: 2,
+  /** Metres a foot sinks into a part underfoot: a body gives, so a step onto it is no chair. The same however high it lies */
+  sink: 0.08,
+  /** Metres its sensor reaches past the body: a striding foot lifts before it lands */
+  margin: 0.6,
+  /** Metres in from their body's edge its height ramps up over, so a foot lifts smoothly across it */
+  ramp: 0.1,
+  /** Metres a second their hips rise or drop at most, as they step on or off, easing towards it by `riseEase` a second */
+  speed: 4,
+  riseEase: 12,
+  /** Metres a second their hips drop at most whilst stood on it: their feet shuffling into place never bob them */
+  stoodDrop: 0.15,
+  /** Metres a second a foot's lift eases down, stepping off or over a gap */
+  settle: 1.5,
+  /** Metres a second it eases up: walking, it starts `lookAhead` metres early, so it is up before the body */
+  lift: 3,
+  lookAhead: 0.3,
+  /** Metres a foot's sole is up in its own stride when swinging: only a swinging foot looks ahead, a planted one stays put */
+  swingAbove: 0.03,
+  /** Metres about each sole point the body is sampled too: a gap narrower than twice this, e.g. between legs, holds the foot up */
+  fill: 0.15,
+  /** How quickly each leg's turn follows its solve, a share per second, and its radians a second at most */
+  legEase: 12,
+  legTurnRate: 6,
+  /** Metres a foot lifts by its knee alone: their hips rise to leave the higher foot no more */
+  legReach: 0.2,
 };
 
 /**
  * Effects an npc may show, by `fxKind`: a skin's `fx` meta, else jsh `fx` — see `docs/skins.md`.
  * Sorted, but `none` stays first: index `0` is the default.
  */
-export const npcFxKinds = ["none", "embers", "ghost", "noir", "shroud", "static"] as const;
+export const npcFxKinds = ["none", "decay", "embers", "ghost", "nerves", "noir", "shroud", "static"] as const;
 
 /**
  * An `embers` effect's sparks, rising off the body and fading: how many each, metres across, seconds each lasts,
@@ -661,6 +738,166 @@ export const emberConfig = {
 
 /** A shroud's cloth colour (linear): their rim alone shows their shape */
 export const shroudConfig = { color: [0, 0, 0] } as const;
+
+/** Decay, as scp-035's spent host: old and falling apart, whatever they wear — see `docs/skins.md` */
+export const decayConfig = {
+  /** Their body withered, multiplying their skin's own shape — see `npc.syncSkinShape` */
+  wither: { limbs: 0.86, body: 0.92, taper: 0.85 },
+  /** Their skin faded `fade` towards grey and dirtied by `grime` */
+  age: { fade: 0.3, grime: 0.45 },
+  /** Lines `width` wide where noise `scale` times the rot's crosses its middle, finer ones `fine` as wide */
+  cracks: { scale: 1.4, width: 0.03, fine: 0.6, color: [0.03, 0.02, 0.01] },
+  /** Holes rotted through, `share` of them at full effect, a charred `rim` round each */
+  holes: { share: 0.14, rim: 0.05, color: [0.05, 0.03, 0.015] },
+  /**
+   * Stains `scale` model units across on their body as bound. `cover` is stained at full effect, with a `rim`,
+   * lesions `deep` within and `pits` of them, each a `texel` across. `show` is how much skin shows through
+   */
+  rot: {
+    texel: 0.012,
+    scale: 0.2,
+    cover: 0.32,
+    rim: 0.05,
+    deep: 0.3,
+    pits: 0.12,
+    drain: 0.6,
+    show: 0.6,
+    mould: [0.5, 0.48, 0.22],
+    bruise: [0.34, 0.2, 0.24],
+    rimColor: [0.12, 0.08, 0.03],
+    deepColor: [0.04, 0.025, 0.012],
+  },
+} as const;
+
+/** scp-610's nerves: a nervous system drawn in the skin's layout (`/fx/nerves.svg`), spreading from the spine over their skin */
+export const nervesConfig = {
+  /** Model units from the spine the last of them shows at, at full effect, and how ragged its spread is */
+  reach: 0.8,
+  ragged: 0.25,
+  sheath: [0.32, 0.02, 0.05],
+  core: [0.92, 0.16, 0.2],
+  /** Muscle under the limbs' nerves, drawn with a green over 0.25: its body, and its striations over 0.45 */
+  flesh: [
+    [0.66, 0.24, 0.27],
+    [0.86, 0.5, 0.46],
+  ],
+} as const;
+
+/** scp-049's touch, bare skin on skin, and its victim rising a 049-2 (`act … attack:`) — see `docs/scp-attacks.md` */
+export const cureConfig = {
+  /** Seconds it glides into the clip's own gap, turning to them */
+  glideSecs: 0.3,
+  /** Seconds the victim takes to ease into their place, facing it */
+  settleSecs: 0.5,
+  /** Seconds into `attack_touch` its palm meets their cheek: after this, nothing saves them */
+  touchSecs: 0.8,
+  /** Seconds into it that it lets them go, and they fall dead */
+  letGoSecs: 2.1,
+  /** Seconds they lie dead, once landed, before the change starts */
+  riseAfterSecs: 3,
+  /** Seconds they change into a 049-2, lying there */
+  morphSecs: 2.5,
+  /** What they become, chosen by `w.gameTime.random()` so `lockstep` replays it */
+  turnInto: ["scp-049-2a", "scp-049-2b"],
+} as const;
+
+/** scp-049-2's clumsy claw (`act … attack:`): it hurts, nothing more */
+export const clawConfig = {
+  /** Metres past both radii it walks up to */
+  reachGap: 0.25,
+  /** Metres apart, scaled by its width, its hands meet their chest */
+  contactAt: 0.55,
+  /** Seconds into `attack_claw` its hands land */
+  hitSecs: 0.5,
+} as const;
+
+/** One walking after another, knowing where they are (`act … follow:`) — see `npc-follow` */
+export const followConfig = {
+  /** Metres off, with a clear line, at which they stop and wait, facing them */
+  gap: 1.2,
+  /** Metres further off they must get before the follower sets off again */
+  resumeBy: 0.5,
+  /** Metres the target must move from the walk's target, and seconds between, before it is re-aimed */
+  reaimBy: 0.4,
+  reaimSecs: 0.25,
+  /** Seconds before a blocked walk is tried again */
+  retrySecs: 0.5,
+} as const;
+
+/** scp-096's rage and maul (`act … attack:`): it screams, sprints at them and tears them down — see `docs/scp-attacks.md` */
+export const maulConfig = {
+  /** Clip set it wears whilst raging, e.g. `scp_096_rage_run` */
+  rageSet: "scp_096_rage",
+  /** Its agent's pace whilst raging, times its own */
+  sprintScale: 1.6,
+  /** Its agent's radius whilst it sprints, past its reach, so the crowd keeps walkers off its arms */
+  rageRadius: 0.6,
+  /** Metres within which others are moved off before it screams, its arms raised */
+  screamClear: 0.8,
+  /** Metres ahead within which those its body would meet are knocked aside as it sprints */
+  pushAhead: 1,
+  /** Seconds held up before anyone touching it is knocked away, and before one knocked aside may be again */
+  stallSecs: 0.4,
+  repushSecs: 1.5,
+  /** Metres they stumble aside */
+  pushBy: 0.9,
+  /** Seconds it glides into the clip's own gap, turning to them */
+  glideSecs: 0.3,
+  /** Seconds the victim takes to ease into their place, facing it */
+  settleSecs: 0.5,
+  /** Seconds into `attack_maul` its hands seize them: after this, nothing saves them */
+  seizeSecs: 0.35,
+  /** Seconds into it that it lets go, and they fall dead */
+  letGoSecs: 2.5,
+} as const;
+
+/** scp-035's mask, its skin's face overlay, worn by it or as a remap, and its passing (`act … attack:`) — see `docs/scp-attacks.md` */
+export const maskConfig = {
+  remap: "face+:scp-035",
+  skinKey: "scp-035",
+  /** Seconds it glides into the clip's own gap, turning to them */
+  glideSecs: 0.3,
+  /** Seconds the victim takes to ease into their place, facing it */
+  settleSecs: 0.5,
+  /** Seconds into `attack_mask` its hands meet their face */
+  gripSecs: 0.6,
+  /** Seconds into it the faces meet, the mask passing from one to the other */
+  passSecs: [1.8, 2.4],
+  /** Seconds into it the new host's decay fades in, as a host's always is */
+  decaySecs: [1.8, 3.6],
+  /** Seconds into it the old host, the mask gone, lets go */
+  limpSecs: 2.6,
+  /** Seconds they then stand dazed, as they were, before going brain dead */
+  dazeSecs: 0.8,
+  /** Seconds the brain dead clips fade in over: their head sinks slowly */
+  brainDeadFadeSecs: 1.5,
+  /** Radians off facing it past which they are grabbed and turned first (`attack_grab_turn`), else eased round */
+  grabOver: 0.6,
+} as const;
+
+/**
+ * A skin's parts: each one's base and overlay as `[x, y, width, height]` of its 64px layout, `all` the whole.
+ * Each skin is a layer of the texture array, so a part is the same in each — see `npc.remapSkin`
+ */
+export const skinParts = {
+  all: { base: [0, 0, 64, 64], overlay: null },
+  head: { base: [0, 0, 32, 16], overlay: [32, 0, 32, 16] },
+  face: { base: [8, 8, 8, 8], overlay: [40, 8, 8, 8] },
+  body: { base: [16, 16, 24, 16], overlay: [16, 32, 24, 16] },
+  rightArm: { base: [40, 16, 16, 16], overlay: [40, 32, 16, 16] },
+  leftArm: { base: [32, 48, 16, 16], overlay: [48, 48, 16, 16] },
+  rightLeg: { base: [0, 16, 16, 16], overlay: [0, 32, 16, 16] },
+  leftLeg: { base: [16, 48, 16, 16], overlay: [0, 48, 16, 16] },
+} as const;
+
+/** Parts named together in a skin remap */
+export const skinPartGroups = { arms: ["rightArm", "leftArm"], legs: ["rightLeg", "leftLeg"] } as const;
+
+export type SkinPart = keyof typeof skinParts;
+export type SkinLayer = "base" | "overlay";
+
+/** The most skin patches an npc shows at once: a part's layer each */
+export const maxSkinPatches = 16;
 
 /** Ghost and static: a shot passes through them, as they become a stipple or a dot screen — see `NpcGhost` */
 export const ghostConfig = {
@@ -700,7 +937,20 @@ export const fadeSecs: Record<
   keyof typeof fromAnimationClipKey,
   Partial<Record<keyof typeof fromAnimationClipKey, number>>
 > = {
+  attack_claw: {},
+  attack_engulf: {},
+  attack_engulf_victim: {},
+  attack_grab_turn: {},
+  attack_grab_turn_victim: {},
+  attack_grab_turn_mirror: {},
+  attack_grab_turn_mirror_victim: {},
+  attack_mask: {},
+  attack_mask_victim: {},
+  attack_maul: {},
+  attack_maul_victim: {},
   attack_shove: {},
+  attack_touch: {},
+  attack_touch_victim: {},
   attack_brace_back_victim: {},
   attack_brace_forward_victim: {},
   attack_brace_left_victim: {},
@@ -714,6 +964,11 @@ export const fadeSecs: Record<
   attack_stumble_left_loop_victim: {},
   attack_stumble_right_loop_victim: {},
   backwards: { crouch_half_backwards: halfCrouchFadeSecs },
+  brain_dead_backwards: {},
+  brain_dead_breathe: {},
+  brain_dead_strafe_left: {},
+  brain_dead_strafe_right: {},
+  brain_dead_walk: {},
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
   check_wrist: {},
   collapse: { collapsed: 0 },
@@ -736,8 +991,12 @@ export const fadeSecs: Record<
   crouch_walk: {},
   die_back: {},
   die_back_mirror: {},
+  die_brain_dead: {},
+  die_brain_dead_mirror: {},
   die_forward: {},
   die_forward_mirror: {},
+  die_side: {},
+  die_side_mirror: {},
   drop: {},
   drop_left: {},
   duck: {},
@@ -745,6 +1004,8 @@ export const fadeSecs: Record<
   get_up_back_mirror: {},
   get_up_forward: {},
   get_up_forward_mirror: {},
+  get_up_side: {},
+  get_up_side_mirror: {},
   idle: { shuffle: 0.15, shuffle_step: 0.2 },
   lie: { lie_left: 0.5, lie_right: 0.5 },
   lie_left: { lie: 0.5, lie_right: 0.6 },
@@ -785,7 +1046,10 @@ export const fadeSecs: Record<
   scp_096_backwards: {},
   scp_096_breathe: {},
   scp_096_breathe_avoid: {},
+  scp_096_rage_breathe: {},
+  scp_096_rage_run: {},
   scp_096_run: {},
+  scp_096_scream: {},
   scp_096_shuffle: {},
   scp_096_strafe_left: {},
   scp_096_strafe_right: {},
@@ -809,8 +1073,6 @@ export const fadeSecs: Record<
   scp_610_walk: {},
   scp_682_breathe: {},
   scp_682_walk: {},
-  scp_939_breathe: {},
-  scp_939_walk: {},
   shower: {},
   shrug: {},
   // brief, so it must fade quickly to be seen at all
@@ -1050,10 +1312,30 @@ export const strafeEaseSecs = 0.25;
 export const duckConfig = { fadeSecs: 0.25 };
 
 /** A leaning skin's lean back (`tickLean`): the share of it whilst walking or running free. Attacking or holding someone, all of it */
-export const uprightConfig = { moving: 0.35 };
+export const uprightConfig = {
+  moving: 0.35,
+  /** Metres of floor ahead, times their height, under which a leaning skin draws up: its hunch would reach a wall or shut door */
+  wallRoom: 0.45,
+};
 
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;
+
+/** An engulf (`act scp-017 attack:`): it leaps onto its victim as them, then darkens and they are gone — see `docs/scp-attacks.md` */
+export const engulfConfig = {
+  /** Metres between their middles it leaps from */
+  leapFrom: 1,
+  /** Seconds into `attack_engulf` it leaps, landing on them as them */
+  leapSecs: [0.25, 0.75],
+  /** Its size over theirs, so their surfaces never meet and flicker */
+  coverBy: 1.02,
+  /** The share of its pixels dropped as it lands */
+  clearBy: 0.8,
+  /** Seconds into it that it darkens solid, their struggle slowing to a stop. Then they are gone */
+  solidSecs: [1.9, 2.5],
+  /** Seconds into it that it shrinks back */
+  shrinkSecs: [2.75, 3.3],
+} as const;
 
 /** A shove (`act … shove:`), and the stumble or fall it causes — see `docs/scp-attacks.md` */
 export const shoveConfig = {
@@ -1096,6 +1378,10 @@ export const shoveConfig = {
   knockOnBy: 0.4,
   /** Seconds a shove `down` leaves them on the floor, on game time */
   downSecs: 3,
+  /** How far through its stumble a shove `down` or `kill` falls, still moving */
+  fallAt: 0.5,
+  /** Metres one knocked off a corpse may go before falling, the least that clears it first — see `knockOff` */
+  clearBy: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
 } as const;
 
 /** The frame a statue holds of an attacker's clip, never seen to move — see `npc.isStatue` */

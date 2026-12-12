@@ -8,10 +8,19 @@ import { corpseColliderKey } from "./physics-bijection";
  * Where a corpse lies, along their side then ahead from `x, z` as they face `ry`.
  * `hull` is their whole footprint, and `parts` each part's, with its height.
  */
-export type CorpseBody = { x: number; z: number; ry: number; hull: THREE.Vector2[]; parts: CorpsePart[] };
+export type CorpseBody = {
+  x: number;
+  z: number;
+  ry: number;
+  hull: THREE.Vector2[];
+  box: THREE.Box2;
+  /** Its highest part's height: as a uniform cuboid, for whoever is out of sight */
+  top: number;
+  parts: CorpsePart[];
+};
 
-/** One part of a corpse's footprint, e.g. a shin, and its height */
-export type CorpsePart = { hull: THREE.Vector2[]; top: number };
+/** One part of a corpse's footprint, e.g. a shin, its height, and the box round it: a point outside skips its hull */
+export type CorpsePart = { hull: THREE.Vector2[]; top: number; box: THREE.Box2 };
 
 /** Where `npc`'s body lies, fitted round their parts as posed, e.g. a corpse's. `null` if none is found */
 export function bodyOf(npc: Npc): null | CorpseBody {
@@ -23,7 +32,7 @@ export function bodyOf(npc: Npc): null | CorpseBody {
     const found = bodyPart(npc, name);
     if (found === null) continue;
     const { min, max } = found.box;
-    const [corners, part] = [[] as THREE.Vector2[], { hull: [] as THREE.Vector2[], top: 0 }];
+    const [corners, part] = [[] as THREE.Vector2[], { hull: [] as THREE.Vector2[], top: 0, box: new THREE.Box2() }];
     for (let i = 0; i < 8; i++) {
       const p = tmpCorner.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z);
       p.applyMatrix4(found.bone.matrixWorld);
@@ -31,13 +40,17 @@ export function bodyOf(npc: Npc): null | CorpseBody {
       part.top = Math.max(part.top, p.y);
     }
     part.hull = convexHull(corners);
+    part.box.setFromPoints(part.hull);
     points.push(...corners);
     parts.push(part);
     if (name === "head") head = part;
   }
   // a big head would have them stand high on it
   if (head !== null) head.top = Math.min(head.top, Math.max(...parts.filter((p) => p !== head).map((p) => p.top)));
-  return points.length === 0 ? null : { x, z, ry, hull: convexHull(points), parts };
+  if (points.length === 0) return null;
+  const hull = convexHull(points);
+  const top = Math.max(...parts.map((p) => p.top));
+  return { x, z, ry, hull, box: new THREE.Box2().setFromPoints(hull), top, parts };
 }
 
 /** The physics worker's message for a sensor round where `npcKey`'s corpse lies */
@@ -97,13 +110,16 @@ export function bodyCrosses(body: CorpseBody, from: Geom.VectJson, way: Geom.Vec
 /** How far up a body's ramp `at` is: `0` off it, `1` from `ramp` inside its edge */
 export function upRamp(hull: THREE.Vector2[], at: THREE.Vector2) {
   let depth = Infinity;
-  for (let i = 0; i < hull.length; i++) {
-    const [a, b] = [hull[i], hull[(i + 1) % hull.length]];
-    const [ex, ey] = [b.x - a.x, b.y - a.y];
+  for (let i = 0, n = hull.length; i < n; i++) {
+    const a = hull[i];
+    const b = hull[i + 1 === n ? 0 : i + 1];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
     // anticlockwise, so its inside is on each edge's left
-    const d = (ex * (at.y - a.y) - ey * (at.x - a.x)) / Math.hypot(ex, ey);
-    if (d <= 0) return 0; // outside, as most points are
-    depth = Math.min(depth, d);
+    const cross = ex * (at.y - a.y) - ey * (at.x - a.x);
+    if (cross <= 0) return 0; // outside, as most points are
+    const d = cross / Math.sqrt(ex * ex + ey * ey);
+    if (d < depth) depth = d;
   }
   const u = THREE.MathUtils.clamp(depth / corpseConfig.ramp, 0, 1);
   return u * u * (3 - 2 * u);

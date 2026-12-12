@@ -6,21 +6,62 @@
   - 🚧 npc-controls
 
 - 🚧 add SCP articles
-  - in same style with link to wiki
+  - in similar style with link to wiki
   - 🚧 scp-173
 
 - refine mocked psi actions
   - tell them to crouch/walk-backwards/strafe-left/right
-- group motion examples
-  - not bootable so not default
-  - demo 1: wait for picks for each selected npc
-  - demo 2: only one pick and all move to same relative vector
 
-- easier to make an npc look
+- 🚧 easier to make an npc look/aim
   - ✅ `look at:rob kate`
   - ✅ `setPlayer kate`
-  - other methods?
-- easier to make an npc aim and fire at another npc or point
+  - ✅ `look at:rob kate with:head`
+    - looks once with head
+  - ✅ `watch rob with:kate`
+    - looks continually with whole body
+  - ✅ `watch rob with:kate via:head`
+    - looks continually with head
+  - ✅ `aim at:rob kate with:hand`
+  - ✅ `point at:rob kate`
+    - ✅ BUG i.e. does not take length of phaser into account whilst equipped
+    - should rotate body too?
+  - ✅ `aim at:rob medic-{0..5}`
+  - ✅ `fire medic-1`
+  - 🚧 alt look ui
+
+- 🚧 SCP attacks, one each
+  - ✅ scp-017 (shadow, small): engulf, leaps on as them, see-through, then darkens and they are gone
+    - also `act kate mimic:mtf-1`
+  - 🚧 scp-035 (mask): possess, both hands to the victim's face
+  - scp-049 (plague doctor): a touch to the chest, and the victim drops dead
+  - scp-049-2a / 2b (zombies): one shared clip, grab and claw or bite
+  - scp-096 (shy guy): maul, a frenzied flurry, the victim torn down
+  - scp-106 (old man): grab and drag the victim down into the floor
+  - scp-1000 (bigfoot): slam or crush
+  - scp-1471 (dog-like): pounce and pin
+  - scp-173 (statue): neck snap, held as one frame
+  - scp-650 (statue, uses 173's clips): harmless in lore, maybe a looming pose or none
+  - scp-457 (fire man): burning grab, the victim catching fire
+  - scp-610 (flesh): an infecting grab or spray
+  - scp-682 (reptile): already has shove, add a bite or maul
+
+- lockstep should support player better
+- drop fast strafe?
+- minimal audio extension
+- go through console warns
+- lie look puts head back down when look behind
+
+- icon to indicate stand/half-crouch/crouch also for mobile toggle
+- blue laser dot when not over someone?
+- SkipNet avoidance ui: succinct tooltips
+  - ideally discard some inputs
+  - could try to remove some Phasers parameters
+- try extending physics bodies a bit
+- 🚧 fix for multiple tabs open overwriting saves
+
+- support basic multi-move: when multiple selected non-last-picked go to same room
+- support `spawn mtf-2 scp-106 at:$( pick 2 )`
+- light-theme needs to be darker?
 
 After vid:
 
@@ -40,6 +81,8 @@ After vid:
 - hand-to-hand attacks?
   - grabbing
   - slashing
+- `lockstep` and player?
+- currently a right-angle crossing is left to navcat's avoidance
 
 ## World
 

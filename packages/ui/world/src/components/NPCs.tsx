@@ -20,7 +20,7 @@ import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 // deep import: the `Addons.js` barrel drags all 268 example modules into the bundle
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
-import { uniform } from "three/tsl";
+import { uniform, uniformArray } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { AssetsSkinManifestSchema, type AssetsSkinManifestType, type SkinSheetEntry } from "../assets.schema";
 import { npcDims, skinSliceDims } from "../const.both";
@@ -42,6 +42,7 @@ import {
   npcSpawnConfig,
   passerConfig,
   poseConfig,
+  uprightConfig,
 } from "../const.npc";
 import type { ShapedBody } from "../service/body-shape";
 import { mirrorClip } from "../service/clips";
@@ -65,8 +66,9 @@ import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
 import { emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
-import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces } from "./npc-material";
+import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces, skinCellPartIds, wornBits } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
 import { pastVia } from "./npc-walk";
 import useNearbyNpcs from "./use-nearby-npcs";
@@ -80,6 +82,7 @@ export default function NPCs() {
       clips: mapValues(fromAnimationClipKey, () => emptyAnimationClip),
       headYByPose: mapValues(fromAnimationClipKey, () => 0),
       shapeCache: new Map(),
+      fxMaps: new NpcFxMaps(),
       crowd: crowdApi.create(npcDims.maxAgentRadius),
       fold: true,
       defaultSkinKey: "medic-0",
@@ -88,6 +91,8 @@ export default function NPCs() {
       dimNode: uniform(w.npcBrightness),
       ambientNode: uniform(w.getTheme().npcs.ambient),
       sameRoomNode: uniform(w.getTheme().npcs.sameRoom),
+      skinCellParts: uniformArray(skinCellPartIds, "float"),
+      skinWorn: uniformArray(new Array<number>(maxSkinLayers).fill(0), "float"),
       playerRoom: neverShownSlot,
       gltf: null,
       gltfHash: 0,
@@ -144,7 +149,18 @@ export default function NPCs() {
       },
       createMaterials(pickId, skinIndex) {
         const { ambientNode: ambient, dimNode: dim, sameRoomNode: sameRoom } = state;
-        const mat = createNpcMaterial(w, pickId, skinIndex, { ambient, dim, sameRoom });
+        const fxMap = (kind: FxMapKind) => state.fxMaps.node(kind);
+        const fxReady = (kind: FxMapKind) => state.fxMaps.ready(kind);
+        const { skinCellParts, skinWorn } = state;
+        const mat = createNpcMaterial(w, pickId, skinIndex, {
+          ambient,
+          dim,
+          sameRoom,
+          fxMap,
+          fxReady,
+          skinCellParts,
+          skinWorn,
+        });
         setOverlayBackfaces(mat, state.getSkinMeta(state.getSkinKeyBySkinIndex(skinIndex) ?? ""));
         return mat;
       },
@@ -215,6 +231,8 @@ export default function NPCs() {
          */
         swapNpcClasses(Object.values(state.npc));
         if (newGltf === true) state.shapeCache.clear();
+        Object.setPrototypeOf(state.fxMaps, NpcFxMaps.prototype); // bakes by the latest code
+        state.fxMaps.reset(w);
         for (const npc of Object.values(state.npc)) {
           // `NpcInstance` carries their position and rotation over to the new mesh
           if (newGltf === true) {
@@ -728,6 +746,7 @@ export default function NPCs() {
         mat.fxKind.value = npc.fxKind?.value ?? 0; // undefined on an npc from before hmr
         mat.fxAmount.value = npc.fxAmount?.value ?? 1;
         Object.assign(npc, mat);
+        npc.syncSkinPatches?.(); // fresh uniforms, but their patches stay
         npc.epochMs = Date.now(); // invalidate React.Memo
       },
       async spawn({ npcKey, at, as: skinPrefix, angle, facing, dead = false }) {
@@ -855,35 +874,37 @@ export default function NPCs() {
         return others.find((o) => o !== undefined && o.anim.dead !== true && o.anim.posture !== "lie");
       },
       wallAhead(npc) {
-        const { wallRoom, wallSecs, wallMoved, wallTurned } = passerConfig;
         // raised, the arm's cast says what is ahead, so no ray is cast: low cover a half-crouched gun clears is none
-        const byArm = w.phasers?.wallAhead(npc, wallRoom) ?? null;
-        if (byArm !== null) return byArm;
+        return w.phasers?.wallAhead(npc, passerConfig.wallRoom) ?? state.roomAheadOf(npc) < passerConfig.wallRoom;
+      },
+      roomAheadOf(npc) {
+        const { wallCast, wallSecs, wallMoved, wallTurned } = passerConfig;
         const { key, nodeRef, point, rotation } = npc;
-        if (nodeRef === null) return false;
+        if (nodeRef === null) return Infinity;
         const now = w.gameTime.now();
         /** Doors near them open now: one closing (or opening) makes them cast again at once */
         let doors = 0;
         for (const gdKey of w.e.npcToDoors[key]?.nearby ?? []) if (w.door.byKey[gdKey]?.open === true) doors++;
         const cast = state.wallCasts.get(key);
         const still =
-          cast !== undefined &&
+          cast?.room !== undefined && // unset before hmr
           cast.doors === doors &&
           (now - cast.at < wallSecs ||
             (Math.hypot(point.x - cast.x, point.y - cast.y) < wallMoved &&
               Math.abs(deltaAngle(cast.ry, rotation.y)) < wallTurned));
-        if (still === true) return cast.walled;
+        if (still === true) return cast.room;
         const facing = { x: -Math.sin(rotation.y), y: -Math.cos(rotation.y) };
-        const walled = npc.roomAhead(point, nodeRef, wallRoom, facing, facing, npc.openDoorsFilter).room < wallRoom;
-        const next = { x: point.x, y: point.y, ry: rotation.y, at: now, doors, walled };
+        const { room } = npc.roomAhead(point, nodeRef, wallCast, facing, facing, npc.openDoorsFilter);
+        const next = { x: point.x, y: point.y, ry: rotation.y, at: now, doors, room };
         if (cast === undefined) state.wallCasts.set(key, next);
         else Object.assign(cast, next);
-        return walled;
+        return room;
       },
       syncCloseAhead(npc) {
         const idle = npc.uprightIdle;
         if (idle === null) return;
-        if (state.whoInBox(npc, "upright") !== undefined) {
+        const walled = state.roomAheadOf(npc) < uprightConfig.wallRoom * npc.heightScale;
+        if (walled || state.whoInBox(npc, "upright") !== undefined) {
           idle.until = w.gameTime.now() + poseConfig.holdSecs;
         }
       },
@@ -1082,10 +1103,12 @@ export default function NPCs() {
     // an added skin shifts the indices, so each npc keeps theirs by key
     const skinKeys = Object.values(state.npc).map((npc) => [npc, state.getSkinKeyBySkinIndex(npc.skinIndex)] as const);
     state.skin = { entries: Object.values(w.sheets.skin), manifest: queryData.skinManifest };
+    for (const [i, { key }] of state.skin.entries.entries()) state.skinWorn.array[i] = wornBits(state.getSkinMeta(key));
     for (const [npc, skinKey] of skinKeys) {
       if (skinKey === null) continue;
       npc.setSkin(skinKey);
       npc.syncSkinClips?.(); // their skin's meta may have changed, its key not
+      npc.syncSkinPatches?.(); // the skins' layers may have moved
     }
     w.setNextPending({ gltf: false, skins: false });
   }, [queryData]);
@@ -1113,6 +1136,8 @@ export type State = {
   headYByPose: Record<AnimationClipKey, number>;
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
   shapeCache: Map<string, ShapedBody>;
+  /** Effects baked on first use, e.g. `decay` — see `NpcFxMaps` */
+  fxMaps: NpcFxMaps;
   crowd: crowdApi.Crowd;
   /** Whether walkers fold round whom they touch: jsh `sidestep` turns it off, making way itself (`docs/navcat.md`) */
   fold: boolean;
@@ -1126,6 +1151,10 @@ export type State = {
   ambientNode: THREE.UniformNode<"float", number>;
   /** The exposure added to those in the player's room, from `theme.npcs.sameRoom` */
   sameRoomNode: THREE.UniformNode<"float", number>;
+  /** Each 4px cell of the skin layout's part, shared by every npc material — see `skinCellPartIds` */
+  skinCellParts: ReturnType<typeof uniformArray<"float">>;
+  /** Each skin layer's worn parts, not flesh — see `wornBits` */
+  skinWorn: ReturnType<typeof uniformArray<"float">>;
   /** The player's room slot, so those in it are lit more — see `syncNpcRoomSlots` and `NpcAnimation.tickRoomLit` */
   playerRoom: number;
   gltf: GLTF | null;
@@ -1169,7 +1198,7 @@ export type State = {
   /** Who is lowered for someone or a wall close ahead, by npcKey: when someone was last there, `-Infinity` if only a wall */
   loweredFor: Map<string, number>;
   /** Each half crouched npc's last wall cast, by npcKey: where they stood and faced, when, doors near them open, and the wall */
-  wallCasts: Map<string, { x: number; y: number; ry: number; at: number; doors: number; walled: boolean }>;
+  wallCasts: Map<string, { x: number; y: number; ry: number; at: number; doors: number; room: number }>;
   tickResolvers: (() => void)[];
 
   /** A fresh mesh cloned from `gltf`, with its own skeleton and the label quad merged in */
@@ -1193,9 +1222,11 @@ export type State = {
   lowerForPasser(npc: Npc): void;
   /** Someone in their `kind` of box, as the worker last found, neither dead nor lying */
   whoInBox(npc: Npc, kind: (typeof npcBoxKinds)[number]): undefined | Npc;
-  /** Whether a wall, jamb or shut door is close in front: by their raised arm's cast, else a ray cast again once moved or turned, every `wallSecs` */
+  /** Metres of floor in front before a wall, jamb or shut door, up to `wallCast`: a ray cast again once moved or turned, every `wallSecs` */
+  roomAheadOf(npc: Npc): number;
+  /** Whether a wall, jamb or shut door is close in front: by their raised arm's cast, else `roomAheadOf` */
   wallAhead(npc: Npc): boolean;
-  /** Notes whether someone stands close ahead (`uprightIdle.until`), for `tickLean` */
+  /** Notes whether someone, a wall or a shut door is close ahead (`uprightIdle.until`), for `tickLean` */
   syncCloseAhead(npc: Npc): void;
   /** Keeps every npc's `mrtNode` in step with `w.view.npcMaskMrt` */
   syncOutlineMask(): void;
@@ -1482,3 +1513,6 @@ const boxesByKind = {
 };
 /** `[from, to, side]` of each, ordered as `npcBoxKinds`, for the worker */
 const boxSizes = npcBoxKinds.flatMap((kind) => [boxesByKind[kind].from, boxesByKind[kind].to, boxesByKind[kind].side]);
+
+/** The most skin layers whose worn parts the npc material reads */
+const maxSkinLayers = 256;

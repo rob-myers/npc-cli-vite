@@ -15,6 +15,7 @@ const WATCH_DECOR_SVGS_PATH = path.join(PROJECT_ROOT, "scripts/src/service/watch
 const WATCH_SKIN_PNGS_PATH = path.join(PROJECT_ROOT, "scripts/src/service/watch-skin-pngs.ts");
 const WATCH_SKIN_SVGS_PATH = path.join(PROJECT_ROOT, "scripts/src/service/watch-skin-svgs.ts");
 const WATCH_CURRENT_GLTF_PATH = path.join(PROJECT_ROOT, "scripts/src/service/watch-current-gltf.ts");
+const WATCH_FX_SVGS_PATH = path.join(PROJECT_ROOT, "scripts/src/service/watch-fx-svgs.ts");
 const ICON_DIR = path.join(PROJECT_ROOT, "packages/media/src/icon");
 const ASSETS_JSON_PATH = path.join(PUBLIC_DIR, "assets.json");
 const THEME_JSON_PATH = path.join(PUBLIC_DIR, "theme.json");
@@ -42,6 +43,12 @@ export function watchAssetsPlugin(): Plugin {
        */
       server.ssrLoadModule(WATCH_SKIN_SVGS_PATH).then((mod) => {
         (mod as typeof import("./service/watch-skin-svgs")).watchSkinSvgs(server);
+      });
+      /**
+       * can edit /public/fx/*.svg and see an npc effect bake again
+       */
+      server.ssrLoadModule(WATCH_FX_SVGS_PATH).then((mod) => {
+        (mod as typeof import("./service/watch-fx-svgs")).watchFxSvgs(server);
       });
       /**
        * can export current.gltf from Blockbench and see changes in world

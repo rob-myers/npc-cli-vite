@@ -418,6 +418,7 @@ Its pain clip plays once. After a `hit` they go back to rest, or to what they we
 
 - A head shot's clip ends slumped, so goes straight on.
 - `collapse` (1.65s) is a stunned sway, then the left knee gives and they sink where they stand. It ends on `collapsed`'s first frame, so goes straight on. Their eyes are `scared` from then until released.
+- Put down stood where a corpse lies, so `collapse` would sit them on it (`sinkClear`, `hitConfig.sinkFoot`), they are knocked off it as a shove `down` would along the shot (`knockOff`): they stumble, fall over as the dead do, alive, and lie out cold `downSecs` (3s), eyes shut. Then they get up only as far as sitting (`deathConfig.sitUpSecs`) and sink into `collapsed` (`anim.sitUp`).
 - A hurt clip fades in over `hitConfig.fadeInSecs`, so its first jolt reads.
 - Collapsed, the right forearm lies across the lap, so a gun in hand stays clear of others' feet.
 - Pacified or collapsed lasts until released: `pose npc-0 as:breathe`, or `as:sit` / `as:lie`.

@@ -4,6 +4,7 @@ import {
   doorVoices,
   type Footfall,
   getAudio,
+  type HoldKey,
   isDoorVoice,
   isSfxKey,
   isStepSet,
@@ -236,6 +237,7 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
     }
     for (const npc of heard) {
       syncCharge(w, npc, charges);
+      syncScp(w, npc, player);
       if (npc.group == null) continue;
       // sat or lain, a foot moving is no step, as rolling over in bed: read afresh once up
       if (npc.isNotStanding()) {
@@ -270,7 +272,7 @@ const bootWaitMs = 60000;
 function npcsInReach(w: JshCli.WorldState, player: JshCli.Npc) {
   const { x, z } = player.position;
   return w.npc.near
-    .inReach(player.key)
+    .inReach(player.key, hearConfig.doors)
     .filter((npc) => npc !== player)
     .map((npc) => ({ npc, dist: Math.hypot(npc.position.x - x, npc.position.z - z) }))
     .filter(({ dist }) => dist < hearConfig.reachMetres)
@@ -293,6 +295,54 @@ function syncCharge(w: JshCli.WorldState, npc: JshCli.Npc, charges: Map<string, 
     if (w.phasers?.isCooling(npc.key) === true) getAudio().sfx("cool", { ...heardAt(w, npc.position), amount: was });
   }
 }
+
+/**
+ * An SCP near the player, by its skin or scp-035's mask, louder moving, and its attack as the clip plays.
+ * Fading steeply with distance, gone by `scpHearMetres`
+ */
+function syncScp(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
+  const voice =
+    scpVoices[npc.clipsFrom ?? ""] ?? scpVoices[npc.skinKey ?? ""] ?? (scp035(npc) ? scpVoices["scp-035"] : undefined);
+  if (voice === undefined || npc.anim.dead) return;
+  const dist = Math.hypot(npc.position.x - player.position.x, npc.position.z - player.position.z);
+  const near = Math.max(0, 1 - dist / hearConfig.scpHearMetres);
+  if (near === 0) return;
+  const at = heardAt(w, npc.position);
+  at.gain *= near * near; // a fresh object each call, so scaled in place
+  // attacking, as far through its clip
+  const attack = scpAttacks[npc.anim.pose];
+  const acting = attack && npc.anim.mixer.existingAction(npc.clips[npc.anim.pose]);
+  if (attack && acting)
+    getAudio().hold(attack, npc.key, {
+      level: Math.min(1, acting.time / acting.getClip().duration),
+      ...at,
+      pick: voice.pick,
+    });
+  const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
+  const level = Math.min(1, Math.hypot(vx, vz) / hearConfig.scpFullSpeed);
+  getAudio().hold(voice.key, npc.key, { level, ...at, pick: voice.pick });
+}
+
+/** Each SCP's held voice by its clip set, else its skin, and which of it */
+const scpVoices: Record<string, { key: HoldKey; pick?: number }> = {
+  "scp-017": { key: "shadow" },
+  "scp-035": { key: "decay" },
+  "scp-049": { key: "doctor" },
+  "scp-049-2a": { key: "ghoul", pick: 0 },
+  "scp-049-2b": { key: "ghoul", pick: 1 },
+  "scp-096": { key: "sobs" },
+  scp_096_rage: { key: "wail" }, // `maulConfig.rageSet`
+};
+
+/** Each SCP attack's held voice by its clip */
+const scpAttacks: Partial<Record<string, HoldKey>> = {
+  attack_engulf: "engulf",
+  attack_claw: "claw",
+  attack_maul: "maul",
+};
+
+/** Whether `npc` is scp-035: its skin, or wearing its mask */
+const scp035 = (npc: JshCli.Npc) => npc.skinKey === "scp-035" || npc.skinRemap.includes(":scp-035");
 
 /** `npc`'s footfall as the player hears it: quieter, fading out by `hearMetres`, panned across the view */
 function heardFrom(w: JshCli.WorldState, player: JshCli.Npc, npc: JshCli.Npc, footfall: Footfall): Footfall {
@@ -365,6 +415,9 @@ function doorsInReach(w: JshCli.WorldState, player: JshCli.Npc) {
 }
 
 const hearConfig = {
+  /** Metres a second at which an SCP is heard moving fully, and beyond which it is not heard — see `syncScp` */
+  scpFullSpeed: 1.5,
+  scpHearMetres: 8,
   /** How often the npcs near the player are found, in game seconds */
   everySecs: 0.5,
   /** Beyond this, an npc's steps are not heard */
@@ -373,6 +426,8 @@ const hearConfig = {
   maxNear: 6,
   /** Beyond this, an npc's other sounds are not heard, as their phaser */
   reachMetres: 20,
+  /** Doors away, through doors seen through, that npcs are heard from, e.g. across a small room between two */
+  doors: 2,
   /** Whilst the desk chooses `random`, the share of psi raised to the choir, else to a chant */
   choirShare: 0.2,
   /** Game seconds before a door refusing someone is heard again */

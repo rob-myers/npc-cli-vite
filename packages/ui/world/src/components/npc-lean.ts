@@ -56,13 +56,14 @@ function syncUprightIdle(anim: NpcAnimation, idle: NonNullable<Npc["uprightIdle"
 
 /**
  * The share of the lean back to add: all of it attacking, holding someone or with someone close ahead.
- * Else `uprightConfig.moving` whilst moving. None whilst the upright idle plays, as it is upright already
+ * Else `uprightConfig.moving` whilst on a shared gait, its own hunched already. None whilst the upright idle plays
  */
 function uprightShare(anim: NpcAnimation, idle: NonNullable<Npc["uprightIdle"]>) {
   if (anim.pose === defaultIdleAnimationClipKey && anim.idleClip === idle.drawn) return 0;
   if (anim.attack.acting !== null) return 1;
   if (idle.until > anim.w.gameTime.now()) return 1; // someone close ahead lately, e.g. stopping or turning: `syncCloseAhead`
-  return anim.moving === true ? uprightConfig.moving : 0;
+  const { npc, pose } = anim;
+  return anim.moving === true && npc.clips[pose] === npc.w.npc.clips[pose] ? uprightConfig.moving : 0;
 }
 
 /** Plays `clip` held at `secs`, added at `weight`, else stops it at nought */

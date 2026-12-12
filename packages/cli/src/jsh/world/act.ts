@@ -24,8 +24,20 @@ import { padded, parked } from "./pred";
  * act pad kate by:1
  * act pad kate rob walls:0.3 npcs:1
  * act kate nudge:rob
+ * act kate follow:rob
+ * act kate follow:rob fast gap:2
+ * act kill vic clip:die_side
+ * act revive vic
+ * act scp-017 attack:kate
+ * act d-0 attack:kate
+ * act scp-049 attack:kate
+ * act scp-049-2a attack:kate
+ * act scp-096 attack:kate
+ * act mtf-0 mimic:mtf-2
+ * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 shove:d-0
  * act scp-682 shove:d-0 down
+ * act scp-682 shove:d-0 kill
  * act scp-682 shove:d-0 wait
  * act scp-682 shove:d-0 by:2
  * act patrol test-patrol npc:guard-0 watch:rob
@@ -51,14 +63,21 @@ export async function act(ct: JshCli.RunArg) {
     () => ct.api.isRunning() === false,
     () => 1000 * ct.w.gameTime.now(),
   );
-  const rejectAll = (e: Error) => npcKeys.forEach((key) => ct.w.n[key]?.rejectAll(e));
+  /** Aborted with a pause or kill, as World work it started stops, e.g. a mask passing */
+  const stops = new Set<AbortController>();
+  const rejectAll = (e: Error) => {
+    npcKeys.forEach((key) => ct.w.n[key]?.rejectAll(e));
+    stops.forEach((stop) => stop.abort(e));
+  };
   const handlers = ct.api.handleStatus({
     cleanup: () => (task.cancel(), rejectAll(Error("killed"))),
     // paused by more than the World, which holds them itself, they stop, to go on once resumed
     onSuspend: () => (ct.api.isHeldOnlyBy("world") === false && rejectAll(Error("paused")), true),
   });
   try {
-    await task.run(() => found({ ct, npcKey: npcKeys[0] ?? "", npcKeys, task }, ct.api.jsArg(opts) as Opts, opts));
+    await task.run(() =>
+      found({ ct, npcKey: npcKeys[0] ?? "", npcKeys, task, stops }, ct.api.jsArg(opts) as Opts, opts),
+    );
   } finally {
     handlers.dispose();
   }
@@ -82,10 +101,13 @@ function parseAct([first, ...rest]: string[]) {
 
 /** `act <npc> <verb>:<value>`: the args each verb takes `value` as */
 const shorthands: Record<string, (value: string) => string[]> = {
+  attack: (value) => [`at:${value}`],
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
   face: (value) => [value],
+  follow: (value) => [`at:${value}`],
   hide: (value) => [`from:${value}`],
+  mimic: (value) => [`as:${value}`],
   nudge: (value) => [`from:${value}`],
   shove: (value) => [`at:${value}`],
 };
@@ -96,7 +118,7 @@ const severalVerbs = new Set(["park", "pad"]);
 const npclessVerbs = new Set(["patrol"]);
 
 /** What a verb runs with: its npc (the first of `npcKeys`), and a game-time task a kill cancels */
-type Ctx = { ct: JshCli.RunArg; npcKey: string; npcKeys: string[]; task: Task };
+type Ctx = { ct: JshCli.RunArg; npcKey: string; npcKeys: string[]; task: Task; stops: Set<AbortController> };
 type Opts = Record<string, undefined | string | number | boolean | unknown[]>;
 type Verb = (ctx: Ctx, opts: Opts, args: string[]) => Promise<void>;
 
@@ -180,7 +202,80 @@ const verbs: Record<string, Verb> = {
     await goTo(ctx, to);
   },
   /**
-   * `at:<npcKey> [by:<m>] [down] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over.
+   * `as:<npc or skin> [secs:<s>]`: a disguise. They take on its look over `secs` (1), and from halfway its clips.
+   * Killed, they ease back. No npc need wear the skin
+   */
+  async mimic(ctx, opts) {
+    const { w } = ctx.ct;
+    const as = String(opts.as ?? "");
+    const found = w.npc.findSkinKey(as); // the default skin if none matches
+    const skinKey = w.n[as]?.skinKey ?? (as !== "" && found.startsWith(as) ? found : null);
+    if (skinKey == null) throw Error(`${as}: no such npc or skin`);
+    const npc = w.npc.get(ctx.npcKey);
+    const rate = 1 / (typeof opts.secs === "number" && opts.secs > 0 ? opts.secs : 1);
+    const form = w.e.formOf(skinKey, { remap: w.n[as]?.skinRemap }); // their remap too
+    const tickKey = `mimic ${npc.key}`;
+    /** How far mimicked, `0` to `1`, and which way it goes */
+    const s = { u: 0, way: 1, at: w.gameTime.now() };
+    const tick = () => {
+      const now = w.gameTime.now();
+      s.u = Math.min(1, Math.max(0, s.u + s.way * rate * (now - s.at)));
+      s.at = now;
+      if (w.n[npc.key] === npc && (s.way > 0 || s.u > 0)) return w.e.morph(npc.key, form, s.u * s.u * (3 - 2 * s.u));
+      if (w.e.keyedTick.get(tickKey) === tick) w.e.keyedTick.delete(tickKey); // else a newer mimic's
+      if (w.n[npc.key] === npc) w.e.morph(npc.key, null);
+    };
+    w.e.addKeyedTick(tickKey, tick);
+    // killed, they ease back on the World's ticks, so it never waits on a pause
+    await ctx.task.until(() => false).finally(() => (s.way = -1));
+  },
+  /** `at:<npcKey> [fast] [gap:<m>]`: walks after them, knowing where they are, waiting `gap` off, until killed */
+  async follow(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const gap = opts.gap === undefined ? undefined : Number(opts.gap);
+    if (gap !== undefined && !(gap > 0)) throw Error("expected gap:<metres>");
+    const { w } = ctx.ct;
+    const at = w.npc.get(opts.at).key;
+    await resumable(ctx, (signal) => w.e.follow({ npcKey: ctx.npcKey, at, gap, fast: opts.fast === true, signal }));
+  },
+  /** `[clip:<clip>]`: falls dead at once by `clip`, a death clip, e.g. `die_side`, else as if shot in the chest */
+  async kill(ctx, opts) {
+    const { w } = ctx.ct;
+    const clip = opts.clip === undefined ? undefined : String(opts.clip);
+    if (clip !== undefined && !(clip.startsWith("die_") && clip in w.npc.clips)) throw Error(`${clip}: no such death`);
+    w.npc.get(ctx.npcKey).kill(clip as Parameters<JshCli.Npc["kill"]>[0]);
+  },
+  /** Dead or unconscious, they get up */
+  async revive(ctx) {
+    ctx.ct.w.npc.get(ctx.npcKey).revive();
+  },
+  /**
+   * `at:<npcKey>`: an SCP's own attack. The mask's wearer passes it on, else it goes by their skin.
+   * - scp-017 leaps onto `at` and becomes them, then darkens, and they are gone.
+   * - scp-035's mask passes to `at`, who shoves its old host dead.
+   * - scp-049 touches `at`, who dies and rises a 049-2.
+   * - scp-049-2 claws them.
+   * - scp-096 screams, sprints at them and mauls them dead.
+   *
+   * Paused before it lands, they let go, and begin again once resumed. The engulf runs on
+   */
+  async attack(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const { w } = ctx.ct;
+    const at = w.npc.get(opts.at).key;
+    if (w.e.wearsMask(ctx.npcKey)) return passMask(ctx, at);
+    const skinKey = w.npc.get(ctx.npcKey).skinKey ?? "";
+    if (skinKey === "scp-017") {
+      await settled(ctx, w.e.engulf({ npcKey: ctx.npcKey, at }));
+      return;
+    }
+    const run = attacks[skinKey];
+    if (run === undefined) throw Error(`${skinKey}: no attack`);
+    ctx.npcKeys.push(at); // so a pause or kill stops them too
+    await resumable(ctx, (signal) => run(w, { npcKey: ctx.npcKey, at, signal }));
+  },
+  /**
+   * `at:<npcKey> [by:<m>] [down] [kill] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over, `kill` dead.
    * Ends as it lands, else `wait` for its effect
    */
   async shove(ctx, opts) {
@@ -189,7 +284,8 @@ const verbs: Record<string, Verb> = {
     if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
     const { w } = ctx.ct;
     const at = w.npc.get(opts.at).key;
-    await settled(ctx, w.e.shove({ npcKey: ctx.npcKey, at, by, down: opts.down === true, wait: opts.wait === true }));
+    const [down, kill, wait] = [opts.down === true, opts.kill === true, opts.wait === true];
+    await resumable(ctx, (signal) => w.e.shove({ npcKey: ctx.npcKey, at, by, down, kill, wait, signal }));
   },
   /**
    * `[walls:<m>] [npcs:<m>]`: where there is room to walk right round them, from walls and doorways, and from others.
@@ -516,19 +612,41 @@ function nudgeFrom(ctx: Ctx, from: unknown, by: number): Geom.VectJson {
   return { x: x + by * Math.cos(angle), y: y + by * Math.sin(angle) };
 }
 
+/** Each SCP's own attack, by its skin — see `act attack` */
+const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => Promise<void>> = {
+  "scp-049": (w, opts) => w.e.touch(opts),
+  "scp-049-2a": (w, opts) => w.e.claw(opts),
+  "scp-049-2b": (w, opts) => w.e.claw(opts),
+  "scp-096": (w, opts) => w.e.maul(opts),
+};
+
+/** Seconds the mask's old host stands brain dead before its new host shoves them dead */
+const maskSlackSecs = 2.3;
+
+/** Wearing scp-035's mask, they pass it to `at`, who shoves them dead once brain dead */
+async function passMask(ctx: Ctx, at: string) {
+  const { w } = ctx.ct;
+  ctx.npcKeys.push(at); // so a pause or kill stops their shove too
+  await resumable(ctx, (signal) => w.e.mask({ npcKey: ctx.npcKey, at, signal }));
+  await waitSecs(ctx, maskSlackSecs);
+  await resumable(ctx, (signal) => w.e.shove({ npcKey: at, at: ctx.npcKey, kill: true, wait: true, signal }));
+}
+
 /** What `promise` resolves, unless the task is cancelled: with no timeout it never gives `undefined` */
 const settled = <T>(ctx: Ctx, promise: Promise<T>) => ctx.task.wait(promise) as Promise<T>;
 
-/** What `start` resolves, started again once resumed whenever a pause rejects it */
-async function resumable<T>(ctx: Ctx, start: () => Promise<T>): Promise<T> {
+/** What `start` resolves, started again once resumed whenever a pause rejects it. Its `signal` aborts on a pause or kill */
+async function resumable<T>(ctx: Ctx, start: (signal: AbortSignal) => Promise<T>): Promise<T> {
   while (true) {
+    const stop = new AbortController();
+    ctx.stops.add(stop);
     const ended = await settled(
       ctx,
-      start().then(
+      start(stop.signal).then(
         (value) => ({ value }),
         (e) => (isPaused(e) ? null : Promise.reject(e)),
       ),
-    );
+    ).finally(() => ctx.stops.delete(stop));
     if (ended !== null) return ended.value;
     await ctx.task.wait(ctx.ct.api.awaitResume());
   }

@@ -267,7 +267,8 @@
         "skinKey": "mtf-0",
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
-        "noEyes": true
+        "noEyes": true,
+        "immune": "scp-049"
       },
       "url": "https://namemc.com/skin/543f56fb2b80fc9a",
       "svgPath": "skin/mtf-0.svg"
@@ -280,6 +281,7 @@
         "skinKey": "mtf-1",
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
+        "immune": "scp-049",
         "eyes": {"open": [1, 4, 2, 1], "pupil": [2, 4, 1, 1]}
       },
       "url": "https://namemc.com/skin/e4d405deeb9ce415",
@@ -293,7 +295,8 @@
         "skinKey": "mtf-2",
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
-        "noEyes": true
+        "noEyes": true,
+        "immune": "scp-049"
       },
       "url": "https://namemc.com/skin/c447b8bcb6c785c0",
       "svgPath": "skin/mtf-2.svg"
@@ -434,7 +437,8 @@
         "skinKey": "scp-035",
         "prefix": "scp",
         "noEyes": true,
-        "clips": "scp_035"
+        "clips": "scp_035",
+        "worn": "face+"
       },
       "url": "https://namemc.com/skin/28c17d137a221e1d",
       "svgPath": "skin/scp-035.svg"
@@ -498,7 +502,8 @@
         "body": 0.6,
         "height": 1.25,
         "headDepth": 0.8,
-        "clips": "scp_096"
+        "clips": "scp_096",
+        "allAccess": true
       },
       "url": "https://namemc.com/skin/95fcf188bec2b0eb",
       "svgPath": "skin/scp-096.svg"
@@ -639,23 +644,6 @@
       },
       "url": "https://namemc.com/skin/1004d5c60ec753ee",
       "svgPath": "skin/scp-682.svg"
-    },
-    "scp-939": {
-      "key": "scp-939",
-      "id": "eed3c82055903f74",
-      "filename": "scp-939--eed3c82055903f74.png",
-      "meta": {
-        "skinKey": "scp-939",
-        "prefix": "scp",
-        "noEyes": true,
-        "height": 1.4,
-        "limbs": 0.7,
-        "taper": 0.4,
-        "clips": "scp_939",
-        "agentRadius": 1.75
-      },
-      "url": "https://namemc.com/skin/eed3c82055903f74",
-      "svgPath": "skin/scp-939.svg"
     }
   }
 }

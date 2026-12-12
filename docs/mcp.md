@@ -192,6 +192,7 @@ A banner near the top of the page, below a World's hud-toasts, says "mcp testing
   Claude's next call or the turn's end.
 - Claude can write the user a line under it, e.g. what a demo shows now: `__devMcp.getState().say(text)` from a
   `query` with `world: ""` (`null` clears it). It lasts until replaced or the turn ends.
+  Whilst the banner is down it does nothing, so jsh may call it, e.g. `debug_walks` naming each scenario.
 
 ### The user's own input
 
