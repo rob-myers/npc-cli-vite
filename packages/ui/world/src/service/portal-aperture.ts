@@ -1,6 +1,15 @@
-import { cameraFar, cameraNear, cameraPosition, float, uniformArray, viewZToLogarithmicDepth } from "three/tsl";
+import {
+  abs,
+  cameraFar,
+  cameraNear,
+  cameraPosition,
+  float,
+  pow,
+  uniformArray,
+  viewZToLogarithmicDepth,
+} from "three/tsl";
 import * as THREE from "three/webgpu";
-import { MAX_PORTALS } from "./portal-shader";
+import { MAX_PORTALS, shaderConfig } from "./portal-shader";
 import { selectAs } from "./tsl";
 
 /** Every portal's ends `a` then `b` in the plan, then its height and its room's slot, by its index — see `Portals.sync` */
@@ -42,11 +51,12 @@ export function apertureNodes(
     .div(length.mul(0.5))
     .sub(1)
     .div(float(1).sub(apertureRim.div(length.mul(0.5))));
-  const ny = hit.y
-    .div(height.mul(0.5))
-    .sub(1)
-    .div(float(1).sub(apertureRim.div(height.mul(0.5))));
-  const outside = nx.mul(nx).add(ny.mul(ny)).greaterThan(1);
+  const halfHigh = height.sub(shaderConfig.padTop + shaderConfig.padBottom).mul(0.5);
+  const ny = hit.y.sub(halfHigh.add(shaderConfig.padBottom)).div(halfHigh.sub(apertureRim));
+  // its shape, as the portal draws it
+  const power: number = shaderConfig.squareness;
+  const rounded = power === 2 ? nx.mul(nx).add(ny.mul(ny)) : pow(abs(nx), power).add(pow(abs(ny), power));
+  const outside = selectAs<"float">(ny.lessThan(0), abs(nx).max(abs(ny)), rounded).greaterThan(1); // square below
 
   // their own depths squashed, so kept in order
   const squash = selectAs<"float">(behind, t.add(t.oneMinus().mul(apertureSquash)).add(1e-4), float(1));

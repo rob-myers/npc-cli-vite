@@ -1102,6 +1102,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-cured":
           case "npc-clawed":
           case "npc-mauled":
+          case "entered-portal":
+          case "exited-portal":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":

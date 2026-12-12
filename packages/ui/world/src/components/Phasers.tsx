@@ -171,6 +171,7 @@ export default function Phasers() {
           return;
         }
         if (w.n?.[npcKey]?.anim.hurt != null) return; // nor in pain, or pacified
+        if (w.portals?.pocket.has(npcKey) === true) return; // nor beyond a portal
         const at = opts.at ?? null;
         if (at !== null && at !== npcKey && state.isDrawnIn(npcKey)) return; // no shot leaves `phaser_aim_avoid`
         const holster = state.holstering.get(npcKey);

@@ -118,6 +118,12 @@ export default function NpcRings() {
         const radius = npc?.isNotStanding() === true ? selectRingSeatedRadius : selectRingStandingRadius;
         return (radius * (npc?.widthScale ?? 1)) / perMetre;
       },
+      refadeSelectRing(npcKey) {
+        const ring = state.selectRingByNpc.get(npcKey);
+        if (ring === undefined || ring.fade.to === 0) return; // none, or being taken down
+        ring.fade = arrivedAt(0, w.realTime.node.value);
+        state.fadeRing(ring, 1, refadeSecs);
+      },
       removeSpawnRing(npcKey) {
         state.spawnRingByNpc.delete(npcKey);
       },
@@ -313,6 +319,8 @@ export type State = {
   /** Start fading the ring out; it is auto-removed once fully faded */
   fadeOutSpawnRing(npcKey: string): void;
   /** Remove the ring immediately e.g. on teleport failure */
+  /** Their select ring goes, then fades back in, closing on them: e.g. as they step through a portal */
+  refadeSelectRing(npcKey: string): void;
   removeSpawnRing(npcKey: string): void;
   /** Mark where a pick landed with a ring — it stays until the next pick, then fades. See `pickRingPoint` */
   showPickRing(pick: JshCli.PickEvent): void;
@@ -420,6 +428,8 @@ const selectRingOnDeck = {
 const selectRingSeatedRadius = npcShadowRadius * 0.7 * perMetre;
 const selectRingStandingRadius = npcShadowRadius * 1.15 * perMetre;
 const selectRingMorphSecs = 0.35;
+/** Seconds a select ring takes to come back, e.g. after a portal */
+const refadeSecs = 1.2;
 
 function createRingResources(
   objectPick: THREE.UniformNode<"float", number>,

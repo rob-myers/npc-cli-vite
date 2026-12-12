@@ -270,6 +270,12 @@ declare namespace JshCli {
         by: string;
       }
     | {
+        /** Stepped into, or out of, the pocket beyond portal `portalKey` — see `docs/portals.md` */
+        key: "entered-portal" | "exited-portal";
+        npcKey: string;
+        portalKey: string;
+      }
+    | {
         /** About to look at (if close enough), then fade onto, a free doable */
         key: "npc-pre-do";
         npcKey: string;

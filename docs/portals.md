@@ -30,15 +30,17 @@ portal close portal-0            # it shuts, then a runtime one is removed
 
 One instanced plane for all, placed in the vertex shader. Flat colours, as skins are drawn.
 
-- An oval (`squareness` 2, else a rounded rect), grown from its middle as it opens, with a near-black outline.
-- The corridor is faked: each pixel's line of sight meets a box `depth` (6m) deep. Flat faces, bold edge and seam lines, darker each `band` back. No texture.
+- Rounded above its middle (`squareness`: 2 an oval, 4 a rounder rect), square below, short of the ceiling (`padTop`) and barely of the floor (`padBottom`), so feet never cross its edge. It grows from its middle as it opens, with a near-black outline. `portal-aperture` cuts to the same shape.
+- The corridor is faked: each pixel's line of sight meets a box `depth` (6m) deep. Flat faces, bold edge and seam lines. No texture.
 - Faint hatching, as a shield's, fading in and out per portal.
+- Bluish, fading smoothly to black by `darkAt` (4.5m), where those in its pocket wait.
 - One-sided, after the walls (`renderOrder` 4.5), faded with its room.
 
-## In, across and out
+## In and out
 
 ```sh
-act kate enter:portal-0          # in, 3m down the corridor, pocketed
+act kate enter:portal-0          # in, into its dark, pocketed
+act kate enter:portal-1          # pocketed, to a linked one's dark at once
 act kate exit                    # out by the portal she went in by
 act kate exit:portal-1           # out by a linked one, else it fails
 act link portal-{0..2}           # each to every other, both ways
@@ -46,11 +48,13 @@ act unlink portal-{0..1}         # those named from each other
 act unlink portal-0              # one from all
 ```
 
-- **In.** In the crowd to the navmesh's edge before it (`edgeOf`), then out of the crowd, body too, by hand (`walk`) down the corridor. `w.portals.pocket` then has them.
-- **Out.** By hand to its panel. They wait there till the edge is clear (`makeWay`), asking whoever is on it to step aside, at most `waitSecs`. Then onto the edge and into the crowd. On the navmesh they are always in the crowd.
-- **Across**, by a linked portal (`isLinked`). They walk on to `farDepth`, fading to black over the last `fadeBy`, and fade in as deep in the other's. Their room is the other's from then (`setRoom`).
+- **In.** In the crowd to the navmesh's edge before it (`edgeOf`). This walk alone may be paused, and sending them elsewhere ends it. Then out of the crowd, body too, and on by hand into the dark at `dark` (4m), fading to black over the last `fadeBy`. All in one pocket wait at that spot, unseen. `w.portals.pocket` has them.
+- **Out**, by that portal or a linked one (`isLinked`). From its dark, fading in, to its panel. They wait there till the edge is clear (`makeWay`), asking whoever is on it to step aside, at most `waitSecs`. Then onto the edge and into the crowd. Their room is the portal's.
+- **Unstoppable.** Going in or out is never paused or stopped, e.g. by killing its `act` (`traverse`, `w.portals.traversing`).
 - **Links** are pairwise: each portal's `meta.links`, kept both ways, saved with the map.
-- **Pocketed**, `w.e.move` refuses them. A kill stops a walk where it is. `act` begins again once resumed. A kill mid-fade gives back their colour.
+- **Pocketed**, `w.e.move` refuses them.
+- **Picked** ones stay so. Their ring fades out and back in as it moves between meshes (`w.rings.refadeSelectRing`). The World emits `entered-portal` and `exited-portal`.
+- **No phaser or breath** within: entering stows the phaser, `w.phasers.arm` refuses them, and `NpcBreath` skips them. Neither is masked by the oval.
 
 ## Seen through it
 

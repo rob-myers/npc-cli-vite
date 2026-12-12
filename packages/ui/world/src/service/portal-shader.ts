@@ -7,7 +7,6 @@ import {
   Discard,
   Fn,
   float,
-  floor,
   fract,
   mix,
   positionLocal,
@@ -117,10 +116,12 @@ export function portalNodes(res: PortalResources, view: PortalView) {
   const [vUx, vUz] = [dx.div(length), dz.div(length)].map((n, i) => varying(n, `vPortalDir${i}`));
 
   const colorNode = Fn(() => {
-    // its oval, as if fully open, squarer by `squareness`: metres out of it, by its gradient
+    // its shape, as if fully open: an oval, squarer by `squareness`, square below. Metres out of it
     const open = vOpen.max(0.001);
-    const [ax, ay]: THREE.Node<"float">[] = [vLength.mul(0.5), vHeight.mul(0.5)];
-    const [nx, ny] = [abs(vAlong.sub(ax).div(open).div(ax)), abs(vUp.sub(ay).div(open).div(ay))];
+    const ay: THREE.Node<"float"> = vHeight.sub(c.padTop + c.padBottom).mul(0.5);
+    const ax: THREE.Node<"float"> = vLength.mul(0.5);
+    const cy = ay.add(c.padBottom);
+    const [nx, ny] = [abs(vAlong.sub(ax).div(open).div(ax)), abs(vUp.sub(cy).div(open).div(ay))];
     const power: number = c.squareness;
     // an oval needs multiplies alone, where `pow` is a log and an exp
     const rn: THREE.Node<"float"> =
@@ -129,7 +130,9 @@ export function portalNodes(res: PortalResources, view: PortalView) {
       power === 2 ? [nx.div(ax), ny.div(ay)] : [pow(nx, power - 1).div(ax), pow(ny, power - 1).div(ay)];
     const steep = gx.mul(gx).add(gy.mul(gy)).sqrt();
     const grad = power === 2 ? steep.div(rn.max(0.001)) : pow(rn.max(0.001), 1 - power).mul(steep);
-    const dist = rn.sub(1).div(grad.max(0.001)).mul(open);
+    // square below its middle: there, metres out of a box
+    const box = nx.sub(1).mul(ax).max(ny.sub(1).mul(ay));
+    const dist = selectAs<"float">(vUp.lessThan(cy), box, rn.sub(1).div(grad.max(0.001))).mul(open);
     const aa = c.aa;
     const inside = smoothstep(aa, -aa, dist);
     const outline = smoothstep(-c.outline - aa, -c.outline + aa, dist);
@@ -168,8 +171,8 @@ export function portalNodes(res: PortalResources, view: PortalView) {
     const seam = fract(hd.div(c.seam));
     const toSeam = selectAs<"float">(onFar, float(1), seam.min(seam.oneMinus()).mul(c.seam));
     const lined = smoothstep(c.lineWidth + aa, c.lineWidth - aa, toEdge.min(toSeam));
-    // darker in steps going back, black at its far end
-    const shade = selectAs<"float">(onFar, float(0), floor(hd.div(c.band)).mul(-c.bandStep).add(1).max(0));
+    // darker going back, black by `darkAt`
+    const shade = smoothstep(0, c.darkAt, hd).oneMinus();
     const corridor = mix(face, lineColor, lined).mul(shade);
 
     // slanted hatching laid over it, as a shield's, faint
@@ -188,17 +191,20 @@ export function portalNodes(res: PortalResources, view: PortalView) {
 }
 
 export const shaderConfig = {
-  /** Flat colours: its outline, and the corridor's floor, walls, ceiling and lines */
+  /** Flat colours: its outline, and the corridor's floor, walls, ceiling and lines, bluish */
   outlineColor: "#111315",
-  floor: "#24272b",
-  wall: "#1a1c1f",
-  ceiling: "#111214",
-  line: "#3c4248",
+  floor: "#1d2a3c",
+  wall: "#16202e",
+  ceiling: "#0f1620",
+  line: "#30475f",
   /** Metres: its outline's width, and the soft edge of anything drawn */
   outline: 0.05,
   aa: 0.004,
   /** Its shape: `2` an oval, higher a rounder rect */
-  squareness: 2,
+  squareness: 4,
+  /** Metres it stops short of the ceiling, and of the floor: little there, or a foot passes its edge */
+  padTop: 0.15,
+  padBottom: 0.02,
   /** Its hatching: metres between slanted lines, their half width, how strong and what colour */
   hatchGap: 0.14,
   hatchWidth: 0.009,
@@ -210,7 +216,6 @@ export const shaderConfig = {
   depth: 6,
   seam: 1,
   lineWidth: 0.015,
-  /** …darker every `band` metres back, by `bandStep` */
-  band: 1.5,
-  bandStep: 0.22,
+  /** …black by these metres back, where those in its pocket wait */
+  darkAt: 4.5,
 } as const;

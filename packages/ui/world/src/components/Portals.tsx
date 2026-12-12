@@ -26,6 +26,7 @@ export default function Portals() {
       ...createPortalResources(),
       apertures: createApertures(),
       byKey: new Map(),
+      traversing: new Set(),
       pocket: new Map(),
 
       close(key) {
@@ -322,6 +323,8 @@ export type State = PortalResources & {
   apertures: Apertures;
   /** By decor key: every portal there is */
   byKey: Map<string, Portal>;
+  /** Npcs walking through a portal, in or out, which nothing stops — see `npc-portal` */
+  traversing: Set<string>;
   /** By npc key: the portal each in a pocket went in by, or came to — see `npc-portal` */
   pocket: Map<string, string>;
   /** Shuts a portal, resolving once shut. A runtime one's decor is then removed */
