@@ -121,10 +121,14 @@ export function portalNodes(res: PortalResources, view: PortalView) {
     const open = vOpen.max(0.001);
     const [ax, ay]: THREE.Node<"float">[] = [vLength.mul(0.5), vHeight.mul(0.5)];
     const [nx, ny] = [abs(vAlong.sub(ax).div(open).div(ax)), abs(vUp.sub(ay).div(open).div(ay))];
-    const power = c.squareness;
-    const rn = pow(pow(nx, power).add(pow(ny, power)), 1 / power);
-    const [gx, gy] = [pow(nx, power - 1).div(ax), pow(ny, power - 1).div(ay)];
-    const grad = pow(rn.max(0.001), 1 - power).mul(gx.mul(gx).add(gy.mul(gy)).sqrt());
+    const power: number = c.squareness;
+    // an oval needs multiplies alone, where `pow` is a log and an exp
+    const rn: THREE.Node<"float"> =
+      power === 2 ? nx.mul(nx).add(ny.mul(ny)).sqrt() : pow(pow(nx, power).add(pow(ny, power)), 1 / power);
+    const [gx, gy]: THREE.Node<"float">[] =
+      power === 2 ? [nx.div(ax), ny.div(ay)] : [pow(nx, power - 1).div(ax), pow(ny, power - 1).div(ay)];
+    const steep = gx.mul(gx).add(gy.mul(gy)).sqrt();
+    const grad = power === 2 ? steep.div(rn.max(0.001)) : pow(rn.max(0.001), 1 - power).mul(steep);
     const dist = rn.sub(1).div(grad.max(0.001)).mul(open);
     const aa = c.aa;
     const inside = smoothstep(aa, -aa, dist);

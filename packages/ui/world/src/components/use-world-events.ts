@@ -34,6 +34,7 @@ import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcMask from "./npc-mask";
 import * as npcMorph from "./npc-morph";
+import * as npcPortal from "./npc-portal";
 import * as npcReach from "./npc-reach";
 import * as npcScp049 from "./npc-scp-049";
 import * as npcScp096 from "./npc-scp-096";
@@ -400,6 +401,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       mask(opts) {
         return npcMask.mask(w, opts);
       },
+      enterPortal(opts) {
+        return npcPortal.enterPortal(w, opts);
+      },
+      exitPortal(opts) {
+        return npcPortal.exitPortal(w, opts);
+      },
       maul(opts) {
         return npcScp096.maul(w, opts);
       },
@@ -418,6 +425,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           throw Error("hurt");
         }
         if (npc.anim.attack.pair?.role === "victim") throw Error("held");
+        if (w.portals?.pocket.has(npcKey) === true) throw Error("in a portal: act exit"); // only out, by `exitPortal`
         // a doable's pin goes as they step off it, any other only by `setHardPin(false)`
         if (npc.hardPinned === true && w.npc.npcToDoable[npcKey] == null) {
           throw Error("hard pinned");
@@ -2147,6 +2155,10 @@ export type State = {
   mask(opts: JshCli.MaskOpts): Promise<void>;
   /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead — see `npc-scp-096` */
   maul(opts: JshCli.MaulOpts): Promise<void>;
+  /** `npcKey` walks into a portal and down the corridor beyond — see `npc-portal` */
+  enterPortal(opts: JshCli.PortalOpts & { at: string }): Promise<void>;
+  /** `npcKey` walks out of the pocket, by a portal — see `npc-portal` */
+  exitPortal(opts: JshCli.PortalOpts): Promise<void>;
   /** `npcKey` walks after `at`, knowing where they are, re-aimed as they move, waiting `gap` off — see `npc-follow` */
   follow(opts: JshCli.FollowOpts): Promise<void>;
   /** The doors they hold keys to, if any */

@@ -26,6 +26,9 @@ import { padded, parked } from "./pred";
  * act kate nudge:rob
  * act kate follow:rob
  * act kate follow:rob fast gap:2
+ * act kate enter:portal-0
+ * act kate exit
+ * act kate exit:portal-1
  * act kill vic clip:die_side
  * act revive vic
  * act scp-017 attack:kate
@@ -104,6 +107,8 @@ const shorthands: Record<string, (value: string) => string[]> = {
   attack: (value) => [`at:${value}`],
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
+  enter: (value) => [`at:${value}`],
+  exit: (value) => [`at:${value}`],
   face: (value) => [value],
   follow: (value) => [`at:${value}`],
   hide: (value) => [`from:${value}`],
@@ -228,6 +233,17 @@ const verbs: Record<string, Verb> = {
     w.e.addKeyedTick(tickKey, tick);
     // killed, they ease back on the World's ticks, so it never waits on a pause
     await ctx.task.until(() => false).finally(() => (s.way = -1));
+  },
+  /** `at:<portalKey>`: walks into the portal and down the corridor beyond, where they wait */
+  async enter(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<portalKey>");
+    const at = opts.at;
+    await resumable(ctx, (signal) => ctx.ct.w.e.enterPortal({ npcKey: ctx.npcKey, at, signal }));
+  },
+  /** `[at:<portalKey>]`: walks out of the pocket, by that portal, else the one they went in by */
+  async exit(ctx, opts) {
+    const at = typeof opts.at === "string" ? opts.at : undefined;
+    await resumable(ctx, (signal) => ctx.ct.w.e.exitPortal({ npcKey: ctx.npcKey, at, signal }));
   },
   /** `at:<npcKey> [fast] [gap:<m>]`: walks after them, knowing where they are, waiting `gap` off, until killed */
   async follow(ctx, opts) {

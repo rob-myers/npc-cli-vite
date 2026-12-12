@@ -18,6 +18,7 @@ import {
   normalWorld,
   output,
   positionLocal,
+  positionView,
   positionWorld,
   screenCoordinate,
   select,
@@ -50,6 +51,7 @@ import {
 } from "../const.npc";
 import { noirTone } from "../service/extra-fx";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
+import { type Apertures, apertureNodes } from "../service/portal-aperture";
 import { alwaysShownSlot } from "../service/room-slots";
 import { bayer4, selectAs } from "../service/tsl";
 import { keepInDarkOf } from "./fade-rooms";
@@ -526,4 +528,33 @@ export function wornBits(meta: Meta) {
       )
         bits |= 1 << (1 + 2 * i + j);
   return bits;
+}
+
+/**
+ * Whilst in a portal, `slot` its index: seen only through its oval, drawn as if just behind its panel, with no label.
+ * `null` gives back their usual material. Its nodes are made once, on first use
+ */
+export function setPortalView(material: THREE.MeshStandardNodeMaterial, ap: Apertures, slot: null | number) {
+  const view: PortalViewNodes = (material.userData.portalView ??= createPortalView(material, ap));
+  if (slot !== null) view.slot.value = slot;
+  const on = material.alphaTestNode === view.alphaTest;
+  if (on === (slot !== null)) return;
+  if (slot === null) [material.alphaTestNode, material.depthNode] = [view.base, null];
+  else [view.base, material.alphaTestNode, material.depthNode] = [material.alphaTestNode, view.alphaTest, view.depth];
+  material.needsUpdate = true;
+}
+
+type PortalViewNodes = ReturnType<typeof createPortalView>;
+
+function createPortalView(material: THREE.MeshStandardNodeMaterial, ap: Apertures) {
+  const slot = uniform(0);
+  const { hidden, depth } = apertureNodes(ap, slot, positionWorld, positionView.z);
+  // their label too, which is placed by the vertex shader where this cannot tell
+  const isLabel = attribute<"float">("groupId", "float").greaterThan(0.5);
+  return {
+    slot,
+    base: material.alphaTestNode,
+    alphaTest: selectAs<"float">(hidden.or(isLabel), float(2), material.alphaTestNode ?? float(0)),
+    depth,
+  };
 }

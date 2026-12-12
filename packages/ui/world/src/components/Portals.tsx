@@ -2,6 +2,7 @@ import { useStateRef } from "@npc-cli/util";
 import { geomService } from "@npc-cli/util/geom-service";
 import { useContext, useEffect } from "react";
 import { wallHeight } from "../const.env";
+import { type Apertures, createApertures } from "../service/portal-aperture";
 import {
   createPortalResources,
   MAX_PORTALS,
@@ -10,6 +11,7 @@ import {
   portalStride,
 } from "../service/portal-shader";
 import { alwaysShownSlot, slotOf } from "../service/room-slots";
+import { setPortalView } from "./npc-material";
 import { WorldContext } from "./world-context";
 
 /**
@@ -22,7 +24,9 @@ export default function Portals() {
   const state = useStateRef(
     (): State => ({
       ...createPortalResources(),
+      apertures: createApertures(),
       byKey: new Map(),
+      pocket: new Map(),
 
       close(key) {
         const portal = state.byKey.get(key);
@@ -87,12 +91,16 @@ export default function Portals() {
           let [a, b] = [ends ? mid(p0, p1) : mid(p1, p2), ends ? mid(p2, p3) : mid(p3, p0)];
           const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
           const centre = mid(a, b);
-          // `front` on the left from `a` to `b`, out of the wall it stands before
-          const out = state.wallFaceNear(centre, { reach: portalConfig.wallReach })?.front;
-          if (out !== undefined && (b.x - a.x) * out.y - (b.y - a.y) * out.x < 0) [a, b] = [b, a];
+          const was = before.get(d.key);
+          if (was !== undefined && was.centre.x === centre.x && was.centre.y === centre.y && was.length === length) {
+            [a, b] = [was.a, was.b]; // unmoved: no need to look for its wall again
+          } else {
+            // `front` on the left from `a` to `b`, out of the wall it stands before
+            const out = state.wallFaceNear(centre, { reach: portalConfig.wallReach })?.front;
+            if (out !== undefined && (b.x - a.x) * out.y - (b.y - a.y) * out.x < 0) [a, b] = [b, a];
+          }
           const front = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
           const { gmId, roomId } = d.meta;
-          const was = before.get(d.key);
           state.byKey.set(d.key, {
             index: state.byKey.size,
             key: d.key,
@@ -117,6 +125,13 @@ export default function Portals() {
             a.x, a.y, b.x, b.y,
             slot, open, height, seed,
           ], index * portalStride);
+          state.apertures.endsOf[index].set(a.x, a.y, b.x, b.y);
+          state.apertures.sizesOf[index].set(height, slot, 0, 0);
+        }
+        // those in a pocket follow its portal, renumbered
+        for (const [npcKey, key] of state.pocket) {
+          const [npc, portal] = [w.n[npcKey], state.byKey.get(key)];
+          if (npc !== undefined && portal !== undefined) setPortalView(npc.material, state.apertures, portal.index);
         }
         state.mesh.visible = state.byKey.size > 0; // else no draw call
         state.mesh.geometry.instanceCount = state.byKey.size;
@@ -260,8 +275,12 @@ type Portal = {
 };
 
 export type State = PortalResources & {
+  /** Each portal by its index, for what is seen through it — see `service/portal-aperture` */
+  apertures: Apertures;
   /** By decor key: every portal there is */
   byKey: Map<string, Portal>;
+  /** By npc key: the portal each in a pocket went in by, or came to — see `npc-portal` */
+  pocket: Map<string, string>;
   /** Shuts a portal, resolving once shut. A runtime one's decor is then removed */
   close(key: string): Promise<void>;
   /** Opens a portal on the wall nearest `near`, else behind them as seen `facing` them. Returns its key */
