@@ -18,16 +18,20 @@ export async function mask(w: UseStateRef<WorldState>, { npcKey, at, signal }: J
   const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
   if (by === victim) throw Error("cannot mask themself");
   if (!wearsMask(by)) throw Error("wears no mask");
+  if (wearsMask(victim)) throw Error("already masked");
   await by.anim.attack.acting; // e.g. a shove still following through
   if (!canBeShoved(victim)) throw Error("not maskable");
   await whileActing(by.anim, maskNow(w, by, victim, signal), victim);
 }
 
-/** Whether `npc` wears scp-035's mask as their own remap */
+/** Whether `npc` wears scp-035's mask: as their own remap, else as scp-035 itself */
 export function wearsMask(npc: Npc) {
-  return (npc.skinPatches ?? []).some(
-    (p) => p.by === undefined && p.key === maskKey && p.skinKey === maskConfig.skinKey,
-  );
+  return faceOf(npc) === maskConfig.skinKey;
+}
+
+/** The skin whose face overlay `npc` shows: their own remap's, else their skin's */
+function faceOf(npc: Npc) {
+  return (npc.skinPatches ?? []).find((p) => p.by === undefined && p.key === maskKey)?.skinKey ?? npc.skinKey;
 }
 
 /** `mask` from walking up to them on, mid-attack */
@@ -112,7 +116,8 @@ async function maskNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?
  */
 function shiftMask(by: Npc, victim: Npc, from: number, u: number) {
   if (from === 0) {
-    by.remapSkin(maskOff);
+    // scp-035 itself takes their face instead, as its own is the mask
+    by.remapSkin(by.skinKey === maskConfig.skinKey ? `face+:${faceOf(victim) ?? "own"}` : maskOff);
     by.remapSkin(maskConfig.remap, { by: owner, share: 1 });
     victim.remapSkin(maskConfig.remap, { by: owner, share: 0 });
   }
@@ -127,7 +132,7 @@ function shiftMask(by: Npc, victim: Npc, from: number, u: number) {
 /** The mask back on `by` as its own, none on `victim`: a pass cut short */
 function keepMask(by: Npc, victim: Npc) {
   by.remapSkin("reset", { by: owner });
-  by.remapSkin(maskConfig.remap);
+  by.remapSkin(by.skinKey === maskConfig.skinKey ? maskOff : maskConfig.remap);
   victim.remapSkin("reset", { by: owner });
 }
 

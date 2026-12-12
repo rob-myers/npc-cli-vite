@@ -44,7 +44,7 @@ Driven by hand, not the crowd: the victim is hard pinned and moved each frame (`
 ## The engulf
 
 ```sh
-act scp-017 engulf:d-0
+act scp-017 attack:d-0
 ```
 
 scp-017 leaps onto its victim and becomes them (`npc-morph.ts`). It darkens over them, they are gone, and it shrinks back where they stood (`npc-engulf.ts`, `engulfConfig`). As they go it emits `npc-engulfed`. No pairing: it lands on them.
@@ -59,16 +59,16 @@ scp-017 leaps onto its victim and becomes them (`npc-morph.ts`). It darkens over
 
 ```sh
 skin d-0 mask:scp-035   # wears the mask
-act d-0 mask:d-1
+act d-0 attack:d-1       # its wearer passes it on, whatever their skin
 ```
 
-scp-035 is its mask, worn by any npc as a skin remap (`maskConfig`). Its host takes a victim's face in both hands and draws it to its own, and the mask passes over (`npc-mask.ts`). As it ends it emits `npc-masked`.
+scp-035 is its mask, worn by any npc as a skin remap, or by scp-035 itself, whose face overlay it is (`maskConfig`, `w.e.wearsMask`). Its host takes a victim's face in both hands and draws it to its own, and the mask passes over (`npc-mask.ts`). As it ends it emits `npc-masked`.
 
 - **The reach.** It walks up, then glides into the clip's own gap, turning to them (`glide`). Facing more than `grabOver` off, they are grabbed and turned round first (`attack_grab_turn`), else eased round (`settlePair`). It holds them by `attachPair`, their half of `attack_mask` played in step: they stiffen, arms at their sides, eyes `scared`.
-- **The pass.** Their faces meet almost touching, `passSecs` in. The mask dithers off one face and onto the other, as patches placed `by` the pass (`npc.shareSkin`). Then it is the new host's own remap, saved with the map.
-- **After.** The old host, the mask gone, lets go at `limpSecs`, decayed fully, stands dazed `dazeSecs`, then is left brain dead, the clips fading in over `brainDeadFadeSecs` so the head sinks slowly: stood, but no longer in control of their body (clips `brain_dead`, `deathConfig.limpSet`). Moved meanwhile, e.g. by `sidestep`, they move brain dead too: sleepily, at `limpPace` (half) of every gait's speed, never running (`anim.pace`). `w.e.mask` ends there. jsh `act … mask:` then waits `maskSlackSecs` (in `act.ts`) and has the new host shove them over dead (`shove` with `kill`), ending once they land. A host is always decayed: the new one's fades in over `decaySecs`. Either's `fx` is saved with them.
-- **Cut short.** Hit, it lets go, and the mask goes back to its old host. Without the mask it fails `wears no mask`.
-- **Paused or killed.** `w.e.mask` takes a `signal`. Aborted before the mask has passed, it lets go at once, even whilst the World is paused, and the mask goes back. After the pass it only lets go sooner. jsh `act … mask:` aborts it on a kill, or a pause by more than the World (`resumable`, `stops`), and once resumed begins again. Paused after the pass, the shove waits, then goes on. Paused before its hands land, it stops and begins again. Killed then, the old host is left brain dead and alive.
+- **The pass.** Their faces meet almost touching, `passSecs` in. The mask dithers off one face and onto the other, as patches placed `by` the pass (`npc.shareSkin`). Then it is the new host's own remap, saved with the map. scp-035 itself, its own face being the mask, takes the victim's face overlay in its place.
+- **After.** The old host, the mask gone, lets go at `limpSecs`, decayed fully, stands dazed `dazeSecs`, then is left brain dead, the clips fading in over `brainDeadFadeSecs` so the head sinks slowly: stood, but no longer in control of their body (clips `brain_dead`, `deathConfig.limpSet`). Moved meanwhile, e.g. by `sidestep`, they move brain dead too: sleepily, at `limpPace` (half) of every gait's speed, never running (`anim.pace`). `w.e.mask` ends there. jsh `act … attack:` then waits `maskSlackSecs` (in `act.ts`) and has the new host shove them over dead (`shove` with `kill`), ending once they land. A host is always decayed: the new one's fades in over `decaySecs`. Either's `fx` is saved with them.
+- **Cut short.** Hit, it lets go, and the mask goes back to its old host. Without the mask it fails `wears no mask`, and on one already masked `already masked`.
+- **Paused or killed.** `w.e.mask` takes a `signal`. Aborted before the mask has passed, it lets go at once, even whilst the World is paused, and the mask goes back. After the pass it only lets go sooner. jsh `act … attack:` aborts it on a kill, or a pause by more than the World (`resumable`, `stops`), and once resumed begins again. Paused after the pass, the shove waits, then goes on. Paused before its hands land, it stops and begins again. Killed then, the old host is left brain dead and alive.
 - **Heights.** The clip assumes two of one height. A taller host lifts its victim (`tickHeld`). A taller victim is not yet met face to face.
 
 ## The touch

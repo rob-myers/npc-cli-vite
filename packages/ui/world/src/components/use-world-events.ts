@@ -2113,6 +2113,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (blocked !== null)
           throw state.refusesWalker(blocked.blockingGdKey, npc.key) ? state.roomFull(npc) : Error("locked");
       },
+      wearsMask(npcKey) {
+        return npcMask.wearsMask(w.npc.get(npcKey));
+      },
     }),
   );
 
@@ -2562,6 +2565,8 @@ export type State = {
   pressedDoorOf(e: Extract<JshCli.Event, { key: "picked" }>): null | Geomorph.GmDoorKey;
   /** Resolves after `secs` of game time */
   wait(secs: number): Promise<void>;
+  /** Whether they wear scp-035's mask, as a remap or as scp-035, so `act … attack:` passes it on */
+  wearsMask(npcKey: string): boolean;
   /**
    * Waits for their fade under way to end, else a move would cut it off, e.g. each step of a held key off a seat.
    * Whether move `moveId` goes on: they are still there, and no newer move has begun

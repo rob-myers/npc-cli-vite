@@ -783,7 +783,6 @@ export const nervesConfig = {
   ],
 } as const;
 
-/** scp-035's mask, a skin remap of its skin's face overlay, and its passing to another (`act … mask:`) — see `docs/scp-attacks.md` */
 /** scp-049's touch, bare skin on skin, and its victim rising a 049-2 (`act … attack:`) — see `docs/scp-attacks.md` */
 export const cureConfig = {
   /** Seconds it glides into the clip's own gap, turning to them */
@@ -852,6 +851,7 @@ export const maulConfig = {
   letGoSecs: 2.5,
 } as const;
 
+/** scp-035's mask, its skin's face overlay, worn by it or as a remap, and its passing (`act … attack:`) — see `docs/scp-attacks.md` */
 export const maskConfig = {
   remap: "face+:scp-035",
   skinKey: "scp-035",
@@ -1321,7 +1321,7 @@ export const uprightConfig = {
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;
 
-/** An engulf (`act … engulf:`): it leaps onto its victim as them, then darkens and they are gone — see `docs/scp-attacks.md` */
+/** An engulf (`act scp-017 attack:`): it leaps onto its victim as them, then darkens and they are gone — see `docs/scp-attacks.md` */
 export const engulfConfig = {
   /** Metres between their middles it leaps from */
   leapFrom: 1,

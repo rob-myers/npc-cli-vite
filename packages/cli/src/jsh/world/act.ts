@@ -26,10 +26,10 @@ import { padded, parked } from "./pred";
  * act kate nudge:rob
  * act kate follow:rob
  * act kate follow:rob fast gap:2
- * act scp-017 engulf:d-0
  * act kill vic clip:die_side
  * act revive vic
- * act d-0 mask:d-1
+ * act scp-017 attack:kate
+ * act d-0 attack:kate
  * act scp-049 attack:kate
  * act scp-049-2a attack:kate
  * act scp-096 attack:kate
@@ -104,11 +104,9 @@ const shorthands: Record<string, (value: string) => string[]> = {
   attack: (value) => [`at:${value}`],
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
-  engulf: (value) => [`at:${value}`],
   face: (value) => [value],
   follow: (value) => [`at:${value}`],
   hide: (value) => [`from:${value}`],
-  mask: (value) => [`at:${value}`],
   mimic: (value) => [`as:${value}`],
   nudge: (value) => [`from:${value}`],
   shove: (value) => [`at:${value}`],
@@ -240,13 +238,6 @@ const verbs: Record<string, Verb> = {
     const at = w.npc.get(opts.at).key;
     await resumable(ctx, (signal) => w.e.follow({ npcKey: ctx.npcKey, at, gap, fast: opts.fast === true, signal }));
   },
-  /** `at:<npcKey>`: walks up and leaps onto `at`, who is gone */
-  async engulf(ctx, opts) {
-    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
-    const { w } = ctx.ct;
-    const at = w.npc.get(opts.at).key;
-    await settled(ctx, w.e.engulf({ npcKey: ctx.npcKey, at }));
-  },
   /** `[clip:<clip>]`: falls dead at once by `clip`, a death clip, e.g. `die_side`, else as if shot in the chest */
   async kill(ctx, opts) {
     const { w } = ctx.ct;
@@ -259,35 +250,29 @@ const verbs: Record<string, Verb> = {
     ctx.ct.w.npc.get(ctx.npcKey).revive();
   },
   /**
-   * `at:<npcKey>`: an SCP's own attack, by its skin.
+   * `at:<npcKey>`: an SCP's own attack. The mask's wearer passes it on, else it goes by their skin.
+   * - scp-017 leaps onto `at` and becomes them, then darkens, and they are gone.
+   * - scp-035's mask passes to `at`, who shoves its old host dead.
    * - scp-049 touches `at`, who dies and rises a 049-2.
    * - scp-049-2 claws them.
    * - scp-096 screams, sprints at them and mauls them dead.
    *
-   * Paused before it lands, they let go, and begin again once resumed
+   * Paused before it lands, they let go, and begin again once resumed. The engulf runs on
    */
   async attack(ctx, opts) {
     if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
     const { w } = ctx.ct;
     const at = w.npc.get(opts.at).key;
+    if (w.e.wearsMask(ctx.npcKey)) return passMask(ctx, at);
     const skinKey = w.npc.get(ctx.npcKey).skinKey ?? "";
+    if (skinKey === "scp-017") {
+      await settled(ctx, w.e.engulf({ npcKey: ctx.npcKey, at }));
+      return;
+    }
     const run = attacks[skinKey];
     if (run === undefined) throw Error(`${skinKey}: no attack`);
     ctx.npcKeys.push(at); // so a pause or kill stops them too
     await resumable(ctx, (signal) => run(w, { npcKey: ctx.npcKey, at, signal }));
-  },
-  /**
-   * `at:<npcKey>`: wearing scp-035's mask, walks up and passes it to `at`. Left brain dead, `at` shoves them dead.
-   * Paused before it passes, they let go, and begin again once resumed
-   */
-  async mask(ctx, opts) {
-    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
-    const { w } = ctx.ct;
-    const at = w.npc.get(opts.at).key;
-    ctx.npcKeys.push(at); // so a pause or kill stops their shove too
-    await resumable(ctx, (signal) => w.e.mask({ npcKey: ctx.npcKey, at, signal }));
-    await waitSecs(ctx, maskSlackSecs);
-    await resumable(ctx, (signal) => w.e.shove({ npcKey: at, at: ctx.npcKey, kill: true, wait: true, signal }));
   },
   /**
    * `at:<npcKey> [by:<m>] [down] [kill] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over, `kill` dead.
@@ -637,6 +622,15 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
 
 /** Seconds the mask's old host stands brain dead before its new host shoves them dead */
 const maskSlackSecs = 2.3;
+
+/** Wearing scp-035's mask, they pass it to `at`, who shoves them dead once brain dead */
+async function passMask(ctx: Ctx, at: string) {
+  const { w } = ctx.ct;
+  ctx.npcKeys.push(at); // so a pause or kill stops their shove too
+  await resumable(ctx, (signal) => w.e.mask({ npcKey: ctx.npcKey, at, signal }));
+  await waitSecs(ctx, maskSlackSecs);
+  await resumable(ctx, (signal) => w.e.shove({ npcKey: at, at: ctx.npcKey, kill: true, wait: true, signal }));
+}
 
 /** What `promise` resolves, unless the task is cancelled: with no timeout it never gives `undefined` */
 const settled = <T>(ctx: Ctx, promise: Promise<T>) => ctx.task.wait(promise) as Promise<T>;
