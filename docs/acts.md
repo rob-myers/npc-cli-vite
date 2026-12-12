@@ -4,7 +4,7 @@ Npc behaviours on the spots about them, played by hand. `act <verb> <npc> …` (
 
 ![act, its verbs](acts/acts-overview.svg)
 
-Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `follow:rob` (`at:rob`), `shove:rob` (`at:rob`, or `act kate shove rob`), `attack:rob` (`at:rob`), `mimic:rob` (`as:rob`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
+Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `follow:rob` (`at:rob`), `enter:portal-0` and `exit:portal-1` (`at:`), `shove:rob` (`at:rob`, or `act kate shove rob`), `attack:rob` (`at:rob`), `mimic:rob` (`as:rob`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
 
 | Verb | Does |
 | --- | --- |
@@ -21,6 +21,10 @@ Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob
 | `attack scp-049 at:d-0` | An SCP's own attack. The wearer of scp-035's mask passes it to `at`, who shoves them dead (`w.e.wearsMask`). Else by their skin: scp-017 leaps onto `at` and becomes them, then darkens, and they are gone; scp-049 touches `at`, who dies and rises a 049-2; a 049-2 claws them; scp-096 screams, sprints at them and mauls them dead. Paused, they let go and begin again once resumed, bar the engulf (`npc-engulf.ts`, `npc-mask.ts`, `npc-scp-049.ts`, `npc-scp-096.ts`, `docs/scp-attacks.md`) |
 | `mimic mtf-0 as:mtf-2 [secs:1]` | A disguise: their look, eased in over `secs`, and from halfway their clips, till killed. `as` is an npc or a skin, worn by no one perhaps (`npc-morph.ts`) |
 | `follow kate at:rob [fast] [gap:1.2]` | Walks after them, knowing where they are, re-aimed as they move, through doors, waiting `gap` off facing them, until killed (`w.e.follow`, `docs/npc-moves.md`) |
+| `enter kate at:portal-0` | Walks into the portal and down the corridor beyond, where they wait, pocketed (`docs/portals.md`) |
+| `exit kate [at:portal-1]` | Walks out of the pocket, by the portal they went in by, else one linked to it |
+| `link portal-0 portal-1 …` | Links each portal to every other, both ways. No npc |
+| `unlink portal-0 …` | Unlinks those named from each other, else one from all. No npc |
 | `nudge kate [from:rob] [by:0.5]` | Walks `by` metres away from `from`, an npc or a point, else a random way, slid along the navmesh so a wall or a door they cannot pass stops them |
 
 ![hide and avoid](acts/hide-vs-avoid.svg)

@@ -59,12 +59,13 @@ export async function* decor(ct: JshCli.RunArg) {
  * portal open at:$( pick 1 )      # on the nearest wall, its key
  * pick 1 | portal open
  * portal close portal-0           # it shuts, then a runtime one is removed
+ * act link portal-{0..2}           # each to every other: `act d-2 exit:portal-1` from portal-0
  * ```
  */
 export async function* portal({ api, args, w }: JshCli.RunArg) {
   switch (args[0]) {
     case undefined:
-      return yield* [...w.portals.byKey.values()].map(({ key, centre, open }) => ({ key, centre, open }));
+      return yield* [...w.portals.byKey.values()].map(({ key, centre, open, links }) => ({ key, centre, open, links }));
     case "open": {
       const opts = api.jsArg(args.slice(1)) as { at?: JshCli.PointAnyFormat };
       const at = opts.at ?? (api.isTtyAt(0) ? undefined : await api.read());

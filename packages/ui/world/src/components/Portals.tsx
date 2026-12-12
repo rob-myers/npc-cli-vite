@@ -34,6 +34,18 @@ export default function Portals() {
         portal.target = 0;
         return new Promise<void>((resolve) => portal.shut.push(resolve));
       },
+      isLinked(from, to) {
+        return state.byKey.get(from)?.links.includes(to) === true;
+      },
+      link(keys) {
+        for (const key of keys) state.setLinks(key, [...state.linksOf(key), ...keys]);
+        state.saveLinks();
+      },
+      linksOf(key) {
+        const links = w.decor.byKey[key]?.meta.links;
+        if (state.byKey.has(key) === false) throw Error(`no portal "${key}"`);
+        return Array.isArray(links) ? links.map(String) : [];
+      },
       make({ near, facing, transient = false }) {
         const { width, depth, height } = portalConfig;
         const face = state.wallFaceNear(near, { facing, width });
@@ -78,6 +90,17 @@ export default function Portals() {
         if (live) state.buffer.needsUpdate = true;
         if (removed.length > 0) w.decor.remove(...removed); // a map's own stays, shut
       },
+      saveLinks() {
+        if (w.isMapChanging() === false) w.e.persistDecor();
+        state.sync();
+      },
+      setLinks(key, links) {
+        const decor = w.decor.byKey[key];
+        const { link: _, ...meta } = decor.meta; // an older tag
+        decor.meta = { ...meta, links: [...new Set(links)].filter((other) => other !== key) };
+        const def = w.decor.runtime.defByKey[key];
+        if (def !== undefined) def.meta = { ...decor.meta }; // a map's own: as its symbol has it, on a reload
+      },
       sync() {
         const before = state.byKey;
         state.byKey = new Map();
@@ -114,6 +137,7 @@ export default function Portals() {
             open: was?.open ?? 0,
             target: was?.target ?? 1,
             seed: was?.seed ?? Math.random() * 100,
+            links: Array.isArray(d.meta.links) ? d.meta.links.map(String) : [],
             shut: was?.shut ?? [],
           });
         }
@@ -137,6 +161,23 @@ export default function Portals() {
         state.mesh.geometry.instanceCount = state.byKey.size;
         state.buffer.needsUpdate = true;
         w.r3f?.invalidate();
+      },
+      unlink(keys) {
+        /** `key` no longer linked to any of `gone` */
+        const drop = (key: string, gone: string[]) =>
+          state.byKey.has(key) &&
+          state.setLinks(
+            key,
+            state.linksOf(key).filter((other) => !gone.includes(other)),
+          );
+        if (keys.length > 1)
+          for (const key of keys) drop(key, keys); // between those named
+        else {
+          const theirs = state.linksOf(keys[0]); // one from all its own
+          drop(keys[0], theirs);
+          for (const other of theirs) drop(other, keys);
+        }
+        state.saveLinks();
       },
       wallFaceNear(near, { facing, reach = portalConfig.reach, width = 0 } = {}) {
         const gmId = w.findGmIdContaining(near);
@@ -270,6 +311,8 @@ type Portal = {
   open: number;
   target: number;
   seed: number;
+  /** The portals it is linked to: in by one, out of another. Each lists the other */
+  links: string[];
   /** Resolved once it is shut */
   shut: (() => void)[];
 };
@@ -283,13 +326,25 @@ export type State = PortalResources & {
   pocket: Map<string, string>;
   /** Shuts a portal, resolving once shut. A runtime one's decor is then removed */
   close(key: string): Promise<void>;
+  /** Whether one may go in by `from` and out of `to` */
+  isLinked(from: string, to: string): boolean;
+  /** Links each of `keys` to every other */
+  link(keys: string[]): void;
+  /** The portals it is linked to, read off its decor */
+  linksOf(key: string): string[];
   /** Opens a portal on the wall nearest `near`, else behind them as seen `facing` them. Returns its key */
   make(opts: { near: Geom.VectJson; facing?: Geom.VectJson; transient?: boolean }): string;
   nextKey(): string;
   /** Moves its clock on, and eases each portal opening or shutting */
   onTick(): void;
+  /** Keeps the links, as a runtime portal's decor, and redraws */
+  saveLinks(): void;
+  /** Sets a portal's links in its decor's meta, unsaved */
+  setLinks(key: string, links: string[]): void;
   /** Reads the portals off the decor, and writes them all */
   sync(): void;
+  /** Unlinks each of `keys` from the others, else one of them from all */
+  unlink(keys: string[]): void;
   /** The nearest face of a full wall within `reach` of `near`, with nothing between, fronting a room */
   wallFaceNear(near: Geom.VectJson, opts?: { facing?: Geom.VectJson; reach?: number; width?: number }): null | WallFace;
 };

@@ -29,6 +29,8 @@ import { padded, parked } from "./pred";
  * act kate enter:portal-0
  * act kate exit
  * act kate exit:portal-1
+ * act link portal-{0..2}
+ * act unlink portal-{0..1}
  * act kill vic clip:die_side
  * act revive vic
  * act scp-017 attack:kate
@@ -120,7 +122,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
 /** Verbs taking several npcs, planned together */
 const severalVerbs = new Set(["park", "pad"]);
 /** Verbs taking no npc first: their args are their own, and they add those they act with to `npcKeys` */
-const npclessVerbs = new Set(["patrol"]);
+const npclessVerbs = new Set(["link", "patrol", "unlink"]);
 
 /** What a verb runs with: its npc (the first of `npcKeys`), and a game-time task a kill cancels */
 type Ctx = { ct: JshCli.RunArg; npcKey: string; npcKeys: string[]; task: Task; stops: Set<AbortController> };
@@ -240,7 +242,7 @@ const verbs: Record<string, Verb> = {
     const at = opts.at;
     await resumable(ctx, (signal) => ctx.ct.w.e.enterPortal({ npcKey: ctx.npcKey, at, signal }));
   },
-  /** `[at:<portalKey>]`: walks out of the pocket, by that portal, else the one they went in by */
+  /** `[at:<portalKey>]`: walks out of the pocket, by the portal they went in by, else one linked to it */
   async exit(ctx, opts) {
     const at = typeof opts.at === "string" ? opts.at : undefined;
     await resumable(ctx, (signal) => ctx.ct.w.e.exitPortal({ npcKey: ctx.npcKey, at, signal }));
@@ -254,12 +256,24 @@ const verbs: Record<string, Verb> = {
     const at = w.npc.get(opts.at).key;
     await resumable(ctx, (signal) => w.e.follow({ npcKey: ctx.npcKey, at, gap, fast: opts.fast === true, signal }));
   },
+  /** `<portalKey> …`: links each portal to every other, both ways */
+  async link(ctx, _opts, args) {
+    const keys = args.flatMap(listOf);
+    if (keys.length < 2) throw Error("expected two or more portals");
+    ctx.ct.w.portals.link(keys);
+  },
   /** `[clip:<clip>]`: falls dead at once by `clip`, a death clip, e.g. `die_side`, else as if shot in the chest */
   async kill(ctx, opts) {
     const { w } = ctx.ct;
     const clip = opts.clip === undefined ? undefined : String(opts.clip);
     if (clip !== undefined && !(clip.startsWith("die_") && clip in w.npc.clips)) throw Error(`${clip}: no such death`);
     w.npc.get(ctx.npcKey).kill(clip as Parameters<JshCli.Npc["kill"]>[0]);
+  },
+  /** `<portalKey> …`: unlinks those named from each other, else one from all it is linked to */
+  async unlink(ctx, _opts, args) {
+    const keys = args.flatMap(listOf);
+    if (keys.length === 0) throw Error("expected a portal");
+    ctx.ct.w.portals.unlink(keys);
   },
   /** Dead or unconscious, they get up */
   async revive(ctx) {
