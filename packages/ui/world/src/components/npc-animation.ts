@@ -887,6 +887,10 @@ export class NpcAnimation {
   /** Their pose shown at once, as a tick would, e.g. whilst paused: the clips, then any upper pose and turned head */
   poseNow() {
     this.mixer.update(0);
+    // a corpse fitted to the floor, as each tick does, else shown a frame as its clip lies
+    rebindFall(this);
+    tickFall(this);
+    tickSettle(this);
     this.tickHead(0, this.tickUpper(0));
     this.tickTurn(0);
   }
