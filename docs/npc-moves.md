@@ -59,7 +59,7 @@ Anything else ends the pause (`abortPausedMove`): a new move of theirs bar a sho
 5. A walk ended stuck, locked out or in a full room under `retrySecs` ago: it holds.
 6. Else it sets off: a behaviour move (`auto`) to their point.
 
-It ends once `until()` holds, `signal` aborts, or they are removed. scp-096's chase is one, fast, until within reach (`docs/scp-attacks.md`).
+It ends once `until()` holds, `signal` aborts, or either is removed or dies. scp-096's chase is one, fast, until within reach (`docs/scp-attacks.md`).
 
 ## Behaviour moves
 

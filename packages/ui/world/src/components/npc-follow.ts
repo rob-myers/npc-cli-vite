@@ -7,7 +7,7 @@ import type { State as WorldState } from "./World";
 
 /**
  * `npcKey` walks after `at`, knowing where they are, its walk re-aimed as they move. Within `gap` with a clear line it waits, facing them.
- * Until `until()` holds, `signal` aborts, or `at` is removed
+ * Until `until()` holds, `signal` aborts, or either is removed or dies
  */
 export async function follow(
   w: UseStateRef<WorldState>,
@@ -26,7 +26,7 @@ export async function follow(
   let waiting = false;
   while (until?.() !== true) {
     await nextTickOr(w, signal);
-    if (w.n[target.key] !== target) return;
+    if ([npc, target].some((n) => w.n[n.key] !== n || n.anim.dead)) return;
     if (walk === null && w.e.hasPendingMove(npc)) continue; // another's move, e.g. a step aside
     const [now, to, dist] = [w.gameTime.now(), target.point, npc.distanceTo(target.point)];
     if (dist <= gap && lineClear(npc, target)) {
