@@ -1213,6 +1213,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.npcArmour?.onTick();
         w.phasers?.onTick();
         w.shields?.onTick();
+        w.portals?.onTick();
         w.player?.aimAtPointer();
         w.player?.syncRun();
         for (const tick of state.keyedTick.values()) tick(w);

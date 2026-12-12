@@ -74,6 +74,7 @@ import PhysicsWorker from "./PhysicsWorker";
 import PickMenu from "./PickMenu";
 import Plants from "./Plants";
 import RoomLabels from "./RoomLabels";
+import Portals from "./Portals";
 import Shields from "./Shields";
 import useWorldEvents from "./use-world-events";
 import useWorldNet from "./use-world-net";
@@ -216,6 +217,7 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
       npcFocus: null as any,
       pickMenu: null as any,
       plants: null as any,
+      portals: null as any,
       shields: null as any,
       skipNet: null as any,
       spots: null as any,
@@ -630,6 +632,7 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
               <Plants key="plants" />
               <Decor key="decor" />
               <Shields key="shields" />
+              <Portals key="portals" />
               <RoomLabels key="room-labels" />
               <Labels key="labels" />
               <Debug key="debug" />
@@ -761,6 +764,7 @@ export type State = {
   npcFocus: UseStateRef<import("./NpcFocus").State>;
   pickMenu: UseStateRef<import("./PickMenu").State>;
   plants: UseStateRef<import("./Plants").State>;
+  portals: UseStateRef<import("./Portals").State>;
   shields: UseStateRef<import("./Shields").State>;
   skipNet: UseStateRef<import("./use-world-skip-net").State>;
   /** The spots overlay, mounted by `Debug` */

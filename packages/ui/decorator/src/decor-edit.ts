@@ -303,6 +303,14 @@ export function withCollider(def: RectDef | CircleDef, collider: boolean): RectD
   return { ...def, meta: collider ? { ...meta, collider: true } : meta };
 }
 
+/** A rect stood up as a `shield` or `portal` panel: one at most, its quad hidden. A shield keeps its `freq` */
+export function withPanel(def: RectDef, kind: PanelKind, on: boolean): RectDef {
+  const { shield: _s, portal: _p, shown: _shown, ...meta } = def.meta ?? {};
+  return { ...def, meta: on ? { ...meta, [kind]: true, shown: false } : meta };
+}
+
+export type PanelKind = "shield" | "portal";
+
 /** Only points and quads stand off the floor */
 export function hasHeight(def: Geomorph.DecorDef): def is PointDef | QuadDef {
   return def.type === "point" || def.type === "quad";

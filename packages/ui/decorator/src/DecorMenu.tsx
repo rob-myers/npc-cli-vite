@@ -10,12 +10,14 @@ import {
   type DecorType,
   hasHeight,
   type NewDefOpts,
+  type PanelKind,
   quadScale,
   quadScaled,
   toMap,
   turned,
   typeIcon,
   withHeight,
+  withPanel,
   withTilt,
 } from "./decor-edit";
 import {
@@ -266,6 +268,20 @@ export function DecorMenu({
                   </ContextMenu.CheckboxItem>
                 )}
 
+                {def.type === "rect" &&
+                  panelKinds.map((kind) => (
+                    <ContextMenu.CheckboxItem
+                      key={kind}
+                      className={itemCls}
+                      checked={Boolean(def.meta?.[kind])}
+                      onCheckedChange={(on) => onCommit(withPanel(def, kind, on))}
+                      closeOnClick={false}
+                    >
+                      <span className="w-3">{Boolean(def.meta?.[kind]) && <CheckIcon className="size-3" />}</span>
+                      {kind}
+                    </ContextMenu.CheckboxItem>
+                  ))}
+
                 {(def.type === "rect" || def.type === "quad") && (
                   <NumberRow
                     label="angle°"
@@ -425,3 +441,5 @@ const popupCls =
 const itemCls =
   "flex items-center gap-2 px-3 py-1 cursor-pointer select-none outline-none data-highlighted:bg-zinc-700";
 const labelCls = "px-3 py-1 text-zinc-500";
+
+const panelKinds: PanelKind[] = ["shield", "portal"];
