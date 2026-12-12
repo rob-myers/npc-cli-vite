@@ -138,6 +138,7 @@ Three.js WebGPU renderer (`three/webgpu`) with TSL node materials throughout. Us
 
 - **Walking.** The w, a, s and d keys head as seen, snapped onto a world axis within 20°. See WASD heading in `docs/camera.md`.
   - The heading is kept whilst a move key is held. A fresh press of another takes it again from the view.
+  - A held key stays held whilst another ui is clicked, and back in the World: its key-up is heard on the window. Leaving the window lets go of every key.
   - Whilst `wasd_delta` runs, a held key turns the view to within 20° of the nearest axis, and the w-key snaps onto it there. So where the w-key heads depends on the view alone.
   - A step towards someone close in front turns to pass them, at most 35°, so held keys carry the player round them and heads never meet. A walk to a clicked point bends round them too. Any npc may heed, by default the player alone (jsh `dodgem heed`). See Heed in `docs/dodgem.md`.
 - **Crouching.** `c` crouches the player (`anim.setCrouch`): standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles half and full (`crouchKey`), unless held down. Touch has no way yet.
