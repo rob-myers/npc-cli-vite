@@ -81,6 +81,8 @@ export default function NPCs() {
       clips: mapValues(fromAnimationClipKey, () => emptyAnimationClip),
       headYByPose: mapValues(fromAnimationClipKey, () => 0),
       shapeCache: new Map(),
+      drawnSheets: new WeakMap(),
+      shapedBy: new Map(),
       fxMaps: new NpcFxMaps(),
       crowd: crowdApi.create(npcDims.maxAgentRadius),
       fold: true,
@@ -235,10 +237,10 @@ export default function NPCs() {
         state.fxMaps.reset(w);
         for (const npc of Object.values(state.npc)) {
           // `NpcInstance` carries their position and rotation over to the new mesh
-          if (newGltf === true) {
-            Object.assign(npc, state.buildNpcMesh(), { epochMs: Date.now() });
-            npc.syncSkinShape();
-          }
+          if (newGltf === true) Object.assign(npc, state.buildNpcMesh(), { epochMs: Date.now() });
+          const meta = JSON.stringify(state.getSkinMeta(npc.skinKey ?? ""));
+          if (newGltf === true || state.shapedBy.get(npc.key) !== meta) npc.syncSkinShape(); // e.g. `headTop` edited
+          state.shapedBy.set(npc.key, meta);
 
           state.resetMaterials(npc); // can overwrite materials while debugging
           npc.init();
@@ -1041,9 +1043,14 @@ export default function NPCs() {
         else ct.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, tw, th);
         w.texSkin.updateIndex(i);
       });
+    const drawn = state.drawnSheets.get(w.texSkin) ?? new Set<number>();
+    state.drawnSheets.set(w.texSkin, drawn);
     queryData.sheetImages.forEach((loading, sheetId) => {
-      if (sheetId > 0) drawSheet(sheetId, null);
-      loading.then((image) => drawSheet(sheetId, image));
+      if (sheetId > 0 && !drawn.has(sheetId)) drawSheet(sheetId, null);
+      loading.then((image) => {
+        drawSheet(sheetId, image);
+        drawn.add(sheetId);
+      });
     });
 
     // ...and each skin's slices into its layer of the slices' — see `docs/skin-slices.md`
@@ -1140,6 +1147,10 @@ export type State = {
   headYByPose: Record<AnimationClipKey, number>;
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
   shapeCache: Map<string, ShapedBody>;
+  /** By npc key, the skin meta they were last reshaped by in `devHotReload`: an edited one reshapes its wearers alone */
+  shapedBy: Map<string, string>;
+  /** By skin texture array, the sheets drawn into it: drawn again, e.g. hot reloaded, none shows black whilst loading */
+  drawnSheets: WeakMap<object, Set<number>>;
   /** Effects baked on first use, e.g. `decay` — see `NpcFxMaps` */
   fxMaps: NpcFxMaps;
   crowd: crowdApi.Crowd;

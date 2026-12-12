@@ -71,10 +71,13 @@ export function dropPair(by: Npc, victim: Npc, faint: boolean) {
   by.anim.setPose(by.anim.restKey, { force: true });
 }
 
-/** Let go at once, e.g. shot: they stand back in the crowd where they are, unless a hit of their own plays */
-export function letGoAt(by: Npc, victim: Npc) {
+/**
+ * Let go at once, e.g. shot: they stand back in the crowd where they are, unless a hit of their own plays.
+ * Unless to `stand`, they are left in the pose they were held in, e.g. to fall from it
+ */
+export function letGoAt(by: Npc, victim: Npc, stand = true) {
   letGo(by, victim);
-  if (victim.anim.hurt === null) victim.anim.setPose(victim.anim.restKey, { force: true });
+  if (stand && victim.anim.hurt === null) victim.anim.setPose(victim.anim.restKey, { force: true });
   const near = victim.w.npc.getClosestPoly(victim.point, 0.5);
   if (near.success === true) victim.w.npc.placeNpcAt(victim, near);
   if (by.anim.hurt === null) by.anim.setPose(by.anim.restKey, { force: true });

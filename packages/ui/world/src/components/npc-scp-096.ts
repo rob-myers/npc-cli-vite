@@ -54,7 +54,8 @@ async function maulNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?
     } catch (e) {
       if (!seized) throw e; // seized, they die all the same
     } finally {
-      if (victim.anim.attack.pair?.with === by) letGoAt(by, victim);
+      // seized, they fall from their knees, never standing first
+      if (victim.anim.attack.pair?.with === by) letGoAt(by, victim, !seized);
       unpin(w, by);
     }
     dieTorn(w, victim, by);
