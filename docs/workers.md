@@ -61,11 +61,11 @@ They were once one worker. Splitting them means:
 
 ## Physics: boxes in front of npcs
 
-The worker says who stands in a box in front of an npc, along their facing, each tick. It replaced searches of nearby npcs on the main thread. Three uses read it, through `w.npc.whoStandsInBox`, which skips the dead and those lying:
+The worker says who stands in a box in front of an npc, along their facing, each tick. It replaced searches of nearby npcs on the main thread. jsh `dodgem` decides who has which box (`w.npc.boxes`) and reads them, through `w.npc.whoStandsInBox`, which skips the dead and those lying (`docs/dodgem.md`):
 
-- `upright`: a leaning skin, e.g. scp-106 or scp-1000, draws up (`syncCloseAhead`, then `syncUprightIdle` in `npc-lean.ts`).
-- `passer`: a half crouch drops to full (`lowerForPasser`, `docs/combat.md`).
-- `heed`: the player's own. A wasd step towards someone in it is aimed past them, along the tangent to `heedConfig.pass` round them, so held keys carry the player round, heads apart (`heedNpcs` in `core.ts`). Walking or running, the head comes forward, so it met theirs at touching distance.
+- `upright`: a leaning skin, e.g. scp-106 or scp-1000, draws up (`syncUprightIdle` in `npc-lean.ts`).
+- `passer`: a half crouch drops to full (`w.npc.lowerFor`, `docs/combat.md`).
+- `heed`: of those who heed, by default the player alone. A step or walk towards someone in it turns to pass them, heads apart. Walking or running, the head comes forward, so it met theirs at touching distance.
 
 Their sizes are `npcBoxDims` in `const.both.ts`, each kind's `[from, to, side, runAhead]`, sent once with `setup-physics`: the worker makes one `Cuboid` per kind then. Running, a box reaches its `runAhead` further, only `heed`'s above 0, the worker setting that `Cuboid`'s length per body.
 

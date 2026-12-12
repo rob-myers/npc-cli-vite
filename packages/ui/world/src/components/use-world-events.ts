@@ -59,6 +59,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       handLitRooms: new Set(),
       keyedListener: new Map(),
       keyedTick: new Map(),
+      keyedStep: new Map(),
       litRooms: new Map(),
       movesBegun: new WeakMap(),
       pendingMoves: new WeakMap(),
@@ -2225,6 +2226,8 @@ export type State = {
   keyedListener: Map<string, (event: JshCli.Event, world: JshCli.WorldState) => void>;
   /** Run after every npc tick, so whilst the World is unpaused — see `addKeyedTick` */
   keyedTick: Map<string, (world: JshCli.WorldState) => void>;
+  /** Turn each wasd step jsh `move` takes, in turn, `null` leaving it be: the last turn is taken, e.g. jsh `dodgem`'s */
+  keyedStep: Map<string, (world: JshCli.WorldState, npc: Npc, to: Geom.VectJson) => null | Geom.VectJson>;
   /**
    * How many moves each npc has begun. A move that awaits stops if another has begun meanwhile.
    * Not `last.dst`, which `moveOntoDoable` points back at the doable whilst it walks them beside it

@@ -480,8 +480,24 @@ export const passerConfig = {
   wallTurned: 0.1,
 } as const;
 
-/** A wasd step towards someone in the player's `heed` box (`npcBoxDims`) is aimed past them instead, `pass` metres from their centre */
-export const heedConfig = { pass: 0.6 } as const;
+/**
+ * A heeding npc (jsh `dodgem`): a step or walk towards someone in their `heed` box (`npcBoxDims`) turns to pass them
+ * `pass` metres from their centre
+ */
+export const heedConfig = {
+  pass: 0.6,
+  /** The most a step or walk turns to pass them */
+  maxTurn: (35 * Math.PI) / 180,
+  /** The most it turns once in contact, within both radii and `contactSlack` */
+  contactTurn: Math.PI / 2,
+  contactSlack: 0.05,
+  /** Radians off their way within which they turn the way they last did, as heading dead at them */
+  deadAhead: (15 * Math.PI) / 180,
+  /** Metres beyond `pass` they still heed whom they last heeded */
+  release: 0.2,
+  /** Share of a turned step the navmesh must let them take, else they pass the other way */
+  slideShare: 0.5,
+} as const;
 
 export const bladeConfig = {
   rad: { phaser_aim_tuck: (25 * Math.PI) / 180 } as Partial<Record<string, number>>,

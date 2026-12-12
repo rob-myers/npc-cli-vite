@@ -118,6 +118,7 @@ export default function NPCs() {
       postCrowdTickEvents: [],
       roomToNpcs: [],
       loweredFor: new Map(),
+      boxes: new Map(),
       wallCasts: new Map(),
       tickResolvers: [],
 
@@ -393,7 +394,7 @@ export default function NPCs() {
           }
 
           const agent = state.crowd.agents[npc.agentId];
-          if (npc.uprightIdle != null) state.syncCloseAhead(npc); // turning or pinned too, for `tickLean`
+          if (npc.uprightIdle != null) state.syncWallAhead(npc); // turning or pinned too, for `tickLean`
           if (npc.hardPinned === true) {
             agent.updateFlags = 0; // neither steered nor separated: see `setHardPin`
             // back from where the crowd's collisions pushed them, so a walker gives way instead
@@ -420,7 +421,7 @@ export default function NPCs() {
             continue;
           }
 
-          state.lowerForPasser(npc); // half crouched, someone or a wall close ahead
+          state.lowerNearWalls(npc); // half crouched, a wall close ahead
 
           if (!npc.isMoving()) {
             if (speed < 0.05) {
@@ -834,11 +835,7 @@ export default function NPCs() {
         }
       },
       boxKindsOf(npc) {
-        if (npc.agentId === null) return 0;
-        const upright = npc.uprightIdle !== null ? 0b01 : 0;
-        const passer = state.loweredFor.has(npc.key) || npc.anim.crouchLevel === 1 ? 0b10 : 0;
-        const heed = npc.key === w.player?.key ? 0b100 : 0;
-        return upright | passer | heed;
+        return npc.agentId === null ? 0 : (state.boxes.get(npc.key) ?? 0);
       },
       boxesAhead(npc) {
         const [kinds, running] = [state.boxKindsOf(npc), npc.anim.running];
@@ -855,17 +852,19 @@ export default function NPCs() {
         state.physics.positions.push(npc.bodyUid, at?.x ?? x, 0, at?.y ?? z, npc.rotation.y, bits);
         state.postedBodies.add(npc.bodyUid);
       },
-      lowerForPasser(npc) {
+      lowerFor(npc) {
+        if (npc.anim.crouchLevel !== 1 && !state.loweredFor.has(npc.key)) return;
+        npc.anim.setCrouch(2);
+        state.loweredFor.set(npc.key, w.gameTime.now());
+      },
+      lowerNearWalls(npc) {
         const { anim, key } = npc;
         // crouched half or stood by another since: no longer ours to undo
         if (anim.crouchLevel !== 2) state.loweredFor.delete(key);
         const lastSeen = state.loweredFor.get(key);
         if (lastSeen === undefined && anim.crouchLevel !== 1) return;
         const now = w.gameTime.now();
-        if (state.whoStandsInBox(npc, "passer") !== undefined) {
-          anim.setCrouch(2);
-          state.loweredFor.set(key, now);
-        } else if (state.wallAhead(npc)) {
+        if (state.wallAhead(npc)) {
           anim.setCrouch(2);
           state.loweredFor.set(key, lastSeen ?? -Infinity); // a wall holds them only whilst there
         } else if (lastSeen !== undefined && now - lastSeen > passerConfig.backSecs) {
@@ -907,11 +906,9 @@ export default function NPCs() {
         else Object.assign(cast, next);
         return room;
       },
-      syncCloseAhead(npc) {
+      syncWallAhead(npc) {
         const idle = npc.uprightIdle;
-        if (idle === null) return;
-        const walled = state.roomAheadOf(npc) < uprightConfig.wallRoom * npc.heightScale;
-        if (walled || state.whoStandsInBox(npc, "upright") !== undefined) {
+        if (idle !== null && state.roomAheadOf(npc) < uprightConfig.wallRoom * npc.heightScale) {
           idle.until = w.gameTime.now() + poseConfig.holdSecs;
         }
       },
@@ -1204,6 +1201,8 @@ export type State = {
   roomToNpcs: { [roomId: number]: Set<string> }[];
   /** Who is lowered for someone or a wall close ahead, by npcKey: when someone was last there, `-Infinity` if only a wall */
   loweredFor: Map<string, number>;
+  /** By npcKey, a bit per box in front of them, ordered as `npcBoxKinds`, as jsh `dodgem` sets: none without */
+  boxes: Map<string, number>;
   /** Each half crouched npc's last wall cast, by npcKey: where they stood and faced, when, doors near them open, and the wall */
   wallCasts: Map<string, { x: number; y: number; ry: number; at: number; doors: number; room: number }>;
   tickResolvers: (() => void)[];
@@ -1219,22 +1218,24 @@ export type State = {
   setBrightness(next: number): void;
   /** Puts back corpses' sensors, e.g. once the physics world is rebuilt */
   syncCorpseColliders(): void;
-  /** A bit per box in front of them the worker looks in, ordered as `npcBoxKinds`. None off the navmesh */
+  /** A bit per box in front of them the worker looks in, ordered as `npcBoxKinds`: `boxes`, none off the navmesh */
   boxKindsOf(npc: Npc): number;
-  /** Where `syncCloseAhead` and `lowerForPasser` look in front of them, each reaching its kind's `runAhead` further whilst they run */
+  /** Their boxes in front, each reaching its kind's `runAhead` further whilst they run */
   boxesAhead(npc: Npc): (BoxAhead & { kind: NpcBoxKinds })[];
-  /** Queues their body's place and facing for the worker, with their box kinds. At `at`, e.g. placed, else where they stand */
+  /** Queues their body's place and facing for the worker, with their boxes. At `at`, e.g. placed, else where they stand */
   pushBody(npc: Npc, at?: Geom.VectJson): void;
-  /** Half crouched, a full crouch for someone or a wall close in front. Clear, half again */
-  lowerForPasser(npc: Npc): void;
+  /** Half crouched or lowered, a full crouch for someone close ahead — jsh `dodgem` */
+  lowerFor(npc: Npc): void;
+  /** Half crouched, a full crouch for a wall close in front. Clear, half again, after `backSecs` if lowered for someone */
+  lowerNearWalls(npc: Npc): void;
   /** Someone in their `kind` of box, as the worker last found, neither dead nor lying */
   whoStandsInBox(npc: Npc, kind: NpcBoxKinds): undefined | Npc;
   /** Metres of floor in front before a wall, jamb or shut door, up to `wallCast`: a ray cast again once moved or turned, every `wallSecs` */
   roomAheadOf(npc: Npc): number;
   /** Whether a wall, jamb or shut door is close in front: by their raised arm's cast, else `roomAheadOf` */
   wallAhead(npc: Npc): boolean;
-  /** Notes whether someone, a wall or a shut door is close ahead (`uprightIdle.until`), for `tickLean` */
-  syncCloseAhead(npc: Npc): void;
+  /** Notes whether a wall or a shut door is close ahead (`uprightIdle.until`), for `tickLean`. Someone is jsh `dodgem`'s */
+  syncWallAhead(npc: Npc): void;
   /** Keeps every npc's `mrtNode` in step with `w.view.npcMaskMrt` */
   syncOutlineMask(): void;
   /** Their material and uniforms — see `service/npc-material` */

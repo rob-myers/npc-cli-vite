@@ -27,8 +27,8 @@ Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of
 - **The player's `c`.** Standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles
   half and full crouch (`crouchKey`), but not whilst something in front holds them down.
 - **Dropping for a passer.** Half crouched, they drop to a full crouch for anyone in the box in front that their lean
-  would meet, as the physics worker finds (`w.physics.boxHits`, `docs/workers.md`), unless dead or lying. Or for a
-  wall, jamb or shut door close ahead (`lowerForPasser`, `passerConfig`). They rise `backSecs` (1.5s) after someone was
+  would meet, as jsh `dodgem` finds (`w.npc.lowerFor`, `docs/dodgem.md`), unless dead or lying. Or for a
+  wall, jamb or shut door close ahead (`lowerNearWalls`, `passerConfig`). They rise `backSecs` (1.5s) after someone was
   last there, and at once for a wall alone, e.g. turned away: its cast is steady, where passers come and go.
   `w.npc.loweredFor` holds who is down, and when someone was last there.
   - Raised, the arm's last cast says what is ahead instead (`w.phasers.wallAhead`), so no ray is added. An obstacle
@@ -584,7 +584,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/service/phaser-beam.shader.ts` | the beam and its ball, one instance per beam segment shown |
 | `ui/world/src/service/phaser-impact.shader.ts` | rings where shots land, one instance per impact still fading |
 | `ui/world/src/service/phaser.shader.ts` | what the gun and beam share: the beam's colour, `seenBy` |
-| `ui/world/src/components/NPCs.tsx` | `w.npc.hit`, `lowerForPasser` |
+| `ui/world/src/components/NPCs.tsx` | `w.npc.hit`, `lowerNearWalls`, `lowerFor` |
 | `ui/world/src/components/npc.ts` | `muzzleAvoid`, `setAvoidClip` |
 | `ui/world/src/components/use-world-player.ts` | the player's `c` (`crouchKey`) |
 | `ui/world/src/components/use-nearby-npcs.ts` | `w.npc.near`: whom an arm is tested against |

@@ -2,7 +2,6 @@ import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both"
 import { type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
 import {
   agentConfig,
-  heedConfig,
   npcConfig,
   npcFxKinds,
   npcScale,
@@ -1112,7 +1111,7 @@ async function move_next(
         continue;
       }
 
-      const step = heedNpcs(w, npc, next);
+      const step = turnStep(w, npc, next);
       heedWalls(w, npc, step);
 
       const unmark = marks.moves(npc.key, [step]);
@@ -1136,21 +1135,13 @@ async function move_next(
   }
 }
 
-/**
- * A step of `wasd_delta` towards someone in `npc`'s heed box, aimed past them instead: along the tangent to `heedConfig.pass`
- * round them, on the side the step leans, else to the right. So held keys carry them round, heads apart
- */
-function heedNpcs(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli.PointAnyFormat>) {
-  const other = next.meta?.wasd === true ? w.npc.whoStandsInBox(npc, "heed") : undefined;
-  if (other === undefined) return next;
-  const { x, z } = npc.position;
-  const to = w.helper.parseGroundPoint(next);
-  const [gx, gz, bx, bz] = [to.x - x, to.y - z, other.position.x - x, other.position.z - z];
-  if (gx * bx + gz * bz <= 0) return next; // heading away
-  const [len, dist] = [Math.hypot(gx, gz), Math.hypot(bx, bz)];
-  const side = bx * gz - bz * gx < 0 ? -1 : 1;
-  const angle = Math.atan2(bz, bx) + side * Math.asin(Math.min(1, heedConfig.pass / dist));
-  return { x: x + len * Math.cos(angle), y: z + len * Math.sin(angle), meta: next.meta };
+/** A step of `wasd_delta` as each of `w.e.keyedStep` turns it in turn, e.g. jsh `dodgem` past whom they heed */
+function turnStep(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli.PointAnyFormat>) {
+  if (next.meta?.wasd !== true || w.e.keyedStep.size === 0) return next;
+  const from = w.helper.parseGroundPoint(next);
+  let to: null | Geom.VectJson = null;
+  for (const turn of w.e.keyedStep.values()) to = turn(w, npc, to ?? from) ?? to;
+  return to === null ? next : { x: to.x, y: to.y, meta: next.meta };
 }
 
 /**
@@ -2214,6 +2205,7 @@ export function unlock(
  * w npc.spawn "{ npcKey: 'foo-bar-baz', at: $( pick 1 | map point ) }"
  * w npc.spawn "{ npcKey: 'foo-bar-baz', at: $( pick 1 ) }"
  * w door.setOpen 0 21 true
+ * w n.scp-096 | w npc.whoStandsInBox - upright
  * ```
  *
  * - can always `ctrl-c`, even without cleaning up ongoing computations
