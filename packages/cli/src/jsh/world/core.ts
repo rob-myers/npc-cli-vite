@@ -1141,7 +1141,7 @@ async function move_next(
  * round them, on the side the step leans, else to the right. So held keys carry them round, heads apart
  */
 function heedNpcs(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli.PointAnyFormat>) {
-  const other = next.meta?.wasd === true ? w.npc.whoInBox(npc, "heed") : undefined;
+  const other = next.meta?.wasd === true ? w.npc.whoStandsInBox(npc, "heed") : undefined;
   if (other === undefined) return next;
   const { x, z } = npc.position;
   const to = w.helper.parseGroundPoint(next);

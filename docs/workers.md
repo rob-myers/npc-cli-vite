@@ -61,7 +61,7 @@ They were once one worker. Splitting them means:
 
 ## Physics: boxes in front of npcs
 
-The worker says who stands in a box in front of an npc, along their facing, each tick. It replaced searches of nearby npcs on the main thread. Three uses read it, through `w.npc.whoInBox`, which skips the dead and those lying:
+The worker says who stands in a box in front of an npc, along their facing, each tick. It replaced searches of nearby npcs on the main thread. Three uses read it, through `w.npc.whoStandsInBox`, which skips the dead and those lying:
 
 - `upright`: a leaning skin, e.g. scp-106 or scp-1000, draws up (`syncCloseAhead`, then `syncUprightIdle` in `npc-lean.ts`).
 - `passer`: a half crouch drops to full (`lowerForPasser`, `docs/combat.md`).

@@ -166,7 +166,7 @@ Three.js WebGPU renderer (`three/webgpu`) with TSL node materials throughout. Us
 See `docs/workers.md`.
 
 - Under `packages/ui/world/src/worker/`: `physics.worker.ts` (rapier, `w.physics`) and `nav.worker.ts` (navmesh generation, room graph, raycasts on a `SegGrid`, `w.navWorker`). See `docs/workers.md`.
-- The physics worker also says who stands in a box in front of an npc, each tick (`w.physics.boxHits`, `w.npc.whoInBox`). A leaning skin draws up, a half crouch drops to full, and the player's wasd step bends round them. Never search nearby npcs by hand for these.
+- The physics worker also says who stands in a box in front of an npc, each tick (`w.physics.boxHits`, `w.npc.whoStandsInBox`). A leaning skin draws up, a half crouch drops to full, and the player's wasd step bends round them. Never search nearby npcs by hand for these.
 - The nav worker runs as two copies: `bulk` (navmesh, `park`, `pad`, `hide`...) and `fast` (rays, `sees`, quick queries). Post with `w.navWorker.post(msg, role?)`, never to a `Worker` directly.
 - jsh's `jsh.worker.ts` in `packages/cli` wraps the nav one with jsh's plan ops (`park`, `pad`…), sent from `plan.main.ts`.
 - The same worker holds spots and sight, asked from `perception.main.ts`: see `docs/perception.md`. Every jsh request goes through `worker.main.ts`.

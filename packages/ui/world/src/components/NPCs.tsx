@@ -857,7 +857,7 @@ export default function NPCs() {
         const lastSeen = state.loweredFor.get(key);
         if (lastSeen === undefined && anim.crouchLevel !== 1) return;
         const now = w.gameTime.now();
-        if (state.whoInBox(npc, "passer") !== undefined) {
+        if (state.whoStandsInBox(npc, "passer") !== undefined) {
           anim.setCrouch(2);
           state.loweredFor.set(key, now);
         } else if (state.wallAhead(npc)) {
@@ -868,10 +868,12 @@ export default function NPCs() {
           anim.setCrouch(1);
         }
       },
-      whoInBox(npc, kind) {
-        const others = (w.physics.boxHits.get(`${kind} ${npc.key}`) ?? []).map((otherKey) => state.npc[otherKey]);
+      whoStandsInBox(npc, kind) {
         // the dead and those lying are below any lean
-        return others.find((o) => o !== undefined && o.anim.dead !== true && o.anim.posture !== "lie");
+        for (const otherKey of w.physics.boxHits.get(`${kind} ${npc.key}`) ?? noKeys) {
+          const o = state.npc[otherKey];
+          if (o !== undefined && o.anim.dead !== true && o.anim.posture !== "lie") return o;
+        }
       },
       wallAhead(npc) {
         // raised, the arm's cast says what is ahead, so no ray is cast: low cover a half-crouched gun clears is none
@@ -904,7 +906,7 @@ export default function NPCs() {
         const idle = npc.uprightIdle;
         if (idle === null) return;
         const walled = state.roomAheadOf(npc) < uprightConfig.wallRoom * npc.heightScale;
-        if (walled || state.whoInBox(npc, "upright") !== undefined) {
+        if (walled || state.whoStandsInBox(npc, "upright") !== undefined) {
           idle.until = w.gameTime.now() + poseConfig.holdSecs;
         }
       },
@@ -1221,7 +1223,7 @@ export type State = {
   /** Half crouched, a full crouch for someone or a wall close in front. Clear, half again */
   lowerForPasser(npc: Npc): void;
   /** Someone in their `kind` of box, as the worker last found, neither dead nor lying */
-  whoInBox(npc: Npc, kind: (typeof npcBoxKinds)[number]): undefined | Npc;
+  whoStandsInBox(npc: Npc, kind: (typeof npcBoxKinds)[number]): undefined | Npc;
   /** Metres of floor in front before a wall, jamb or shut door, up to `wallCast`: a ray cast again once moved or turned, every `wallSecs` */
   roomAheadOf(npc: Npc): number;
   /** Whether a wall, jamb or shut door is close in front: by their raised arm's cast, else `roomAheadOf` */
@@ -1511,6 +1513,8 @@ const boxesByKind = {
   passer: { from: passerConfig.ahead, to: passerConfig.reach, side: passerConfig.side },
   heed: { from: 0, to: heedConfig.reach, side: heedConfig.side },
 };
+/** None in a box, shared rather than made afresh each tick */
+const noKeys: readonly string[] = [];
 /** `[from, to, side]` of each, ordered as `npcBoxKinds`, for the worker */
 const boxSizes = npcBoxKinds.flatMap((kind) => [boxesByKind[kind].from, boxesByKind[kind].to, boxesByKind[kind].side]);
 
