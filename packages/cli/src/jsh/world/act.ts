@@ -24,6 +24,8 @@ import { padded, parked } from "./pred";
  * act pad kate by:1
  * act pad kate rob walls:0.3 npcs:1
  * act kate nudge:rob
+ * act kate follow:rob
+ * act kate follow:rob fast gap:2
  * act scp-017 engulf:d-0
  * act kill vic clip:die_side
  * act revive vic
@@ -104,6 +106,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
   count: (value) => [`to:${value}`],
   engulf: (value) => [`at:${value}`],
   face: (value) => [value],
+  follow: (value) => [`at:${value}`],
   hide: (value) => [`from:${value}`],
   mask: (value) => [`at:${value}`],
   mimic: (value) => [`as:${value}`],
@@ -227,6 +230,15 @@ const verbs: Record<string, Verb> = {
     w.e.addKeyedTick(tickKey, tick);
     // killed, they ease back on the World's ticks, so it never waits on a pause
     await ctx.task.until(() => false).finally(() => (s.way = -1));
+  },
+  /** `at:<npcKey> [fast] [gap:<m>]`: walks after them, knowing where they are, waiting `gap` off, until killed */
+  async follow(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const gap = opts.gap === undefined ? undefined : Number(opts.gap);
+    if (gap !== undefined && !(gap > 0)) throw Error("expected gap:<metres>");
+    const { w } = ctx.ct;
+    const at = w.npc.get(opts.at).key;
+    await resumable(ctx, (signal) => w.e.follow({ npcKey: ctx.npcKey, at, gap, fast: opts.fast === true, signal }));
   },
   /** `at:<npcKey>`: walks up and leaps onto `at`, who is gone */
   async engulf(ctx, opts) {

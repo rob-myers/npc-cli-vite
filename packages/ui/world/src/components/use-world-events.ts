@@ -30,6 +30,7 @@ import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcEngulf from "./npc-engulf";
+import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcMask from "./npc-mask";
 import * as npcMorph from "./npc-morph";
@@ -279,6 +280,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         return w.gmRoomGraph.findPathAsync(srcGrKey, dstGrKey, {
           setNodeWeights: opts?.setNodeWeights,
         });
+      },
+      follow(opts) {
+        return npcFollow.follow(w, opts);
       },
       formOf(skinKey, opts) {
         return npcMorph.formOf(w, skinKey, opts);
@@ -2134,6 +2138,8 @@ export type State = {
   mask(opts: JshCli.MaskOpts): Promise<void>;
   /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead — see `npc-scp-096` */
   maul(opts: JshCli.MaulOpts): Promise<void>;
+  /** `npcKey` walks after `at`, knowing where they are, re-aimed as they move, waiting `gap` off — see `npc-follow` */
+  follow(opts: JshCli.FollowOpts): Promise<void>;
   /** The doors they hold keys to, if any */
   getHeldDoors(npcKey: string): undefined | Geomorph.GmDoorKey[];
   /** Those putting something down or picking something up right now */

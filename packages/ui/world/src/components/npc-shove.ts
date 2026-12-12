@@ -155,7 +155,7 @@ export function unpin(w: UseStateRef<WorldState>, by: Npc) {
 }
 
 /** Whether nothing is between `a` and `b` on the navmesh: no wall, nor a door shut or shutting */
-function lineClear(a: Npc, b: Npc) {
+export function lineClear(a: Npc, b: Npc) {
   const slide = a.getSlideResult({ x: b.position.x - a.position.x, y: b.position.z - a.position.z }, a.openDoorsFilter);
   return slide !== null && Math.hypot(slide.groundPoint.x - b.position.x, slide.groundPoint.y - b.position.z) < 0.05;
 }

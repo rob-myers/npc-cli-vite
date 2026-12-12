@@ -812,6 +812,19 @@ export const clawConfig = {
   hitSecs: 0.5,
 } as const;
 
+/** One walking after another, knowing where they are (`act … follow:`) — see `npc-follow` */
+export const followConfig = {
+  /** Metres off, with a clear line, at which they stop and wait, facing them */
+  gap: 1.2,
+  /** Metres further off they must get before the follower sets off again */
+  resumeBy: 0.5,
+  /** Metres the target must move from the walk's target, and seconds between, before it is re-aimed */
+  reaimBy: 0.4,
+  reaimSecs: 0.25,
+  /** Seconds before a blocked walk is tried again */
+  retrySecs: 0.5,
+} as const;
+
 /** scp-096's rage and maul (`act … attack:`): it screams, sprints at them and tears them down — see `docs/scp-attacks.md` */
 export const maulConfig = {
   /** Clip set it wears whilst raging, e.g. `scp_096_rage_run` */

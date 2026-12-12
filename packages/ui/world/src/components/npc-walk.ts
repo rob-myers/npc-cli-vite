@@ -122,3 +122,21 @@ export function pastVia(npc: Npc, { from, at, next, off }: NonNullable<Npc["via"
   const here = { x: npc.position.x, y: npc.position.z };
   return geomService.getDistanceToSeg(off.at.x, off.at.y, here, next) >= off.by;
 }
+
+/**
+ * Re-aims their walk at `to`, under the move it serves: no turn, the gait kept, as a map edit re-aims one.
+ * `false` unless walking: not shuffling, bending or paused. Its stuck counters are kept, so a blocked walk is still found
+ */
+export function retarget(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson) {
+  const { agentId, anim, last } = npc;
+  if (agentId === null || npc.isMoving() === false || anim.shuffling || npc.via != null || w.e.pausedMoves.has(npc.key))
+    return false;
+  const result = w.npc.getClosestPoly(to, 0.5);
+  if (result.success === false || !crowdApi.requestMoveTarget(w.npc.crowd, agentId, result.nodeRef, result.position))
+    return false;
+  last.dst = helper.parseGroundPoint(to);
+  last.dstGrId = w.findRoomContaining(to);
+  last.targetDistance = npc.distanceTo(to);
+  Object.assign(last, { nearest: Infinity, nearestAccum: 0 });
+  return true;
+}

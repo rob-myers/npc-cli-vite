@@ -426,6 +426,16 @@ declare namespace JshCli {
   /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them — see `w.e.maul` */
   type MaulOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
+  /** `npcKey` walks after `at`, waiting `gap` metres off, running if `fast`, until `until()` holds — see `w.e.follow` */
+  type FollowOpts = {
+    npcKey: string;
+    at: string;
+    gap?: number;
+    fast?: boolean;
+    until?: () => boolean;
+    signal?: AbortSignal;
+  };
+
   /** Which way a shove stumbles them, in their own frame */
   type StumbleWay = "back" | "forward" | "left" | "right";
 
