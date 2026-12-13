@@ -95,6 +95,7 @@ export async function stumbleOff(w: UseStateRef<WorldState>, npc: Npc, to: Geom.
 
 /**
  * `by` glides straight at `victim` over `secs` of game time, eased, ending `contact` metres from them: the hands meet as authored.
+ * Given unit `along`, it ends on that line through them, facing along it.
  * Hard pinned, so the crowd never pushes it off its line, nor shuffles it off them mid-shove: `unpin` lets go.
  * Once `signal` aborts it lets go, and rejects
  */
@@ -105,40 +106,65 @@ export async function glide(
   contact: number,
   secs: number,
   signal?: AbortSignal,
+  along?: Geom.VectJson,
 ) {
   const [x0, z0] = [by.position.x, by.position.z];
-  const [dx, dz] = [victim.position.x - x0, victim.position.z - z0];
-  const dist = Math.hypot(dx, dz) || 1;
-  const gap = dist - contact;
+  const [vx, vz] = [victim.position.x - x0, victim.position.z - z0];
+  const dist = Math.hypot(vx, vz) || 1;
+  /** Its way to them, unit */
+  const [ax, az] = along === undefined ? [vx / dist, vz / dist] : [along.x, along.y];
+  /** Its move: to `contact` short of them along that way */
+  const [dx, dz] = [vx - ax * contact, vz - az * contact];
   by.setHardPin(true);
   /** Facing them, its ahead `-z`: turned to as it goes, so it needs no look first */
-  const [ry0, turn] = [by.rotation.y, deltaAngle(by.rotation.y, Math.atan2(-dx, -dz))];
+  const [ry0, turn] = [by.rotation.y, deltaAngle(by.rotation.y, Math.atan2(-ax, -az))];
   by.anim.face.target = ry0 + turn;
   const t0 = w.gameTime.now();
   for (let u = 0; u < 1; ) {
     if (secs > 0) await nextTickOr(w, signal).catch((e) => (unpin(w, by), Promise.reject(e)));
     u = secs > 0 ? Math.min(1, (w.gameTime.now() - t0) / secs) : 1;
     const eased = u * u * (3 - 2 * u);
-    [by.position.x, by.position.z] = [x0 + (dx / dist) * gap * eased, z0 + (dz / dist) * gap * eased];
+    [by.position.x, by.position.z] = [x0 + dx * eased, z0 + dz * eased];
     by.rotation.y = ry0 + turn * eased;
   }
 }
 
-/** `by` walks within `reach` of `victim` with nothing between them: straight up, else round by the navmesh. Else `out of reach` */
-export async function approach(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach: number, { fast = false } = {}) {
-  const [dx, dz] = [by.position.x - victim.position.x, by.position.z - victim.position.z];
-  const unit = Math.hypot(dx, dz) || 1;
-  const to = { x: victim.position.x + (reach * dx) / unit, y: victim.position.z + (reach * dz) / unit };
-  /** Within reach, e.g. stopped short "stuck" against them, with nothing between them */
-  const ready = () => by.distanceTo(victim.point) <= reach + shoveConfig.reachSlack && lineClear(by, victim);
-  if (ready()) return;
+/**
+ * `by` walks within `reach` of `victim` with nothing between them: straight up, else round by the navmesh. Else `out of reach`.
+ * Given `from`, on the navmesh, it comes at them from that side, never ending on their far side
+ */
+export async function approach(
+  w: UseStateRef<WorldState>,
+  by: Npc,
+  victim: Npc,
+  reach: number,
+  { fast = false, from }: { fast?: boolean; from?: Geom.VectJson } = {},
+) {
+  const { x: vx, y: vy } = victim.point;
+  /** The way it comes at them, unit: from `from`, else from where it stands */
+  const side = from ?? by.point;
+  const sideLen = Math.hypot(side.x - vx, side.y - vy) || 1;
+  const [ux, uy] = [(side.x - vx) / sideLen, (side.y - vy) / sideLen];
+  /** Within `cos` of `from`'s way from them: by default not on their far side */
+  const onSide = (cos = 0) =>
+    from === undefined || (by.point.x - vx) * ux + (by.point.y - vy) * uy >= cos * by.distanceTo(victim.point);
+  /** Within reach, e.g. stopped short "stuck" against them, with nothing between them. Whilst walking, near `from`'s way */
+  const ready = (cos = 0) =>
+    by.distanceTo(victim.point) <= reach + shoveConfig.reachSlack && lineClear(by, victim) && onSide(cos);
+  if (ready(fromCos)) return;
   let walking = true;
   let stopped: unknown = null;
+  const goal = { x: vx + ux * reach, y: vy + uy * reach };
   void w.e
-    .move({ npcKey: by.key, to: lineClear(by, victim) ? to : victim.point, shuffle: false, fast }) // never a shuffle
+    .move({
+      npcKey: by.key,
+      to: lineClear(by, victim) || from !== undefined ? goal : victim.point,
+      shuffle: false,
+      fast,
+    }) // never a shuffle
     .catch((e) => (stopped = e))
     .finally(() => (walking = false));
-  while (walking && !ready()) await w.npc.nextTick();
+  while (walking && !ready(fromCos)) await w.npc.nextTick();
   if (isPausedError(stopped)) throw stopped; // e.g. its jsh paused: begun again once resumed
   if (!ready()) throw Error("out of reach");
 }
@@ -446,3 +472,6 @@ type StumbleOpts = {
 
 /** A stumble loop's least pace as they come to rest: its feet never freeze mid-step */
 const stumblePaceMin = 0.3;
+
+/** How near `approach` comes to `from`'s way before stopping early: `cos` of 20° */
+const fromCos = Math.cos(Math.PI / 9);

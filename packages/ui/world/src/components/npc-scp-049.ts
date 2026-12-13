@@ -3,7 +3,7 @@ import * as THREE from "three/webgpu";
 import { clawConfig, cureConfig, deathConfig } from "../const.npc";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { nextTickOr, whileActing } from "./npc-attack";
+import { nextTickOr, strikeNow, whileActing } from "./npc-attack";
 import { formOf, morph, unmorph } from "./npc-morph";
 import { attachPair, letGoAt, pairAtOf, pairOf, settlePair } from "./npc-pair";
 import { approach, canBeShoved, glide, unpin } from "./npc-shove";
@@ -100,25 +100,7 @@ async function riseAs(w: UseStateRef<WorldState>, npc: Npc, into: string, byKey:
 }
 
 /** `claw` from walking up to them on, mid-attack */
-async function clawNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
-  await approach(w, by, victim, by.agentRadius + victim.agentRadius + clawConfig.reachGap);
-  if (!canBeShoved(victim)) throw Error("not clawable"); // e.g. hit meanwhile
-  if (by.isMoving()) by.anim.startIdle({ force: true });
-  const clip: AnimationClipKey = "attack_claw";
-  try {
-    await by.look({ at: victim.key });
-    by.anim.setPose(clip, { force: true });
-    await glide(w, by, victim, clawConfig.contactAt * by.widthScale, clawConfig.hitSecs, signal).catch((e) => {
-      by.anim.setPose(by.anim.restKey, { force: true });
-      throw e;
-    });
-    const ahead = new THREE.Vector3(-Math.sin(by.rotation.y), 0, -Math.cos(by.rotation.y)); // their front is -z
-    const chest = victim.position.clone().setY(victim.position.y + 1.1);
-    void w.e.takeHit(victim.key, "chest", { at: chest, from: chest.clone().sub(ahead), outcome: "hit" });
-    w.events.next({ key: "npc-clawed", npcKey: victim.key, by: by.key });
-    await w.e.wait(by.clips[clip].duration - clawConfig.hitSecs);
-    if (by.anim.pose === clip) by.anim.setPose(by.anim.restKey);
-  } finally {
-    unpin(w, by);
-  }
+function clawNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
+  const onHit = () => w.events.next({ key: "npc-clawed", npcKey: victim.key, by: by.key });
+  return strikeNow(w, by, victim, { clip: "attack_claw", ...clawConfig, onHit }, signal);
 }

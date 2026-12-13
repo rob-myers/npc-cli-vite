@@ -1,7 +1,9 @@
 import type { UseStateRef } from "@npc-cli/util";
+import * as THREE from "three/webgpu";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { HitImpact, NpcAnimation } from "./npc-animation";
+import { approach, canBeShoved, glide, unpin } from "./npc-shove";
 import type { State as WorldState } from "./World";
 
 /** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
@@ -18,6 +20,38 @@ export function nextTickOr(w: UseStateRef<WorldState>, signal?: AbortSignal) {
     signal.addEventListener("abort", onAbort, { once: true });
     void w.npc.nextTick().then(() => (signal.removeEventListener("abort", onAbort), resolve()));
   });
+}
+
+/**
+ * `by` walks up to `victim` and strikes with `clip`, its hand landing `hitSecs` in: they flinch and clutch, and `onHit` runs.
+ * Resolves once it follows through. Once `signal` aborts before it lands, it lets go
+ */
+export async function strikeNow(
+  w: UseStateRef<WorldState>,
+  by: Npc,
+  victim: Npc,
+  { clip, reachGap, contactAt, hitSecs, from, along, onHit }: Strike,
+  signal?: AbortSignal,
+) {
+  await approach(w, by, victim, by.agentRadius + victim.agentRadius + reachGap, { from });
+  if (!canBeShoved(victim)) throw Error("not strikable"); // e.g. hit meanwhile
+  if (by.isMoving()) by.anim.startIdle({ force: true });
+  try {
+    await by.look({ at: victim.key });
+    by.anim.setPose(clip, { force: true });
+    await glide(w, by, victim, contactAt * by.widthScale, hitSecs, signal, along).catch((e) => {
+      by.anim.setPose(by.anim.restKey, { force: true });
+      throw e;
+    });
+    const ahead = new THREE.Vector3(-Math.sin(by.rotation.y), 0, -Math.cos(by.rotation.y)); // their front is -z
+    const chest = victim.position.clone().setY(victim.position.y + 1.1);
+    void w.e.takeHit(victim.key, "chest", { at: chest, from: chest.clone().sub(ahead), outcome: "hit" });
+    onHit?.();
+    await w.e.wait(by.clips[clip].duration - hitSecs);
+    if (by.anim.pose === clip) by.anim.setPose(by.anim.restKey);
+  } finally {
+    unpin(w, by);
+  }
 }
 
 /** Hit whilst knocked down: a kill leaves them dead where they lie, else it only jolts them */
@@ -72,6 +106,18 @@ export function tickStatueHold(anim: NpcAnimation) {
   const action = anim.mixer.existingAction(anim.npc.clips[held.key]);
   if (action !== null) [action.time, action.paused] = [held.secs, true];
 }
+
+/** A strike's clip, how near it comes, when its hand lands, and from which side — see `strikeNow` */
+type Strike = {
+  clip: AnimationClipKey;
+  reachGap: number;
+  contactAt: number;
+  hitSecs: number;
+  from?: Geom.VectJson;
+  /** Unit: it ends on this line through them, facing along it — see `glide` */
+  along?: Geom.VectJson;
+  onHit?: () => void;
+};
 
 export type Attack = {
   /** An attack of theirs still playing out, e.g. a shove's follow-through: their next waits for it */
