@@ -221,6 +221,8 @@ export class NpcAnimation {
   staggering = false;
   /** Their part in an attack: a shove's stumble or fall, or a statue's held pose — see `npc-attack` */
   attack = newAttack();
+  /** Lying still by no fall, e.g. shoved into a portal: their body, for others to step over — see `npc-over-body` */
+  lying = null as null | CorpseBody;
   /** Falling dead: where they stood, their hips' offset then, and the slide off a near wall — see `tickFall` */
   fall = null as null | {
     start: THREE.Vector2;
@@ -2065,6 +2067,10 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_shove",
   "scp_096_scream",
   "attack_claw",
+  "attack_slash",
+  "attack_haul_grab",
+  "attack_haul_grab_victim",
+  "attack_fall_back_victim",
   "attack_touch",
   "attack_touch_victim",
   "attack_brace_back_victim",

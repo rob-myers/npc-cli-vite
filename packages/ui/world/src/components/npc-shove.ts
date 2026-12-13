@@ -9,6 +9,7 @@ import type { Npc } from "./npc";
 import { endStatueHold, nextTickOr, whileActing } from "./npc-attack";
 import { pushedBack, sinkClear } from "./npc-fall";
 import { flinch } from "./npc-flinch";
+import { fallIn, portalEdge } from "./npc-portal";
 import type { State as WorldState } from "./World";
 
 /**
@@ -18,7 +19,16 @@ import type { State as WorldState } from "./World";
  */
 export async function shove(
   w: UseStateRef<WorldState>,
-  { npcKey, at, down = false, kill = false, wait = false, by: far = shoveConfig.stumbleBy, signal }: JshCli.ShoveOpts,
+  {
+    npcKey,
+    at,
+    down = false,
+    kill = false,
+    wait = false,
+    by: far = shoveConfig.stumbleBy,
+    into,
+    signal,
+  }: JshCli.ShoveOpts,
 ) {
   await w.npc.untilLazyClips();
   const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
@@ -27,15 +37,25 @@ export async function shove(
   if (!canBeShoved(victim)) throw Error("not shovable");
 
   // mid-attack from here, so its victim makes way for no one
-  await whileActing(by.anim, shoveNow(w, by, victim, { npcKey, at, down, kill, wait, by: far }, signal), victim);
+  const opts = { npcKey, at, down, kill, wait, by: far, into };
+  await whileActing(by.anim, shoveNow(w, by, victim, opts, signal), victim);
 }
 
-/** `shove` from walking up to them on, mid-attack */
-async function shoveNow(
+/** `shove` from walking up to them on, mid-attack. Resolves as it lands, unless to `wait`, with its effect still playing out */
+export async function shoveNow(
   w: UseStateRef<WorldState>,
   by: Npc,
   victim: Npc,
-  { npcKey, at, down, kill, wait, by: far }: Required<Omit<JshCli.ShoveOpts, "signal">>,
+  {
+    npcKey,
+    at,
+    down,
+    kill,
+    wait,
+    by: far,
+    into,
+    along,
+  }: Required<Omit<JshCli.ShoveOpts, "signal" | "into">> & { into?: string; along?: Geom.VectJson },
   signal?: AbortSignal,
 ) {
   await approach(w, by, victim, by.agentRadius + victim.agentRadius + shoveConfig.reachGap);
@@ -55,13 +75,17 @@ async function shoveNow(
   } else {
     await by.look({ at });
     by.anim.setPose(clip, { force: true });
-    await glide(w, by, victim, contact, shoveConfig.hitSecs, signal).catch((e) => {
+    await glide(w, by, victim, contact, shoveConfig.hitSecs, signal, along).catch((e) => {
       by.anim.setPose(by.anim.restKey, { force: true });
       throw e;
     });
   }
   /** Their push: the attacker's facing, whose ahead is `-z` */
   const dir = { x: -Math.sin(by.rotation.y), y: -Math.cos(by.rotation.y) };
+  /** The portal they are pushed into, if given, and its edge: they go as far as it along their push */
+  const portal = into === undefined || victim.isStatue ? null : { key: into, edge: portalEdge(w, into) };
+  const edge = portal?.edge ?? null;
+  if (edge !== null) far = (edge.x - victim.point.x) * dir.x + (edge.y - victim.point.y) * dir.y;
   /** Slack, they fall limp */
   const limp = victim.clipsFrom === deathConfig.limpSet;
   const falls = down || kill;
@@ -73,8 +97,12 @@ async function shoveNow(
         byKey: npcKey,
         knocks: true,
         need: Math.min(far, shoveConfig.leastBy),
-        fallAt: falls ? shoveConfig.fallAt : undefined,
-      }).then(() => (falls ? knockDown(w, victim, dir, kill, limp) : undefined));
+        fallAt: edge !== null ? shoveConfig.intoFallAt : falls ? shoveConfig.fallAt : undefined, // into a portal, they fall on through
+      }).then(() => {
+        if (portal === null) return falls ? knockDown(w, victim, dir, kill, limp) : undefined;
+        if (victim.distanceTo(portal.edge) <= shoveConfig.intoSlack) return fallIn(w, at, portal.key, npcKey, dir);
+        victim.anim.setPose(victim.anim.restKey, { fade: shoveConfig.recoverSecs, force: true }); // stopped short
+      });
   const followThrough = (by.isStatue ? Promise.resolve() : w.e.wait(by.clips[clip].duration - shoveConfig.hitSecs))
     .then(() => !by.isStatue && by.anim.pose === clip && by.anim.setPose(by.anim.restKey))
     .finally(() => unpin(w, by));
@@ -82,6 +110,7 @@ async function shoveNow(
   const done = Promise.all([effect, followThrough]).finally(() => endStatueHold(by.anim, clip));
   if (wait) await done;
   else done.catch((e) => console.warn("[npc-shove]", e)); // it plays out on its own
+  return { done };
 }
 
 /** `npc` stumbles to `to`, pushed off by `byKey`, e.g. getting up under them */

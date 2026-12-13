@@ -79,7 +79,7 @@ A fall must fit (`fitDeath`).
 
 Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`).
 
-- **Its body.** Once its die clip is held, a corpse keeps where it lies (`fall.body`, `service/corpse-body.ts`).
+- **Its body.** Once its die clip is held, a corpse keeps where it lies (`fall.body`, `service/corpse-body.ts`). One lying by no fall keeps it in `anim.lying` instead, e.g. shoved into a portal, with no sensor: whoever walks over them is told by hand (`overBody.on`).
   - Its footprint `hull` is a convex hull of its parts' boxes, head to shins, arms included.
   - Each part keeps its own hull and height (`parts`), so the gaps between limbs are floor. A foot samples the body `fill`
     about it too, so a narrow gap, e.g. between the legs, holds it up rather than dropping it in.

@@ -1,6 +1,12 @@
 import type { UseStateRef } from "@npc-cli/util";
+import { deltaAngle } from "maath/misc";
+import * as THREE from "three/webgpu";
+import { gaitStride } from "../const.npc";
+import { bodyOf } from "../service/corpse-body";
+import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { setPortalView } from "./npc-material";
+import { attachAsLying, letGo } from "./npc-pair";
 import type { Passing } from "./Portals";
 import type { State as WorldState } from "./World";
 
@@ -46,6 +52,65 @@ export async function exitPortal(w: UseStateRef<WorldState>, { npcKey, at }: Jsh
     await walk(w, npc, edge);
     pocket(w, npc, null);
     w.npc.placeNpcAt(npc, w.npc.getClosestPoly(npc.point, 0.5)); // back in the crowd
+  });
+}
+
+/**
+ * `npcKey`, shoved along `dir` to portal `at` by `byKey`, falls through it the way they are going, and lies there pocketed.
+ * Squared to it as they fall. Others may walk in past them. None of it may be paused
+ */
+export async function fallIn(
+  w: UseStateRef<WorldState>,
+  npcKey: string,
+  at: string,
+  byKey: string,
+  dir: Geom.VectJson,
+) {
+  const npc = w.npc.get(npcKey);
+  const portal = portalOf(w, at);
+  /** On their back, unless pushed from behind */
+  const back = -Math.sin(npc.rotation.y) * dir.x - Math.cos(npc.rotation.y) * dir.y < 0;
+  const fall = back ? fallBackClip : fallAheadClip;
+  await traverse(w, npc, portal, "lying", async () => {
+    w.events.next({ key: "npc-pocketed", npcKey, by: byKey, portalKey: portal.key });
+    npc.anim.setPose(fall, { force: true, fade: 0.15 });
+    await turnTo(w, npc, pointBefore(portal, -pocketConfig.dark), pocketConfig.turnSecs, back);
+    await w.e.wait(npc.clips[fall].duration - pocketConfig.turnSecs);
+    npc.anim.lying = bodyOf(npc); // stepped over
+  });
+}
+
+/**
+ * `byKey` walks up to portal `at` and in over `victimKey`, lying within, past their head, and turns round.
+ * It takes their wrists and hauls them backwards into its dark, both pocketed, the portal shutting meanwhile. Only the walk up may be paused
+ */
+export async function haulIn(
+  w: UseStateRef<WorldState>,
+  { npcKey: byKey, at, victimKey, signal }: JshCli.PortalOpts & { at: string; victimKey: string },
+) {
+  const [by, victim] = [w.npc.get(byKey), w.npc.get(victimKey)];
+  const portal = portalOf(w, at);
+  if (!(await walkUp(w, by, portal, signal))) throw Error(`${byKey}: sent elsewhere`);
+  const chest = victim.group?.getObjectByName("chest");
+  const lies = chest?.getWorldPosition(new THREE.Vector3()) ?? victim.position.clone();
+  const { haulReach, shutAfter, turnSecs } = pocketConfig;
+  const stand = { x: lies.x - portal.front.x * haulReach, y: lies.z - portal.front.y * haulReach };
+  /** Hauled far enough, it shuts, once */
+  const onStep = (gone: number) => {
+    if (gone >= shutAfter && w.portals.byKey.get(portal.key)?.target === 1) void w.portals.close(portal.key);
+  };
+  await traverse(w, by, portal, "in", async () => {
+    by.anim.overBody.on.add(victim.key); // out of physics, no sensor says so
+    await walk(w, by, stand); // straight over them
+    by.anim.overBody.on.delete(victim.key);
+    victim.anim.lying = null;
+    await turnTo(w, by, { x: lies.x, y: lies.z }, turnSecs);
+    attachAsLying(by, victim, grabClip);
+    await w.e.wait(by.clips[grabClip].duration);
+    by.anim.setPose(haulClip, { force: true, fade: 0 });
+    await walk(w, by, pointBefore(portal, -pocketConfig.dark), { fade: "out", haul: victim, onStep });
+    letGo(by, victim);
+    victim.anim.holdPose();
   });
 }
 
@@ -117,8 +182,10 @@ function isPassing(w: UseStateRef<WorldState>, npcKey: string, portalKey: string
 /** In the pocket beyond `portal`, seen only through it, else `null` out of it */
 function pocket(w: UseStateRef<WorldState>, npc: Npc, portal: null | Portal) {
   const was = w.portals.pocket.get(npc.key);
-  if (portal === null) w.portals.pocket.delete(npc.key);
-  else w.portals.pocket.set(npc.key, portal.key);
+  if (portal === null) {
+    w.portals.pocket.delete(npc.key);
+    npc.anim.lying = null; // up again
+  } else w.portals.pocket.set(npc.key, portal.key);
   if (portal === null && was !== undefined) w.events.next({ key: "exited-portal", npcKey: npc.key, portalKey: was });
   if (portal !== null && was === undefined)
     w.events.next({ key: "entered-portal", npcKey: npc.key, portalKey: portal.key });
@@ -153,26 +220,51 @@ function setRoom(w: UseStateRef<WorldState>, npc: Npc, at: Geom.VectJson) {
 
 /**
  * They turn to `to` and walk straight there in their own gait, then stand unless not to `stop`.
- * Fading `out` to black over their last `fadeBy` metres, else `in` over their first
+ * Hauling someone, they walk backwards, held at the end. Fading `out` to black over their last `fadeBy` metres, else `in` over their first.
+ * `onStep` is told the metres gone each tick
  */
-async function walk(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, { fade, stop = true }: WalkOpts = {}) {
+async function walk(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  to: Geom.VectJson,
+  { fade, stop = true, haul, onStep }: WalkOpts = {},
+) {
   const [dx, dz] = [to.x - npc.position.x, to.y - npc.position.z];
   const dist = Math.hypot(dx, dz);
-  if (dist > 0.001) npc.rotation.y = npc.anim.face.target = Math.atan2(-dx, -dz);
+  if (dist > 0.001) npc.rotation.y = npc.anim.face.target = haul ? Math.atan2(dx, dz) : Math.atan2(-dx, -dz);
   npc.anim.fadeState.delta = 0; // the colour is this walk's
-  npc.anim.startMoving(false);
+  if (haul === undefined) npc.anim.startMoving(false);
+  const { haulSpeed } = pocketConfig;
+  /** Hauling, its legs pace it */
+  const rate = haulSpeed / (gaitStride.backwards * npc.heightScale);
   for (let gone = 0; gone < dist; ) {
     await w.npc.nextTick();
-    const speed = npc.anim.walkSpeed();
-    npc.anim.speed = speed; // paces their gait, as the crowd would
+    if (haul) npc.anim.mixer.clipAction(npc.clips[haulClip]).timeScale = rate; // else it is reset
+    const speed = haul ? haulSpeed : npc.anim.walkSpeed();
+    if (!haul) npc.anim.speed = speed; // paces their gait, as the crowd would
     gone = Math.min(dist, gone + speed * Math.min(w.gameTime.delta(), 0.1));
     placeAt(npc, { x: to.x - (dx * (dist - gone)) / dist, y: to.y - (dz * (dist - gone)) / dist });
     if (fade !== undefined)
       npc.colorScale.value = Math.min(1, Math.max(0, (fade === "in" ? gone : dist - gone) / pocketConfig.fadeBy));
+    if (haul) haul.colorScale.value = npc.colorScale.value;
+    onStep?.(gone);
   }
-  if (stop) {
+  if (haul) npc.anim.holdPose();
+  else if (stop) {
     npc.anim.speed = 0;
     npc.anim.startIdle({ force: true });
+  }
+}
+
+/** They turn on the spot to face `to`, else `away` from it, eased over `secs` of game time */
+async function turnTo(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, secs: number, away = false) {
+  const from = npc.rotation.y;
+  const turn = deltaAngle(from, Math.atan2(npc.position.x - to.x, npc.position.z - to.y) + (away ? Math.PI : 0));
+  const t0 = w.gameTime.now();
+  for (let u = 0; u < 1; ) {
+    await w.npc.nextTick();
+    u = Math.min(1, (w.gameTime.now() - t0) / secs);
+    npc.rotation.y = npc.anim.face.target = from + turn * u * u * (3 - 2 * u);
   }
 }
 
@@ -213,6 +305,11 @@ async function makeWay(w: UseStateRef<WorldState>, npc: Npc, edge: Geom.VectJson
   }
 }
 
+/** Where they step in or out of portal `key`, just on the navmesh before it */
+export function portalEdge(w: UseStateRef<WorldState>, key: string) {
+  return edgeOf(w, portalOf(w, key));
+}
+
 /** Where they step in or out of `portal`, just on the navmesh before it */
 function edgeOf(w: UseStateRef<WorldState>, portal: Portal) {
   const before = pointBefore(portal, pocketConfig.edgeOff);
@@ -245,6 +342,20 @@ const pocketConfig = {
   renderOrder: 4.6,
   /** Metres short of a portal's edge a walk up to it may stop, and still they go in */
   shortBy: 0.35,
+  /** Seconds they square up as they fall in, or turn round to haul someone */
+  turnSecs: 0.3,
+  /** Hauling someone: metres a second, metres beyond their chest it takes hold, and metres hauled before the portal shuts */
+  haulSpeed: 0.45,
+  haulReach: 1,
+  shutAfter: 1.2,
 } as const;
 
-type WalkOpts = { fade?: "in" | "out"; stop?: boolean };
+type WalkOpts = { fade?: "in" | "out"; stop?: boolean; haul?: Npc; onStep?: (gone: number) => void };
+
+/** Shoved in, they fall through backwards, arms ending behind their head, or face first. Hauled, a grab then the haul, each a pair */
+const [fallBackClip, fallAheadClip, grabClip, haulClip]: AnimationClipKey[] = [
+  "attack_fall_back_victim",
+  "die_forward",
+  "attack_haul_grab",
+  "attack_haul",
+];

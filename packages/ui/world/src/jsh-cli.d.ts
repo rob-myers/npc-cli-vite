@@ -270,6 +270,19 @@ declare namespace JshCli {
         by: string;
       }
     | {
+        /** Slashed by scp-106 `by`: hurt — see `docs/scp-attacks.md` */
+        key: "npc-slashed";
+        npcKey: string;
+        by: string;
+      }
+    | {
+        /** Shoved by `by` into portal `portalKey`, falling into its pocket — see `docs/scp-attacks.md` */
+        key: "npc-pocketed";
+        npcKey: string;
+        by: string;
+        portalKey: string;
+      }
+    | {
         /** Stepped into, or out of, the pocket beyond portal `portalKey` — see `docs/portals.md` */
         key: "entered-portal" | "exited-portal";
         npcKey: string;
@@ -414,6 +427,8 @@ declare namespace JshCli {
     kill?: boolean;
     wait?: boolean;
     by?: number;
+    /** A portal's key: they are shoved to it, and fall in — see `npc-portal` */
+    into?: string;
     signal?: AbortSignal;
   };
 
@@ -431,6 +446,9 @@ declare namespace JshCli {
 
   /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them — see `w.e.maul` */
   type MaulOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey`, wearing scp-106's skin, slashes `at` and takes them into a portal — see `w.e.pocketAttack` */
+  type PocketAttackOpts = { npcKey: string; at: string; signal?: AbortSignal };
   /** `npcKey` goes in or out by a portal, `at` its key: out, by default the one they went in by — see `npc-portal` */
   type PortalOpts = { npcKey: string; at?: string; signal?: AbortSignal };
 

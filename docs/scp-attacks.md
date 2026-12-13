@@ -108,6 +108,21 @@ scp-096 screams, sprints at them and tears them down dead (`npc-scp-096.ts`, `ma
 - **Calm.** However it ends, it gives back its own clips, pace and radius.
 - **Paused or killed** before the seize, it calms, no harm done, and `act` begins again once resumed. After, they die all the same. Killed mid-sprint it runs on a few steps as it slows.
 
+## The pocket
+
+```sh
+act scp-106 attack:kate
+```
+
+scp-106 slashes them, shoves them through a portal it opens, follows, and comes out of another (`npc-scp-106.ts`, `slashConfig`, `scp106Config`).
+
+- **Where.** It aims at the edge of each clear place near them (`w.portals.placesNear`), at most 60° off square on (`squareCos`). For each, it may stand `reach` from them opposite it, both ends on the navmesh with a clear line (`standFor`). The nearest push wins, then the shortest walk. It looks at `wallsPerTick` walls a tick. None, it only slashes.
+- **Slash.** A slow backhand, `attack_slash`, by `strikeNow` (`npc-attack.ts`), which the claw shares. Its glide ends on that line, facing along it (`glide`'s `along`). They flinch and clutch. It emits `npc-slashed`. As it lands, the portal opens there.
+- **Shove.** Once they recover, they turn to it, and `shoveNow` with `into` glides onto the same line: pushed along its facing to the portal's edge. Still stumbling (`intoFallAt`), they fall backwards through it (`fallIn`, `docs/portals.md`), unless stopped short by `intoSlack`.
+- **Haul.** Once they lie there, it walks in over them past their head, takes their wrists and hauls them backwards into the dark, both fading (`haulIn`). The portal shuts as it hauls them. Both are lost.
+- **Emerge.** After `pocketSecs` it opens another within `emergeReach`, at least `emergeMin` off, walks out and shuts it. The victim stays lost: `act kate exit:portal-3` brings them out.
+- **Paused or killed** before the shove lands, the portal shuts, and `act` begins again once resumed. Paused as it walks up to the portal, it follows once resumed. Killed then, the portal shuts on them. Inside, the rest plays out.
+
 ## Techniques
 
 What the engulf does that other attacks may reuse.

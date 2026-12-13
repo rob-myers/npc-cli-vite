@@ -84,7 +84,27 @@ export function letGoAt(by: Npc, victim: Npc, stand = true) {
 }
 
 /** Unpaired, the victim on `by`'s floor, their body where it was. Their hips as they were, else `null` */
-function letGo(by: Npc, victim: Npc) {
+/**
+ * `by` takes hold of `victim` lying there by `clip`, its first frame as they lie: they turn as authored,
+ * and `by` is moved so their chest stays where it lies
+ */
+export function attachAsLying(by: Npc, victim: Npc, clip: AnimationClipKey) {
+  const chest = victim.group?.getObjectByName("chest");
+  const was = chest?.getWorldPosition(new THREE.Vector3());
+  victim.rotation.y = by.rotation.y + (pairAtOf(by, clip)?.turn ?? Math.PI);
+  attachPair(by, victim);
+  by.anim.setPose(clip, { force: true, fade: 0.2 });
+  victim.anim.setPose(victimKeyOf(clip), { force: true, fade: 0 });
+  tickHeld(victim.anim, 0);
+  victim.anim.poseNow();
+  victim.group?.updateMatrixWorld(true);
+  const now = chest?.getWorldPosition(tmpRoot);
+  if (was !== undefined && now !== undefined) by.position.add(was.sub(now).setY(0));
+  tickHeld(victim.anim, 0);
+}
+
+/** `by` lets go of `victim`, who stays as they are, e.g. hauled into a portal's dark. Returns where their hips were */
+export function letGo(by: Npc, victim: Npc) {
   by.anim.attack.pair = victim.anim.attack.pair = null;
   victim.setHardPin(false);
   const before = victim.group?.getObjectByName("hips")?.getWorldPosition(new THREE.Vector3()) ?? null;

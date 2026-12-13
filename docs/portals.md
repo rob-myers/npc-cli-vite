@@ -55,6 +55,8 @@ act unlink portal-0              # one from all
 - **Out**, by that portal or a linked one (`isLinked`). From its dark, fading in, to its panel. They wait there till the edge is clear (`makeWay`), asking whoever is on it to step aside, at most `waitSecs`. Then onto the edge and into the crowd. Their room is the portal's.
 - **Unstoppable.** Going in or out is never paused or stopped, e.g. by killing its `act` (`traverse`, `w.portals.passing`).
 - **One at a time each side.** Entering waits at the edge, still pausable, whilst another walks in by that portal. Exiting waits in the dark whilst another walks out. One on the floor blocks no one.
+- **Falling in** (`fallIn`): shoved to its edge, they fall on through it the way they are going (`attack_fall_back_victim`, `die_back` with their arms ending behind their head, else `die_forward`), squared to it, and lie there. It emits `npc-pocketed`.
+- **Hauling in** (`haulIn`): one walks up (pausable, `walkUp`), then straight over whom lies there, stepping over their body (`anim.lying`, `docs/deaths.md`), past their head, and turns round. It takes their wrists (`attack_haul_grab`, which begins as they lie, then `attack_haul`: pairs, `npc-pair`), their chest kept where it lies (`attachAsLying`), and walks backwards into the dark at `haulSpeed`, both fading. The portal starts to shut once it has hauled them `shutAfter`. Then it lets go (`letGo`).
 - **Lost.** Shut with someone inside, its key stays in `w.portals.pocket`, and no new portal takes it. They are hidden, ring and shadow too (`isLost`). They may leave by any portal. A spawn takes them out of it (`unpocket`).
 - **Links** are pairwise: each portal's `meta.links`, kept both ways, saved with the map.
 - **Pocketed**, `w.e.move` refuses them.

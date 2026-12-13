@@ -38,6 +38,7 @@ import * as npcPortal from "./npc-portal";
 import * as npcReach from "./npc-reach";
 import * as npcScp049 from "./npc-scp-049";
 import * as npcScp096 from "./npc-scp-096";
+import * as npcScp106 from "./npc-scp-106";
 import * as npcShove from "./npc-shove";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
@@ -409,6 +410,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       maul(opts) {
         return npcScp096.maul(w, opts);
+      },
+      pocketAttack(opts) {
+        return npcScp106.pocketAttack(w, opts);
       },
       morph(npcKey, form, u = 1) {
         const npc = w.npc.get(npcKey);
@@ -1102,6 +1106,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-cured":
           case "npc-clawed":
           case "npc-mauled":
+          case "npc-slashed":
+          case "npc-pocketed":
           case "entered-portal":
           case "exited-portal":
           case "phaser-stowed":
@@ -2158,6 +2164,8 @@ export type State = {
   mask(opts: JshCli.MaskOpts): Promise<void>;
   /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead — see `npc-scp-096` */
   maul(opts: JshCli.MaulOpts): Promise<void>;
+  /** `npcKey`, wearing scp-106's skin, slashes `at` and takes them into a portal — see `npc-scp-106` */
+  pocketAttack(opts: JshCli.PocketAttackOpts): Promise<void>;
   /** `npcKey` walks into a portal and down the corridor beyond — see `npc-portal` */
   enterPortal(opts: JshCli.PortalOpts & { at: string }): Promise<void>;
   /** `npcKey` walks out of the pocket, by a portal — see `npc-portal` */

@@ -212,8 +212,14 @@ export const fromAnimationClipKey = {
   attack_maul: true,
   attack_maul_victim: true,
   attack_shove: true,
+  attack_slash: true,
   attack_touch: true,
   attack_touch_victim: true,
+  attack_haul: true,
+  attack_haul_victim: true,
+  attack_haul_grab: true,
+  attack_haul_grab_victim: true,
+  attack_fall_back_victim: true,
   attack_brace_back_victim: true,
   attack_brace_forward_victim: true,
   attack_brace_left_victim: true,
@@ -827,6 +833,33 @@ export const clawConfig = {
   hitSecs: 0.5,
 } as const;
 
+/** scp-106's slow backhand (`act … attack:`): it hurts, then they are shoved into a portal */
+export const slashConfig = {
+  /** Metres past both radii it walks up to */
+  reachGap: 0.3,
+  /** Metres apart, scaled by its width, its hand meets their chest */
+  contactAt: 0.7,
+  /** Seconds into `attack_slash` its hand lands */
+  hitSecs: 0.85,
+} as const;
+
+/** scp-106 takes its victim into a portal's pocket, then comes out of another — see `npc-scp-106` */
+export const scp106Config = {
+  /** Seconds it waits, at most, for them to recover from the slash, and then to fall through */
+  recoverSecs: 2,
+  fallWaitSecs: 6,
+  /** Pushing them at a portal, how square on to its wall: `cos` of at most 60° off */
+  squareCos: 0.5,
+  /** Walls looked at a tick, choosing where it strikes from, and metres of push a metre's walk there is worth */
+  wallsPerTick: 8,
+  walkCost: 0.3,
+  /** Seconds it stays in the pocket */
+  pocketSecs: 3,
+  /** Metres from where it went in it may come out, and at least */
+  emergeReach: 6,
+  emergeMin: 2,
+} as const;
+
 /** One walking after another, knowing where they are (`act … follow:`) — see `npc-follow` */
 export const followConfig = {
   /** Metres off, with a clear line, at which they stop and wait, facing them */
@@ -965,8 +998,14 @@ export const fadeSecs: Record<
   attack_maul: {},
   attack_maul_victim: {},
   attack_shove: {},
+  attack_slash: {},
   attack_touch: {},
   attack_touch_victim: {},
+  attack_haul: {},
+  attack_haul_victim: {},
+  attack_haul_grab: {},
+  attack_haul_grab_victim: {},
+  attack_fall_back_victim: {},
   attack_brace_back_victim: {},
   attack_brace_forward_victim: {},
   attack_brace_left_victim: {},
@@ -1369,6 +1408,9 @@ export const shoveConfig = {
   joltSecs: 0.25,
   /** Metres a shove stumbles them, unless a wall or someone stops it sooner */
   stumbleBy: 1,
+  /** Metres short of a portal's edge a shove into it may stop, and still they fall through. Into one, how far through the stumble they fall */
+  intoSlack: 0.5,
+  intoFallAt: 0.8,
   /** Metres a statue slides, shoved: heavy, it barely moves */
   statueBy: 0.15,
   /** Metres a shove's victim stumbles at least, walls allowing: whom they meet is knocked on as far as it takes */

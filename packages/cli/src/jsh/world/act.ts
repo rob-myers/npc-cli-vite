@@ -38,6 +38,7 @@ import { padded, parked } from "./pred";
  * act scp-049 attack:kate
  * act scp-049-2a attack:kate
  * act scp-096 attack:kate
+ * act scp-106 attack:kate
  * act mtf-0 mimic:mtf-2
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 shove:d-0
@@ -286,6 +287,7 @@ const verbs: Record<string, Verb> = {
    * - scp-049 touches `at`, who dies and rises a 049-2.
    * - scp-049-2 claws them.
    * - scp-096 screams, sprints at them and mauls them dead.
+   * - scp-106 slashes them, shoves them into a portal and follows, then comes out of another.
    *
    * Paused before it lands, they let go, and begin again once resumed. The engulf runs on
    */
@@ -648,6 +650,7 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
   "scp-049-2a": (w, opts) => w.e.claw(opts),
   "scp-049-2b": (w, opts) => w.e.claw(opts),
   "scp-096": (w, opts) => w.e.maul(opts),
+  "scp-106": (w, opts) => w.e.pocketAttack(opts),
 };
 
 /** Seconds the mask's old host stands brain dead before its new host shoves them dead */
