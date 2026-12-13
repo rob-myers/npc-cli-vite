@@ -1070,6 +1070,8 @@ export class Npc {
     agent.maxSpeed = pinned ? 0 : agentConfig.maxSpeed.idle;
     agent.maxAcceleration = pinned ? 0 : agentConfig.maxAcceleration.idle;
     if (pinned === false) return;
+    // its move target goes too: kept, it would walk on the spot once let go
+    crowdApi.resetMoveTarget(this.w.npc.crowd, this.agentId as string);
     [agent.velocity, agent.desiredVelocity].forEach((v) => v.fill(0));
     [this.position.x, this.position.z] = [agent.position[0], agent.position[2]]; // where each tick puts them back
   }

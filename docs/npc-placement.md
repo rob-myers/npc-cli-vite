@@ -25,6 +25,7 @@ Where the World puts an npc: on spawning, onto and off doables, apart from one a
 
 - An npc at a doable on the navmesh, e.g. a sink's `do=stand`, is hard pinned (`npc.setHardPin`, set by `setNpcDo`). Neither the crowd nor a shove moves them, and sidestep leaves them be.
   - Walking off it, they turn along their way first (`turnBeforeMoving`'s `always`).
+  - A hard pin cancels their agent's move target too. So nothing pinned, then let go, walks on to an old target, on the spot.
 - An idle npc is only pinned softly (`pinTo`), so two spawned on top of one another slide apart.
 - The crowd parts them only to its radii (0.4m), where bodies still meet.
   - Idle within `dist.overlap` (0.5m) for `overlapDuration`, one shuffles off to `overlapClear`: whoever came to rest later, the player too (`updateIdleOverlap`, the `npc-overlap` event, `w.e.shuffleClear`).
