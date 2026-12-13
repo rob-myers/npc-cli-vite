@@ -73,9 +73,10 @@ export default function NpcRings() {
           ring.z = npc.position.z;
           ring.roomSlot = npc.roomSlot.value;
           const pocket = w.portals?.pocket;
-          const portal = pocket?.size ? w.portals.byKey.get(pocket.get(npcKey) ?? "") : undefined;
-          if (portal === undefined) j = state.writeRing(j, ring);
-          else {
+          const portalKey = pocket?.size ? pocket.get(npcKey) : undefined;
+          const portal = portalKey === undefined ? undefined : w.portals.byKey.get(portalKey);
+          if (portalKey === undefined) j = state.writeRing(j, ring);
+          else if (portal !== undefined) {
             const next = state.writeRing(k, ring, state.pocket.ringData);
             if (next > k) state.pocket.ringData[k * ringStride + 15] = portal.index; // its slot is the portal's
             k = next;

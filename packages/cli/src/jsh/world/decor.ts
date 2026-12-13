@@ -55,7 +55,8 @@ export async function* decor(ct: JshCli.RunArg) {
 /**
  * List, open or close portals — see `docs/portals.md`.
  * ```sh
- * portal                          # each portal's key, centre and how open
+ * portal                          # each portal's key, centre, how open, and who is in it
+ * portal lost                     # who is in a shut portal's pocket: `act d-0 exit:portal-1`
  * portal open at:$( pick 1 )      # on the nearest wall, its key
  * pick 1 | portal open
  * portal close portal-0           # it shuts, then a runtime one is removed
@@ -64,8 +65,17 @@ export async function* decor(ct: JshCli.RunArg) {
  */
 export async function* portal({ api, args, w }: JshCli.RunArg) {
   switch (args[0]) {
-    case undefined:
-      return yield* [...w.portals.byKey.values()].map(({ key, centre, open, links }) => ({ key, centre, open, links }));
+    case undefined: {
+      const pocket = [...w.portals.pocket];
+      return yield* [...w.portals.byKey.values()].map(({ key, centre, open, links }) => {
+        const inside = pocket.filter(([, at]) => at === key).map(([npcKey]) => npcKey);
+        return { key, centre, open, links, inside };
+      });
+    }
+    case "lost":
+      return yield* [...w.portals.pocket]
+        .filter(([npcKey]) => w.portals.isLost(npcKey))
+        .map(([npcKey, was]) => ({ npcKey, was }));
     case "open": {
       const opts = api.jsArg(args.slice(1)) as { at?: JshCli.PointAnyFormat };
       const at = opts.at ?? (api.isTtyAt(0) ? undefined : await api.read());
@@ -77,7 +87,7 @@ export async function* portal({ api, args, w }: JshCli.RunArg) {
       for (const key of args.slice(1)) void w.portals.close(key);
       return;
     default:
-      throw Error(`expected open or close: ${args[0]}`);
+      throw Error(`expected open, close or lost: ${args[0]}`);
   }
 }
 

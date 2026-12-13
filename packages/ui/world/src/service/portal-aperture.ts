@@ -12,7 +12,7 @@ import * as THREE from "three/webgpu";
 import { MAX_PORTALS, shaderConfig } from "./portal-shader";
 import { selectAs } from "./tsl";
 
-/** Every portal's ends `a` then `b` in the plan, then its height and its room's slot, by its index — see `Portals.sync` */
+/** Every portal's ends `a` then `b` in the plan, then its height, its room's slot and how open, by its index — see `Portals.sync` */
 export function createApertures() {
   const [endsOf, sizesOf] = [0, 0].map(() => Array.from({ length: MAX_PORTALS }, () => new THREE.Vector4()));
   return { endsOf, sizesOf, ends: uniformArray(endsOf, "vec4"), sizes: uniformArray(sizesOf, "vec4") };
@@ -37,6 +37,8 @@ export function apertureNodes(
   const length: THREE.Node<"float"> = dx.mul(dx).add(dz.mul(dz)).sqrt().max(1e-4);
   const [ux, uz]: THREE.Node<"float">[] = [dx.div(length), dz.div(length)];
   const height: THREE.Node<"float"> = size.x;
+  /** Its oval shrinks to its middle as it shuts, as the portal draws it */
+  const open: THREE.Node<"float"> = size.z.max(0.001);
   /** How far into the wall, along its normal */
   const into = (x: THREE.Node<"float">, z: THREE.Node<"float">): THREE.Node<"float"> => x.mul(uz).sub(z.mul(ux));
 
@@ -50,9 +52,10 @@ export function apertureNodes(
   const nx = along
     .div(length.mul(0.5))
     .sub(1)
-    .div(float(1).sub(apertureRim.div(length.mul(0.5))));
+    .div(float(1).sub(apertureRim.div(length.mul(0.5))))
+    .div(open);
   const halfHigh = height.sub(shaderConfig.padTop + shaderConfig.padBottom).mul(0.5);
-  const ny = hit.y.sub(halfHigh.add(shaderConfig.padBottom)).div(halfHigh.sub(apertureRim));
+  const ny = hit.y.sub(halfHigh.add(shaderConfig.padBottom)).div(halfHigh.sub(apertureRim)).div(open);
   // its shape, as the portal draws it
   const power: number = shaderConfig.squareness;
   const rounded = power === 2 ? nx.mul(nx).add(ny.mul(ny)) : pow(abs(nx), power).add(pow(abs(ny), power));

@@ -17,12 +17,15 @@ An oval on a wall, a dark corridor seen through it: the pocket. Npcs walk in, wa
 A decor rect with `meta.portal`, its quad hidden. It stands on the rect's long centre line, floor to `wallHeight`, just before a wall: off the navmesh, which starts about 0.2m out. It is no collider.
 
 ```sh
-portal                           # each one's key, centre, how open, links
-portal open at:$( pick 1 )       # on the nearest wall
+portal                           # each one's key, centre, how open, links, who is inside
+portal open at:$( pick 1 )       # on the nearest clear wall
 portal close portal-0            # it shuts, then a runtime one is removed
+portal lost                      # who is in a shut one's pocket
 ```
 
-- `w.portals.make({ near, facing, transient })` takes the nearest face of a full wall, nothing between, fronting a room, slid clear of doors. Given `facing`, a wall behind `near`. A transient one is not saved.
+- `w.portals.make({ near, face, transient })` opens one on `face`, else the nearest clear wall to `near` (`placeNear`). A transient one is not saved.
+- **Clear** (`isPlaceClear`): a full wall, nothing between, slid clear of doors. A box its width, `obstacleClear` out from the wall, meets no decor or obstacle. Its edge is on the navmesh.
+- `placesNear(near)` yields the nearest clear place on each wall within `reach`, each with its `edge`, and `null` after each wall, so a caller may spread the search over ticks.
 - The Decorator's rect menu has a **portal** checkbox (`withPanel`).
 - At most `MAX_PORTALS` (64).
 
@@ -50,17 +53,20 @@ act unlink portal-0              # one from all
 
 - **In.** In the crowd to the navmesh's edge before it (`edgeOf`). This walk alone may be paused, and sending them elsewhere ends it. Then out of the crowd, body too, and on by hand into the dark at `dark` (4m), fading to black over the last `fadeBy`. All in one pocket wait at that spot, unseen. `w.portals.pocket` has them.
 - **Out**, by that portal or a linked one (`isLinked`). From its dark, fading in, to its panel. They wait there till the edge is clear (`makeWay`), asking whoever is on it to step aside, at most `waitSecs`. Then onto the edge and into the crowd. Their room is the portal's.
-- **Unstoppable.** Going in or out is never paused or stopped, e.g. by killing its `act` (`traverse`, `w.portals.traversing`).
+- **Unstoppable.** Going in or out is never paused or stopped, e.g. by killing its `act` (`traverse`, `w.portals.passing`).
+- **One at a time each side.** Entering waits at the edge, still pausable, whilst another walks in by that portal. Exiting waits in the dark whilst another walks out. One on the floor blocks no one.
+- **Lost.** Shut with someone inside, its key stays in `w.portals.pocket`, and no new portal takes it. They are hidden, ring and shadow too (`isLost`). They may leave by any portal. A spawn takes them out of it (`unpocket`).
 - **Links** are pairwise: each portal's `meta.links`, kept both ways, saved with the map.
 - **Pocketed**, `w.e.move` refuses them.
 - **Picked** ones stay so. Their ring fades out and back in as it moves between meshes (`w.rings.refadeSelectRing`). The World emits `entered-portal` and `exited-portal`.
+- **The player's light**, whilst they are in an open portal's pocket, shines from just before its panel (`lightFrom`), so the room stays lit as they pass the wall.
 - **No phaser or breath** within: entering stows the phaser, `w.phasers.arm` refuses them, and `NpcBreath` skips them. Neither is masked by the oval.
 
 ## Seen through it
 
 `apertureNodes` (`service/portal-aperture.ts`) reads each portal's ends, height and room slot from uniform arrays (`w.portals.apertures`). For a point beyond a portal:
 
-- **`hidden`**: behind its plane, not seen through its oval. Discarded.
+- **`hidden`**: behind its plane, not seen through its oval. Discarded. The oval shrinks with the portal as it shuts (`sizes.z`), so whoever is beyond goes with it.
 - **`depth`**: just behind its panel, their own depths squashed so limbs keep their order. So in front of all beyond the wall, behind all before it. Logarithmic, as the World's depth is.
 
 Its users:
@@ -74,5 +80,4 @@ Its users:
 - A pick through the oval reaches the room beyond, e.g. its floor.
 - The fake corridor's walls never hide those in it.
 - Off-mesh links, so moves route through portals.
-- A portal shut with someone in its pocket leaves them there.
 - An edit to `npc-material.ts` whilst pocketed leaves them unmasked till they exit.

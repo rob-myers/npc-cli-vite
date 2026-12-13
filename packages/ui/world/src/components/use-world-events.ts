@@ -1052,7 +1052,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             // than at `enter-room`, which only fires for one who walked there
             state.syncLitRoom(npc); // a lit npc lights their new room, not the last
             state.syncFadeRooms();
-
+            if (w.portals.pocket.has(e.npcKey)) npcPortal.unpocket(w, npc);
             break;
           }
           case "npc-overlap":
@@ -1894,7 +1894,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             npc.roomSlot.value = next;
           // a lit npc keeps their colour as their room fades
           const lit = npc.npcLit.value * w.view.litNpcsEnabled.value > 0;
-          npc.setHidden(lit === false && now >= (fx.hiddenFrom?.(npc.roomSlot.value) ?? Infinity));
+          const lost = w.portals?.isLost(npc.key) === true; // in a shut portal's pocket
+          npc.setHidden(lost || (lit === false && now >= (fx.hiddenFrom?.(npc.roomSlot.value) ?? Infinity)));
         }
         // those in the player's room are lit more
         if (w.npc != null) w.npc.playerRoom = w.n[w.player.key]?.roomSlot.value ?? neverShownSlot;

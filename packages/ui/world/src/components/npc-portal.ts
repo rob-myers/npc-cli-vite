@@ -1,6 +1,7 @@
 import type { UseStateRef } from "@npc-cli/util";
 import type { Npc } from "./npc";
 import { setPortalView } from "./npc-material";
+import type { Passing } from "./Portals";
 import type { State as WorldState } from "./World";
 
 type Portal = NonNullable<ReturnType<WorldState["portals"]["byKey"]["get"]>>;
@@ -16,29 +17,12 @@ export async function enterPortal(
   const npc = w.npc.get(npcKey);
   const portal = portalOf(w, at);
   const pocketed = w.portals.pocket.get(npcKey);
-  if (w.portals.traversing.has(npcKey)) throw Error(`${npcKey}: passing through a portal`);
+  if (w.portals.passing.has(npcKey)) throw Error(`${npcKey}: passing through a portal`);
   if (pocketed === portal.key) return;
   if (pocketed !== undefined) return intoDark(w, npc, linkedOrThrow(w, pocketed, portal));
 
-  w.phasers?.stow(npcKey); // as they walk up, so no gun goes through the wall
-  const edge = edgeOf(w, portal);
-  /** Sent elsewhere meanwhile, which ends it */
-  const movedOn = () => npc.distanceTo(edge) > 0.1 || npc.isMoving();
-  try {
-    if (npc.distanceTo(edge) > 0.05) await w.e.move({ npcKey, to: edge }); // else stuck, already there
-    if (movedOn()) return;
-    await npc.look({ at: pointBefore(portal, -1) });
-  } catch (e) {
-    if (signal?.aborted !== true && movedOn()) return; // a pause goes on once resumed
-    throw e;
-  }
-  if (movedOn()) return;
-
-  await traverse(w, npc, async () => {
-    w.npc.removeAgents([npc]); // its body too: nothing beyond the wall senses them
-    pocket(w, npc, portal);
-    await walk(w, npc, pointBefore(portal, -pocketConfig.dark), "out");
-  });
+  if (!(await walkUp(w, npc, portal, signal))) return;
+  await traverse(w, npc, portal, "in", () => walk(w, npc, pointBefore(portal, -pocketConfig.dark), { fade: "out" }));
 }
 
 /**
@@ -49,14 +33,15 @@ export async function exitPortal(w: UseStateRef<WorldState>, { npcKey, at }: Jsh
   const npc = w.npc.get(npcKey);
   const pocketed = w.portals.pocket.get(npcKey);
   if (pocketed === undefined) throw Error(`${npcKey}: not in a portal`);
-  if (w.portals.traversing.has(npcKey)) throw Error(`${npcKey}: passing through a portal`);
+  if (w.portals.passing.has(npcKey)) throw Error(`${npcKey}: passing through a portal`);
+  if (at === undefined && w.portals.isLost(npcKey)) throw Error(`${npcKey}: ${pocketed} is shut: exit by another`);
   const portal = linkedOrThrow(w, pocketed, portalOf(w, at ?? pocketed));
+  while (isPassing(w, npcKey, portal.key, "out")) await w.npc.nextTick();
 
-  await traverse(w, npc, async () => {
-    intoDark(w, npc, portal);
+  await traverse(w, npc, portal, "out", async () => {
     npc.colorScale.value = 0;
     const edge = edgeOf(w, portal);
-    await walk(w, npc, pointBefore(portal, 0), "in", false);
+    await walk(w, npc, pointBefore(portal, 0), { fade: "in", stop: false });
     await makeWay(w, npc, edge, portal);
     await walk(w, npc, edge);
     pocket(w, npc, null);
@@ -64,14 +49,69 @@ export async function exitPortal(w: UseStateRef<WorldState>, { npcKey, at }: Jsh
   });
 }
 
-/** `run`, their way through a portal, which nothing stops: e.g. a kill of the act that asked for it */
-async function traverse(w: UseStateRef<WorldState>, npc: Npc, run: () => Promise<void>) {
-  w.portals.traversing.add(npc.key);
+/** Out of their pocket at once, e.g. respawned, no longer faded into its dark */
+export function unpocket(w: UseStateRef<WorldState>, npc: Npc) {
+  pocket(w, npc, null);
+  npc.colorScale.value = 1;
+}
+
+/**
+ * `npc` walks up to `portal`'s edge in the crowd, and waits whilst another walks in by it: whether they got there.
+ * Sent elsewhere meanwhile, `false`. A pause throws, so it goes on once resumed
+ */
+async function walkUp(w: UseStateRef<WorldState>, npc: Npc, portal: Portal, signal?: AbortSignal) {
+  w.phasers?.stow(npc.key); // as they walk up, so no gun goes through the wall
+  const edge = edgeOf(w, portal);
+  /** Sent elsewhere meanwhile, which ends it. Stopped a little short, they go on in */
+  const movedOn = () => npc.distanceTo(edge) > pocketConfig.shortBy || npc.isMoving();
+  try {
+    if (npc.distanceTo(edge) > 0.05)
+      await w.e.move({ npcKey: npc.key, to: edge }).catch((e) => {
+        if (signal?.aborted === true || movedOn()) throw e; // else stuck short, near enough
+      });
+    if (movedOn()) return false;
+    await npc.look({ at: pointBefore(portal, -1) });
+    while (isPassing(w, npc.key, portal.key, "in")) {
+      if (signal?.aborted === true) throw signal.reason;
+      await w.npc.nextTick();
+    }
+  } catch (e) {
+    if (signal?.aborted !== true && movedOn()) return false;
+    throw e;
+  }
+  return !movedOn();
+}
+
+/**
+ * `run`, their way through `portal`, which nothing stops: e.g. a kill of the act that asked for it.
+ * In, on foot or `lying`, they leave the crowd for its pocket. Out, they start in its dark
+ */
+async function traverse(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  portal: Portal,
+  how: "in" | "lying" | "out",
+  run: () => Promise<void>,
+) {
+  const way = how === "out" ? "out" : "in";
+  w.portals.passing.set(npc.key, { portalKey: portal.key, way, lying: how === "lying" });
+  if (way === "out") intoDark(w, npc, portal);
+  else {
+    w.npc.removeAgents([npc]); // its body too: nothing beyond the wall senses them
+    pocket(w, npc, portal);
+  }
   try {
     await run();
   } finally {
-    w.portals.traversing.delete(npc.key);
+    w.portals.passing.delete(npc.key);
   }
+}
+
+/** Whether another passes `way` through `portalKey` on foot, not lying, so `npcKey` waits */
+function isPassing(w: UseStateRef<WorldState>, npcKey: string, portalKey: string, way: Passing["way"]) {
+  for (const [key, p] of w.portals.passing)
+    if (key !== npcKey && p.portalKey === portalKey && p.way === way && p.lying === false) return true;
+  return false;
 }
 
 /** In the pocket beyond `portal`, seen only through it, else `null` out of it */
@@ -94,9 +134,10 @@ function intoDark(w: UseStateRef<WorldState>, npc: Npc, portal: Portal) {
   setRoom(w, npc, edgeOf(w, portal));
 }
 
-/** `to`, if one may go from `from` to it: the same portal, or one linked */
+/** `to`, if one may go from `from` to it: the same portal, one linked, or any once `from` is shut */
 function linkedOrThrow(w: UseStateRef<WorldState>, from: string, to: Portal) {
-  if (to.key !== from && !w.portals.isLinked(from, to.key)) throw Error(`${from}: not linked to ${to.key}`);
+  if (to.key !== from && w.portals.byKey.has(from) && !w.portals.isLinked(from, to.key))
+    throw Error(`${from}: not linked to ${to.key}`);
   return to;
 }
 
@@ -114,7 +155,7 @@ function setRoom(w: UseStateRef<WorldState>, npc: Npc, at: Geom.VectJson) {
  * They turn to `to` and walk straight there in their own gait, then stand unless not to `stop`.
  * Fading `out` to black over their last `fadeBy` metres, else `in` over their first
  */
-async function walk(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, fade?: "in" | "out", stop = true) {
+async function walk(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, { fade, stop = true }: WalkOpts = {}) {
   const [dx, dz] = [to.x - npc.position.x, to.y - npc.position.z];
   const dist = Math.hypot(dx, dz);
   if (dist > 0.001) npc.rotation.y = npc.anim.face.target = Math.atan2(-dx, -dz);
@@ -202,4 +243,8 @@ const pocketConfig = {
   waitSecs: 4,
   /** Drawn after portals, over the corridor */
   renderOrder: 4.6,
+  /** Metres short of a portal's edge a walk up to it may stop, and still they go in */
+  shortBy: 0.35,
 } as const;
+
+type WalkOpts = { fade?: "in" | "out"; stop?: boolean };

@@ -26,7 +26,7 @@ export default function LightSweep() {
     const player = w.player?.get();
     w.view.playerLight.update(
       renderer,
-      player?.position ?? null,
+      player === undefined ? null : (w.portals?.lightFrom(player.key) ?? player.position), // in a portal, from before it
       player?.rotation.y ?? 0,
       w.d ?? emptyDoors,
       w.door?.openRatioArray ?? emptyOpenRatios,

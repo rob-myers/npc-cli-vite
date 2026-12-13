@@ -31,9 +31,11 @@ export default function NpcShadows() {
         const pocket = w.portals?.pocket;
         for (const npc of Object.values(w.n)) {
           // in a pocket, seen through its portal: the slot is the portal's
-          const portal = pocket?.size ? w.portals.byKey.get(pocket.get(npc.key) ?? "") : undefined;
-          if (portal !== undefined) {
-            state.pocket.xzoData.set([npc.position.x, npc.position.z, npc.widthScale, portal.index], j++ * 4);
+          const portalKey = pocket?.size ? pocket.get(npc.key) : undefined;
+          if (portalKey !== undefined) {
+            const portal = w.portals.byKey.get(portalKey); // else shut on them: none
+            const at = state.chestOf(npc)?.getWorldPosition(tmpChest) ?? npc.position; // e.g. lying ahead of it
+            if (portal !== undefined) state.pocket.xzoData.set([at.x, at.z, npc.widthScale, portal.index], j++ * 4);
             continue;
           }
           // held, under their chest: leant back from their holder, their hips are pressed against it
