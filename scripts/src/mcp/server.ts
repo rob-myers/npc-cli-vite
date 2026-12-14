@@ -22,6 +22,17 @@ const server = new McpServer(
 /** Of output per result, the latest kept */
 const maxChars = 40_000;
 
+/** A succinct line under "mcp testing": what Claude is thinking or about to do */
+const sayArg = z
+  .string()
+  .optional()
+  .describe('a short line under the "mcp testing" banner: your current thinking or next step');
+
+/** Writes `say` under the banner, putting it up if need be */
+async function note(say: undefined | string) {
+  if (say !== undefined) await cdp.evaluate(`__devMcp.getState().note?.(${q(say)})`);
+}
+
 const ttyArg = z
   .string()
   .regex(/^tty-\d+$/)
@@ -38,11 +49,13 @@ server.registerTool(
       tty: ttyArg,
       waitMs: z.number().int().min(0).max(120_000).default(2000),
       typed: z.boolean().default(true),
+      say: sayArg,
     },
   },
-  async ({ cmd, tty, waitMs, typed }) =>
+  async ({ cmd, tty, waitMs, typed, say }) =>
     tryText(async () => {
       await cdp.devMcp();
+      await note(say);
       const since = await cdp.evaluate<number>(`__devMcp.getState().run(${q(tty)}, ${q(cmd)}, ${typed})`);
       return formatRead(await cdp.evaluate<DevMcpRead>(`__devMcp.getState().await(${q(tty)}, ${since}, ${waitMs})`));
     }),
@@ -86,11 +99,13 @@ server.registerTool(
       fn: z.string(),
       world: z.string().default("world-0").describe('"" runs `fn` on the page alone, `w` undefined'),
       depth: z.number().int().min(1).max(8).default(4).describe("nesting kept before [Object]"),
+      say: sayArg,
     },
   },
-  async ({ fn, world, depth }) =>
+  async ({ fn, world, depth, say }) =>
     tryText(async () => {
       await cdp.devMcp();
+      await note(say);
       const out = await cdp.evaluate(`__devMcp.getState().query((${fn}), ${q(world)}, ${depth})`);
       const text = JSON.stringify(out) ?? "undefined";
       return text.length > maxChars ? `${text.slice(0, maxChars)}…(truncated)` : text;
@@ -110,11 +125,13 @@ server.registerTool(
       clientY: z.number().optional(),
       long: z.boolean().default(false),
       button: z.enum(["left", "right"]).default("left"),
+      say: sayArg,
     },
   },
   async (opts) =>
     tryText(async () => {
       await cdp.devMcp();
+      await note(opts.say);
       const at =
         opts.x !== undefined && opts.z !== undefined
           ? await cdp.evaluate<null | { clientX: number; clientY: number }>(

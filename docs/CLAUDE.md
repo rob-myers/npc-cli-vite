@@ -236,6 +236,7 @@ See `docs/workers.md`.
 - Prototype in a tty. Keep what is reusable as exports of `packages/cli/src/jsh/world/*_mcp.ts`.
 - Separately, `web-mcp-tools.ts` offers the ttys to a browser agent through WebMCP, once switched on in the main menu (`docs/mcp.md`, WebMCP).
 - Whilst Claude drives it, a banner at the top of the page says "mcp testing".
+  - Give `jsh`, `query` and `click` a `say`: one short line under it, your current thinking or next step, e.g. "standing pull: does rob's grip meet kate's arm?". Renew it as the plan changes.
 - Unpause the World freely, without asking, e.g. before a test moves or turns anyone. Re-pause it after if it was paused.
   - Check `w.disabled` before EVERY run, a `lockstep replay` included. The user often pauses between runs.
 - Test it yourself rather than asking the user to repro, and say what you are thinking as you go.

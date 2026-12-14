@@ -12,6 +12,10 @@ const devMcp = createStore<DevMcpState>()((_set, get) => ({
   logs: {},
   nextSeq: 1,
 
+  note(text) {
+    get().say(text); // wrapped below, so the banner is up first
+  },
+
   say(text) {
     const el = getBanner()?.querySelector<HTMLElement>("[data-say]");
     if (el === undefined || el === null) return;
@@ -100,8 +104,12 @@ const devMcp = createStore<DevMcpState>()((_set, get) => ({
 }));
 
 // each call is shown on the World as it is made — see `driving`
-const { ensureTty, run, await: awaitDone, query, worldToClient, interrupt } = devMcp.getState();
+const { ensureTty, run, await: awaitDone, query, worldToClient, interrupt, note } = devMcp.getState();
 devMcp.setState({
+  note(text) {
+    void driving(async () => {});
+    note(text);
+  },
   ensureTty: (...args) => driving(() => ensureTty(...args)),
   run: (...args) => driving(() => run(...args)),
   await: (...args) => driving(() => awaitDone(...args)),
@@ -148,7 +156,7 @@ function setBanner(text: null | string) {
     el = document.createElement("div");
     el.id = bannerId;
     el.className = bannerClass;
-    el.innerHTML = `<div class="${spinnerClass}"></div><div class="flex min-w-0 flex-col items-start gap-0.5"><span data-title class="min-w-0 truncate"></span><span data-say class="${sayClass} hidden"></span></div>`;
+    el.innerHTML = `<div class="${spinnerClass}"></div><div class="flex min-w-0 flex-col items-center gap-0.5 text-center"><span data-title class="min-w-0 truncate"></span><span data-say class="${sayClass} hidden"></span></div>`;
     el.style.opacity = "0";
     document.body.append(el);
     placeBanner();
@@ -319,7 +327,8 @@ const bannerClass =
   "fixed -translate-x-1/2 z-9999 pointer-events-none select-none flex items-center gap-4 px-6 py-2.5 rounded border border-yellow-200/30 bg-black/75 font-mono text-sm uppercase tracking-[0.25em] sm:tracking-[0.4em] whitespace-nowrap text-yellow-200/80 transition-opacity duration-200";
 const spinnerClass = "size-4 shrink-0 rounded-full border-2 border-current border-b-transparent animate-spin";
 /** Claude's message under it, e.g. what a demo shows now: see `say` */
-const sayClass = "max-w-md whitespace-normal text-sm normal-case leading-snug tracking-normal text-yellow-50/95";
+const sayClass =
+  "max-w-md text-center whitespace-normal text-sm normal-case leading-snug tracking-normal text-yellow-50/95";
 
 (window as unknown as { __devMcp: typeof devMcp }).__devMcp = devMcp;
 
@@ -351,6 +360,8 @@ type Ndc = { x: number; y: number; z: number };
 export type DevMcpState = {
   /** Writes `text` under "mcp testing" whilst it is up, e.g. what a demo shows now. `null` clears it */
   say(text: null | string): void;
+  /** Puts "mcp testing" up and writes `text` under it: Claude's thinking or next step, from a tool's `say` */
+  note(text: string): void;
   /** Per tty, what was written to it, oldest first */
   logs: Record<string, DevMcpEntry[]>;
   nextSeq: number;
