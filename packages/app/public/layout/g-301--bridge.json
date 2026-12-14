@@ -559,7 +559,6 @@
         "transform": [0, -1, 1, 0, 0.3625, 0.6375],
         "obstacleId": 10,
         "y": 0.01,
-        "as-walker": true,
         "gmId": -1,
         "grKey": "g-1r-1",
         "roomId": -1
@@ -1384,7 +1383,6 @@
         "transform": [-1, 0, 0, -1, 0.6375, 14.6375],
         "obstacleId": 29,
         "y": 0.01,
-        "as-walker": true,
         "gmId": -1,
         "grKey": "g-1r-1",
         "roomId": -1
@@ -3024,7 +3022,6 @@
         "transform": [0, -1, -1, 0, 29.6375, 0.6375],
         "obstacleId": 70,
         "y": 0.01,
-        "as-walker": true,
         "gmId": -1,
         "grKey": "g-1r-1",
         "roomId": -1

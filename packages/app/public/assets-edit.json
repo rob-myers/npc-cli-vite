@@ -11120,7 +11120,7 @@
           "width": 0.9,
           "height": 1.45,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
-          "meta": {"extra--021--shower": true, "do:as-walker": true}
+          "meta": {"extra--021--shower": true}
         }
       ]
     },
@@ -34404,8 +34404,7 @@
             "transform": [0, -1, 1, 0, 0.3625, 0.6375],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 6,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         }
       ],
@@ -42950,8 +42949,7 @@
             "transform": [0, -1, 1, 0, 0.3625, 0.6375],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 10,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         },
         {
@@ -43599,8 +43597,7 @@
             "transform": [-1, 0, 0, -1, 0.6375, 14.6375],
             "direction": {"x": -1, "y": 0},
             "obstacleId": 29,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         },
         {
@@ -45023,8 +45020,7 @@
             "transform": [0, -1, -1, 0, 29.6375, 0.6375],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 70,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         },
         {
@@ -63081,8 +63077,7 @@
             "transform": [0, 1, 1, 0, 9.3625, 14.3625],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 6,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         },
         {
@@ -63338,8 +63333,7 @@
             "transform": [0, 1, 1, 0, 12.3625, 14.3625],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 13,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         },
         {
@@ -63602,8 +63596,7 @@
             "transform": [0, 1, -1, 0, 17.6375, 14.3625],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 20,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         },
         {
@@ -63866,8 +63859,7 @@
             "transform": [0, 1, -1, 0, 20.6375, 14.3625],
             "direction": {"x": 0, "y": 1},
             "obstacleId": 27,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         },
         {
