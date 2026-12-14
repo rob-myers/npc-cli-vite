@@ -302,7 +302,7 @@ export class NpcAnimation {
 
   /** How low they crouch: `0` stood, `1` half (`crouch_half`), `2` full (`crouch_cover`). Their gaits follow */
   get crouchLevel(): CrouchLevel {
-    const key = keyOf(this.idleClip);
+    const key = clipKeyOf(this.idleClip);
     return key === "crouch_cover" ? 2 : key === "crouch_half" ? 1 : 0;
   }
 
@@ -332,7 +332,7 @@ export class NpcAnimation {
 
   /** What they stand, sit or lie in at rest: the hurt clip whilst there is one */
   get restKey() {
-    return this.hurt?.key ?? this.attack.statue?.key ?? keyOf(this.idleClip);
+    return this.hurt?.key ?? this.attack.statue?.key ?? clipKeyOf(this.idleClip);
   }
 
   get w(): UseStateRef<import("./World").State> {
@@ -515,7 +515,7 @@ export class NpcAnimation {
     const region = hitConfig.region[part ?? ""];
     if (region === undefined) return null;
     if (this.npc.ignoreHits.has(outcome ?? "hit")) return null;
-    const posture = postureOf(keyOf(this.idleClip));
+    const posture = postureOf(clipKeyOf(this.idleClip));
     /** Held down already, e.g. collapsed: they stay so, rather than sink again */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
     const sink = outcome === "down" && posture === "stand" && region === "torso" && held === false;
@@ -833,7 +833,7 @@ export class NpcAnimation {
     if (this.stance.held === true) letGo(this.stance); // a hold from standing would sink them through the floor
     const fall = deathConfig.die[Math.random() < 0.5 ? "back" : "forward"];
     const fallen = Math.random() < 0.5 ? (mirrorOf.get(fall) ?? fall) : fall;
-    restoreDead(this, clip ?? deathConfig.dead[postureOf(keyOf(this.idleClip))] ?? fallen);
+    restoreDead(this, clip ?? deathConfig.dead[postureOf(clipKeyOf(this.idleClip))] ?? fallen);
   }
 
   /** Where they stagger to, killed by `clip` with no room to fall here — see `npc-fall` */
@@ -843,7 +843,7 @@ export class NpcAnimation {
 
   /** Roll one lain onto `to`, a lie clip */
   rollOnto(to: AnimationClipKey) {
-    const from = keyOf(this.idleClip);
+    const from = clipKeyOf(this.idleClip);
     if (isLieKey(from) === false || to === from) return;
     this.rolledAt = this.w.gameTime.now();
     this.idleClip = this.npc.clips[to];
@@ -978,7 +978,7 @@ export class NpcAnimation {
     const down = impact === undefined || impact.outcome === "down";
     /** What follows the clip: killed, the dead pose. One pacified stays so, whatever else hits them */
     const next = kill
-      ? (deathConfig.dead[postureOf(keyOf(this.idleClip))] ?? null)
+      ? (deathConfig.dead[postureOf(clipKeyOf(this.idleClip))] ?? null)
       : key !== null && down && pacified === false
         ? (hitConfig.next[key] ?? held)
         : held;
@@ -1244,7 +1244,7 @@ export class NpcAnimation {
 
   /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
   snapStill() {
-    this.setPose(this.idleClip.name as AnimationClipKey, { fade: 0, force: true });
+    this.setPose(clipKeyOf(this.idleClip), { fade: 0, force: true });
     if (this.stance.held === true) letGo(this.stance);
   }
 
@@ -1389,7 +1389,7 @@ export class NpcAnimation {
     if (this.backwards === true) return; // one gait
     this.gaitSecs += delta;
     const half = this.crouchLevel === 1;
-    const key = keyOf(this.moveClip);
+    const key = clipKeyOf(this.moveClip);
     const running = half ? key === "crouch_half_run" : isRun(key);
     const fast = this.fast;
     if (fast === false && running === false) return; // walking on, as most are
@@ -1405,7 +1405,7 @@ export class NpcAnimation {
       ? ([this.gaitKeys[0], "crouch_half_run"] as const)
       : (["walk", this.strafe ? "run_ahead" : "run"] as const);
     this.moveClip = this.npc.clips[next ? run : walk];
-    this.setPose(keyOf(this.moveClip));
+    this.setPose(clipKeyOf(this.moveClip));
   }
 
   /** Mid-move, the agent's top speed follows a change of intent. Not whilst pinned (`0`), nor strafing (`syncStrafe`'s) */
@@ -1538,7 +1538,7 @@ export class NpcAnimation {
     if (this.stopSecs > 0 && (this.stopSecs -= delta) <= 0) this.setPose(this.restKey);
     if (this.moving === true || this.stopSecs > 0) {
       if (this.moving === true && this.shuffling === false) this.syncGait(delta);
-      const key = keyOf(this.moveClip);
+      const key = clipKeyOf(this.moveClip);
       const action = this.mixer.clipAction(this.moveClip);
       if (this.shuffling === true && isCrouchGait(key) === false) {
         // at their speed, which the crowd eases to nothing: `syncStrafe` divides by the blend's stride
@@ -2501,7 +2501,7 @@ export type UpperAim = {
 type HeadAim = { at: THREE.Vector3; headAt?: null | THREE.Vector3 };
 
 /** A clip's key: the one a skin's clip stands in for, else its name — see `Npc.syncSkinClips` */
-function keyOf(clip: THREE.AnimationClip) {
+export function clipKeyOf(clip: THREE.AnimationClip) {
   return (clip.userData.clipKey ?? clip.name) as AnimationClipKey;
 }
 

@@ -47,7 +47,7 @@ import { bodyPartPoint } from "../service/phaser-beam";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
-import { NpcAnimation } from "./npc-animation";
+import { clipKeyOf, NpcAnimation } from "./npc-animation";
 import { isFxMapKind } from "./npc-fx-maps";
 import { type NpcUniforms, setOverlayBackfaces } from "./npc-material";
 
@@ -585,7 +585,7 @@ export class Npc {
     this.resolve.spawn("spawned");
 
     // fresh mixer needs pose + handle gltf hot-reload (?)
-    const clipKey = this.anim.moving === true ? (this.anim.moveClip.name as AnimationClipKey) : this.anim.restKey;
+    const clipKey = this.anim.moving === true ? clipKeyOf(this.anim.moveClip) : this.anim.restKey;
     this.anim.setPose(clipKey, { fade: 0, force: true });
     this.anim.poseNow();
   };
@@ -669,7 +669,7 @@ export class Npc {
       typeof at === "number" ? at : helper.parseGroundPoint(typeof at === "string" ? this.w.npc.get(at).position : at);
 
     if (this.anim.hurt !== null) throw Error("hurt");
-    const cannotLook = npcCannotLookForClip[this.anim.idleClip.name];
+    const cannotLook = npcCannotLookForClip[clipKeyOf(this.anim.idleClip)];
     if (cannotLook !== undefined) {
       throw Error(cannotLook);
     }

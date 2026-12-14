@@ -64,7 +64,7 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { clipKeyOf, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces, skinCellPartIds, wornBits } from "./npc-material";
@@ -1103,8 +1103,8 @@ export default function NPCs() {
     );
     /** on new clips show the pose afresh: carrying each old action over revives one caught fading out */
     for (const npc of Object.values(state.npc)) {
-      npc.anim.moveClip = clips[keyOfClip(npc.anim.moveClip)] ?? clips.walk;
-      npc.anim.idleClip = clips[keyOfClip(npc.anim.idleClip)] ?? clips[defaultIdleAnimationClipKey];
+      npc.anim.moveClip = clips[clipKeyOf(npc.anim.moveClip)] ?? clips.walk;
+      npc.anim.idleClip = clips[clipKeyOf(npc.anim.idleClip)] ?? clips[defaultIdleAnimationClipKey];
       npc.syncSkinClips?.(); // their skin's clips, from the new ones
       if (staleClips.length === 0 || npc.group === null) continue; // unmounted: the mount shows it
       const posed = staleClips.find((clip) => clip.name === npc.anim.pose);
@@ -1416,11 +1416,6 @@ function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: 
   return false;
 }
 
-/** A clip's key: the one a skin's clip stands in for, else its name */
-function keyOfClip(clip: THREE.AnimationClip) {
-  return (clip.userData.clipKey ?? clip.name) as AnimationClipKey;
-}
-
 /** The glb in production. DEV loads the gltf, or the glb given `?glb` in the page's url */
 function getModelUrl() {
   const glb = !import.meta.env.DEV || new URLSearchParams(location.search).has("glb");
@@ -1511,7 +1506,7 @@ function isClipKey(key: unknown): key is AnimationClipKey {
 /** Back to the default idle on leaving a doable, unless their idle has changed since, e.g. drawn. Sat or lain, always: e.g. rolled to look */
 function leaveDoableIdle(npc: Npc, meta: Meta) {
   const idle = npc.anim.idleClip;
-  if (idle === npc.clips[metaToIdleAnimationClipKey(meta)] || postureOf(idle.name as AnimationClipKey) !== "stand") {
+  if (idle === npc.clips[metaToIdleAnimationClipKey(meta)] || postureOf(clipKeyOf(idle)) !== "stand") {
     npc.anim.idleClip = npc.clips[defaultIdleAnimationClipKey];
   }
 }

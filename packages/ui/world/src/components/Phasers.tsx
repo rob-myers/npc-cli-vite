@@ -101,8 +101,8 @@ import {
   resolveLook,
   type SpreadRay,
 } from "../service/phaser-look";
-import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
+import { clipKeyOf } from "./npc-animation";
 import { WorldContext } from "./world-context";
 
 /**
@@ -1508,7 +1508,7 @@ export default function Phasers() {
             ? aimClips("stand").pose
             : null;
         if (stance !== arm.ownIdle) {
-          const from = anim.idleClip.name as AnimationClipKey;
+          const from = clipKeyOf(anim.idleClip);
           if (arm.ownIdle === null) arm.idleBefore = from;
           const to = stance ?? arm.idleBefore ?? from;
           if (arm.ownIdle === null || arm.ownIdle === from) {
