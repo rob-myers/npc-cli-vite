@@ -1,9 +1,14 @@
 import type { UseStateRef } from "@npc-cli/util";
+import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
+import { graspConfig, pullConfig, shoveConfig } from "../const.npc";
+import { bodyOf } from "../service/corpse-body";
+import { eased } from "../service/fade";
+import { bodyPart } from "../service/phaser-beam";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { HitImpact, NpcAnimation } from "./npc-animation";
-import { approach, canBeShoved, glide, unpin } from "./npc-shove";
+import { approach, canBeShoved, glide, stumbleWay, unpin } from "./npc-shove";
 import type { State as WorldState } from "./World";
 
 /** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
@@ -51,6 +56,414 @@ export async function strikeNow(
     if (by.anim.pose === clip) by.anim.setPose(by.anim.restKey);
   } finally {
     unpin(w, by);
+  }
+}
+
+/**
+ * `npcKey` pulls `at`, sat or lying, off onto the floor beside their seat or bed: `act … oust:`.
+ * Only the walk up may be paused or killed: the pull plays out
+ */
+export async function oust(w: UseStateRef<WorldState>, { npcKey, at, smooth, signal }: JshCli.OustOpts) {
+  await w.npc.untilLazyClips();
+  const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
+  if (by === victim) throw Error("cannot oust themself");
+  if (victim.anim.posture === "stand") throw Error(`${at}: not sat or lying`);
+  await by.anim.attack.acting; // e.g. a shove still following through
+  const pulled = await whileActing(by.anim, pullOff(w, by, victim, signal, smooth), victim);
+  if (!pulled) throw Error(`${at}: no longer sat or lying`);
+}
+
+/**
+ * `by` pulls `victim`, sat or lying, off onto the floor beside their seat or bed, to attack there.
+ * Facing as they were, they stumble to their feet the way they are pulled, from the front, side or back.
+ * Stood already, or up before it takes hold, nothing: it returns whether it pulled them. Once `signal` aborts as it walks up, it stops.
+ * Lying, `smooth` gets them up without flailing, from a high bed sliding down feet first
+ */
+export async function pullOff(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal, smooth = false) {
+  const { anim } = victim;
+  const doable = w.npc.npcToDoable[victim.key];
+  if (anim.posture === "stand" || doable == null || anim.hurt !== null || anim.dead) return false;
+  /** Whether they are still on the seat or bed it set out for */
+  const still = () => anim.posture !== "stand" && w.npc.npcToDoable[victim.key] === doable;
+  const p = await planPull(w, by, victim, doable, smooth);
+  if (!(await takeHold(w, p, still, signal))) return false;
+  // from here it plays out, a pause or kill held till they land
+  await haul(w, p);
+  if (p.lying) await standFrom(w, victim);
+  anim.bodyAt = null;
+  if (p.lying) labelOver(victim, null);
+  letGo(p); // stood
+  w.npc.placeNpcAt(victim, w.npc.getClosestPoly(p.lying ? victim.point : p.land, 0.5)); // back in the crowd
+  unpin(w, victim);
+  if (!p.lying) anim.setPose(anim.restKey, { force: true, fade: shoveConfig.recoverSecs }); // lying, eased into already
+  await w.e.wait(graspConfig.secs);
+  return true;
+}
+
+/** How `by` pulls `victim` off, worked out before it walks up — see `planPull` */
+type PullPlan = {
+  by: Npc;
+  victim: Npc;
+  lying: boolean;
+  /** Off a bed's end, by their ankles */
+  end: boolean;
+  /** Their body: lying, their chest, off to one side of them */
+  body: Geom.VectJson;
+  /** Their way off, unit, where they land, and what leads them there: their chest, or hips off a bed's end */
+  dir: Geom.VectJson;
+  land: Geom.VectJson;
+  from: Geom.VectJson;
+  /** Where it stands to pull them, and metres it steps back as it does */
+  stand: Geom.VectJson;
+  far: number;
+  /** Its clip, theirs, and theirs's timings — see `pullConfig.ways` */
+  yank: AnimationClipKey;
+  clip: AnimationClipKey;
+  way: (typeof pullConfig.ways)[keyof typeof pullConfig.ways];
+  /** Lying, the arm its hands take, as the clip draws it out: pulled off their left, their left */
+  part: null | "leftforearm" | "rightforearm" | "leftshin";
+};
+
+/** Where `victim`, on `doable`, goes off it, where `by` stands to pull them, and the clips they play. Else it throws */
+async function planPull(w: UseStateRef<WorldState>, by: Npc, victim: Npc, doable: string, smooth: boolean) {
+  const chest = victim.group?.getObjectByName("chest")?.getWorldPosition(new THREE.Vector3());
+  const body = chest === undefined ? victim.point : { x: chest.x, y: chest.z };
+  const grKey = w.npc.npcToRoom.get(victim.key)?.grKey;
+  const beside = await w.e.besideDoable(body, by.point, grKey, doable, bodyOf(victim), victim.key);
+  if (beside == null) throw Error("not pullable");
+  const { backGap, highBed, sitReach } = pullConfig;
+  const lying = victim.anim.posture === "lie";
+  /** On a high bed, e.g. a top bunk, it reaches up for them, and they land deeper */
+  const high = lying && victim.position.y > highBed;
+  const off = wayOff(w, victim, body, beside, high);
+  if (off === null) throw Error("not pullable: neither side of the bed is clear");
+  const { dir, land, left, from, end } = off;
+  /** Lying, the clip off its side, mirrored for their right */
+  const side = `attack_pulled_off${high ? (smooth ? "_slip" : "_high") : smooth ? "_smooth" : ""}` as const;
+  const way = pullConfig.ways[end ? "attack_pulled_off_end" : side];
+  /** Sat, metres back from where they land it stands, then steps back as it pulls, clear of them once in the crowd */
+  const standBack = lying ? 0 : Math.max(0, sitReach - Math.hypot(land.x - from.x, land.y - from.y));
+  /** Metres clear of them it ends, so the crowd need not part them */
+  const clear = by.agentRadius + victim.agentRadius + backGap;
+  /** Lying, metres they are dragged towards it, to the edge: it backs off as far, so its hands keep theirs */
+  const dragBy = lying ? Math.max(0, (land.x - from.x) * dir.x + (land.y - from.y) * dir.y - way.edgeIn) : 0;
+  const far = lying ? dragBy : Math.max(0, clear - standBack);
+  const ahead = w.npc.getClosestPoly({ x: land.x + dir.x * standBack, y: land.y + dir.y * standBack }, 0.5);
+  const spot = ahead.success ? { x: ahead.position[0], y: ahead.position[2] } : land;
+  /** Lying off a side, the sign of their held arm's side, as they end facing along `dir` */
+  const held = lying && !end ? (left ? -1 : 1) : 0;
+  const stand = standFor(w, spot, dir, { far, clear, back: standBack, held });
+  // lying, chest first across the bed, then their legs swing down. Sat, they stumble up as they come down
+  const clip: AnimationClipKey = end
+    ? "attack_pulled_off_end_victim"
+    : lying
+      ? `${side}${left ? "" : "_right"}_victim`
+      : `attack_stumble_${stumbleWay(victim, dir)}_victim`;
+  const part = end ? "leftshin" : lying ? (left ? "leftforearm" : "rightforearm") : null;
+  const yank = high ? yankUpClip : yankClip;
+  return { by, victim, lying, end, body, dir, land, from, stand, far, yank, clip, way, part } satisfies PullPlan;
+}
+
+/**
+ * `by` walks up and takes hold, stepping the rest of the way in as it reaches.
+ * Whether it holds them: else it lets go, e.g. they got up, `still` false. Once `signal` aborts as it walks up, it stops
+ */
+async function takeHold(w: UseStateRef<WorldState>, p: PullPlan, still: () => boolean, signal?: AbortSignal) {
+  const { by, victim, stand } = p;
+  clearSpot(w, stand, p.dir, [by, victim]);
+  await w.e.move({ npcKey: by.key, to: stand, shuffle: false }).catch((e) => {
+    if (signal?.aborted === true) throw e; // else stopped short, near enough, or sent elsewhere
+  });
+  signal?.throwIfAborted(); // e.g. paused as it got there
+  if (!still()) return false; // e.g. got up meanwhile
+  if (by.distanceTo(stand) > pullConfig.standSlack) throw Error(`${by.key}: out of reach of ${victim.key}`);
+  if (by.isMoving()) by.anim.startIdle({ force: true });
+  w.npc.clearMomentum(by); // a walk cut short keeps its target: else it walks on the spot once let go
+  await by.look({ at: p.body }).catch(() => {}); // their chest, which their roll barely moves
+  w.phasers?.stow(by.key); // both hands to them
+  if (w.e.hasItem(victim.key, "phaser")) w.phasers?.stow(victim.key); // holstered as they are hauled about
+  if (w.e.isPsiRaised(by.key)) w.e.setPsi(false, by.key);
+  by.anim.setPose(p.yank, { force: true });
+  /** Off its end, their ankles. Sat, the arm nearer it */
+  const part = p.part ?? nearerArm(victim, by);
+  by.anim.grasp = { victim, part, other: p.end ? "rightshin" : undefined, on: true, weight: 0 };
+  // hard pinned, its hands meet them however short it stopped
+  by.setHardPin(true);
+  await stepTo(w, by, stand, pullConfig.grabSecs);
+  if (still()) return true;
+  letGo(p);
+  unpin(w, by);
+  return false;
+}
+
+/**
+ * Its pull: `victim` plays their clip as their origin moves along their way off, and down from their bed, as `by` steps back.
+ * Lying, they are dragged to its edge, sit on it, then land. Sat, they come down no faster than the fade stands them
+ */
+async function haul(w: UseStateRef<WorldState>, p: PullPlan) {
+  const { by, victim, lying, dir, land, from, way } = p;
+  const { anim } = victim;
+  const { bedHeight, pullSecs, rollSecs } = pullConfig;
+  victim.rejectAll(Error("pulled"));
+  w.npc.setNpcDo(victim.key, null);
+  // in the crowd where they are, hard pinned: walkers give way to them as they are pulled, their agent following
+  const [px, pz] = [victim.position.x, victim.position.z];
+  w.npc.placeNpcAt(victim, w.npc.getClosestPoly(victim.point, 4), victim.point);
+  victim.setHardPin(true);
+  [victim.position.x, victim.position.z] = [px, pz]; // pinning puts them on the navmesh, beside the seat or bed
+  const secs = lying ? victim.clips[p.clip].duration : pullSecs;
+  // lying, rolled onto their side as it takes hold: the clip begins so, faded in from how they lie
+  anim.setPose(p.clip, { force: true, fade: lying ? rollSecs : pullSecs });
+  const [x0, y0, z0] = [victim.position.x, victim.position.y, victim.position.z];
+  /** Where their origin ends: lying, as far as their chest (or hips) goes, from where it lies to over where they land */
+  const [x1, z1] = lying ? [x0 + land.x - from.x, z0 + land.y - from.y] : [land.x, land.y];
+  /** Lying, the bed's edge: dragged there, their chest (or hips) reaches it. Sat, where they land */
+  const [xe, ze] = lying ? [x1 - dir.x * way.edgeIn, z1 - dir.y * way.edgeIn] : [x1, z1];
+  /** Lying, the clip comes down from a bed `bedHeight` high. Sat, the floor */
+  const y1 = lying ? bedHeight : 0;
+  const [e, s, l] = [way.edgeSecs, way.sitSecs, way.landSecs].map((t) => Math.min(1, t / secs));
+  /** How far `u` of the way through they are: to the edge, on from it, and down, falling as from rest unless they `slide` */
+  const acrossAt = (u: number) => {
+    if (!lying) return [eased(u), eased(u), u * u];
+    if (u < e) return [eased(u / e), 0, 0];
+    if (u < s) return [1, 0, 0];
+    const fall = Math.min(1, (u - s) / (l - s));
+    return [1, eased((u - s) / (1 - s)), way.slide ? eased(fall) : fall * fall];
+  };
+  /** Where it takes hold, and metres it steps back from there, on the navmesh, never into a wall */
+  const [bx, bz, room] = [by.position.x, by.position.z, roomAlong(w, by.point, dir, p.far)];
+  const yankAction = by.anim.mixer.existingAction(by.clips[p.yank]);
+  if (lying) anim.bodyAt = new THREE.Vector3().copy(victim.position);
+  const t0 = w.gameTime.now();
+  for (let u = 0; u < 1; ) {
+    await w.npc.nextTick();
+    if (anim.bodyAt !== null) labelOver(victim, bodyOver(victim, anim.bodyAt));
+    if (yankAction !== null) yankAction.timeScale = pullSecs / secs; // else it is reset
+    u = Math.min(1, (w.gameTime.now() - t0) / secs);
+    const [toEdge, on, down] = acrossAt(u);
+    if (p.end && u >= s) letGo(p); // their legs drop over its end
+    victim.position.set(
+      x0 + (xe - x0) * toEdge + (x1 - xe) * on,
+      y0 + (y1 - y0) * down,
+      z0 + (ze - z0) * toEdge + (z1 - ze) * on,
+    );
+    const back = room * (lying ? toEdge : on);
+    [by.position.x, by.position.z] = [bx + dir.x * back, bz + dir.y * back];
+  }
+  if (yankAction !== null) yankAction.timeScale = 1;
+  unpin(w, by);
+}
+
+/** Its hands come off them as its rest fades in, so its arms blend straight there */
+function letGo({ by, victim, yank }: PullPlan) {
+  if (by.anim.grasp?.victim === victim) by.anim.grasp.on = false;
+  if (by.anim.pose === yank) by.anim.setPose(by.anim.restKey, { force: true, fade: graspConfig.secs });
+}
+
+/**
+ * Its hands along another's forearm `part`, eased in and out by `on` — see `tickGrasp`.
+ * `wristRight` is whether its right hand holds their wrist, as it first took hold: hands never swap
+ */
+export type Grasp = { victim: Npc; part: string; other?: string; on: boolean; weight: number; wristRight?: boolean };
+
+/**
+ * Its hands reach for the forearm it holds, each tick after its pose: its wrist and its elbow,
+ * each hand to the one on its own side, elbows out, so neither crosses its body. Let go and eased out, it is gone
+ */
+export function tickGrasp(anim: NpcAnimation, delta: number) {
+  const g = anim.grasp;
+  if (g == null) return;
+  g.weight = Math.min(1, Math.max(0, g.weight + (g.on ? delta : -delta) / graspConfig.secs));
+  if (g.weight === 0 && !g.on) return void (anim.grasp = null);
+  const wrist = handOf(g.victim, g.part, tmpGrasp);
+  const upper = g.other === undefined ? handOf(g.victim, g.part, tmpHand, 1) : handOf(g.victim, g.other, tmpHand);
+  if (wrist === null || upper === null) return;
+  const { npc } = anim;
+  /** Its right and ahead: its ahead is `-z` */
+  const [rx, rz] = [Math.cos(npc.rotation.y), -Math.sin(npc.rotation.y)];
+  const rightOf = (p: THREE.Vector3) => (p.x - npc.position.x) * rx + (p.z - npc.position.z) * rz;
+  g.wristRight ??= rightOf(wrist) >= rightOf(upper);
+  const [toRight, toLeft] = g.wristRight ? [wrist, upper] : [upper, wrist];
+  const { elbowOut: o, elbowDown: dn, ahead: graspAhead, side: graspSide } = graspConfig;
+  /** `p` kept before it and out on `side`, so the arm never folds into its body */
+  const clear = (p: THREE.Vector3, side: 1 | -1) => {
+    const [dx, dz] = [p.x - npc.position.x, p.z - npc.position.z];
+    const right = side * Math.max(side * (dx * rx + dz * rz), graspSide);
+    const ahead = Math.max(dx * rz - dz * rx, graspAhead); // `(rz, -rx)` is its ahead
+    return p.set(npc.position.x + rx * right + rz * ahead, p.y, npc.position.z + rz * right - rx * ahead);
+  };
+  const weight = eased(g.weight);
+  anim.reachTo("right", clear(toRight, 1), weight, tmpElbow.set(rx * o, -dn, rz * o));
+  anim.reachTo("left", clear(toLeft, -1), weight, tmpElbow.set(-rx * o, -dn, -rz * o));
+}
+
+/** A point along `npc`'s arm `part`, in world space: its far end, else `up` of the way back along it. Else `null` */
+function handOf(npc: Npc, part: string, out: THREE.Vector3, up = 0) {
+  const found = bodyPart(npc, part);
+  if (found === null) return null;
+  const { bone, box } = found;
+  bone.updateWorldMatrix(true, false);
+  const y = box.min.y + (box.max.y - box.min.y) * up;
+  return bone.localToWorld(out.set((box.min.x + box.max.x) / 2, y, (box.min.z + box.max.z) / 2));
+}
+
+/** `npc`'s label over their body `at`, at their head's height, as a clip carries it off their origin. `null` puts it back */
+function labelOver(npc: Npc, at: THREE.Vector3 | null) {
+  const xz = npc.labelXZUniform?.value; // undefined on an npc from before hmr
+  if (at === null) {
+    xz?.set(0, 0);
+    return npc.setLabelYShift(npc.anim.labelShiftFor(npc.anim.pose));
+  }
+  const local = npc.skinnedMesh.worldToLocal(tmpLabel.copy(at));
+  xz?.set(local.x, local.z);
+  const head = npc.group?.getObjectByName("head")?.getWorldPosition(tmpLabel);
+  if (head !== undefined) npc.setLabelYShift(npc.anim.labelShiftFor(npc.anim.restKey, head.y - npc.position.y));
+}
+
+/** Where `npc`'s body is over the floor: their hips, as low as their lower sole if below their origin */
+function bodyOver(npc: Npc, out: THREE.Vector3) {
+  if (handOf(npc, "hips", out, 0.5) === null) return out.copy(npc.position);
+  const feet = [handOf(npc, "leftfoot", tmpGrasp), handOf(npc, "rightfoot", tmpHand)];
+  return out.setY(Math.min(npc.position.y, ...feet.map((f) => f?.y ?? Infinity)));
+}
+
+/**
+ * Their way off, unit, where they land, the first of the navmesh along it in their room, and what leads them there. Sat, towards `beside`.
+ * Lying, square across their bed, `beside`'s side first, from their chest, else by their legs. Else off its `end`, hips first, unless `high`. Else `null`
+ */
+function wayOff(w: UseStateRef<WorldState>, victim: Npc, body: Geom.VectJson, beside: Geom.VectJson, high: boolean) {
+  const len = Math.hypot(beside.x - body.x, beside.y - body.y) || 1;
+  const toBeside = { x: (beside.x - body.x) / len, y: (beside.y - body.y) / len };
+  const [left, end] = [false, false];
+  if (victim.anim.posture !== "lie")
+    return { dir: toBeside, land: edgeFrom(w, body, toBeside, len) ?? beside, left, from: body, end };
+  const grKey = w.npc.npcToRoom.get(victim.key)?.grKey;
+  const inRoom = (p: Geom.VectJson | null): p is Geom.VectJson =>
+    p !== null && w.findRoomContaining(p)?.grKey === grKey;
+  /** Their right, along their bed: their ahead is `-z` */
+  const [rx, rz] = [Math.cos(victim.rotation.y), -Math.sin(victim.rotation.y)];
+  const first = toBeside.x * rx + toBeside.y * rz < 0 ? -1 : 1;
+  /** Unit towards their feet */
+  const [fx, fz] = [body.x - victim.position.x, body.y - victim.position.z];
+  const feet = Math.hypot(fx, fz) || 1;
+  for (let t = 0; t <= pullConfig.reach.along; t += alongStep) {
+    const from = { x: body.x + (fx / feet) * t, y: body.y + (fz / feet) * t };
+    for (const s of [first, -first]) {
+      const dir = { x: rx * s, y: rz * s };
+      const land = edgeFrom(w, from, dir, pullConfig.reach.across);
+      if (inRoom(land)) return { dir, land, left: s < 0, from: body, end };
+    }
+  }
+  const hips = victim.group?.getObjectByName("hips")?.getWorldPosition(tmpGrasp);
+  if (high || hips === undefined) return null;
+  const [from, dir] = [
+    { x: hips.x, y: hips.z },
+    { x: fx / feet, y: fz / feet },
+  ];
+  const land = edgeFrom(w, from, dir, pullConfig.reach.end);
+  return inRoom(land) ? { dir, land, left, from, end: true } : null;
+}
+
+/**
+ * Where it stands to pull them, from `spot`, stepping back along `dir` at most `far`. Short of room behind,
+ * the nearest aside that lets it end `clear` of them, `freeArmGap` more off the side of `held`, else the clearest
+ */
+function standFor(
+  w: UseStateRef<WorldState>,
+  spot: Geom.VectJson,
+  dir: Geom.VectJson,
+  { far, clear, back, held }: { far: number; clear: number; back: number; held: -1 | 0 | 1 },
+) {
+  const { freeArmGap } = pullConfig;
+  let [stand, short] = [spot, back + roomAlong(w, spot, dir, far) - clear];
+  for (let k = asideStep; short < 0 && k <= clear + freeArmGap; k += asideStep) {
+    for (const s of held < 0 ? [-1, 1] : [1, -1]) {
+      const side = { x: -dir.y * s, y: dir.x * s };
+      if (roomAlong(w, spot, side, k) < k) continue; // off the navmesh
+      const at = { x: spot.x + side.x * k, y: spot.y + side.y * k };
+      const want = clear + (held !== 0 && s !== held ? freeArmGap : 0);
+      const shortAt = Math.hypot(k, back + roomAlong(w, at, dir, far)) - want;
+      if (shortAt > short) [stand, short] = [at, shortAt];
+      if (short >= 0) return stand;
+    }
+  }
+  return stand;
+}
+
+/** `npc` steps to `to` over `secs` of game time, eased: hard pinned, else the crowd shuffles it */
+async function stepTo(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, secs: number) {
+  const [x0, z0] = [npc.position.x, npc.position.z];
+  const t0 = w.gameTime.now();
+  for (let u = 0; u < 1; ) {
+    await w.npc.nextTick();
+    u = Math.min(1, (w.gameTime.now() - t0) / secs);
+    [npc.position.x, npc.position.z] = [x0 + (to.x - x0) * eased(u), z0 + (to.y - z0) * eased(u)];
+  }
+}
+
+/** Metres along unit `dir` from `from`, at most `far`, still on the navmesh */
+function roomAlong(w: UseStateRef<WorldState>, from: Geom.VectJson, dir: Geom.VectJson, far: number) {
+  let t = 0;
+  for (; t < far; t += edgeStep) {
+    const next = Math.min(far, t + edgeStep);
+    const [x, y] = [from.x + dir.x * next, from.y + dir.y * next];
+    const near = w.npc.getClosestPoly({ x, y }, 0.1);
+    if (!near.success || Math.hypot(near.position[0] - x, near.position[2] - y) > 0.005) break;
+  }
+  return Math.min(t, far);
+}
+
+/** The first point of the navmesh from `from` along unit `dir`, at most `far` on, else `null` */
+function edgeFrom(w: UseStateRef<WorldState>, from: Geom.VectJson, dir: Geom.VectJson, far: number) {
+  for (let t = 0; t <= far; t += edgeStep) {
+    const near = w.npc.getClosestPoly({ x: from.x + dir.x * t, y: from.y + dir.y * t }, 0.1);
+    if (near.success) return { x: near.position[0], y: near.position[2] };
+  }
+  return null;
+}
+
+/** Those on `at` are asked to step aside, across `dir`, the way they already stand: `except` stay */
+function clearSpot(w: UseStateRef<WorldState>, at: Geom.VectJson, dir: Geom.VectJson, except: Npc[]) {
+  const room = w.findRoomContaining(at);
+  if (room === null) return;
+  for (const other of w.npc.near.inRooms([room], except[0].key)) {
+    const by = other.agentRadius + Math.max(...except.map((e) => e.agentRadius)) + 0.1;
+    if (except.includes(other) || other.distanceTo(at) >= by) continue;
+    const side = (other.position.x - at.x) * -dir.y + (other.position.z - at.y) * dir.x >= 0 ? 1 : -1;
+    const to = { x: at.x - dir.y * side * (by + 0.2), y: at.y + dir.x * side * (by + 0.2) };
+    void w.e.move({ npcKey: other.key, to, near: true }).catch(() => {}); // else they stay put
+  }
+}
+
+/** Which of `npc`'s forearms is nearer `by` */
+function nearerArm(npc: Npc, by: Npc) {
+  const [l, r] = [handOf(npc, "leftforearm", tmpGrasp), handOf(npc, "rightforearm", tmpHand)];
+  if (l === null || r === null) return "rightforearm";
+  return l.distanceTo(by.position) < r.distanceTo(by.position) ? "leftforearm" : "rightforearm";
+}
+
+/**
+ * Pulled off a bed, `victim` eases from the clip's end into standing at rest, on the floor.
+ * The clip's root is off to one side, turned and raised: their origin and facing take it over as it fades, so their body stays put
+ */
+async function standFrom(w: UseStateRef<WorldState>, victim: Npc) {
+  const { anim } = victim;
+  const chest = victim.group?.getObjectByName("chest")?.getWorldPosition(new THREE.Vector3());
+  const hips = victim.group?.getObjectByName("hips")?.getWorldQuaternion(new THREE.Quaternion());
+  if (chest === undefined || hips === undefined) return;
+  /** Their facing as the clip leaves them: its ahead is `-z` */
+  const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(hips);
+  const [x0, y0, z0, ry0] = [victim.position.x, victim.position.y, victim.position.z, victim.rotation.y];
+  const turn = deltaAngle(ry0, Math.atan2(-ahead.x, -ahead.z));
+  const { standSecs } = pullConfig;
+  anim.setPose(anim.restKey, { force: true, fade: standSecs });
+  const t0 = w.gameTime.now();
+  for (let u = 0; u < 1; ) {
+    await w.npc.nextTick();
+    if (anim.bodyAt !== null) labelOver(victim, bodyOver(victim, anim.bodyAt));
+    u = Math.min(1, (w.gameTime.now() - t0) / standSecs); // as the cross-fade weighs them
+    victim.position.set(x0 + (chest.x - x0) * u, y0 * (1 - u), z0 + (chest.z - z0) * u);
+    victim.rotation.y = anim.face.target = ry0 + turn * u;
   }
 }
 
@@ -145,3 +558,19 @@ export type Attack = {
     settle?: { x: number; z: number; turn: number; from: number; secs: number };
   };
 };
+
+/** Metres a step, looking for the navmesh's edge */
+const edgeStep = 0.05;
+
+/** Metres a step aside, looking for room behind, and along a bed, looking for a clear side */
+const [asideStep, alongStep] = [0.1, 0.25];
+
+/** An attacker pulls with one clip, reaching up for a high bed */
+const [yankClip, yankUpClip]: AnimationClipKey[] = ["attack_yank", "attack_yank_up"];
+
+const [tmpGrasp, tmpHand, tmpElbow, tmpLabel] = [
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+  new THREE.Vector3(),
+];

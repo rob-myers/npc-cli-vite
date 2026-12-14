@@ -69,6 +69,8 @@ export type NpcUniforms = {
   fxKind: THREE.UniformNode<"float", number>;
   labelRectUniform: THREE.UniformNode<"vec4", THREE.Vector4>;
   labelYShiftUniform: THREE.UniformNode<"float", number>;
+  /** Their label's offset across their model's xz, e.g. over their body as they are pulled off a bed */
+  labelXZUniform: THREE.UniformNode<"vec2", THREE.Vector2>;
   npcLit: THREE.UniformNode<"float", number>;
   /** `1` to show the head overlay's sides from within too — see `setOverlayBackfaces` */
   overlayBackfaces: THREE.UniformNode<"float", number>;
@@ -223,6 +225,7 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     // the text's own box in the label's uv, set by `drawLabel`
     labelRectUniform: uniform(new THREE.Vector4(0, 0, 1, 1)),
     labelYShiftUniform: uniform(0, "float"),
+    labelXZUniform: uniform(new THREE.Vector2()),
     npcLit: uniform(0),
     overlayBackfaces: uniform(0),
     // ONE uniform for both uses, so renumbering is a value write rather than a rebuilt material
@@ -292,7 +295,12 @@ function shownFace(u: NpcUniforms) {
 function vertexPosition(u: NpcUniforms, isLabel: THREE.Node<"bool">) {
   const { labelHalfWidth, labelHalfHeight } = npcMaterialConfig;
   const sign = attribute<"vec2">("billboardOffset", "vec2");
-  const anchor = vec4(positionLocal.x, positionLocal.y.add(u.labelYShiftUniform), positionLocal.z, 1);
+  const anchor = vec4(
+    positionLocal.x.add(u.labelXZUniform.x),
+    positionLocal.y.add(u.labelYShiftUniform),
+    positionLocal.z.add(u.labelXZUniform.y),
+    1,
+  );
   const viewCtr = cameraViewMatrix.mul(modelWorldMatrix.mul(anchor));
   const labelPos = cameraProjectionMatrix.mul(
     viewCtr.add(vec4(sign.x.mul(labelHalfWidth), sign.y.mul(labelHalfHeight), 0, 0)),

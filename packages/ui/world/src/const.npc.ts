@@ -213,6 +213,17 @@ export const fromAnimationClipKey = {
   attack_maul_victim: true,
   attack_shove: true,
   attack_slash: true,
+  attack_yank: true,
+  attack_yank_up: true,
+  attack_pulled_off_victim: true,
+  attack_pulled_off_right_victim: true,
+  attack_pulled_off_high_victim: true,
+  attack_pulled_off_high_right_victim: true,
+  attack_pulled_off_smooth_victim: true,
+  attack_pulled_off_smooth_right_victim: true,
+  attack_pulled_off_slip_victim: true,
+  attack_pulled_off_slip_right_victim: true,
+  attack_pulled_off_end_victim: true,
   attack_touch: true,
   attack_touch_victim: true,
   attack_haul: true,
@@ -396,6 +407,10 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   get_up_forward_mirror: "get_up_forward",
   get_up_side_mirror: "get_up_side",
   lie_right: "lie_left",
+  attack_pulled_off_right_victim: "attack_pulled_off_victim",
+  attack_pulled_off_high_right_victim: "attack_pulled_off_high_victim",
+  attack_pulled_off_smooth_right_victim: "attack_pulled_off_smooth_victim",
+  attack_pulled_off_slip_right_victim: "attack_pulled_off_slip_victim",
   pain_arm_right: "pain_arm_left",
   pain_leg_right: "pain_leg_left",
   pick_up_left: "pick_up",
@@ -833,6 +848,59 @@ export const clawConfig = {
   hitSecs: 0.5,
 } as const;
 
+/** A lying clip's timings that drops them off a bed — see `pullConfig.ways` */
+const dropOff = { edgeSecs: 0.45, sitSecs: 0.75, landSecs: 0.85, slide: false, edgeIn: 0.25 } as const;
+
+/** An attacker pulling someone sat or lying off onto the floor, stumbling to their feet — see `pullOff` */
+export const pullConfig = {
+  /** Metres high a bed is high, e.g. a top bunk: it reaches up for them, and they land deeper */
+  highBed: 0.8,
+  /** Metres at least from a seat it stands, so its lean misses their head */
+  sitReach: 0.8,
+  /**
+   * Metres at most to the navmesh: `across` from their chest beside their bed, else that side is not clear.
+   * `along` towards their feet, where neither side is clear by their chest. `end` from their hips past their feet
+   */
+  reach: { across: 1.2, along: 1, end: 2 },
+  /** Metres short of where it stands to pull them it may stop, else it is out of reach, e.g. sent elsewhere */
+  standSlack: 0.35,
+  /** Metres more than both radii it steps back as it pulls them, from where they land, so the crowd need not part them */
+  backGap: 0.05,
+  /** Metres further off it stands on the side of their free arm, which flails, when no room on their held arm's */
+  freeArmGap: 0.3,
+  /** Seconds into `attack_yank` it takes hold, and seconds they are pulled over, sat */
+  grabSecs: 0.4,
+  pullSecs: 0.35,
+  /** Metres high the bed `attack_pulled_off_victim` takes them off is, and seconds they then blend into standing */
+  bedHeight: 0.5,
+  standSecs: 0.5,
+  /** Seconds they are rolled onto their side as it takes hold */
+  rollSecs: 0.3,
+  /**
+   * Per lying clip, seconds into it they reach the bed's edge, `edgeIn` short of where they land, sit on it, and land.
+   * A `slide` lowers them eased, else they drop. Off its end, their hips lead, else their chest
+   */
+  ways: {
+    attack_pulled_off: dropOff,
+    attack_pulled_off_smooth: dropOff,
+    attack_pulled_off_high: dropOff,
+    attack_pulled_off_slip: { ...dropOff, sitSecs: 1, landSecs: 1.45, slide: true },
+    attack_pulled_off_end: { edgeSecs: 0.55, sitSecs: 0.85, landSecs: 1.1, slide: false, edgeIn: 0.4 },
+  },
+} as const;
+
+/** An attacker's hands on another's arm or ankles, e.g. pulling them off a bed — see `tickGrasp` */
+export const graspConfig = {
+  /** Seconds its hands take to reach them, and let go */
+  secs: 0.3,
+  /** Metres out and down its elbows bend, so neither crosses it */
+  elbowOut: 0.3,
+  elbowDown: 0.2,
+  /** Metres before it, and out to its own side, each hand holds at least: never folded into its body */
+  ahead: 0.3,
+  side: 0.1,
+} as const;
+
 /** scp-106's slow backhand (`act … attack:`): it hurts, then they are shoved into a portal */
 export const slashConfig = {
   /** Metres past both radii it walks up to */
@@ -999,6 +1067,17 @@ export const fadeSecs: Record<
   attack_maul_victim: {},
   attack_shove: {},
   attack_slash: {},
+  attack_yank: {},
+  attack_yank_up: {},
+  attack_pulled_off_victim: {},
+  attack_pulled_off_right_victim: {},
+  attack_pulled_off_high_victim: {},
+  attack_pulled_off_high_right_victim: {},
+  attack_pulled_off_smooth_victim: {},
+  attack_pulled_off_smooth_right_victim: {},
+  attack_pulled_off_slip_victim: {},
+  attack_pulled_off_slip_right_victim: {},
+  attack_pulled_off_end_victim: {},
   attack_touch: {},
   attack_touch_victim: {},
   attack_haul: {},

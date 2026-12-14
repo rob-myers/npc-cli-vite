@@ -96,6 +96,8 @@ export class Npc {
   colorScale: THREE.UniformNode<"float", number>;
   labelRectUniform: THREE.UniformNode<"vec4", THREE.Vector4>;
   labelYShiftUniform: THREE.UniformNode<"float", number>;
+  /** Their label's offset across their model, e.g. over their body pulled off a bed — see `npc-attack` */
+  labelXZUniform: THREE.UniformNode<"vec2", THREE.Vector2>;
   /** The shift their pose asks of their label, and the least world height it hangs at — see `setLabelYShift` */
   labelShift: undefined | number;
   labelFloor: null | number = null;
@@ -275,6 +277,7 @@ export class Npc {
     this.graph = init.graph;
     this.labelRectUniform = init.labelRectUniform;
     this.labelYShiftUniform = init.labelYShiftUniform;
+    this.labelXZUniform = init.labelXZUniform;
     this.npcLit = init.npcLit;
     this.dotScreen = init.dotScreen;
     this.stipple = init.stipple;
@@ -539,7 +542,8 @@ export class Npc {
 
   /** Where their label hangs, in world space: lifted `shift`, by default as it is now */
   getLabelPosition(out = new THREE.Vector3(), shift = this.labelYShiftUniform.value) {
-    return out.copy(this.position).setY(this.position.y + shift * npcScale);
+    const { x, z } = this.anim.bodyAt ?? this.position; // e.g. pulled off a bed
+    return out.set(x, this.position.y + shift * npcScale, z);
   }
 
   /** Slide by `delta` from where they stand, stopped by walls and doors `filter` won't pass — `null` without an agent */
@@ -1124,6 +1128,7 @@ export type NpcInit = {
   graph: ReturnType<typeof buildGraph>;
   labelRectUniform: THREE.UniformNode<"vec4", THREE.Vector4>;
   labelYShiftUniform: THREE.UniformNode<"float", number>;
+  labelXZUniform: THREE.UniformNode<"vec2", THREE.Vector2>;
   npcLit: THREE.UniformNode<"float", number>;
   dotScreen: THREE.UniformNode<"float", number>;
   stipple: THREE.UniformNode<"float", number>;

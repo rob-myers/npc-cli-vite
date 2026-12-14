@@ -42,7 +42,7 @@ import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body"
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { hitDowned, newAttack, tickDowned, tickStatueHold } from "./npc-attack";
+import { type Grasp, hitDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
 import { newClutch, takeClutch, tickClutch } from "./npc-clutch";
 import { restoreDead } from "./npc-death";
 import {
@@ -246,6 +246,10 @@ export class NpcAnimation {
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
   /** Whilst hurt, a hand on their wound — see `npc-clutch` */
   clutch = newClutch();
+  /** Their hands on another's arm, e.g. pulling them off a bed — see `npc-attack` */
+  grasp = null as null | Grasp;
+  /** Their body over the floor whilst a clip carries it off their origin, e.g. pulled off a bed, else `null` */
+  bodyAt = null as null | THREE.Vector3;
   /** Over a corpse, their feet lift — see `npc-over-body` */
   overBody = newOverBody();
   /** Seconds into a shake of the head, else `null` — see `shakeHead` */
@@ -1502,6 +1506,7 @@ export class NpcAnimation {
     tickFlinch(this, delta); // over what every other wrote
     // last, so the hand meets the wound where the flinch and stance leave it
     if (this.clutch !== undefined) tickClutch(this.clutch, this, delta);
+    tickGrasp(this, delta);
 
     const { fadeState: f, face } = this;
     const { colorScale, rotation } = this.npc;
@@ -2068,6 +2073,17 @@ const onceClips = new Set<AnimationClipKey>([
   "scp_096_scream",
   "attack_claw",
   "attack_slash",
+  "attack_yank",
+  "attack_yank_up",
+  "attack_pulled_off_victim",
+  "attack_pulled_off_right_victim",
+  "attack_pulled_off_high_victim",
+  "attack_pulled_off_high_right_victim",
+  "attack_pulled_off_smooth_victim",
+  "attack_pulled_off_smooth_right_victim",
+  "attack_pulled_off_slip_victim",
+  "attack_pulled_off_slip_right_victim",
+  "attack_pulled_off_end_victim",
   "attack_haul_grab",
   "attack_haul_grab_victim",
   "attack_fall_back_victim",

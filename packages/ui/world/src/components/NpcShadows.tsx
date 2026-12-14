@@ -38,9 +38,9 @@ export default function NpcShadows() {
             if (portal !== undefined) state.pocket.xzoData.set([at.x, at.z, npc.widthScale, portal.index], j++ * 4);
             continue;
           }
-          // held, under their chest: leant back from their holder, their hips are pressed against it
+          // held, under their chest: leant back from their holder, their hips are pressed against it. Pulled off a bed, under their body
           const chest = npc.anim.attack.pair?.role === "victim" ? state.chestOf(npc) : undefined;
-          const at = chest?.getWorldPosition(tmpChest) ?? npc.position;
+          const at = npc.anim.bodyAt ?? chest?.getWorldPosition(tmpChest) ?? npc.position;
           xzoData[i * 4] = at.x;
           xzoData[i * 4 + 1] = at.z;
           // its size: a smaller npc casts a smaller one. Sat or lain, none, as the body no longer hides it

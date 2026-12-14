@@ -743,6 +743,7 @@ export default function NPCs() {
         mat.roomLit.value = npc.roomLit?.value ?? 0;
         mat.roomSlot.value = npc.roomSlot.value; // fresh uniforms, but they stand where they did
         mat.labelYShiftUniform.value = npc.labelYShiftUniform.value; // ...and their label sits where it did
+        if (npc.labelXZUniform !== undefined) mat.labelXZUniform.value.copy(npc.labelXZUniform.value); // undefined from before hmr
         mat.labelRectUniform.value.copy(npc.labelRectUniform.value);
         mat.eyesUniform.value = npc.eyesUniform.value;
         mat.fxKind.value = npc.fxKind?.value ?? 0; // undefined on an npc from before hmr

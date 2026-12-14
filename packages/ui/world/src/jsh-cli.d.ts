@@ -449,6 +449,10 @@ declare namespace JshCli {
 
   /** `npcKey`, wearing scp-106's skin, slashes `at` and takes them into a portal — see `w.e.pocketAttack` */
   type PocketAttackOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey` pulls `at`, sat or lying, off onto the floor, `smooth` without flailing — see `w.e.oust` */
+  type OustOpts = { npcKey: string; at: string; smooth?: boolean; signal?: AbortSignal };
+
   /** `npcKey` goes in or out by a portal, `at` its key: out, by default the one they went in by — see `npc-portal` */
   type PortalOpts = { npcKey: string; at?: string; signal?: AbortSignal };
 

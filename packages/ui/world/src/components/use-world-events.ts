@@ -29,6 +29,7 @@ import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
+import * as npcAttack from "./npc-attack";
 import * as npcEngulf from "./npc-engulf";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
@@ -413,6 +414,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       pocketAttack(opts) {
         return npcScp106.pocketAttack(w, opts);
+      },
+      oust(opts) {
+        return npcAttack.oust(w, opts);
       },
       morph(npcKey, form, u = 1) {
         const npc = w.npc.get(npcKey);
@@ -2166,6 +2170,8 @@ export type State = {
   maul(opts: JshCli.MaulOpts): Promise<void>;
   /** `npcKey`, wearing scp-106's skin, slashes `at` and takes them into a portal — see `npc-scp-106` */
   pocketAttack(opts: JshCli.PocketAttackOpts): Promise<void>;
+  /** `npcKey` pulls `at`, sat or lying, off onto the floor, stumbling to their feet — see `npc-attack` */
+  oust(opts: JshCli.OustOpts): Promise<void>;
   /** `npcKey` walks into a portal and down the corridor beyond — see `npc-portal` */
   enterPortal(opts: JshCli.PortalOpts & { at: string }): Promise<void>;
   /** `npcKey` walks out of the pocket, by a portal — see `npc-portal` */

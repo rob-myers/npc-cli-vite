@@ -342,7 +342,7 @@ function touching(npc: Npc, other: Npc) {
 }
 
 /** The way `dir` pushes `npc` in their own frame, whose ahead is `-z` and right `+x` */
-function stumbleWay(npc: Npc, dir: Geom.VectJson): JshCli.StumbleWay {
+export function stumbleWay(npc: Npc, dir: Geom.VectJson): JshCli.StumbleWay {
   const ry = npc.rotation.y;
   const ahead = -dir.x * Math.sin(ry) - dir.y * Math.cos(ry);
   const right = dir.x * Math.cos(ry) - dir.y * Math.sin(ry);

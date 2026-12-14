@@ -46,6 +46,8 @@ import { padded, parked } from "./pred";
  * act scp-682 shove:d-0 kill
  * act scp-682 shove:d-0 wait
  * act scp-682 shove:d-0 by:2
+ * act scp-106 oust:kate
+ * act scp-106 oust:kate smooth
  * act patrol test-patrol npc:guard-0 watch:rob
  * act patrol cycle:$( pick 4 ) npcs:$( [] guard-{0..1} ) say:""
  * ```
@@ -117,6 +119,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
   hide: (value) => [`from:${value}`],
   mimic: (value) => [`as:${value}`],
   nudge: (value) => [`from:${value}`],
+  oust: (value) => [`at:${value}`],
   shove: (value) => [`at:${value}`],
 };
 
@@ -305,6 +308,19 @@ const verbs: Record<string, Verb> = {
     if (run === undefined) throw Error(`${skinKey}: no attack`);
     ctx.npcKeys.push(at); // so a pause or kill stops them too
     await resumable(ctx, (signal) => run(w, { npcKey: ctx.npcKey, at, signal }));
+  },
+  /**
+   * `at:<npcKey> [smooth]`: walks up and pulls `at`, sat or lying, off onto the floor, stumbling to their feet.
+   * Lying, `smooth` gets them up without flailing, off a top bunk sliding down feet first.
+   * Paused or killed as it walks up, it stops. The pull plays out
+   */
+  async oust(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const { w } = ctx.ct;
+    const at = w.npc.get(opts.at).key;
+    ctx.npcKeys.push(at); // so a pause or kill stops them too
+    const smooth = opts.smooth === true;
+    await resumable(ctx, (signal) => w.e.oust({ npcKey: ctx.npcKey, at, smooth, signal }));
   },
   /**
    * `at:<npcKey> [by:<m>] [down] [kill] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over, `kill` dead.

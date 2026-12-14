@@ -68,9 +68,10 @@ export default function NpcRings() {
             (npc.isNotStanding() === true ? selectRingSeatedRadius : selectRingStandingRadius) * npc.widthScale;
           retarget(ring.radius, wanted, selectRingMorphSecs, now);
           // read every tick, unlike the others': an npc walks from one room to the next
-          ring.x = npc.position.x;
-          ring.y = npc.position.y + selectRingLift;
-          ring.z = npc.position.z;
+          const at = npc.anim.bodyAt ?? npc.position;
+          ring.x = at.x;
+          ring.y = at.y + selectRingLift;
+          ring.z = at.z;
           ring.roomSlot = npc.roomSlot.value;
           const pocket = w.portals?.pocket;
           const portalKey = pocket?.size ? pocket.get(npcKey) : undefined;
@@ -106,7 +107,8 @@ export default function NpcRings() {
         if (meta.type === "npc") {
           // on the floor beneath them, rather than wherever on them the pick landed
           const npc = w.n[meta.npcKey];
-          if (npc !== undefined) return { x: npc.position.x, y: npc.position.y, z: npc.position.z };
+          const at = npc?.anim.bodyAt ?? npc?.position;
+          if (at !== undefined) return { x: at.x, y: at.y, z: at.z };
         } else if (meta.type === "door") {
           // in the doorway, whichever leaf or edge of the door was hit
           const door = w.d[meta.gdKey];
