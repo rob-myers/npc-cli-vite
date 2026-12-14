@@ -49,6 +49,11 @@ export async function strikeNow(
       throw e;
     });
     const ahead = new THREE.Vector3(-Math.sin(by.rotation.y), 0, -Math.cos(by.rotation.y)); // their front is -z
+    if (!inFront(by, victim, ahead, contactAt * by.widthScale + shoveConfig.reachSlack)) {
+      await w.e.wait(by.clips[clip].duration - hitSecs); // swung through the air
+      if (by.anim.pose === clip) by.anim.setPose(by.anim.restKey);
+      throw Error(`${victim.key}: missed`); // e.g. they walked off as it swung
+    }
     const chest = victim.position.clone().setY(victim.position.y + 1.1);
     void w.e.takeHit(victim.key, "chest", { at: chest, from: chest.clone().sub(ahead), outcome: "hit" });
     onHit?.();
@@ -475,6 +480,13 @@ async function stepTo(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, s
     u = Math.min(1, (w.gameTime.now() - t0) / secs);
     [npc.position.x, npc.position.z] = [x0 + (to.x - x0) * eased(u), z0 + (to.y - z0) * eased(u)];
   }
+}
+
+/** Whether `victim` is within `reach` of `by`, and before it, at most 60° off its unit `ahead` */
+function inFront(by: Npc, victim: Npc, ahead: THREE.Vector3, reach: number) {
+  const [dx, dz] = [victim.position.x - by.position.x, victim.position.z - by.position.z];
+  const dist = Math.hypot(dx, dz);
+  return dist <= reach && dx * ahead.x + dz * ahead.z >= 0.5 * dist;
 }
 
 /** Standing, their way off is to `toward`, beside their doable `at` one. Free, they stay put till dragged towards it */

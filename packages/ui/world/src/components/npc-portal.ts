@@ -74,8 +74,16 @@ export async function fallIn(
   await traverse(w, npc, portal, "lying", async () => {
     w.events.next({ key: "npc-pocketed", npcKey, by: byKey, portalKey: portal.key });
     npc.anim.setPose(fall, { force: true, fade: 0.15 });
-    await turnTo(w, npc, pointBefore(portal, -pocketConfig.dark), pocketConfig.turnSecs, back);
-    await w.e.wait(npc.clips[fall].duration - pocketConfig.turnSecs);
+    // slid back through its panel as they fall, so none of them lies on the room's side for others to walk through
+    const [from, to, secs] = [npc.point, pointBefore(portal, -pocketConfig.fallDepth), npc.clips[fall].duration];
+    const t0 = w.gameTime.now();
+    const turned = turnTo(w, npc, pointBefore(portal, -pocketConfig.dark), pocketConfig.turnSecs, back);
+    for (let u = 0; u < 1; ) {
+      await w.npc.nextTick();
+      u = Math.min(1, (w.gameTime.now() - t0) / secs);
+      placeAt(npc, { x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u });
+    }
+    await turned;
     npc.anim.lying = bodyOf(npc); // stepped over
   });
 }
@@ -344,6 +352,8 @@ const pocketConfig = {
   shortBy: 0.35,
   /** Seconds they square up as they fall in, or turn round to haul someone */
   turnSecs: 0.3,
+  /** Metres behind its panel their feet end, falling in: none of them left on the room's side */
+  fallDepth: 0.15,
   /** Hauling someone: metres a second, metres beyond their chest it takes hold, and metres hauled before the portal shuts */
   haulSpeed: 0.45,
   haulReach: 1,

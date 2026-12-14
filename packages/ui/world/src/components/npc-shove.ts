@@ -85,6 +85,8 @@ export async function shoveNow(
   /** The portal they are pushed into, if given, and its edge: they go as far as it along their push */
   const portal = into === undefined || victim.isStatue ? null : { key: into, edge: portalEdge(w, into) };
   const edge = portal?.edge ?? null;
+  /** Pushed at a portal, they stop short of whom they meet, or where they are once `signal` aborts */
+  const atPortal = edge !== null;
   if (edge !== null) far = (edge.x - victim.point.x) * dir.x + (edge.y - victim.point.y) * dir.y;
   /** Slack, they fall limp */
   const limp = victim.clipsFrom === deathConfig.limpSet;
@@ -95,9 +97,10 @@ export async function shoveNow(
     : stumble(w, victim, dir, {
         by: far,
         byKey: npcKey,
-        knocks: true,
-        need: Math.min(far, shoveConfig.leastBy),
-        fallAt: edge !== null ? shoveConfig.intoFallAt : falls ? shoveConfig.fallAt : undefined, // into a portal, they fall on through
+        knocks: !atPortal,
+        need: atPortal ? 0 : Math.min(far, shoveConfig.leastBy),
+        signal: atPortal ? signal : undefined,
+        fallAt: atPortal ? shoveConfig.intoFallAt : falls ? shoveConfig.fallAt : undefined, // into a portal, they fall on through
       }).then(() => {
         if (portal === null) return falls ? knockDown(w, victim, dir, kill, limp) : undefined;
         if (victim.distanceTo(portal.edge) <= shoveConfig.intoSlack) return fallIn(w, at, portal.key, npcKey, dir);
@@ -237,7 +240,7 @@ export async function stumble(
   w: UseStateRef<WorldState>,
   npc: Npc,
   dir: Geom.VectJson,
-  { by, byKey, knocks = false, need = 0, depth = 0, fallAt, leads, jolted = false }: StumbleOpts,
+  { by, byKey, knocks = false, need = 0, depth = 0, fallAt, leads, jolted = false, signal }: StumbleOpts,
 ) {
   npc.rejectAll(Error("shoved"));
   const { anim } = npc;
@@ -312,7 +315,7 @@ export async function stumble(
           anim.mixer.clipAction(clip).timeScale = (pace * (level === 0 ? clip.duration : 1)) / stride;
         }
         if (met !== null && touching(npc, met)) knockOn();
-        if (fallAt !== undefined && u >= fallAt) break;
+        if ((fallAt !== undefined && u >= fallAt) || signal?.aborted === true) break;
       }
     }
     knockOn();
@@ -509,6 +512,8 @@ type StumbleOpts = {
   leads?: Npc;
   /** Already lurching, e.g. pulled off a seat: straight into the loop */
   jolted?: boolean;
+  /** Once it aborts they stop where they are, e.g. pushed at a portal and paused */
+  signal?: AbortSignal;
 };
 
 /** A stumble loop's least pace as they come to rest: its feet never freeze mid-step */

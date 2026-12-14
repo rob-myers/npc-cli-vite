@@ -922,8 +922,9 @@ export const scp106Config = {
   /** Seconds it waits, at most, for them to recover from the slash, and then to fall through */
   recoverSecs: 2,
   fallWaitSecs: 6,
-  /** Pushing them at a portal, how square on to its wall: `cos` of at most 60° off */
+  /** Pushing them at a portal, how square on to its wall: `cos` of at most 60° off. Metres at most to its wall */
   squareCos: 0.5,
+  wallReach: 3,
   /** Walls looked at a tick, choosing where it strikes from, and metres of push a metre's walk there is worth */
   wallsPerTick: 8,
   walkCost: 0.3,

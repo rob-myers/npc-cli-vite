@@ -62,10 +62,14 @@ async function pocketNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signa
   const fallen = () => w.portals.pocket.get(victim.key) === key && !w.portals.passing.has(victim.key);
   /** Stopped short of the portal: the shove played out, and they are not in it */
   const short = () => ended && w.portals.pocket.get(victim.key) !== key;
-  await until(w, () => fallen() || short(), scp106Config.fallWaitSecs);
-  if (short()) {
+  // the push stops short at whom they meet, or where they are once paused or killed: the portal shuts
+  const stopped = await until(w, () => fallen() || short(), scp106Config.fallWaitSecs, signal).then(
+    () => (short() ? Error(`${victim.key}: shoved short of ${key}`) : null),
+    (e: unknown) => e,
+  );
+  if (stopped !== null) {
     void w.portals.close(key);
-    throw Error(`${victim.key}: shoved short of ${key}`);
+    throw stopped;
   }
   await followIn(w, by, victim.key, key, signal);
 }
@@ -105,7 +109,7 @@ async function standFor(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach:
   const { squareCos, wallsPerTick, walkCost } = scp106Config;
   let [best, bestCost] = [null as null | Stand, Infinity];
   let walls = 0;
-  for (const face of w.portals.placesNear(victim.point)) {
+  for (const face of w.portals.placesNear(victim.point, { reach: scp106Config.wallReach })) {
     if (face === null) {
       if (++walls % wallsPerTick === 0) await nextTickOr(w, signal);
       continue;
