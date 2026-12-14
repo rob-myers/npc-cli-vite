@@ -859,7 +859,7 @@ export const pullConfig = {
   sitReach: 0.8,
   /**
    * Metres at most to the navmesh: `across` from their chest beside their bed, else that side is not clear.
-   * `along` towards their feet, where neither side is clear by their chest. `end` from their hips past their feet
+   * `end` from their hips past their feet. `along` towards their feet, when neither those nor its end is clear
    */
   reach: { across: 1.2, along: 1, end: 2 },
   /** Metres short of where it stands to pull them it may stop, else it is out of reach, e.g. sent elsewhere */

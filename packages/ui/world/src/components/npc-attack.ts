@@ -329,39 +329,52 @@ function bodyOver(npc: Npc, out: THREE.Vector3) {
 
 /**
  * Their way off, unit, where they land, the first of the navmesh along it in their room, and what leads them there. Sat, towards `beside`.
- * Lying, square across their bed, `beside`'s side first, from their chest, else by their legs. Else off its `end`, hips first, unless `high`. Else `null`
+ * Lying, square across their bed by their chest, `beside`'s side first. Else off its `end`, hips first, unless `high`.
+ * Else across by their legs, whose arms may meet what is beside them. Else `null`
  */
 function wayOff(w: UseStateRef<WorldState>, victim: Npc, body: Geom.VectJson, beside: Geom.VectJson, high: boolean) {
   const len = Math.hypot(beside.x - body.x, beside.y - body.y) || 1;
   const toBeside = { x: (beside.x - body.x) / len, y: (beside.y - body.y) / len };
-  const [left, end] = [false, false];
-  if (victim.anim.posture !== "lie")
-    return { dir: toBeside, land: edgeFrom(w, body, toBeside, len) ?? beside, left, from: body, end };
+  if (victim.anim.posture !== "lie") {
+    return { dir: toBeside, land: edgeFrom(w, body, toBeside, len) ?? beside, left: false, from: body, end: false };
+  }
   const grKey = w.npc.npcToRoom.get(victim.key)?.grKey;
   const inRoom = (p: Geom.VectJson | null): p is Geom.VectJson =>
     p !== null && w.findRoomContaining(p)?.grKey === grKey;
+  const { reach } = pullConfig;
   /** Their right, along their bed: their ahead is `-z` */
   const [rx, rz] = [Math.cos(victim.rotation.y), -Math.sin(victim.rotation.y)];
   const first = toBeside.x * rx + toBeside.y * rz < 0 ? -1 : 1;
   /** Unit towards their feet */
-  const [fx, fz] = [body.x - victim.position.x, body.y - victim.position.z];
-  const feet = Math.hypot(fx, fz) || 1;
-  for (let t = 0; t <= pullConfig.reach.along; t += alongStep) {
-    const from = { x: body.x + (fx / feet) * t, y: body.y + (fz / feet) * t };
+  const feetLen = Math.hypot(body.x - victim.position.x, body.y - victim.position.z) || 1;
+  const feet = { x: (body.x - victim.position.x) / feetLen, y: (body.y - victim.position.z) / feetLen };
+  /** Square across from `t` towards their feet, else `null` */
+  const across = (t: number) => {
+    const from = { x: body.x + feet.x * t, y: body.y + feet.y * t };
     for (const s of [first, -first]) {
       const dir = { x: rx * s, y: rz * s };
-      const land = edgeFrom(w, from, dir, pullConfig.reach.across);
-      if (inRoom(land)) return { dir, land, left: s < 0, from: body, end };
+      const land = edgeFrom(w, from, dir, reach.across);
+      if (inRoom(land)) return { dir, land, left: s < 0, from: body, end: false };
     }
-  }
-  const hips = victim.group?.getObjectByName("hips")?.getWorldPosition(tmpGrasp);
-  if (high || hips === undefined) return null;
-  const [from, dir] = [
-    { x: hips.x, y: hips.z },
-    { x: fx / feet, y: fz / feet },
-  ];
-  const land = edgeFrom(w, from, dir, pullConfig.reach.end);
-  return inRoom(land) ? { dir, land, left, from, end: true } : null;
+    return null;
+  };
+  /** Off its end, hips first, else `null` */
+  const offEnd = () => {
+    const hips = high ? undefined : victim.group?.getObjectByName("hips")?.getWorldPosition(tmpGrasp);
+    if (hips === undefined) return null;
+    const from = { x: hips.x, y: hips.z };
+    const land = edgeFrom(w, from, feet, reach.end);
+    return inRoom(land) ? { dir: feet, land, left: false, from, end: true } : null;
+  };
+  /** Square across by their legs, else `null` */
+  const byLegs = () => {
+    for (let t = alongStep; t <= reach.along; t += alongStep) {
+      const off = across(t);
+      if (off !== null) return off;
+    }
+    return null;
+  };
+  return across(0) ?? offEnd() ?? byLegs();
 }
 
 /**
