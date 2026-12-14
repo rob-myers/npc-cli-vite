@@ -193,6 +193,8 @@ A banner near the top of the page, below a World's hud-toasts, says "mcp testing
 - Claude writes the user a line under it, its current thinking or next step: the `say` of `jsh`, `query` or
   `click` (`__devMcp.getState().note`, which puts the banner up first). Or `__devMcp.getState().say(text)` from a
   `query` with `world: ""` (`null` clears it). It lasts until replaced or the turn ends.
+- Before spawning or moving npcs, Claude counts down there: `await __devMcp.getState().countdown(secs, text)` shows
+  "{text} in 3…", and throws if the user presses, types or scrolls meanwhile, so nothing moves under them.
   Whilst the banner is down it does nothing, so jsh may call it, e.g. `debug_walks` naming each scenario.
 
 ### The user's own input

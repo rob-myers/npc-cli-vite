@@ -16,6 +16,16 @@ const devMcp = createStore<DevMcpState>()((_set, get) => ({
     get().say(text); // wrapped below, so the banner is up first
   },
 
+  async countdown(secs, text) {
+    const heard = userInput.length;
+    for (let s = secs; s > 0; s--) {
+      get().note(`${text} in ${s}…`);
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      if (userInput.length > heard) throw Error("user input during countdown: try again later");
+    }
+    get().note(text);
+  },
+
   say(text) {
     const el = getBanner()?.querySelector<HTMLElement>("[data-say]");
     if (el === undefined || el === null) return;
@@ -362,6 +372,8 @@ export type DevMcpState = {
   say(text: null | string): void;
   /** Puts "mcp testing" up and writes `text` under it: Claude's thinking or next step, from a tool's `say` */
   note(text: string): void;
+  /** Counts down `secs` under "mcp testing" before Claude moves or spawns npcs. Throws if the user acts meanwhile */
+  countdown(secs: number, text: string): Promise<void>;
   /** Per tty, what was written to it, oldest first */
   logs: Record<string, DevMcpEntry[]>;
   nextSeq: number;
