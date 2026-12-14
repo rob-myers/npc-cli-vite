@@ -473,6 +473,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
 
           if (state.canShuffle(npc, groundPoint, opts)) return state.shuffleTo(npc, groundPoint, result);
+          if (import.meta.env.DEV && npc.distanceTo(groundPoint) < 0.15)
+            console.warn(`[on the spot] ${npc.key}: walks under 0.15m`);
           await state.walkTo(npc, groundPoint, result, { ...opts, turnFirst }, moveId);
         } catch (e) {
           // failed before its own move began: at rest, else a stale `moving` fails every later move as stuck

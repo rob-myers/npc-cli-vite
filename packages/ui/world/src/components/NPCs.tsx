@@ -461,6 +461,7 @@ export default function NPCs() {
           const [tx, , tz] = agent.targetPosition;
           const targetDist = Math.hypot(tx - npc.position.x, tz - npc.position.z);
           const stuck = updateStuck(npc, delta, worldSeconds, targetDist);
+          if (import.meta.env.DEV && stuck === "still") console.warn(`[on the spot] ${npc.key}: stuck walking`);
 
           if (npc.anim.fast === true) {
             // to arrive they walk in — see `walkIn`; gliding through, they keep running
