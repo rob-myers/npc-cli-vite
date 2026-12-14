@@ -47,13 +47,13 @@ Driven by hand, not the crowd: the victim is hard pinned and moved each frame (`
 act scp-017 attack:d-0
 ```
 
-scp-017 leaps onto its victim and becomes them (`npc-morph.ts`). It darkens over them, they are gone, and it shrinks back where they stood (`npc-engulf.ts`, `engulfConfig`). As they go it emits `npc-engulfed`. No pairing: it lands on them.
+scp-017 leaps into its victim, shrinking to a point, and darkens within them from the feet up. They are gone, and it grows back to itself in their place (`npc-engulf.ts`, `engulfConfig`). As they go it emits `npc-engulfed`. No pairing.
 
-- **The leap.** From `leapFrom` (1m), over `leapSecs`. `attack_engulf` plays in place: the code glides and turns it onto them, tracking them as they move. It leaves the crowd till the end, so it never pushes them, and they need no pin: a pinned npc blocks walkers.
-- **Becoming them.** Over the leap it morphs into their size, body shape and pose, `coverBy` (2%) bigger, so their surfaces never meet. It turns see-through too, `clearBy` (80%) of its pixels dropped (`npc.stipple`).
-- **The hold.** Landed, they stop and struggle in `attack_engulf_victim`, eyes `scared`, followed by it. Unlike a shove's victim they still make way, e.g. `sidestep`, or go where sent: it follows them, and they struggle again once still. Over `solidSecs` it darkens solid and their struggle slows to a stop. Then they are removed, their mesh hidden first, else drawn a frame in its bind pose.
-- **The shrink.** Over `shrinkSecs` it goes back to its own size, shape and pose.
-- **Cut short.** Hit, it stops, and they stand as they were. Unengulfable before it lands, e.g. sat or hurt, it fails `missed`.
+- **Who.** Anyone a shove could take, or anyone sat or lying at a doable, unhurt. For those it stands beside the seat or bed, as a pull would (`besideDoable`).
+- **The leap.** From `leapFrom` (1m), or beside them, over `leapSecs`: `attack_engulf` plays in place, and the code glides it into the middle of their body (their stomach), facing it, shrinking about its feet. Up high, e.g. a top bunk, it rises and turns first (`climbSecs`), then dives in (`crossSecs`). Its label fades (`labelStyle.opacity`), and their border takes on its `outlineColorRatio`. It leaves the crowd till the end, so it never pushes them, and they need no pin.
+- **The dark.** Within them it takes their size, shape and pose, `coverBy` (2%) bigger, but is drawn only below a line rising feet to head over `solidSecs` (`npc.solid`), as they dissolve below it (`npc.rise`). Both go by bind-pose height, so along the body even lying. They struggle meanwhile: stood, in `attack_engulf_victim`, else their posture's `_pain_high`, eyes `scared`, slowing to a stop. They still make way, e.g. `sidestep`, and it follows them. Then they are removed, their mesh hidden first.
+- **In their place.** On a seat or bed it takes it, facing as they did, at rest in plain `sit` or `lie` (`takeSeat`), and over `shrinkSecs` goes back to its own size and shape there. Stood, it rejoins the crowd.
+- **Cut short.** Hit, it stops, and they are as they were. Before it is within them, e.g. they got up, it fails `missed`, and eases back to where it leapt from, growing to its own size (`backSecs`).
 
 ## The mask
 
