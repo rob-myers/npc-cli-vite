@@ -185,6 +185,8 @@ export const npcSpawnConfig = {
 export const npcMaterialConfig = {
   /** Bind-pose height a rising wipe (`rise`, `solid`) dithers over, a tenth of a body */
   riseBand: 0.2,
+  /** Metres from the camera over which a border fades to `least` of its opacity, and a light one to black: its width is fixed, so a far one reads thick */
+  outlineFade: { near: 14, far: 22, least: 0.4 },
   labelHalfWidth: 0.425,
   labelHalfHeight: 0.10625,
   /** Eased to `overheadAmount` as the view elevation goes `overheadFrom` → `overheadTo` */

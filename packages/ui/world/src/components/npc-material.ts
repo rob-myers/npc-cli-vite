@@ -207,14 +207,24 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   // must replace rather than accumulate: an arm passing over the torso writes the mask twice,
   // and blending would sum it. `bodyTint` takes the border with it as they black out, and it
   // reaches `0` before the wipe does, so nothing outlines a figure that is no longer there
-  const maskAmount = u.colorScale.mul(fold).mul(bodyTint);
+  const { near, far, least } = npcMaterialConfig.outlineFade;
+  /** `0` near, `1` far: their border fades, and a light one darkens */
+  const farness = smoothstep(near, far, positionView.z.negate());
+  const maskAmount = u.colorScale
+    .mul(fold)
+    .mul(bodyTint)
+    .mul(mix(1, least, farness));
   // The label writes no silhouette — it is not part of the figure — but marks itself in `g`
   // as a caption the border may not paint over: it sits a few pixels above the head, well
   // inside the border's reach. Keyed to the label's OWN alpha, so a faded one protects
   // nothing; that alpha also scales `r` back under it, which only ever costs mask the
   // caption is covering anyway
   const maskMrt = mrt({
-    npcMask: selectAs(isMain, vec4(maskAmount, 0, maskAmount.mul(u.outlineLight), 1), vec4(0, 1, 0, label.a)),
+    npcMask: selectAs(
+      isMain,
+      vec4(maskAmount, 0, maskAmount.mul(u.outlineLight).mul(farness.oneMinus()), 1),
+      vec4(0, 1, 0, label.a),
+    ),
   });
   // attached only whilst the scene pass declares the extra output — see `syncOutlineMask`
   material.mrtNode = w.view.npcMaskMrt === null ? null : maskMrt;
