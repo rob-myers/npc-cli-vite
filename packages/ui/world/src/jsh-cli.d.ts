@@ -122,12 +122,6 @@ declare namespace JshCli {
     /** `auto` when a behaviour asked for the move, e.g. sidestep */
     | { key: "started-moving"; npcKey: string; auto?: boolean }
     | {
-        /** A move was asked of them, at once, even whilst paused: `meta` is its destination's */
-        key: "move-requested";
-        npcKey: string;
-        meta?: Meta;
-      }
-    | {
         /** `npcKey`, idle, overlaps `otherKey`, so shuffles off them */
         key: "npc-overlap";
         npcKey: string;

@@ -104,21 +104,20 @@ export function Navpaths() {
 
   useEffect(() => {
     if (state.shown === false) return state.sync();
-    // those walking already, bar a wasd key's: thereafter it hears of each move
-    for (const npc of Object.values(w.n ?? {})) {
-      if (w.e.hasPendingMove(npc) && npc.last.dst.meta?.wasd !== true) state.planned.add(npc.key);
-    }
+    /** Those walking, or asked to whilst paused, bar a wasd key's */
+    const addPending = () => {
+      for (const npc of Object.values(w.n ?? {}))
+        if (w.e.hasPendingMove(npc) && npc.last.dst.meta?.wasd !== true) state.planned.add(npc.key);
+    };
+    addPending();
     // a pause holds the tick, so it looks again every so often, and at once on a pause or play
-    const id = window.setInterval(() => w.disabled === true && state.sync(), pausedSyncMs);
+    const id = window.setInterval(() => w.disabled === true && (addPending(), state.sync()), pausedSyncMs);
     const sub = w.events.subscribe({
       next(e) {
-        if (e.key === "move-requested") {
+        if (e.key === "started-moving") {
           // a wasd key's moves are never drawn
-          if (e.meta?.wasd === true) state.planned.delete(e.npcKey);
+          if (w.n[e.npcKey]?.last.dst.meta?.wasd === true) state.planned.delete(e.npcKey);
           else state.planned.add(e.npcKey);
-        } else if (e.key === "started-moving") {
-          // a paused move walking on says only this, e.g. one `separate` paused
-          if (w.n[e.npcKey]?.last.dst.meta?.wasd !== true) state.planned.add(e.npcKey);
         } else if (e.key === "stopped-moving") {
           state.planned.delete(e.npcKey);
         } else if (e.key === "removed-npcs") {
@@ -190,7 +189,7 @@ export type State = {
   lastLabels: string;
   /** By group, e.g. a process group `tty-0:12` */
   marks: Map<string, NavpathsMark[]>;
-  /** Npcs walking a planned path, i.e. moved via pointer not via keys, until it stops — see `move-requested` */
+  /** Npcs walking a planned path, i.e. moved via pointer not via keys, until it stops — see `started-moving` */
   planned: Set<string>;
   /** Whether it is on, saved */
   shown: boolean;
