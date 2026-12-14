@@ -827,8 +827,10 @@ export class Npc {
 
   /** The uniform's value for a pose's `shift`: raised over a corpse, and no lower than its floor, e.g. a top bunk */
   private labelShiftTo(shift: number) {
-    const lifted = shift + (this.anim.overBody?.rise ?? 0) / npcScale; // no `overBody` on an npc from before hmr
-    return Math.max(lifted, ((this.labelFloor ?? -Infinity) - this.position.y) / npcScale);
+    /** World metres per unit of shift, as their mesh is scaled */
+    const scale = npcScale * this.heightScale;
+    const lifted = shift + (this.anim.overBody?.rise ?? 0) / scale; // no `overBody` on an npc from before hmr
+    return Math.max(lifted, ((this.labelFloor ?? -Infinity) - this.position.y) / scale);
   }
 
   /** Selector ring, whose colour their label takes, bracketed */
