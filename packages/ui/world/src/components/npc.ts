@@ -109,6 +109,8 @@ export class Npc {
   dotScreen: THREE.UniformNode<"float", number>;
   /** `1` drops a ghost's share of their screen pixels — see `NpcGhost` */
   stipple: THREE.UniformNode<"float", number>;
+  /** How white their border is, `0` black to `1` white: their skin's `outlineColorRatio` meta, or who scp-017 engulfs */
+  outlineColorRatio: THREE.UniformNode<"float", number>;
   /** `1` in the player's room, eased — see `NpcAnimation.tickRoomLit` */
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
@@ -281,6 +283,7 @@ export class Npc {
     this.npcLit = init.npcLit;
     this.dotScreen = init.dotScreen;
     this.stipple = init.stipple;
+    this.outlineColorRatio = init.outlineColorRatio;
     this.roomLit = init.roomLit;
     this.roomSlot = init.roomSlot;
     this.material = init.material;
@@ -993,9 +996,12 @@ export class Npc {
     this.anim.reswapUpper(key, secs);
   }
 
-  /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo` and `allAccess` meta */
+  /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo`, `allAccess` and `outlineColorRatio` meta */
   syncSkinTraits() {
-    const { move, warpSecs, ignoreHits, cannotDo, allAccess } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const meta = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const { move, warpSecs, ignoreHits, cannotDo, allAccess, outlineColorRatio: ratio } = meta;
+    if (this.outlineColorRatio !== undefined)
+      this.outlineColorRatio.value = typeof ratio === "number" ? Math.min(1, Math.max(0, ratio)) : 0;
     if (allAccess === true) this.w.e.npcAllAccess.add(this.key);
     else this.w.e.npcAllAccess.delete(this.key);
     this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
@@ -1133,6 +1139,7 @@ export type NpcInit = {
   npcLit: THREE.UniformNode<"float", number>;
   dotScreen: THREE.UniformNode<"float", number>;
   stipple: THREE.UniformNode<"float", number>;
+  outlineColorRatio: THREE.UniformNode<"float", number>;
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
   material: THREE.MeshStandardNodeMaterial;
