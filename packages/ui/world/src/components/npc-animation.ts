@@ -1069,8 +1069,8 @@ export class NpcAnimation {
     const { clips } = this.npc;
 
     const action = this.mixer.clipAction(clips[next]);
-    // held on its last frame, so it does not wrap as it fades out
-    const once = onceClips.has(next);
+    // held on its last frame, so it does not wrap as it fades out. A skin's own clip by its name, e.g. `scp_017_lie`
+    const once = onceClips.has(next) || onceClips.has(clips[next].name as AnimationClipKey);
     action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     action.clampWhenFinished = once;
     /** Already on show, e.g. walk as a strafe starts: restarting it would pop the feet and dip its weight */
@@ -2056,6 +2056,7 @@ const headClips = new Set<AnimationClipKey>(Object.values(hitConfig.clips).map((
 
 /** Hit clips played once, then left */
 const onceClips = new Set<AnimationClipKey>([
+  "scp_017_lie",
   ...Object.values(hitConfig.clips).flatMap((byRegion) => Object.values(byRegion).filter((key) => !isPacified(key))),
   hitConfig.sink,
   ...dieClips,
