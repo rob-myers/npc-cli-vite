@@ -271,6 +271,10 @@ See `docs/workers.md`.
 **Scripts importing the World**
 - A script in `scripts/` imports World code by a package subpath, e.g. `@npc-cli/ui__world/phaser-icon`, added to `exports` in its `package.json`. A relative path into `packages/ui/world/src` is TS6307: the file is not in the scripts project.
 
+**three's mixer skips an unchanged value**
+- An action rewrites a bone only when its value differs from what the mixer last wrote. A still limb's is written once.
+- So code writing bones after the mixer puts back what it wrote before the next tick, else the bone keeps it. E.g. `turn.written` in `npc-animation`, `putBack` in `npc-morph`.
+
 **`w.view.forceUpdate` runs a tick**
 - It runs `w.npc.onTick` and `w.e.postNpcTick`, keyed ticks included, then renders.
 - So never call it from code a tick or World event sets off, even on a microtask. The tick raises events, which call it again, and the page freezes. Ask for a frame with `w.r3f?.invalidate()` instead.
