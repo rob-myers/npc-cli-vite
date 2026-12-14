@@ -43,7 +43,7 @@
       "opacity": 1
     },
     "floor": {"hullFill": "#bfc6cf", "deck": "light"},
-    "lights": {"unlit": 1, "unlitTint": "#111", "cone": 0.5},
+    "lights": {"unlit": 1.4, "unlitTint": "#111", "cone": 0.5},
     "obstacles": {"brightness": 1.6, "skirtBrightness": 1},
     "npcs": {
       "ambient": 0.2,
