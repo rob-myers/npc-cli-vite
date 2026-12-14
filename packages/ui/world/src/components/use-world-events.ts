@@ -91,22 +91,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       admitWalker(grKey, npcKey, admit = true) {
         const room = w.gmRoomGraph.getNode(grKey);
         if (room?.type !== "room" || room.maxWalkers === null) return true;
-        /** Those on its floor, or at a doable tagged `as-walker`, e.g. a shower. Others at a doable are held still */
-        const walkers = new Set(
-          w.npc.near.inRooms([room]).flatMap(({ key }) => {
-            const decorKey = w.npc.npcToDoable[key];
-            return decorKey == null || w.decor.byKey[decorKey]?.meta["as-walker"] === true ? [key] : [];
-          }),
-        );
-        const admitted = state.roomWalkers.get(grKey);
-        for (const key of admitted ?? []) {
-          // admitted but not yet inside: kept whilst on their way in
-          const npc = w.n[key];
-          if (npc?.isFading() || (npc?.isMoving() && npc.last.dstGrId?.grKey === grKey)) walkers.add(key);
-          else admitted?.delete(key);
-        }
+        const walkers = state.walkersIn(grKey);
         if (walkers.has(npcKey) === false && walkers.size >= room.maxWalkers) return false;
-        if (admit === true) state.roomWalkers.set(grKey, (admitted ?? new Set()).add(npcKey));
+        if (admit === true) state.roomWalkers.set(grKey, (state.roomWalkers.get(grKey) ?? new Set()).add(npcKey));
         return true;
       },
       after(secs, fn) {
@@ -1651,6 +1638,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const failed: { npcKey: string; error: string }[] = [];
         // 1st spawn only, no respawning
         const npcs: Npc[] = [];
+        /** By grKey: places left on a `maxWalkers` floor, as this batch fills it */
+        const floorLeft = new Map<Geomorph.GmRoomKey, number>();
 
         for (const [i, at] of opts.ats.slice(0, numPermitted).entries()) {
           const npcKey = opts.keys?.[i] ?? `${baseKey}-${i}`;
@@ -1663,6 +1652,16 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           const groundPoint = helper.parseGroundPoint(at);
           /** Ground point should either be doable or navigable */
           const doResult = check?.doResult ?? w.npc.findFreeDoMeta(groundPoint.meta ?? emptyMeta, npcKey, groundPoint);
+          const grKey = check !== null && doResult.type === "none" ? check.gmRoomId?.grKey : undefined;
+          const room = grKey === undefined ? undefined : w.gmRoomGraph.getNode(grKey);
+          if (grKey !== undefined && room?.type === "room" && room.maxWalkers !== null) {
+            const left = floorLeft.get(grKey) ?? room.maxWalkers - state.walkersIn(grKey).size;
+            if (left <= 0) {
+              failed.push({ npcKey, error: "room full" });
+              continue;
+            }
+            floorLeft.set(grKey, left - 1);
+          }
           const look = opts.looks?.[i];
           npcs.push(
             w.npc.rawSpawn({
@@ -2129,6 +2128,25 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           state.moveFailed(npc, e);
         }
       },
+      walkersIn(grKey) {
+        const room = w.gmRoomGraph.getNode(grKey);
+        if (room?.type !== "room") return new Set();
+        /** Those on its floor, or at a doable tagged `as-walker`, e.g. a shower. Others at a doable are held still */
+        const walkers = new Set(
+          w.npc.near.inRooms([room]).flatMap(({ key }) => {
+            const decorKey = w.npc.npcToDoable[key];
+            return decorKey == null || w.decor.byKey[decorKey]?.meta["as-walker"] === true ? [key] : [];
+          }),
+        );
+        const admitted = state.roomWalkers.get(grKey);
+        for (const key of admitted ?? []) {
+          // admitted but not yet inside: kept whilst on their way in
+          const npc = w.n[key];
+          if (npc?.isFading() || (npc?.isMoving() && npc.last.dstGrId?.grKey === grKey)) walkers.add(key);
+          else admitted?.delete(key);
+        }
+        return walkers;
+      },
       async warpTo(npc, to) {
         const blocked = await state.testTargetUnreachable(npc, w.findRoomContaining(to));
         const near = blocked === null ? null : w.npc.getClosestPoly(blocked.nearbyPoint).position;
@@ -2456,6 +2474,8 @@ export type State = {
    * Admits them unless not `admit`
    */
   admitWalker(grKey: Geomorph.GmRoomKey, npcKey: string, admit?: boolean): boolean;
+  /** Those counted against a room's `maxWalkers`: on its floor, or admitted and on their way in */
+  walkersIn(grKey: Geomorph.GmRoomKey): Set<string>;
   /** Outside the room's nearest door they may pass, on the navmesh. With `near`, only within `doableLook` of it */
   closestExitFrom(grKey: Geomorph.GmRoomKey, npc: Npc, near?: Geom.VectJson): null | Geom.VectJson;
   /** A `move` of theirs begins (`1`) or settles (`-1`) — see `pendingMoves` */

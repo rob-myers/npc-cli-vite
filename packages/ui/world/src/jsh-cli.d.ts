@@ -404,7 +404,7 @@ declare namespace JshCli {
      */
     looks?: (number | JshCli.PointAnyFormat)[];
     skins?: string[];
-    /** Skip any `w.npc.spawn` would refuse, returning why */
+    /** Skip any `w.npc.spawn` would refuse, or past a room's `maxWalkers`, returning why */
     verify?: boolean;
   };
 
