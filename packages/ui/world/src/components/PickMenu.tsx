@@ -30,11 +30,13 @@ export default function PickMenu() {
 
       anchorOf({ target, picked }, out) {
         if ("npcKey" in target) {
-          // the bottom of their label as they stand: it keeps still as they crouch, lie or are held
+          // the bottom of their label as they stand, so it keeps still as they crouch or are held.
+          // Sat or lying, where it is: stood on a top bunk, it would be far above it
           const npc = w.n?.[target.npcKey];
           const camera = w.r3f?.camera;
           if (npc === undefined || camera === undefined) return null;
-          return npc.getLabelBase(out, camera, npc.anim.labelShiftFor("breathe", npc.anim.headYOf("breathe")));
+          const stood = npc.anim.labelShiftFor("breathe", npc.anim.headYOf("breathe"));
+          return npc.getLabelBase(out, camera, npc.isNotStanding() ? undefined : stood);
         }
         if ("decorKey" in target) {
           const d = w.decor.byKey[target.decorKey];
