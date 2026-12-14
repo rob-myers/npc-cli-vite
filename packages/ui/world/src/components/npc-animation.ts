@@ -878,6 +878,7 @@ export class NpcAnimation {
     if (this.moving === false) return this.setPose(this.restKey, { fade: snap ? 0 : undefined });
     this.showGait(); // mid-move, the other gaits
     this.syncMaxSpeed();
+    this.w.events.next({ key: "npc-posed", npcKey: this.npc.key }); // their pose is still the gait
   }
 
   /** A clip chosen by hand, ending pain, a stoop or a crouch. `duck` stoops over their pose, as a pose it would loop */

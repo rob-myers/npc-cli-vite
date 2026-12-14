@@ -670,7 +670,10 @@ export default function NPCs() {
         for (const npc of Object.values(state.npc)) {
           const prev = npc.clips;
           npc.syncSkinClips();
-          if (npc.group === null || npc.clips[npc.anim.pose] === prev[npc.anim.pose]) continue;
+          if (npc.group === null || npc.clips[npc.anim.pose] === prev[npc.anim.pose]) {
+            if (npc.clips !== prev) w.events.next({ key: "npc-posed", npcKey: npc.key }); // e.g. now leaning
+            continue;
+          }
           // `setPose` fades out only clips of their new set
           const kept = new Set(Object.values(npc.clips));
           for (const clip of Object.values(prev)) {

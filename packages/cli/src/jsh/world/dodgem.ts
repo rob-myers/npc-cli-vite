@@ -2,7 +2,7 @@ import { heedConfig, poseConfig } from "@npc-cli/ui__world/const.npc";
 import { listOf } from "@npc-cli/util/legacy/generic";
 import { sharedFolder } from "../../shell/session";
 import { powerOption } from "./power";
-import { dodgemRules } from "./pred";
+import { dodgemRules, tracked } from "./pred";
 import { liveFn } from "./shared.service";
 
 /**
@@ -61,8 +61,12 @@ function step(w: JshCli.WorldState, npc: JshCli.Npc, to: Geom.VectJson) {
 /** Each tick: who has which box, and what each does for someone in it */
 function tick(w: JshCli.WorldState) {
   if (w.client === true) return;
-  const [now, { boxes }, rules] = [w.gameTime.now(), w.npc, dodgemRules.get()];
-  for (const npc of Object.values(w.n)) {
+  const [now, { boxes }, rules, { leaners, crouchers }] = [w.gameTime.now(), w.npc, dodgemRules.get(), tracked.get(w)];
+  const dodgers = new Set([...leaners, ...crouchers, ...heeders(w, rules)]);
+  for (const npcKey of boxes.keys()) if (!dodgers.has(npcKey)) boxes.delete(npcKey);
+  for (const npcKey of dodgers) {
+    const npc = w.n[npcKey];
+    if (npc === undefined) continue;
     const heed = heeds(w, npc, rules);
     const kinds =
       (npc.uprightIdle !== null ? bit.upright : 0) |
@@ -78,7 +82,6 @@ function tick(w: JshCli.WorldState) {
     if (kinds & bit.passer && w.npc.whoStandsInBox(npc, "passer") !== undefined) w.npc.lowerFor(npc);
     if (heed) heedWalk(w, npc);
   }
-  for (const npcKey of boxes.keys()) if (w.n[npcKey] === undefined) boxes.delete(npcKey);
 }
 
 /** A sensor before each toilet someone sits at. Old ones go, e.g. a toilet moved */
@@ -185,6 +188,13 @@ function* listed(w: JshCli.WorldState) {
 /** Whether `npc` heeds others close ahead: as `dodgem heed` says, else the player alone */
 function heeds(w: JshCli.WorldState, npc: JshCli.Npc, rules = dodgemRules.get()) {
   return rules.get(npc.key) ?? npc.key === w.player?.key;
+}
+
+/** Those who heed: the player unless `dodgem heed` says otherwise, and whom it enables */
+function heeders(w: JshCli.WorldState, rules: Map<string, boolean>) {
+  return [w.player?.key, ...rules.keys()].filter(
+    (k): k is string => k !== undefined && (rules.get(k) ?? k === w.player?.key),
+  );
 }
 
 /** A walk, not by wasd, heading at whom they heed: bent through one corner abreast of them (`w.e.redirect`) */

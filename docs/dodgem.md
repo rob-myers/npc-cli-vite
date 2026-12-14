@@ -15,6 +15,8 @@ dodgem heed reset             # heed back to the default: the player alone
 
 Each tick, after the npcs' (`w.e.addKeyedTick`), it sets `w.npc.boxes`: by npcKey, a bit per box kind, ordered as `npcBoxKinds` (`upright` 1, `passer` 2, `heed` 4). One body may carry several, e.g. a half-crouched leaning player has `7`.
 
+It goes over those who may have one, never every npc: jsh `predicates` keeps who leans and who crouches (`tracked` in `pred.ts`, by `spawned` and `npc-posed`), and those who heed are the player and `dodgem heed`'s.
+
 | Box | Who | Someone in it |
 | --- | --- | --- |
 | `upright` | Leaners, by their skin: an `npc.uprightIdle` from `{prefix}_breathe_avoid` | Holds the drawn-in idle, `npc.uprightIdle.until`, `poseConfig.holdSecs` on (`docs/blockbench.md`) |
