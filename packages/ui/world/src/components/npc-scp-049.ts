@@ -21,7 +21,7 @@ export async function touch(w: UseStateRef<WorldState>, { npcKey, at, signal }: 
 
 /** `npcKey`, a 049-2, lurches up and claws `at`, who is hurt. Once `signal` aborts before it lands, it stops */
 export async function claw(w: UseStateRef<WorldState>, { npcKey, at, signal }: JshCli.ClawOpts) {
-  const [by, victim] = await pairOf(w, npcKey, at, "claw");
+  const [by, victim] = await pairOf(w, npcKey, at, "claw", { pull: true, signal });
   await whileActing(by.anim, clawNow(w, by, victim, signal), victim);
 }
 

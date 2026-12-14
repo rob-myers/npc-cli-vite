@@ -19,7 +19,7 @@ export async function pocketAttack(w: UseStateRef<WorldState>, { npcKey, at, sig
     const by = w.npc.get(npcKey);
     return whileActing(by.anim, followIn(w, by, at, pocketed, signal)); // resumed after the shove
   }
-  const [by, victim] = await pairOf(w, npcKey, at, "slash");
+  const [by, victim] = await pairOf(w, npcKey, at, "slash", { pull: true, signal });
   await whileActing(by.anim, pocketNow(w, by, victim, signal), victim);
 }
 

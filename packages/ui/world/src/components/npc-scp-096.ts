@@ -14,7 +14,7 @@ import type { State as WorldState } from "./World";
  * Once `signal` aborts before it seizes them, e.g. its jsh paused, it calms, no harm done
  */
 export async function maul(w: UseStateRef<WorldState>, { npcKey, at, signal }: JshCli.MaulOpts) {
-  const [by, victim] = await pairOf(w, npcKey, at, "maul");
+  const [by, victim] = await pairOf(w, npcKey, at, "maul", { pull: true, signal });
   await whileActing(by.anim, maulNow(w, by, victim, signal), victim);
 }
 

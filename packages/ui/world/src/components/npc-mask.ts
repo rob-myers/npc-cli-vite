@@ -3,7 +3,7 @@ import { deltaAngle } from "maath/misc";
 import { deathConfig, maskConfig } from "../const.npc";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { nextTickOr, whileActing } from "./npc-attack";
+import { nextTickOr, pullOff, whileActing } from "./npc-attack";
 import { attachPair, letGoAt, pairAtOf, settlePair } from "./npc-pair";
 import { approach, canBeShoved, glide, unpin } from "./npc-shove";
 import type { State as WorldState } from "./World";
@@ -20,6 +20,7 @@ export async function mask(w: UseStateRef<WorldState>, { npcKey, at, signal }: J
   if (!wearsMask(by)) throw Error("wears no mask");
   if (wearsMask(victim)) throw Error("already masked");
   await by.anim.attack.acting; // e.g. a shove still following through
+  await pullOff(w, by, victim, signal); // sat or lying, off onto the floor
   if (!canBeShoved(victim)) throw Error("not maskable");
   await whileActing(by.anim, maskNow(w, by, victim, signal), victim);
 }

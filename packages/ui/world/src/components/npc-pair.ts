@@ -6,15 +6,26 @@ import type { PairAt } from "../service/victim-clips";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
+import { pullOff } from "./npc-attack";
 import { canBeShoved } from "./npc-shove";
 import type { State as WorldState } from "./World";
 
-/** The attacker and their victim, once the attack clips have loaded and its last attack is done, else why not */
-export async function pairOf(w: UseStateRef<WorldState>, npcKey: string, at: string, verb: string) {
+/**
+ * The attacker and their victim, once the attack clips have loaded and its last attack is done, else why not.
+ * To `pull`, one sat or lying is pulled off onto the floor first — see `pullOff`
+ */
+export async function pairOf(
+  w: UseStateRef<WorldState>,
+  npcKey: string,
+  at: string,
+  verb: string,
+  { pull = false, signal }: { pull?: boolean; signal?: AbortSignal } = {},
+) {
   await w.npc.untilLazyClips();
   const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
   if (by === victim) throw Error(`cannot ${verb} themself`);
   await by.anim.attack.acting; // e.g. still letting go
+  if (pull) await pullOff(w, by, victim, signal); // sat or lying, off onto the floor
   if (!canBeShoved(victim)) throw Error(`not ${verb}able`);
   return [by, victim] as const;
 }
