@@ -113,6 +113,8 @@ export class Npc {
   rise: THREE.UniformNode<"float", number>;
   /** Never stipples their body below this bind-pose height, e.g. scp-017 darkening from the feet up */
   solid: THREE.UniformNode<"float", number>;
+  /** `1` if their border is light: their skin's `outlineLight` meta, or whom scp-017 engulfs */
+  outlineLight: THREE.UniformNode<"float", number>;
   /** `1` in the player's room, eased — see `NpcAnimation.tickRoomLit` */
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
@@ -287,6 +289,7 @@ export class Npc {
     this.stipple = init.stipple;
     this.rise = init.rise;
     this.solid = init.solid;
+    this.outlineLight = init.outlineLight;
     this.roomLit = init.roomLit;
     this.roomSlot = init.roomSlot;
     this.material = init.material;
@@ -1003,9 +1006,12 @@ export class Npc {
     this.anim.reswapUpper(key, secs);
   }
 
-  /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo` and `allAccess` meta */
+  /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo`, `allAccess` and `outlineLight` meta */
   syncSkinTraits() {
-    const { move, warpSecs, ignoreHits, cannotDo, allAccess } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const { move, warpSecs, ignoreHits, cannotDo, allAccess, outlineLight } = this.w.npc.getSkinMeta(
+      this.skinKey ?? "",
+    );
+    if (this.outlineLight !== undefined) this.outlineLight.value = outlineLight === true ? 1 : 0;
     if (allAccess === true) this.w.e.npcAllAccess.add(this.key);
     else this.w.e.npcAllAccess.delete(this.key);
     this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
@@ -1145,6 +1151,7 @@ export type NpcInit = {
   stipple: THREE.UniformNode<"float", number>;
   rise: THREE.UniformNode<"float", number>;
   solid: THREE.UniformNode<"float", number>;
+  outlineLight: THREE.UniformNode<"float", number>;
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
   material: THREE.MeshStandardNodeMaterial;

@@ -116,6 +116,8 @@ async function darken(w: UseStateRef<WorldState>, by: Npc, victim: Npc, t0: numb
   /** Their look, as they struggle, in its own black skin */
   const look = () => formOf(w, victim.skinKey ?? "", { scale: coverBy, skin: false, poseOf: victim });
   let form = look();
+  /** Their border's lightness, and its */
+  const [own, its] = [victim.outlineLight.value, by.outlineLight.value];
   await during(w, by, t0, solidSecs[1], clip, (t) => {
     if (w.n[victim.key] !== victim) throw Error("missed");
     by.position.copy(victim.position);
@@ -126,6 +128,7 @@ async function darken(w: UseStateRef<WorldState>, by: Npc, victim: Npc, t0: numb
     setRate(victim, theirs, 1 - solid); // stilled as it darkens
     by.solid.value = solid * (heightOf(by) + riseBand);
     victim.rise.value = solid * (heightOf(victim) + riseBand);
+    victim.outlineLight.value = own + (its - own) * solid; // its border, as it darkens
   });
   return form;
 }
@@ -225,6 +228,7 @@ function setRate(victim: Npc, key: AnimationClipKey, rate: number, time?: number
 function letGo(victim: Npc) {
   victim.anim.setEyes("open");
   victim.rise.value = 0;
+  victim.syncSkinTraits(); // their own border back
   if (victim.anim.hurt === null) victim.anim.setPose(victim.anim.restKey, { force: true });
 }
 

@@ -188,6 +188,7 @@ export function WorldView(props: React.PropsWithChildren) {
       objectPickScale: 0.5, // don't pick walls by default
       pickRT: createPickRT(1),
       npcMaskMrt: null,
+      npcOutlineLight: uniform(0),
       busy: null,
       postProcessing: saved.postProcessing,
       npcOutline: saved.npcOutline,
@@ -1316,6 +1317,9 @@ export function WorldView(props: React.PropsWithChildren) {
         w.events.next(pickEvent);
         w.net?.forwardPick(pickEvent);
       },
+      syncNpcOutlineLight() {
+        state.npcOutlineLight.value = w.getTheme().npcs.outlineLight ** 2.2; // a grey as seen, linear
+      },
       syncPickRT() {
         // `RenderTarget` attachments must match what the materials output — see `pickObject`
         const count = state.npcMaskMrt === null ? 1 : 2;
@@ -1716,6 +1720,7 @@ export function WorldView(props: React.PropsWithChildren) {
         w.npc?.syncOutlineMask();
         w.roomLabels?.syncOutlineMask();
 
+        state.syncNpcOutlineLight();
         const pipeline = new THREE.RenderPipeline(gl);
         // the pass paints what lies beyond the world, which the MODE decides — see its `beyond`
         const composed = state.postFx.apply(scenePass.getTextureNode("output"), state.fadeRoomsFx.sightNode);
@@ -1723,7 +1728,12 @@ export function WorldView(props: React.PropsWithChildren) {
         const bordered =
           state.npcMaskMrt === null
             ? composed
-            : applyNpcOutline(composed, scenePass.getTextureNode("npcMask"), scenePass.getTextureNode("depth"));
+            : applyNpcOutline(
+                composed,
+                scenePass.getTextureNode("npcMask"),
+                scenePass.getTextureNode("depth"),
+                state.npcOutlineLight,
+              );
         // and the debug room outlines over that, from a pass of their own — see `service/room-outline`
         const ringed = state.roomOutline === true ? state.roomOutlineFx.apply(bordered, camera) : bordered;
         const shifted = state.rgbShiftFx.apply(ringed, state.rgbShift);
@@ -2054,8 +2064,12 @@ export type State = {
   pickRT: THREE.RenderTarget;
   /** Non-null whilst the npc borders run, when npc materials write an extra `npcMask` output */
   npcMaskMrt: null | NpcMaskMrt;
+  /** A light npc border's grey, linear — see `syncNpcOutlineLight` */
+  npcOutlineLight: THREE.UniformNode<"float", number>;
   /** What the busy overlay says, or `null` whilst nothing heavy is running — see `runBusy` */
   busy: null | string;
+  /** From the theme's `npcs.outlineLight` */
+  syncNpcOutlineLight(): void;
   /** Keeps `pickRT`'s attachment count in step with `npcMaskMrt` */
   syncPickRT(): void;
   raycaster: THREE.Raycaster;

@@ -1,4 +1,4 @@
-import { color, Fn, float, mix, mrt, output, screenSize, screenUV, step, uniform, vec2, vec4 } from "three/tsl";
+import { color, Fn, float, mix, mrt, output, screenSize, screenUV, step, uniform, vec2, vec3, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 export type NpcMaskMrt = ReturnType<typeof mrt>;
@@ -7,9 +7,9 @@ export type NpcMaskMrt = ReturnType<typeof mrt>;
 export const npcOutlineUid = crypto.randomUUID();
 
 /**
- * The scene pass's extra output, whence the borders — npcs write their coverage into `r`, everyone
- * else writes nothing — bar an npc's own label, which marks itself in `g` as a caption the
- * border may not paint over (see `NPCs.createMaterials`).
+ * The scene pass's extra output, whence the borders — npcs write their coverage into `r`, and that
+ * times `outlineLight` into `b`, everyone else writes nothing — bar an npc's own label, which marks
+ * itself in `g` as a caption the border may not paint over (see `NPCs.createMaterials`).
  *
  * BLENDED, which no MRT output but `output` itself is by default: unblended each fragment REPLACES
  * what is there and the walls, drawn after the npcs, simply wiped them. Blended, everything else
@@ -49,6 +49,8 @@ export function applyNpcOutline(
   frame: THREE.Node<"vec4">,
   npcMask: THREE.TextureNode,
   sceneDepth: THREE.TextureNode,
+  /** A light border's grey, linear */
+  light: THREE.Node<"float">,
 ): THREE.Node<"vec4"> {
   return Fn(() => {
     const onePx = vec2(1, 1).div(screenSize);
@@ -77,21 +79,38 @@ export function applyNpcOutline(
     // is our occluder's rather than theirs. Decor and obstacles draw before the npcs and depth-
     // write, holing the mask; a wall writes no depth and dims it instead
     const strength = float(0).toVar();
+    /** Whether the border is light: that of the one npc it borders, so two never blend */
+    const white = float(0).toVar();
+    /** The depth of that npc's tap */
+    const nearest = float(1).toVar();
     for (const [dx, dy] of ringTaps) {
       const at = screenUV.add(onePx.mul(outlineWidth).mul(vec2(dx, dy)));
-      const behindNpc = step(sceneDepth.sample(at).r.sub(depthBias), sceneDepth.r);
-      strength.assign(strength.max(npcMask.sample(at).r.mul(behindNpc)));
+      const depth = sceneDepth.sample(at).r;
+      const behindNpc = step(depth.sub(depthBias), sceneDepth.r);
+      const tap = npcMask.sample(at);
+      const found = tap.r.mul(behindNpc);
+      // its npc wins if clearly stronger, else if as strong and nearer
+      const wins = step(strength.add(tieMargin), found).max(
+        step(strength.sub(tieMargin), found).mul(step(depth, nearest)),
+      );
+      white.assign(mix(white, tap.b.div(tap.r.max(maskFloor)), wins.mul(step(maskFloor, found))));
+      nearest.assign(mix(nearest, depth, wins));
+      strength.assign(strength.max(found));
     }
 
     // Npc beside us and next to none here — RELATIVE, so it survives whatever scaled the mask down.
     // The difference of the values instead reads every step as a silhouette, and a half-opaque wall
     // crossing an npc puts one along its own edge; a fixed threshold reads any floor under the mask
     // as npc everywhere and draws nothing
-    const rim = step(here.div(strength.max(maskFloor)), relativeCut);
+    const outside = step(here.div(strength.max(maskFloor)), relativeCut);
+    /** Over another npc, a lighter npc's border wins */
+    const lighter = step(npcMask.b.div(npcMask.r.max(maskFloor)).add(lighterBy), white).mul(step(maskFloor, strength));
+    const rim = outside.max(lighter);
     // `strength` again for the alpha: the border dims exactly as the npc does, and stays away where
     // there is no npc within reach — `rim` being 1 out there
     const amount = rim.mul(strength).mul(outlineAlpha).mul(caption.oneMinus());
-    return vec4(mix(frame.rgb, outlineColor, amount), frame.a);
+    const border = mix(outlineColor, vec3(light), white.min(1));
+    return vec4(mix(frame.rgb, border, amount), frame.a);
   })();
 }
 
@@ -115,6 +134,10 @@ const outlineMinPx = 1;
 const outlineFullPxPerMetre = 100;
 /** In device px */
 const outlineWidth = /* @__PURE__ */ uniform(outlineWidthPx);
+/** How much lighter a nearby npc's border must be than this pixel's npc's, to be drawn over it */
+const lighterBy = 0.05;
+/** Coverage within which two npcs' taps are as strong, so the nearer one's colour is taken */
+const tieMargin = 0.05;
 /** How much fainter the mask must be here than nearby to count as outside an npc */
 const relativeCut = 0.25;
 /** Guards that ratio where there is no npc within reach */

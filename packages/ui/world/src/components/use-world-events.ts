@@ -725,6 +725,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.door.setOpacity(doors.opacity, doors.labelOpacity);
         w.door.setDissolve(doors.dissolve);
         w.npc?.setAmbient(npcs.ambient, npcs.sameRoom);
+        w.view?.syncNpcOutlineLight(); // none before it mounts
         w.npcBrightness = persisted.getSiteStore().read().npcBrightnessByTheme[w.themeKey] ?? npcs.brightness;
         w.npc?.setBrightness(w.npcBrightness);
         for (const npc of Object.values(w.n ?? {})) npc.drawLabel(); // their colour is the theme's
