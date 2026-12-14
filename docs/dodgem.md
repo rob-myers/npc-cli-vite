@@ -19,7 +19,7 @@ It goes over those who may have one, never every npc: jsh `predicates` keeps who
 
 | Box | Who | Someone in it |
 | --- | --- | --- |
-| `upright` | Leaners, by their skin: an `npc.uprightIdle` from `{prefix}_breathe_avoid` | Holds the drawn-in idle, `npc.uprightIdle.until`, `poseConfig.holdSecs` on (`docs/blockbench.md`) |
+| `upright` | Leaners, by their skin: an `npc.leans` from `{prefix}_breathe_avoid` | Draws them up, idle or not, `npc.leans.until`, `poseConfig.holdSecs` on (`docs/blockbench.md`) |
 | `passer` | Every half croucher, and one lowered for someone (`w.npc.loweredFor`) | A full crouch, `w.npc.lowerFor`, rising `backSecs` after (`docs/combat.md`) |
 | `heed` | The player, unless `dodgem heed` says otherwise for an npc | They walk round them, below |
 

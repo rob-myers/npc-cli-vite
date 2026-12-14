@@ -396,7 +396,7 @@ export default function NPCs() {
           }
 
           const agent = state.crowd.agents[npc.agentId];
-          if (npc.uprightIdle != null) state.syncWallAhead(npc); // turning or pinned too, for `tickLean`
+          if (npc.leans != null) state.syncWallAhead(npc); // turning or pinned too, for `tickLean`
           if (npc.hardPinned === true) {
             agent.updateFlags = 0; // neither steered nor separated: see `setHardPin`
             // back from where the crowd's collisions pushed them, so a walker gives way instead
@@ -914,9 +914,9 @@ export default function NPCs() {
         return room;
       },
       syncWallAhead(npc) {
-        const idle = npc.uprightIdle;
-        if (idle !== null && state.roomAheadOf(npc) < uprightConfig.wallRoom * npc.heightScale) {
-          idle.until = w.gameTime.now() + poseConfig.holdSecs;
+        const { leans } = npc;
+        if (leans !== null && state.roomAheadOf(npc) < uprightConfig.wallRoom * npc.heightScale) {
+          leans.until = w.gameTime.now() + poseConfig.holdSecs;
         }
       },
       syncOutlineMask() {
@@ -1250,7 +1250,7 @@ export type State = {
   roomAheadOf(npc: Npc): number;
   /** Whether a wall, jamb or shut door is close in front: by their raised arm's cast, else `roomAheadOf` */
   wallAhead(npc: Npc): boolean;
-  /** Notes whether a wall or a shut door is close ahead (`uprightIdle.until`), for `tickLean`. Someone is jsh `dodgem`'s */
+  /** Notes whether a wall or a shut door is close ahead (`leans.until`), for `tickLean`. Someone is jsh `dodgem`'s */
   syncWallAhead(npc: Npc): void;
   /** Keeps every npc's `mrtNode` in step with `w.view.npcMaskMrt` */
   syncOutlineMask(): void;

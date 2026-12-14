@@ -69,7 +69,7 @@ function tick(w: JshCli.WorldState) {
     if (npc === undefined) continue;
     const heed = heeds(w, npc, rules);
     const kinds =
-      (npc.uprightIdle !== null ? bit.upright : 0) |
+      (npc.leans !== null ? bit.upright : 0) |
       (npc.anim.crouchLevel === 1 || w.npc.loweredFor.has(npc.key) ? bit.passer : 0) |
       (heed ? bit.heed : 0);
     if (kinds === 0) {
@@ -77,8 +77,8 @@ function tick(w: JshCli.WorldState) {
       continue;
     }
     if (boxes.get(npc.key) !== kinds) boxes.set(npc.key, kinds);
-    if (npc.uprightIdle !== null && w.npc.whoStandsInBox(npc, "upright") !== undefined)
-      npc.uprightIdle.until = now + poseConfig.holdSecs;
+    if (npc.leans !== null && w.npc.whoStandsInBox(npc, "upright") !== undefined)
+      npc.leans.until = now + poseConfig.holdSecs;
     if (kinds & bit.passer && w.npc.whoStandsInBox(npc, "passer") !== undefined) w.npc.lowerFor(npc);
     if (heed) heedWalk(w, npc);
   }

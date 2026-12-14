@@ -8,7 +8,7 @@ export function newLean() {
   return {
     /** A stoop under a lintel: whether wanted, and how far in */
     duck: { on: false, weight: 0 },
-    /** A leaning skin drawn up: how far, and by which clip (`uprightIdle.upright`) */
+    /** A leaning skin drawn up: how far, and by which clip (`leans.upright`) */
     upright: { weight: 0, clip: null as null | THREE.AnimationClip },
   };
 }
@@ -24,30 +24,30 @@ export function tickLean(anim: NpcAnimation, delta: number) {
     hold(anim, clip, duck.weight * duck.weight * (3 - 2 * duck.weight), clip.duration); // at its deepest
   }
 
-  const idle = anim.npc.uprightIdle;
-  const clip = idle?.upright ?? null;
+  const leans = anim.npc.leans;
+  const clip = leans?.upright ?? null;
   if (clip !== upright.clip) {
     if (upright.clip !== null) anim.mixer.existingAction(upright.clip)?.stop();
     Object.assign(upright, { clip, weight: 0 });
   }
-  if (idle === null || clip === null) return;
-  syncUprightIdle(anim, idle);
-  const uprightTo = stood ? uprightShare(anim, idle) : 0;
+  if (leans === null || clip === null) return;
+  syncUprightIdle(anim, leans);
+  const uprightTo = stood ? uprightShare(anim, leans) : 0;
   if (uprightTo === 0 && upright.weight === 0) return;
   upright.weight = ease(upright.weight, uprightTo, delta / defaultFadeSecs);
   hold(anim, clip, upright.weight, 0);
 }
 
-/** Their skin's idle is the upright take whilst someone is close ahead (`idle.until`), else the calm one */
-function syncUprightIdle(anim: NpcAnimation, idle: NonNullable<Npc["uprightIdle"]>) {
+/** Their skin's idle is the upright take whilst someone is close ahead (`leans.until`), else the calm one */
+function syncUprightIdle(anim: NpcAnimation, leans: NonNullable<Npc["leans"]>) {
   const { skinClips } = anim.npc;
   if (skinClips === null) return;
-  const next = idle.until > anim.w.gameTime.now() ? idle.drawn : idle.calm;
+  const next = leans.until > anim.w.gameTime.now() ? leans.drawn : leans.calm;
   const key = defaultIdleAnimationClipKey;
   const prev = skinClips[key];
   if (prev === next) return;
   skinClips[key] = next;
-  if (anim.idleClip === idle.calm || anim.idleClip === idle.drawn) anim.idleClip = next;
+  if (anim.idleClip === leans.calm || anim.idleClip === leans.drawn) anim.idleClip = next;
   if (anim.pose !== key) return;
   anim.setPose(key, { fade: poseConfig.drawInSecs, force: true });
   // out of their clips now, so `setPose` would leave it playing
@@ -58,10 +58,10 @@ function syncUprightIdle(anim: NpcAnimation, idle: NonNullable<Npc["uprightIdle"
  * The share of the lean back to add: all of it attacking, holding someone or with someone close ahead.
  * Else `uprightConfig.moving` whilst on a shared gait, its own hunched already. None whilst the upright idle plays
  */
-function uprightShare(anim: NpcAnimation, idle: NonNullable<Npc["uprightIdle"]>) {
-  if (anim.pose === defaultIdleAnimationClipKey && anim.idleClip === idle.drawn) return 0;
+function uprightShare(anim: NpcAnimation, leans: NonNullable<Npc["leans"]>) {
+  if (anim.pose === defaultIdleAnimationClipKey && anim.idleClip === leans.drawn) return 0;
   if (anim.attack.acting !== null) return 1;
-  if (idle.until > anim.w.gameTime.now()) return 1; // someone close ahead lately, e.g. stopping or turning: `syncWallAhead`, jsh `dodgem`
+  if (leans.until > anim.w.gameTime.now()) return 1; // someone close ahead lately, e.g. stopping or turning: `syncWallAhead`, jsh `dodgem`
   const { npc, pose } = anim;
   return anim.moving === true && npc.clips[pose] === npc.w.npc.clips[pose] ? uprightConfig.moving : 0;
 }

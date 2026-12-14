@@ -185,10 +185,10 @@ export class Npc {
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
   /**
-   * Their skin's idle and its drawn-in take, shown until `until`, which `NPCs`' `syncWallAhead` and jsh `dodgem` set — see `syncUprightIdle`.
-   * `upright` is the turn between them, laid over whatever plays — see `tickLean`
+   * Their skin's lean, drawn up until `until`, which `NPCs`' `syncWallAhead` and jsh `dodgem` set. Else `null`.
+   * `calm` and `drawn` are its idle's takes (`syncUprightIdle`), and `upright` the turn between them over any pose (`tickLean`)
    */
-  uprightIdle: null | {
+  leans: null | {
     calm: THREE.AnimationClip;
     drawn: THREE.AnimationClip;
     until: number;
@@ -891,7 +891,7 @@ export class Npc {
     const found = prefix === null ? undefined : base[`${prefix}_${idle}_avoid` as AnimationClipKey];
     const drawn = found !== undefined && found.tracks.length > 0 ? found : undefined;
     if (drawn !== undefined) drawn.userData.clipKey = idle; // so its pose is the idle's
-    this.uprightIdle =
+    this.leans =
       this.skinClips !== null && drawn !== undefined
         ? { calm: this.skinClips[idle], drawn, until: 0, upright: uprightClip(this.skinClips[idle], drawn) }
         : null;

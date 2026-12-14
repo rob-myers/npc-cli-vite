@@ -15,7 +15,7 @@ export const npcDims = {
  * along their facing, `side` either side, and `runAhead` further whilst they run
  */
 export const npcBoxDims = {
-  /** A leaner's idle, e.g. `scp_096_breathe_avoid`, reaching further than an arm */
+  /** A leaner's lean, e.g. scp-096's hunch, reaching further than an arm */
   upright: { from: 0, to: 1, side: 0.5, runAhead: 0 },
   /** A half croucher's lean */
   passer: { from: 0.15, to: 0.7, side: 0.3, runAhead: 0 },

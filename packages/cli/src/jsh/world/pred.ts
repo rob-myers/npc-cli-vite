@@ -23,7 +23,7 @@ type Predicates = {
   sidestep: Map<string, SidestepRule>;
   /** By npcKey, whether they heed others close ahead, over the default: the player alone (`dodgem heed`) */
   dodgem: Map<string, boolean>;
-  /** Those whose skin leans, drawn up for someone close ahead (`npc.uprightIdle`). Only those with an agent get a box */
+  /** Those whose skin leans, drawn up for someone close ahead (`npc.leans`). Only those with an agent get a box */
   leaners: Set<string>;
   /** Those crouched, half or full */
   crouchers: Set<string>;
@@ -165,7 +165,7 @@ function syncLastPicked(p: Predicates) {
 /** Notes whether `npc` leans or crouches */
 function track(p: Pick<Predicates, "leaners" | "crouchers">, npc: JshCli.Npc | undefined) {
   if (npc === undefined) return;
-  if (npc.uprightIdle !== null) p.leaners.add(npc.key);
+  if (npc.leans !== null) p.leaners.add(npc.key);
   else p.leaners.delete(npc.key);
   if (npc.anim.crouchLevel > 0) p.crouchers.add(npc.key);
   else p.crouchers.delete(npc.key);
