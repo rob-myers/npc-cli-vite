@@ -162,6 +162,8 @@ export const deckConfig = {
     shadeInks: null as null | [string, string],
     /** How many plates one shading spans across, e.g. `2` for one over every four */
     shadeSpan: 2,
+    /** How far each plate is lightened or darkened at random, `0` none */
+    vary: 0,
   },
 
   /** A rivet at each plate corner, lit from the upper-left like the seams */
@@ -281,6 +283,7 @@ const deckInks = {
       lipInk: deckConfig.plate.lipInk,
       chequerInk: deckConfig.plate.chequerInk,
       shadeInks: deckConfig.plate.shadeInks,
+      vary: deckConfig.plate.vary,
     },
     rivet: { ink: deckConfig.rivet.ink, lipInk: deckConfig.rivet.lipInk },
     wiring: {
@@ -293,14 +296,15 @@ const deckInks = {
     nav: { fill: deckConfig.nav.fill, ink: deckConfig.nav.ink },
   },
   light: {
-    tone: "#a3a9b0",
+    tone: "#80878f",
     plate: {
-      seamInk: "rgba(25, 35, 50, 0.55)",
-      lipInk: "rgba(255, 255, 255, 0.2)",
-      chequerInk: "rgba(25, 40, 65, 0.22)",
-      shadeInks: ["rgba(255, 255, 255, 0.25)", "rgba(25, 35, 50, 0.3)"] as [string, string],
+      seamInk: "rgba(15, 20, 30, 0.85)",
+      lipInk: "rgba(255, 255, 255, 0.3)",
+      chequerInk: "rgba(20, 30, 50, 0.4)",
+      shadeInks: ["rgba(255, 255, 255, 0.3)", "rgba(15, 20, 30, 0.45)"] as [string, string],
+      vary: 0.15,
     },
-    rivet: { ink: "rgba(25, 35, 50, 0.45)", lipInk: "rgba(255, 255, 255, 0.4)" },
+    rivet: { ink: "rgba(15, 20, 30, 0.7)", lipInk: "rgba(255, 255, 255, 0.45)" },
     wiring: {
       inks: ["rgba(150, 35, 25, 0.75)", "rgba(20, 80, 140, 0.75)"],
       backingInk: "rgba(30, 40, 55, 0.4)",
@@ -798,6 +802,7 @@ function drawDeck(ct: CanvasRenderingContext2D, poly: Geom.Poly) {
 
   if (deckConfig.plate.shown === true) {
     drawChequer(ct, rect);
+    drawVariation(ct, rect);
     drawSeams(ct, rect);
     ct.fillStyle = getPlatePattern();
     ct.fillRect(rect.x, rect.y, rect.width, rect.height);
@@ -818,6 +823,19 @@ function drawChequer(ct: CanvasRenderingContext2D, rect: Geom.RectJson) {
   }
   ct.fillStyle = chequerInk;
   ct.fill();
+}
+
+/** Each plate lightened or darkened by up to `vary`, hashed from the grid's indices so neighbouring decks agree */
+function drawVariation(ct: CanvasRenderingContext2D, rect: Geom.RectJson) {
+  const { size, vary } = deckConfig.plate;
+  if (vary === 0) return;
+  for (let i = Math.floor(rect.x / size); i * size <= rect.x + rect.width; i++) {
+    for (let j = Math.floor(rect.y / size); j * size <= rect.y + rect.height; j++) {
+      const h = (Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1) * 2 - 1;
+      ct.fillStyle = h > 0 ? `rgba(255, 255, 255, ${h * vary})` : `rgba(15, 20, 30, ${-h * vary})`;
+      ct.fillRect(i * size, j * size, size, size);
+    }
+  }
 }
 
 /**
