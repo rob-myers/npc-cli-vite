@@ -17,6 +17,7 @@ import {
   normalGeometry,
   normalWorld,
   output,
+  positionGeometry,
   positionLocal,
   positionView,
   positionWorld,
@@ -86,6 +87,10 @@ export type NpcUniforms = {
   skinPatchRects: SkinPatchArray;
   /** How much of a stipple a ghost shot has made them — see `NpcGhost` */
   stipple: THREE.UniformNode<"float", number>;
+  /** Their body below this bind-pose height is dropped, dithered, e.g. engulfed from the feet. `0` none */
+  rise: THREE.UniformNode<"float", number>;
+  /** Their body below this bind-pose height is never stippled, e.g. scp-017 darkening from the feet. `0` none */
+  solid: THREE.UniformNode<"float", number>;
   /** How white their border is, `0` black to `1` white — see `service/npc-outline` */
   outlineColorRatio: THREE.UniformNode<"float", number>;
 };
@@ -245,6 +250,8 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
       "vec4",
     ),
     stipple: uniform(0),
+    rise: uniform(0),
+    solid: uniform(0),
     outlineColorRatio: uniform(0),
   };
 }
@@ -431,9 +438,13 @@ function stippled(u: NpcUniforms, isPickMode: THREE.Node<"bool">, bodyTint: THRE
   return Fn(() => {
     const shown = float(1).toVar();
     const isGhost = u.fxKind.equal(ghostKind);
-    If(isPickMode.not().and(isGhost.or(u.stipple.greaterThan(0)).or(bodyTint.lessThan(1))), () => {
+    const dropping = isGhost.or(u.stipple.greaterThan(0)).or(bodyTint.lessThan(1)).or(u.rise.greaterThan(0));
+    If(isPickMode.not().and(dropping), () => {
       const amount = u.stipple.max(select(isGhost, u.fxAmount, 0));
-      shown.assign(step(amount.mul(ghostConfig.stipple).max(bodyTint.oneMinus()), bayer4()));
+      const height = positionGeometry.y.add(bayer4().mul(npcMaterialConfig.riseBand));
+      const [risen, solid] = [step(u.rise, height), step(height, u.solid)];
+      const dropped = amount.mul(ghostConfig.stipple).mul(solid.oneMinus()).max(bodyTint.oneMinus());
+      shown.assign(step(dropped, bayer4()).mul(risen));
     });
     return shown;
   })();

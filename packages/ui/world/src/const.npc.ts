@@ -183,6 +183,8 @@ export const npcSpawnConfig = {
 
 /** See `NPCs.createMaterials` */
 export const npcMaterialConfig = {
+  /** Bind-pose height a rising wipe (`rise`, `solid`) dithers over, a tenth of a body */
+  riseBand: 0.2,
   labelHalfWidth: 0.425,
   labelHalfHeight: 0.10625,
   /** Eased to `overheadAmount` as the view elevation goes `overheadFrom` → `overheadTo` */

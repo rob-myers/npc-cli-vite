@@ -109,6 +109,10 @@ export class Npc {
   dotScreen: THREE.UniformNode<"float", number>;
   /** `1` drops a ghost's share of their screen pixels — see `NpcGhost` */
   stipple: THREE.UniformNode<"float", number>;
+  /** Drops their body below this bind-pose height, e.g. engulfed from the feet up */
+  rise: THREE.UniformNode<"float", number>;
+  /** Never stipples their body below this bind-pose height, e.g. scp-017 darkening from the feet up */
+  solid: THREE.UniformNode<"float", number>;
   /** How white their border is, `0` black to `1` white: their skin's `outlineColorRatio` meta, or who scp-017 engulfs */
   outlineColorRatio: THREE.UniformNode<"float", number>;
   /** `1` in the player's room, eased — see `NpcAnimation.tickRoomLit` */
@@ -283,6 +287,8 @@ export class Npc {
     this.npcLit = init.npcLit;
     this.dotScreen = init.dotScreen;
     this.stipple = init.stipple;
+    this.rise = init.rise;
+    this.solid = init.solid;
     this.outlineColorRatio = init.outlineColorRatio;
     this.roomLit = init.roomLit;
     this.roomSlot = init.roomSlot;
@@ -349,6 +355,8 @@ export class Npc {
     const { ct } = this.w.texNpcLabel;
     const { width, height } = ct.canvas;
     ct.clearRect(0, 0, width, height);
+    const { opacity = 1 } = this.labelStyle;
+    if (opacity <= 0) return void this.w.texNpcLabel.updateIndex(this.labelLayerIndex);
 
     // lighter unless they are the player: the theme's colour rather than the default yellow, thinner, and part see-through.
     // `system-ui` has the lighter weights, which plain `sans-serif` may not
@@ -370,7 +378,7 @@ export class Npc {
     ct.letterSpacing = "0.1em";
     ct.fillStyle = selected || (isPlayer === false && color === defaultNpcLabelColor ? labelColor : color);
     // selected, a little clearer
-    ct.globalAlpha = isPlayer ? 1 : selected ? Math.max(labelOpacity, selectedLabelOpacity) : labelOpacity;
+    ct.globalAlpha = opacity * (isPlayer ? 1 : selected ? Math.max(labelOpacity, selectedLabelOpacity) : labelOpacity);
     // a halo beneath, so it reads on a light floor and a dark one
     if (isPlayer === false && labelHalo !== "") {
       Object.assign(ct, { strokeStyle: labelHalo, lineWidth: 7, lineJoin: "round" });
@@ -1141,6 +1149,8 @@ export type NpcInit = {
   npcLit: THREE.UniformNode<"float", number>;
   dotScreen: THREE.UniformNode<"float", number>;
   stipple: THREE.UniformNode<"float", number>;
+  rise: THREE.UniformNode<"float", number>;
+  solid: THREE.UniformNode<"float", number>;
   outlineColorRatio: THREE.UniformNode<"float", number>;
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;

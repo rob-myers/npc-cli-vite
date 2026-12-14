@@ -528,6 +528,8 @@ declare namespace JshCli {
     speaking: boolean;
     /** Square brackets round their name, e.g. jsh's `lastPicked` */
     bracketed?: boolean;
+    /** `1` by default. Lower fades it, e.g. as scp-017 leaps into someone */
+    opacity?: number;
   };
 
   type FindDoMetaResult = {
