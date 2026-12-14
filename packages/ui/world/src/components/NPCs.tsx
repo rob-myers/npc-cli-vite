@@ -1501,9 +1501,10 @@ function isClipKey(key: unknown): key is AnimationClipKey {
   return typeof key === "string" && key in fromAnimationClipKey;
 }
 
-/** Back to the default idle on leaving a doable, unless their idle has changed since, e.g. drawn */
+/** Back to the default idle on leaving a doable, unless their idle has changed since, e.g. drawn. Sat or lain, always: e.g. rolled to look */
 function leaveDoableIdle(npc: Npc, meta: Meta) {
-  if (npc.anim.idleClip === npc.clips[metaToIdleAnimationClipKey(meta)]) {
+  const idle = npc.anim.idleClip;
+  if (idle === npc.clips[metaToIdleAnimationClipKey(meta)] || postureOf(idle.name as AnimationClipKey) !== "stand") {
     npc.anim.idleClip = npc.clips[defaultIdleAnimationClipKey];
   }
 }
