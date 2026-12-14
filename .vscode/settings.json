@@ -30,5 +30,11 @@
   "[yaml]": {
     "editor.defaultFormatter": "redhat.vscode-yaml"
   },
+  "[svg]": {
+    "editor.formatOnSave": false
+  },
+  "[xml]": {
+    "editor.formatOnSave": false
+  },
   "cSpell.words": ["Geomorph", "resumable", "unital"]
 }
