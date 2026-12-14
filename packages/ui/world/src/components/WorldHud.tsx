@@ -1011,9 +1011,12 @@ function PlayerMenu({ buttonClass, iconClass }: { buttonClass: string; iconClass
       </Tip>
       <Menu.Root
         open={anchor !== null}
-        // a press on its own button is left to that button's click, which closes it
-        onOpenChange={(open, { event }) =>
-          open || (anchor?.contains(event?.target as Node) === true ? undefined : setAnchor(null))
+        // only a press outside or Escape closes it, never the pointer leaving. A press on its button is that button's
+        onOpenChange={(open, { event, reason }) =>
+          open ||
+          (reason !== "outside-press" && reason !== "escape-key") ||
+          anchor?.contains(event?.target as Node) === true ||
+          setAnchor(null)
         }
         modal={false}
       >
