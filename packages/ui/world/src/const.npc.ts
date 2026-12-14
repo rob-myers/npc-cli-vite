@@ -376,6 +376,7 @@ export const fromAnimationClipKey = {
   sit_rub_chin: true,
   sit_shrug: true,
   sit_toilet: true,
+  sit_toilet_upright: true,
   strafe_left: true,
   strafe_right: true,
   talk_left: true,
@@ -427,6 +428,7 @@ export const fidgetClipKeys = [
   "shower",
   "wash_hands",
   "sit_toilet",
+  "sit_toilet_upright",
 ] as const satisfies import("./components/NPCs").AnimationClipKey[];
 
 export const defaultIdleAnimationClipKey = "breathe" satisfies import("./components/NPCs").AnimationClipKey;
@@ -1239,6 +1241,7 @@ export const fadeSecs: Record<
   sit_rub_chin: {},
   sit_shrug: {},
   sit_toilet: {},
+  sit_toilet_upright: {},
   strafe_left: {},
   strafe_right: {},
   talk_left: {},

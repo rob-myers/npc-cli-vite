@@ -1,7 +1,9 @@
 import { heedConfig, poseConfig } from "@npc-cli/ui__world/const.npc";
 import { listOf } from "@npc-cli/util/legacy/generic";
+import { sharedFolder } from "../../shell/session";
 import { powerOption } from "./power";
 import { dodgemRules } from "./pred";
+import { liveFn } from "./shared.service";
 
 /**
  * Npcs dodge others close in front of them, seen in boxes the physics worker looks in — see `docs/dodgem.md`.
@@ -19,7 +21,7 @@ import { dodgemRules } from "./pred";
  */
 export async function* dodgem(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
-  powerOption(ct, "dodgem", "enable dodging", dodgem, () => w.e.keyedTick.has(dodgemKey)); // the tick outlives a hot reload
+  powerOption(ct, "dodgem", "enable dodging", dodgem, () => w.e.keyedTick.has(dodgemKey));
   const opts = api.jsArg(args) as Record<string, unknown>;
   if (opts.off === true) return off(w);
   if (opts.list === true) return yield* listed(w);
@@ -31,8 +33,10 @@ export async function* dodgem(ct: JshCli.RunArg) {
     heeding.clear();
     return;
   }
-  w.e.addKeyedTick(dodgemKey, tick);
-  w.e.keyedStep.set(dodgemKey, step);
+  w.e.addKeyedTick(dodgemKey, live.tick);
+  w.e.keyedStep.set(dodgemKey, live.step);
+  placeFrontSensors(w);
+  w.e.addKeyedListener(dodgemKey, live.listener);
   w.hud?.update();
 }
 
@@ -77,10 +81,89 @@ function tick(w: JshCli.WorldState) {
   for (const npcKey of boxes.keys()) if (w.n[npcKey] === undefined) boxes.delete(npcKey);
 }
 
+/** A sensor before each toilet someone sits at. Old ones go, e.g. a toilet moved */
+function placeFrontSensors(w: JshCli.WorldState) {
+  w.decor.remove(...Object.keys(w.decor.byKey).filter((key) => key.endsWith(sensorSuffix)));
+  inFrontSensor.clear();
+  for (const [decorKey, npcKey] of Object.entries(w.npc.doableToNpc)) if (npcKey != null) placeFrontSensor(w, decorKey);
+}
+
+/** Before toilet `decorKey`, a sensor: a runtime decor rect, never saved, whose collider is static */
+function placeFrontSensor(w: JshCli.WorldState, decorKey: string) {
+  const d = w.decor.byKey[decorKey];
+  if (d?.type !== "point" || d.meta.idle !== "sit_toilet" || typeof d.meta.orient !== "number") return;
+  const { from, to, side } = frontSensorBox;
+  const ry = -(d.meta.orient + 90) * (Math.PI / 180); // their facing, as `spawn` sets it: ahead is `-z`
+  const [front, dir] = [
+    { x: -Math.sin(ry), y: -Math.cos(ry) },
+    { x: -Math.cos(ry), y: Math.sin(ry) },
+  ];
+  inFrontSensor.set(d.key, new Set());
+  w.decor.create({
+    type: "rect",
+    key: `${d.key}${sensorSuffix}`,
+    x: d.x + front.x * from - dir.x * side,
+    y: d.y + front.y * from - dir.y * side,
+    width: 2 * side,
+    height: to - from,
+    angle: Math.atan2(dir.y, dir.x),
+    meta: { collider: true, frontOf: d.key, noPersist: true, shown: false },
+  });
+}
+
+/** Removes each sensor whose toilet no one sits at, e.g. got up or removed */
+function dropFrontSensors(w: JshCli.WorldState) {
+  for (const toilet of inFrontSensor.keys()) {
+    if (w.n[w.npc.doableToNpc[toilet] ?? ""] !== undefined) continue;
+    inFrontSensor.delete(toilet);
+    w.decor.remove(`${toilet}${sensorSuffix}`);
+  }
+}
+
+/** Who stands in each front sensor, kept by its events. Whoever sits at the toilet sits up whilst anyone does */
+function onFrontSensor(e: JshCli.Event, w: JshCli.WorldState) {
+  if (e.key === "decor-ready") return placeFrontSensors(w); // its decor rebuilt, e.g. a map edit: toilets may have moved
+  if (e.key === "npc-do") {
+    dropFrontSensors(w);
+    if (e.decorKey !== null) placeFrontSensor(w, e.decorKey);
+  } else if (e.key === "removed-npcs") {
+    dropFrontSensors(w);
+    for (const [toilet, inside] of inFrontSensor) {
+      const had = inside.size;
+      for (const npcKey of e.npcKeys) inside.delete(npcKey);
+      if (inside.size < had) syncSitUp(w, toilet);
+    }
+  } else if (e.key === "npc-posed") {
+    const toilet = w.npc.npcToDoable[e.npcKey];
+    if (typeof toilet === "string" && (inFrontSensor.get(toilet)?.size ?? 0) > 0) syncSitUp(w, toilet); // e.g. sat once inside
+  } else if ((e.key === "enter-collider" || e.key === "exit-collider") && typeof e.meta.frontOf === "string") {
+    const inside = inFrontSensor.get(e.meta.frontOf);
+    if (inside === undefined) return; // removed since
+    if (e.key === "enter-collider") inside.add(e.npcKey);
+    else inside.delete(e.npcKey);
+    syncSitUp(w, e.meta.frontOf);
+  }
+}
+
+/** Whoever sits at `toilet` sits up whilst anyone is in its sensor, else leans again `holdSecs` after */
+function syncSitUp(w: JshCli.WorldState, toilet: string) {
+  const inside = inFrontSensor.get(toilet) ?? new Set();
+  /** The one sat there, from `from` to `to` */
+  const pose = (from: string, to: "sit_toilet" | "sit_toilet_upright") => {
+    const npc = w.n[w.npc.doableToNpc[toilet] ?? ""];
+    if (npc?.anim.pose === from) npc.anim.setPose(to, { force: true, fade: poseConfig.drawInSecs });
+  };
+  if (inside.size > 0) pose("sit_toilet", "sit_toilet_upright");
+  else w.e.after(poseConfig.holdSecs, () => inside.size === 0 && pose("sit_toilet_upright", "sit_toilet"));
+}
+
 /** Stops it: no boxes, nothing done */
 function off(w: JshCli.WorldState) {
   w.e.keyedTick.delete(dodgemKey);
   w.e.keyedStep.delete(dodgemKey);
+  w.e.keyedListener.delete(dodgemKey);
+  w.decor.remove(...Object.keys(w.decor.byKey).filter((key) => key.endsWith(sensorSuffix)));
+  inFrontSensor.clear();
   w.npc.boxes.clear();
   w.physics.boxHits.clear(); // the worker is sent no box, so says nothing more
   heeding.clear();
@@ -167,8 +250,22 @@ function isAhead(npc: JshCli.Npc, other: JshCli.Npc, to: Geom.VectJson) {
 
 const dodgemKey = "dodgem";
 
+/** Metres before a toilet its sensor spans, and to either side */
+const frontSensorBox = { from: 0.2, to: 1, side: 0.5 };
+const sensorSuffix = "#front-sensor";
+
+/** By toilet decorKey, who stands in its sensor, one for each sensor placed. Shared, so it outlives HMR */
+const inFrontSensor = (sharedFolder.frontSensors ??= new Map()) as Map<string, Set<string>>;
+
 /** Each box kind's bit, as `npcBoxKinds` orders them in the World */
 const bit = { upright: 1, passer: 2, heed: 4 } as const;
 
 /** By npcKey, whom they last heeded and which way they turn. Lost to a hot reload, it is found again */
 const heeding = new Map<string, { npcKey: string; side: 1 | -1 }>();
+
+/** Stable callers of this module's code, so the tick, step and listener added once follow HMR */
+const live = {
+  tick: liveFn("dodgem.tick", tick),
+  step: liveFn("dodgem.step", step),
+  listener: liveFn("dodgem.listener", onFrontSensor),
+};

@@ -111,6 +111,10 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - It is never a pose. Chosen by hand (`anim.showClip`, from the context menu or jsh `pose rob as:duck`) it eases in, and another clip chosen ends it. Played as a pose it would loop, and stay.
 - Tall npcs stoop under lintels with it (`docs/skins.md`). It lowers a 1.2-height npc's head about 0.2m. Taller than `doorwayDuck.crouchAbove` (1.3), they crouch instead: a stoop deep enough would bend them double. Keep its first key the rest pose, every bone keyed.
 
+## Sat up on the toilet
+
+`sit_toilet_upright` is `sit_toilet` with its back straight and head level, hands on the thighs: the same legs, seat and breath. jsh `dodgem` plays it whilst someone stands close before them (`docs/dodgem.md`).
+
 ## Mirrored clips
 
 Some clips are made at load by mirroring another, so they are in neither the `.bbmodel` nor the glTF. `mirroredClips` in `const.npc.ts` lists each by the clip it mirrors, and `NPCs` builds them with `mirrorClip` (`service/clips.ts`).

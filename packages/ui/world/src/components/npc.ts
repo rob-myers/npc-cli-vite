@@ -1169,6 +1169,7 @@ const npcCannotLookForClip: Record<string, string | undefined> = {
   sit_rub_chin: "not while sitting",
   sit_shrug: "not while sitting",
   sit_toilet: "not while sitting",
+  sit_toilet_upright: "not while sitting",
   sit_lean_forward: "not while sitting",
   lie: "not while lying",
   lie_stretch: "not while lying",

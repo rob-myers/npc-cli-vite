@@ -21,6 +21,8 @@ Each tick, after the npcs' (`w.e.addKeyedTick`), it sets `w.npc.boxes`: by npcKe
 | `passer` | Every half croucher, and one lowered for someone (`w.npc.loweredFor`) | A full crouch, `w.npc.lowerFor`, rising `backSecs` after (`docs/combat.md`) |
 | `heed` | The player, unless `dodgem heed` says otherwise for an npc | They walk round them, below |
 
+**Sat on a toilet**, off the navmesh with no agent, so no box: `dodgem` places a sensor before each toilet someone sits at, gone when they get up or are removed, a runtime decor rect never saved (`{decorKey}#front-sensor`, `meta.collider`, `noPersist`), 0.2m to 1m ahead, 1m wide (`frontSensorBox`). Whilst anyone stands in it, whoever sits there sits up into `sit_toilet_upright`, leaning again `poseConfig.holdSecs` after it empties (`onFrontSensor`, `syncSitUp`). No tick: only its enter and exit events.
+
 The World keeps the wall halves, `syncWallAhead` and `lowerNearWalls` in `NPCs.tsx`, so a body never shows through a wall, dodgem or not.
 
 Heed overrides are kept per map in `/shared/pred` (`dodgemRules`), so they outlive a hot reload. What they last heeded is kept in the module: lost to a hot reload, it is found again.
