@@ -857,6 +857,12 @@ export const pullConfig = {
   highBed: 0.8,
   /** Metres at least from a seat it stands, so its lean misses their head */
   sitReach: 0.8,
+  /** Metres from one standing it stands, so its hands reach their arm hanging at their side */
+  standReach: 0.55,
+  /** Metres one standing is pulled unless told, as far as the navmesh lets them */
+  by: 0.7,
+  /** Metres within which it strafes to where it pulls from, facing them, rather than turning round and back */
+  strafeWithin: 1.5,
   /**
    * Metres at most to the navmesh: `across` from their chest beside their bed, else that side is not clear.
    * `end` from their hips past their feet. `along` towards their feet, when neither those nor its end is clear

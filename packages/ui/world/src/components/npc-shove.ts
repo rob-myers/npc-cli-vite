@@ -233,18 +233,25 @@ export function canBeShoved(npc: Npc) {
  * `npc` stumbles up to `by` metres along `dir`, jolted first. A wall shortens it, and whoever they meet ends it.
  * Driven by hand, hard pinned, braking to a stop. Whom they meet is knocked on — see `planStumble`
  */
-async function stumble(
+export async function stumble(
   w: UseStateRef<WorldState>,
   npc: Npc,
   dir: Geom.VectJson,
-  { by, byKey, knocks = false, need = 0, depth = 0, fallAt }: StumbleOpts,
+  { by, byKey, knocks = false, need = 0, depth = 0, fallAt, leads, jolted = false }: StumbleOpts,
 ) {
   npc.rejectAll(Error("shoved"));
   const { anim } = npc;
   const way = stumbleWay(npc, dir);
   /** Crouched, they stay so: slower, in their crouch's gait */
   const level = anim.crouchLevel;
-  const { length, met, way: pushed, knocksOn, metNeed, doors } = planStumble(w, npc, dir, { by, knocks, need, depth });
+  const {
+    length,
+    met,
+    way: pushed,
+    knocksOn,
+    metNeed,
+    doors,
+  } = planStumble(w, npc, dir, { by, knocks, need, depth, leads });
   w.events.next({ key: "npc-shoved", npcKey: npc.key, by: byKey, down: fallAt !== undefined, way });
   /** Stood with little room, they brace in place instead: a stumble's lean would take them through what stops them */
   const brace = level === 0 && length < shoveConfig.braceUnder;
@@ -277,7 +284,7 @@ async function stumble(
   anim.stopSecs = 0;
   try {
     const t0 = w.gameTime.now();
-    if (jolt !== null && (brace || length > 0.05)) anim.setPose(jolt, { force: true });
+    if (jolt !== null && !jolted && (brace || length > 0.05)) anim.setPose(jolt, { force: true });
     if (length > 0.05) {
       openDoors(w, npc, doors, { x: npc.point.x + pushed.x * length, y: npc.point.y + pushed.y * length });
       /** Set off at `speed`, keeping it up, then braking hard to rest `length` on: no long creep on stalled feet */
@@ -296,7 +303,7 @@ async function stumble(
         const [dx, dz] = [pushed.x * (along - done), pushed.y * (along - done)];
         const slid = moveAlongSurface(w.nav.navMesh, nodeRef, [x, 0, z], [x + dx, 0, z + dz], npc.queryFilter);
         [npc.position.x, npc.position.z, nodeRef, done] = [slid.position[0], slid.position[2], slid.nodeRef, along];
-        if (loop !== null && !brace && t >= shoveConfig.joltSecs && u < 1 && anim.pose !== loop)
+        if (loop !== null && !brace && (jolted || t >= shoveConfig.joltSecs) && u < 1 && anim.pose !== loop)
           anim.setPose(loop, { force: true });
         if (loop !== null && anim.pose === loop) {
           const pace = Math.max(speed * (1 - u ** 3), stumblePaceMin);
@@ -358,9 +365,9 @@ function planStumble(
   w: UseStateRef<WorldState>,
   npc: Npc,
   dir: Geom.VectJson,
-  { by, knocks = false, need = 0, depth = 0 }: Omit<StumbleOpts, "byKey">,
+  { by, knocks = false, need = 0, depth = 0, leads }: Omit<StumbleOpts, "byKey">,
 ): Omit<ReturnType<typeof roomToStumble>, "room"> & { knocksOn: boolean; metNeed: number } {
-  const { met, way, room, length: ahead, doors } = roomToStumble(w, npc, dir, Math.max(by, need));
+  const { met, way, room, length: ahead, doors } = roomToStumble(w, npc, dir, Math.max(by, need), leads);
   const metNeed = Math.max(0, need - ahead);
   const knocksOn = met !== null && canBeShoved(met) && (knocks || metNeed > 0) && depth < maxKnockOns;
   if (met === null || knocksOn === false) return { length: ahead, met, way, knocksOn, metNeed, doors };
@@ -372,7 +379,7 @@ function planStumble(
  * How far `npc` may stumble along `dir`, up to `by` (less crouched), and which way: slid along walls, and short of whom they meet first.
  * `room` is how far the walls alone allow. A shut door they may open is passed, and listed in `doors`
  */
-function roomToStumble(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson, by: number) {
+function roomToStumble(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson, by: number, leads?: Npc) {
   if (npc.anim.crouchLevel !== 0) by *= shoveConfig.crouchedKeep;
   const { point } = npc;
   // slid along the navmesh, so a push grazing a wall runs along it: a door they may open passes, else stops them
@@ -388,6 +395,7 @@ function roomToStumble(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson,
   let met: null | Npc = null;
   for (const other of w.npc.near.inReach(npc.key, 0)) {
     if (other.anim.dead === true || other.anim.fall != null) continue; // a body is stepped over
+    if (other === leads) continue;
     const [dx, dz] = [other.position.x - point.x, other.position.z - point.y];
     const along = dx * way.x + dz * way.y;
     const gap = npc.agentRadius + other.agentRadius;
@@ -497,6 +505,10 @@ type StumbleOpts = {
   depth?: number;
   /** How far through the stumble they stop to fall, `0` to `1`, if knocked down */
   fallAt?: number;
+  /** Who walks ahead of them as they stumble, e.g. pulling them: never met */
+  leads?: Npc;
+  /** Already lurching, e.g. pulled off a seat: straight into the loop */
+  jolted?: boolean;
 };
 
 /** A stumble loop's least pace as they come to rest: its feet never freeze mid-step */

@@ -41,13 +41,13 @@ import { padded, parked } from "./pred";
  * act scp-106 attack:kate
  * act mtf-0 mimic:mtf-2
  * act mtf-0 mimic:scp-1000 secs:0.5
- * act scp-682 shove:d-0
- * act scp-682 shove:d-0 down
- * act scp-682 shove:d-0 kill
- * act scp-682 shove:d-0 wait
- * act scp-682 shove:d-0 by:2
- * act scp-106 oust:kate
- * act scp-106 oust:kate smooth
+ * act scp-682 push:d-0
+ * act scp-682 push:d-0 down
+ * act scp-682 push:d-0 kill
+ * act scp-682 push:d-0 wait
+ * act scp-682 push:d-0 by:2
+ * act scp-106 pull:kate
+ * act scp-106 pull:kate smooth
  * act patrol test-patrol npc:guard-0 watch:rob
  * act patrol cycle:$( pick 4 ) npcs:$( [] guard-{0..1} ) say:""
  * ```
@@ -94,12 +94,13 @@ export async function act(ct: JshCli.RunArg) {
 /** `act <verb> <npc> …`, else `act <npc> <verb>:<value> …` as the args that verb takes */
 function parseAct([first, ...rest]: string[]) {
   if (first !== undefined && npclessVerbs.has(first)) return { verb: first, npcKey: undefined, args: rest };
-  if (first !== undefined && Object.hasOwn(verbs, first)) return { verb: first, npcKey: rest[0], args: rest.slice(1) };
-  // as `act scp-682 shove d-0`: the doer, then the verb
-  if (rest[0] !== undefined && Object.hasOwn(verbs, rest[0]))
-    return { verb: rest[0], npcKey: first, args: rest.slice(1) };
+  if (first !== undefined && Object.hasOwn(verbs, verbOf(first)))
+    return { verb: verbOf(first), npcKey: rest[0], args: rest.slice(1) };
+  // as `act scp-682 push d-0`: the doer, then the verb
+  if (rest[0] !== undefined && Object.hasOwn(verbs, verbOf(rest[0])))
+    return { verb: verbOf(rest[0]), npcKey: first, args: rest.slice(1) };
   for (const [i, arg] of rest.entries()) {
-    const [verb, value] = [arg.slice(0, arg.indexOf(":")), arg.slice(arg.indexOf(":") + 1)];
+    const [verb, value] = [verbOf(arg.slice(0, arg.indexOf(":"))), arg.slice(arg.indexOf(":") + 1)];
     if (arg.includes(":") && Object.hasOwn(shorthands, verb)) {
       return { verb, npcKey: first, args: [...shorthands[verb](value), ...rest.toSpliced(i, 1)] };
     }
@@ -107,7 +108,15 @@ function parseAct([first, ...rest]: string[]) {
   return { verb: undefined, npcKey: first, args: rest };
 }
 
+/** A verb by any of its names: `oust` is `pull`, `shove` is `push` */
+function verbOf(word: string) {
+  return verbAliases[word] ?? word;
+}
+
 /** `act <npc> <verb>:<value>`: the args each verb takes `value` as */
+/** Old names of verbs, still taken */
+const verbAliases: Record<string, string> = { oust: "pull", shove: "push" };
+
 const shorthands: Record<string, (value: string) => string[]> = {
   attack: (value) => [`at:${value}`],
   avoid: (value) => [`from:${value}`],
@@ -119,8 +128,8 @@ const shorthands: Record<string, (value: string) => string[]> = {
   hide: (value) => [`from:${value}`],
   mimic: (value) => [`as:${value}`],
   nudge: (value) => [`from:${value}`],
-  oust: (value) => [`at:${value}`],
-  shove: (value) => [`at:${value}`],
+  pull: (value) => [`at:${value}`],
+  push: (value) => [`at:${value}`],
 };
 
 /** Verbs taking several npcs, planned together */
@@ -310,23 +319,25 @@ const verbs: Record<string, Verb> = {
     await resumable(ctx, (signal) => run(w, { npcKey: ctx.npcKey, at, signal }));
   },
   /**
-   * `at:<npcKey> [smooth]`: walks up and pulls `at`, sat or lying, off onto the floor, stumbling to their feet.
-   * Lying, `smooth` gets them up without flailing, off a top bunk sliding down feet first.
+   * `at:<npcKey> [by:<m>] [smooth]`: walks up and pulls `at` its way, else off their seat, bed or doable onto the floor, stumbling.
+   * Standing, `by` metres (0.7). Sat or lying, `by` more once up. Lying, `smooth` gets them up without flailing.
    * Paused or killed as it walks up, it stops. The pull plays out
    */
-  async oust(ctx, opts) {
+  async pull(ctx, opts) {
     if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
     const { w } = ctx.ct;
     const at = w.npc.get(opts.at).key;
     ctx.npcKeys.push(at); // so a pause or kill stops them too
     const smooth = opts.smooth === true;
-    await resumable(ctx, (signal) => w.e.oust({ npcKey: ctx.npcKey, at, smooth, signal }));
+    const by = opts.by === undefined ? undefined : Number(opts.by);
+    if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
+    await resumable(ctx, (signal) => w.e.pull({ npcKey: ctx.npcKey, at, by, smooth, signal }));
   },
   /**
-   * `at:<npcKey> [by:<m>] [down] [kill] [wait]`: walks up and shoves `at` away, `by` metres (1), else `down` knocks them over, `kill` dead.
+   * `at:<npcKey> [by:<m>] [down] [kill] [wait]`: walks up and pushes `at` away, `by` metres (1), else `down` knocks them over, `kill` dead.
    * Ends as it lands, else `wait` for its effect
    */
-  async shove(ctx, opts) {
+  async push(ctx, opts) {
     if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
     const by = opts.by === undefined ? undefined : Number(opts.by);
     if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");

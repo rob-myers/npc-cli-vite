@@ -37,7 +37,13 @@
     - the victim morphs into one of 2a or 2b
     - scp-049-2a / 2b (zombies): one shared clip, grab and claw or bite
   - ✅ scp-096 (shy guy): maul, a frenzied flurry, the victim torn down
-  - 🚧 scp-106 (old man): grab and drag the victim into portal
+  - ✅ scp-106 (old man): slash, shove into a portal, follow, come out of another
+    - ✅ attack a victim lying or sat: pulled off onto the navmesh first (`pullOff`): 035, 049-2, 096, 106
+      - the attacker's hands don't stay on the victim's arm (`tickGrasp` targets kept clear of its body)
+    - scp-017 should possess them where they sit or lie
+    - scp-049 should touch them where they sit or lie
+    - review 106 stepping over the victim lying in the portal (`anim.lying`, `overBody.on` by hand)
+    - audio: slash, portal open and shut, falling in, the haul
   - scp-1000 (bigfoot): slam or crush
   - scp-1471 (dog-like): ghost when line-of-sight
   - scp-173 (statue): neck snap, held as one frame
@@ -48,7 +54,8 @@
 
 - lockstep should support player better
 - ❌ drop fast strafe?
-- minimal audio extension
+- 🚧 minimal audio extension
+  - 🚧 SCP
 - go through console warns
 - lie look puts head back down when look behind
 - icon to indicate stand/half-crouch/crouch also for mobile toggle
@@ -56,7 +63,7 @@
 - SkipNet avoidance ui: succinct tooltips
   - ideally discard some inputs
   - could try to remove some Phasers parameters
-- try extending physics bodies a bit
+- ✅ try extending physics bodies a bit
 - 🚧 fix for multiple tabs open overwriting saves
 - support basic multi-move: when multiple selected non-last-picked go to same room
 - support `spawn mtf-2 scp-106 at:$( pick 2 )`
@@ -64,11 +71,16 @@
 - wasd player doesn't intersect others but saw planned movement intersect heads
   - is player dynamic sensor only used by wasd?
 - player has key for resetting focal length to short
-- improve hitting animations i.e. can we eliminate "generic part"
 - instability of many nearby npcs post-redirect-around-scp-1471-in-doorway-fix
 - ✅ support `act scp-035 attack:kate` e.g. via scrubbed face after
 - saw wasd avoidance oscillation against follower
 - can we absorb shuffle into move?
+
+- improve hitting animations i.e. can we eliminate "generic part"
+- phaser -> phaser, pistol, shotgun, smg, rifle
+  - remove phaser attachments
+  - everything needs ammo
+  - no charge up for pistol
 
 After vid:
 

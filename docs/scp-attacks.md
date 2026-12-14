@@ -7,11 +7,11 @@ The code is `components/npc-shove.ts`, the per-npc state and its per-frame work 
 ## The shove
 
 ```sh
-act scp-682 shove:d-0          # done as the hands land
-act scp-682 shove:d-0 wait     # done once its effect is over
-act scp-682 shove:d-0 by:2     # stronger: stumbles up to 2m
-act scp-682 shove:d-0 down     # knocked over, alive
-act scp-682 shove:d-0 kill     # knocked over, dead
+act scp-682 push:d-0          # done as the hands land, `shove:` its old name
+act scp-682 push:d-0 wait     # done once its effect is over
+act scp-682 push:d-0 by:2     # stronger: stumbles up to 2m
+act scp-682 push:d-0 down     # knocked over, alive
+act scp-682 push:d-0 kill     # knocked over, dead
 ```
 
 1. **Clips.** It waits for the lazy clips (`w.npc.untilLazyClips`), loading them if need be. Suppressed, it fails `lazy clips suppressed`.
@@ -108,22 +108,28 @@ scp-096 screams, sprints at them and tears them down dead (`npc-scp-096.ts`, `ma
 - **Calm.** However it ends, it gives back its own clips, pace and radius.
 - **Paused or killed** before the seize, it calms, no harm done, and `act` begins again once resumed. After, they die all the same. Killed mid-sprint it runs on a few steps as it slows.
 
-## Pulled off
+## Pulled
 
 ```sh
-act scp-106 oust:kate
+act rob pull:kate              # `oust:` its old name
+act rob pull:kate by:2         # standing, dragged 2m; sat or lying, 2m more once up
 ```
 
-One sat or lying is pulled off onto the floor first (`pullOff`, `npc-attack.ts`, `pullConfig`): by scp-035's mask, a 049-2's claw, scp-096 and scp-106 (`pairOf`'s `pull`). jsh `act … oust:` does it alone.
+One sat, lying or at a doable, e.g. a shower or basin, is pulled off onto the floor first (`pullOff`, `npc-attack.ts`, `pullConfig`): by scp-035's mask, a 049-2's claw, scp-096 and scp-106 (`pairOf`'s `pull`). jsh `act … pull:` does it alone, and pulls one standing free too (`free`).
+
+- **Standing.** At a doable, they are hauled to `w.e.besideDoable`'s spot beside it, as when sat, with no drop. Free, they stay put till dragged. Still stumbling, e.g. just pushed, they are not pullable.
+- **Dragged.** Standing, the rest of `by` (`pullConfig.by` unless told) past where they land: sat or lying, `by` more once up (`drag`). They stumble towards it as a push's victim does (`stumble`, with `leads`, so it is never met), and it walks backwards ahead of them, its hands still on them, as far as it has room behind.
+- **No wall nor shut door between.** Free, their way is the nearest to the puller's with 0.8m clear straight before them (`slidesTo`, the npc's `openDoorsFilter`). It steps in to where it pulls from only along a clear straight line, else it is out of reach, e.g. kept out of a full `max-walkers` room.
+- **Its walk up.** Within `strafeWithin` of where it pulls from, it faces them and strafes there, rather than turning round and back.
 
 - **Where.** Their way off goes from their chest, since lying they are off to one side of their place: towards the side `w.e.besideDoable` picks. Lying, it is square across the bed from beside their chest, within `reach.across` of the navmesh. Neither side clear there, they are pulled off its end instead, unless it is high: see Off the end. Only then are they taken across by their legs, as far as `reach.along` towards their feet, as their arms may meet the next bed. The attacker stands at the first of the navmesh along it, where they land, those there asked to step aside (`clearSpot`). Sat, it stands at least `sitReach` from the seat, so its lean misses their head. With no room behind it, it stands aside instead, so they end clear of it: on their held arm's side, else `freeArmGap` further off, as their free arm flails. Short of it by more than `standSlack`, e.g. sent elsewhere, it is out of reach. Else it steps the rest of the way in as it takes hold.
-- **Up meanwhile**, e.g. respawned, it lets go: jsh says they are no longer sat or lying.
+- **Moved meanwhile**, e.g. respawned, it lets go: jsh says they are no longer where they were.
 - **The grip.** It stows a drawn phaser, and theirs, lowers psi and plays `attack_yank`, taking hold at `grabSecs`. Its hands reach for their wrist and elbow each tick (`tickGrasp`), each hand the point on its own side, elbows out, kept before it and to that side (`graspConfig`). Each keeps the point it first took, so neither jumps as their forearm turns.
 - **Sat.** They are slid down to where they land over `pullSecs`, no faster than the stumble stands them, so never sinking into the seat, facing as they were, stumbling the way they are pulled (`stumbleWay`).
 - **Lying.** `attack_pulled_off_victim` (mirrored for their right) holds their chest still, so the code moves them along their way off alone, in three stages: rolled onto their side as it takes hold (`rollSecs`) and dragged to the bed's edge (`edgeSecs`, `edgeIn`), legs swung down there (`sitSecs`), then stood and stepped out. They fall from the bed's height as they stand, faster as they go, landing at `landSecs` as the clip's knees buckle. Then they ease into standing at rest, their origin and facing taking over the clip's root as it fades (`standFrom`). Meanwhile their select ring and shadow follow their body, not their origin (`anim.bodyAt`).
 - **A high bed**, e.g. a top bunk (`highBed`): it reaches up, upright (`attack_yank_up`), and they land with knees bent deeper (`attack_pulled_off_high_victim`).
 - **Off the end**, e.g. a double bed: it takes both their ankles and drags them on their back, feet first (`attack_pulled_off_end_victim`, no mirror, no `smooth`). Their hips lead, held still by the clip, to `reach.end` past their feet. It lets go as their legs drop over the end. They sit on it, then stand facing it.
-- **Smooth.** `act … oust:kate smooth` gets them up without flailing (`attack_pulled_off_smooth_victim`). Off a high bed they sit on its edge, then slide down feet first, lowered eased rather than dropped (`attack_pulled_off_slip_victim`). Each lying clip's timings are its own (`pullConfig.ways`).
+- **Smooth.** `act … pull:kate smooth` gets them up without flailing (`attack_pulled_off_smooth_victim`). Off a high bed they sit on its edge, then slide down feet first, lowered eased rather than dropped (`attack_pulled_off_slip_victim`). Each lying clip's timings are its own (`pullConfig.ways`).
 - It steps back as it pulls, on the navmesh alone, never into a wall. Lying, as far as they are dragged to the edge, so its hands keep theirs. Sat, clear of them by both radii (`backGap`). Then they are back in the crowd, stood.
 - **Paused or killed** as it walks up, it stops, and `act` begins again once resumed. Once it yanks, the pull plays out.
 

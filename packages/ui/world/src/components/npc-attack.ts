@@ -1,14 +1,14 @@
 import type { UseStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
-import { graspConfig, pullConfig, shoveConfig } from "../const.npc";
+import { gaitStride, graspConfig, pullConfig, shoveConfig } from "../const.npc";
 import { bodyOf } from "../service/corpse-body";
 import { eased } from "../service/fade";
 import { bodyPart } from "../service/phaser-beam";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { HitImpact, NpcAnimation } from "./npc-animation";
-import { approach, canBeShoved, glide, stumbleWay, unpin } from "./npc-shove";
+import { approach, canBeShoved, glide, stumble, stumbleWay, unpin } from "./npc-shove";
 import type { State as WorldState } from "./World";
 
 /** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
@@ -60,42 +60,54 @@ export async function strikeNow(
 }
 
 /**
- * `npcKey` pulls `at`, sat or lying, off onto the floor beside their seat or bed: `act … oust:`.
+ * `npcKey` pulls `at` a step its way, else off their seat, bed or doable onto the floor beside it: `act … pull:`.
  * Only the walk up may be paused or killed: the pull plays out
  */
-export async function oust(w: UseStateRef<WorldState>, { npcKey, at, smooth, signal }: JshCli.OustOpts) {
+export async function pull(w: UseStateRef<WorldState>, { npcKey, at, by: pullBy, smooth, signal }: JshCli.PullOpts) {
   await w.npc.untilLazyClips();
   const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
-  if (by === victim) throw Error("cannot oust themself");
-  if (victim.anim.posture === "stand") throw Error(`${at}: not sat or lying`);
+  if (by === victim) throw Error("cannot pull themself");
+  if (victim.anim.hurt !== null || victim.anim.dead) throw Error(`${at}: hurt or dead`);
+  if (w.npc.npcToDoable[at] == null && !canBeShoved(victim)) throw Error(`${at}: not pullable now, e.g. stumbling`);
   await by.anim.attack.acting; // e.g. a shove still following through
-  const pulled = await whileActing(by.anim, pullOff(w, by, victim, signal, smooth), victim);
-  if (!pulled) throw Error(`${at}: no longer sat or lying`);
+  const pulled = await whileActing(by.anim, pullOff(w, by, victim, signal, { smooth, free: true, by: pullBy }), victim);
+  if (!pulled) throw Error(`${at}: no longer where they were`);
 }
 
 /**
- * `by` pulls `victim`, sat or lying, off onto the floor beside their seat or bed, to attack there.
- * Facing as they were, they stumble to their feet the way they are pulled, from the front, side or back.
- * Stood already, or up before it takes hold, nothing: it returns whether it pulled them. Once `signal` aborts as it walks up, it stops.
- * Lying, `smooth` gets them up without flailing, from a high bed sliding down feet first
+ * `by` pulls `victim` off their seat, bed or doable onto the floor beside it, e.g. to attack there.
+ * Facing as they were, they stumble the way they are pulled, from the front, side or back. `free`, one at no doable is pulled a step too.
+ * Else, or moved before it takes hold, nothing: it returns whether it pulled them. Once `signal` aborts as it walks up, it stops.
+ * Lying, `smooth` gets them up without flailing, from a high bed sliding down feet first.
+ * Standing, they are pulled `by` metres, `pullConfig.by` unless told. Sat or lying, `by` more once up
  */
-export async function pullOff(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal, smooth = false) {
+export async function pullOff(
+  w: UseStateRef<WorldState>,
+  by: Npc,
+  victim: Npc,
+  signal?: AbortSignal,
+  { smooth = false, free = false, by: pullBy }: { smooth?: boolean; free?: boolean; by?: number } = {},
+) {
   const { anim } = victim;
-  const doable = w.npc.npcToDoable[victim.key];
-  if (anim.posture === "stand" || doable == null || anim.hurt !== null || anim.dead) return false;
-  /** Whether they are still on the seat or bed it set out for */
-  const still = () => anim.posture !== "stand" && w.npc.npcToDoable[victim.key] === doable;
-  const p = await planPull(w, by, victim, doable, smooth);
+  const doable = w.npc.npcToDoable[victim.key] ?? null;
+  if (anim.hurt !== null || anim.dead || (doable === null && !(free && canBeShoved(victim)))) return false;
+  /** Whether they are still at the doable it set out for, else still free to pull */
+  const still = () => (doable === null ? canBeShoved(victim) : w.npc.npcToDoable[victim.key] === doable);
+  const p = await planPull(w, by, victim, doable, { smooth, by: pullBy });
   if (!(await takeHold(w, p, still, signal))) return false;
   // from here it plays out, a pause or kill held till they land
-  await haul(w, p);
-  if (p.lying) await standFrom(w, victim);
-  anim.bodyAt = null;
-  if (p.lying) labelOver(victim, null);
+  if (doable !== null) {
+    await haul(w, p);
+    if (p.lying) await standFrom(w, victim);
+    anim.bodyAt = null;
+    if (p.lying) labelOver(victim, null);
+    w.npc.placeNpcAt(victim, w.npc.getClosestPoly(p.lying ? victim.point : p.land, 0.5)); // back in the crowd
+    unpin(w, victim);
+    // lying, eased into already. Dragged on, the stumble's loop takes over instead
+    if (!p.lying && p.drag === 0) anim.setPose(anim.restKey, { force: true, fade: shoveConfig.recoverSecs });
+  }
+  if (p.drag > 0) await drag(w, p, doable !== null);
   letGo(p); // stood
-  w.npc.placeNpcAt(victim, w.npc.getClosestPoly(p.lying ? victim.point : p.land, 0.5)); // back in the crowd
-  unpin(w, victim);
-  if (!p.lying) anim.setPose(anim.restKey, { force: true, fade: shoveConfig.recoverSecs }); // lying, eased into already
   await w.e.wait(graspConfig.secs);
   return true;
 }
@@ -122,27 +134,38 @@ type PullPlan = {
   way: (typeof pullConfig.ways)[keyof typeof pullConfig.ways];
   /** Lying, the arm its hands take, as the clip draws it out: pulled off their left, their left */
   part: null | "leftforearm" | "rightforearm" | "leftshin";
+  /** Metres it then drags them, stood, walking backwards — see `drag` */
+  drag: number;
 };
 
 /** Where `victim`, on `doable`, goes off it, where `by` stands to pull them, and the clips they play. Else it throws */
-async function planPull(w: UseStateRef<WorldState>, by: Npc, victim: Npc, doable: string, smooth: boolean) {
+async function planPull(
+  w: UseStateRef<WorldState>,
+  by: Npc,
+  victim: Npc,
+  doable: null | string,
+  { smooth, by: pullBy }: { smooth: boolean; by?: number },
+) {
   const chest = victim.group?.getObjectByName("chest")?.getWorldPosition(new THREE.Vector3());
   const body = chest === undefined ? victim.point : { x: chest.x, y: chest.z };
   const grKey = w.npc.npcToRoom.get(victim.key)?.grKey;
-  const beside = await w.e.besideDoable(body, by.point, grKey, doable, bodyOf(victim), victim.key);
+  const beside =
+    doable === null ? by.point : await w.e.besideDoable(body, by.point, grKey, doable, bodyOf(victim), victim.key);
   if (beside == null) throw Error("not pullable");
-  const { backGap, highBed, sitReach } = pullConfig;
-  const lying = victim.anim.posture === "lie";
+  if (grKey !== undefined && !roomFor(w, grKey, [by, victim])) throw w.e.roomFull(by); // a full floor they would join
+  const { backGap, highBed, sitReach, standReach } = pullConfig;
+  const [lying, standing] = [victim.anim.posture === "lie", victim.anim.posture === "stand"];
   /** On a high bed, e.g. a top bunk, it reaches up for them, and they land deeper */
   const high = lying && victim.position.y > highBed;
-  const off = wayOff(w, victim, body, beside, high);
+  const off = standing ? stepTowards(victim, body, beside, doable !== null) : wayOff(w, victim, body, beside, high);
   if (off === null) throw Error("not pullable: neither side of the bed is clear");
   const { dir, land, left, from, end } = off;
   /** Lying, the clip off its side, mirrored for their right */
   const side = `attack_pulled_off${high ? (smooth ? "_slip" : "_high") : smooth ? "_smooth" : ""}` as const;
   const way = pullConfig.ways[end ? "attack_pulled_off_end" : side];
-  /** Sat, metres back from where they land it stands, then steps back as it pulls, clear of them once in the crowd */
-  const standBack = lying ? 0 : Math.max(0, sitReach - Math.hypot(land.x - from.x, land.y - from.y));
+  const reach = standing ? standReach : sitReach;
+  /** Sat or standing, metres back from where they land it stands, then steps back as it pulls, clear of them once in the crowd */
+  const standBack = lying ? 0 : Math.max(0, reach - Math.hypot(land.x - from.x, land.y - from.y));
   /** Metres clear of them it ends, so the crowd need not part them */
   const clear = by.agentRadius + victim.agentRadius + backGap;
   /** Lying, metres they are dragged towards it, to the edge: it backs off as far, so its hands keep theirs */
@@ -161,7 +184,11 @@ async function planPull(w: UseStateRef<WorldState>, by: Npc, victim: Npc, doable
       : `attack_stumble_${stumbleWay(victim, dir)}_victim`;
   const part = end ? "leftshin" : lying ? (left ? "leftforearm" : "rightforearm") : null;
   const yank = high ? yankUpClip : yankClip;
-  return { by, victim, lying, end, body, dir, land, from, stand, far, yank, clip, way, part } satisfies PullPlan;
+  /** Standing, the rest of `by` past where they land beside their doable, if any. Else as told */
+  const drag = standing
+    ? Math.max(0, (pullBy ?? pullConfig.by) - Math.hypot(land.x - from.x, land.y - from.y))
+    : (pullBy ?? 0);
+  return { by, victim, lying, end, body, dir, land, from, stand, far, yank, clip, way, part, drag } satisfies PullPlan;
 }
 
 /**
@@ -171,12 +198,18 @@ async function planPull(w: UseStateRef<WorldState>, by: Npc, victim: Npc, doable
 async function takeHold(w: UseStateRef<WorldState>, p: PullPlan, still: () => boolean, signal?: AbortSignal) {
   const { by, victim, stand } = p;
   clearSpot(w, stand, p.dir, [by, victim]);
-  await w.e.move({ npcKey: by.key, to: stand, shuffle: false }).catch((e) => {
-    if (signal?.aborted === true) throw e; // else stopped short, near enough, or sent elsewhere
-  });
+  /** Within reach of its spot already, it walks nowhere: it steps in as it takes hold. Near it, it faces them and strafes there */
+  const toStand = by.distanceTo(stand);
+  const [there, strafe] = [toStand <= pullConfig.standSlack && slidesTo(by, stand), toStand < pullConfig.strafeWithin];
+  if (strafe) await by.look({ at: p.body }).catch(() => {});
+  if (!there)
+    await w.e.move({ npcKey: by.key, to: stand, shuffle: false, strafe }).catch((e) => {
+      if (signal?.aborted === true) throw e; // else stopped short, near enough, or sent elsewhere
+    });
   signal?.throwIfAborted(); // e.g. paused as it got there
   if (!still()) return false; // e.g. got up meanwhile
-  if (by.distanceTo(stand) > pullConfig.standSlack) throw Error(`${by.key}: out of reach of ${victim.key}`);
+  if (by.distanceTo(stand) > pullConfig.standSlack || !slidesTo(by, stand))
+    throw Error(`${by.key}: out of reach of ${victim.key}`); // e.g. kept out of a full room, a wall or shut door between
   if (by.isMoving()) by.anim.startIdle({ force: true });
   w.npc.clearMomentum(by); // a walk cut short keeps its target: else it walks on the spot once let go
   await by.look({ at: p.body }).catch(() => {}); // their chest, which their roll barely moves
@@ -252,6 +285,36 @@ async function haul(w: UseStateRef<WorldState>, p: PullPlan) {
   }
   if (yankAction !== null) yankAction.timeScale = 1;
   unpin(w, by);
+}
+
+/**
+ * Stood, `victim` stumbles `p.drag` towards `by`, as far as it has room behind, its hands still on them.
+ * It walks backwards ahead of them, keeping its distance, paced to how fast they come. Off a seat or bed they are `jolted` already
+ */
+async function drag(w: UseStateRef<WorldState>, p: PullPlan, jolted: boolean) {
+  const { by, victim, dir } = p;
+  const room = roomAlong(w, by.point, dir, p.drag);
+  if (room < 0.05) return;
+  const [gx, gz] = [by.position.x - victim.position.x, by.position.z - victim.position.z];
+  by.setHardPin(true);
+  by.anim.setPose("backwards", { force: true });
+  const action = by.anim.mixer.clipAction(by.clips.backwards);
+  let ended = false;
+  const stumbled = stumble(w, victim, dir, { by: room, byKey: by.key, leads: by, jolted }).finally(
+    () => (ended = true),
+  );
+  let t = w.gameTime.now();
+  while (!ended) {
+    await w.npc.nextTick();
+    const [x, z] = [victim.position.x + gx, victim.position.z + gz];
+    const dt = Math.max(1e-3, w.gameTime.now() - t);
+    const speed = Math.hypot(x - by.position.x, z - by.position.z) / dt;
+    [by.position.x, by.position.z, t] = [x, z, w.gameTime.now()];
+    action.timeScale = (speed * by.clips.backwards.duration) / gaitStride.backwards;
+  }
+  await stumbled;
+  unpin(w, by);
+  by.anim.setPose(by.anim.restKey, { force: true, fade: graspConfig.secs });
 }
 
 /** Its hands come off them as its rest fades in, so its arms blend straight there */
@@ -414,6 +477,33 @@ async function stepTo(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, s
   }
 }
 
+/** Standing, their way off is to `toward`, beside their doable `at` one. Free, they stay put till dragged towards it */
+function stepTowards(victim: Npc, body: Geom.VectJson, toward: Geom.VectJson, at: boolean) {
+  const ry = Math.atan2(toward.y - body.y, toward.x - body.x);
+  const [{ x, y }, reach] = [victim.point, pullConfig.standReach];
+  /** Free, the way nearest `toward` with room for it to stand, never through a wall or shut door */
+  const ways = Array.from({ length: at ? 1 : freeTurns + 1 }, (_, i) => {
+    const turn = ry + (Math.ceil(i / 2) * (i % 2 === 0 ? 1 : -1) * Math.PI) / freeTurns;
+    return { x: Math.cos(turn), y: Math.sin(turn) };
+  });
+  const dir = ways.find((d) => at || slidesTo(victim, { x: x + d.x * reach, y: y + d.y * reach })) ?? ways[0];
+  return { dir, land: at ? toward : victim.point, left: false, from: victim.point, end: false };
+}
+
+/** Whether room `grKey`'s `maxWalkers` leaves space for each of `npcs` not yet counted on its floor */
+function roomFor(w: UseStateRef<WorldState>, grKey: Geomorph.GmRoomKey, npcs: Npc[]) {
+  const room = w.gmRoomGraph.getNode(grKey);
+  if (room?.type !== "room" || room.maxWalkers === null) return true;
+  const walkers = w.e.walkersIn(grKey);
+  return walkers.size + npcs.filter((npc) => !walkers.has(npc.key)).length <= room.maxWalkers;
+}
+
+/** Whether `npc` could slide straight to `to` on the navmesh: no wall, nor a shut door, between */
+function slidesTo(npc: Npc, to: Geom.VectJson) {
+  const slide = npc.getSlideResult({ x: to.x - npc.position.x, y: to.y - npc.position.z }, npc.openDoorsFilter);
+  return slide !== null && Math.hypot(slide.groundPoint.x - to.x, slide.groundPoint.y - to.y) < edgeStep;
+}
+
 /** Metres along unit `dir` from `from`, at most `far`, still on the navmesh */
 function roomAlong(w: UseStateRef<WorldState>, from: Geom.VectJson, dir: Geom.VectJson, far: number) {
   let t = 0;
@@ -574,6 +664,9 @@ export type Attack = {
 
 /** Metres a step, looking for the navmesh's edge */
 const edgeStep = 0.05;
+
+/** Ways tried either side of its own, pulling one standing free, over a half turn */
+const freeTurns = 8;
 
 /** Metres a step aside, looking for room behind, and along a bed, looking for a clear side */
 const [asideStep, alongStep] = [0.1, 0.25];
