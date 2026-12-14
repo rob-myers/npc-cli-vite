@@ -237,6 +237,7 @@ See `docs/workers.md`.
 - Use `tty-1` alone, never more ttys, debug processes included.
 - Before a query spawns or moves npcs, count down: `await __devMcp.getState().countdown(3, "spawning kate, rob")`. It throws if the user acts meanwhile: wait, then try again.
 - Place npcs as play would. `w.npc.spawn` skips a room's `max-walkers`, so check `w.e.admitWalker(grKey, npcKey, false)` first, and put them outside a full room. Else results are wrong.
+- Test where the user can see: in the player's room, else light the test room first (`w.e.setRoomLit(grKey, true)`), and put it out after.
 - Prototype in a tty. Keep what is reusable as exports of `packages/cli/src/jsh/world/*_mcp.ts`.
 - Separately, `web-mcp-tools.ts` offers the ttys to a browser agent through WebMCP, once switched on in the main menu (`docs/mcp.md`, WebMCP).
 - Whilst Claude drives it, a banner at the top of the page says "mcp testing".

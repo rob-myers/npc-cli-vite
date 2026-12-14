@@ -91,8 +91,6 @@ export type NpcUniforms = {
   rise: THREE.UniformNode<"float", number>;
   /** Their body below this bind-pose height is never stippled, e.g. scp-017 darkening from the feet. `0` none */
   solid: THREE.UniformNode<"float", number>;
-  /** How white their border is, `0` black to `1` white — see `service/npc-outline` */
-  outlineColorRatio: THREE.UniformNode<"float", number>;
 };
 
 export type NpcMaterial = NpcUniforms & {
@@ -214,7 +212,7 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   // nothing; that alpha also scales `r` back under it, which only ever costs mask the
   // caption is covering anyway
   const maskMrt = mrt({
-    npcMask: selectAs(isMain, vec4(maskAmount, 0, maskAmount.mul(u.outlineColorRatio), 1), vec4(0, 1, 0, label.a)),
+    npcMask: selectAs(isMain, vec4(maskAmount, 0, 0, 1), vec4(0, 1, 0, label.a)),
   });
   // attached only whilst the scene pass declares the extra output — see `syncOutlineMask`
   material.mrtNode = w.view.npcMaskMrt === null ? null : maskMrt;
@@ -252,7 +250,6 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     stipple: uniform(0),
     rise: uniform(0),
     solid: uniform(0),
-    outlineColorRatio: uniform(0),
   };
 }
 

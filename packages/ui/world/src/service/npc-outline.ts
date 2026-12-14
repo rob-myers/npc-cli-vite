@@ -7,8 +7,8 @@ export type NpcMaskMrt = ReturnType<typeof mrt>;
 export const npcOutlineUid = crypto.randomUUID();
 
 /**
- * The scene pass's extra output, whence the borders — npcs write their coverage into `r`, and into `b` that
- * times how white their border is (`outlineColorRatio`), everyone else writes nothing — bar an npc's own label, which marks itself in `g` as a caption the
+ * The scene pass's extra output, whence the borders — npcs write their coverage into `r`, everyone
+ * else writes nothing — bar an npc's own label, which marks itself in `g` as a caption the
  * border may not paint over (see `NPCs.createMaterials`).
  *
  * BLENDED, which no MRT output but `output` itself is by default: unblended each fragment REPLACES
@@ -77,14 +77,10 @@ export function applyNpcOutline(
     // is our occluder's rather than theirs. Decor and obstacles draw before the npcs and depth-
     // write, holing the mask; a wall writes no depth and dims it instead
     const strength = float(0).toVar();
-    /** How white the border is: `b` is `r` times their `outlineColorRatio` */
-    const white = float(0).toVar();
     for (const [dx, dy] of ringTaps) {
       const at = screenUV.add(onePx.mul(outlineWidth).mul(vec2(dx, dy)));
       const behindNpc = step(sceneDepth.sample(at).r.sub(depthBias), sceneDepth.r);
-      const tap = npcMask.sample(at);
-      strength.assign(strength.max(tap.r.mul(behindNpc)));
-      white.assign(white.max(tap.b.mul(behindNpc)));
+      strength.assign(strength.max(npcMask.sample(at).r.mul(behindNpc)));
     }
 
     // Npc beside us and next to none here — RELATIVE, so it survives whatever scaled the mask down.
@@ -95,9 +91,7 @@ export function applyNpcOutline(
     // `strength` again for the alpha: the border dims exactly as the npc does, and stays away where
     // there is no npc within reach — `rim` being 1 out there
     const amount = rim.mul(strength).mul(outlineAlpha).mul(caption.oneMinus());
-    // a ratio is a grey as seen, so linear for the mix: else `0.3` reads nearly white
-    const border = mix(outlineColor, whiteColor, white.div(strength.max(maskFloor)).min(1).pow(2.2));
-    return vec4(mix(frame.rgb, border, amount), frame.a);
+    return vec4(mix(frame.rgb, outlineColor, amount), frame.a);
   })();
 }
 
@@ -111,8 +105,6 @@ export function syncNpcOutlineWidth(pixelRatio: number, pxPerMetre: number): voi
 }
 
 const outlineColor = /* @__PURE__ */ color("#000");
-/** The border of an npc whose `outlineColorRatio` is `1`, e.g. scp-017 */
-const whiteColor = /* @__PURE__ */ color("#fff");
 /** How opaque the border is — part-transparent, so what it sits on still reads through it */
 const outlineAlpha = 0.8;
 /** Half-width (CSS px) of the border, i.e. how far out we look for npc pixels */

@@ -94,8 +94,6 @@ async function leapIn(w: UseStateRef<WorldState>, by: Npc, victim: Npc, t0: numb
   const middle = middleOf(victim);
   /** The way into them: it turns to face it as it rises, or leaps. Within them it takes their facing */
   const into = by.anim.bearingOf({ x: middle.x, y: middle.z });
-  /** Their border's ratio, and its */
-  const [theirs, its] = [victim.outlineColorRatio.value, by.outlineColorRatio.value];
   /** When it crosses into them */
   const across: readonly [number, number] = climbs ? crossSecs : leapSecs;
   await during(w, by, t0, across[1], clip, (t) => {
@@ -107,7 +105,6 @@ async function leapIn(w: UseStateRef<WorldState>, by: Npc, victim: Npc, t0: numb
     by.rotation.y = by.anim.face.target = ry0 + deltaAngle(ry0, into) * up;
     sizeTo(by, 1 - leapt);
     by.drawLabel({ opacity: 1 - leapt }); // it becomes them
-    victim.outlineColorRatio.value = theirs + (its - theirs) * leapt; // bordered as it is, so both read in the dark
   });
 }
 
@@ -228,7 +225,6 @@ function setRate(victim: Npc, key: AnimationClipKey, rate: number, time?: number
 function letGo(victim: Npc) {
   victim.anim.setEyes("open");
   victim.rise.value = 0;
-  victim.syncSkinTraits(); // their own border back
   if (victim.anim.hurt === null) victim.anim.setPose(victim.anim.restKey, { force: true });
 }
 
