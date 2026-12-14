@@ -30,6 +30,7 @@ export default function NpcShadows() {
         let [i, j] = [0, 0];
         const pocket = w.portals?.pocket;
         for (const npc of Object.values(w.n)) {
+          if (npc.group === null) continue; // its mesh not yet mounted, see `groupRef`
           // in a pocket, seen through its portal: the slot is the portal's
           const portalKey = pocket?.size ? pocket.get(npc.key) : undefined;
           if (portalKey !== undefined) {

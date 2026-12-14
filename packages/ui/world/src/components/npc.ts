@@ -569,6 +569,7 @@ export class Npc {
     this.rotation = this.skinnedMesh.rotation;
     this.anim.mixer = new THREE.AnimationMixer(group);
     this.anim.setGroup(group);
+    this.w.shadows?.onTick(); // its shadow waits on its mesh
 
     this.resolve.spawn("spawned");
 
