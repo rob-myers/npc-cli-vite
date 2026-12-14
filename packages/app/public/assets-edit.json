@@ -19421,7 +19421,7 @@
             "e": 4.4875,
             "f": 4.5175
           },
-          "meta": {"extra--021--shower": true, "do:as-walker": true}
+          "meta": {"extra--021--shower": true}
         },
         {
           "symbolKey": "extra--025--plant",
@@ -65627,8 +65627,7 @@
             "transform": [1, 0, 0, 1, 18.845, 0.375],
             "direction": {"x": 1, "y": 0},
             "obstacleId": 117,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         }
       ],
@@ -71336,8 +71335,7 @@
             "transform": [0, -1, -1, 0, 4.125, 5.155],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 11,
-            "y": null,
-            "as-walker": true
+            "y": null
           }
         }
       ],

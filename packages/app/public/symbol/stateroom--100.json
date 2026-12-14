@@ -28,7 +28,7 @@
         {
           "id": "3dec940f-0e2e-468f-a664-626629009492",
           "name": "couch-and-chairs--006 y=0.4",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": -1, "b": 0, "c": 0, "d": -1, "e": 34.8, "f": 120},
           "type": "symbol",
@@ -40,7 +40,7 @@
         {
           "id": "9a21874a-0c85-4ee7-b874-c3b6aa25b14d",
           "name": "extra--003--chair y=0.4 do:underTable",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 0, "b": -1, "c": 1, "d": 0, "e": 20.2, "f": 207},
           "type": "symbol",
@@ -52,7 +52,7 @@
         {
           "id": "2d8e0694-a81a-4d69-bc02-badf6b126158",
           "name": "extra--001--fresher y=0.65",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {
             "a": -1,
@@ -71,7 +71,7 @@
         {
           "id": "8fe63e61-39a2-48ae-99b7-4dbbe02617b1",
           "name": "extra--002--fresher y=0.5",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {
             "a": -1,
@@ -89,8 +89,8 @@
         },
         {
           "id": "4b652dd6-3411-406e-992f-90cbc0fc9589",
-          "name": "extra--021--shower do:as-walker",
-          "locked": false,
+          "name": "extra--021--shower",
+          "locked": true,
           "visible": true,
           "transform": {
             "a": -1,
@@ -109,7 +109,7 @@
         {
           "id": "3815a406-2a0d-4db8-9e18-1e7a86f73eac",
           "name": "extra--025--plant seed=1",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 32.7, "f": 4},
           "type": "symbol",

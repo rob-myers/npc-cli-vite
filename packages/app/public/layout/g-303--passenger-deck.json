@@ -4125,7 +4125,6 @@
         "transform": [1, 0, 0, 1, 18.845, 0.375],
         "obstacleId": 117,
         "y": 0.01,
-        "as-walker": true,
         "gmId": -1,
         "grKey": "g-1r-1",
         "roomId": -1
