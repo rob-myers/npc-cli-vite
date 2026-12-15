@@ -100,12 +100,30 @@ export const defaultCameraMaxDistance = isTouchDevice() ? 20 : 24;
 export const defaultPlayerKey = "rob";
 /** Each gun kind: hands it is held in, rounds a load holds (seconds of beam for `continuous`), and their ammo */
 export const gunConfig = {
-  phaser: { hands: 1, capacity: 5, ammo: "cell", fire: "single", everySecs: 0, reloadSecs: 1.5 },
-  pistol: { hands: 1, capacity: 8, ammo: "9mm", fire: "single", everySecs: 0, reloadSecs: 1.2 },
-  smg: { hands: 2, capacity: 30, ammo: "9mm", fire: "auto", everySecs: 0.125, reloadSecs: 1.8 },
-  shotgun: { hands: 2, capacity: 5, ammo: "shell", fire: "single", everySecs: 0, reloadSecs: 2.5 },
-  rifle: { hands: 2, capacity: 10, ammo: ".45", fire: "single", everySecs: 0, reloadSecs: 2 },
-  lightning: { hands: 1, capacity: 10, ammo: "cell", fire: "continuous", everySecs: 0.15, reloadSecs: 1.5 },
+  phaser: { hands: 1, capacity: 5, ammo: "cell", fire: "single", everySecs: 0, reloadSecs: 1.5, kick: 0.015, shake: 0 },
+  pistol: { hands: 1, capacity: 8, ammo: "9mm", fire: "single", everySecs: 0, reloadSecs: 1.2, kick: 0.07, shake: 0 },
+  smg: { hands: 2, capacity: 30, ammo: "9mm", fire: "auto", everySecs: 0.125, reloadSecs: 1.8, kick: 0.035, shake: 0 },
+  shotgun: {
+    hands: 2,
+    capacity: 5,
+    ammo: "shell",
+    fire: "single",
+    everySecs: 0,
+    reloadSecs: 2.5,
+    kick: 0.18,
+    shake: 0,
+  },
+  rifle: { hands: 2, capacity: 10, ammo: ".45", fire: "single", everySecs: 0, reloadSecs: 2, kick: 0.1, shake: 0 },
+  lightning: {
+    hands: 1,
+    capacity: 10,
+    ammo: "cell",
+    fire: "continuous",
+    everySecs: 0.15,
+    reloadSecs: 1.5,
+    kick: 0.006,
+    shake: 0.03,
+  },
 } as const satisfies Record<
   GunKind,
   {
@@ -116,6 +134,10 @@ export const gunConfig = {
     fire: "single" | "auto" | "continuous";
     everySecs: number;
     reloadSecs: number;
+    /** Radians the forearm kicks up per shot, at most */
+    kick: number;
+    /** Radians the gun shakes whilst firing */
+    shake: number;
   }
 >;
 

@@ -54,8 +54,6 @@
 
 - lockstep should support player better
 - ❌ drop fast strafe?
-- 🚧 minimal audio extension
-  - 🚧 SCP
 - go through console warns
 - lie look puts head back down when look behind
 - icon to indicate stand/half-crouch/crouch also for mobile toggle
@@ -67,7 +65,7 @@
 - 🚧 fix for multiple tabs open overwriting saves
 - support basic multi-move: when multiple selected non-last-picked go to same room
 - support `spawn mtf-2 scp-106 at:$( pick 2 )`
-- light-theme needs to be darker?
+- ✅ light-theme needs to be darker?
 - wasd player doesn't intersect others but saw planned movement intersect heads
   - is player dynamic sensor only used by wasd?
 - player has key for resetting focal length to short
@@ -76,11 +74,11 @@
 - saw wasd avoidance oscillation against follower
 - can we absorb shuffle into move?
 
-- improve hitting animations i.e. can we eliminate "generic part"
 - phaser -> phaser, pistol, shotgun, smg, rifle
   - remove phaser attachments
   - everything needs ammo
   - no charge up for pistol
+- improve hitting animations i.e. can we eliminate "generic part"
 
 After vid:
 
@@ -177,6 +175,11 @@ After vid:
   - hips, stomach, chest -> stunned
 
 ### Unorganised Bugs
+
+- BUG `watch rob with:d-5` does nothing whilst d-5 sits, presumably lying too
+- BUG a lowered long gun pierces a nearby obstacle, e.g. a shotgun
+  - seen at the navmesh's edge, pushing on to make more progress
+  - unchecked guess: the lowered hold's obstacle checks (`swingHit`) still take the phaser's length
 
 ### Worker
 

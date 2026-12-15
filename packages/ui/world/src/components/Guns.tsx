@@ -152,7 +152,9 @@ export default function Guns() {
         const y = tip === null ? gunY(npc) : tip.y;
         const bearing = geomService.getThreeRotationY(tz - az, tx - ax);
         const from = hip && tip !== null ? { x: tip.x, y: tip.z } : { x, y: z };
-        return { from, bearing, y, pitch: hip ? 0 : (arm.pitch ?? 0) }; // undefined in an entry from before hmr
+        const rc = anim.recoil; // none on an npc from before hmr
+        // undefined in an entry from before hmr
+        return { from, bearing: bearing + (rc?.yaw ?? 0), y, pitch: (hip ? 0 : (arm.pitch ?? 0)) + (rc?.pitch ?? 0) };
       },
       aimRay(npcKey, out) {
         const aim = state.aimOf(npcKey);
@@ -401,7 +403,7 @@ export default function Guns() {
         arm.hitAt = null;
         arm.met = new Map();
         state.sync();
-        if (npc !== undefined) state.muzzleFlash(npc, arm);
+        if (npc !== undefined) state.kick(npc, arm);
         w.events.next({ key: "gun-fired", by: npcKey });
         return true;
       },
@@ -961,6 +963,11 @@ export default function Guns() {
           flash: false,
         });
       },
+      kick(npc, arm) {
+        const { kick, shake } = gunConfig[arm.look?.kind ?? "phaser"];
+        npc.anim.kickRecoil(kick, shake);
+        state.muzzleFlash(npc, arm);
+      },
       muzzleFlash(npc, arm) {
         const kind = arm.look?.kind ?? "phaser";
         const size = gunLooks[kind].flash;
@@ -1066,7 +1073,7 @@ export default function Guns() {
           shot.spreading = false;
           w.r3f?.invalidate();
         });
-        state.muzzleFlash(npc, arm);
+        state.kick(npc, arm);
         w.events.next({ key: "gun-fired", by: npc.key });
         if (dst === undefined) return;
         /** Aimed at a point, the line from the muzzle through it meets no part of them: it passes there */
@@ -1761,6 +1768,8 @@ export type State = GunUniforms & {
   writeImpacts(): void;
   /** An impact or muzzle flash to draw, the oldest dropped past `MAX_IMPACTS` */
   addBurst(burst: Landed): void;
+  /** As a shot leaves: their gun's recoil, and its muzzle flash */
+  kick(npc: Npc, arm: ArmEntry): void;
   /** A muzzle flash at their gun's muzzle as a shot leaves, sized by its kind: none for a phaser */
   muzzleFlash(npc: Npc, arm: ArmEntry): void;
   /** By npcKey: whoever is armed, or whose gun or beam still fades */

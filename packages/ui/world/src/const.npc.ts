@@ -553,6 +553,12 @@ export const supportConfig = {
   elbow: { ahead: 1, up: -0.7, out: 0.3 },
 } as const;
 
+/**
+ * A gun's kick, a critically damped spring of `rate` per second. The upper arm takes `upper` of it, the forearm the rest.
+ * A shake lasts `shakeSecs` after a shot, fading over its last `fadeSecs`
+ */
+export const recoilConfig = { rate: 16, upper: 0.4, shakeSecs: 0.2, fadeSecs: 0.1, shakeHz: 17 } as const;
+
 /** A "no": the head turns one way then the other `turns` times, `rad` at most, in `secs`. Over `1`, `slowing` gives the later turns more of the time */
 export const headShakeConfig = { secs: 0.75, turns: 1, rad: 0.45, slowing: 1.6 } as const;
 

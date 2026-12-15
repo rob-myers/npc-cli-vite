@@ -537,7 +537,13 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
 | `rifle` | a bullpup: the mag behind the grip, a carry handle, a scope if `meta.scope` | 2 | one ray |
 | `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`. Continuous: held, it fires every `everySecs` (0.15), each shot spending that many of its 10 seconds and re-aimed, so the beam follows whom it touches. It hums whilst firing (`humWhilst` in jsh `sounds`). The bar shows seconds, e.g. `7.4s` |
 
-`gunConfig` in `const.env` gives each its hands, capacity, ammo, fire (`single`, `auto`, `continuous`), `everySecs` and `reloadSecs`. `gunLooks` gives its beam style, colour and muzzle flash. Capacity, ammo and reloading are not used yet.
+`gunConfig` in `const.env` gives each its hands, capacity, ammo, fire (`single`, `auto`, `continuous`), `everySecs`, `reloadSecs`, `kick` and `shake`. `gunLooks` gives its beam style, colour and muzzle flash.
+
+- **Recoil.** Each shot kicks the right forearm up by about its kind's `kick` radians, and shakes it by `shake` for a while (`w.guns.kick`, `anim.kickRecoil`).
+  - The shotgun kicks hardest (0.18) and the phaser barely. The lightning gun shakes whilst it fires.
+  - The kick is a critically damped spring (`recoilConfig` in `const.npc`), settled in about 0.3s, so an smg's burst climbs and settles once it stops.
+  - `tickRecoil` turns the upper arm by `upper` of it and the forearm by the rest, after the arm aims and before the left hand reaches the gun. It puts them back next tick, as `support` does.
+  - The red dot and the next shot follow it: `aimOf` adds its pitch and yaw.
 
 - **Every npc a ray meets is shot**, once a shot each, e.g. a shotgun kills two side by side. Each is given its own outcome (`ray: "side"`, see [Deciding outcomes](#deciding-outcomes)).
   - Any ray meeting someone ends on them, its own ring there, glancing off armour too (`spreadOn`, `shotRay`, `arm.spreadHit`).

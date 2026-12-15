@@ -29,6 +29,7 @@ import {
   npcMaterialConfig,
   npcScale,
   poseConfig,
+  recoilConfig,
   sitArmVia,
   sitTurn,
   stanceConfig,
@@ -189,6 +190,8 @@ export class NpcAnimation {
     base: [new THREE.Quaternion(), new THREE.Quaternion()],
     wrote: [new THREE.Quaternion(), new THREE.Quaternion()],
   };
+  /** Their gun's kick and shake, which the right arm and the aim take on — see `tickRecoil` */
+  recoil = newRecoil();
   /** Lain, a look whilst no arm aims: the head turns to `at` by `weight`, eased towards `on` — see `lookLain` */
   lieLook = { on: false, weight: 0, at: new THREE.Vector3() };
   /** Their breathing: `amount` eases to `on`, and `phase` is in breaths — see `tickBreath` */
@@ -628,6 +631,14 @@ export class NpcAnimation {
   /** A roll in bed is still fading in */
   isRolling() {
     return this.w.gameTime.now() - this.rolledAt < lieRoll.secs;
+  }
+
+  /** Kicks their gun up by about `kick` radians, and shakes it by `shake` for a while */
+  kickRecoil(kick: number, shake: number) {
+    const rc = (this.recoil ??= newRecoil()); // none on an npc from before a hot reload
+    rc.speed += kick * recoilConfig.rate * Math.E; // peaks at `kick`
+    if (shake > 0) [rc.shake, rc.shakeFor] = [shake, recoilConfig.shakeSecs];
+    this.w.r3f?.invalidate();
   }
 
   /** Their seat is under a table: marked `meta.underTable` */
@@ -1490,6 +1501,7 @@ export class NpcAnimation {
     putBack(this.square?.stomach ?? null); // after the blade's, as it writes before
     this.putBackArm("left", this.support);
     this.putBackArm(this.clutch?.side ?? "left", this.clutch);
+    this.putBackArm("right", this.recoil); // after the clutch's, as it writes after
     undoOverBody(this.overBody);
     this.tickLieLook(delta);
     this.tickSquare(delta);
@@ -1497,6 +1509,7 @@ export class NpcAnimation {
     this.tickBlade(delta);
     this.tickTurn(delta);
     this.tickAimArm();
+    this.tickRecoil(delta);
     /** Their room is dark, so nothing of them is drawn: what is only for show waits — see `docs/frame-cost.md` */
     const shown = this.npc.hidden !== true;
     if (shown) this.tickSupport(delta);
@@ -1798,6 +1811,44 @@ export class NpcAnimation {
     if (look.on === false && look.weight === 0) return;
     look.weight = THREE.MathUtils.clamp(look.weight + (look.on ? delta : -delta) / upperFadeSecs, 0, 1);
     if (look.weight > 0 && look.weight < 1) this.w.r3f?.invalidate(); // still on its way
+  }
+
+  /** After the right arm aims, it pitches up by the kick, and shakes: before the left hand reaches the gun */
+  tickRecoil(delta: number) {
+    const rc = this.recoil;
+    if (rc === undefined || (rc.value === 0 && rc.speed === 0 && rc.shakeFor === 0)) return;
+    const { rate, upper: share, fadeSecs, shakeHz } = recoilConfig;
+    // exact for a critically damped spring
+    const [e, lead] = [Math.exp(-rate * delta), (rc.speed + rate * rc.value) * delta];
+    [rc.value, rc.speed] = [(rc.value + lead) * e, (rc.speed - lead * rate) * e];
+    if (Math.abs(rc.value) < 1e-4 && Math.abs(rc.speed) < 1e-3) [rc.value, rc.speed] = [0, 0];
+    rc.shakeFor = Math.max(0, rc.shakeFor - delta);
+    const amp = rc.shake * Math.min(1, rc.shakeFor / fadeSecs);
+    const t = 2 * Math.PI * shakeHz * (rc.secs += delta);
+    [rc.pitch, rc.yaw] = [rc.value + amp * Math.sin(t), 0.7 * amp * Math.sin(1.37 * t + 1)];
+    this.w.r3f?.invalidate();
+
+    const [upper, fore] = this.upper.bones;
+    const parent = upper?.bone.parent;
+    if (parent == null || fore === undefined) return;
+    parent.updateWorldMatrix(true, false);
+    upper.bone.updateWorldMatrix(false, true);
+    const side = tmpRecoilSide.set(0, -1, 0).transformDirection(fore.bone.matrixWorld).cross(yAxis);
+    if (side.lengthSq() < 1e-6) return; // the forearm upright
+    rc.base[0].copy(upper.bone.quaternion);
+    rc.base[1].copy(fore.bone.quaternion);
+    const turn = tmpRecoilTurn.setFromAxisAngle(side.normalize(), rc.pitch);
+    turn.premultiply(tmpRecoilYaw.setFromAxisAngle(yAxis, rc.yaw));
+    /** Each bone's share of the world turn, in its parent's frame */
+    const frame = rotationOf(parent, tmpRecoilFrame);
+    const part = tmpRecoilPart.identity().slerp(turn, share);
+    upper.bone.quaternion.premultiply(tmpRecoilLocal.copy(frame).invert().multiply(part).multiply(frame));
+    frame.multiply(upper.bone.quaternion);
+    part.identity().slerp(turn, 1 - share);
+    fore.bone.quaternion.premultiply(tmpRecoilLocal.copy(frame).invert().multiply(part).multiply(frame));
+    rc.wrote[0].copy(upper.bone.quaternion);
+    rc.wrote[1].copy(fore.bone.quaternion);
+    rc.written = true;
   }
 
   /** Lit more in the player's room, eased in and out as either changes room — see `theme.npcs.sameRoom`. Never the player or the dead */
@@ -2435,6 +2486,26 @@ const tmpToAt = new THREE.Vector3();
 const tmpAlign = new THREE.Quaternion();
 const tmpHeld = { left: new THREE.Vector3(), right: new THREE.Vector3() };
 const tmpSupport = new THREE.Vector3();
+const tmpRecoilSide = new THREE.Vector3();
+const tmpRecoilTurn = new THREE.Quaternion();
+const tmpRecoilYaw = new THREE.Quaternion();
+const tmpRecoilFrame = new THREE.Quaternion();
+const tmpRecoilPart = new THREE.Quaternion();
+const tmpRecoilLocal = new THREE.Quaternion();
+
+/** The forearm's kick `value` and its `speed`, and `pitch` and `yaw` with the shake. `base` and `wrote` as `support`'s */
+const newRecoil = () => ({
+  value: 0,
+  speed: 0,
+  shake: 0,
+  shakeFor: 0,
+  secs: 0,
+  pitch: 0,
+  yaw: 0,
+  written: false,
+  base: [new THREE.Quaternion(), new THREE.Quaternion()],
+  wrote: [new THREE.Quaternion(), new THREE.Quaternion()],
+});
 
 /**
  * The air in their lungs, `0` to `1`, at `phase` of a breath. In by muscle, a smooth rise.
