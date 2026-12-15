@@ -23,7 +23,7 @@ import "./world-hud.css";
 import { deltaAngle } from "maath/misc";
 import { AnimatePresence, type MotionValue, motion, useDragControls, useMotionValue } from "motion/react";
 import { memo, useContext, useEffect, useReducer, useRef, useState } from "react";
-import { type AmmoKind, ammoCarry, type ItemKind } from "../const.env";
+import { type AmmoKind, ammoCarry, gunConfig, type ItemKind } from "../const.env";
 import { type GunIconKey, gunIconConfig, gunIcons, gunStowedIcons } from "../service/gun-icon";
 import { beamStyles, defaultLook, type GunLook } from "../service/gun-look";
 import { type GunKind, gunColors, isGunKind } from "../service/gun-model";
@@ -775,7 +775,7 @@ export default function WorldHud() {
               {ammoOrder
                 .filter((ammo) => (spares[ammo] ?? 0) > 0)
                 .map((ammo, i) => {
-                  const count = spares[ammo] ?? 0;
+                  const count = Math.floor(spares[ammo] ?? 0);
                   return slot(
                     3 + state.getItems().length + i,
                     {
@@ -1369,7 +1369,7 @@ const AmmoIcon = memo(function AmmoIcon({ ammo }: { ammo: AmmoKind }) {
     <svg className={iconClass} style={iconStyle("ammo")} viewBox="0 0 64 64" aria-label={`${ammo} ammo`}>
       {xs.map((x, i) =>
         roundParts(ammo, x, w).map(({ d, fill: [base, light, dark] }, j) => {
-          const id = `hud-ammo-${ammo}-${i}-${j}`;
+          const id = `hud-ammo-${ammo.replace(/\W/g, "")}-${i}-${j}`;
           return (
             <g key={id}>
               <clipPath id={id}>
@@ -1394,7 +1394,7 @@ function roundParts(ammo: AmmoKind, x: number, w: number): { d: string; fill: re
   const [r, cx, foot] = [x + w, x + w / 2, ammoFoot];
   const rect = (x0: number, y0: number, x1: number, y1: number) => `M${x0} ${y1}V${y0}H${x1}V${y1}Z`;
   const rim = { d: rect(x - 0.8, foot - 3, r + 0.8, foot), fill: ammoTones.brassDark };
-  if (ammo === "pistol")
+  if (ammo === "9mm")
     return [
       { d: rect(x, foot - 18, r, foot - 3), fill: ammoTones.brass },
       rim,
@@ -1403,7 +1403,7 @@ function roundParts(ammo: AmmoKind, x: number, w: number): { d: string; fill: re
         fill: ammoTones.copper,
       },
     ];
-  if (ammo === "rifle") {
+  if (ammo === ".45") {
     const [nx, nr] = [cx - w * 0.3, cx + w * 0.3];
     return [
       { d: rect(x, foot - 26, r, foot - 3), fill: ammoTones.brass },
@@ -1469,7 +1469,9 @@ function GunRoundsBadge({ playerKey, kind }: { playerKey: string; kind: GunKind 
           had.rounds === 0 && !infinite ? "text-red-400" : "text-white",
         )}
       >
-        {infinite ? "∞" : `${had.rounds}|${had.spare}`}
+        {infinite
+          ? "∞"
+          : `${gunConfig[kind].fire === "continuous" ? `${had.rounds.toFixed(1)}s` : had.rounds}|${Math.floor(had.spare)}`}
       </span>
       {progress !== null && (
         <motion.span
@@ -1902,13 +1904,13 @@ export type State = {
   watchStrafe(el: null | HTMLDivElement): undefined | (() => void);
 };
 
-const ammoOrder: AmmoKind[] = ["pistol", "shell", "rifle", "cell"];
+const ammoOrder: AmmoKind[] = ["9mm", "shell", ".45", "cell"];
 const ammoFoot = 55;
 /** Where each kind's rounds stand, and how wide each is */
 const ammoLayout: Record<AmmoKind, { xs: number[]; w: number }> = {
-  pistol: { xs: [16, 27.5, 39], w: 9 },
+  "9mm": { xs: [16, 27.5, 39], w: 9 },
   shell: { xs: [16, 34], w: 14 },
-  rifle: { xs: [18, 28, 38], w: 8 },
+  ".45": { xs: [18, 28, 38], w: 8 },
   cell: { xs: [15, 34], w: 15 },
 };
 /** Each material as base, light and dark: brass, copper, a shell's red hull, a cell's steel blue and its fittings */

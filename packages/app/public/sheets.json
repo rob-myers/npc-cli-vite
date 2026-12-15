@@ -729,22 +729,22 @@
       "originalWidth": 14,
       "originalHeight": 12
     },
-    "ammo-cell": {
-      "key": "ammo-cell",
+    "ammo-45": {
+      "key": "ammo-45",
       "rect": {"x": 389, "y": 757, "width": 116, "height": 77},
       "sheetId": 0,
       "originalWidth": 9,
       "originalHeight": 6
     },
-    "ammo-pistol": {
-      "key": "ammo-pistol",
+    "ammo-9mm": {
+      "key": "ammo-9mm",
       "rect": {"x": 507, "y": 757, "width": 116, "height": 77},
       "sheetId": 0,
       "originalWidth": 9,
       "originalHeight": 6
     },
-    "ammo-rifle": {
-      "key": "ammo-rifle",
+    "ammo-cell": {
+      "key": "ammo-cell",
       "rect": {"x": 560, "y": 678, "width": 116, "height": 77},
       "sheetId": 0,
       "originalWidth": 9,

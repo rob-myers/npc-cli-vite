@@ -378,7 +378,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           e.preventDefault();
           return state.setFarLook(true); // raised, it aims too
         }
-        // raised, `m` fires. An automatic fires on whilst it is held
+        // raised, `m` fires. An automatic or continuous gun fires on whilst it is held
         if (e.code === "KeyM") return void (w.guns?.isArmed(state.key) === true && state.pullTrigger());
         // a hand each: by `code`, so wherever a layout puts the letters
         if (moveCodes.has(e.code) === true) {
@@ -478,7 +478,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const raised = w.guns?.isArmed(state.key) === true;
         w.npcFocus?.target(state.key); // lowered, it is raised
         if (raised === false || w.disabled === true) return;
-        if (gunConfig[w.guns.lookOf(state.key).kind].fire === "auto") return state.startAutofire();
+        if (gunConfig[w.guns.lookOf(state.key).kind].fire !== "single") return state.startAutofire();
         if (w.npcFocus?.fire(state.key) === true) w.hud?.fireHint?.fired();
         else state.sayNoShot();
       },
@@ -637,7 +637,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       startAutofire() {
         const fire = () => {
           const gun = w.guns?.isArmed(state.key) === true ? gunConfig[w.guns.lookOf(state.key).kind] : null;
-          if (gun?.fire !== "auto") {
+          if (gun === null || gun.fire === "single") {
             state.stopAutofire = null;
             return;
           }
@@ -888,7 +888,7 @@ export type State = {
   onKeyUp(e: KeyboardEvent): void;
   /** Raised, fires at whom its line crosses, else along it. Lowered, raises it instead, e.g. from the bar's fire button */
   pullTrigger(): void;
-  /** An automatic's: fires now, then every `gunConfig[kind].everySecs` until `releaseTrigger` */
+  /** An automatic or continuous gun's: fires now, then every `gunConfig[kind].everySecs` until `releaseTrigger` */
   startAutofire(): void;
   /** Ends an autofire, whilst it runs */
   stopAutofire: null | (() => void);

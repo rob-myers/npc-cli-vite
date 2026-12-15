@@ -74,7 +74,7 @@ if (opts.decor !== undefined) {
     console.log(`wrote ${file}`);
   }
   for (const kind of ammoKinds) {
-    const file = path.join(opts.decor, `ammo-${kind}.svg`);
+    const file = path.join(opts.decor, `ammo-${kind.replace(/\W/g, "")}.svg`);
     fs.writeFileSync(file, ammoSvg(kind));
     console.log(`wrote ${file}`);
   }
@@ -84,9 +84,9 @@ if (opts.decor !== undefined) {
 function ammoSvg(kind: AmmoKind) {
   const [w, h, inset] = [90, 64, 9];
   const rounds = {
-    pistol: { n: 8, rw: 5.5, rh: 20, body: "#c9a227", tip: "#8f969e", tipH: 6 },
+    "9mm": { n: 8, rw: 5.5, rh: 20, body: "#c9a227", tip: "#8f969e", tipH: 6 },
     shell: { n: 5, rw: 9, rh: 30, body: "#b23a2e", tip: "#c9a227", tipH: 8 },
-    rifle: { n: 6, rw: 7, rh: 36, body: "#c9a227", tip: "#8f969e", tipH: 10 },
+    ".45": { n: 6, rw: 7, rh: 36, body: "#c9a227", tip: "#8f969e", tipH: 10 },
     cell: { n: 3, rw: 15, rh: 34, body: "#6f86a6", tip: "#ffb08a", tipH: 7 },
   }[kind];
   const gap = (w - 2 * inset - 2 * 8 - rounds.n * rounds.rw) / Math.max(1, rounds.n - 1);

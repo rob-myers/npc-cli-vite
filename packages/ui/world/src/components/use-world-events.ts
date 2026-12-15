@@ -28,7 +28,7 @@ import * as persisted from "../service/storage";
 import { backOff, besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
-import { addAmmo, isAmmoKind, roomForAmmo } from "./gun-ammo";
+import { addAmmo, ammoOf, roomForAmmo } from "./gun-ammo";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcAttack from "./npc-attack";
@@ -46,7 +46,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
   const state = useStateRef(
     (): State => ({
       bootedAt: 0,
-      carried: structuredClone(persisted.getWorldStore(w.key).read().carried), // the default is shared
+      carried: persisted.readCarried(w.key),
       changingMap: false,
       handling: new Set(),
       reachedRight: new Set(),
@@ -1924,8 +1924,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           if (npcKey === w.player.key) w.hud?.say(isGunKind(kind) ? "already have one" : "inventory full");
           return false;
         }
-        if (kind === "ammo" && isAmmoKind(def.meta?.ammo) && roomForAmmo(w, npcKey, def.meta.ammo) === 0) {
-          if (npcKey === w.player.key) w.hud?.say(`can carry no more ${def.meta.ammo}`);
+        const ammo = kind === "ammo" ? ammoOf(def.meta?.ammo) : null;
+        if (ammo !== null && roomForAmmo(w, npcKey, ammo) === 0) {
+          if (npcKey === w.player.key) w.hud?.say(`can carry no more ${ammo}`);
           return false;
         }
         const { bounds, meta } = w.decor.runtime.byKey[decorKey];
@@ -1938,9 +1939,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (w.decor.runtime.defByKey[decorKey] !== def || state.hasRoomFor(npcKey, kind) === false) return;
             /** Ammo they had no room for, left in the case */
             let rest = 0;
-            if (kind === "ammo" && isAmmoKind(def.meta?.ammo)) {
-              const count = Number(def.meta.count) || 0;
-              rest = count - addAmmo(w, npcKey, def.meta.ammo, count);
+            if (ammo !== null) {
+              const count = Number(def.meta?.count) || 0;
+              rest = count - addAmmo(w, npcKey, ammo, count);
             } else (state.carried[npcKey] ??= { items: [] }).items.push(structuredClone(def));
             w.decor.remove(decorKey);
             if (rest > 0) w.decor.create({ ...def, meta: { ...def.meta, count: rest } });

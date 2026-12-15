@@ -1,5 +1,5 @@
 import type { UseStateRef } from "@npc-cli/util";
-import { type AmmoKind, ammoCarry, ammoKinds, gunConfig } from "../const.env";
+import { type AmmoKind, ammoAliases, ammoCarry, ammoKinds, gunConfig } from "../const.env";
 import { type GunKind, isGunKind } from "../service/gun-model";
 import { createItemDef } from "../service/storage";
 import type { State as WorldState } from "./World";
@@ -14,12 +14,12 @@ export function roundsOf(w: UseStateRef<WorldState>, npcKey: string): null | Gun
   return { kind, ammo, rounds, capacity, spare: w.e.carried[npcKey]?.ammo?.[ammo] ?? 0 };
 }
 
-/** One round spent: `false` if their gun is empty or they have none. Infinite ammo spends nothing */
-export function spendRound(w: UseStateRef<WorldState>, npcKey: string) {
+/** `amount` spent, a round or seconds of beam, as far as it goes: `false` if their gun is empty or they have none */
+export function spendRound(w: UseStateRef<WorldState>, npcKey: string, amount = 1) {
   const had = roundsOf(w, npcKey);
   if (had === null || had.rounds <= 0) return false;
   if (isInfiniteAmmo(w)) return true;
-  setRounds(w, npcKey, had.rounds - 1);
+  setRounds(w, npcKey, Math.max(0, had.rounds - amount));
   return true;
 }
 
@@ -67,7 +67,9 @@ export function dropAmmo(w: UseStateRef<WorldState>, npcKey: string, ammo: AmmoK
   return w.e.dropItem(npcKey, key);
 }
 
-export const isAmmoKind = (name: unknown): name is AmmoKind => ammoKinds.includes(name as AmmoKind);
+/** An ammo kind by its name, or a gun's that takes it, e.g. `smg` for `9mm`: else `null` */
+export const ammoOf = (name: unknown): null | AmmoKind =>
+  ammoKinds.includes(name as AmmoKind) ? (name as AmmoKind) : (ammoAliases[name as GunKind] ?? null);
 
 /** Whether firing spends nothing: the bar's **ammo** debug */
 export const isInfiniteAmmo = (w: UseStateRef<WorldState>) => w.debug?.hudDebugShown.includes("ammo") === true;
@@ -75,14 +77,17 @@ export const isInfiniteAmmo = (w: UseStateRef<WorldState>) => w.debug?.hudDebugS
 function setRounds(w: UseStateRef<WorldState>, npcKey: string, rounds: number) {
   const def = w.e.gunOf(npcKey);
   if (def === undefined) return;
-  def.meta = { ...def.meta, rounds };
+  def.meta = { ...def.meta, rounds: roundedOf(rounds) };
   w.e.onCarriedChange(npcKey);
 }
 
 function setSpare(w: UseStateRef<WorldState>, npcKey: string, ammo: AmmoKind, count: number) {
   const had = (w.e.carried[npcKey] ??= { items: [] });
-  had.ammo = { ...had.ammo, [ammo]: Math.max(0, count) };
+  had.ammo = { ...had.ammo, [ammo]: Math.max(0, roundedOf(count)) };
   w.e.onCarriedChange(npcKey);
 }
+
+/** To a thousandth, so seconds of beam spent never drift */
+const roundedOf = (amount: number) => Math.round(amount * 1000) / 1000;
 
 export type GunRounds = { kind: GunKind; ammo: AmmoKind; rounds: number; capacity: number; spare: number };

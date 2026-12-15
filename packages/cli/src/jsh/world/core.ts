@@ -1,5 +1,12 @@
 import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both";
-import { type AmmoKind, ammoKinds, type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
+import {
+  type AmmoKind,
+  ammoAliases,
+  ammoKinds,
+  gunConfig,
+  type ItemKind,
+  inventoryConfig,
+} from "@npc-cli/ui__world/const.env";
 import {
   agentConfig,
   npcConfig,
@@ -13,7 +20,7 @@ import {
   skinParts,
 } from "@npc-cli/ui__world/const.npc";
 import { mapGroupsOf } from "@npc-cli/ui__world/geomorph";
-import { isGunKind, kindReach } from "@npc-cli/ui__world/gun-model";
+import { type GunKind, isGunKind, kindReach } from "@npc-cli/ui__world/gun-model";
 import { Task } from "@npc-cli/util";
 import { geomService } from "@npc-cli/util/geom-service";
 import { isStringInt, keys, listOf } from "@npc-cli/util/legacy/generic";
@@ -301,26 +308,47 @@ export async function* events<T extends JshCli.Event = JshCli.Event>(
 }
 
 /**
- * Fires their phaser, raised and targeting first if need be: at whom its line crosses, else along it.
- * `at` aims first, as `aim` does. It stays raised after. See `docs/combat.md`
+ * Fires their gun, raised and targeting first if need be: at whom its line crosses, else along it.
+ * `at` aims first, as `aim` does. It stays raised after. `burst` shots, `everySecs` apart: by default 3 for an
+ * automatic, a second's beam for a continuous gun, else 1. See `docs/combat.md`
  * ```sh
  * fire kate
  * fire at:rob kate
  * fire at:rob kate part:head
+ * fire kate burst:10
  * ```
  */
-export async function fire({ api, args, w }: JshCli.RunArg, opts: AimOpts = api.jsArg(args, { npc: "npcKey" })) {
+export async function fire(
+  { api, args, w }: JshCli.RunArg,
+  opts: AimOpts & { burst?: number } = api.jsArg(args, { npc: "npcKey" }),
+) {
   const npcKeys = namedNpcs({ api, args, w }, opts, true);
-  await Promise.all(
-    npcKeys.map(async (npcKey) => {
-      await aimOne({ api, w }, npcKey, opts, false);
-      await untilRaised({ api, w }, npcKey);
-      if (w.npcFocus.fire(npcKey) === true) return;
-      const why = w.guns.whyNoShot(npcKey);
-      throw Error(`${npcKey}: cannot fire${why === null ? "" : `: ${why}`}`);
-    }),
-  );
+  let stop = () => {};
+  const killed = new Promise<void>((resolve) => void (stop = resolve));
+  const handlers = api.handleStatus({ cleanup: () => stop() });
+  try {
+    await Promise.all(
+      npcKeys.map(async (npcKey) => {
+        await aimOne({ api, w }, npcKey, opts, false);
+        await untilRaised({ api, w }, npcKey);
+        const gun = gunConfig[w.guns.lookOf(npcKey).kind];
+        const shots = Number(opts.burst ?? burstOf[gun.fire] ?? 1);
+        for (let i = 0; i < shots; i++) {
+          if (i > 0 && (await Promise.race([w.e.wait(gun.everySecs).then(() => false), killed.then(() => true)])))
+            throw api.getKillError();
+          if (w.npcFocus.fire(npcKey) === true) continue;
+          const why = w.guns.whyNoShot(npcKey);
+          throw Error(`${npcKey}: cannot fire${why === null ? "" : `: ${why}`}`);
+        }
+      }),
+    );
+  } finally {
+    handlers.dispose();
+  }
 }
+
+/** Shots a `fire` gives by default, by fire mode: a continuous gun's about a second of beam */
+const burstOf: Partial<Record<"single" | "auto" | "continuous", number>> = { auto: 3, continuous: 7 };
 
 /** Waits until their phaser is all the way up, or drawn in. A kill throws */
 async function untilRaised({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string) {
@@ -371,7 +399,8 @@ export async function* fx({ args, w }: JshCli.RunArg) {
  * give phaser to:$( echo medic-{0..5} )
  * give phaser to:kate beam:lightning color:#4cf
  * give smg to:kate
- * give ammo:pistol count:16 to:kate
+ * give ammo:9mm count:16 to:kate
+ * give ammo:shotgun to:kate
  * give laser to:kate
  * give phaser to:kate --plain
  * ```
@@ -388,10 +417,11 @@ export function give(
   } as NonNullable<Parameters<typeof w.guns.setLook>[1]>;
   const restyled = Object.keys(look).length > 0;
 
-  if (opts.ammo !== undefined && ammoKinds.includes(opts.ammo as AmmoKind) === false)
-    throw Error(`ammo: expected one of ${ammoKinds.join(", ")}`);
+  const ammo = opts.ammo === undefined ? null : ammoOf(opts.ammo);
+  if (opts.ammo !== undefined && ammo === null)
+    throw Error(`ammo: expected one of ${ammoKinds.join(", ")}, or a gun, e.g. smg`);
   for (const npcKey of npcKeys) {
-    if (opts.ammo !== undefined) w.guns.addAmmo(npcKey, opts.ammo as AmmoKind, Number(opts.count ?? 10));
+    if (ammo !== null) w.guns.addAmmo(npcKey, ammo, Number(opts.count ?? 10));
     for (const name of items) {
       if (name === "laser") needGun(w, npcKey);
       if (name === "laser") w.npcFocus.setLaser(npcKey, true);
@@ -414,10 +444,16 @@ type CarryOpts = {
   beam?: string;
   color?: string;
   "--plain"?: boolean;
-  /** Spare rounds of this kind, `count` of them */
-  ammo?: string;
+  /** Spare rounds of this kind, or a gun's that takes it, `count` of them */
+  ammo?: string | number;
   count?: number;
 };
+
+/** An ammo kind by its name, or a gun's that takes it. `ammo:.45` is read as a number */
+function ammoOf(name: string | number): null | AmmoKind {
+  const word = typeof name === "number" ? String(name).replace(/^0(?=\.)/, "") : name;
+  return ammoKinds.includes(word as AmmoKind) ? (word as AmmoKind) : (ammoAliases[word as GunKind] ?? null);
+}
 
 /** Throws unless they carry a gun */
 function needGun(w: JshCli.WorldState, npcKey: string) {

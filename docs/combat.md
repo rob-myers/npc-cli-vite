@@ -487,7 +487,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - With no one met, it fires along the line ([A shot at no one](#a-shot-at-no-one)), at the dot's end if it was cast along this aim. The phaser stays raised, and so does the targeting. Space with the phaser lowered is a far look instead: see `docs/camera.md`.
   - On touch, raised, hold a finger anywhere, then put a second down at least `fireTouchDelayMs` later: it fires where they face, without turning them (`onFireTouch`). Letting go of either ends an smg's autofire. The camera ignores both meanwhile, and a long press opens no menu whilst armed.
   - Focus leaving the World ends an autofire (`releaseTrigger`).
-- **Anyone may target**, through jsh: `aim rob` raises it and targets, `fire rob` fires (aiming first if need be), `lower rob` and `stow rob` put it down or away. Each takes several npcs. An npc's ends when fired or lowered.
+- **Anyone may target**, through jsh: `aim rob` raises it and targets, `fire rob` fires (aiming first if need be; `burst:N` shots `everySecs` apart, by default 3 for an automatic and 7 for a continuous gun), `lower rob` and `stow rob` put it down or away. Each takes several npcs. An npc's ends when fired or lowered.
 - **Decor** stops a shot, as an obstacle does: a quad, bar a switch or a keycard, e.g. a screen or a box on a table (`stopsShots`). Its box is the cuboid drawn. A shot ending on one reports `what: "decor"` and its `decorKey`, in `gun-struck` too. So a box between hides whoever is behind it from a phaser's target.
 - **Aiming at a part.** jsh `aim at:rob kate part:leftarm` targets, and keeps kate aimed at the middle of that part (`w.guns.aimAt`). `at:` a point turns her to it once instead.
   - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (25°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it.
@@ -532,7 +532,7 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
 | `smg` | its long mag forward of the grip | 2 | `bolts`. Held, its fire repeats every `everySecs` (0.125 game seconds) (`startAutofire`, `use-world-player.ts`) |
 | `shotgun` | sawn off: a fat barrel over a wooden pump | 2 | 5 rays fanned out 2° apart, ±4° in all. The middle one is the shot. The others go on, each to its own wall (`castSpread`, in `recast`, `arm.spread`), or the floor if pitched down |
 | `rifle` | a bullpup: the mag behind the grip, a carry handle, a scope if `meta.scope` | 2 | one ray |
-| `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`, as one shot for now |
+| `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`. Continuous: held, it fires every `everySecs` (0.15), each shot spending that many of its 10 seconds and re-aimed, so the beam follows whom it touches. It hums whilst firing (`humWhilst` in jsh `sounds`). The bar shows seconds, e.g. `7.4s` |
 
 `gunConfig` in `const.env` gives each its hands, capacity, ammo, fire (`single`, `auto`, `continuous`), `everySecs`, `reloadSecs` and beam style. Capacity, ammo and reloading are not used yet.
 

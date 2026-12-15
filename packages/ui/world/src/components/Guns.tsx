@@ -627,11 +627,12 @@ export default function Guns() {
       whyNoShot(npcKey) {
         if (state.isDrawnIn(npcKey)) return "blocked";
         if (state.reloading.has(npcKey)) return "reloading";
-        return roundsOf(w, npcKey)?.rounds === 0 ? "empty" : null;
+        return (roundsOf(w, npcKey)?.rounds ?? 1) <= 0 ? "empty" : null;
       },
       spend(npcKey) {
         if (state.reloading.has(npcKey)) return false;
-        if (spendRound(w, npcKey)) return true;
+        const gun = gunConfig[state.lookOf(npcKey).kind];
+        if (spendRound(w, npcKey, gun.fire === "continuous" ? gun.everySecs : 1)) return true;
         w.events.next({ key: "gun-empty", by: npcKey });
         return false;
       },

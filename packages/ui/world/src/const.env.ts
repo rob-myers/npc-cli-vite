@@ -101,16 +101,16 @@ export const defaultPlayerKey = "rob";
 /** Each gun kind: hands it is held in, rounds a load holds (seconds of beam for `continuous`), and their ammo */
 export const gunConfig = {
   phaser: { hands: 1, capacity: 5, ammo: "cell", fire: "single", everySecs: 0, reloadSecs: 1.5, style: "plain" },
-  pistol: { hands: 1, capacity: 8, ammo: "pistol", fire: "single", everySecs: 0, reloadSecs: 1.2, style: "plain" },
-  smg: { hands: 2, capacity: 30, ammo: "pistol", fire: "auto", everySecs: 0.125, reloadSecs: 1.8, style: "bolts" },
+  pistol: { hands: 1, capacity: 8, ammo: "9mm", fire: "single", everySecs: 0, reloadSecs: 1.2, style: "plain" },
+  smg: { hands: 2, capacity: 30, ammo: "9mm", fire: "auto", everySecs: 0.125, reloadSecs: 1.8, style: "bolts" },
   shotgun: { hands: 2, capacity: 5, ammo: "shell", fire: "single", everySecs: 0, reloadSecs: 2.5, style: "plain" },
-  rifle: { hands: 2, capacity: 10, ammo: "rifle", fire: "single", everySecs: 0, reloadSecs: 2, style: "plain" },
+  rifle: { hands: 2, capacity: 10, ammo: ".45", fire: "single", everySecs: 0, reloadSecs: 2, style: "plain" },
   lightning: {
     hands: 1,
     capacity: 10,
     ammo: "cell",
     fire: "continuous",
-    everySecs: 0,
+    everySecs: 0.15,
     reloadSecs: 1.5,
     style: "lightning",
   },
@@ -120,7 +120,7 @@ export const gunConfig = {
     hands: 1 | 2;
     capacity: number;
     ammo: AmmoKind;
-    /** `auto` fires every `everySecs` whilst held */
+    /** `auto` fires every `everySecs` whilst held. `continuous` too, each shot spending `everySecs` of its seconds */
     fire: "single" | "auto" | "continuous";
     everySecs: number;
     reloadSecs: number;
@@ -129,11 +129,17 @@ export const gunConfig = {
   }
 >;
 
+/** Each gun's name as an alias of its ammo kind, e.g. `smg` for `9mm` */
+export const ammoAliases = Object.fromEntries(gunKinds.map((kind) => [kind, gunConfig[kind].ammo])) as Record<
+  GunKind,
+  AmmoKind
+>;
+
 /** A gun's ammo kinds, as `gunConfig[kind].ammo`: carried spare by kind, apart from items */
-export const ammoKinds = ["cell", "pistol", "shell", "rifle"] as const;
+export const ammoKinds = ["cell", "9mm", "shell", ".45"] as const;
 export type AmmoKind = (typeof ammoKinds)[number];
 /** Spare rounds of each ammo kind they can carry at most: seconds of beam for `cell` */
-export const ammoCarry: Record<AmmoKind, number> = { cell: 30, pistol: 60, shell: 20, rifle: 40 };
+export const ammoCarry: Record<AmmoKind, number> = { cell: 30, "9mm": 60, shell: 20, ".45": 40 };
 
 /** What can be carried, and how — see `docs/inventory.md` */
 export const inventoryConfig = {

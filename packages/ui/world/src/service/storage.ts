@@ -3,8 +3,17 @@ import type { LocalStore } from "@npc-cli/util/local-store";
 import { createLocalStore, listLocalStorageKeys, removeLocalStorageKeys } from "@npc-cli/util/local-store";
 import type { CameraModeType } from "../components/CameraControls";
 import type { FadeRoomsMode } from "../components/fade-rooms";
-import { type AmmoKind, defaultBrightness, defaultPlayerKey, type ItemKind, inventoryConfig } from "../const.env";
+import {
+  type AmmoKind,
+  ammoAliases,
+  ammoKinds,
+  defaultBrightness,
+  defaultPlayerKey,
+  type ItemKind,
+  inventoryConfig,
+} from "../const.env";
 import type { ExtraFxKey } from "./extra-fx";
+import type { GunKind } from "./gun-model";
 
 /**
  * Everything a World persists lives under two keys, both scoped by `worldKey`
@@ -163,12 +172,28 @@ const defaultWorldSettings: WorldSettings = {
 /** What they carry: items, `psi`, and spare `ammo` by kind */
 export type Carried = { items: Geomorph.DecorDef[]; psi?: true; ammo?: Partial<Record<AmmoKind, number>> };
 
+/** What a World's npcs carry, as saved: spare ammo saved under a gun's name, e.g. `rifle`, is moved to its kind */
+export function readCarried(worldKey: string) {
+  const carried = structuredClone(getWorldStore(worldKey).read().carried); // the default is shared
+  for (const had of Object.values(carried)) {
+    if (had.ammo === undefined) continue;
+    const ammo: Carried["ammo"] = {};
+    for (const [name, count] of Object.entries(had.ammo)) {
+      const kind = ammoKinds.includes(name as AmmoKind) ? (name as AmmoKind) : ammoAliases[name as GunKind];
+      if (kind !== undefined) ammo[kind] = (ammo[kind] ?? 0) + (count ?? 0);
+    }
+    had.ammo = ammo;
+  }
+  return carried;
+}
+
 /** An item as carried: a quad stood its height off the floor, or a point flat on it */
 export function createItemDef(name: ItemKind, key: string, extra?: Meta): Geomorph.DecorDef {
   const h = inventoryConfig.height[name];
-  const meta = { item: name, h, shown: true, ...extra };
-  /** Ammo is drawn by its kind, e.g. `ammo-shell` */
-  const img = name === "ammo" ? `ammo-${extra?.ammo ?? "pistol"}` : name;
+  const ammo = name === "ammo" ? (ammoAliases[extra?.ammo as GunKind] ?? extra?.ammo ?? "9mm") : undefined;
+  const meta = { item: name, h, shown: true, ...extra, ...(ammo !== undefined && { ammo }) };
+  /** Ammo is drawn by its kind, e.g. `ammo-shell`, `ammo-45` */
+  const img = ammo !== undefined ? `ammo-${String(ammo).replace(/\W/g, "")}` : name;
   return h === undefined
     ? { type: "point", key, img, x: 0, y: 0, scale: inventoryConfig.pointScale, meta }
     : { type: "quad", key, img, transform: [1, 0, 0, 1, 0, 0], meta };

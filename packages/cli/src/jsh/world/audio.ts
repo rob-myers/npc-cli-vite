@@ -15,6 +15,7 @@ import {
   stepSets,
   warmAudio,
 } from "@npc-cli/ui__audio/engine";
+import { gunConfig } from "@npc-cli/ui__world/const.env";
 import { Task } from "@npc-cli/util";
 
 type Foot = {
@@ -492,10 +493,14 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
     case "item-handled":
       heard(e.npcKey) && playAt(w, e.taken ? "take" : "put", e.npcKey, { kind: e.kind, amount: e.floor ? 1 : 0 });
       break;
-    case "gun-fired":
-      // its look shapes it: gun kind and beam style, as a short zap
-      heard(e.by) && playAt(w, "fire", e.by, { amount: 0, look: w.guns?.lookOf(e.by) });
+    case "gun-fired": {
+      if (heard(e.by) === false) break;
+      const look = w.guns?.lookOf(e.by);
+      // a continuous gun hums whilst it fires, let go of once its shots stop. Else its look shapes a short zap
+      if (look !== undefined && gunConfig[look.kind].fire === "continuous") humWhilst(w, e.by);
+      else playAt(w, "fire", e.by, { amount: 0, look });
       break;
+    }
     case "gun-empty":
       heard(e.by) && playAt(w, "empty", e.by);
       break;
@@ -550,6 +555,27 @@ function playAtDoor(w: JshCli.WorldState, key: SfxKey, gdKey: Geomorph.GmDoorKey
   const door = w.door.byKey[gdKey];
   if (door !== undefined) getAudio().sfx(key, { ...heardAt(w, centreOf(door)), voice: voiceOf(door), amount });
 }
+
+/** Holds a continuous gun's hum at `npcKey`, let go of `humSecs` after its last shot */
+function humWhilst(w: JshCli.WorldState, npcKey: string) {
+  const npc = w.n[npcKey];
+  if (npc === undefined) return;
+  const id = `${npcKey}/beam`;
+  getAudio().hold("charge", id, { level: 1, ...heardAt(w, npc.position) });
+  hums.get(id)?.();
+  hums.set(
+    id,
+    w.e.after(humSecs, () => {
+      hums.delete(id);
+      getAudio().release("charge", id);
+    }),
+  );
+}
+
+/** By hold id, the release of a continuous gun's hum, put off by each shot */
+const hums = new Map<string, () => void>();
+/** Game seconds a continuous gun's hum outlasts its last shot */
+const humSecs = 0.25;
 
 function playAt(w: JshCli.WorldState, key: SfxKey, npcKey: string, opts: SfxOpts = {}) {
   const npc = w.n[npcKey];

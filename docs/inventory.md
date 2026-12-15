@@ -178,7 +178,7 @@ A `keycard` may have `meta.door`, a gdKey. Not `meta.gdKey`: Debug's door toggle
 
 ## Ammo
 
-A gun holds `gunConfig[kind].capacity` rounds, the lightning gun seconds of beam. Spares are carried by ammo kind (`ammoKinds`: `pistol`, `shell`, `rifle`, `cell`), apart from items, so they take no slot (`w.e.carried[npcKey].ammo`). Both are saved with what they carry. `components/gun-ammo.ts` holds the rules.
+A gun holds `gunConfig[kind].capacity` rounds, the lightning gun seconds of beam. Spares are carried by ammo kind (`ammoKinds`: `cell`, `9mm`, `shell`, `.45`), a gun's name standing for its own (`ammoAliases`, e.g. `smg` for `9mm`), apart from items, so they take no slot (`w.e.carried[npcKey].ammo`). Both are saved with what they carry. `components/gun-ammo.ts` holds the rules.
 
 - **The bar** gives each ammo kind carried a slot of its own after the items: its icon (`AmmoIcon`), its count, its limit in the tooltip (`ammoCarry`, e.g. 20 shells), and "drop" in its menu, which puts them all down as one case (`w.guns.dropAmmo`).
 - **Carry limits**: adding stops at `ammoCarry`. A case taken gives what fits and keeps the rest; a kind already full refuses it.
@@ -189,7 +189,8 @@ A gun holds `gunConfig[kind].capacity` rounds, the lightning gun seconds of beam
 - **Infinite ammo**: **ammo** under **debug** in the World menu's **hud** select, saved per World (`w.guns.setInfiniteAmmo`). Firing then spends nothing, and a reload takes none.
 
 ```sh
-give ammo:pistol count:16 to:rob
+give ammo:9mm count:16 to:rob
+give ammo:shotgun to:rob   # a gun's name for its ammo: 10 shells
 reload rob
 ammo rob        # its rounds, capacity and spares
 ammo infinite   # and `ammo finite`
