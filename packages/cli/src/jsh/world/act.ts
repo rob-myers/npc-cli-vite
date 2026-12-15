@@ -10,6 +10,7 @@ import { padded, parked } from "./pred";
 import * as scp035 from "./scp/scp-035";
 import * as scp049 from "./scp/scp-049";
 import * as scp096 from "./scp/scp-096";
+import * as scp106 from "./scp/scp-106";
 
 /**
  * An npc acting on the spots about them, until done or killed — see `docs/acts.md`.
@@ -691,7 +692,7 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
   "scp-049-2a": scp049.claw,
   "scp-049-2b": scp049.claw,
   "scp-096": scp096.maul,
-  "scp-106": (w, opts) => w.e.pocketAttack(opts),
+  "scp-106": scp106.pocketAttack,
 };
 
 /** Seconds the mask's old host stands brain dead before its new host shoves them dead */

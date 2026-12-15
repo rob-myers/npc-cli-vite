@@ -926,34 +926,6 @@ export const graspConfig = {
   side: 0.1,
 } as const;
 
-/** scp-106's slow backhand (`act … attack:`): it hurts, then they are shoved into a portal */
-export const slashConfig = {
-  /** Metres past both radii it walks up to */
-  reachGap: 0.3,
-  /** Metres apart, scaled by its width, its hand meets their chest */
-  contactAt: 0.7,
-  /** Seconds into `attack_slash` its hand lands */
-  hitSecs: 0.85,
-} as const;
-
-/** scp-106 takes its victim into a portal's pocket, then comes out of another — see `npc-scp-106` */
-export const scp106Config = {
-  /** Seconds it waits, at most, for them to recover from the slash, and then to fall through */
-  recoverSecs: 2,
-  fallWaitSecs: 6,
-  /** Pushing them at a portal, how square on to its wall: `cos` of at most 60° off. Metres at most to its wall */
-  squareCos: 0.5,
-  wallReach: 3,
-  /** Walls looked at a tick, choosing where it strikes from, and metres of push a metre's walk there is worth */
-  wallsPerTick: 8,
-  walkCost: 0.3,
-  /** Seconds it stays in the pocket */
-  pocketSecs: 3,
-  /** Metres from where it went in it may come out, and at least */
-  emergeReach: 6,
-  emergeMin: 2,
-} as const;
-
 /** One walking after another, knowing where they are (`act … follow:`) — see `npc-follow` */
 export const followConfig = {
   /** Metres off, with a clear line, at which they stop and wait, facing them */

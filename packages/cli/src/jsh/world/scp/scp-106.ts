@@ -1,18 +1,20 @@
-import type { UseStateRef } from "@npc-cli/util";
-import { scp106Config, slashConfig } from "../const.npc";
-import type { Npc } from "./npc";
-import { nextTickOr, strikeNow, whileActing } from "./npc-attack";
-import { pairOf } from "./npc-pair";
-import { exitPortal, haulIn, portalEdge } from "./npc-portal";
-import { canBeShoved, shoveNow } from "./npc-shove";
-import type { WallFace } from "./Portals";
-import type { State as WorldState } from "./World";
+import {
+  canBeShoved,
+  exitPortal,
+  haulIn,
+  nextTickOr,
+  pairOf,
+  portalEdge,
+  shoveNow,
+  strikeNow,
+  whileActing,
+} from "@npc-cli/ui__world/actions";
 
 /**
  * `npcKey`, wearing scp-106's skin, slashes `at`, opens a portal on a wall near them and shoves them through it.
  * It follows, shuts it on them, and comes out of another. Paused before the shove lands, it begins again. After, it follows once resumed
  */
-export async function pocketAttack(w: UseStateRef<WorldState>, { npcKey, at, signal }: JshCli.PocketAttackOpts) {
+export async function pocketAttack(w: JshCli.WorldState, { npcKey, at, signal }: JshCli.PocketAttackOpts) {
   const pocketed = w.portals.pocket.get(at);
   if (pocketed !== undefined) {
     if (w.portals.byKey.has(pocketed) === false) throw Error(`${at}: lost already`);
@@ -24,7 +26,7 @@ export async function pocketAttack(w: UseStateRef<WorldState>, { npcKey, at, sig
 }
 
 /** From the slash to them falling in, then `followIn` */
-async function pocketNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
+async function pocketNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, signal?: AbortSignal) {
   const reach = by.agentRadius + victim.agentRadius + slashConfig.reachGap;
   /** Where it strikes from, its push, and the place it pushes them at */
   const stand = await standFor(w, by, victim, reach, signal);
@@ -38,7 +40,7 @@ async function pocketNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signa
   const { at: from, dir: along } = stand ?? {};
   try {
     await strikeNow(w, by, victim, { clip: "attack_slash", ...slashConfig, from, along, onHit }, signal);
-    if (portalKey === null) return console.warn(`[npc-scp-106] ${victim.key}: no wall to push them at`);
+    if (portalKey === null) return console.warn(`[scp-106] ${victim.key}: no wall to push them at`);
     await until(w, () => canBeShoved(victim), scp106Config.recoverSecs, signal); // a flinch, else hurt
     await victim.look({ at: by.key }).catch(() => {}); // so they fall backwards
     const opts = {
@@ -75,7 +77,7 @@ async function pocketNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signa
 }
 
 /** It walks into portal `key` after `victimKey`, hauls them into its dark, and shuts it. Then it comes out of another nearby */
-async function followIn(w: UseStateRef<WorldState>, by: Npc, victimKey: string, key: string, signal?: AbortSignal) {
+async function followIn(w: JshCli.WorldState, by: JshCli.Npc, victimKey: string, key: string, signal?: AbortSignal) {
   const entry = portalEdge(w, key);
   try {
     await haulIn(w, { npcKey: by.key, at: key, victimKey, signal });
@@ -95,7 +97,7 @@ async function followIn(w: UseStateRef<WorldState>, by: Npc, victimKey: string, 
 }
 
 /** Resolves once `test` holds, or after `secs` of game time */
-async function until(w: UseStateRef<WorldState>, test: () => boolean, secs: number, signal?: AbortSignal) {
+async function until(w: JshCli.WorldState, test: () => boolean, secs: number, signal?: AbortSignal) {
   const t0 = w.gameTime.now();
   while (!test() && w.gameTime.now() - t0 < secs) await nextTickOr(w, signal);
 }
@@ -104,7 +106,7 @@ async function until(w: UseStateRef<WorldState>, test: () => boolean, secs: numb
  * Where `by` may stand `reach` from `victim`, on the navmesh with a clear line, to push them square at a place a portal fits.
  * Each clear place on the walls near them is tried, a few walls a tick. The nearest push wins, then the shortest walk there. Else `null`
  */
-async function standFor(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach: number, signal?: AbortSignal) {
+async function standFor(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, reach: number, signal?: AbortSignal) {
   const { x: vx, y: vy } = victim.point;
   const { squareCos, wallsPerTick, walkCost } = scp106Config;
   let [best, bestCost] = [null as null | Stand, Infinity];
@@ -127,7 +129,7 @@ async function standFor(w: UseStateRef<WorldState>, by: Npc, victim: Npc, reach:
 }
 
 /** Whether `npc` could slide straight to `to` on the navmesh */
-function reaches(npc: Npc, to: Geom.VectJson) {
+function reaches(npc: JshCli.Npc, to: Geom.VectJson) {
   const slide = npc.getSlideResult({ x: to.x - npc.point.x, y: to.y - npc.point.y }, npc.queryFilter);
   return slide !== null && Math.hypot(slide.groundPoint.x - to.x, slide.groundPoint.y - to.y) <= 0.05;
 }
@@ -138,3 +140,34 @@ type Stand = {
   dir: Geom.VectJson;
   face: WallFace;
 };
+
+/** A clear place on a wall, where a portal fits */
+type WallFace = NonNullable<ReturnType<JshCli.WorldState["portals"]["placeNear"]>>;
+
+/** scp-106's slow backhand: it hurts, then they are shoved into a portal */
+const slashConfig = {
+  /** Metres past both radii it walks up to */
+  reachGap: 0.3,
+  /** Metres apart, scaled by its width, its hand meets their chest */
+  contactAt: 0.7,
+  /** Seconds into `attack_slash` its hand lands */
+  hitSecs: 0.85,
+} as const;
+
+/** scp-106 takes its victim into a portal's pocket, then comes out of another */
+const scp106Config = {
+  /** Seconds it waits, at most, for them to recover from the slash, and then to fall through */
+  recoverSecs: 2,
+  fallWaitSecs: 6,
+  /** Pushing them at a portal, how square on to its wall: `cos` of at most 60° off. Metres at most to its wall */
+  squareCos: 0.5,
+  wallReach: 3,
+  /** Walls looked at a tick, choosing where it strikes from, and metres of push a metre's walk there is worth */
+  wallsPerTick: 8,
+  walkCost: 0.3,
+  /** Seconds it stays in the pocket */
+  pocketSecs: 3,
+  /** Metres from where it went in it may come out, and at least */
+  emergeReach: 6,
+  emergeMin: 2,
+} as const;

@@ -36,7 +36,6 @@ import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcMorph from "./npc-morph";
 import * as npcPortal from "./npc-portal";
 import * as npcReach from "./npc-reach";
-import * as npcScp106 from "./npc-scp-106";
 import * as npcShove from "./npc-shove";
 import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
@@ -387,9 +386,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       exitPortal(opts) {
         return npcPortal.exitPortal(w, opts);
-      },
-      pocketAttack(opts) {
-        return npcScp106.pocketAttack(w, opts);
       },
       pull(opts) {
         return npcAttack.pull(w, opts);
@@ -2167,8 +2163,6 @@ export type State = {
   dropItem(npcKey: string, name: string): boolean;
   /** `npcKey` leaps onto `at`, who is gone — see `npc-engulf` */
   engulf(opts: JshCli.EngulfOpts): Promise<void>;
-  /** `npcKey`, wearing scp-106's skin, slashes `at` and takes them into a portal — see `npc-scp-106` */
-  pocketAttack(opts: JshCli.PocketAttackOpts): Promise<void>;
   /** `npcKey` pulls `at`, sat or lying, off onto the floor, stumbling to their feet — see `npc-attack` */
   pull(opts: JshCli.PullOpts): Promise<void>;
   /** `npcKey` walks into a portal and down the corridor beyond — see `npc-portal` */
