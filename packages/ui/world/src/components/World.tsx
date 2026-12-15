@@ -57,6 +57,7 @@ import { Debug } from "./Debug";
 import Decor from "./Decor";
 import Doors from "./Doors";
 import Floor from "./Floor";
+import Guns from "./Guns";
 import Labels from "./Labels";
 import NavWorker from "./NavWorker";
 import NPCs from "./NPCs";
@@ -69,12 +70,11 @@ import NpcGhost from "./NpcGhost";
 import NpcRings from "./NpcRings";
 import NpcShadows from "./NpcShadows";
 import Obstacles from "./Obstacles";
-import Phasers from "./Phasers";
 import PhysicsWorker from "./PhysicsWorker";
 import PickMenu from "./PickMenu";
 import Plants from "./Plants";
-import RoomLabels from "./RoomLabels";
 import Portals from "./Portals";
+import RoomLabels from "./RoomLabels";
 import Shields from "./Shields";
 import useWorldEvents from "./use-world-events";
 import useWorldNet from "./use-world-net";
@@ -213,7 +213,7 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
       breaths: null as any,
       npcArmour: null as any,
       npcGhost: null as any,
-      phasers: null as any,
+      guns: null as any,
       npcFocus: null as any,
       pickMenu: null as any,
       plants: null as any,
@@ -648,7 +648,7 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
                 <NpcBreath key="npc-breath" />
                 <NpcGhost key="npc-ghost" />
                 <NpcArmour key="npc-armour" />
-                <Phasers key="phasers" />
+                <Guns key="guns" />
               </>
             )}
           </WorldView>
@@ -760,7 +760,7 @@ export type State = {
   breaths: UseStateRef<import("./NpcBreath").State>;
   npcArmour: UseStateRef<import("./NpcArmour").State>;
   npcGhost: UseStateRef<import("./NpcGhost").State>;
-  phasers: UseStateRef<import("./Phasers").State>;
+  guns: UseStateRef<import("./Guns").State>;
   npcFocus: UseStateRef<import("./NpcFocus").State>;
   pickMenu: UseStateRef<import("./PickMenu").State>;
   plants: UseStateRef<import("./Plants").State>;

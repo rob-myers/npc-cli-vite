@@ -178,7 +178,7 @@ export class NpcAnimation {
   /** Moving whilst steadying a gun, the stomach turns back the gait's turn of the chest by `weight` — see `tickSquare` */
   square = { weight: 0, stomach: null as null | UpperBone };
   /**
-   * The left hand on their phaser whilst it charges, eased by `weight`. `base` is the pose's arm before the reach,
+   * The left hand steadying their phaser, eased by `weight`. `base` is the pose's arm before the reach,
    * `wrote` what it wrote — see `tickSupport`
    */
   support = {
@@ -1041,7 +1041,7 @@ export class NpcAnimation {
       return;
     }
     /** Without a gun in hand the arm swings on: held still, it reads as carrying one */
-    const want = next !== false && this.posture === "stand" && this.w.phasers?.holds(this.npc.key) === true;
+    const want = next !== false && this.posture === "stand" && this.w.guns?.holds(this.npc.key) === true;
     // let go, or taken over e.g. raised: no longer ours
     if (this.upper.target === 0 || this.upper.key !== this.wall.armIn) this.wall.armIn = null;
     if (want === (this.wall.armIn !== null)) return;

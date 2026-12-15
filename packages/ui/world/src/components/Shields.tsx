@@ -118,7 +118,7 @@ export default function Shields() {
           } satisfies WW.MsgToNavWorker,
           "fast",
         );
-        w.phasers?.markDirty();
+        w.guns?.markDirty();
       },
       reaches(from, to, freqs) {
         for (const seg of state.segs.values()) {
@@ -127,17 +127,17 @@ export default function Shields() {
         }
         return false;
       },
-      phaserOf(npcKey) {
+      gunOf(npcKey) {
         return w.e.carried[npcKey]?.items.find((def) => def.meta?.item === "phaser");
       },
       freqsOf(npcKey) {
-        return state.phaserOf(npcKey)?.meta?.freqs ?? noFreqs;
+        return state.gunOf(npcKey)?.meta?.freqs ?? noFreqs;
       },
       isDead(npcKey) {
-        return (state.phaserOf(npcKey)?.meta?.dead?.length ?? 0) > 0;
+        return (state.gunOf(npcKey)?.meta?.dead?.length ?? 0) > 0;
       },
       tune(npcKey, freqs) {
-        const meta = state.phaserOf(npcKey)?.meta;
+        const meta = state.gunOf(npcKey)?.meta;
         if (meta === undefined) throw Error(`${npcKey} carries no phaser: give ${npcKey} item:phaser`);
         meta.freqs = freqs;
         const dead: number[] = meta.dead ?? [];
@@ -151,15 +151,15 @@ export default function Shields() {
         const was = (meta.dead?.length ?? 0) > 0;
         meta.dead = dead;
         const now = dead.length > 0;
-        if (now === true) w.phasers?.disarm(npcKey);
+        if (now === true) w.guns?.disarm(npcKey);
         if (now !== was && npcKey === w.player.key) w.hud?.say(now ? "phaser deactivated" : "phaser reactivated");
         w.e.onCarriedChange(npcKey);
         w.r3f?.invalidate();
       },
       onCross(npcKey, seg) {
-        const meta = state.phaserOf(npcKey)?.meta;
+        const meta = state.gunOf(npcKey)?.meta;
         if (seg.on === false || passes(meta?.freqs, seg)) return;
-        w.phasers?.disarm(npcKey); // none is carried through raised
+        w.guns?.disarm(npcKey); // none is carried through raised
         if (meta === undefined || seg.freq === null) return;
         const { freq } = seg;
         const dead: number[] = meta.dead ?? [];
@@ -326,7 +326,7 @@ type Seg = {
   length: number;
   /** Off, it does nothing */
   on: boolean;
-  /** A shot at no one stopped by it reflects off it — see `Phasers.bounce` */
+  /** A shot at no one stopped by it reflects off it — see `Guns.bounce` */
   reflect: boolean;
   /** A phaser tuned to this is let through — `null` lets none through, and kills none */
   freq: null | number;
@@ -364,7 +364,7 @@ export type State = ShieldResources & {
     to: THREE.Vector3,
     freqs?: readonly number[],
   ): null | THREE.Vector3;
-  /** Gives the nav worker's raycast every shield, and has the phasers cast again */
+  /** Gives the nav worker's raycast every shield, and has the guns cast again */
   sendToRaycast(): void;
   /** Whoever stands in a shield and has stepped over its line has crossed it: no event tells of that */
   crossLines(): void;
@@ -379,7 +379,7 @@ export type State = ShieldResources & {
   /** Whether the line `from` to `to` meets a shield that is on, and not let through by `freqs` */
   reaches(from: Geom.VectJson, to: Geom.VectJson, freqs?: readonly number[]): boolean;
   /** The phaser they carry, whose `meta` has the `freqs` it knows and those it went `dead` to */
-  phaserOf(npcKey: string): undefined | Geomorph.DecorDef;
+  gunOf(npcKey: string): undefined | Geomorph.DecorDef;
   freqsOf(npcKey: string): readonly number[];
   /** Whether their phaser cannot be raised */
   isDead(npcKey: string): boolean;
@@ -390,6 +390,6 @@ export type State = ShieldResources & {
   onCross(npcKey: string, seg: Seg): void;
   /** Reads the shields off the decor, and writes them all */
   sync(): void;
-  /** Their ink and blending, by the deck's theme — see `Phasers.syncTheme` */
+  /** Their ink and blending, by the deck's theme — see `Guns.syncTheme` */
   syncTheme(): void;
 };

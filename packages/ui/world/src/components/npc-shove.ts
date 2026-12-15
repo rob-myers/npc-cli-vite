@@ -432,7 +432,7 @@ async function knockDown(
   const push = new THREE.Vector3(dir.x, 0, dir.y);
   const clip = deathConfig.die[pushedBack(push, npc.rotation.y) ? "back" : "forward"];
   const at = npc.position.clone().setY(npc.position.y + 1.1);
-  if (w.phasers?.isArmed(npc.key)) w.phasers.disarm(npc.key); // as a shot down does
+  if (w.guns?.isArmed(npc.key)) w.guns.disarm(npc.key); // as a shot down does
   npc.anim.setHurt(clip, { part: "chest", at, dir: push, outcome: kill ? "kill" : "hit", limp });
   if (!kill) npc.anim.attack.downed = { until: w.gameTime.now() + shoveConfig.downSecs, sitUp };
   if (sitUp) npc.anim.setEyes("shut"); // out cold

@@ -133,23 +133,21 @@ declare namespace JshCli {
         npcKey: string;
       }
     | {
-        /** Their phasers were raised, else lowered */
-        key: "phasers";
+        /** Their guns were raised, else lowered */
+        key: "guns";
         armed: boolean;
         npcKeys: string[];
       }
     | {
         /** Their phaser was put away, else drawn into their hand */
-        key: "phaser-stowed";
+        key: "gun-stowed";
         npcKey: string;
         stowed: boolean;
       }
     | {
         /** A shot left `by`'s phaser: at someone as its beam locks on, else along its aim */
-        key: "phaser-fired";
+        key: "gun-fired";
         by: string;
-        /** How charged it was, `0` to `1`: Space held */
-        charge: number;
       }
     | {
         /** A guard on a patrol saw someone they watch for — jsh `act patrol` */
@@ -187,10 +185,10 @@ declare namespace JshCli {
       }
     | {
         /** A shot at no one ended: on a wall, door, obstacle or shield, else `alongMax` metres out */
-        key: "phaser-struck";
+        key: "gun-struck";
         by: string;
         at: { x: number; y: number; z: number };
-        what: import("./service/phaser-beam").StruckKind;
+        what: import("./service/gun-beam").StruckKind;
         /** What it struck, if decor */
         decorKey: null | string;
       }

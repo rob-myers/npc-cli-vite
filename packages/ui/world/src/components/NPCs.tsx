@@ -894,7 +894,7 @@ export default function NPCs() {
       },
       wallAhead(npc) {
         // raised, the arm's cast says what is ahead, so no ray is cast: low cover a half-crouched gun clears is none
-        return w.phasers?.wallAhead(npc, passerConfig.wallRoom) ?? state.roomAheadOf(npc) < passerConfig.wallRoom;
+        return w.guns?.wallAhead(npc, passerConfig.wallRoom) ?? state.roomAheadOf(npc) < passerConfig.wallRoom;
       },
       roomAheadOf(npc) {
         const { wallCast, wallSecs, wallMoved, wallTurned } = passerConfig;

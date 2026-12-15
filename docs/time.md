@@ -20,7 +20,7 @@ Both are in `packages/ui/world/src/service/clock.ts`.
 `World.onTick` passes the game delta to the doors, the net mirrors, the npcs (crowd, `anim.tick`, the mixer), speech and bubbles. `postNpcTick` then runs everything that draws on the npcs.
 
 - **Detection** follows for free. The physics worker steps on the npc positions each tick sends.
-- **Phasers**, shields and npc shields read `w.gameTime`.
+- **Guns**, shields and npc shields read `w.gameTime`.
 
 ## What runs on real time
 

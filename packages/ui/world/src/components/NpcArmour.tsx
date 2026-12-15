@@ -3,7 +3,7 @@ import { useContext } from "react";
 import * as THREE from "three/webgpu";
 import { armourConfig } from "../const.npc";
 import { type ArmourStreaks, createArmourStreaks, MAX_ARMOUR_STREAKS, streakAttrs } from "../service/armour";
-import { bodyPart } from "../service/phaser-beam";
+import { bodyPart } from "../service/gun-beam";
 import type { Npc } from "./npc";
 import { flinch } from "./npc-flinch";
 import { WorldContext } from "./world-context";

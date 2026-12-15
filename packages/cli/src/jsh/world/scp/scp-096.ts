@@ -177,7 +177,7 @@ function pushAside(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc) {
 /** `victim` falls dead, torn down, away from `by` */
 function dieTorn(w: JshCli.WorldState, victim: JshCli.Npc, by: JshCli.Npc) {
   victim.rejectAll(Error("mauled"));
-  if (w.phasers?.isArmed(victim.key)) w.phasers.disarm(victim.key);
+  if (w.guns?.isArmed(victim.key)) w.guns.disarm(victim.key);
   const away = new THREE.Vector3(victim.position.x - by.position.x, 0, victim.position.z - by.position.z).normalize();
   const at = victim.position.clone().setY(victim.position.y + 0.8);
   victim.anim.setHurt(deathConfig.die.back, { part: "chest", at, dir: away, outcome: "kill" });

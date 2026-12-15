@@ -1,30 +1,30 @@
 #!/usr/bin/env node
 
 /**
- * Draws the hud's phaser icons (`service/phaser-icon.ts`) to a png: a row each, bare and with each attachment,
+ * Draws the hud's gun icons (`service/gun-icon.ts`) to a png: a row each, the phaser bare and each other kind sleeved,
  * put away and armed.
  * ```sh
- * gen-phaser-icon --png /tmp/phaser-icon.png
+ * gen-gun-icon --png /tmp/gun-icon.png
  * ```
  */
 
 import { parseArgs } from "node:util";
-import { gunColors } from "@npc-cli/ui__world/phaser-gun";
-import { phaserIconConfig, phaserIconKeys, phaserIcons } from "@npc-cli/ui__world/phaser-icon";
+import { gunIconConfig, gunIconKeys, gunIcons } from "@npc-cli/ui__world/gun-icon";
+import { gunColors } from "@npc-cli/ui__world/gun-model";
 import { Canvas, Path2D } from "skia-canvas";
 
 const { values: opts } = parseArgs({ options: { png: { type: "string" } } });
 if (opts.png === undefined) throw Error("expected --png {file}");
 
-const { size, edgeWidth, attachEdgeWidth } = phaserIconConfig;
+const { size, edgeWidth, attachEdgeWidth } = gunIconConfig;
 const zoom = 8;
-const canvas = new Canvas(2 * size * zoom, phaserIconKeys.length * size * zoom);
+const canvas = new Canvas(2 * size * zoom, gunIconKeys.length * size * zoom);
 const ctx = canvas.getContext("2d");
 ctx.fillStyle = "#1b1f26";
 ctx.fillRect(0, 0, canvas.width, canvas.height);
-for (const [row, key] of phaserIconKeys.entries())
+for (const [row, key] of gunIconKeys.entries())
   [false, true].forEach((armed, i) => {
-    const { faces, beam } = phaserIcons[key];
+    const { faces, beam } = gunIcons[key];
     ctx.save();
     ctx.scale(zoom, zoom);
     ctx.translate(i * size, row * size);

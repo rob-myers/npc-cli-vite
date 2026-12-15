@@ -24,7 +24,7 @@ import {
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import { type PhaserUniforms, type PhaserView, seenBy } from "./phaser.shader";
+import { type GunUniforms, type GunView, seenBy } from "./gun.shader";
 import { varyingAs } from "./tsl";
 
 export const MAX_BEAM_SEGMENTS = 512;
@@ -39,7 +39,7 @@ export function createBeamResources() {
   const dstData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
   /** Each end's npc's room slot, then whether they are lit — they fade with it as the npcs do */
   const roomData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
-  /** Its style's index in `beamStyles`, its seed, the charge its shot was fired with, and `1` if its end is lit */
+  /** Its style's index in `beamStyles`, its seed, unused, and `1` if its end is lit */
   const lookData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
   /** Its colour, and its width's scale */
   const colorData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
@@ -59,17 +59,17 @@ export function createBeamResources() {
   ["beamSrc", "beamDst", "beamRooms", "beamLook", "beamColor"].forEach((key, i) => geo.setAttribute(key, attrs[i]));
   geo.instanceCount = 0;
 
-  // additive, glowing over a dark floor — `Phasers.syncTheme` lays them over a pale one instead
+  // additive, glowing over a dark floor — `Guns.syncTheme` lays them over a pale one instead
   const glowOpts = { depthWrite: false, forceSinglePass: true, blending: THREE.AdditiveBlending };
   const mats = [
     new THREE.MeshBasicNodeMaterial({
-      name: "phaser-beam-glow",
+      name: "gun-beam-glow",
       transparent: true,
       ...glowOpts,
       side: THREE.DoubleSide,
     }),
     // seen through whomever it is in, e.g. a body part targeted from their far side
-    new THREE.MeshBasicNodeMaterial({ name: "phaser-beam-core", transparent: true, ...glowOpts, depthTest: false }),
+    new THREE.MeshBasicNodeMaterial({ name: "gun-beam-core", transparent: true, ...glowOpts, depthTest: false }),
   ];
   const mesh = new THREE.Mesh(geo, mats);
   mesh.frustumCulled = false;
@@ -81,15 +81,12 @@ export function createBeamResources() {
 type F = THREE.Node<"float">;
 
 /** The beam's nodes, else with `tip` its end's ball */
-export function beamNodes({ phase, gain, faint }: PhaserUniforms, view: PhaserView, tip: boolean) {
+export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, tip: boolean) {
   const cfg = beamShaderConfig;
   const src = attribute<"vec4">("beamSrc", "vec4");
   const dst = attribute<"vec4">("beamDst", "vec4");
   const [shown, locked] = [src.w, dst.w];
   const look = attribute<"vec4">("beamLook", "vec4");
-  /** The charge it was fired with */
-  const fired = look.z;
-  const widen = fired.mul(cfg.chargeWiden).add(1);
   const tint = attribute<"vec4">("beamColor", "vec4");
   const t = tip ? float(1) : (positionLocal.y.add(0.5) as F);
   const d = dst.xyz.sub(src.xyz);
@@ -108,7 +105,7 @@ export function beamNodes({ phase, gain, faint }: PhaserUniforms, view: PhaserVi
     const side = normalize(vec3(d.z.negate(), 0, d.x).add(vec3(1e-4, 0, 0)));
     const normal = normalize(cross(side, d));
     const across = side.mul(positionLocal.x).add(normal.mul(positionLocal.z));
-    const r = locked.mul(cfg.tipRadius).mul(look.w).mul(widen);
+    const r = locked.mul(cfg.tipRadius).mul(look.w);
     p = dst.xyz.add(across.add(normalize(d).mul(positionLocal.y)).mul(r).mul(shown)) as THREE.Node<"vec3">;
   } else {
     const c = mix(src.xyz, dst.xyz, t);
@@ -138,11 +135,8 @@ export function beamNodes({ phase, gain, faint }: PhaserUniforms, view: PhaserVi
     const clip = (q: THREE.Node<"vec3">) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(q, 1)));
     const [a0, a1] = [clip(c as THREE.Node<"vec3">), clip(c.add(side) as THREE.Node<"vec3">)];
     const pxPerMetre = a1.xy.div(a1.w).sub(a0.xy.div(a0.w)).mul(screenSize).mul(0.5).length();
-    /** Its core's half-width: scaled by charge and style, never under `minCorePx` across */
-    const core = max(
-      tint.w.mul(cfg.radius).mul(widen).mul(crackle).mul(thin),
-      float(cfg.minCorePx / 2).div(pxPerMetre.max(1e-3)),
-    );
+    /** Its core's half-width: scaled by style, never under `minCorePx` across */
+    const core = max(tint.w.mul(cfg.radius).mul(crackle).mul(thin), float(cfg.minCorePx / 2).div(pxPerMetre.max(1e-3)));
     const across = positionLocal.x.mul(2).mul(core).mul(cfg.span);
     p = c.add(side.mul(jag.add(across)).mul(shown)) as THREE.Node<"vec3">;
   }
@@ -158,8 +152,6 @@ export function beamNodes({ phase, gain, faint }: PhaserUniforms, view: PhaserVi
   );
   const vShown = varyingAs<"float">(shown, name("Shown"));
   const vLocked = varyingAs<"float">(locked, name("Locked"));
-  /** Its alpha's gain by the charge it was fired with */
-  const vFired = varyingAs<"float">(fired.mul(cfg.chargeBright).add(1), name("Fired"));
   const along = varyingAs<"float">(t, name("T"));
   const vColor = varyingAs<"vec3">(tint.xyz, name("Color"));
   /** Metres short of the end, where the beam meets the body part */
@@ -207,7 +199,7 @@ export function beamNodes({ phase, gain, faint }: PhaserUniforms, view: PhaserVi
     const coreEdge = 1 / cfg.span;
     const profile = max(smoothstep(coreEdge * 1.3, coreEdge * 0.7, off), off.oneMinus().pow(2).mul(cfg.halo));
     const body = tip ? float(cfg.solid) : styled.mul(vLocked).mul(profile);
-    const bright = body.mul(gain).mul(vFired).min(1);
+    const bright = body.mul(gain).min(1);
     const a = view.objectPick.notEqual(0).select(0, vShown.mul(vSeen).mul(bright).mul(view.foldNode));
     Discard(a.lessThan(1 / 512));
     return vec4(vColor, a);
@@ -225,9 +217,6 @@ export const beamShaderConfig = {
   halo: 0.35,
   /** Pixels across its core at least, however far */
   minCorePx: 2,
-  /** A full charge widens the beam and ball by `1 + chargeWiden`, and its alpha by `1 + chargeBright` */
-  chargeWiden: 1.5,
-  chargeBright: 0.6,
   /** The beam's alpha within `nearMetres` of the body part */
   solid: 0.9,
   nearMetres: 0.25,

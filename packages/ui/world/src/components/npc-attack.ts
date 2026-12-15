@@ -4,7 +4,7 @@ import * as THREE from "three/webgpu";
 import { gaitStride, graspConfig, pullConfig, shoveConfig } from "../const.npc";
 import { bodyOf } from "../service/corpse-body";
 import { eased } from "../service/fade";
-import { bodyPart } from "../service/phaser-beam";
+import { bodyPart } from "../service/gun-beam";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { HitImpact, NpcAnimation } from "./npc-animation";
@@ -252,8 +252,8 @@ async function takeHold(w: UseStateRef<WorldState>, p: PullPlan, still: () => bo
   if (by.isMoving()) by.anim.startIdle({ force: true });
   w.npc.clearMomentum(by); // a walk cut short keeps its target: else it walks on the spot once let go
   await by.look({ at: p.body }).catch(() => {}); // their chest, which their roll barely moves
-  w.phasers?.stow(by.key); // both hands to them
-  if (w.e.hasItem(victim.key, "phaser")) w.phasers?.stow(victim.key); // holstered as they are hauled about
+  w.guns?.stow(by.key); // both hands to them
+  if (w.e.hasItem(victim.key, "phaser")) w.guns?.stow(victim.key); // holstered as they are hauled about
   if (w.e.isPsiRaised(by.key)) w.e.setPsi(false, by.key);
   by.anim.setPose(p.yank, { force: true });
   /** Off its end, their ankles. Sat, the arm nearer it */

@@ -49,7 +49,7 @@ created on the thread that also finishes frames).
     boots first, then unfolds: unfolding first had made a warm revisit's `booted` ~1.1 s later.
 - **The first look compiles first.** Until `pipelinesSettled` lets them go, `deferPipelines` holds
   the scene's other draws without asking for their pipelines (`firstLookMaterials`, `prepareBootPipelines`).
-  Dawn compiles on ~8 threads, so npcs, labels, shields, phasers and the debug overlays had held
+  Dawn compiles on ~8 threads, so npcs, labels, shields, guns and the debug overlays had held
   up the walls, doors and decor. The first look's pipelines were done at ~3.8 s, not ~5 s, and the
   hull showed at ~3.7 s, not ~4.5 s.
   - At most `maxCompiling` (4) compile at once. With ~9 at once, 2 of 3 runs stalled ~0.6 s at

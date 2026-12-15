@@ -1,6 +1,6 @@
 /**
- * An npc's phaser arm: how it is held and aimed, its reach and lock, and its tuning (`phaserConfig`). Pure, bar
- * what it reads off the npc: `components/Phasers.tsx` drives it
+ * An npc's phaser arm: how it is held and aimed, its reach and lock, and its tuning (`wieldConfig`). Pure, bar
+ * what it reads off the npc: `components/Guns.tsx` drives it
  */
 import { geomService } from "@npc-cli/util/geom-service";
 import { deltaAngle } from "maath/misc";
@@ -11,9 +11,9 @@ import type { NpcAnimation, UpperAim } from "../components/npc-animation";
 import { hitConfig, npcScale, type PoseEntry, poseConfig } from "../const.npc";
 import { aimToRay } from "./aim-target";
 import { eased } from "./fade";
-import { type Beam, type BeamTarget, bodyPartPoint, type Leg, type NpcTarget, targetPoint } from "./phaser-beam";
-import { attachmentReach, attachmentWidth, gunMuzzle } from "./phaser-gun";
-import type { PhaserLook, SpreadRay } from "./phaser-look";
+import { type Beam, type BeamTarget, bodyPartPoint, type Leg, type NpcTarget, targetPoint } from "./gun-beam";
+import type { GunLook, SpreadRay } from "./gun-look";
+import { gunMuzzle, kindReach, kindWidth } from "./gun-model";
 
 export type Tilt = -1 | 0 | 1;
 
@@ -39,12 +39,6 @@ export type ArmEntry = {
   oneHanded: boolean;
   /** Raised at once on the next wield, e.g. as restored */
   snap: boolean;
-  /** Charging since game `since` — see `charge` */
-  charge: null | { since: number };
-  /** Cancelled at `from`, draining since game `since` */
-  cool: null | { since: number; from: number };
-  /** The charge its last shot was fired with, which widens its beam */
-  fireCharge: number;
   /** A wall, closed door, or obstacle at the gun's height, within reach ahead: worked out each tick */
   armHit: boolean;
   /** Drawn in from outside, e.g. jsh `aim` losing sight of whom it follows — see `drawIn` */
@@ -72,10 +66,10 @@ export type ArmEntry = {
   /** npcKey */
   key: string;
   /** Their phaser's look, rewritten each tick by `draw` */
-  look: PhaserLook;
-  /** A shotgun's rays as cast when it last fired, as `attachmentBeams.shotgun.angles`: each to a wall or shield, and its bounce */
+  look: GunLook;
+  /** A shotgun's rays as cast when it last fired, as `shotgunRays.angles`: each to a wall or shield, and its bounce */
   spread: null | (SpreadRay & { leg: null | Leg })[];
-  /** An attachment's rays once struck: each ending on whom it meets, its bounce only after it met no one. See `spreadOn` */
+  /** A shotgun's rays once struck: each ending on whom it meets, its bounce only after it met no one. See `spreadOn` */
   spreadHit: null | SpreadRay[];
   /** Whom their shot met, by npcKey: each one's outcome, and whether it has landed. Reset as it fires */
   met: Map<string, { outcome: JshCli.ShotOutcome; landed: boolean }>;
@@ -182,14 +176,14 @@ export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3)
   const run = Math.max(Math.hypot(through.x - from.x, through.z - from.z), 1e-3);
   let s =
     past === null
-      ? 1 + phaserConfig.passStub / run // not found yet
+      ? 1 + wieldConfig.passStub / run // not found yet
       : Math.max(1, Math.hypot(past.x - from.x, past.y - from.z) / run);
   if (through.y < from.y) s = Math.min(s, from.y / (from.y - through.y)); // the floor first
   return out.lerpVectors(from, through, s);
 }
 
 /** Their gun's height at full aim, stood or crouched */
-export const gunY = (npc: Npc) => npc.anim.headHeight.y - phaserConfig.gunBelowHead;
+export const gunY = (npc: Npc) => npc.anim.headHeight.y - wieldConfig.gunBelowHead;
 
 /** The line between their shoulder joints on the ground, as last drawn: else `null` without both bones */
 export function shouldersOf(npc: Npc): null | Seg {
@@ -202,17 +196,17 @@ export function shouldersOf(npc: Npc): null | Seg {
  * Their gun at full aim, on the ground. Stood, from the elbow to the muzzle.
  * Else `reach` from their right shoulder, which lain is far from their middle
  */
-export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = phaserConfig.gun, ry = armBearingOf(npc, arm)): Seg {
+export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = wieldConfig.gun, ry = armBearingOf(npc, arm)): Seg {
   const [fx, fz] = [-Math.sin(ry), -Math.cos(ry)];
   if (npc.anim.posture === "stand") {
     const { ahead, from, right } = at;
-    const lean = phaserConfig.crouchLean[npc.anim.crouchLevel];
+    const lean = wieldConfig.crouchLean[npc.anim.crouchLevel];
     const [x, z] = [npc.position.x - fz * right + fx * lean, npc.position.z + fx * right + fz * lean];
     const to = ahead + gunExtraOf(arm);
     return [x + fx * from, z + fz * from, x + fx * to, z + fz * to];
   }
   const { x, z } = npc.anim.upper.bones[0]?.bone.getWorldPosition(tmpShoulder) ?? npc.position;
-  const to = phaserConfig.reach + gunExtraOf(arm);
+  const to = wieldConfig.reach + gunExtraOf(arm);
   return [x, z, x + fx * to, z + fz * to];
 }
 
@@ -224,11 +218,11 @@ export function holdLineOf(npc: Npc, arm: ArmEntry, out: THREE.Ray) {
   return aimToRay({ from: { x, y: z }, bearing, y, pitch: arm.pitch ?? 0 }, out);
 }
 
-/** Metres their attachment, if any, lengthens their gun */
-export const gunExtraOf = (arm: ArmEntry) => attachmentReach(arm.look.attachment) * npcScale;
+/** Metres their gun reaches past the phaser's muzzle */
+export const gunExtraOf = (arm: ArmEntry) => kindReach(arm.look.kind) * npcScale;
 
-/** Metres their attachment, if any, widens their gun either side */
-export const gunWiderOf = (arm: ArmEntry) => attachmentWidth(arm.look.attachment) * npcScale;
+/** Metres their gun is wider than the phaser either side */
+export const gunWiderOf = (arm: ArmEntry) => kindWidth(arm.look.kind) * npcScale;
 
 /** Their muzzle at full aim, on the ground */
 export function muzzleAt(npc: Npc, arm: ArmEntry): Geom.VectJson {
@@ -239,7 +233,7 @@ export function muzzleAt(npc: Npc, arm: ArmEntry): Geom.VectJson {
 /** Where the beam from `tip` to `end` first meets an obstacle it crosses, short of the part's own depth: else `null` */
 export function acrossStop(arm: ArmEntry, tip: THREE.Vector3, end: THREE.Vector3, out: THREE.Vector3) {
   const run = Math.hypot(end.x - tip.x, end.z - tip.z) || 1e-6;
-  const last = 1 - phaserConfig.partDepth / Math.max(run, phaserConfig.partDepth);
+  const last = 1 - wieldConfig.partDepth / Math.max(run, wieldConfig.partDepth);
   // measured from where the cast began: the tip moves, e.g. as the arm comes down
   const { across, from } = arm.sight;
   const on = ((tip.x - from.x) * (end.x - tip.x) + (tip.z - from.y) * (end.z - tip.z)) / run;
@@ -296,7 +290,7 @@ export function rayNearSeg(ox: number, oz: number, fx: number, fz: number, s: Se
 
 /** How far drawn in, `0` to `1`, keeps their muzzle within `ahead` of them: by `drawAhead` */
 export function drawOf(ahead: number) {
-  const a = phaserConfig.drawAhead;
+  const a = wieldConfig.drawAhead;
   if (ahead >= a[0]) return 0;
   for (let i = 1; i < a.length; i++)
     if (ahead >= a[i]) return (i - 1 + (a[i - 1] - ahead) / (a[i - 1] - a[i])) / (a.length - 1);
@@ -308,11 +302,11 @@ export function isCastCurrent(arm: ArmEntry, npc: Npc, target: undefined | Npc) 
   const { cast } = arm;
   if (cast === null || cast.target !== (target?.key ?? null)) return false;
   const near = (ax: number, az: number, bx: number, bz: number) =>
-    Math.hypot(ax - bx, az - bz) <= phaserConfig.recastMoved;
+    Math.hypot(ax - bx, az - bz) <= wieldConfig.recastMoved;
   const [tx, tz] = target === undefined ? [0, 0] : [target.position.x, target.position.z];
   return (
     near(cast.x, cast.z, npc.position.x, npc.position.z) &&
-    Math.abs(deltaAngle(cast.ry, armBearingOf(npc, arm))) <= phaserConfig.recastTurned &&
+    Math.abs(deltaAngle(cast.ry, armBearingOf(npc, arm))) <= wieldConfig.recastTurned &&
     near(cast.tx, cast.tz, tx, tz)
   );
 }
@@ -336,12 +330,12 @@ export function armEnds(
 ): { from: Geom.VectJson; to: Geom.VectJson; at: number }[] {
   const [fx, fz] = [-Math.sin(at), -Math.cos(at)];
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
-  const { armWidth, leadSecs, reach } = phaserConfig;
-  const far = reach + phaserConfig.crouchLean[npc.anim.crouchLevel] + gunExtraOf(arm);
+  const { armWidth, leadSecs, reach } = wieldConfig;
+  const far = reach + wieldConfig.crouchLean[npc.anim.crouchLevel] + gunExtraOf(arm);
   const [x, z] = [npc.position.x + vx * leadSecs + fx * far, npc.position.z + vz * leadSecs + fz * far];
   const from = npc.point;
   if (npc.anim.posture !== "stand") return [{ from, to: { x, y: z }, at }];
-  const [side, right] = [phaserConfig.gun.right, phaserConfig.gun.right + armWidth];
+  const [side, right] = [wieldConfig.gun.right, wieldConfig.gun.right + armWidth];
   return [
     { from, to: { x, y: z }, at },
     { from: { x: from.x - fz * side, y: from.y + fx * side }, to: { x: x - fz * right, y: z + fx * right }, at },
@@ -361,9 +355,9 @@ export function meetObstacles(npc: Npc, arm: ArmEntry) {
   let swingHit = false;
   for (const { top, bottom } of arm.reach.obstacles) {
     // a top under the gun's line may still meet the hand and gun, which hang below it
-    const underside = atGun - phaserConfig.gunDrop;
-    if (atGun > bottom - phaserConfig.gunClear && underside < top + phaserConfig.gunClear) arm.armHit = true;
-    if (top > atGun - phaserConfig.restBelowGun && bottom < atGun) swingHit = true;
+    const underside = atGun - wieldConfig.gunDrop;
+    if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear) arm.armHit = true;
+    if (top > atGun - wieldConfig.restBelowGun && bottom < atGun) swingHit = true;
   }
   return swingHit;
 }
@@ -381,7 +375,7 @@ export function turnBearings(npc: Npc, arm: ArmEntry) {
   // a held aim (`rate` 0) never turns them, whatever its bearing
   if (posture !== "stand" || face.rate === 0 || (face.aim === null && face.turn === null)) return [];
   const turn = deltaAngle(npc.rotation.y, face.target);
-  const { turnStepRad, turnSteps } = phaserConfig;
+  const { turnStepRad, turnSteps } = wieldConfig;
   const steps = Math.min(turnSteps, Math.round(Math.abs(turn) / turnStepRad));
   const from = armBearingOf(npc, arm);
   return Array.from({ length: steps }, (_, i) => from + (turn * (i + 1)) / steps);
@@ -396,7 +390,7 @@ export function armAimAt(npc: Npc, arm: ArmEntry, on: undefined | Npc, inReach: 
   const { anim } = npc;
   const ry = (anim.posture === "lie" && arm.pointAt !== null ? anim.lieAimBearing(arm.pointAt) : null) ?? facingOf(npc);
   const { x, y, z } = npc.position;
-  const ahead = phaserConfig.aimAhead;
+  const ahead = wieldConfig.aimAhead;
   return out.set(
     x - Math.sin(ry) * ahead,
     y + npc.anim.headHeight.y + ahead * Math.tan(arm.pitch ?? 0),
@@ -413,9 +407,9 @@ export function glideArmAt(npc: Npc, arm: ArmEntry, want: THREE.Vector3, delta: 
     const along = tmpAlong.set(0, -1, 0).transformDirection(hand.matrixWorld);
     arm.armAt.copy(tip).addScaledVector(along, tip.distanceTo(want));
   }
-  arm.armAt.lerp(want, 1 - Math.exp(-delta / phaserConfig.armGlideSecs));
+  arm.armAt.lerp(want, 1 - Math.exp(-delta / wieldConfig.armGlideSecs));
   const distSq = arm.armAt.distanceToSquared(want);
-  arm.gliding = Math.sqrt(distSq) > Math.tan(phaserConfig.armAimedRad) * want.distanceTo(npc.position);
+  arm.gliding = Math.sqrt(distSq) > Math.tan(wieldConfig.armAimedRad) * want.distanceTo(npc.position);
   if (distSq < 1e-6) arm.armAt.copy(want);
   return arm.armAt;
 }
@@ -441,7 +435,7 @@ export function onLine(npc: Npc, arm: ArmEntry, target: undefined | Npc) {
     geomService.getThreeRotationY(tz - az, tx - ax),
     geomService.getThreeRotationY(at.y - oz, at.x - ox),
   );
-  return Math.abs(off) < phaserConfig.lockRad;
+  return Math.abs(off) < wieldConfig.lockRad;
 }
 
 /** The part locked on to, on the ground: their middle for none */
@@ -450,7 +444,7 @@ export function lockPoint(target: Npc, arm: ArmEntry) {
   return Object.assign(tmpLockAt, { x, y: z });
 }
 
-export const phaserConfig = {
+export const wieldConfig = {
   /** Metres ahead a wall or closed door blocks — just past the gun at arm's length, so it is drawn in in time */
   reach: 0.75,
   /** Seconds of their velocity a wall is looked for ahead of, so the arm is drawn in before it gets there */
@@ -555,14 +549,6 @@ export const phaserConfig = {
   /** Metres moved, or radians turned, that call for another raycast */
   recastMoved: 0.05,
   recastTurned: 0.05,
-  /** Game seconds to a full charge, and to drain one cancelled */
-  chargeSecs: 1.2,
-  coolSecs: 1,
-  /** Charged full, the gun shakes this many metres and radians, this many times a second: draining, it sputters */
-  shakeM: 0.0025,
-  shakeRad: 0.025,
-  shakeHz: 13,
-  sputterHz: 6,
 } as const;
 
 /**
@@ -593,11 +579,6 @@ export function byAvoid(
   return crossing || (shown === avoid && settled === false) ? avoid : goal;
 }
 
-/** A charge's level at game `now`, `0` to `1` over `chargeSecs`: `0` for none */
-export function levelOf(charge: undefined | ArmEntry["charge"], now: number) {
-  return charge == null ? 0 : Math.min(1, (now - charge.since) / phaserConfig.chargeSecs);
-}
-
 /** Lowers it, forgetting whom it was on or pointed at: raised again, it is on nobody. `true` if it was raised */
 export function lower(arm: ArmEntry) {
   const raised = arm.armed;
@@ -609,8 +590,6 @@ export function lower(arm: ArmEntry) {
     tilt: 0,
     aimAt: null,
     pitchAt: null,
-    charge: null,
-    cool: null,
     drawnIn: false,
     steep: false,
     npcSoon: false,
@@ -625,10 +604,10 @@ export function lower(arm: ArmEntry) {
 export const leaving = (npc: Npc) => npc.colorScale.value === 0;
 
 /** Ours to clear, in any posture: never another's upper pose e.g. psi's hands */
-export const isPhaserPose = (key: null | string) => key !== null && phaserPoses.has(key);
+export const isGunPose = (key: null | string) => key !== null && gunPoses.has(key);
 
 /** Every posture's aim clips */
-const phaserPoses = new Set<string>((["stand", "sit", "lie"] as const).flatMap((p) => Object.values(aimClips(p))));
+const gunPoses = new Set<string>((["stand", "sit", "lie"] as const).flatMap((p) => Object.values(aimClips(p))));
 
 /** Turns them not at all, at `rate` `0`, but is an aim: a move strafes */
 export const heldAim = { at: 0, rate: 0, untilRest: false };
@@ -648,7 +627,7 @@ export function handOf(npc: Npc, arm: ArmEntry) {
  */
 export function gunRoll(npc: Npc, hand: THREE.Object3D) {
   const { upper } = npc.anim;
-  const { restRoll } = phaserConfig;
+  const { restRoll } = wieldConfig;
   // drawn in, by the blend instead
   if (upper.key === aimClips(npc.anim.posture).avoid) return (1 - eased(upper.blend)) * restRoll;
   const twist = 2 * Math.atan2(hand.quaternion.y, hand.quaternion.w);
@@ -660,7 +639,7 @@ export function gunWrist(npc: Npc, arm: ArmEntry) {
   const { upper } = npc.anim;
   const { avoid } = aimClips(npc.anim.posture);
   const out = upper.key === avoid && npc.clips[avoid].name === "phaser_aim_avoid_out";
-  const { outWristRad } = phaserConfig;
+  const { outWristRad } = wieldConfig;
   return (arm.wrist = out
     ? outWristRad * eased(upper.blend) * eased(upper.swap)
     : Math.min(arm.wrist, outWristRad * (1 - eased(upper.swap))));
@@ -668,7 +647,7 @@ export function gunWrist(npc: Npc, arm: ArmEntry) {
 
 /** A wall within `outRoomM` at their right, the gun's side. Probed once a poll, and only once they move or turn */
 export function wallAtGunSide(npc: Npc, arm: ArmEntry, secs: number, player: boolean) {
-  const { outRoomM, recastMoved, sampleSecs, npcPollSecs } = phaserConfig;
+  const { outRoomM, recastMoved, sampleSecs, npcPollSecs } = wieldConfig;
   const p = (arm.sideProbe ??= { x: NaN, y: NaN, ry: NaN, secs: -Infinity, wall: false }); // undefined from before hmr
   if (secs - p.secs < (player ? sampleSecs : npcPollSecs)) return p.wall;
   p.secs = secs;
@@ -679,7 +658,7 @@ export function wallAtGunSide(npc: Npc, arm: ArmEntry, secs: number, player: boo
   return Object.assign(p, { x: point.x, y: point.y, ry: rotation.y, wall }).wall;
 }
 
-export const muzzle = new THREE.Vector3(...phaserConfig.beamFrom);
+export const muzzle = new THREE.Vector3(...wieldConfig.beamFrom);
 
 /** The bones a shot may meet: those of a hit region */
 export const hitBones = Object.keys(hitConfig.region);

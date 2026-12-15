@@ -710,7 +710,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.npcBrightness = persisted.getSiteStore().read().npcBrightnessByTheme[w.themeKey] ?? npcs.brightness;
         w.npc?.setBrightness(w.npcBrightness);
         for (const npc of Object.values(w.n ?? {})) npc.drawLabel(); // their colour is the theme's
-        w.phasers?.syncTheme();
+        w.guns?.syncTheme();
         w.shields?.syncTheme();
         w.floor.setFadedTint(post.fadedFloorTint);
         w.obs.setFadedTint(post.fadedObstacleTint);
@@ -865,7 +865,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             /** A right click, or a long press on touch */
             const contextPress = e.rightDown === true || (w.touchDevice && e.longDown === true);
             /** A press held whilst armed, on touch: a finger readying the phaser — see `onFireTouch` */
-            const firing = w.touchDevice && w.phasers?.isArmed(w.player.key) === true;
+            const firing = w.touchDevice && w.guns?.isArmed(w.player.key) === true;
             // one of ours opens a menu on an npc, decor or door
             const menu =
               contextPress &&
@@ -897,9 +897,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             state.syncFadeRooms();
             break;
           }
-          case "phasers":
-          case "phaser-fired":
-          case "phaser-struck":
+          case "guns":
+          case "gun-fired":
+          case "gun-struck":
             break;
           case "update-faded-rooms":
             if (w.view.roomOutline === true) {
@@ -1049,11 +1049,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             break;
           }
           case "npc-pre-do":
-            if (w.phasers?.isArmed(e.npcKey)) w.phasers.disarm(e.npcKey);
+            if (w.guns?.isArmed(e.npcKey)) w.guns.disarm(e.npcKey);
             if (w.player.is(e.npcKey)) w.player.setDoing(true);
             break;
           case "npc-do":
-            if (e.decorKey !== null && w.phasers?.isArmed(e.npcKey)) w.phasers.disarm(e.npcKey);
+            if (e.decorKey !== null && w.guns?.isArmed(e.npcKey)) w.guns.disarm(e.npcKey);
             if (w.player.is(e.npcKey)) w.player.setDoing(false);
             break;
           case "enter-doorway":
@@ -1083,7 +1083,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-pocketed":
           case "entered-portal":
           case "exited-portal":
-          case "phaser-stowed":
+          case "gun-stowed":
           case "psi-action":
           case "sidestep":
           case "speech":
@@ -1168,7 +1168,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               lit: npc.lit === true ? true : undefined,
               access: state.getHeldDoors(npc.key),
               dead: npc.anim.dead === true ? npc.anim.hurt?.key : undefined,
-              phaser: state.phaserStateOf(npc.key),
+              drawn: state.gunDrawnOf(npc.key),
               crouch: npc.anim.dead === true ? undefined : ([undefined, "half", "full"] as const)[npc.anim.crouchLevel],
               skinRemap: npc.skinRemap || undefined,
               clips: npc.clipsFrom ?? undefined,
@@ -1177,9 +1177,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           },
         });
       },
-      phaserStateOf(npcKey) {
-        if (w.phasers === null || state.hasItem(npcKey, "phaser") === false) return undefined;
-        return w.phasers.isArmed(npcKey) ? "armed" : w.phasers.stowed.has(npcKey) ? "stowed" : "disarmed";
+      gunDrawnOf(npcKey) {
+        if (w.guns === null || state.hasItem(npcKey, "phaser") === false) return undefined;
+        const gunState = w.guns.isArmed(npcKey) ? "armed" : w.guns.stowed.has(npcKey) ? "stowed" : "disarmed";
+        return { kind: "phaser", state: gunState };
       },
       postNpcTick() {
         if (state.timers.size > 0) {
@@ -1200,7 +1201,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.breaths?.onTick();
         w.npcGhost?.onTick();
         w.npcArmour?.onTick();
-        w.phasers?.onTick();
+        w.guns?.onTick();
         w.shields?.onTick();
         w.portals?.onTick();
         w.player?.aimAtPointer();
@@ -1479,25 +1480,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
         const npcs = saved?.npcs ?? [];
-        for (const {
-          key,
-          at,
-          angle,
-          skinKey,
-          decorKey,
-          lit,
-          access,
-          dead,
-          phaser,
-          crouch,
-          skinRemap,
-          clips,
-          fx,
-        } of npcs) {
+        for (const npc of npcs) {
+          const { key, at, angle, skinKey, decorKey, lit, access, dead, crouch, skinRemap, clips, fx } = npc;
           if (key === w.player.key || w.n[key] !== undefined) {
             continue;
           }
-          if (phaser === "stowed") w.phasers?.stowed.add(key); // before they spawn, so no gun shows
+          const gunState = persisted.drawnStateOf(npc);
+          if (gunState === "stowed") w.guns?.stowed.add(key); // before they spawn, so no gun shows
           try {
             // the decor meta re-establishes what they were doing e.g. sitting
             await w.npc.spawn({
@@ -1511,7 +1500,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             const spawned = w.npc.npc[key];
             if (lit === true && spawned !== undefined) state.setNpcLit(spawned, true);
             if (crouch !== undefined) spawned?.anim.setCrouch(crouch === "full" ? 2 : 1, true);
-            if (phaser === "armed") w.phasers?.arm(key, { snap: true });
+            if (gunState === "armed") w.guns?.arm(key, { snap: true });
             state.restoreAccess({ key, access });
             if (skinRemap !== undefined) spawned?.remapSkin(skinRemap);
             if (clips !== undefined) spawned?.setClipsOf(clips);
@@ -1539,7 +1528,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const index = items.findIndex((def) => def.meta?.item === name);
         if (index === -1) return false;
         items.splice(index, 1);
-        if (name === "phaser") w.phasers?.disarm(npcKey);
+        if (name === "phaser") w.guns?.disarm(npcKey);
         state.onCarriedChange(npcKey);
         return true;
       },
@@ -2484,7 +2473,7 @@ export type State = {
   /** Persist every npc for `w.mapKey`, so `restoreNpcs` can bring them back */
   persistNpcs(): void;
   /** Their phaser as saved, if they carry one */
-  phaserStateOf(npcKey: string): undefined | NonNullable<persisted.PersistedNpc["phaser"]>;
+  gunDrawnOf(npcKey: string): undefined | NonNullable<persisted.PersistedNpc["drawn"]>;
   /** Recreate the runtime decor persisted for `w.mapKey` */
   restoreDecor(saved?: null | Geomorph.DecorDef[]): void;
   /** Make runtime decor of this map's layout items not yet made, remove those it lost, and save */

@@ -39,12 +39,11 @@ export const phaserSfx = {
   },
   /**
    * A zap of electricity, recorded: a tap higher and cut short, a full charge lower, louder and longer.
-   * Its attachment shapes it and adds a layer, and its beam style another (`fireAttachments`, `fireStyles`)
+   * Its gun kind shapes it and adds a layer, and its beam style another (`fireKinds`, `fireStyles`)
    */
   fire(c, out) {
-    const attachment = c.look.attachment ?? "";
-    zap(c, out, zapShapes[attachment] ?? zapShapes[""]);
-    fireAttachments[attachment]?.(c, out);
+    zap(c, out, zapShapes[c.look.kind] ?? zapShapes.phaser);
+    fireKinds[c.look.kind]?.(c, out);
     fireStyles[c.look.style]?.(c, out);
   },
   /** A cancelled charge: its pulse slowing, sinking and fading, the air falling away */
@@ -172,28 +171,16 @@ function zap({ ctx, at, pitch, amount: a, sample }: SfxContext, out: AudioNode, 
   source.stop(at + delay + secs + 0.1);
 }
 
-/** How an attachment shapes the zap: its speed, length and level, each a ratio. `""` is none */
+/** How a gun kind shapes the zap: its speed, length and level, each a ratio */
 type ZapShape = { rate: number; secs: number; level: number };
 const zapShapes: Record<string, ZapShape> = {
-  "": { rate: 1, secs: 1, level: 1 },
-  caliber: { rate: 0.9, secs: 0.9, level: 0.9 },
+  phaser: { rate: 1, secs: 1, level: 1 },
   shotgun: { rate: 0.8, secs: 0.6, level: 1 },
-  rotator: { rate: 1.3, secs: 0.22, level: 0.75 },
+  smg: { rate: 1.3, secs: 0.22, level: 0.75 },
 };
 
-/** Each attachment's layer over the zap */
-const fireAttachments: Record<string, SfxBuilder> = {
-  /** Parallel rays: a zap either side of the shot's own, panned apart, warmly overdriven, over a tight punchy thump */
-  caliber(c, out) {
-    const { ctx, at, pitch } = c;
-    const rays = warmed(ctx, out);
-    for (const [rate, delay, pan] of caliberSides) {
-      const side = panner(ctx, pan);
-      side.connect(rays);
-      zap({ ...c, pitch: pitch * rate }, side, { ...zapShapes.caliber, level: 0.65 }, delay);
-    }
-    thud(ctx, at, out, 130 * pitch, 60 * pitch, 0.12, 0.55);
-  },
+/** Each gun kind's layer over the zap */
+const fireKinds: Record<string, SfxBuilder> = {
   /** Fat: a spread of rays in tight unison, warmly overdriven, over a sub and a heavy thump */
   shotgun(c, out) {
     const { ctx, at, pitch, amount: a } = c;
@@ -217,7 +204,7 @@ const fireAttachments: Record<string, SfxBuilder> = {
     thud(ctx, at, out, 90 * pitch, 40 * pitch, 0.22, 0.7);
   },
   /** Rapid bolts: the barrel's click as it turns, so held fire rattles */
-  rotator({ ctx, at, pitch, sample }, out) {
+  smg({ ctx, at, pitch, sample }, out) {
     layer(ctx, sample("click"), at, out, 0.3, 1.5 * pitch);
   },
 };
@@ -228,12 +215,6 @@ const shotgunSides = [
   [0.988, 0.004, 0.4],
   [0.97, 0.008, 0.75],
 ] as const;
-/** The caliber's side rays: each zap's pitch ratio, seconds behind, and pan */
-const caliberSides = [
-  [1.04, 0.004, -0.5],
-  [0.96, 0.009, 0.5],
-] as const;
-
 /** Each beam style's layer over the zap, but `plain`'s */
 const fireStyles: Record<string, SfxBuilder> = {
   /** Jagged: a sharp snap, then a hissing sizzle crackling all along it */
@@ -318,7 +299,7 @@ function tanhCurve(drive: number) {
   return curve;
 }
 
-/** A warm overdrive, gently rounding the caliber's and shotgun's rays */
+/** A warm overdrive, gently rounding the shotgun's rays */
 const warmCurve = tanhCurve(2.2);
 
 /** A bus into `out` through the warm overdrive, for rays to thicken */

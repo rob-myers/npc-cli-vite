@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { clutchConfig } from "../const.npc";
-import { bodyPart } from "../service/phaser-beam";
+import { bodyPart } from "../service/gun-beam";
 import type { HitImpact, NpcAnimation, Side } from "./npc-animation";
 
 /**

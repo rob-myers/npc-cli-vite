@@ -22,7 +22,7 @@ export async function reachFor(
   if (seated) side ??= "right";
   // the free hand: not the one with a gun in it, nor one at their temple — else each in turn
   side ??=
-    w.phasers?.holds(key) === true
+    w.guns?.holds(key) === true
       ? "left"
       : anim.upperLeft.target === 1 || w.e.reachedRight.delete(key) === false
         ? (w.e.reachedRight.add(key), "right")
@@ -49,7 +49,7 @@ export async function reachFor(
       : null;
   if (aim !== null) anim.upper.aim = aim;
   // an aim is let go only now, so the arm goes from it straight to the reach. Sat or lain, it is raised again after
-  const rearm = side === "right" ? (w.phasers?.lowerAwhile(key) ?? null) : null;
+  const rearm = side === "right" ? (w.guns?.lowerAwhile(key) ?? null) : null;
   const { sitReach } = inventoryConfig;
   const start = w.gameTime.now();
   /** Held whilst paused */

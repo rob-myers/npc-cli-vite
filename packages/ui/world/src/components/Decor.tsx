@@ -167,9 +167,9 @@ export default function Decor() {
 
             // Decor quads MUST have a respective decor image providing original
             // dimensions via decor manifest.json original{Width,Height} in sgu.
-            // an attachment drawn on it, e.g. `phaser-shotgun`, where the sheet has one
-            const variant = `${def.img}-${def.meta?.attachment}`;
-            const img = typeof def.meta?.attachment === "string" && variant in w.sheets.decor ? variant : def.img;
+            // its gun kind drawn on it, e.g. `phaser-shotgun`, where the sheet has one
+            const variant = `${def.img}-${def.meta?.gun}`;
+            const img = typeof def.meta?.gun === "string" && variant in w.sheets.decor ? variant : def.img;
             let entry = w.sheets.decor[img];
             if (!entry) {
               // throw Error(`decor.img not in w.sheets.decor: "${def.img}"`);
@@ -587,7 +587,7 @@ export default function Decor() {
           { type: "set-raycast-decor", full: changes === undefined, boxes, removed: changes?.removed ?? [] },
           "fast",
         );
-        w.phasers?.markDirty();
+        w.guns?.markDirty();
       },
       syncStaticColliders() {
         const statics = Object.values(state.byKey).filter((d) => !(d.key in state.runtime.byKey));

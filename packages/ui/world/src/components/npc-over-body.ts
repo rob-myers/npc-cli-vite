@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import { corpseConfig, stepFlinchConfig } from "../const.npc";
 import { corpseParts, toBody, upRamp } from "../service/corpse-body";
-import { bodyPart } from "../service/phaser-beam";
+import { bodyPart } from "../service/gun-beam";
 import { corpseColliderKey } from "../service/physics-bijection";
 import type { NpcAnimation } from "./npc-animation";
 import { flinch } from "./npc-flinch";

@@ -8,7 +8,7 @@ import { wallHeight, wallOutset } from "../const.env";
 import { lieAim, poseConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay, alongAim } from "../service/aim-target";
 import { eased } from "../service/fade";
-import { createPhaserUniforms, type PhaserUniforms, phaserLook } from "../service/phaser.shader";
+import { createGunUniforms, type GunUniforms, gunLook } from "../service/gun.shader";
 import {
   type ArmEntry,
   type ArmReach,
@@ -36,16 +36,14 @@ import {
   hitBones,
   holdLineOf,
   isCastCurrent,
-  isPhaserPose,
+  isGunPose,
   leaving,
-  levelOf,
   lockPoint,
   lower,
   meetObstacles,
   muzzle,
   muzzleAt,
   onLine,
-  phaserConfig,
   rayNearSeg,
   type Seg,
   segsApart,
@@ -55,7 +53,8 @@ import {
   tipOf,
   turnBearings,
   wallAtGunSide,
-} from "../service/phaser-arm";
+  wieldConfig,
+} from "../service/gun-arm";
 import {
   advanceBeam,
   beamEnd,
@@ -72,16 +71,8 @@ import {
   reflect,
   type StruckKind,
   targetPoint,
-} from "../service/phaser-beam";
-import { type BeamResources, beamNodes, createBeamResources, MAX_BEAM_SEGMENTS } from "../service/phaser-beam.shader";
-import { type GunAttachment, gunAttachments, muzzleOf } from "../service/phaser-gun";
-import {
-  createGunResources,
-  type GunResources,
-  gunNodes,
-  gunShaderConfig,
-  MAX_PHASERS,
-} from "../service/phaser-gun.shader";
+} from "../service/gun-beam";
+import { type BeamResources, beamNodes, createBeamResources, MAX_BEAM_SEGMENTS } from "../service/gun-beam.shader";
 import {
   createImpactResources,
   type ImpactResources,
@@ -89,34 +80,42 @@ import {
   impactShaderConfig,
   impactSize,
   MAX_IMPACTS,
-} from "../service/phaser-impact.shader";
+} from "../service/gun-impact.shader";
 import {
-  attachmentBeams,
   beamRgb,
   beamSegments,
   beamStyles,
   checkLook,
   defaultLook,
-  type PhaserLook,
+  type GunLook,
   resolveLook,
   type SpreadRay,
-} from "../service/phaser-look";
+  shotgunRays,
+} from "../service/gun-look";
+import { type GunKind, gunKinds, muzzleOf } from "../service/gun-model";
+import {
+  createGunResources,
+  type GunResources,
+  gunNodes,
+  gunShaderConfig,
+  MAX_GUNS,
+} from "../service/gun-model.shader";
 import type { Npc } from "./npc";
 import { clipKeyOf } from "./npc-animation";
 import { WorldContext } from "./world-context";
 
 /**
- * Npcs' phasers: whilst armed they stand and aim (`phaser_aim`, over the right arm on the move), drawn in to
+ * Npcs' guns: whilst armed they stand and aim (`phaser_aim`, over the right arm on the move), drawn in to
  * `phaser_aim_avoid` whenever the arm would touch someone, a wall, a closed door or a live shield. The gun is in their
  * right hand whenever they carry one and stand, and a beam runs from it to the middle of a body part of their target whilst nothing is between
- * them. Theirs, not a process's: see `w.phasers`, jsh `aim` and `fire`, `service/phaser-beam` for the fades, and `docs/combat.md`
+ * them. Theirs, not a process's: see `w.guns`, jsh `aim` and `fire`, `service/gun-beam` for the fades, and `docs/combat.md`
  */
-export default function Phasers() {
+export default function Guns() {
   const w = useContext(WorldContext);
 
   const state = useStateRef(
     (): State => ({
-      ...createPhaserUniforms(),
+      ...createGunUniforms(),
       gun: createGunResources(),
       beams: createBeamResources(),
       impacts: createImpactResources(),
@@ -151,7 +150,7 @@ export default function Phasers() {
         const hip = arm.hip === true && anim.posture === "stand";
         const hand = anim.posture === "stand" && hip === false ? null : handOf(npc, arm);
         hand?.updateWorldMatrix(true, false);
-        const tip = hand === null ? null : hand.localToWorld(tmpTip.fromArray(phaserConfig.beamFrom));
+        const tip = hand === null ? null : hand.localToWorld(tmpTip.fromArray(wieldConfig.beamFrom));
         /** The muzzle's height: stood or crouched as `gunY`, sat, lain or at the hip the tip's */
         const y = tip === null ? gunY(npc) : tip.y;
         const bearing = geomService.getThreeRotationY(tz - az, tx - ax);
@@ -184,17 +183,16 @@ export default function Phasers() {
         state.drawAtOnce(npcKey); // drawn again
         arm.target =
           at === null || at === npcKey ? null : { npcKey: at, part: opts.part ?? null, local: opts.local ?? null };
-        if (arm.target !== null) state.takeCharge(arm); // fired
         arm.toward = opts.toward ?? null;
         arm.cast = null; // look again, at once
         arm.hitAt = null;
         const secs = w.gameTime.now();
-        arm.lowerAt = opts.once === true ? secs + phaserConfig.onceSecs : null;
+        arm.lowerAt = opts.once === true ? secs + wieldConfig.onceSecs : null;
         arm.snap = opts.snap === true;
         const drawn = arm.armed === false;
         arm.armed = true;
         state.sync();
-        drawn && w.events.next({ key: "phasers", armed: true, npcKeys: [npcKey] });
+        drawn && w.events.next({ key: "guns", armed: true, npcKeys: [npcKey] });
       },
       armMeetsNpc(npc, arm, secs, leadSecs, others, rys = [undefined]) {
         const lines = rys.map((ry) => gunLine(npc, arm, undefined, ry));
@@ -218,26 +216,6 @@ export default function Phasers() {
         if (npc === undefined) return null;
         const arm = state.arms.get(npcKey);
         return arm?.armed === true ? bearingPast(npc, at, arm.muzzleRight) : npc.anim.bearingOf(at);
-      },
-      cancelCharge(npcKey) {
-        const arm = state.arms.get(npcKey);
-        if (arm?.charge == null) return false;
-        const now = w.gameTime.now();
-        arm.cool = { since: now, from: levelOf(arm.charge, now) };
-        arm.charge = null;
-        w.r3f?.invalidate();
-        return true;
-      },
-      charge(npcKey) {
-        const arm = state.arms.get(npcKey);
-        if (arm?.armed !== true || arm.charge != null || state.isCooling(npcKey) || state.isDrawnIn(npcKey))
-          return false;
-        arm.charge = { since: w.gameTime.now() };
-        w.r3f?.invalidate();
-        return true;
-      },
-      chargeOf(npcKey) {
-        return levelOf(state.arms.get(npcKey)?.charge, w.gameTime.now());
       },
       async castAlong(npc, arm, shot) {
         shot.casting = true;
@@ -270,7 +248,7 @@ export default function Phasers() {
         w.r3f?.invalidate();
       },
       async castLegs(npc, starts, y) {
-        const run = phaserConfig.alongMax;
+        const run = wieldConfig.alongMax;
         const segs = starts.map((start) => {
           if (start === null) return null;
           const way = reflect(start.way, start.face);
@@ -290,7 +268,7 @@ export default function Phasers() {
       },
 
       async endsAlong(npcKeys) {
-        const run = phaserConfig.alongMax;
+        const run = wieldConfig.alongMax;
         const aims = npcKeys.map((npcKey) => (w.n?.[npcKey] === undefined ? null : state.aimOf(npcKey)));
         const segs = aims.map((aim) => {
           if (aim === null) return null;
@@ -343,7 +321,7 @@ export default function Phasers() {
           return arm !== undefined && lower(arm);
         });
         state.sync();
-        lowered.length > 0 && w.events.next({ key: "phasers", armed: false, npcKeys: lowered });
+        lowered.length > 0 && w.events.next({ key: "guns", armed: false, npcKeys: lowered });
       },
       ensure(npcKey) {
         let arm = state.arms.get(npcKey);
@@ -365,10 +343,7 @@ export default function Phasers() {
             met: new Map(),
             casting: false,
             castSecs: -Infinity,
-            charge: null,
-            cool: null,
             drawnIn: false,
-            fireCharge: 0,
             firedSecs: null,
             gliding: false,
             hand: null,
@@ -428,35 +403,23 @@ export default function Phasers() {
         if (end !== undefined && npc !== undefined) void state.bounce(npc, arm, shot);
         arm.hitAt = null;
         arm.met = new Map();
-        state.takeCharge(arm);
         state.sync();
-        w.events.next({ key: "phaser-fired", by: npcKey, charge: arm.fireCharge });
+        w.events.next({ key: "gun-fired", by: npcKey });
         return true;
-      },
-      glowOf(arm, now) {
-        if (arm.charge != null) return levelOf(arm.charge, now);
-        if (arm.cool == null) return 0;
-        const t = (now - arm.cool.since) / phaserConfig.coolSecs;
-        if (t >= 1) {
-          arm.cool = null;
-          return 0;
-        }
-        // it sputters as it drains
-        return arm.cool.from * (1 - t) * (0.65 + 0.35 * Math.sin(t * phaserConfig.sputterHz * 2 * Math.PI));
       },
       gunHeight(npcKey) {
         const npc = w.n[npcKey];
-        return npc === undefined ? -phaserConfig.gunBelowHead : gunY(npc);
+        return npc === undefined ? -wieldConfig.gunBelowHead : gunY(npc);
       },
       freeEndOf(npc, arm, shot, out) {
         if (shot.at === null || shot.dist === null) return null;
         const aim = state.aimOf(npc.key);
         if (aim === null) return arm.hitAt ?? shot.at; // lowered
         // the dot's own length, else the shot's cast
-        return alongAim(aim, w.npcFocus?.phasers.get(npc.key)?.end?.dist ?? shot.dist, out);
+        return alongAim(aim, w.npcFocus?.guns.get(npc.key)?.end?.dist ?? shot.dist, out);
       },
       hipMeetsNpc(npc, arm, pollSecs, others, rys = [undefined]) {
-        const lines = rys.map((ry) => gunLine(npc, arm, phaserConfig.hip, ry));
+        const lines = rys.map((ry) => gunLine(npc, arm, wieldConfig.hip, ry));
         const clear = (arm.hipHit ? poseConfig.clearM : 0) + gunWiderOf(arm);
         // led only until the next poll: someone closing meets the draw-in first
         return others.some((other) => bodyMeetsGun(other, npc, lines, pollSecs, true, clear) !== null);
@@ -480,9 +443,6 @@ export default function Phasers() {
       isStowed(npcKey) {
         return state.stowed.has(npcKey) && w.e.hasItem(npcKey, "phaser") === true;
       },
-      isCharging(npcKey) {
-        return state.arms.get(npcKey)?.charge != null;
-      },
       steady(npcKey, on) {
         const arm = state.arms.get(npcKey);
         if (arm === undefined || arm.oneHanded === !on) return;
@@ -502,7 +462,7 @@ export default function Phasers() {
         state.disarm(...npcKeys); // its `sync` lowers the arm, even if already lowered
       },
       stowAtOnce(npcKey) {
-        if (state.stowed.has(npcKey) === false) w.events.next({ key: "phaser-stowed", npcKey, stowed: true });
+        if (state.stowed.has(npcKey) === false) w.events.next({ key: "gun-stowed", npcKey, stowed: true });
         state.stowed.add(npcKey);
         const gun = state.arms.get(npcKey)?.beam.gun;
         if (gun !== undefined) gun.presence = 0; // gone at once, not shrunk into the hand
@@ -521,11 +481,11 @@ export default function Phasers() {
       drawAtOnce(npcKey) {
         if (state.stowed.delete(npcKey) === false) return;
         state.hold(npcKey); // in hand again, lowered
-        w.events.next({ key: "phaser-stowed", npcKey, stowed: false });
+        w.events.next({ key: "gun-stowed", npcKey, stowed: false });
       },
       toHip(npcKey, stow, then) {
         const anim = w.n[npcKey].anim;
-        const { holsterSecs } = phaserConfig;
+        const { holsterSecs } = wieldConfig;
         state.holstering.set(npcKey, { stow, at: w.gameTime.now() + holsterSecs, then: then ?? null });
         anim.setUpper(holsterClipOf(anim), { swapSecs: holsterSecs, fadeSecs: holsterSecs, fold: true });
       },
@@ -545,7 +505,7 @@ export default function Phasers() {
         const anim = w.n?.[npcKey]?.anim;
         // either clip: a crouch may have changed since
         if (anim?.upper.key?.startsWith("phaser_holster") === true)
-          anim.setUpper(null, { fadeSecs: phaserConfig.holsterSecs });
+          anim.setUpper(null, { fadeSecs: wieldConfig.holsterSecs });
       },
       holstered(npcKey) {
         const holster = state.holstering.get(npcKey);
@@ -556,10 +516,6 @@ export default function Phasers() {
         state.sync();
         holster.then?.();
       },
-      isCooling(npcKey) {
-        const cool = state.arms.get(npcKey)?.cool;
-        return cool != null && w.gameTime.now() - cool.since < phaserConfig.coolSecs;
-      },
 
       isDrawnIn(npcKey) {
         const arm = state.arms.get(npcKey);
@@ -567,7 +523,7 @@ export default function Phasers() {
       },
       isRaised(npcKey) {
         const upper = w.n?.[npcKey]?.anim.upper;
-        return state.isArmed(npcKey) && upper !== undefined && isPhaserPose(upper.key) && upper.blend === 1;
+        return state.isArmed(npcKey) && upper !== undefined && isGunPose(upper.key) && upper.blend === 1;
       },
       isLocked(npcKey) {
         const arm = state.arms.get(npcKey);
@@ -583,10 +539,10 @@ export default function Phasers() {
         const [fx, fz] = [-Math.sin(cast.ry), -Math.cos(cast.ry)];
         const came = (npc.position.x - cast.x) * fx + (npc.position.z - cast.z) * fz;
         if (!(came > 0)) return;
-        const room = reach.wallRoom - phaserConfig.gunWidth - gunExtraOf(arm) - came;
+        const room = reach.wallRoom - wieldConfig.gunWidth - gunExtraOf(arm) - came;
         // led by the draw-in's own time, and followed at once: eased, the gun reaches the wall first
         const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
-        const ahead = drawOf(room - Math.max(0, vx * fx + vz * fz) * phaserConfig.wallDrawInSecs);
+        const ahead = drawOf(room - Math.max(0, vx * fx + vz * fz) * wieldConfig.wallDrawInSecs);
         upper.drawTo = Math.max(upper.drawTo, ahead);
         upper.draw = Math.max(upper.draw, ahead);
       },
@@ -634,15 +590,15 @@ export default function Phasers() {
         w.r3f?.invalidate();
       },
       lookOf(npcKey) {
-        return resolveLook(w.shields?.phaserOf(npcKey)?.meta, state.looks.get(npcKey), { ...defaultLook });
+        return resolveLook(w.shields?.gunOf(npcKey)?.meta, state.looks.get(npcKey), { ...defaultLook });
       },
       setLook(npcKey, look) {
         if (look !== null) checkLook(look);
         if (look === null) state.looks.delete(npcKey);
         else state.looks.set(npcKey, { ...state.looks.get(npcKey), ...look });
         const arm = state.arms.get(npcKey);
-        if (arm !== undefined) arm.cast = null; // recast, e.g. its reach for an attachment's length
-        w.hud?.update(); // its icon shows the attachment
+        if (arm !== undefined) arm.cast = null; // recast, e.g. its reach for the gun's length
+        w.hud?.update(); // its icon shows the gun
         w.r3f?.invalidate();
       },
       syncTheme() {
@@ -652,7 +608,7 @@ export default function Phasers() {
         state.pale = pale; // each beam's colour follows, see `beamRgb`
         state.gun.gunColor.value.set(pale ? gunShaderConfig.paleGunColor : gunShaderConfig.gunColor);
         state.gain.value = pale ? 1 : theme.npcs.fxStrength;
-        state.faint.value = pale ? phaserLook.paleFaint : phaserLook.faint;
+        state.faint.value = pale ? gunLook.paleFaint : gunLook.faint;
         const blending = pale ? THREE.NormalBlending : THREE.AdditiveBlending;
         for (const mat of [...state.beams.mats, state.impacts.mat]) {
           if (mat.blending === blending) continue;
@@ -660,10 +616,6 @@ export default function Phasers() {
           mat.needsUpdate = true;
         }
         w.r3f?.invalidate();
-      },
-      takeCharge(arm) {
-        arm.fireCharge = levelOf(arm.charge, w.gameTime.now());
-        arm.charge = null;
       },
       tilt(npcKey, tilt) {
         Object.assign(state.ensure(npcKey), { tilt, aimAt: null, pitchAt: null });
@@ -677,7 +629,7 @@ export default function Phasers() {
       onTick(instant = false) {
         const now = w.gameTime.now();
         const delta = Math.min(now - state.tickedSecs, 0.1);
-        const step = delta / phaserConfig.fadeSecs;
+        const step = delta / wieldConfig.fadeSecs;
         state.tickedSecs = now;
         state.phase.value = now;
         for (const [npcKey, { at }] of state.holstering) if (now >= at) state.holstered(npcKey);
@@ -708,7 +660,7 @@ export default function Phasers() {
             state.arms.delete(srcKey); // no longer held, its pose, stance and aim already let go of
             continue;
           }
-          if (hidden || guns === MAX_PHASERS) continue;
+          if (hidden || guns === MAX_GUNS) continue;
           const dst = beam.to === null || beam.to.npcKey === null ? undefined : w.n[beam.to.npcKey];
           // out of sight at both ends nothing of it is drawn, so nothing is worked out: `wield` above still ran
           if (npc.hidden === true && dst?.hidden !== false) continue;
@@ -749,7 +701,7 @@ export default function Phasers() {
         arm.muzzleRight = (tip.x - npc.position.x) * Math.cos(ry) - (tip.z - npc.position.z) * Math.sin(ry);
         const along = tmpAlong.set(0, -1, 0).transformDirection(hand.matrixWorld); // the forearm, towards the hand
         /** Their phaser's own, looked up once: the frequencies it knows, and those it is dead to */
-        const item = w.shields?.phaserOf(npc.key)?.meta;
+        const item = w.shields?.gunOf(npc.key)?.meta;
         const free = isFreeShot(beam.to) ? beam.to : null;
         const part =
           free !== null
@@ -785,13 +737,9 @@ export default function Phasers() {
         if (room > 0) {
           const { roomSlot, npcLit } = dst ?? npc;
           const { beams } = state;
-          // a rotator fires bolts, unless given another style
-          const style = beamStyles.indexOf(
-            look.attachment === "rotator" && look.style === "plain" ? "bolts" : look.style,
-          );
-          const from =
-            look.attachment === null ? tip : hand.localToWorld(tmpMuzzle.fromArray(muzzleOf(look.attachment)));
-          const fired = arm.fireCharge ?? 0; // undefined from before hmr
+          // an smg fires bolts, unless given another style
+          const style = beamStyles.indexOf(look.kind === "smg" && look.style === "plain" ? "bolts" : look.style);
+          const from = look.kind === "phaser" ? tip : hand.localToWorld(tmpMuzzle.fromArray(muzzleOf(look.kind)));
           const legs = beamSegments(look, from, end, arm.spreadHit ?? arm.spread ?? null, free?.leg);
           for (const seg of legs) {
             if (drawn === room) break;
@@ -799,8 +747,8 @@ export default function Phasers() {
             put(beams.srcData, k, seg.from.x, seg.from.y, seg.from.z, shown);
             put(beams.dstData, k, seg.to.x, seg.to.y, seg.to.z, locked);
             put(beams.roomData, k, npc.roomSlot.value, roomSlot.value, npc.npcLit.value, npcLit.value);
-            // seeded per gun, so no two phasers' lightning matches
-            put(beams.lookData, k, style, 16 * i + drawn++, fired, seg.ball ? 1 : 0);
+            // seeded per gun, so no two guns' lightning matches
+            put(beams.lookData, k, style, 16 * i + drawn++, 0, seg.ball ? 1 : 0);
             put(beams.colorData, k, rgb.r, rgb.g, rgb.b, seg.width);
           }
         }
@@ -811,31 +759,19 @@ export default function Phasers() {
         const wrist = gunWrist(npc, arm);
         if (wrist > 0) {
           // about the grip, down the forearm's `-y`
-          const { grip } = phaserConfig;
+          const { grip } = wieldConfig;
           tmpGrip.set(0, -grip * (1 - Math.cos(wrist)), grip * Math.sin(wrist)).multiply(tmpScale);
           tmpAt.add(tmpGrip.applyQuaternion(tmpQuat));
           tmpQuat.multiply(tmpRoll.set(Math.sin(wrist / 2), 0, 0, Math.cos(wrist / 2)));
         }
         const present = eased(beam.gun.presence);
         // scaled about the forearm's origin, their elbow: slid down it, so it shrinks into the hand instead
-        tmpAt.addScaledVector(along, phaserConfig.grip * tmpScale.x * (1 - present));
-        const now = w.gameTime.now();
-        const glow = state.glowOf(arm, now);
-        if (glow > 0) {
-          // charging it shakes, as it does draining: high sines of game time, so no frame rate shows
-          const { shakeM, shakeRad, shakeHz } = phaserConfig;
-          const t = now * shakeHz * 2 * Math.PI;
-          tmpAt.x += glow * shakeM * Math.sin(t);
-          tmpAt.y += glow * shakeM * Math.sin(1.37 * t + 1);
-          tmpAt.z += glow * shakeM * Math.sin(1.71 * t + 2);
-          const r = glow * shakeRad * Math.sin(1.53 * t + 3);
-          tmpQuat.multiply(tmpShake.set(Math.sin(r / 2), 0, 0, Math.cos(r / 2)));
-        }
+        tmpAt.addScaledVector(along, wieldConfig.grip * tmpScale.x * (1 - present));
         const { gun } = state;
-        put(gun.tintData, i, rgb.r, rgb.g, rgb.b, glow);
+        put(gun.tintData, i, rgb.r, rgb.g, rgb.b, 0);
         gun.roomData[3 * i] = npc.roomSlot.value;
         gun.roomData[3 * i + 1] = npc.npcLit.value;
-        gun.roomData[3 * i + 2] = look.attachment === null ? 0 : gunAttachments.indexOf(look.attachment) + 1;
+        gun.roomData[3 * i + 2] = gunKinds.indexOf(look.kind);
         const sign = (item?.dead?.length ?? 0) > 0 ? -1 : 1; // negative: dead, see `gunNodes`
         put(gun.gunData, i, tmpAt.x, tmpAt.y, tmpAt.z, tmpScale.x * present * sign);
         const flip = arm.armed === tmpQuat.w > 0 ? 1 : -1; // so `w > 0` says armed, see `gunNodes`
@@ -849,7 +785,7 @@ export default function Phasers() {
             const at = state.freeEndOf(npc, arm, to, tmpFree) ?? to.at;
             const { x, y, z } = at;
             w.events.next({
-              key: "phaser-struck",
+              key: "gun-struck",
               by: npc.key,
               at: { x, y, z },
               what: to.what,
@@ -858,7 +794,7 @@ export default function Phasers() {
             arm.hitAt = (arm.hitAt ?? new THREE.Vector3()).copy(at); // fades where it ended
             const tip = tipOf(npc, arm, tmpTip);
             state.impact(npc, at, tip ?? npc.position, null);
-            // its own line met no one: an attachment's other rays may, else what it reflects on to
+            // its own line met no one: a shotgun's other rays may, else what it reflects on to
             if (tip !== null) state.spreadOn(npc, arm, tip, at);
             state.strikeLeg(npc, to);
           }
@@ -870,8 +806,7 @@ export default function Phasers() {
         const part = targetPoint(dst, to, tmpPart);
         const from = tmpBody.set(npc.position.x, part.y, npc.position.z);
         const end = shotPast(arm, from, tmpPast) ?? part;
-        if (w.shields?.stop(arm.sight.shields, from, from, end, w.shields.phaserOf(npc.key)?.meta?.freqs) != null)
-          return;
+        if (w.shields?.stop(arm.sight.shields, from, from, end, w.shields.gunOf(npc.key)?.meta?.freqs) != null) return;
         const tip = tipOf(npc, arm, tmpTip);
         // as drawn: it lands on the wall or door in the way
         const across = tip === null ? null : acrossStop(arm, tip, end, tmpAcross);
@@ -903,16 +838,13 @@ export default function Phasers() {
       },
 
       spreadOn(npc, arm, tip, end) {
-        const attachment = arm.look?.attachment ?? null;
-        if (attachment !== "shotgun" && attachment !== "caliber") return;
-        // a shotgun's rays go to their own walls or shields. A caliber's share the shot's, a little past to meet whom it struck
-        const shot = Math.hypot(end.x - tip.x, end.z - tip.z) + 0.05;
-        const wall = (i: number) =>
-          attachment === "shotgun" ? (arm.spread?.[i]?.dist ?? Number.POSITIVE_INFINITY) : shot;
+        if (arm.look?.kind !== "shotgun") return;
+        // its rays go to their own walls or shields
+        const wall = (i: number) => arm.spread?.[i]?.dist ?? Number.POSITIVE_INFINITY;
         const others = w.npc.near.inReach(npc.key).filter((o) => o.key !== npc.key);
-        const met = raysMeet(attachment, tip, end, others, hitBones, wall).map((m) => m && { ...m, from: tip });
+        const met = raysMeet("shotgun", tip, end, others, hitBones, wall).map((m) => m && { ...m, from: tip });
         // a ray meeting no one bounces on off a reflecting shield: whom its leg meets
-        const legs = attachment === "shotgun" ? (arm.spread ?? []).map((ray) => ray.leg) : [];
+        const legs = (arm.spread ?? []).map((ray) => ray.leg);
         const all = [npc, ...others]; // a bounce may meet its shooter too
         const legMet = legs.map((leg, i) => {
           if (leg === null || met[i] !== null) return null;
@@ -933,7 +865,7 @@ export default function Phasers() {
           const leg = legs[i] ?? null;
           const legMeet = legMet[i] ?? null;
           return {
-            dist: solid(m) ? (m?.dist ?? 0) : attachment === "shotgun" ? wall(i) : Number.POSITIVE_INFINITY,
+            dist: solid(m) ? (m?.dist ?? 0) : wall(i),
             legEnd: leg === null || solid(m) ? null : solid(legMeet) ? (legMeet?.at ?? leg.end) : leg.end,
           };
         });
@@ -953,7 +885,7 @@ export default function Phasers() {
       },
       shieldStop(npcKey, shields, from, y, to) {
         const start = tmpBody.set(from.x, y, from.y);
-        const at = w.shields?.stop(shields, start, start, to, w.shields.phaserOf(npcKey)?.meta?.freqs) ?? null;
+        const at = w.shields?.stop(shields, start, start, to, w.shields.gunOf(npcKey)?.meta?.freqs) ?? null;
         if (at === null) return null;
         const face = w.shields.stoppedBy;
         return { at, reflect: face?.reflect === true ? { a: face.a, b: face.b } : null };
@@ -961,12 +893,11 @@ export default function Phasers() {
       impact(npc, at, from, on) {
         const arm = state.arms.get(npc.key);
         const rgb = beamRgb(arm?.look?.color ?? defaultLook.color, state.pale);
-        const charged = 1 + (arm?.fireCharge ?? 0) * impactSize.chargeWiden;
         const { roomSlot, npcLit } = on ?? npc;
         state.landed.push({
           at: at.clone(),
           way: new THREE.Vector3().subVectors(at, from).normalize(),
-          size: (on === null ? 1 : impactSize.onNpc) * charged,
+          size: on === null ? 1 : impactSize.onNpc,
           rgb: [rgb.r, rgb.g, rgb.b],
           secs: w.gameTime.now(),
           room: roomSlot.value,
@@ -996,7 +927,7 @@ export default function Phasers() {
         const theirs = state.arms.get(dst.key);
         const down = dst.anim.hurt !== null || dst.anim.staggering === true;
         if (hits && down && theirs !== undefined && lower(theirs))
-          w.events.next({ key: "phasers", armed: false, npcKeys: [dst.key] });
+          w.events.next({ key: "guns", armed: false, npcKeys: [dst.key] });
       },
       meetPart(npc, arm, dst, to) {
         const tip = tipOf(npc, arm, tmpTip);
@@ -1014,9 +945,9 @@ export default function Phasers() {
         if (known !== undefined) return known;
         let decided: undefined | JshCli.ShotOutcome;
         try {
-          decided = state.decide?.({ by: npc.key, npcKey: on.key, ray, attachment: arm?.look?.attachment ?? null });
+          decided = state.decide?.({ by: npc.key, npcKey: on.key, ray, kind: arm?.look?.kind ?? "phaser" });
         } catch (e) {
-          console.warn("w.phasers.decide threw", e);
+          console.warn("w.guns.decide threw", e);
         }
         const outcome = decided ?? w.debug?.forceShot ?? "hit";
         arm?.met?.set(on.key, { outcome, landed: false });
@@ -1030,7 +961,7 @@ export default function Phasers() {
         const tip = tipOf(npc, arm, tmpTip) ?? tmpTip.copy(npc.position);
         const ray = tmpShotRay.set(tip, tmpShotDir.subVectors(through, tip).normalize());
         /** Metres on the ground to the wall beyond */
-        const reach = past === null ? phaserConfig.passMax : Math.hypot(past.x - tip.x, past.y - tip.z);
+        const reach = past === null ? wieldConfig.passMax : Math.hypot(past.x - tip.x, past.y - tip.z);
         // those within reach of whom it passes that its line meets short of the wall, in turn
         const met = w.npc.near
           .inReach(dst.key)
@@ -1062,7 +993,7 @@ export default function Phasers() {
           shot.spreading = false;
           w.r3f?.invalidate();
         });
-        w.events.next({ key: "phaser-fired", by: npc.key, charge: arm.fireCharge });
+        w.events.next({ key: "gun-fired", by: npc.key });
         if (dst === undefined) return;
         /** Aimed at a point, the line from the muzzle through it meets no part of them: it passes there */
         const clear = to.local != null && state.meetPart(npc, arm, dst, to) === false;
@@ -1088,7 +1019,7 @@ export default function Phasers() {
         if (arm?.armed !== true || npc === undefined) return;
         state.disarm(npcKey);
         // at rest before they fade back in, so it never shows where it was
-        if (isPhaserPose(npc.anim.upper.key)) npc.anim.setUpper(null, { fadeSecs: phaserConfig.snapSecs });
+        if (isGunPose(npc.anim.upper.key)) npc.anim.setUpper(null, { fadeSecs: wieldConfig.snapSecs });
       },
       sync() {
         state.onTick(w.disabled === true); // paused: nothing fades, so a change is at once
@@ -1100,7 +1031,7 @@ export default function Phasers() {
         if (arm?.armed !== true || arm.cast === null) return null;
         const { wallRoom, obstacles } = arm.reach;
         const near = room + wallOutset;
-        const { gunBelowHead, gunDrop, gunClear, crouchLean } = phaserConfig;
+        const { gunBelowHead, gunDrop, gunClear, crouchLean } = wieldConfig;
         /** A half-crouched gun's underside, which low cover stays under */
         const underside = w.npc.headYByPose.crouch_half * npc.heightScale - gunBelowHead - gunDrop;
         return (
@@ -1116,7 +1047,7 @@ export default function Phasers() {
           lower(arm);
           arm.lowerAt = null;
           w.hud?.update();
-          w.events.next({ key: "phasers", armed: false, npcKeys: [npc.key] });
+          w.events.next({ key: "guns", armed: false, npcKeys: [npc.key] });
         }
         const { upper, upperLeft, posture, crouchLevel } = npc.anim;
         /** Raised, stood or half crouched, the left hand steadies it unless one-handed */
@@ -1128,7 +1059,7 @@ export default function Phasers() {
           arm.armed === false && upper.target === 1 && upper.key === aimClips(posture).avoid && crouchLevel === 2;
         /** Psi raised, asked only when it may give way to the left hand, or keep it */
         const psi = (arm.armed === true ? steadied || gripClip : heldUp) && w.e.isPsiRaised(npc.key);
-        const leftFree = upperLeft.key === null || isPhaserPose(upperLeft.key);
+        const leftFree = upperLeft.key === null || isGunPose(upperLeft.key);
         /** Steadied, tucked or held up, the left hand takes the gun too, if it is free and psi is not raised */
         const grip = (steadied || shownClip === "phaser_aim_tuck" || heldUp) && leftFree && psi === false;
         /** At the hip, the left hand steadies it, lowering psi */
@@ -1149,10 +1080,6 @@ export default function Phasers() {
         const free = armed === true && isFreeShot(arm.target) ? arm.target : null;
         state.recast(npc, arm, target, secs);
         const { avoid, swingHit } = state.wieldBlock(npc, arm, target, secs);
-        if (avoid === true && arm.hip === false && state.cancelCharge(npc.key) && npc.key === w.player.key) {
-          w.hud?.fireHint?.update(); // drawn in, it is called off: the fire hint stops pulsing
-          w.hud?.say("phaser blocked");
-        }
         state.wieldStance(npc, arm, state.wieldPose(npc, arm, avoid, swingHit));
         arm.snap = false;
         const heldAt = state.wieldFacing(npc, arm, target, free);
@@ -1169,7 +1096,7 @@ export default function Phasers() {
         // lowered and down, its aim and held line let go of: it follows the beam, as a raise starts from
         if (
           armed === false &&
-          isPhaserPose(anim.upper.key) === false &&
+          isGunPose(anim.upper.key) === false &&
           (arm.hold?.ramp ?? 0) === 0 &&
           anim.upper.aim !== arm.armAim
         ) {
@@ -1182,7 +1109,7 @@ export default function Phasers() {
         /** Stood and tilted with no beam, along the pitched aim */
         const tilted = arm.pitch !== 0 && beam.shown.presence === 0 ? state.aimRay(npc.key, tmpAimRay) : null;
         /** Raised, or still coming down: lowered at once, a pose drawn stood would swing the arm up */
-        const aiming = armed === true || isPhaserPose(anim.upper.key);
+        const aiming = armed === true || isGunPose(anim.upper.key);
         if (aiming === true && (sat === true || lain === true)) {
           // sat or lain the arm points as it comes up or down, swung far from the pose, which was drawn stood
           const want = armAimAt(npc, arm, on, inReach, tmpArmWant);
@@ -1194,8 +1121,8 @@ export default function Phasers() {
           Object.assign(arm.armAim, { at, weight: key === aimClips(anim.posture).avoid ? 1 - s : s, maxRad: Math.PI });
         } else if (tilted !== null) {
           // tilted, along its pitched aim, as far as tilted: level, the pose's own
-          const at = tilted.at(phaserConfig.aimAhead, (arm.tiltAt ??= new THREE.Vector3()));
-          const weight = Math.min(1, Math.abs(arm.pitch) / phaserConfig.pitchFullRad);
+          const at = tilted.at(wieldConfig.aimAhead, (arm.tiltAt ??= new THREE.Vector3()));
+          const weight = Math.min(1, Math.abs(arm.pitch) / wieldConfig.pitchFullRad);
           Object.assign(arm.armAim, { at, weight, maxRad: undefined });
         } else {
           // the arm follows the beam
@@ -1212,7 +1139,7 @@ export default function Phasers() {
         const holding = armed === true && stood && anim.upper.key !== aimClips(anim.posture).avoid; // not drawn in
         const hold = (arm.hold ??= { line: new THREE.Ray(), ramp: 0, weight: 0 });
         /** Drawn in by a wall, it lets go as quickly as the pose swaps in */
-        const rampSecs = holding === false && arm.armHit === true ? phaserConfig.wallDrawInSecs : upperFadeSecs;
+        const rampSecs = holding === false && arm.armHit === true ? wieldConfig.wallDrawInSecs : upperFadeSecs;
         hold.ramp = THREE.MathUtils.clamp(hold.ramp + (holding ? delta : -delta) / rampSecs, 0, 1);
         hold.weight = eased(hold.ramp);
         if (hold.weight > 0 && stood) holdLineOf(npc, arm, hold.line);
@@ -1229,7 +1156,7 @@ export default function Phasers() {
         if (leaving(npc)) beam.gun.target = beam.gun.presence = 0;
         else if (seated) {
           // lowered sat, it shrinks into the hand only as the arm comes back down
-          const lowering = isPhaserPose(anim.upper.key) ? anim.upper.blend / phaserConfig.handBlend : 0;
+          const lowering = isGunPose(anim.upper.key) ? anim.upper.blend / wieldConfig.handBlend : 0;
           beam.gun.target = lowering > 0 ? 1 : 0;
           beam.gun.presence = Math.min(beam.gun.presence, lowering);
         } else if (beam.gun.target === 1 && beam.gun.presence === 0) beam.gun.presence = 1; // e.g. armed throughout
@@ -1253,7 +1180,7 @@ export default function Phasers() {
 
         // a shot is short: then they let go of whom they were on, still drawn. One at no one gives up as soon, unfired
         if ((target === undefined || beam.locked.presence === 0) && free === null) arm.firedSecs = null;
-        else if (secs - (arm.firedSecs ??= secs) > phaserConfig.fireSecs) {
+        else if (secs - (arm.firedSecs ??= secs) > wieldConfig.fireSecs) {
           arm.target = arm.firedSecs = null;
           w.hud?.update();
         }
@@ -1267,7 +1194,7 @@ export default function Phasers() {
           armed === false &&
           anim.crouched === false &&
           anim.running === false &&
-          isPhaserPose(anim.upper.key) === false
+          isGunPose(anim.upper.key) === false
         ) {
           arm.shielded = false;
           return { avoid: false, swingHit: false };
@@ -1288,7 +1215,7 @@ export default function Phasers() {
           (arm.armHit === true || arm.shielded || blind || arm.npcHit || arm.drawnIn === true || arm.steep === true);
         // lain, only by a cast as they lie now: a roll leaves the last one stale
         if (blocked === true && (lain === false || isCastCurrent(arm, npc, target) === true)) {
-          arm.holdUntil = secs + phaserConfig.holdSecs;
+          arm.holdUntil = secs + wieldConfig.holdSecs;
           // someone close or a wall draws it in as far as the room needs, whatever else does: one clip serves
           arm.drawsIn = arm.npcHit || arm.reach.wallHit;
         }
@@ -1333,7 +1260,7 @@ export default function Phasers() {
         return heldAt;
       },
       wieldPitch(npc, arm, heldAt, delta, secs) {
-        const { pitchMaxRad } = phaserConfig;
+        const { pitchMaxRad } = wieldConfig;
         if (heldAt === null) arm.steep = false;
         // its tilt, eased between detents, or to the part held: settled, nothing to do
         if (heldAt === null && arm.pitch === clampedPitch(arm)) return;
@@ -1345,21 +1272,20 @@ export default function Phasers() {
           arm.pitchAt = THREE.MathUtils.clamp(want, -pitchMaxRad, pitchMaxRad);
         }
         const pitchTo = clampedPitch(arm);
-        arm.pitch = (arm.pitch ?? 0) + (pitchTo - (arm.pitch ?? 0)) * (1 - Math.exp(-delta / phaserConfig.tiltSecs));
+        arm.pitch = (arm.pitch ?? 0) + (pitchTo - (arm.pitch ?? 0)) * (1 - Math.exp(-delta / wieldConfig.tiltSecs));
         if (Math.abs(pitchTo - arm.pitch) < 1e-4) arm.pitch = pitchTo;
         else w.r3f?.invalidate();
         // aimed once, let go of as it settles: their facing and pitch stay
         if (aimNow !== null && heldAt !== null && arm.aimAt?.held === false) {
           const bearing = geomService.getThreeRotationY(heldAt.z - aimNow.from.y, heldAt.x - aimNow.from.x);
-          const settled =
-            arm.pitch === pitchTo && Math.abs(deltaAngle(aimNow.bearing, bearing)) < phaserConfig.aimedRad;
-          if (settled || secs - arm.aimAt.secs > phaserConfig.aimSecs) arm.aimAt = null;
+          const settled = arm.pitch === pitchTo && Math.abs(deltaAngle(aimNow.bearing, bearing)) < wieldConfig.aimedRad;
+          if (settled || secs - arm.aimAt.secs > wieldConfig.aimSecs) arm.aimAt = null;
         }
       },
       wieldPoll(npc, arm, secs) {
         // through their room, and past a door they are near: the crowd's neighbours stop short of the gun.
         // Shields too, which barely move: the rays lead by their velocity, and a draw-in holds `holdSecs`
-        const pollSecs = npc.key === w.player.key ? phaserConfig.sampleSecs : phaserConfig.npcPollSecs;
+        const pollSecs = npc.key === w.player.key ? wieldConfig.sampleSecs : wieldConfig.npcPollSecs;
         if (secs - arm.npcPolledSecs < pollSecs) return;
         /** Led by the time before the arm is in: until the next poll, then a draw-in */
         /** In their room, or near a door they are near: the arm may reach through it */
@@ -1367,27 +1293,27 @@ export default function Phasers() {
         if (arm.polledCrouch !== npc.anim.crouchLevel) {
           [arm.npcHit, arm.hipHit, arm.polledCrouch] = [false, false, npc.anim.crouchLevel];
         }
-        const leadSecs = pollSecs + phaserConfig.drawInSecs;
+        const leadSecs = pollSecs + wieldConfig.drawInSecs;
         /** Its own bearing and, turning, those it sweeps through: what it meets there it meets now */
         const ahead: Bearings = [undefined, ...turnBearings(npc, arm)];
         const met = state.armMeetsNpc(npc, arm, secs, leadSecs, others, ahead);
         arm.npcHit = met !== null;
-        arm.npcSoon = met !== null && met <= pollSecs + phaserConfig.quickDrawInSecs;
+        arm.npcSoon = met !== null && met <= pollSecs + wieldConfig.quickDrawInSecs;
         const tuck = npc.muzzleAvoid === "tuck";
         arm.hipHit = met !== null && tuck && state.hipMeetsNpc(npc, arm, pollSecs, others, ahead);
         /** As far in as the nearest body or wall ahead needs. It comes out again only once clear by `clearM`, ahead or aside */
         const [bodies, wideBodies] =
           met !== null && tuck ? roomAhead(npc, arm, others, pollSecs, ahead, poseConfig.clearM) : [Infinity, Infinity];
-        const wall = arm.reach.wallRoom - phaserConfig.gunWidth;
+        const wall = arm.reach.wallRoom - wieldConfig.gunWidth;
         const [room, wide] = [Math.min(bodies, wall), Math.min(wideBodies, wall - poseConfig.clearM)];
         const { upper } = npc.anim;
         /** An obstacle or shield, not a wall: to the hip */
         const full = arm.shielded || (arm.armHit === true && arm.reach.wallHit === false);
-        const extra = gunExtraOf(arm); // the muzzle reaches its attachment's length further
+        const extra = gunExtraOf(arm); // the muzzle reaches further by the gun's length
         const fit = THREE.MathUtils.clamp(upper.drawTo, drawOf(room - extra), drawOf(wide - extra));
         upper.drawTo = !tuck || (met === null && arm.reach.wallHit === false) ? 0 : full ? 1 : fit;
         // in by the next poll, or the draw-in's own time if sooner
-        const inSecs = Math.min(pollSecs, phaserConfig[arm.npcSoon ? "quickDrawInSecs" : "drawInSecs"]);
+        const inSecs = Math.min(pollSecs, wieldConfig[arm.npcSoon ? "quickDrawInSecs" : "drawInSecs"]);
         upper.drawRate = Math.max(0, upper.drawTo - upper.draw) / inSecs;
         /** Their arm at full reach would meet a shield: drawn in, as from a wall */
         const freqs = w.shields?.freqsOf(npc.key);
@@ -1409,7 +1335,7 @@ export default function Phasers() {
         // still rising from a crouch, it stays up: let down at once, it ran ahead of the body
         const tucked =
           armed === false &&
-          (anim.crouched || anim.running || (isPhaserPose(anim.upper.key) && anim.rising)) &&
+          (anim.crouched || anim.running || (isGunPose(anim.upper.key) && anim.rising)) &&
           state.holds(npc.key);
         // raised, a `tuck` skin draws it in for someone close or a wall, else tucks it. Lowered, it flips
         // a clip being let go of is kept: a swap would swing the arm on the way down
@@ -1427,7 +1353,7 @@ export default function Phasers() {
             arm.hipHit ||
             (arm.drawsIn !== true && anim.crouchLevel === 2);
           const clip = flip ? flipClip : arm.drawsIn === true ? "phaser_aim_draw_in" : "phaser_aim_tuck";
-          npc.setAvoidClip(clip, arm.npcSoon ? phaserConfig.quickDrawInSecs : undefined); // quick if contact is due
+          npc.setAvoidClip(clip, arm.npcSoon ? wieldConfig.quickDrawInSecs : undefined); // quick if contact is due
         }
         arm.hip = armed === true && avoid && npc.clips[clips.avoid] === w.npc.clips.phaser_aim_draw_in;
         const goal = tucked ? clips.avoid : armed === false || rested ? null : avoid ? clips.avoid : clips.pose;
@@ -1435,7 +1361,7 @@ export default function Phasers() {
         const shown = anim.upper.target === 1 ? anim.upper.key : null;
         const shownLeft = anim.upperLeft.target === 1 ? anim.upperLeft.key : null;
         // lowered, at rest or coming down: nothing of ours to put on or let go of
-        if (armed === false && tucked === false && isPhaserPose(shown) === false && isPhaserPose(shownLeft) === false)
+        if (armed === false && tucked === false && isGunPose(shown) === false && isGunPose(shownLeft) === false)
           return false;
         const settled = anim.upper.blend === 1 && anim.upper.swap === 1;
         /** Stood before an obstacle its swing would meet, the arm goes by `avoid` */
@@ -1446,22 +1372,22 @@ export default function Phasers() {
         const pose = waiting ? null : via ? byAvoid(goal, shown, settled, clips) : goal;
         if (pose === null) {
           // raised still, lain, it is rested slowly. Lowered stood still, by `sitArmVia`, its arc kept in. Not an arm `setNearWall` drew in
-          if (isPhaserPose(shown) && shown !== anim.wall.armIn)
+          if (isGunPose(shown) && shown !== anim.wall.armIn)
             anim.setUpper(null, {
-              fadeSecs: armed ? phaserConfig.lainLowerSecs : undefined,
+              fadeSecs: armed ? wieldConfig.lainLowerSecs : undefined,
               // walking, its swing would take the hand out. A folded flip folds back, else its forearm rolls out
               byWall: arm.armHit || (armed === false && anim.moving === false && anim.upper.fold === false),
             });
-        } else if ((pose !== shown || (arm.snap && settled === false)) && (shown === null || isPhaserPose(shown))) {
+        } else if ((pose !== shown || (arm.snap && settled === false)) && (shown === null || isGunPose(shown))) {
           // in before the hand goes through — and a raise from rest keeps the clip's own pace
           const swapSecs =
             pose === clips.avoid
-              ? phaserConfig[
+              ? wieldConfig[
                   arm.armHit ? "wallDrawInSecs" : anim.crouched || arm.npcSoon ? "quickDrawInSecs" : "drawInSecs"
                 ]
               : shown === null
                 ? undefined
-                : phaserConfig.drawOutSecs;
+                : wieldConfig.drawOutSecs;
           // held out of the way, it folds at the elbow first, else a run's lowering swings the hand out
           anim.setUpper(pose, { swapSecs, past: sat, byWall: arm.armHit, snap: arm.snap, fold: tucked });
         }
@@ -1469,9 +1395,9 @@ export default function Phasers() {
         const leftPose = pose === clips.avoid && tucked === false ? pose : null;
         if (
           (leftPose !== shownLeft || (arm.snap && leftPose !== null)) &&
-          (shownLeft === null || isPhaserPose(shownLeft))
+          (shownLeft === null || isGunPose(shownLeft))
         ) {
-          anim.setUpper(leftPose, { side: "left", fadeSecs: phaserConfig.drawInSecs, snap: arm.snap });
+          anim.setUpper(leftPose, { side: "left", fadeSecs: wieldConfig.drawInSecs, snap: arm.snap });
         }
         /**
          * Past an obstacle or by a wall, not before the arm is up: the stance's own arm would swing the gun through it.
@@ -1480,7 +1406,7 @@ export default function Phasers() {
         return (
           (waiting === false && via === false && arm.armHit === false) ||
           arm.ownIdle !== null ||
-          (isPhaserPose(anim.upper.key) && settled)
+          (isGunPose(anim.upper.key) && settled)
         );
       },
       wieldReach(npc, arm, on) {
@@ -1522,7 +1448,7 @@ export default function Phasers() {
         if (state.castQueue.length === 0) return;
         const queued = state.castQueue.splice(0);
         const segs = queued.flatMap((x) => x.segs);
-        w.e.raycasts(segs, { key: "phasers" }).then(
+        w.e.raycasts(segs, { key: "guns" }).then(
           (results) => {
             let i = 0;
             for (const { segs, resolve } of queued) resolve(results.slice(i, (i += segs.length)));
@@ -1534,16 +1460,16 @@ export default function Phasers() {
         return new Promise((resolve) => state.castQueue.push({ segs, resolve }));
       },
       async fireSpread(npc, arm) {
-        if (arm.look.attachment !== "shotgun") return;
+        if (arm.look.kind !== "shotgun") return;
         const muzzle = muzzleAt(npc, arm);
         arm.spread = null;
         const room = w.findRoomContaining(muzzle, true)?.grKey;
         arm.spread = await state.castSpread(npc, muzzle, armBearingOf(npc, arm), room);
       },
       async castSpread(npc, from, bearing, grKey) {
-        const run = phaserConfig.alongMax;
-        const { angles } = attachmentBeams.shotgun;
-        const y = state.aimOf(npc.key)?.y ?? phaserConfig.castY;
+        const run = wieldConfig.alongMax;
+        const { angles } = shotgunRays;
+        const y = state.aimOf(npc.key)?.y ?? wieldConfig.castY;
         const ways = angles.map((angle) => ({ x: -Math.sin(bearing + angle), y: -Math.cos(bearing + angle) }));
         const segs = ways.map((way) => ({
           src: from,
@@ -1572,7 +1498,7 @@ export default function Phasers() {
       },
 
       recast(npc, arm, target, secs) {
-        if (arm.armed === false || arm.casting === true || secs - arm.castSecs < phaserConfig.sampleSecs) return;
+        if (arm.armed === false || arm.casting === true || secs - arm.castSecs < wieldConfig.sampleSecs) return;
         if (isCastCurrent(arm, npc, target) === true) return; // nothing has changed: neither they, their target, nor a door
         const { x, z } = npc.position;
         const ry = armBearingOf(npc, arm);
@@ -1600,7 +1526,7 @@ export default function Phasers() {
           ...(part === null ? [] : [{ src: from, dst: { x: part.x, y: part.z }, grKey: fromRoom }]),
         ]);
         const arms = casts.then((results): ArmReach => {
-          const lean = phaserConfig.crouchLean[npc.anim.crouchLevel];
+          const lean = wieldConfig.crouchLean[npc.anim.crouchLevel];
           const rays = ends.map(({ at }, i) => {
             const hit = results[i]?.hit;
             /** Its hit's distance ahead along the gun's line, at the ray's bearing. Not cast (`undefined`), it is blocked */
@@ -1642,7 +1568,7 @@ export default function Phasers() {
     },
   );
 
-  w.phasers = state;
+  w.guns = state;
 
   useEffect(() => state.syncTheme(), []);
 
@@ -1680,7 +1606,7 @@ export default function Phasers() {
   );
 }
 
-/** Which of a shot's rays met them: its own line, beyond whom it passed, an attachment's other rays, or a bounce */
+/** Which of a shot's rays met them: its own line, beyond whom it passed, a shotgun's other rays, or a bounce */
 export type ShotRay = "own" | "beyond" | "side" | "bounce";
 
 /** Decides `npcKey`'s outcome as `by`'s shot meets them. `undefined` leaves it to the debug badge */
@@ -1688,24 +1614,24 @@ export type ShotDecide = (meet: {
   by: string;
   npcKey: string;
   ray: ShotRay;
-  attachment: null | GunAttachment;
+  kind: GunKind;
 }) => undefined | JshCli.ShotOutcome;
 
 /** Bearings to test the arm at: `undefined` is its own */
 type Bearings = (number | undefined)[];
 
-export type State = PhaserUniforms & {
+export type State = GunUniforms & {
   /** A shot at no one stopped by a reflecting shield bounces off it once: its `leg`, by a raycast, and whom it meets there */
   bounce(npc: Npc, arm: ArmEntry, shot: FreeShot): Promise<void>;
   /** A struck shot's bounce lands: on whom it met, unless another ray took its hit, a ring there */
   strikeLeg(npc: Npc, shot: FreeShot): void;
   /**
-   * An attachment's rays from `tip` along the shot's way to `end`, bar its own line: each ends on the nearest npc it meets.
+   * A shotgun's rays from `tip` along the shot's way to `end`, bar its own line: each ends on the nearest npc it meets.
    * Sets `arm.spreadHit`
    */
   spreadOn(npc: Npc, arm: ArmEntry, tip: THREE.Vector3, end: THREE.Vector3): void;
   /**
-   * How far a shotgun's rays go from `from` along `bearing`, on the ground, as `attachmentBeams.shotgun.angles`: to a wall,
+   * How far a shotgun's rays go from `from` along `bearing`, on the ground, as `shotgunRays.angles`: to a wall,
    * else a shield. Off a reflecting one each bar the middle bounces on: its leg. `grKey` is `from`'s room, if known
    */
   castSpread(
@@ -1760,7 +1686,7 @@ export type State = PhaserUniforms & {
   /** Queues casts for the tick's one request: `null` for each that cannot be cast */
   queueCasts(segs: CastSeg[]): Promise<(null | JshCli.RaycastResult)[]>;
   /** By npcKey: how jsh `give` overrides their phaser's look. Not saved */
-  looks: Map<string, Partial<PhaserLook>>;
+  looks: Map<string, Partial<GunLook>>;
   /** Overrides each npc's outcome as a shot meets them, e.g. set from jsh. `undefined` leaves it to the debug badge */
   decide: null | ShotDecide;
   /** Their shot's outcome on `on`, met by `ray`: `decide`'s, else the debug badge's. Decided once per npc a shot (`arm.met`) */
@@ -1779,8 +1705,6 @@ export type State = PhaserUniforms & {
   aimAt(npcKey: string, at: null | { npcKey: string; part: string; held?: boolean }): void;
   /** Their aim as a ray from the muzzle, pitched by their tilt: `null` unless armed */
   aimRay(npcKey: string, out: THREE.Ray): null | THREE.Ray;
-  /** Fired: the shot takes their charge so far, ending it */
-  takeCharge(arm: ArmEntry): void;
   /** Tilts them to a detent: down, level or up. Lowering levels it */
   tilt(npcKey: string, tilt: Tilt): void;
   /** Arm them, locked on `at` an npc's `part` — no `at` unlocks */
@@ -1807,12 +1731,6 @@ export type State = PhaserUniforms & {
   bearingFor(npcKey: string, at: Geom.VectJson): null | number;
   /** How high their gun is held, as it is raised whilst stood or crouched */
   gunHeight(npcKey: string): number;
-  /** Ends their charge into a cooldown, the phaser left raised: `false` if not charging */
-  cancelCharge(npcKey: string): boolean;
-  /** Starts charging their shot, fired on `arm` with a target or `fireAlong`: `false` unless raised, nor cooling, nor drawn in */
-  charge(npcKey: string): boolean;
-  /** Their charge so far, `0` to `1` over `chargeSecs` */
-  chargeOf(npcKey: string): number;
   /** Where a shot at no one ends: one cast along their aim, pitched as it is. Npcs are not looked for */
   castAlong(npc: Npc, arm: ArmEntry, shot: FreeShot): Promise<void>;
   /** Where a shot at no one along each one's aim would end now, and the rooms it passes through, in one worker request */
@@ -1825,17 +1743,15 @@ export type State = PhaserUniforms & {
   /** Holds their phaser drawn in, or lets it go: e.g. jsh `aim` losing sight of whom it follows. Lowering lets go */
   drawIn(npcKey: string, on: boolean): void;
   /** Their phaser's look: its item's meta, overridden by `setLook` */
-  lookOf(npcKey: string): PhaserLook;
+  lookOf(npcKey: string): GunLook;
   /** Overrides their phaser's look, field by field, until the page reloads. `null` clears it. Throws on a bad field */
-  setLook(npcKey: string, look: null | Partial<PhaserLook>): void;
+  setLook(npcKey: string, look: null | Partial<GunLook>): void;
   /** Their entry, made if absent */
   ensure(npcKey: string): ArmEntry;
   /** Fires at no one, along their aim, raising it if need be: `false` if it cannot be raised. `end`: already found */
   fireAlong(npcKey: string, end?: Omit<AlongEnd, "rooms">): boolean;
   /** Where a shot at no one ends: its length along their live aim, so it follows a strafe as the dot does */
   freeEndOf(npc: Npc, arm: ArmEntry, shot: FreeShot, out: THREE.Vector3): null | THREE.Vector3;
-  /** How brightly the gun glows and how hard it shakes at game `now`: its charge, else draining after a cancel */
-  glowOf(arm: ArmEntry, now: number): number;
   /** Their gun drawn in to the hip meets someone's body, led until the next poll. A raised arm passes above it */
   hipMeetsNpc(npc: Npc, arm: ArmEntry, pollSecs: number, others: Npc[], rys?: Bearings): boolean;
   /** Gives them an entry if they hold one and have none: told by events, not looked for each tick */
@@ -1843,7 +1759,6 @@ export type State = PhaserUniforms & {
   /** Carries one, stands and has not stowed it, so has it in hand — raised or not */
   holds(npcKey: string): boolean;
   isArmed(npcKey: string): boolean;
-  isCharging(npcKey: string): boolean;
   /** Lets the left hand steady it, as by default stood or half crouched, or never: kept until changed */
   steady(npcKey: string, on: boolean): void;
   /** Puts it away: lowered, and the gun gone from their hand at once until drawn again by `arm` or `unstow` */
@@ -1864,8 +1779,6 @@ export type State = PhaserUniforms & {
   cancelHolster(npcKey: string): void;
   /** At the hip: stowed, else drawn, and the hand leaves it */
   holstered(npcKey: string): void;
-  /** Draining after a cancelled charge: none charges until it ends */
-  isCooling(npcKey: string): boolean;
   /** Armed, and drawn in: `phaser_aim_avoid`, or lain, rested */
   isDrawnIn(npcKey: string): boolean;
   /** Armed, and the arm all the way up */
@@ -1984,7 +1897,7 @@ function shotWaits(w: import("./World").State, shot: ArmShot) {
 
 /** Where a ray from `from` along `dir` meets a wall, within `passMax` metres. `null` where it cannot be cast */
 function wallBeyond(w: import("./World").State, from: Geom.VectJson, dir: Geom.VectJson) {
-  const to = { x: from.x + dir.x * phaserConfig.passMax, y: from.y + dir.y * phaserConfig.passMax };
+  const to = { x: from.x + dir.x * wieldConfig.passMax, y: from.y + dir.y * wieldConfig.passMax };
   return w.e.raycast(from, to, { offMap: true, key: "beyond" }).then(
     (result) => result.hit ?? to,
     () => null,
@@ -2026,7 +1939,7 @@ function bodyLed(other: Npc, holder: Npc, leadSecs: number, close = false) {
   const [hx, , hz] = holder.agent?.velocity ?? still;
   const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];
   const { x, z } = other.position;
-  const { armWidth, gunWidth, reach, pathStepM, pathSteps, torsoDepth } = phaserConfig;
+  const { armWidth, gunWidth, reach, pathStepM, pathSteps, torsoDepth } = wieldConfig;
   const run = Math.hypot(lx, lz);
   // out of reach anywhere on their path, whichever way the gun points: their bones go unread
   const far = 2 * reach + npcDims.agentRadius + 2 * armWidth + run;
@@ -2050,8 +1963,8 @@ function bodyLed(other: Npc, holder: Npc, leadSecs: number, close = false) {
  */
 function roomAhead(holder: Npc, arm: ArmEntry, others: Npc[], leadSecs: number, rys: Bearings, clear: number) {
   if (holder.anim.posture !== "stand") return [0, 0]; // sat or lain, at the hip
-  const { drawSwing, gun } = phaserConfig;
-  /** Wider by an attachment, and by the gun's swing as it draws in */
+  const { drawSwing, gun } = wieldConfig;
+  /** Wider by the gun's kind, and by its swing as it draws in */
   const wider = gunWiderOf(arm) + drawSwing;
   /** Each bearing's ray: from beside them, along it */
   const rays = rys.map((ry) => {
@@ -2084,7 +1997,7 @@ function standsStill(npc: Npc) {
     npc.anim.posture === "stand" &&
     npc.isMoving() === false &&
     npc.isLooking() === false &&
-    (aim === null || aim.rate === 0 || Math.abs(deltaAngle(npc.rotation.y, target)) < phaserConfig.settledRad)
+    (aim === null || aim.rate === 0 || Math.abs(deltaAngle(npc.rotation.y, target)) < wieldConfig.settledRad)
   );
 }
 
@@ -2094,13 +2007,13 @@ function bodyReach(npc: Npc) {
   const s = shouldersOf(npc);
   const { x, z } = npc.position;
   const spread = s === null ? 0 : Math.max(Math.hypot(s[0] - x, s[1] - z), Math.hypot(s[2] - x, s[3] - z));
-  return phaserConfig.bodyRadius + spread;
+  return wieldConfig.bodyRadius + spread;
 }
 
 /** Their arm, if up now, meets the gun line `ours`. Of two that would meet, whoever raised first keeps it */
 function raisedArmMeets(ours: Seg, other: Npc, theirs: undefined | ArmEntry, secs: number) {
   if (theirs === undefined || theirs.armed === false || theirs.holdUntil > secs) return false;
-  const { reach, armWidth } = phaserConfig;
+  const { reach, armWidth } = wieldConfig;
   /** Further than this from our line's middle, their gun cannot meet ours */
   const far = 2 * (reach + armWidth);
   const { x, z } = other.position;
@@ -2113,7 +2026,7 @@ const still = [0, 0, 0] as const;
 
 /** Its tilt's detent, else the part held: never steeper than `pitchMaxRad` */
 function clampedPitch(arm: ArmEntry) {
-  const { pitchMaxRad, tiltRad } = phaserConfig;
+  const { pitchMaxRad, tiltRad } = wieldConfig;
   return THREE.MathUtils.clamp(arm.pitchAt ?? (arm.tilt ?? 0) * tiltRad, -pitchMaxRad, pitchMaxRad);
 }
 
@@ -2152,7 +2065,6 @@ const tmpScale = new THREE.Vector3();
 const holsterClipOf = (anim: Npc["anim"]) => (anim.crouchLevel > 0 ? "phaser_holster_crouch" : "phaser_holster");
 const tmpRoll = new THREE.Quaternion();
 const tmpGrip = new THREE.Vector3();
-const tmpShake = new THREE.Quaternion();
 const tmpArmWant = new THREE.Vector3();
 const tmpPast = new THREE.Vector3();
 const tmpAcross = new THREE.Vector3();

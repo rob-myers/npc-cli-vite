@@ -1,6 +1,6 @@
 /**
  * The phaser's boxes in the right forearm's frame: `+x` up whilst aiming, `-y` out of the muzzle, the fist ending at `y` `-0.37`.
- * Model units. Drawn by `phaser-gun.shader.ts`, projected into the hud's icon by `gen-phaser-icon`
+ * Model units. Drawn by `gun-model.shader.ts`, projected into the hud's icon by `gen-gun-icon`
  */
 export const gunBoxes: GunBox[] = [
   { name: "grip", min: [-0.085, -0.335, -0.03], max: [0.07, -0.255, 0.03], kind: "body", tone: 0.8 },
@@ -15,7 +15,7 @@ export const gunBoxes: GunBox[] = [
   { name: "tip", min: [0.095, -0.565, -0.0225], max: [0.145, -0.53, 0.0225], kind: "emitter", tone: 1, under: true },
 ];
 
-/** The gun's colours, for its shader and the hud's icon (`service/phaser-icon.ts`) */
+/** The gun's colours, for its shader and the hud's icon (`service/gun-icon.ts`) */
 export const gunColors = {
   gun: "#5f6875",
   paleGun: "#7d8591",
@@ -25,30 +25,29 @@ export const gunColors = {
   slot: "#2e353f",
   /** Its emitter, deactivated */
   dead: "#3d7fd9",
-  /** An attachment's body, white, edged black, its holes put away */
+  /** A sleeve's body, white, edged black, its holes put away */
   attach: "#e4e7eb",
   attachEdge: "#0b0d10",
   hole: "#16191d",
-  /** The icon's edges, bar an attachment's */
+  /** The icon's edges, bar a sleeve's */
   iconEdge: "#2b3038",
   /** The default beam */
   beam: "#ff8a5c",
 };
 
-/** What may be fitted to the end of the gun, in the shader's order from `1` (`phaserBox.z`) */
-export const gunAttachments = ["caliber" as const, "shotgun" as const, "rotator" as const];
-export type GunAttachment = (typeof gunAttachments)[number];
+/** The guns, in the shader's order (`gunBox.z`): each bar the phaser is it with a sleeve */
+export const gunKinds = ["phaser", "shotgun", "smg"] as const;
+export type GunKind = (typeof gunKinds)[number];
+
+/** The kinds with a sleeve over the phaser's barrel */
+export const sleeveKinds = ["shotgun", "smg"] as const;
+export type SleeveKind = (typeof sleeveKinds)[number];
 
 /**
- * Each attachment's shapes, white, sleeved over the barrel: as `gunBoxes`, a round one bounded by `min` and `max`.
+ * Each sleeve's shapes, white, over the barrel: as `gunBoxes`, a round one bounded by `min` and `max`.
  * Its emitters are holes in its front, where its beam leaves
  */
-export const attachmentBoxes: Record<GunAttachment, GunBox[]> = {
-  /** A box with a hole, for parallel rays */
-  caliber: [
-    { name: "block", min: [0.07, -0.62, -0.05], max: [0.17, -0.43, 0.05], kind: "body", tone: 1 },
-    hole("hole", 0.12, 0, 0.03, -0.62),
-  ],
+export const sleeveBoxes: Record<SleeveKind, GunBox[]> = {
   /** A wide cylinder with a wide hole, for rays spreading */
   shotgun: [
     {
@@ -62,7 +61,7 @@ export const attachmentBoxes: Record<GunAttachment, GunBox[]> = {
     hole("hole", 0.12, 0, 0.047, -0.64),
   ],
   /** A triangular prism, its end larger, with three holes, for rapid bolts */
-  rotator: [
+  smg: [
     { name: "prism", min: [0.04, -0.58, -0.08], max: [0.2, -0.43, 0.08], kind: "body", tone: 1, round: { sides: 3 } },
     { name: "end", min: [0.02, -0.62, -0.1], max: [0.22, -0.58, 0.1], kind: "body", tone: 1, round: { sides: 3 } },
     ...[0, 1, 2].map((i) =>
@@ -77,13 +76,13 @@ export const attachmentBoxes: Record<GunAttachment, GunBox[]> = {
   ],
 };
 
-/** Whether `box` is a hole: on the gun a texture on its attachment's front, in the icon a disc */
+/** Whether `box` is a hole: on the gun a texture on its sleeve's front, in the icon a disc */
 export const isHole = (box: GunBox) => box.kind === "emitter" && box.round !== undefined;
 
-/** Each attachment's holes, from `1` as `phaserBox.z`: the front's `y`, and each hole's middle `x`, `z` and radius */
-export const attachmentHoles = gunAttachments.map((key, i) => ({
-  attachment: i + 1,
-  holes: attachmentBoxes[key].filter(isHole).map(({ min, max }) => ({
+/** Each sleeve's holes, by its index in `gunKinds`: the front's `y`, and each hole's middle `x`, `z` and radius */
+export const sleeveHoles = sleeveKinds.map((key) => ({
+  kind: gunKinds.indexOf(key),
+  holes: sleeveBoxes[key].filter(isHole).map(({ min, max }) => ({
     y: max[1] + 0.001,
     x: (min[0] + max[0]) / 2,
     z: (min[2] + max[2]) / 2,
@@ -91,7 +90,7 @@ export const attachmentHoles = gunAttachments.map((key, i) => ({
   })),
 }));
 
-/** A round hole in a front face at `y`, at `x`, `z`: a texture on the gun (`attachmentHoles`), a disc in the icon */
+/** A round hole in a front face at `y`, at `x`, `z`: a texture on the gun (`sleeveHoles`), a disc in the icon */
 function hole(name: string, x: number, z: number, r: number, y: number): GunBox {
   return {
     name,
@@ -111,7 +110,7 @@ export type GunBox = {
   kind: "body" | "emitter" | "strip";
   /** Its shade of the gun's colour */
   tone: number;
-  /** Covered by any attachment, so hidden whilst one is fitted */
+  /** Covered by any sleeve, so hidden beneath one */
   under?: true;
   /**
    * A prism along `y` of `sides` sides, a corner at `+x`, about the middle of `min` and `max` in `x` and `z`.
@@ -192,7 +191,7 @@ function outward(face: GunFace): GunFace {
   };
 }
 
-/** The kinds as the shader's `phaserBox.x` */
+/** The kinds as the shader's `gunBox.x` */
 export const gunKindIndex = { body: 0, emitter: 1, strip: 2 } as const;
 
 const tip = gunBoxes.find((box) => box.kind === "emitter") as GunBox;
@@ -201,32 +200,29 @@ const strip = gunBoxes.find((box) => box.kind === "strip") as GunBox;
 /** Where the beam leaves: the middle of the emitter's front face */
 export const gunMuzzle: [number, number, number] = [(tip.min[0] + tip.max[0]) / 2, tip.min[1], 0];
 
-/** Where the beam leaves an attachment: the middle of its emitters' front, else the gun's own muzzle */
-export const muzzleOf = (attachment: null | GunAttachment) =>
-  attachment === null ? gunMuzzle : attachmentMuzzles[attachment];
+/** Where a gun's beam leaves: the middle of its sleeve's emitters' front, else the phaser's own muzzle */
+export const muzzleOf = (kind: GunKind) => (kind === "phaser" ? gunMuzzle : sleeveMuzzles[kind]);
 
-/** Model units an attachment lengthens the gun past its own muzzle: `0` without one */
-export const attachmentReach = (attachment: null | GunAttachment) =>
-  attachment === null ? 0 : attachmentSizes[attachment].reach;
+/** Model units a gun reaches past the phaser's muzzle */
+export const kindReach = (kind: GunKind) => (kind === "phaser" ? 0 : sleeveSizes[kind].reach);
 
-/** Model units an attachment widens the gun either side: `0` without one */
-export const attachmentWidth = (attachment: null | GunAttachment) =>
-  attachment === null ? 0 : attachmentSizes[attachment].width;
+/** Model units a gun is wider than the phaser either side */
+export const kindWidth = (kind: GunKind) => (kind === "phaser" ? 0 : sleeveSizes[kind].width);
 
-const attachmentMuzzles = Object.fromEntries(
-  gunAttachments.map((key) => {
-    const tips = attachmentBoxes[key].filter((box) => box.kind === "emitter");
+const sleeveMuzzles = Object.fromEntries(
+  sleeveKinds.map((key) => {
+    const tips = sleeveBoxes[key].filter((box) => box.kind === "emitter");
     const x = tips.reduce((sum, box) => sum + (box.min[0] + box.max[0]) / 2, 0) / tips.length;
     return [key, [x, Math.min(...tips.map((box) => box.min[1])), 0]];
   }),
-) as Record<GunAttachment, [number, number, number]>;
+) as Record<SleeveKind, [number, number, number]>;
 
-const attachmentSizes = Object.fromEntries(
-  gunAttachments.map((key) => {
-    const width = Math.max(0, halfWidthOf(attachmentBoxes[key]) - halfWidthOf(gunBoxes));
-    return [key, { reach: gunMuzzle[1] - attachmentMuzzles[key][1], width }];
+const sleeveSizes = Object.fromEntries(
+  sleeveKinds.map((key) => {
+    const width = Math.max(0, halfWidthOf(sleeveBoxes[key]) - halfWidthOf(gunBoxes));
+    return [key, { reach: gunMuzzle[1] - sleeveMuzzles[key][1], width }];
   }),
-) as Record<GunAttachment, { reach: number; width: number }>;
+) as Record<SleeveKind, { reach: number; width: number }>;
 
 function halfWidthOf(boxes: GunBox[]) {
   return Math.max(...boxes.map((box) => Math.max(-box.min[2], box.max[2])));

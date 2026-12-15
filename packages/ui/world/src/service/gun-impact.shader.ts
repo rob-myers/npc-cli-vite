@@ -17,7 +17,7 @@ import {
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import { type PhaserUniforms, type PhaserView, seenBy } from "./phaser.shader";
+import { type GunUniforms, type GunView, seenBy } from "./gun.shader";
 import { varyingAs } from "./tsl";
 
 export const MAX_IMPACTS = 64;
@@ -48,7 +48,7 @@ export function createImpactResources() {
 
   // as the beams: added over a dark deck, laid over a pale one. Seen through whom it met, as the ball is
   const mat = new THREE.MeshBasicNodeMaterial({
-    name: "phaser-impact",
+    name: "gun-impact",
     transparent: true,
     depthWrite: false,
     depthTest: false,
@@ -66,7 +66,7 @@ export function createImpactResources() {
 type F = THREE.Node<"float">;
 
 /** A ring across the shot's way, turned to the camera, widening and fading, a flash at its centre at first */
-export function impactNodes({ phase, gain }: PhaserUniforms, view: PhaserView) {
+export function impactNodes({ phase, gain }: GunUniforms, view: GunView) {
   const cfg = impactShaderConfig;
   const at = attribute<"vec4">("impactAt", "vec4");
   const dir = attribute<"vec4">("impactDir", "vec4");
@@ -130,5 +130,5 @@ export const impactShaderConfig = {
   flashAlpha: 0.9,
 } as const;
 
-/** Its size: on someone, and by a full charge besides */
-export const impactSize = { onNpc: 1.5, chargeWiden: 1.5 } as const;
+/** Its size on someone */
+export const impactSize = { onNpc: 1.5 } as const;

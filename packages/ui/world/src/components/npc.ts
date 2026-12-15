@@ -42,8 +42,8 @@ import {
 import { type BodyShape, bodyShapeOf, fullBodyShape, skinSizeOf } from "../service/body-shape";
 import { uprightClip } from "../service/clips";
 import { setBodyShape } from "../service/geometry";
+import { bodyPartPoint } from "../service/gun-beam";
 import { helper } from "../service/helper";
-import { bodyPartPoint } from "../service/phaser-beam";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";

@@ -1175,7 +1175,7 @@ export function WorldView(props: React.PropsWithChildren) {
         return mode === "embodied" || (mode === "loose" && w.touchDevice === false);
       },
       isAiming() {
-        return w.phasers?.isArmed(w.player.key) === true;
+        return w.guns?.isArmed(w.player.key) === true;
       },
       showsPaused() {
         return w.disabled === true;

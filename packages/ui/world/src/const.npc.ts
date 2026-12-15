@@ -543,7 +543,7 @@ export const bladeConfig = {
 } as const;
 
 /**
- * The left hand steadying a phaser as it charges: `grip` in the right forearm's frame, as `gunBoxes`, below the
+ * The left hand steadying a raised phaser: `grip` in the right forearm's frame, as `gunBoxes`, below the
  * barrel ahead of the handle. Model units. It reaches there over `secs`.
  * Its elbow heads `elbow` from the shoulder, in their frame, so a reach across them stays in front of the chest
  */
@@ -1283,7 +1283,7 @@ export type PoseEntry = PoseClips & { side: "left" | "right"; sit?: PoseClips; l
 
 /**
  * jsh `pose` and `aim`: each one's upper clip, its arm, and the one drawn in to whilst someone or a wall is in its way.
- * A right arm's pose also points at whom it is `at`. `aim` is the phaser's, also read by `Phasers`
+ * A right arm's pose also points at whom it is `at`. `aim` is the phaser's, also read by `Guns`
  */
 export const poseConfig = {
   poses: {

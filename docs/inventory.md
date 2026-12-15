@@ -20,12 +20,12 @@ saved before has what it was left with.
 ## The bar
 
 The bar sits at the bottom centre of a World, and a slot is pressed. A net client has none, as neither psi
-nor phasers are mirrored.
+nor guns are mirrored.
 
 | slot | shows | a press |
 | --- | --- | --- |
 | psi, `q` | faded unless granted; its neurons fire whilst on | `w.player.togglePsi()` |
-| phaser, `e` | faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.phasers.disarm`), the gun still in hand. `w.phasers.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `phaserStowedIcon`), and a press then draws it lowered (`w.phasers.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). Space held aims, and `m` fires (lowered, Space is a far look), see Targeting in `docs/combat.md` |
+| phaser, `e` | faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.guns.disarm`), the gun still in hand. `w.guns.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `gunStowedIcon`), and a press then draws it lowered (`w.guns.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). Space held aims, and `m` fires (lowered, Space is a far look), see Targeting in `docs/combat.md` |
 | keys | how many doors they hold keys to | nothing; right-click splits a key off |
 | items | what else they carry, at most `inventoryConfig.maxCarried` | selects it, or lets it go |
 
@@ -33,7 +33,7 @@ The World menu's **hud** select has two sections: **debug** (`phaser`) and **lay
 
 After the slots come buttons for the player themself. A client gets only these. One that is on is white, else grey.
 
-- **fire** (`FireHint`), after these in the bar, or at a column's foot. It is outside the slots' scroll, so never scrolled off. Hidden whilst the phaser is lowered, but keeping its place, so nothing shifts. In the bar, the player buttons' outline is hidden meanwhile too, else it frames an empty place. Raised, held, it charges, and let go, fires, as `m` does. A fingerprint on touch, else an `M`. Not a client's.
+- **fire** (`FireHint`), after these in the bar, or at a column's foot. It is outside the slots' scroll, so never scrolled off. Hidden whilst the phaser is lowered, but keeping its place, so nothing shifts. In the bar, the player buttons' outline is hidden meanwhile too, else it frames an empty place. Raised, a press fires, as `m` does. A fingerprint on touch, else an `M`. Not a client's.
 - **strafe** has no button: a double tap of Shift toggles it. Whilst on, a hud-toast "strafe" stays over the bar, its "x" turning it off. Sat or lain, it greys, as they never strafe then, but its "x" (or Shift twice) still turns it off. Turned off mid-move it stays, half transparent with its "x" greyed, whilst the latched move keys are held (`strafeLatch`) A latch from lowering the phaser shows none. With the phaser raised it says "drawn" and the red dot's range, e.g. "drawn 7.3m" ("aim" whilst Space is held), its "x" lowering the phaser, and "strafe" only if it was on, its "x" greyed: a double tap of Shift does nothing then. "drawn" greys whilst something in the way draws the phaser in.
 - **follow**: a press turns it on or off, as `v` does. Whilst on, a hud-toast "followed" stays over the bar ("tethered" whilst gaze mode or a long `r` hold steers them to the pointer), its "x" turning it off.
 - **focal** and **gaze** have no button. Whilst gaze mode is on, or a look caps their frontier (its focal distance) whilst following, a hud-toast stays over the bar: "gaze" in gaze mode, else "focal", then the cap's reach, e.g. "focal 2m", or "focal max" ("gaze max") for a far look (Space held, lowered). Its "x" ends gaze mode and drops the cap. It greys whilst gaze mode yields. Raised, the same hud-toast says "drawn", or "aim" whilst Space is held, its number easing from the focal distance to the red dot's range. Out through a hull window either greys, keeping its last number: there is no range. See Following the player in `docs/camera.md`.
@@ -62,7 +62,7 @@ Rules:
 - An item, and a carried phaser, show an "x" on hover which puts it down. An item shows it whilst selected too,
   which is how touch gets it. "drop" in either's right-click menu does the same. On touch a slot's menu opens on a
   long press.
-- The bar re-renders when nudged (`w.hud?.update()`, from `w.e.setPsi`, `Phasers.sync` and every change to
+- The bar re-renders when nudged (`w.hud?.update()`, from `w.e.setPsi`, `Guns.sync` and every change to
   `carried` or to access), and on the player's own door and spawn events.
 
 ## What they carry
@@ -155,7 +155,7 @@ give phaser to:rob
 take rob item:phaser # gone outright, as `drop` puts it down
 take phaser from:rob
 drop rob items:phaser
-give shotgun to:rob   # a fitting: an attachment, or laser
+give shotgun to:rob   # a fitting: a gun kind, or laser
 give phaser to:kate,rob   # several, also to:"kate rob" or to:$( echo medic-{0..5} )
 take shotgun from:rob
 inventory rob         # items, door keys, the phaser's look, fittings and frequencies

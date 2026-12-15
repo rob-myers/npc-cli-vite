@@ -1,6 +1,6 @@
 import type * as THREE from "three/webgpu";
 import type { Npc } from "../components/npc";
-import { type PartHit, partOnRay } from "./phaser-beam";
+import { type PartHit, partOnRay } from "./gun-beam";
 
 /** A shooter's aim: where it starts on the ground, its world bearing, the muzzle's height, and its tilt up */
 export type Aim = { from: Geom.VectJson; bearing: number; y: number; pitch: number };

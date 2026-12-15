@@ -57,9 +57,9 @@ export type SfxContext = {
 
 export type SfxBuilder = (c: SfxContext, out: AudioNode) => void;
 
-/** A phaser's beam style and attachment, as the World names them: plain strings, so audio never imports it */
-export type PhaserSfxLook = { style: string; attachment: null | string };
-export const plainLook: PhaserSfxLook = { style: "plain", attachment: null };
+/** A gun's kind and beam style, as the World names them: plain strings, so audio never imports it */
+export type PhaserSfxLook = { kind: string; style: string };
+export const plainLook: PhaserSfxLook = { kind: "phaser", style: "plain" };
 
 /** Seconds a sound effect is kept for, its room's tail included */
 export const sfxSecs = 2;

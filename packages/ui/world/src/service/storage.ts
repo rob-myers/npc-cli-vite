@@ -222,8 +222,10 @@ export type PersistedNpc = {
   access?: string[];
   /** Set whilst they were dead: the clip they lie in, e.g. `die_back`, and `at` is where their body lies */
   dead?: string;
-  /** Their phaser, if they carry one: put away (`w.phasers.stow`), lowered (`disarm`) or raised (`arm`) */
-  phaser?: "stowed" | "disarmed" | "armed";
+  /** The gun in hand, if they carry one: put away (`w.guns.stow`), lowered (`disarm`) or raised (`arm`) */
+  drawn?: { kind: string; state: GunState };
+  /** An older save's `drawn.state`, from when the phaser was the only gun */
+  phaser?: GunState;
   /** Set whilst they crouched */
   crouch?: "half" | "full";
   /** Their skin remap, if any, e.g. `head:medic-1` — see `npc.remapSkin` */
@@ -233,6 +235,11 @@ export type PersistedNpc = {
   /** Their effect, if any, and how much of it shows, e.g. a decaying host — see `npc.setFx` */
   fx?: { kind: string; amount: number };
 };
+
+export type GunState = "stowed" | "disarmed" | "armed";
+
+/** The state of a saved npc's gun in hand, an older save's included */
+export const drawnStateOf = (saved: PersistedNpc) => saved.drawn?.state ?? saved.phaser;
 
 /** How the camera frames the floor: its vertical fov, and the metres of floor seen at each zoom stop */
 export type CameraView = { fov: number; nearView: number; farView: number };

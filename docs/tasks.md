@@ -29,12 +29,12 @@ Every await inside `steps` goes through `wait` or `until`, so code after a cance
 the task, its kill cleanup cancels it, and it waits with `until`:
 
 ```ts
-w.phasers.aimAt(npcKey, at);
-const aimed = w.phasers.arms.get(npcKey)?.aimAt;
+w.guns.aimAt(npcKey, at);
+const aimed = w.guns.arms.get(npcKey)?.aimAt;
 const task = new Task();
 const handlers = api.handleStatus({ cleanup: () => task.cancel() });
 try {
-  await task.run(() => task.until(() => w.phasers.arms.get(npcKey)?.aimAt !== aimed));
+  await task.run(() => task.until(() => w.guns.arms.get(npcKey)?.aimAt !== aimed));
 } finally {
   handlers.dispose();
 }

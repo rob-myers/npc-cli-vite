@@ -32,7 +32,7 @@ turning to it is the usual exponential ease.
   `untilRest` aim, so it lasts for the move, and turns them the rest of the way on the spot, since
   they may arrive before the ease lands. Otherwise a look is the usual timed turn on the spot.
 - **jsh `watch kate with:rob`** keeps rob facing kate as either moves, until killed.
-- An armed npc (`w.phasers`, jsh `aim`, the bar's slot `2` for the player) aims at their target every tick, but
+- An armed npc (`w.guns`, jsh `aim`, the bar's slot `2` for the player) aims at their target every tick, but
   replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it holds their
   facing with an aim at `rate` `0`, which turns them not at all, so every move strafes — bar one told
   not to, which it leaves to face its path, else its forward gait would slide.
@@ -53,7 +53,7 @@ An npc's body never shows through a wall (see `CLAUDE.md`). Strafing along a wal
 - It is not cast in a doorway (`w.e.npcToDoors[key].inside`), whose sides would read as a wall ahead whilst they pass through sideways.
 - A wall met square on (`roomAhead`'s `square`, from the hit's normal, at least `walkSquare`; never a doorway polygon's own edge, a jamb passed alongside) slows a run (`anim.nearWall` `"ahead"`), else a run's lean puts the head through. From `armInNear.run` it eases down to `maxSpeed.runLeast` at `walkNear`, and within that they walk (`anim.wallStops`, which `anim.fast` heeds). Strafing, they run on at their own pace, then walk within `strafeWalkNear`, `walkNear` by way: its guard's fists reach 0.57m ahead whichever way they run, so 0.4m sideways and none backing. Upright, the navmesh's margin is room enough. Clear of it, they run again.
   - Unless it is a post, e.g. a thin wall between doors (`npc.clearBeside`): two more rays, `postHalf` either side of the hit and `postMargin` past it, both run clear. Then they keep running, the arm drawn in (`"beside"`).
-- Any wall that near, `setNearWall` draws their right arm in as `phaser_aim_avoid`, only with a gun in hand (`w.phasers.holds`). Without one both arms swing on, piercing the wall slightly, as an arm held still reads as carrying one. `move` sets it for the one npc it moves (`heedWalls`), and `startIdle` clears it once they stop, e.g. let go, killed or no longer the player. Stopped with a wall still within `armInSide` ahead or to their right (`anim.isWallByArm`), it stays in, so their next step does not flick it up. The player's folds at the elbow first (`setUpper`'s `fold`), as a plain fade swings the gun out into the wall. It lets go by a plain fade, as no wall is near by then. Only whilst the arm is free, and it lets go only of what it set. The left arm is not yet drawn in.
+- Any wall that near, `setNearWall` draws their right arm in as `phaser_aim_avoid`, only with a gun in hand (`w.guns.holds`). Without one both arms swing on, piercing the wall slightly, as an arm held still reads as carrying one. `move` sets it for the one npc it moves (`heedWalls`), and `startIdle` clears it once they stop, e.g. let go, killed or no longer the player. Stopped with a wall still within `armInSide` ahead or to their right (`anim.isWallByArm`), it stays in, so their next step does not flick it up. The player's folds at the elbow first (`setUpper`'s `fold`), as a plain fade swings the gun out into the wall. It lets go by a plain fade, as no wall is near by then. Only whilst the arm is free, and it lets go only of what it set. The left arm is not yet drawn in.
 - Npcs moving by path are not checked.
 
 ## The blend
@@ -201,6 +201,6 @@ within `npcConfig.dist.backStep` and more than `npcConfig.angle.backStep` from t
 - `components/use-world-events.ts` — `w.e.move`
 - `components/npc-geometry.ts` — `isBackStep`
 - `components/NPCs.tsx` — `turnBeforeMoving`, the tick's facing, `moveClipFadedIn`
-- `components/Phasers.tsx` — `wieldFacing` (in `wield`), which sets or withholds an armed npc's aim
+- `components/Guns.tsx` — `wieldFacing` (in `wield`), which sets or withholds an armed npc's aim
 - `const.npc.ts` — `gaitStride`, `strafeSpeed`, `strafeEaseSecs`, `npcConfig.{angle,dist}.backStep`
 - `packages/cli/src/jsh/world/core.ts` — `move --strafe --backstep`

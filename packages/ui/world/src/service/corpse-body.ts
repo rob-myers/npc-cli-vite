@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import type { Npc } from "../components/npc";
 import { corpseConfig } from "../const.npc";
-import { bodyPart } from "./phaser-beam";
+import { bodyPart } from "./gun-beam";
 import { corpseColliderKey } from "./physics-bijection";
 
 /**

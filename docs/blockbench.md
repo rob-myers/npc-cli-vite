@@ -42,7 +42,7 @@ The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it 
 
 1. Make it in Blockbench and export, as above. Name it as the World will, e.g. `talk_left`, without Blockbench's `animation.` prefix.
 2. Add it to `fromAnimationClipKey` in `const.npc.ts`, and to the fade table below it (`{}` for the default fade).
-3. An upper clip over one arm, e.g. `point` or `talk_left`, is posed by jsh `pose rob as:talk_left` once it is in `poseConfig.poses`, with its arm (`side`) and the clip it draws in to near others (`avoid`, else `null`). `sit` and `lie` override both for those postures. Only a right arm's pose aims at whom it is `at`: once by `pose`, followed by `aim … with:hand`. The phaser's own clips are its `aim` entry, read by `Phasers` (`aimClips`).
+3. An upper clip over one arm, e.g. `point` or `talk_left`, is posed by jsh `pose rob as:talk_left` once it is in `poseConfig.poses`, with its arm (`side`) and the clip it draws in to near others (`avoid`, else `null`). `sit` and `lie` override both for those postures. Only a right arm's pose aims at whom it is `at`: once by `pose`, followed by `aim … with:hand`. The phaser's own clips are its `aim` entry, read by `Guns` (`aimClips`).
 4. A clip that mirrors another, e.g. a left-handed take, is not made in Blockbench. It goes in `fromAnimationClipKey` and the fade table as usual, and in `mirroredClips` by the clip it mirrors (see Mirrored clips).
 
 `talk_left` is the left arm talking: a 2.4s loop of the forearm raised and beating, with an open gesture midway. It moves `leftarm` and `leftforearm` alone, so it plays beside a right arm's pose.
@@ -68,7 +68,7 @@ A Blockbench plugin shows a rig in an npc's skin and body shape. It changes only
 
 To see a phaser pose in Blockbench, put a temporary gun on the right forearm, then key the pose in a temporary animation. Neither is saved: a real clip is made by its recipe in `gen-clip-keys`.
 
-- **The gun.** One cube per box of `gunBoxes` (`service/phaser-gun.ts`), named `TEMP_gun`, added to the `rightforearm` group. A box's `[x, y, z]` is in the forearm's frame, in glTF units, so a cube corner is the elbow pivot (the group's `origin`) plus `[z, y, -x] * 16`. That is the gun turned as the World draws it at rest (`gunRoll`, a quarter turn about the forearm), its top forward and its grip back.
+- **The gun.** One cube per box of `gunBoxes` (`service/gun-model.ts`), named `TEMP_gun`, added to the `rightforearm` group. A box's `[x, y, z]` is in the forearm's frame, in glTF units, so a cube corner is the elbow pivot (the group's `origin`) plus `[z, y, -x] * 16`. That is the gun turned as the World draws it at rest (`gunRoll`, a quarter turn about the forearm), its top forward and its grip back.
 - **The pose.** A new animation, e.g. `*_preview`, with one rotation keyframe per bone at time `0`, then `Animator.preview()`. View it from an offscreen view (`create_offscreen_view`, `set_camera_angle`), e.g. from their right, `[45, 14, -6]` looking at `[0, 13, 0]`, so the user's camera stays put.
 - **Afterwards,** remove every `TEMP_gun` cube and the preview animation, and leave the project unsaved. Saving would overwrite `current.bbmodel` with them in, and the next `gen-clip-keys` would keep them.
 - A raised pose has the gun turned less (`gunRoll` undoes the forearm's own twist), so turn the cubes to match it.

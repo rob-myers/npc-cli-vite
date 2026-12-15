@@ -72,7 +72,7 @@ Each step only runs if the one before leaves it open:
 `aim`, `point` and `watch` follow an npc only whilst they see them (`in-sight.ts`, `inSight`).
 - **Line of sight alone,** the worker's `sees`: blinks and facing aside.
 - **One batch** for every tracker's pair, every quarter game second (`sightConfig.secs`), from a keyed tick whilst the World plays (`spotQueryDetached`). Rooms not in view answer at once, and `seesCache` serves those standing still.
-- **Out of sight,** a tracker holds on where they were last seen, as the batch was asked (`lastSeen`): `aim` lets go and draws in (`w.phasers.drawIn`), `point` draws in to `point_avoid`, `watch` keeps its facing or head there. Seen again, they follow again.
+- **Out of sight,** a tracker holds on where they were last seen, as the batch was asked (`lastSeen`): `aim` lets go and draws in (`w.guns.drawIn`), `point` draws in to `point_avoid`, `watch` keeps its facing or head there. Seen again, they follow again.
 - **Its state** is per World, on `globalThis` (`__jshInSight`), so a hot reload keeps who follows whom.
 
 ## `hide` and `hidden`

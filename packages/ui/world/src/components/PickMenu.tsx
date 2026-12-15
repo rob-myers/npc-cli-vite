@@ -452,7 +452,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
       </Tip>
     );
   };
-  const hasPhaser = w.e.hasItem(npcKey, "phaser");
+  const hasGun = w.e.hasItem(npcKey, "phaser");
   const fxKind = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
   /** The clip their pose plays, e.g. `brain_dead_breathe` for `breathe` */
   const played = npc.clips[npc.anim.pose]?.name ?? npc.anim.pose;
@@ -495,8 +495,8 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
             {itemToggle("phaser", "rounded-r-none")}
             <Tip content="sight: their phaser's laser dot">
               <Toggle
-                on={hasPhaser && w.npcFocus.lasers.has(npcKey)}
-                disabled={hasPhaser === false}
+                on={hasGun && w.npcFocus.lasers.has(npcKey)}
+                disabled={hasGun === false}
                 className="flex items-center rounded-l-none border-l border-white/20"
                 onClick={act(() => w.npcFocus.setLaser(npcKey))}
               >

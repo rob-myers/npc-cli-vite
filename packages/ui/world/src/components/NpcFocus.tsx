@@ -4,6 +4,7 @@ import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { hitConfig, psiActions } from "../const.npc";
 import { type Aim, aimToRay, alongAim, npcOnRay } from "../service/aim-target";
+import { bodyPartPoint, type PartHit, type StruckKind } from "../service/gun-beam";
 import { helper } from "../service/helper";
 import {
   actionClass,
@@ -15,7 +16,6 @@ import {
   showMark,
   toScreen,
 } from "../service/overlay";
-import { bodyPartPoint, type PartHit, type StruckKind } from "../service/phaser-beam";
 import type { Npc } from "./npc";
 import { WorldContext } from "./world-context";
 
@@ -29,7 +29,7 @@ export default function NpcFocus() {
   const state = useStateRef(
     (): State => ({
       boxes: new OverlayBounds(() => w.r3f?.invalidate()),
-      phasers: new Map(),
+      guns: new Map(),
       psis: new Map(),
       lasers: new Set(),
       el: null,
@@ -45,25 +45,25 @@ export default function NpcFocus() {
         if (by === w.player.key) w.hud?.say(`${action} ${entry.npcKey}`);
       },
       cancel(by) {
-        w.phasers.aimAt(by, null);
-        const entry = state.phasers.get(by);
+        w.guns.aimAt(by, null);
+        const entry = state.guns.get(by);
         if (entry === undefined) return;
-        state.phasers.delete(by);
+        state.guns.delete(by);
         state.update();
       },
       endsInNothing(by) {
-        const entry = state.phasers.get(by);
+        const entry = state.guns.get(by);
         return entry !== undefined && entry.npcKey === null && entry.end?.what === "nothing";
       },
       fire(by) {
-        const entry = state.phasers.get(by);
-        if (entry === undefined || w.phasers.isDrawnIn(by)) return false; // none leaves `phaser_aim_avoid`
+        const entry = state.guns.get(by);
+        if (entry === undefined || w.guns.isDrawnIn(by)) return false; // none leaves `phaser_aim_avoid`
         // one with a laser dot, or a held aim, stays whilst raised: anyone else's is over
-        if (state.showsDot(by) === false && w.phasers.arms.get(by)?.aimAt?.held !== true) {
-          state.phasers.delete(by);
+        if (state.showsDot(by) === false && w.guns.arms.get(by)?.aimAt?.held !== true) {
+          state.guns.delete(by);
           state.update();
         }
-        const aim = (entry.aim = w.phasers.aimOf(by)); // as it is now
+        const aim = (entry.aim = w.guns.aimOf(by)); // as it is now
         state.syncTarget(entry);
         const { met } = entry;
         const target = w.n?.[entry.npcKey ?? ""];
@@ -71,10 +71,10 @@ export default function NpcFocus() {
         if (target === undefined || aim === null || met == null) {
           const { end } = entry;
           const current = end != null && aim !== null && entry.ending !== true && isCastStale(entry, aim) === false;
-          return w.phasers.fireAlong(by, current ? end : undefined);
+          return w.guns.fireAlong(by, current ? end : undefined);
         }
         // where its dot is, held on the part it meets
-        w.phasers.arm(by, { at: target.key, part: met.part, local: met.local.clone() }); // left raised after
+        w.guns.arm(by, { at: target.key, part: met.part, local: met.local.clone() }); // left raised after
         return true;
       },
       focus(by, npcKey, atPointer = false) {
@@ -85,13 +85,13 @@ export default function NpcFocus() {
         w.r3f?.invalidate();
       },
       isAiming(npcKey) {
-        return w.phasers.isRaised(npcKey) === true && w.phasers.isDrawnIn(npcKey) === false;
+        return w.guns.isRaised(npcKey) === true && w.guns.isDrawnIn(npcKey) === false;
       },
       onFrame() {
-        const stale: PhaserEntry[] = [];
-        for (const entry of state.phasers.values()) {
+        const stale: GunEntry[] = [];
+        for (const entry of state.guns.values()) {
           // this frame's aim, once: none unless aiming
-          entry.aim = state.isAiming(entry.by) ? w.phasers.aimOf(entry.by) : null;
+          entry.aim = state.isAiming(entry.by) ? w.guns.aimOf(entry.by) : null;
           if (entry.aim !== null && isCastStale(entry, entry.aim)) stale.push(entry);
           state.syncTarget(entry);
         }
@@ -103,7 +103,7 @@ export default function NpcFocus() {
         const camera = w.r3f?.camera;
         if (camera === undefined || state.el === null) return;
         let showing = state.psis.has(w.player.key) && w.e.isPsiRaised(w.player.key) === true;
-        for (const entry of state.phasers.values()) showing ||= entry.aim != null;
+        for (const entry of state.guns.values()) showing ||= entry.aim != null;
         // hidden already, there is nothing to place
         if (showing === false && state.showing === false) return;
         state.showing = showing;
@@ -112,7 +112,7 @@ export default function NpcFocus() {
         camera.updateMatrixWorld(); // as it is this frame, not the last
         const toScreenAt = (point: THREE.Vector3) => toScreen(point, camera, canvas, box);
         const onScreen = (npc: Npc, bone: string) => toScreenAt(bodyPartPoint(npc, bone, tmpPoint));
-        for (const entry of state.phasers.values()) {
+        for (const entry of state.guns.values()) {
           const aiming = entry.aim != null;
           const on = aiming ? w.n?.[entry.npcKey ?? ""] : undefined;
           // the player's dot: on whom they target, where a shot would land, else where one at no one would
@@ -154,7 +154,7 @@ export default function NpcFocus() {
         pin(endEl, toScreenAt(tmpEnd.copy(met.point)));
       },
       reachOf(by) {
-        const entry = state.phasers.get(by);
+        const entry = state.guns.get(by);
         const npc = w.n?.[by];
         if (entry === undefined || npc === undefined) return null;
         // the red dot: on whom it targets, else where a shot at no one would land
@@ -163,13 +163,13 @@ export default function NpcFocus() {
         return Math.hypot(at.x - npc.position.x, at.z - npc.position.z);
       },
       recast() {
-        for (const entry of state.phasers.values()) entry.castAt = null;
+        for (const entry of state.guns.values()) entry.castAt = null;
         w.r3f?.invalidate();
       },
       removed(npcKeys) {
         let changed = false;
-        for (const [by, entry] of state.phasers) {
-          if (npcKeys.includes(by)) changed = state.phasers.delete(by);
+        for (const [by, entry] of state.guns) {
+          if (npcKeys.includes(by)) changed = state.guns.delete(by);
           else if (npcKeys.includes(entry.npcKey ?? "")) entry.npcKey = null;
         }
         for (const [by, entry] of state.psis) {
@@ -182,7 +182,7 @@ export default function NpcFocus() {
         if (npcKey === w.player.key) return; // theirs is always on
         if (next === true) state.lasers.add(npcKey);
         else state.lasers.delete(npcKey);
-        if (next === true && w.phasers.isArmed(npcKey) === true) state.target(npcKey);
+        if (next === true && w.guns.isArmed(npcKey) === true) state.target(npcKey);
         else if (next === false) state.cancel(npcKey);
         state.update();
         w.r3f?.invalidate();
@@ -199,7 +199,7 @@ export default function NpcFocus() {
           if (aim != null)
             entry.castAt = { x: aim.from.x, z: aim.from.y, y: aim.y, bearing: aim.bearing, pitch: aim.pitch };
         }
-        void w.phasers
+        void w.guns
           .endsAlong(entries.map((entry) => entry.by))
           .then((ends) => {
             let changed = false;
@@ -241,10 +241,10 @@ export default function NpcFocus() {
         entry.npcKey = met !== null && short ? met.key : null;
       },
       target(by) {
-        if (w.n?.[by] === undefined || state.phasers.has(by) === true) return;
-        if (w.phasers.isArmed(by) === false) w.phasers.arm(by);
-        if (w.phasers.isArmed(by) === false) return; // e.g. none carried, or in pain
-        const entry: PhaserEntry = {
+        if (w.n?.[by] === undefined || state.guns.has(by) === true) return;
+        if (w.guns.isArmed(by) === false) w.guns.arm(by);
+        if (w.guns.isArmed(by) === false) return; // e.g. none carried, or in pain
+        const entry: GunEntry = {
           by,
           npcKey: null,
           aim: null,
@@ -254,7 +254,7 @@ export default function NpcFocus() {
           met: null,
           endEl: null,
         };
-        state.phasers.set(by, entry);
+        state.guns.set(by, entry);
         state.update();
         w.r3f?.invalidate();
       },
@@ -270,10 +270,10 @@ export default function NpcFocus() {
     const sub = w.events.subscribe({
       next(e) {
         if (e.key === "update-faded-rooms") state.syncLit();
-        else if (e.key === "phasers" && e.armed === true) {
+        else if (e.key === "guns" && e.armed === true) {
           // the player's, and those with a laser, target whilst raised
           for (const npcKey of e.npcKeys) if (state.showsDot(npcKey) === true) state.target(npcKey);
-        } else if (e.key === "phasers" && e.armed === false) {
+        } else if (e.key === "guns" && e.armed === false) {
           for (const npcKey of e.npcKeys) state.cancel(npcKey); // lowered, none targets
         } else if (e.key === "enter-room" && e.npcKey === state.psis.get(w.player.key)?.npcKey) {
           state.syncLit(e.gmRoomId.grKey);
@@ -281,17 +281,17 @@ export default function NpcFocus() {
         else if (doorChanges.has(e.key)) state.recast(); // a door between may have opened or shut
       },
     });
-    if (w.phasers?.isArmed(w.player.key) === true) state.target(w.player.key); // raised already, e.g. over hmr
+    if (w.guns?.isArmed(w.player.key) === true) state.target(w.player.key); // raised already, e.g. over hmr
     return () => {
       sub.unsubscribe();
       state.boxes.dispose();
     };
   }, []);
 
-  const phasers = [...state.phasers.values()];
+  const guns = [...state.guns.values()];
   const psis = [...state.psis.values()];
   const own = state.psis.get(w.player.key);
-  const live = phasers.length + psis.length > 0;
+  const live = guns.length + psis.length > 0;
 
   useEffect(() => {
     if (live === false) return;
@@ -308,7 +308,7 @@ export default function NpcFocus() {
       // the World keeps the focus, and with it the keys
       onMouseDown={(e) => e.preventDefault()}
     >
-      {phasers.map(
+      {guns.map(
         (entry) =>
           state.showsDot(entry.by) === true && (
             // pulsing on whom it targets (`laser-pulse`)
@@ -362,7 +362,7 @@ export default function NpcFocus() {
 }
 
 /** Its last cast was from elsewhere, or along another aim, or a door has changed since */
-function isCastStale(entry: PhaserEntry, aim: Aim) {
+function isCastStale(entry: GunEntry, aim: Aim) {
   const at = entry.castAt;
   if (at == null) return true; // undefined in an entry from before hmr
   const { castMovedM: m, castTurnedRad: rad } = npcFocusConfig;
@@ -378,12 +378,12 @@ function isCastStale(entry: PhaserEntry, aim: Aim) {
  * Where a shot at no one lands, along the live aim at its last cast's length, else it lags a turn.
  * `null` unless aiming, or if nothing stops it, e.g. out of a hull window
  */
-function landingOf({ aim, end }: PhaserEntry, out: THREE.Vector3) {
+function landingOf({ aim, end }: GunEntry, out: THREE.Vector3) {
   return aim == null || end == null || end.what === "nothing" ? null : alongAim(aim, end.dist, out);
 }
 
 /** Two casts' ends differ, enough to draw again */
-function endsDiffer(a: PhaserEntry["end"], b: PhaserEntry["end"]) {
+function endsDiffer(a: GunEntry["end"], b: GunEntry["end"]) {
   if (a == null || b == null) return a !== b;
   return a.what !== b.what || a.at.distanceTo(b.at) > 0.01 || a.rooms.join() !== b.rooms.join();
 }
@@ -408,7 +408,7 @@ const npcFocusConfig = {
 } as const;
 
 /** A phaser targeting whoever its ray meets: the player's whilst raised, anyone else's until fired or cancelled */
-export type PhaserEntry = {
+export type GunEntry = {
   by: string;
   /** Whom its ray meets, as of the last frame */
   npcKey: null | string;
@@ -452,7 +452,7 @@ export type State = {
   /** The canvas and this overlay, as last measured on a resize */
   boxes: OverlayBounds;
   /** By shooter */
-  phasers: Map<string, PhaserEntry>;
+  guns: Map<string, GunEntry>;
   /** By whom psi acts */
   psis: Map<string, PsiEntry>;
   /** Npcs whose phaser shows a laser dot, as the player's does */
@@ -482,9 +482,9 @@ export type State = {
   /** Pins each dot over its target, the player's laser dot, and their psi actions beside whom they focus on */
   place(): void;
   /** Pins `entry`'s dot where a shot at no one would land, whilst `shown`: no one is crossed */
-  placeEnd(entry: PhaserEntry, toScreenAt: (point: THREE.Vector3) => Geom.VectJson, shown: boolean): void;
+  placeEnd(entry: GunEntry, toScreenAt: (point: THREE.Vector3) => Geom.VectJson, shown: boolean): void;
   /** Pins `entry`'s dot where its ray meets whom it targets */
-  placeOn(entry: PhaserEntry, toScreenAt: (point: THREE.Vector3) => Geom.VectJson): void;
+  placeOn(entry: GunEntry, toScreenAt: (point: THREE.Vector3) => Geom.VectJson): void;
   /** Metres along the ground from `by` to their red dot: on whom they target, else where a shot would land. `null` unless aiming */
   reachOf(by: string): null | number;
   /** `by`'s shot would hit nothing, e.g. out through a hull window: no red dot, and no range */
@@ -498,11 +498,11 @@ export type State = {
   /** Their phaser shows a laser dot: the player's, or one with a laser */
   showsDot(npcKey: string): boolean;
   /** Casts along each entry's aim, in one request, for where a shot at no one would land: their `end` */
-  syncEnds(entries: PhaserEntry[]): void;
+  syncEnds(entries: GunEntry[]): void;
   /** Notes whether room `grKey` is lit, by default that of whom the player's psi focuses on. Going unlit drops it */
   syncLit(grKey?: string): void;
   /** Whom `entry`'s ray meets now: the nearest in the rooms its last cast passed through, short of where it stopped */
-  syncTarget(entry: PhaserEntry): void;
+  syncTarget(entry: GunEntry): void;
   /** `by` targets whoever their phaser's ray meets, raising it if need be. The player's, whenever theirs is raised */
   target(by: string): void;
   /** Drops `by`'s psi focus */

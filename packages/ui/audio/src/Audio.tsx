@@ -821,7 +821,7 @@ const haulGripSecs = 0.6;
 const psiDemoMs = 16000;
 /** How long the desk's door moves, as the World's at `doorSpeed` */
 const doorDemoMs = 250;
-/** The charge button's run, as `phaserConfig.chargeSecs` in the World */
+/** The charge button's run, as `wieldConfig.chargeSecs` in the World */
 const chargeDemo = { id: "desk", chargeSecs: 1.2, fullSecs: 0.5 };
 const whenLabels: Record<HelpWhen, string> = {
   now: "heard at once",

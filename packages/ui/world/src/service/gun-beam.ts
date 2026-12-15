@@ -1,8 +1,8 @@
 import * as THREE from "three/webgpu";
 import type { Npc } from "../components/npc";
 import { eased, type Fade, stepFade } from "./fade";
-import type { GunAttachment } from "./phaser-gun";
-import { attachmentRay, rayCount } from "./phaser-look";
+import { rayCount, shotRay } from "./gun-look";
+import type { GunKind } from "./gun-model";
 
 /** Whom a weapon locks on to, or where a shot at no one ends */
 export type BeamTarget = NpcTarget | FreeShot;
@@ -200,15 +200,15 @@ const tmpGlide = new THREE.Vector3();
 /** Where a ray meets a part: reused by each call, so copy what is kept */
 export type PartHit = { part: string; local: THREE.Vector3; point: THREE.Vector3; dist: number };
 
-/** Whom an attachment's ray meets, where, and metres on the ground from its start */
+/** Whom a shotgun's ray meets, where, and metres on the ground from its start */
 export type RayMeet = { on: Npc; part: string; at: THREE.Vector3; dist: number };
 
 /**
- * Per ray of `attachment` from `tip` towards `end`, bar the shot's own line, the nearest of `npcs` it meets on `bones`
+ * Per ray of `kind` from `tip` towards `end`, bar the shot's own line, the nearest of `npcs` it meets on `bones`
  * within `reach(i)` metres on the ground: `null` where none
  */
 export function raysMeet(
-  attachment: GunAttachment,
+  kind: GunKind,
   tip: THREE.Vector3,
   end: THREE.Vector3,
   npcs: Npc[],
@@ -216,8 +216,8 @@ export function raysMeet(
   reach: (i: number) => number,
 ): (null | RayMeet)[] {
   const way = tmpWay.subVectors(end, tip).normalize();
-  return Array.from({ length: rayCount(attachment) }, (_, i) => {
-    const { origin, dir, middle } = attachmentRay(attachment, i, tip, way, tmpRayOf);
+  return Array.from({ length: rayCount(kind) }, (_, i) => {
+    const { origin, dir, middle } = shotRay(kind, i, tip, way, tmpRayOf);
     return middle === true ? null : nearestOnRay(npcs, tmpMeetRay.set(origin, dir), bones, reach(i));
   });
 }

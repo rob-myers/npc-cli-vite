@@ -19,7 +19,7 @@ floor `fx.keepInDark` (a uniform, `1 - sightNode`) skips it, and `hiddenFrom` wa
   moment it starts fading in, whilst it is still dark. So nothing pops.
 - **Hidden, their mesh is not drawn** (`skinnedMesh.visible`): no draw call, no skinning, nothing projected. Their bones
   still move, as three updates the world matrices of what it does not draw.
-- **Hidden, their gun is not drawn**, nor their beam unless whoever it is on is seen (`Phasers`, by `npc.hidden`). The
+- **Hidden, their gun is not drawn**, nor their beam unless whoever it is on is seen (`Guns`, by `npc.hidden`). The
   gun's shader dithers it only whilst its room fades, a branch the whole gun takes alike.
 - **Hidden, what is only for show waits** (`NpcAnimation.tick`): the left hand's grip (`tickSupport`), the label's glide,
   the breath (`tickBreath`), the eyes and the room tint. Each picks up where it was as their room fades in.

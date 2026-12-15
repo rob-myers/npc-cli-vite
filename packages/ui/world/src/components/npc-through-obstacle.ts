@@ -2,7 +2,7 @@ import type { UseStateRef } from "@npc-cli/util";
 import { Mat } from "@npc-cli/util/geom/mat";
 import type { Poly } from "@npc-cli/util/geom/poly";
 import * as THREE from "three/webgpu";
-import { bodyPart } from "../service/phaser-beam";
+import { bodyPart } from "../service/gun-beam";
 import { obstacleBottom } from "../service/spot-sight";
 import type { Npc } from "./npc";
 import { isMorphed } from "./npc-morph";

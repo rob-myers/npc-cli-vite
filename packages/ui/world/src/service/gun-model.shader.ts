@@ -20,47 +20,48 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { keepInDarkOf } from "../components/fade-rooms";
-import { type PhaserUniforms, type PhaserView, seenBy } from "./phaser.shader";
+import { type GunUniforms, type GunView, seenBy } from "./gun.shader";
 import {
-  attachmentBoxes,
-  attachmentHoles,
   type GunBox,
-  gunAttachments,
   gunBoxes,
   gunColors,
   gunFaces,
   gunKindIndex,
+  gunKinds,
   gunStripY,
   isHole,
-} from "./phaser-gun";
+  sleeveBoxes,
+  sleeveHoles,
+  sleeveKinds,
+} from "./gun-model";
 import { bayer4, varyingAs } from "./tsl";
 
-export const MAX_PHASERS = 128;
+export const MAX_GUNS = 128;
 
 export type GunResources = ReturnType<typeof createGunResources>;
 
 /** One instance per gun shown, held along its npc's right forearm */
 export function createGunResources() {
   /** The right forearm's origin, and its world scale by the gun's eased presence — then its world quaternion */
-  const gunData = new Float32Array(MAX_PHASERS * 4);
-  const quatData = new Float32Array(MAX_PHASERS * 4);
-  /** Its npc's room slot, whether they are lit, and its attachment's index from `1`, else `0` */
-  const roomData = new Float32Array(MAX_PHASERS * 3);
+  const gunData = new Float32Array(MAX_GUNS * 4);
+  const quatData = new Float32Array(MAX_GUNS * 4);
+  /** Its npc's room slot, whether they are lit, and its kind's index in `gunKinds` */
+  const roomData = new Float32Array(MAX_GUNS * 3);
   /** Its beam's colour, then its glow as it charges or cools */
-  const tintData = new Float32Array(MAX_PHASERS * 4);
+  const tintData = new Float32Array(MAX_GUNS * 4);
   const attrs = [gunData, quatData, roomData, tintData].map((data) =>
-    new THREE.InstancedBufferAttribute(data, data.length / MAX_PHASERS).setUsage(THREE.DynamicDrawUsage),
+    new THREE.InstancedBufferAttribute(data, data.length / MAX_GUNS).setUsage(THREE.DynamicDrawUsage),
   );
 
   const geo = new THREE.InstancedBufferGeometry();
   const { attributes, index } = gunGeometry();
   for (const [key, data] of Object.entries(attributes)) geo.setAttribute(key, new THREE.BufferAttribute(data, 3));
   geo.setIndex(index);
-  ["phaserGun", "phaserQuat", "gunRooms", "gunTint"].forEach((key, i) => geo.setAttribute(key, attrs[i]));
+  ["gunPose", "gunQuat", "gunRooms", "gunTint"].forEach((key, i) => geo.setAttribute(key, attrs[i]));
   geo.instanceCount = 0;
 
   // opaque, else drawn after the walls and over them
-  const mat = new THREE.MeshBasicNodeMaterial({ name: "phaser-gun" });
+  const mat = new THREE.MeshBasicNodeMaterial({ name: "gun-model" });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = +5;
@@ -83,17 +84,17 @@ export function createGunResources() {
 }
 
 /**
- * Every box's faces as indexed triangles, bar those never seen: its position and flat normal, its box (`phaserBox`: kind, tone, and its
- * attachment's index from `1`, `0` for the gun, `-1` under any attachment), and per corner `gunBary`: `2` more
+ * Every box's faces as indexed triangles, bar those never seen: its position and flat normal, its box (`gunBox`: kind, tone, and its
+ * sleeve's kind in `gunKinds`, `0` for the phaser, `-1` under any sleeve), and per corner `gunBary`: `2` more
  * for a triangle's edge that is not its face's, so never edged. One attribute, as at most 8 buffers are bound.
- * A hole is drawn on its attachment's front instead (`gunNodes`). A cylinder's sides take normals from its axis, so shade round
+ * A hole is drawn on its sleeve's front instead (`gunNodes`). A cylinder's sides take normals from its axis, so shade round
  */
 function gunGeometry() {
-  const out: Record<string, number[]> = { position: [], normal: [], phaserBox: [], gunBary: [] };
+  const out: Record<string, number[]> = { position: [], normal: [], gunBox: [], gunBary: [] };
   const index: number[] = [];
   const all = [
     ...gunBoxes.map((box) => ({ box, owner: box.under === true ? -1 : 0 })),
-    ...gunAttachments.flatMap((key, i) => attachmentBoxes[key].map((box) => ({ box, owner: i + 1 }))),
+    ...sleeveKinds.flatMap((key) => sleeveBoxes[key].map((box) => ({ box, owner: gunKinds.indexOf(key) }))),
   ].filter(({ box }) => isHole(box) === false);
 
   for (const { box, owner } of all) {
@@ -119,7 +120,7 @@ function gunGeometry() {
       const vertex = (p: number[], bary: number[]) => {
         out.position.push(...p);
         out.normal.push(...(radial ? unit([p[0] - cx, 0, p[2] - cz]) : normal));
-        out.phaserBox.push(gunKindIndex[box.kind], box.tone, owner);
+        out.gunBox.push(gunKindIndex[box.kind], box.tone, owner);
         out.gunBary.push(...bary);
         return out.position.length / 3 - 1;
       };
@@ -160,8 +161,8 @@ function gunGeometry() {
 /** Whether `p` lies in `box`, or on it */
 const within = (p: number[], { min, max }: GunBox) => p.every((v, i) => v >= min[i] - 1e-6 && v <= max[i] + 1e-6);
 
-/** The most holes an attachment has */
-const maxHoles = Math.max(...attachmentHoles.map(({ holes }) => holes.length));
+/** The most holes a sleeve has */
+const maxHoles = Math.max(...sleeveHoles.map(({ holes }) => holes.length));
 
 const unit = (v: number[]) => {
   const len = Math.hypot(...v) || 1;
@@ -171,20 +172,20 @@ const unit = (v: number[]) => {
 /** The gun, held along the forearm */
 export function gunNodes(
   { gunColor, slotColor, deadColor, attachColor, attachEdgeColor, holeColor }: GunResources,
-  { gain }: PhaserUniforms,
-  view: PhaserView,
+  { gain }: GunUniforms,
+  view: GunView,
 ) {
   const { edgePx, attachEdgePx, edgeDarken, chargeBody, chargeEmitter, stripArmed, stripFull } = gunShaderConfig;
-  const gun = attribute<"vec4">("phaserGun", "vec4");
-  const quat = attribute<"vec4">("phaserQuat", "vec4");
+  const gun = attribute<"vec4">("gunPose", "vec4");
+  const quat = attribute<"vec4">("gunQuat", "vec4");
   /** `v` turned by the forearm's quaternion */
   const turned = (v: THREE.Node<"vec3">) => {
     const inner = cross(quat.xyz, v).add(v.mul(quat.w)) as THREE.Node<"vec3">;
     return v.add(cross(quat.xyz, inner).mul(2)) as THREE.Node<"vec3">;
   };
   const rooms = attribute<"vec3">("gunRooms", "vec3");
-  const box = attribute<"vec3">("phaserBox", "vec3");
-  /** `0` for another attachment's box, or one under the attachment fitted, collapsed to nothing */
+  const box = attribute<"vec3">("gunBox", "vec3");
+  /** `0` for another sleeve's box, or one under the sleeve, collapsed to nothing */
   const fitted = box.z
     .equal(0)
     .or(box.z.equal(rooms.z))
@@ -196,7 +197,7 @@ export function gunNodes(
   // packed four to a varying: at most 16 are bound
   const glow = box.x.equal(gunKindIndex.emitter).select(1, 0) as THREE.Node<"float">;
   const isStrip = box.x.equal(gunKindIndex.strip).select(1, 0) as THREE.Node<"float">;
-  /** Its emitter, its strip, an attachment's (white, edged black, its holes on its front), and its tone */
+  /** Its emitter, its strip, an sleeve's (white, edged black, its holes on its front), and its tone */
   const vKind = varyingAs<"vec4">(vec4(glow, isStrip, box.z.greaterThan(0).select(1, 0), box.y), "vGunKind");
   const [vGlow, vStrip, vAttached, vTone] = [vKind.x, vKind.y, vKind.z, vKind.w];
   const tint = attribute<"vec4">("gunTint", "vec4");
@@ -218,7 +219,7 @@ export function gunNodes(
   const [vArmed, vDead, vCharge, vCharged] = [vState.x, vState.y, vState.z, vState.w];
   /** Lit from above, so its faces tell apart */
   const lit = turned(normalLocal as THREE.Node<"vec3">).dot(normalize(vec3(0.3, 1, 0.2)));
-  /** Seen, its shade, how far along the strip from its back (which a charge fills to), and the attachment fitted */
+  /** Seen, its shade, how far along the strip from its back (which a charge fills to), and the sleeve */
   const vMisc = varyingAs<"vec4">(
     vec4(
       seenBy(view)(rooms.x, rooms.y),
@@ -230,7 +231,7 @@ export function gunNodes(
   );
   const [vSeen, vShade, vStripT, vFitted] = [vMisc.x, vMisc.y, vMisc.z, vMisc.w];
   const vBary = varyingAs<"vec3">(attribute<"vec3">("gunBary", "vec3"), "vGunBary");
-  /** Where on its box, and whether it faces forward: an attachment's holes are drawn there */
+  /** Where on its box, and whether it faces forward: an sleeve's holes are drawn there */
   const vLocal = varyingAs<"vec4">(vec4(positionLocal, normalLocal.y.lessThan(-0.5).select(1, 0)), "vGunLocal");
   const vForward = vLocal.w;
   const colorNode = Fn(() => {
@@ -255,18 +256,17 @@ export function gunNodes(
     const strip = mix(slot, beamColor.mul(stripFull), filled);
     const shell = mix(mix(gunColor.mul(vTone), attachColor, vAttached).mul(vShade), emitter, vGlow);
     const body = mix(shell, strip, vStrip).add(beamColor.mul(vCharged));
-    // the fitted attachment's holes, on its front: dark, glowing whilst armed, rimmed black
+    // the fitted sleeve's holes, on its front: dark, glowing whilst armed, rimmed black
     const front = vForward.greaterThan(0.5).select(1, 0) as THREE.Node<"float">;
     /** Model units per pixel on its front, alike for every hole there */
     const unitsPx = fwidth(vLocal.x).max(fwidth(vLocal.z)).max(1e-6);
     let inHole = float(0) as THREE.Node<"float">;
     let rim = float(0) as THREE.Node<"float">;
     for (let k = 0; k < maxHoles; k++) {
-      /** Of the fitted attachment's holes, its `k`th, else none: radius `-1` */
-      const pick = (of: (h: (typeof attachmentHoles)[number]["holes"][number]) => number, none: number) =>
-        attachmentHoles.reduceRight(
-          (rest, { attachment, holes }) =>
-            vFitted.equal(attachment).select(holes[k] === undefined ? none : of(holes[k]), rest),
+      /** Of the sleeve's holes, its `k`th, else none: radius `-1` */
+      const pick = (of: (h: (typeof sleeveHoles)[number]["holes"][number]) => number, none: number) =>
+        sleeveHoles.reduceRight(
+          (rest, { kind, holes }) => vFitted.equal(kind).select(holes[k] === undefined ? none : of(holes[k]), rest),
           float(none) as THREE.Node<"float">,
         ) as THREE.Node<"float">;
       const [x, y, z, r] = [pick((h) => h.x, 0), pick((h) => h.y, 1), pick((h) => h.z, 0), pick((h) => h.r, -1)];
@@ -291,7 +291,7 @@ export const gunShaderConfig = {
   /** Pixels of darker line along each of the gun's edges, and how far it darkens */
   edgePx: 1,
   edgeDarken: 0.6,
-  /** An attachment's body, white, and its edges instead: pixels of line, and their colour. Its holes put away */
+  /** An sleeve's body, white, and its edges instead: pixels of line, and their colour. Its holes put away */
   attachColor: gunColors.attach,
   attachEdgePx: 1.5,
   attachEdgeColor: gunColors.attachEdge,

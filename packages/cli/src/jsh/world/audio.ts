@@ -99,7 +99,7 @@ const feetConfig = {
 };
 
 /**
- * Plays a sound effect, heard where an npc is if given. `amount:` from `0` to `1`, e.g. a shot's charge
+ * Plays a sound effect, heard where an npc is if given. `amount:` from `0` to `1`, e.g. a zap's length
  * ```sh
  * sfx fire
  * sfx fire amount:0.2
@@ -141,7 +141,7 @@ export function doorvoice({ args, w }: JshCli.RunArg) {
 
 /**
  * Plays footsteps, one per footfall read off their feet each tick: the player's, and quieter those of npcs near them.
- * Also the phaser's sounds: raised, lowered, charging, fired, and where each shot ends.
+ * Also the phaser's sounds: raised, lowered, fired, and where each shot ends.
  * And the doors': sliding, locked, held, refusing someone (idempotent).
  * `set:` chooses the player's footsteps, as the desk does: tile, tile3 or tile4. See `docs/audio.md`
  * ```sh
@@ -182,13 +182,11 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
   });
   /** Each heard npc's feet, the player's among them */
   const feet = new Map<string, Feet>();
-  /** Each heard npc's charge when last read, whilst charging */
-  const charges = new Map<string, number>();
   /** What sings whilst the player's psi is raised, as the desk chose it, and so which voice holds */
   let psi: null | { chosen: string; want: PsiKey; pick: number; held: null | PsiKey } = null;
   /** The chant last sung, not chosen at random next */
   let lastChant: undefined | number;
-  /** The player, then the nearest `maxNear` npcs within `hearMetres`: their feet and charges are read each tick */
+  /** The player, then the nearest `maxNear` npcs within `hearMetres`: their feet are read each tick */
   let heard: JshCli.Npc[] = [];
   let foundAt = Number.NEGATIVE_INFINITY;
   w.e.addKeyedTick("sounds", (w) => {
@@ -209,10 +207,9 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
       const near = inReach.filter(({ dist }) => dist < hearConfig.hearMetres).slice(0, hearConfig.maxNear);
       heard = [player, ...near.map(({ npc }) => npc)];
       const keys = new Set(heard.map(({ key }) => key));
-      for (const key of [...feet.keys(), ...charges.keys()]) {
+      for (const key of feet.keys()) {
         if (keys.has(key)) continue;
         feet.delete(key);
-        charges.delete(key) && getAudio().release("charge", key);
       }
     }
     // a choir, whilst the player's psi is raised
@@ -236,7 +233,6 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
       getAudio().hold(key, "player", { level: 1, pan: 0, gain: 1, pick: psi.pick });
     }
     for (const npc of heard) {
-      syncCharge(w, npc, charges);
       syncScp(w, npc, player);
       if (npc.group == null) continue;
       // sat or lain, a foot moving is no step, as rolling over in bed: read afresh once up
@@ -278,23 +274,6 @@ function npcsInReach(w: JshCli.WorldState, player: JshCli.Npc) {
     .map((npc) => ({ npc, dist: Math.hypot(npc.position.x - x, npc.position.z - z) }))
     .filter(({ dist }) => dist < hearConfig.reachMetres)
     .sort((a, b) => a.dist - b.dist);
-}
-
-/** Holds `npc`'s phaser charging, ticks once it is full, and cools it if cancelled */
-function syncCharge(w: JshCli.WorldState, npc: JshCli.Npc, charges: Map<string, number>) {
-  const was = charges.get(npc.key);
-  if (w.phasers?.isCharging(npc.key) === true) {
-    const level = w.phasers.chargeOf(npc.key);
-    const at = heardAt(w, npc.position);
-    getAudio().hold("charge", npc.key, { level, ...at });
-    if (level >= 1 && (was ?? 0) < 1) getAudio().sfx("charged", at);
-    charges.set(npc.key, level);
-  } else if (was !== undefined) {
-    charges.delete(npc.key);
-    getAudio().release("charge", npc.key);
-    // else fired, heard on `phaser-fired`
-    if (w.phasers?.isCooling(npc.key) === true) getAudio().sfx("cool", { ...heardAt(w, npc.position), amount: was });
-  }
 }
 
 /**
@@ -490,10 +469,10 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
   const heard = (...npcKeys: string[]) => anyone || npcKeys.some((key) => hearing.npcKeys.has(key));
   const doorHeard = (gdKey: Geomorph.GmDoorKey) => anyone || hearing.gdKeys.has(gdKey);
   switch (e.key) {
-    case "phasers":
+    case "guns":
       for (const npcKey of e.npcKeys) heard(npcKey) && playAt(w, e.armed ? "raise" : "lower", npcKey);
       break;
-    case "phaser-stowed":
+    case "gun-stowed":
       heard(e.npcKey) && playAt(w, e.stowed ? "holster" : "draw", e.npcKey);
       break;
     case "npc-pre-do":
@@ -513,9 +492,9 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
     case "item-handled":
       heard(e.npcKey) && playAt(w, e.taken ? "take" : "put", e.npcKey, { kind: e.kind, amount: e.floor ? 1 : 0 });
       break;
-    case "phaser-fired":
-      // its look shapes it: attachment and beam style
-      heard(e.by) && playAt(w, "fire", e.by, { amount: e.charge, look: w.phasers?.lookOf(e.by) });
+    case "gun-fired":
+      // its look shapes it: gun kind and beam style, as a short zap
+      heard(e.by) && playAt(w, "fire", e.by, { amount: 0, look: w.guns?.lookOf(e.by) });
       break;
     case "npc-shot":
       // a static shot passes through as a ghost's does, and sounds the same
@@ -526,7 +505,7 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
           e.npcKey,
         );
       break;
-    case "phaser-struck":
+    case "gun-struck":
       e.what !== "nothing" && heard(e.by) && getAudio().sfx("struck", heardAt(w, e.at)); // its charge soaked up
       break;
     case "door-open":

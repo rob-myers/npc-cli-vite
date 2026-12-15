@@ -20,9 +20,9 @@ import { deltaAngle } from "maath/misc";
 import { AnimatePresence, type MotionValue, motion, useDragControls, useMotionValue } from "motion/react";
 import { memo, useContext, useEffect, useReducer, useRef, useState } from "react";
 import type { ItemKind } from "../const.env";
-import { gunAttachments, gunColors } from "../service/phaser-gun";
-import { type PhaserIconKey, phaserIconConfig, phaserIcons, phaserStowedIcon } from "../service/phaser-icon";
-import { beamStyles, defaultLook, type PhaserLook } from "../service/phaser-look";
+import { type GunIconKey, gunIconConfig, gunIcons, gunStowedIcon } from "../service/gun-icon";
+import { beamStyles, defaultLook, type GunLook } from "../service/gun-look";
+import { gunColors, gunKinds } from "../service/gun-model";
 import { getWorldStore, type HudLayout } from "../service/storage";
 import { WorldContext } from "./world-context";
 
@@ -108,7 +108,7 @@ export default function WorldHud() {
         /** Sat or lain they never strafe, aiming or not */
         const stood = w.player.get()?.posture === "stand";
         const kept: Kept[] = [];
-        const armed = w.phasers?.isArmed(key) === true;
+        const armed = w.guns?.isArmed(key) === true;
         const framed = w.view?.follow === true && w.view.cameraMode === "embodied";
         const doing = w.decor.byKey[w.npc?.npcToDoable[key] ?? ""]?.meta.do;
         if (typeof doing === "string")
@@ -118,7 +118,7 @@ export default function WorldHud() {
             end: () => void w.e.getUp(key).catch((e: Error) => state.say(e.message)),
           });
         // one hud-toast for the look and the raised phaser's aim, so its number eases from one to the other: see `watchLook`
-        if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.phasers?.disarm(key) });
+        if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.guns?.disarm(key) });
         else if (w.player.gaze || framed)
           kept.push({ label: "look", title: "stop looking: r", end: () => w.player.stopLooking() });
         // aiming strafes them anyway: shown only if on before, its "x" greyed. Off, shown whilst latched: see `watchStrafe`
@@ -140,21 +140,16 @@ export default function WorldHud() {
       },
       lookMenu() {
         const { key } = w.player;
-        const look = w.phasers?.lookOf(key);
+        const look = w.guns?.lookOf(key);
         if (look === undefined) return [];
-        const set = (partial: null | Partial<PhaserLook>) => {
-          w.phasers.setLook(key, partial);
+        const set = (partial: null | Partial<GunLook>) => {
+          w.guns.setLook(key, partial);
           state.update();
         };
-        const attachment = look.attachment ?? "none";
         return [
           { label: `beam: ${look.style}`, keep: true, run: () => set({ style: cycle(beamStyles, look.style) }) },
           { label: `color: ${look.color}`, keep: true, run: () => set({ color: cycle(debugColors, look.color) }) },
-          {
-            label: `attachment: ${attachment}`,
-            keep: true,
-            run: () => set({ attachment: cycle(debugAttachments, look.attachment) }),
-          },
+          { label: `gun: ${look.kind}`, keep: true, run: () => set({ kind: cycle(gunKinds, look.kind) }) },
           { label: "reset look", keep: true, run: () => set(null) },
         ];
       },
@@ -191,7 +186,7 @@ export default function WorldHud() {
         if (w.client === true) return;
         if (index === 0) w.player.togglePsi();
         // stowed, a press draws it lowered
-        else if (index === 1 && w.phasers?.isStowed(w.player.key) === true) w.phasers.unstow(w.player.key);
+        else if (index === 1 && w.guns?.isStowed(w.player.key) === true) w.guns.unstow(w.player.key);
         else if (index === 1) w.player.toggleArm();
         else if (index > 2) {
           const def = state.getItems()[index - 3];
@@ -236,11 +231,11 @@ export default function WorldHud() {
         let lastMs = performance.now();
         return w.e.addFrameCallback(() => {
           const { key, gaze } = w.player;
-          const armed = w.phasers?.isArmed(key) === true;
+          const armed = w.guns?.isArmed(key) === true;
           const framed = w.view.follow === true && w.view.cameraMode === "embodied";
           const reach = framed ? w.player.lookReach() : null;
           const far = framed ? w.player.look.far : null;
-          const blocked = armed ? w.phasers.isDrawnIn(key) === true : gaze && w.player.isGazeYielding();
+          const blocked = armed ? w.guns.isDrawnIn(key) === true : gaze && w.player.isGazeYielding();
           el.classList.toggle("gone", !(armed || gaze || reach !== null));
           el.classList.toggle("blocked", blocked);
           // raised: "aim" whilst Space is held, else "drawn". Lowered: "gaze" following the pointer, else the focal distance
@@ -274,7 +269,7 @@ export default function WorldHud() {
         let shown = false;
         return w.e.addFrameCallback(() => {
           const { strafe, strafeLatch } = w.player;
-          const latched = strafe === false && w.phasers?.isArmed(w.player.key) !== true && !!strafeLatch;
+          const latched = strafe === false && w.guns?.isArmed(w.player.key) !== true && !!strafeLatch;
           shown = strafe || (latched && shown);
           el.classList.toggle("gone", !shown);
           el.classList.toggle("latched", latched && shown);
@@ -374,7 +369,7 @@ export default function WorldHud() {
     return () => observer.disconnect();
   }, [layout]);
 
-  // neither psi nor phasers are mirrored
+  // neither psi nor guns are mirrored
   if (w.client === true)
     return (
       <div
@@ -401,9 +396,9 @@ export default function WorldHud() {
   const heldDoors = w.e.getHeldDoors(playerKey) ?? [];
   const keyCount = heldDoors.length;
   const psiOn = w.e.isPsiRaised();
-  const hasPhaser = w.e.hasItem(playerKey, "phaser");
-  const armed = w.phasers?.isArmed(playerKey) === true;
-  const stowed = w.phasers?.isStowed(playerKey) === true;
+  const hasGun = w.e.hasItem(playerKey, "phaser");
+  const armed = w.guns?.isArmed(playerKey) === true;
+  const stowed = w.guns?.isStowed(playerKey) === true;
   /** None before the canvas: their refs watch it each frame */
   const kept = w.threeReady === true ? state.getKept() : [];
   const toasts = w.threeReady === true ? state.getToasts() : [];
@@ -654,29 +649,29 @@ export default function WorldHud() {
                 {
                   title: dead ? "phaser (deactivated)" : stowed ? "phaser (stowed)" : "phaser",
                   hotkey: "e",
-                  had: hasPhaser,
+                  had: hasGun,
                   active: armed,
                   plain: true,
-                  drop: hasPhaser ? "phaser" : undefined,
-                  onLong: hasPhaser && !stowed ? () => w.phasers?.stow(playerKey) : undefined,
+                  drop: hasGun ? "phaser" : undefined,
+                  onLong: hasGun && !stowed ? () => w.guns?.stow(playerKey) : undefined,
                   // dropped without drawing it first, and with the phaser debug its look
-                  menu: hasPhaser
+                  menu: hasGun
                     ? [
                         stowed
-                          ? { label: "draw", run: () => w.phasers?.unstow(playerKey) }
-                          : { label: "stow", run: () => w.phasers?.stow(playerKey) },
+                          ? { label: "draw", run: () => w.guns?.unstow(playerKey) }
+                          : { label: "stow", run: () => w.guns?.stow(playerKey) },
                         { label: "drop", run: () => state.drop("phaser") },
                         ...(w.debug?.hudDebugShown.includes("phaser") === true ? state.lookMenu() : []),
                       ]
                     : undefined,
                 },
                 <>
-                  <PhaserIcon
+                  <GunIcon
                     armed={armed}
                     stowed={stowed}
-                    locked={w.phasers?.isLocked(playerKey) === true}
+                    locked={w.guns?.isLocked(playerKey) === true}
                     dead={dead}
-                    attachment={hasPhaser ? (w.phasers?.lookOf(playerKey).attachment ?? null) : null}
+                    kind={hasGun ? (w.guns?.lookOf(playerKey).kind ?? "phaser") : "phaser"}
                   />
                   {column === false && forceShot}
                 </>,
@@ -873,8 +868,8 @@ function PlayerButtons({
 }
 
 /**
- * The fire button, hidden whilst lowered but keeping its place. Held, it charges, and let go, fires. Or `m`.
- * Re-rendered alone as they charge or fire (`w.hud.fireHint`), never the whole bar
+ * The fire button, hidden whilst lowered but keeping its place. A press fires, as `m` does.
+ * Re-rendered alone as they fire (`w.hud.fireHint`), never the whole bar
  */
 const FireHint = memo(function FireHint({ armed, column }: { armed: boolean; column: boolean }) {
   const w = useContext(WorldContext);
@@ -889,7 +884,6 @@ const FireHint = memo(function FireHint({ armed, column }: { armed: boolean; col
     }),
   );
   w.hud.fireHint = hint;
-  const charging = w.phasers?.isCharging(w.player.key) === true;
   const big = w.touchDevice;
   return (
     // desktop's, a group of its own at a column's foot. Touch's, a big fingerprint, unframed.
@@ -903,35 +897,30 @@ const FireHint = memo(function FireHint({ armed, column }: { armed: boolean; col
         !armed && "invisible opacity-0",
       )}
     >
-      <Tip content="fire: m, held to charge" side={tipSide}>
+      <Tip content="fire: m" side={tipSide}>
         <div
           role="button"
           onPointerDown={(e) => {
             e.stopPropagation(); // not a press on the World, nor a drag of the bar
             if (!armed) return;
             e.currentTarget.setPointerCapture(e.pointerId);
-            w.player.startCharge();
+            w.player.pullTrigger();
           }}
-          onPointerUp={() => w.player.releaseCharge()}
-          onPointerCancel={() => void w.player.cancelCharge()}
-          className={cn(
+          onPointerUp={() => w.player.releaseTrigger()}
+          onPointerCancel={() => w.player.releaseTrigger()}
+          className={
             big
               ? "grid cursor-pointer touch-none place-items-center rounded-lg bg-black/50 p-1"
-              : cn(playerButtonClass(big), "rounded-md"),
-            charging && "bg-red-950/70 ring-2 ring-red-400 ring-inset",
-          )}
+              : cn(playerButtonClass(big), "rounded-md")
+          }
         >
-          {/* pressed, it charges: throbbing until let go. Fired, it recoils */}
+          {/* fired, it recoils */}
           <motion.span
             key={hint.fireId}
-            className={cn("block", charging ? "text-red-200 drop-shadow-[0_0_6px_rgb(248_113_113)]" : "text-red-400")}
+            className="block text-red-400"
             initial={hint.fireId === 0 ? false : { scale: 1.45 }}
-            animate={charging ? { scale: [1, 1.2, 0.95, 1.15, 1] } : { scale: 1 }}
-            transition={
-              charging
-                ? { duration: 0.3, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }
-                : { type: "spring", stiffness: 520, damping: 11 }
-            }
+            animate={{ scale: 1 }}
+            transition={{ type: "spring", stiffness: 520, damping: 11 }}
           >
             {big ? (
               <FingerprintIcon className="size-12" weight="fill" />
@@ -1278,47 +1267,47 @@ const ItemIcon = memo(function ItemIcon({ kind }: { kind: ItemKind | "keychain" 
   );
 });
 
-/** The gun `Phasers` draws with its attachment, its boxes turned a little towards us (`gen-phaser-icon`), and whilst `locked` its beam */
-const PhaserIcon = memo(function PhaserIcon({
+/** The gun `Guns` draws, by its kind, its boxes turned a little towards us (`gen-gun-icon`), and whilst `locked` its beam */
+const GunIcon = memo(function GunIcon({
   armed,
   stowed,
   locked,
   dead,
-  attachment,
+  kind,
 }: {
   armed: boolean;
-  /** Put away: in its holster (`phaserStowedIcon`) */
+  /** Put away: in its holster (`gunStowedIcon`) */
   stowed: boolean;
   locked: boolean;
   /** Deactivated: a padlock by its top right corner, e.g. by a shield of another frequency */
   dead: boolean;
-  attachment: null | Exclude<PhaserIconKey, "none">;
+  kind: GunIconKey;
 }) {
   const {
     faces,
     beam: { from, to },
-  } = phaserIcons[attachment ?? "none"];
-  const shown = stowed ? phaserStowedIcon.faces : faces;
+  } = gunIcons[kind];
+  const shown = stowed ? gunStowedIcon.faces : faces;
   const beam = `M${from.x} ${from.y} ${to.x} ${to.y}`;
   return (
     // shifted, as the gun's drawing spans x 0 to 52: centred, it lines up with psi and the keys
     <svg className={iconClass} style={iconStyle("phaser")} viewBox="-6 0 64 64" aria-label="phaser">
       <defs>
-        <radialGradient id="hud-phaser-glow">
+        <radialGradient id="hud-gun-glow">
           <stop offset="0" stopColor="#ff8a5c" stopOpacity="0.8" />
           <stop offset="1" stopColor="#ff8a5c" stopOpacity="0" />
         </radialGradient>
-        <linearGradient id="hud-phaser-beam" gradientUnits="userSpaceOnUse" x1={from.x} y1={from.y} x2={to.x} y2={to.y}>
+        <linearGradient id="hud-gun-beam" gradientUnits="userSpaceOnUse" x1={from.x} y1={from.y} x2={to.x} y2={to.y}>
           <stop offset="0" stopColor="#fff" />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
-        <mask id="hud-phaser-fade">
+        <mask id="hud-gun-fade">
           <rect
             x={from.x - 4}
             y={from.y - 6}
             width={to.x - from.x + 6}
             height={to.y - from.y + 12}
-            fill="url(#hud-phaser-beam)"
+            fill="url(#hud-gun-beam)"
           />
         </mask>
       </defs>
@@ -1327,21 +1316,21 @@ const PhaserIcon = memo(function PhaserIcon({
           <g key={face.d}>
             {/* one fill, else its own put away and drawn */}
             <path d={face.d} fill={"fill" in face ? face.fill : armed ? face.armed : face.off} />
-            {/* an attachment's edges black, so it stands out */}
+            {/* a sleeve's edges black, so it stands out */}
             <path
               d={face.edges}
               fill="none"
               stroke={"attached" in face ? gunColors.attachEdge : gunColors.iconEdge}
-              strokeWidth={"attached" in face ? phaserIconConfig.attachEdgeWidth : phaserIconConfig.edgeWidth}
+              strokeWidth={"attached" in face ? gunIconConfig.attachEdgeWidth : gunIconConfig.edgeWidth}
             />
           </g>
         ))}
       </g>
       {dead && <LockIcon x={41} y={3} size={18} weight="fill" color="#f87171" aria-label="deactivated" />}
-      {armed === true && <circle cx={from.x - 2} cy={from.y - 1} r="8" fill="url(#hud-phaser-glow)" />}
+      {armed === true && <circle cx={from.x - 2} cy={from.y - 1} r="8" fill="url(#hud-gun-glow)" />}
       {/* its beam fades in, and out towards the edge rather than ending in a dot */}
       <g
-        mask="url(#hud-phaser-fade)"
+        mask="url(#hud-gun-fade)"
         className={cn("transition-opacity duration-300", locked ? "opacity-100" : "opacity-0")}
       >
         <path d={beam} stroke="#ff8a5c" strokeOpacity="0.45" strokeWidth="3.5" strokeLinecap="round" />
@@ -1564,7 +1553,6 @@ function cycle<T>(list: readonly T[], value: T): T {
 }
 
 const debugColors = [defaultLook.color, "#4cf", "lime", "magenta", "gold", "white"];
-const debugAttachments = [null, ...gunAttachments];
 
 /** A hud-toast kept over the bar, its `end` the "x", greyed without one */
 type Kept = { label: string; title: string; end?: () => void };
