@@ -183,6 +183,10 @@ export const npcSpawnConfig = {
 
 /** See `NPCs.createMaterials` */
 export const npcMaterialConfig = {
+  /** Bind-pose height a rising wipe (`rise`, `solid`) dithers over, a tenth of a body */
+  riseBand: 0.2,
+  /** Metres from the camera over which a border fades to `least` of its opacity, and a light one to black: its width is fixed, so a far one reads thick */
+  outlineFade: { near: 14, far: 22, least: 0.4 },
   labelHalfWidth: 0.425,
   labelHalfHeight: 0.10625,
   /** Eased to `overheadAmount` as the view elevation goes `overheadFrom` → `overheadTo` */
@@ -212,8 +216,31 @@ export const fromAnimationClipKey = {
   attack_maul: true,
   attack_maul_victim: true,
   attack_shove: true,
+  attack_slash: true,
+  attack_yank: true,
+  attack_yank_low: true,
+  attack_yank_up: true,
+  attack_pulled_off_victim: true,
+  attack_pulled_off_right_victim: true,
+  attack_pulled_off_high_victim: true,
+  attack_pulled_off_high_right_victim: true,
+  attack_pulled_off_smooth_victim: true,
+  attack_pulled_off_smooth_right_victim: true,
+  attack_pulled_off_slip_victim: true,
+  attack_pulled_off_slip_right_victim: true,
+  attack_pulled_off_end_victim: true,
   attack_touch: true,
+  attack_touch_left: true,
+  attack_touch_low: true,
+  attack_touch_low_left: true,
+  attack_touch_mid: true,
+  attack_touch_mid_left: true,
   attack_touch_victim: true,
+  attack_haul: true,
+  attack_haul_victim: true,
+  attack_haul_grab: true,
+  attack_haul_grab_victim: true,
+  attack_fall_back_victim: true,
   attack_brace_back_victim: true,
   attack_brace_forward_victim: true,
   attack_brace_left_victim: true,
@@ -297,6 +324,8 @@ export const fromAnimationClipKey = {
   run_strafe_left: true,
   run_strafe_right: true,
   scp_017_breathe: true,
+  scp_017_lie: true,
+  scp_017_sit: true,
   scp_017_walk: true,
   scp_035_breathe: true,
   scp_035_walk: true,
@@ -359,6 +388,7 @@ export const fromAnimationClipKey = {
   sit_rub_chin: true,
   sit_shrug: true,
   sit_toilet: true,
+  sit_toilet_upright: true,
   strafe_left: true,
   strafe_right: true,
   talk_left: true,
@@ -390,6 +420,13 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   get_up_forward_mirror: "get_up_forward",
   get_up_side_mirror: "get_up_side",
   lie_right: "lie_left",
+  attack_pulled_off_right_victim: "attack_pulled_off_victim",
+  attack_pulled_off_high_right_victim: "attack_pulled_off_high_victim",
+  attack_touch_left: "attack_touch",
+  attack_touch_low_left: "attack_touch_low",
+  attack_touch_mid_left: "attack_touch_mid",
+  attack_pulled_off_smooth_right_victim: "attack_pulled_off_smooth_victim",
+  attack_pulled_off_slip_right_victim: "attack_pulled_off_slip_victim",
   pain_arm_right: "pain_arm_left",
   pain_leg_right: "pain_leg_left",
   pick_up_left: "pick_up",
@@ -406,6 +443,7 @@ export const fidgetClipKeys = [
   "shower",
   "wash_hands",
   "sit_toilet",
+  "sit_toilet_upright",
 ] as const satisfies import("./components/NPCs").AnimationClipKey[];
 
 export const defaultIdleAnimationClipKey = "breathe" satisfies import("./components/NPCs").AnimationClipKey;
@@ -799,32 +837,93 @@ export const nervesConfig = {
   ],
 } as const;
 
-/** scp-049's touch, bare skin on skin, and its victim rising a 049-2 (`act … attack:`) — see `docs/scp-attacks.md` */
-export const cureConfig = {
-  /** Seconds it glides into the clip's own gap, turning to them */
-  glideSecs: 0.3,
-  /** Seconds the victim takes to ease into their place, facing it */
-  settleSecs: 0.5,
-  /** Seconds into `attack_touch` its palm meets their cheek: after this, nothing saves them */
+/** A right palm laid on the face of one sat or lying — see `npc-touch-face` */
+export const touchFaceConfig = {
+  /** Metres from its spot beside their seat or bed it may stand */
+  besideSlack: 0.3,
+  /** Metres their face is over its feet, scaled with it, below which it stoops `attack_touch_low`, else `attack_touch_mid`, else stands */
+  lowBelow: 0.85,
+  midBelow: 1.3,
+  /** Seconds it turns to them */
+  turnSecs: 0.3,
+  /** Seconds into the clip the palm meets their face, and it lets go */
   touchSecs: 0.8,
-  /** Seconds into it that it lets them go, and they fall dead */
   letGoSecs: 2.1,
-  /** Seconds they lie dead, once landed, before the change starts */
-  riseAfterSecs: 3,
-  /** Seconds they change into a 049-2, lying there */
-  morphSecs: 2.5,
-  /** What they become, chosen by `w.gameTime.random()` so `lockstep` replays it */
-  turnInto: ["scp-049-2a", "scp-049-2b"],
+  /** Seconds into the clip the palm is laid on, and taken off */
+  palmOn: [0.45, 1.8],
+  /** Seconds the palm eases on or off */
+  palmSecs: 0.3,
+  /** Metres the palm stands off their face */
+  palmGap: 0.02,
+  /** Where on their cheek it lays it: shares of their head's height, and of the way from its middle to its front */
+  cheek: { up: 0.4, forward: 0.6 },
+  /** Metres its elbow goes out past the side of their head, and down */
+  elbow: { out: 0.5, down: 0.3 },
+  /** It slides in at `speed` m/s, at most `most` metres, till their cheek is within `share` of its arm's length */
+  closeIn: { share: 0.8, speed: 0.6, most: 0.2 },
+  /** Metres from its feet to their cheek, along the floor and scaled with it, beyond which it cannot reach their face */
+  reach: 0.85,
 } as const;
 
-/** scp-049-2's clumsy claw (`act … attack:`): it hurts, nothing more */
-export const clawConfig = {
-  /** Metres past both radii it walks up to */
-  reachGap: 0.25,
-  /** Metres apart, scaled by its width, its hands meet their chest */
-  contactAt: 0.55,
-  /** Seconds into `attack_claw` its hands land */
-  hitSecs: 0.5,
+/** A lying clip's timings that drops them off a bed — see `pullConfig.ways` */
+const dropOff = { edgeSecs: 0.45, sitSecs: 0.75, landSecs: 0.85, slide: false, edgeIn: 0.25 } as const;
+
+/** An attacker pulling someone sat or lying off onto the floor, stumbling to their feet — see `pullOff` */
+export const pullConfig = {
+  /** Metres high a bed is high, e.g. a top bunk: it reaches up for them, and they land deeper */
+  highBed: 0.8,
+  /** Metres up, scaled with it, its stoop passes. Something over them there, e.g. a top bunk, has it crouch (`attack_yank_low`) */
+  lowSpan: [0.9, 1.7],
+  /** Metres at least from a seat it stands, so its lean misses their head */
+  sitReach: 0.8,
+  /** Metres from one standing it stands, so its hands reach their arm hanging at their side */
+  standReach: 0.55,
+  /** Metres one standing is pulled unless told, as far as the navmesh lets them */
+  by: 0.7,
+  /** Metres within which it strafes to where it pulls from, facing them, rather than turning round and back */
+  strafeWithin: 1.5,
+  /**
+   * Metres at most to the navmesh: `across` from their chest beside their bed, else that side is not clear.
+   * `end` from their hips past their feet. `along` towards their feet, when neither those nor its end is clear
+   */
+  reach: { across: 1.2, along: 1, end: 2 },
+  /** Metres short of where it stands to pull them it may stop, else it is out of reach, e.g. sent elsewhere */
+  standSlack: 0.35,
+  /** Metres more than both radii it steps back as it pulls them, from where they land, so the crowd need not part them */
+  backGap: 0.05,
+  /** Metres further off it stands on the side of their free arm, which flails, when no room on their held arm's */
+  freeArmGap: 0.3,
+  /** Seconds into `attack_yank` it takes hold, and seconds they are pulled over, sat */
+  grabSecs: 0.4,
+  pullSecs: 0.35,
+  /** Metres high the bed `attack_pulled_off_victim` takes them off is, and seconds they then blend into standing */
+  bedHeight: 0.5,
+  standSecs: 0.5,
+  /** Seconds they are rolled onto their side as it takes hold */
+  rollSecs: 0.3,
+  /**
+   * Per lying clip, seconds into it they reach the bed's edge, `edgeIn` short of where they land, sit on it, and land.
+   * A `slide` lowers them eased, else they drop. Off its end, their hips lead, else their chest
+   */
+  ways: {
+    attack_pulled_off: dropOff,
+    attack_pulled_off_smooth: dropOff,
+    attack_pulled_off_high: dropOff,
+    attack_pulled_off_slip: { ...dropOff, sitSecs: 1, landSecs: 1.45, slide: true },
+    attack_pulled_off_end: { edgeSecs: 0.55, sitSecs: 0.85, landSecs: 1.1, slide: false, edgeIn: 0.4 },
+  },
+} as const;
+
+/** An attacker's hands on another's arm or ankles, e.g. pulling them off a bed — see `tickGrasp` */
+export const graspConfig = {
+  /** Seconds its hands take to reach them, and let go */
+  secs: 0.3,
+  /** Metres out and down its elbows bend, so neither crosses it */
+  elbowOut: 0.3,
+  elbowDown: 0.2,
+  /** Metres before it, and out to its own side, each hand holds at least: never folded into its body */
+  ahead: 0.3,
+  side: 0.1,
 } as const;
 
 /** One walking after another, knowing where they are (`act … follow:`) — see `npc-follow` */
@@ -838,57 +937,6 @@ export const followConfig = {
   reaimSecs: 0.25,
   /** Seconds before a blocked walk is tried again */
   retrySecs: 0.5,
-} as const;
-
-/** scp-096's rage and maul (`act … attack:`): it screams, sprints at them and tears them down — see `docs/scp-attacks.md` */
-export const maulConfig = {
-  /** Clip set it wears whilst raging, e.g. `scp_096_rage_run` */
-  rageSet: "scp_096_rage",
-  /** Its agent's pace whilst raging, times its own */
-  sprintScale: 1.6,
-  /** Its agent's radius whilst it sprints, past its reach, so the crowd keeps walkers off its arms */
-  rageRadius: 0.6,
-  /** Metres within which others are moved off before it screams, its arms raised */
-  screamClear: 0.8,
-  /** Metres ahead within which those its body would meet are knocked aside as it sprints */
-  pushAhead: 1,
-  /** Seconds held up before anyone touching it is knocked away, and before one knocked aside may be again */
-  stallSecs: 0.4,
-  repushSecs: 1.5,
-  /** Metres they stumble aside */
-  pushBy: 0.9,
-  /** Seconds it glides into the clip's own gap, turning to them */
-  glideSecs: 0.3,
-  /** Seconds the victim takes to ease into their place, facing it */
-  settleSecs: 0.5,
-  /** Seconds into `attack_maul` its hands seize them: after this, nothing saves them */
-  seizeSecs: 0.35,
-  /** Seconds into it that it lets go, and they fall dead */
-  letGoSecs: 2.5,
-} as const;
-
-/** scp-035's mask, its skin's face overlay, worn by it or as a remap, and its passing (`act … attack:`) — see `docs/scp-attacks.md` */
-export const maskConfig = {
-  remap: "face+:scp-035",
-  skinKey: "scp-035",
-  /** Seconds it glides into the clip's own gap, turning to them */
-  glideSecs: 0.3,
-  /** Seconds the victim takes to ease into their place, facing it */
-  settleSecs: 0.5,
-  /** Seconds into `attack_mask` its hands meet their face */
-  gripSecs: 0.6,
-  /** Seconds into it the faces meet, the mask passing from one to the other */
-  passSecs: [1.8, 2.4],
-  /** Seconds into it the new host's decay fades in, as a host's always is */
-  decaySecs: [1.8, 3.6],
-  /** Seconds into it the old host, the mask gone, lets go */
-  limpSecs: 2.6,
-  /** Seconds they then stand dazed, as they were, before going brain dead */
-  dazeSecs: 0.8,
-  /** Seconds the brain dead clips fade in over: their head sinks slowly */
-  brainDeadFadeSecs: 1.5,
-  /** Radians off facing it past which they are grabbed and turned first (`attack_grab_turn`), else eased round */
-  grabOver: 0.6,
 } as const;
 
 /**
@@ -965,8 +1013,31 @@ export const fadeSecs: Record<
   attack_maul: {},
   attack_maul_victim: {},
   attack_shove: {},
+  attack_slash: {},
+  attack_yank: {},
+  attack_yank_low: {},
+  attack_yank_up: {},
+  attack_pulled_off_victim: {},
+  attack_pulled_off_right_victim: {},
+  attack_pulled_off_high_victim: {},
+  attack_pulled_off_high_right_victim: {},
+  attack_pulled_off_smooth_victim: {},
+  attack_pulled_off_smooth_right_victim: {},
+  attack_pulled_off_slip_victim: {},
+  attack_pulled_off_slip_right_victim: {},
+  attack_pulled_off_end_victim: {},
   attack_touch: {},
+  attack_touch_left: {},
+  attack_touch_low: {},
+  attack_touch_low_left: {},
+  attack_touch_mid: {},
+  attack_touch_mid_left: {},
   attack_touch_victim: {},
+  attack_haul: {},
+  attack_haul_victim: {},
+  attack_haul_grab: {},
+  attack_haul_grab_victim: {},
+  attack_fall_back_victim: {},
   attack_brace_back_victim: {},
   attack_brace_forward_victim: {},
   attack_brace_left_victim: {},
@@ -1050,6 +1121,8 @@ export const fadeSecs: Record<
   run_strafe_left: {},
   run_strafe_right: {},
   scp_017_breathe: {},
+  scp_017_lie: {},
+  scp_017_sit: {},
   scp_017_walk: {},
   scp_035_breathe: {},
   scp_035_walk: {},
@@ -1114,6 +1187,7 @@ export const fadeSecs: Record<
   sit_rub_chin: {},
   sit_shrug: {},
   sit_toilet: {},
+  sit_toilet_upright: {},
   strafe_left: {},
   strafe_right: {},
   talk_left: {},
@@ -1339,22 +1413,6 @@ export const uprightConfig = {
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;
 
-/** An engulf (`act scp-017 attack:`): it leaps onto its victim as them, then darkens and they are gone — see `docs/scp-attacks.md` */
-export const engulfConfig = {
-  /** Metres between their middles it leaps from */
-  leapFrom: 1,
-  /** Seconds into `attack_engulf` it leaps, landing on them as them */
-  leapSecs: [0.25, 0.75],
-  /** Its size over theirs, so their surfaces never meet and flicker */
-  coverBy: 1.02,
-  /** The share of its pixels dropped as it lands */
-  clearBy: 0.8,
-  /** Seconds into it that it darkens solid, their struggle slowing to a stop. Then they are gone */
-  solidSecs: [1.9, 2.5],
-  /** Seconds into it that it shrinks back */
-  shrinkSecs: [2.75, 3.3],
-} as const;
-
 /** A shove (`act … shove:`), and the stumble or fall it causes — see `docs/scp-attacks.md` */
 export const shoveConfig = {
   /** Metres between the two agents' edges as the attacker shoves */
@@ -1369,6 +1427,9 @@ export const shoveConfig = {
   joltSecs: 0.25,
   /** Metres a shove stumbles them, unless a wall or someone stops it sooner */
   stumbleBy: 1,
+  /** Metres short of a portal's edge a shove into it may stop, and still they fall through. Into one, how far through the stumble they fall */
+  intoSlack: 0.5,
+  intoFallAt: 0.8,
   /** Metres a statue slides, shoved: heavy, it barely moves */
   statueBy: 0.15,
   /** Metres a shove's victim stumbles at least, walls allowing: whom they meet is knocked on as far as it takes */

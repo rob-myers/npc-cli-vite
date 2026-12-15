@@ -1,11 +1,12 @@
 import { useStateRef } from "@npc-cli/util";
 import { useContext, useMemo } from "react";
-import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, positionLocal, vec2, vec4 } from "three/tsl";
+import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, positionLocal, vec2, vec3, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { MAX_NPCS } from "../const.env";
 import { npcShadowRadius } from "../const.npc";
 import { createXzQuad } from "../service/geometry";
-import { selectAs } from "../service/tsl";
+import { type Apertures, apertureNodes } from "../service/portal-aperture";
+import { selectAs, varyingAs } from "../service/tsl";
 import type { Npc } from "./npc";
 import { WorldContext } from "./world-context";
 
@@ -16,6 +17,7 @@ export default function NpcShadows() {
     (): State => ({
       chests: new WeakMap(),
       shadow: createShadowResources(w.view.objectPick, w.view.foldNode),
+      pocket: createShadowResources(w.view.objectPick, w.view.foldNode, pocketRenderOrder),
       chestOf(npc) {
         const { group } = npc;
         if (group === null) return undefined;
@@ -25,11 +27,21 @@ export default function NpcShadows() {
       onTick() {
         const { xzoData, xzoAttr, geo, mesh } = state.shadow;
 
-        let i = 0;
+        let [i, j] = [0, 0];
+        const pocket = w.portals?.pocket;
         for (const npc of Object.values(w.n)) {
-          // held, under their chest: leant back from their holder, their hips are pressed against it
+          if (npc.group === null) continue; // its mesh not yet mounted, see `groupRef`
+          // in a pocket, seen through its portal: the slot is the portal's
+          const portalKey = pocket?.size ? pocket.get(npc.key) : undefined;
+          if (portalKey !== undefined) {
+            const portal = w.portals.byKey.get(portalKey); // else shut on them: none
+            const at = state.chestOf(npc)?.getWorldPosition(tmpChest) ?? npc.position; // e.g. lying ahead of it
+            if (portal !== undefined) state.pocket.xzoData.set([at.x, at.z, npc.widthScale, portal.index], j++ * 4);
+            continue;
+          }
+          // held, under their chest: leant back from their holder, their hips are pressed against it. Pulled off a bed, under their body
           const chest = npc.anim.attack.pair?.role === "victim" ? state.chestOf(npc) : undefined;
-          const at = chest?.getWorldPosition(tmpChest) ?? npc.position;
+          const at = npc.anim.bodyAt ?? chest?.getWorldPosition(tmpChest) ?? npc.position;
           xzoData[i * 4] = at.x;
           xzoData[i * 4 + 1] = at.z;
           // its size: a smaller npc casts a smaller one. Sat or lain, none, as the body no longer hides it
@@ -41,6 +53,9 @@ export default function NpcShadows() {
         geo.instanceCount = i;
         mesh.visible = i > 0; // nobody to shade: no draw call at all
         xzoAttr.needsUpdate = true;
+        state.pocket.geo.instanceCount = j;
+        state.pocket.mesh.visible = j > 0;
+        state.pocket.xzoAttr.needsUpdate = j > 0;
       },
     }),
     { reset: { shadow: false } },
@@ -56,9 +71,16 @@ export default function NpcShadows() {
     state.shadow.mat.vertexNode = vertexNode;
     state.shadow.mat.colorNode = colorNode;
     state.shadow.mat.needsUpdate = true;
+    if (w.portals != null)
+      Object.assign(state.pocket.mat, pocketNodes(state.pocket, w.portals.apertures, w.view), { needsUpdate: true });
   }, [w.view.fadeRoomsFx.uid]);
 
-  return <primitive object={state.shadow.mesh} />;
+  return (
+    <>
+      <primitive object={state.shadow.mesh} />
+      <primitive object={state.pocket.mesh} />
+    </>
+  );
 }
 
 const tmpChest = new THREE.Vector3();
@@ -67,6 +89,8 @@ export type State = {
   /** Each npc mesh's chest bone, found once */
   chests: WeakMap<THREE.Object3D, THREE.Object3D | undefined>;
   shadow: ReturnType<typeof createShadowResources>;
+  /** Those of npcs in a pocket, `xzo.w` their portal's index, drawn over it — see `npc-portal` */
+  pocket: ReturnType<typeof createShadowResources>;
   chestOf(npc: Npc): THREE.Object3D | undefined;
   onTick(): void;
 };
@@ -74,6 +98,7 @@ export type State = {
 function createShadowResources(
   objectPick: THREE.UniformNode<"float", number>,
   fold: THREE.UniformNode<"float", number>,
+  renderOrder = 0,
 ) {
   const base = createXzQuad();
   const pos = base.getAttribute("position") as THREE.BufferAttribute;
@@ -116,6 +141,7 @@ function createShadowResources(
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
+  mesh.renderOrder = renderOrder;
 
   return { geo, mat, mesh, xzoData, xzoAttr, xzo, objectPick, fold };
 }
@@ -154,3 +180,28 @@ function shadowNodes(shadow: ReturnType<typeof createShadowResources>, fade: THR
  * a share of what is there rather than an amount of black laid over it
  */
 const npcShadowAlphaFactor = 0.5;
+
+/** After portals, which they are seen through, and before the npcs in them */
+const pocketRenderOrder = 4.55;
+
+/** A pocketed npc's shadow: on the corridor's floor through its portal, and nowhere else */
+function pocketNodes(
+  shadow: ReturnType<typeof createShadowResources>,
+  ap: Apertures,
+  view: { fadeRoomsFx: { getVisiblity(slot: THREE.Node<"float">): THREE.Node<"float"> } },
+) {
+  const { xzo } = shadow;
+  const world = vec3(positionLocal.x.mul(xzo.z).add(xzo.x), shadowY, positionLocal.z.mul(xzo.z).add(xzo.y));
+  const aperture = apertureNodes(
+    ap,
+    varyingAs<"float">(xzo.w, "vPocketShadowSlot"),
+    varyingAs<"vec3">(world, "vPocketShadowWorld"),
+    varyingAs<"float">(cameraViewMatrix.mul(vec4(world, 1)).z, "vPocketShadowViewZ"),
+  );
+  const { vertexNode, colorNode } = shadowNodes(shadow, view.fadeRoomsFx.getVisiblity(aperture.roomSlot));
+  return {
+    vertexNode,
+    colorNode: colorNode.mul(vec4(1, 1, 1, selectAs<"float">(aperture.hidden, float(0), float(1)))),
+    depthNode: aperture.depth,
+  };
+}

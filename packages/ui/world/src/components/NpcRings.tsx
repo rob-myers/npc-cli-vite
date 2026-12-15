@@ -7,7 +7,9 @@ import { MAX_NPCS } from "../const.env";
 import { npcScale, npcShadowRadius } from "../const.npc";
 import { createXzQuad } from "../service/geometry";
 import { arrivedAt, type Morph, morphNode, retarget, settled } from "../service/morph";
+import { apertureNodes } from "../service/portal-aperture";
 import { alwaysShownSlot, slotOf } from "../service/room-slots";
+import { selectAs, varyingAs } from "../service/tsl";
 import { WorldContext } from "./world-context";
 
 export default function NpcRings() {
@@ -16,6 +18,7 @@ export default function NpcRings() {
   const state = useStateRef(
     (): State => ({
       ...createRingResources(w.view.objectPick, w.view.foldNode),
+      pocket: createRingResources(w.view.objectPick, w.view.foldNode, pocketRenderOrder),
       pickRings: [],
       selectRingByNpc: new Map(),
       spawnRingByNpc: new Map(),
@@ -53,7 +56,8 @@ export default function NpcRings() {
         state.pickRings = state.pickRings.filter((ring) => faded(ring, now) === false);
         for (const ring of state.pickRings) j = state.writeRing(j, ring);
 
-        // select rings follow their npc until taken down
+        // select rings follow their npc until taken down: in a pocket, seen through its portal
+        let k = 0;
         for (const [npcKey, ring] of state.selectRingByNpc) {
           const npc = w.n[npcKey];
           if (npc === undefined || faded(ring, now) === true) {
@@ -64,11 +68,27 @@ export default function NpcRings() {
             (npc.isNotStanding() === true ? selectRingSeatedRadius : selectRingStandingRadius) * npc.widthScale;
           retarget(ring.radius, wanted, selectRingMorphSecs, now);
           // read every tick, unlike the others': an npc walks from one room to the next
-          ring.x = npc.position.x;
-          ring.y = npc.position.y + selectRingLift;
-          ring.z = npc.position.z;
+          const at = npc.anim.bodyAt ?? npc.position;
+          ring.x = at.x;
+          ring.y = at.y + selectRingLift;
+          ring.z = at.z;
           ring.roomSlot = npc.roomSlot.value;
-          j = state.writeRing(j, ring);
+          const pocket = w.portals?.pocket;
+          const portalKey = pocket?.size ? pocket.get(npcKey) : undefined;
+          const portal = portalKey === undefined ? undefined : w.portals.byKey.get(portalKey);
+          if (portalKey === undefined) j = state.writeRing(j, ring);
+          else if (portal !== undefined) {
+            const next = state.writeRing(k, ring, state.pocket.ringData);
+            if (next > k) state.pocket.ringData[k * ringStride + 15] = portal.index; // its slot is the portal's
+            k = next;
+          }
+        }
+        state.pocket.ringGeo.instanceCount = k;
+        state.pocket.ringMesh.visible = k > 0;
+        state.pocket.ringBuffer.clearUpdateRanges();
+        if (k > 0) {
+          state.pocket.ringBuffer.addUpdateRange(0, k * ringStride);
+          state.pocket.ringBuffer.needsUpdate = true;
         }
 
         // Only the instances actually written go to the gpu. Without a range three uploads the
@@ -87,7 +107,8 @@ export default function NpcRings() {
         if (meta.type === "npc") {
           // on the floor beneath them, rather than wherever on them the pick landed
           const npc = w.n[meta.npcKey];
-          if (npc !== undefined) return { x: npc.position.x, y: npc.position.y, z: npc.position.z };
+          const at = npc?.anim.bodyAt ?? npc?.position;
+          if (at !== undefined) return { x: at.x, y: at.y, z: at.z };
         } else if (meta.type === "door") {
           // in the doorway, whichever leaf or edge of the door was hit
           const door = w.d[meta.gdKey];
@@ -99,6 +120,12 @@ export default function NpcRings() {
         const npc = w.n[npcKey];
         const radius = npc?.isNotStanding() === true ? selectRingSeatedRadius : selectRingStandingRadius;
         return (radius * (npc?.widthScale ?? 1)) / perMetre;
+      },
+      refadeSelectRing(npcKey) {
+        const ring = state.selectRingByNpc.get(npcKey);
+        if (ring === undefined || ring.fade.to === 0) return; // none, or being taken down
+        ring.fade = arrivedAt(0, w.realTime.node.value);
+        state.fadeRing(ring, 1, refadeSecs);
       },
       removeSpawnRing(npcKey) {
         state.spawnRingByNpc.delete(npcKey);
@@ -176,11 +203,10 @@ export default function NpcRings() {
         state.spawnRingByNpc.set(npcKey, ring);
         state.fadeRing(ring, 1, spawnRingInSecs);
       },
-      writeRing(index, ring) {
+      writeRing(index, ring, data = state.ringData) {
         if (index >= MAX_RINGS) return index;
         // one contiguous run into the interleaved buffer — see `ringStride`
         const at = index * ringStride;
-        const data = state.ringData;
         data[at + 0] = ring.x;
         data[at + 1] = ring.y;
         data[at + 2] = ring.z;
@@ -217,9 +243,30 @@ export default function NpcRings() {
   useMemo(() => {
     state.ringMat.colorNode = state.colorNode.mul(w.view.fadeRoomsFx.getVisiblity(state.roomSlot));
     state.ringMat.needsUpdate = true;
+    if (w.portals != null) {
+      // seen only through its portal, `roomSlot` its index, faded with its room
+      const { pocket } = state;
+      const aperture = apertureNodes(
+        w.portals.apertures,
+        varyingAs<"float">(pocket.roomSlot, "vPocketRingSlot"),
+        varyingAs<"vec3">(pocket.worldPos.xyz, "vPocketRingWorld"),
+        varyingAs<"float">(cameraViewMatrix.mul(pocket.worldPos).z, "vPocketRingViewZ"),
+      );
+      const shown = selectAs<"float">(aperture.hidden, float(0), w.view.fadeRoomsFx.getVisiblity(aperture.roomSlot));
+      Object.assign(pocket.ringMat, {
+        colorNode: pocket.colorNode.mul(vec4(1, 1, 1, shown)),
+        depthNode: aperture.depth,
+        needsUpdate: true,
+      });
+    }
   }, [w.view.fadeRoomsFx.uid]);
 
-  return <primitive object={state.ringMesh} />;
+  return (
+    <>
+      <primitive object={state.ringMesh} />
+      <primitive object={state.pocket.ringMesh} />
+    </>
+  );
 }
 
 /** Whether a ring has faded all the way out, and can go */
@@ -263,15 +310,20 @@ export type State = {
 
   colorNode: THREE.VarNode<"vec4", THREE.JoinNode<"vec4">>;
   roomSlot: THREE.AttributeNode<"float">;
+  worldPos: THREE.Node<"vec4">;
+  /** Select rings of npcs in a pocket, `roomSlot` their portal's index, drawn over it — see `npc-portal` */
+  pocket: ReturnType<typeof createRingResources>;
 
   onTick(): void;
   /** Writes one instance and returns the next free index — every kind shares the buffer */
-  writeRing(index: number, ring: RingInstance): number;
+  writeRing(index: number, ring: RingInstance, data?: Float32Array): number;
   /** Show ring at ground point `at` (`at.y` is world z) and world-height `y`, fully visible */
   showSpawnRing(npcKey: string, at: { x: number; y: number }, y?: number): void;
   /** Start fading the ring out; it is auto-removed once fully faded */
   fadeOutSpawnRing(npcKey: string): void;
   /** Remove the ring immediately e.g. on teleport failure */
+  /** Their select ring goes, then fades back in, closing on them: e.g. as they step through a portal */
+  refadeSelectRing(npcKey: string): void;
   removeSpawnRing(npcKey: string): void;
   /** Mark where a pick landed with a ring — it stays until the next pick, then fades. See `pickRingPoint` */
   showPickRing(pick: JshCli.PickEvent): void;
@@ -379,11 +431,14 @@ const selectRingOnDeck = {
 const selectRingSeatedRadius = npcShadowRadius * 0.7 * perMetre;
 const selectRingStandingRadius = npcShadowRadius * 1.15 * perMetre;
 const selectRingMorphSecs = 0.35;
+/** Seconds a select ring takes to come back, e.g. after a portal */
+const refadeSecs = 1.2;
 
 function createRingResources(
   objectPick: THREE.UniformNode<"float", number>,
   fold: THREE.UniformNode<"float", number>,
-): Pick<State, "ringGeo" | "ringMat" | "ringMesh" | "ringData" | "ringBuffer" | "colorNode" | "roomSlot"> {
+  renderOrder = 0,
+): Pick<State, "ringGeo" | "ringMat" | "ringMesh" | "ringData" | "ringBuffer" | "colorNode" | "roomSlot" | "worldPos"> {
   const base = createXzQuad();
   const pos = base.getAttribute("position") as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
@@ -440,6 +495,7 @@ function createRingResources(
 
   const ringMesh = new THREE.Mesh(ringGeo, ringMat);
   ringMesh.frustumCulled = false;
+  ringMesh.renderOrder = renderOrder;
 
   return {
     ringGeo,
@@ -450,8 +506,12 @@ function createRingResources(
     //
     colorNode,
     roomSlot,
+    worldPos,
   };
 }
+
+/** After portals, which they are seen through, and before the npcs in them */
+const pocketRenderOrder = 4.55;
 
 /** How thick the drawn line is, in metres — the same weight whatever radius it is drawn at */
 const ringBandWidth = 0.045 * perMetre;

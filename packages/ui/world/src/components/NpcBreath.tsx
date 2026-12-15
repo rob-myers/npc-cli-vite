@@ -18,6 +18,7 @@ export default function NpcBreath() {
           const npc = w.n[npcKey];
           const { breath } = npc.anim;
           if (!(breath.amount > 0)) continue; // nearly everyone, nearly always
+          if (w.portals?.pocket.has(npcKey) === true) continue; // beyond a wall, unmasked
           // faded with their room, as their body is, unless lit
           const lit = npc.npcLit.value * w.view.litNpcsEnabled.value;
           const seen = Math.max(w.view.fadeRoomsFx.visibilityOf(npc.roomSlot.value), lit);

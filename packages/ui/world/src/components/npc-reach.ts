@@ -1,8 +1,8 @@
 import type { UseStateRef } from "@npc-cli/util";
 import * as THREE from "three/webgpu";
 import { inventoryConfig } from "../const.env";
-import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
+import { clipKeyOf } from "./npc-animation";
 import type { State as WorldState } from "./World";
 
 /** They turn to the point and reach out as `clip` has it, with their free hand unless told which — then `act`, as it gets there */
@@ -65,7 +65,7 @@ export async function reachFor(
   // their hand home, before the arm is let go. To raise the phaser again, only until the reach's aim is out
   if (sat) await wait(rearm === null ? sitReach.homeSecs : sitReach.aimOut[1]);
   // back as they were, unless something else has moved them on
-  if (anim.pose === shown) anim.setPose(anim.idleClip.name as AnimationClipKey);
+  if (anim.pose === shown) anim.setPose(clipKeyOf(anim.idleClip));
   if (u.key === shown) anim.setUpper(before, { side });
   // let go with the arm, unless another pose takes it over at once
   if (before !== null && anim.upper.aim === aim) anim.upper.aim = null;

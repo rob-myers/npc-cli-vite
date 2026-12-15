@@ -15,11 +15,15 @@ dodgem heed reset             # heed back to the default: the player alone
 
 Each tick, after the npcs' (`w.e.addKeyedTick`), it sets `w.npc.boxes`: by npcKey, a bit per box kind, ordered as `npcBoxKinds` (`upright` 1, `passer` 2, `heed` 4). One body may carry several, e.g. a half-crouched leaning player has `7`.
 
+It goes over those who may have one, never every npc: jsh `predicates` keeps who leans and who crouches (`tracked` in `pred.ts`, by `spawned` and `npc-posed`), and those who heed are the player and `dodgem heed`'s.
+
 | Box | Who | Someone in it |
 | --- | --- | --- |
-| `upright` | Leaners, by their skin: an `npc.uprightIdle` from `{prefix}_breathe_avoid` | Holds the drawn-in idle, `npc.uprightIdle.until`, `poseConfig.holdSecs` on (`docs/blockbench.md`) |
+| `upright` | Leaners, by their skin: an `npc.leans` from `{prefix}_breathe_avoid` | Draws them up, idle or not, `npc.leans.until`, `poseConfig.holdSecs` on (`docs/blockbench.md`) |
 | `passer` | Every half croucher, and one lowered for someone (`w.npc.loweredFor`) | A full crouch, `w.npc.lowerFor`, rising `backSecs` after (`docs/combat.md`) |
 | `heed` | The player, unless `dodgem heed` says otherwise for an npc | They walk round them, below |
+
+**Sat on a toilet**, off the navmesh with no agent, so no box: `dodgem` places a sensor before each toilet someone sits at, gone when they get up or are removed, a runtime decor rect never saved (`{decorKey}#front-sensor`, `meta.collider`, `noPersist`), 0.2m to 1m ahead, 1m wide (`frontSensorBox`). Whilst anyone stands in it, whoever sits there sits up into `sit_toilet_upright`, leaning again `poseConfig.holdSecs` after it empties (`onFrontSensor`, `syncSitUp`). No tick: only its enter and exit events.
 
 The World keeps the wall halves, `syncWallAhead` and `lowerNearWalls` in `NPCs.tsx`, so a body never shows through a wall, dodgem or not.
 

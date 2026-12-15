@@ -32,6 +32,13 @@ export function sharedMapSlot<T extends object>(key: string, init: () => T) {
   };
 }
 
+/** A stable caller of `fn`, kept at `/shared/live/{key}` and replaced on HMR. So a tick or listener added once runs the latest code */
+export function liveFn<F extends (...args: never[]) => unknown>(key: string, fn: F): F {
+  const fns = (sharedFolder.live ??= {}) as Record<string, F>;
+  fns[key] = fn;
+  return ((...args: Parameters<F>) => fns[key](...args)) as F;
+}
+
 /** Moves `/shared/map/{from}` to `/shared/map/{to}`, e.g. on renaming a map */
 export function renameSharedMap(from: string, to: string) {
   const map = sharedFolder.map as undefined | Record<string, unknown>;

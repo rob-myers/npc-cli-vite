@@ -236,6 +236,7 @@ export const defaultWorldTheme: import("./assets.schema").WorldTheme = {
     brightness: 0.25,
     fxStrength: 1,
     sameRoom: 0.2,
+    outlineLight: 0.27,
     labelColor: "#bbb",
     labelOpacity: 0.35,
     labelHalo: "",

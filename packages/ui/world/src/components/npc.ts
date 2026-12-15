@@ -47,7 +47,7 @@ import { bodyPartPoint } from "../service/phaser-beam";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
-import { NpcAnimation } from "./npc-animation";
+import { clipKeyOf, NpcAnimation } from "./npc-animation";
 import { isFxMapKind } from "./npc-fx-maps";
 import { type NpcUniforms, setOverlayBackfaces } from "./npc-material";
 
@@ -96,6 +96,8 @@ export class Npc {
   colorScale: THREE.UniformNode<"float", number>;
   labelRectUniform: THREE.UniformNode<"vec4", THREE.Vector4>;
   labelYShiftUniform: THREE.UniformNode<"float", number>;
+  /** Their label's offset across their model, e.g. over their body pulled off a bed — see `npc-attack` */
+  labelXZUniform: THREE.UniformNode<"vec2", THREE.Vector2>;
   /** The shift their pose asks of their label, and the least world height it hangs at — see `setLabelYShift` */
   labelShift: undefined | number;
   labelFloor: null | number = null;
@@ -107,6 +109,14 @@ export class Npc {
   dotScreen: THREE.UniformNode<"float", number>;
   /** `1` drops a ghost's share of their screen pixels — see `NpcGhost` */
   stipple: THREE.UniformNode<"float", number>;
+  /** Drops their body below this bind-pose height, e.g. engulfed from the feet up */
+  rise: THREE.UniformNode<"float", number>;
+  /** Never stipples their body below this bind-pose height, e.g. scp-017 darkening from the feet up */
+  solid: THREE.UniformNode<"float", number>;
+  /** `1` turns `rise` and `solid` round: above the height, from the head down */
+  down: THREE.UniformNode<"float", number>;
+  /** `1` if their border is light: their skin's `outlineLight` meta, or whom scp-017 engulfs */
+  outlineLight: THREE.UniformNode<"float", number>;
   /** `1` in the player's room, eased — see `NpcAnimation.tickRoomLit` */
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
@@ -183,10 +193,10 @@ export class Npc {
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
   /**
-   * Their skin's idle and its drawn-in take, shown until `until`, which `NPCs`' `syncWallAhead` and jsh `dodgem` set — see `syncUprightIdle`.
-   * `upright` is the turn between them, laid over whatever plays — see `tickLean`
+   * Their skin's lean, drawn up until `until`, which `NPCs`' `syncWallAhead` and jsh `dodgem` set. Else `null`.
+   * `calm` and `drawn` are its idle's takes (`syncUprightIdle`), and `upright` the turn between them over any pose (`tickLean`)
    */
-  uprightIdle: null | {
+  leans: null | {
     calm: THREE.AnimationClip;
     drawn: THREE.AnimationClip;
     until: number;
@@ -275,9 +285,14 @@ export class Npc {
     this.graph = init.graph;
     this.labelRectUniform = init.labelRectUniform;
     this.labelYShiftUniform = init.labelYShiftUniform;
+    this.labelXZUniform = init.labelXZUniform;
     this.npcLit = init.npcLit;
     this.dotScreen = init.dotScreen;
     this.stipple = init.stipple;
+    this.rise = init.rise;
+    this.solid = init.solid;
+    this.down = init.down;
+    this.outlineLight = init.outlineLight;
     this.roomLit = init.roomLit;
     this.roomSlot = init.roomSlot;
     this.material = init.material;
@@ -343,6 +358,8 @@ export class Npc {
     const { ct } = this.w.texNpcLabel;
     const { width, height } = ct.canvas;
     ct.clearRect(0, 0, width, height);
+    const { opacity = 1 } = this.labelStyle;
+    if (opacity <= 0) return void this.w.texNpcLabel.updateIndex(this.labelLayerIndex);
 
     // lighter unless they are the player: the theme's colour rather than the default yellow, thinner, and part see-through.
     // `system-ui` has the lighter weights, which plain `sans-serif` may not
@@ -364,7 +381,7 @@ export class Npc {
     ct.letterSpacing = "0.1em";
     ct.fillStyle = selected || (isPlayer === false && color === defaultNpcLabelColor ? labelColor : color);
     // selected, a little clearer
-    ct.globalAlpha = isPlayer ? 1 : selected ? Math.max(labelOpacity, selectedLabelOpacity) : labelOpacity;
+    ct.globalAlpha = opacity * (isPlayer ? 1 : selected ? Math.max(labelOpacity, selectedLabelOpacity) : labelOpacity);
     // a halo beneath, so it reads on a light floor and a dark one
     if (isPlayer === false && labelHalo !== "") {
       Object.assign(ct, { strokeStyle: labelHalo, lineWidth: 7, lineJoin: "round" });
@@ -539,7 +556,8 @@ export class Npc {
 
   /** Where their label hangs, in world space: lifted `shift`, by default as it is now */
   getLabelPosition(out = new THREE.Vector3(), shift = this.labelYShiftUniform.value) {
-    return out.copy(this.position).setY(this.position.y + shift * npcScale);
+    const { x, z } = this.anim.bodyAt ?? this.position; // e.g. pulled off a bed
+    return out.set(x, this.position.y + shift * npcScale, z);
   }
 
   /** Slide by `delta` from where they stand, stopped by walls and doors `filter` won't pass — `null` without an agent */
@@ -565,11 +583,12 @@ export class Npc {
     this.rotation = this.skinnedMesh.rotation;
     this.anim.mixer = new THREE.AnimationMixer(group);
     this.anim.setGroup(group);
+    this.w.shadows?.onTick(); // its shadow waits on its mesh
 
     this.resolve.spawn("spawned");
 
     // fresh mixer needs pose + handle gltf hot-reload (?)
-    const clipKey = this.anim.moving === true ? (this.anim.moveClip.name as AnimationClipKey) : this.anim.restKey;
+    const clipKey = this.anim.moving === true ? clipKeyOf(this.anim.moveClip) : this.anim.restKey;
     this.anim.setPose(clipKey, { fade: 0, force: true });
     this.anim.poseNow();
   };
@@ -653,7 +672,7 @@ export class Npc {
       typeof at === "number" ? at : helper.parseGroundPoint(typeof at === "string" ? this.w.npc.get(at).position : at);
 
     if (this.anim.hurt !== null) throw Error("hurt");
-    const cannotLook = npcCannotLookForClip[this.anim.idleClip.name];
+    const cannotLook = npcCannotLookForClip[clipKeyOf(this.anim.idleClip)];
     if (cannotLook !== undefined) {
       throw Error(cannotLook);
     }
@@ -819,8 +838,10 @@ export class Npc {
 
   /** The uniform's value for a pose's `shift`: raised over a corpse, and no lower than its floor, e.g. a top bunk */
   private labelShiftTo(shift: number) {
-    const lifted = shift + (this.anim.overBody?.rise ?? 0) / npcScale; // no `overBody` on an npc from before hmr
-    return Math.max(lifted, ((this.labelFloor ?? -Infinity) - this.position.y) / npcScale);
+    /** World metres per unit of shift, as their mesh is scaled */
+    const scale = npcScale * this.heightScale;
+    const lifted = shift + (this.anim.overBody?.rise ?? 0) / scale; // no `overBody` on an npc from before hmr
+    return Math.max(lifted, ((this.labelFloor ?? -Infinity) - this.position.y) / scale);
   }
 
   /** Selector ring, whose colour their label takes, bracketed */
@@ -886,7 +907,7 @@ export class Npc {
     const found = prefix === null ? undefined : base[`${prefix}_${idle}_avoid` as AnimationClipKey];
     const drawn = found !== undefined && found.tracks.length > 0 ? found : undefined;
     if (drawn !== undefined) drawn.userData.clipKey = idle; // so its pose is the idle's
-    this.uprightIdle =
+    this.leans =
       this.skinClips !== null && drawn !== undefined
         ? { calm: this.skinClips[idle], drawn, until: 0, upright: uprightClip(this.skinClips[idle], drawn) }
         : null;
@@ -988,9 +1009,12 @@ export class Npc {
     this.anim.reswapUpper(key, secs);
   }
 
-  /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo` and `allAccess` meta */
+  /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo`, `allAccess` and `outlineLight` meta */
   syncSkinTraits() {
-    const { move, warpSecs, ignoreHits, cannotDo, allAccess } = this.w.npc.getSkinMeta(this.skinKey ?? "");
+    const { move, warpSecs, ignoreHits, cannotDo, allAccess, outlineLight } = this.w.npc.getSkinMeta(
+      this.skinKey ?? "",
+    );
+    if (this.outlineLight !== undefined) this.outlineLight.value = outlineLight === true ? 1 : 0;
     if (allAccess === true) this.w.e.npcAllAccess.add(this.key);
     else this.w.e.npcAllAccess.delete(this.key);
     this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
@@ -1070,6 +1094,8 @@ export class Npc {
     agent.maxSpeed = pinned ? 0 : agentConfig.maxSpeed.idle;
     agent.maxAcceleration = pinned ? 0 : agentConfig.maxAcceleration.idle;
     if (pinned === false) return;
+    // its move target goes too: kept, it would walk on the spot once let go
+    crowdApi.resetMoveTarget(this.w.npc.crowd, this.agentId as string);
     [agent.velocity, agent.desiredVelocity].forEach((v) => v.fill(0));
     [this.position.x, this.position.z] = [agent.position[0], agent.position[2]]; // where each tick puts them back
   }
@@ -1122,9 +1148,14 @@ export type NpcInit = {
   graph: ReturnType<typeof buildGraph>;
   labelRectUniform: THREE.UniformNode<"vec4", THREE.Vector4>;
   labelYShiftUniform: THREE.UniformNode<"float", number>;
+  labelXZUniform: THREE.UniformNode<"vec2", THREE.Vector2>;
   npcLit: THREE.UniformNode<"float", number>;
   dotScreen: THREE.UniformNode<"float", number>;
   stipple: THREE.UniformNode<"float", number>;
+  rise: THREE.UniformNode<"float", number>;
+  solid: THREE.UniformNode<"float", number>;
+  down: THREE.UniformNode<"float", number>;
+  outlineLight: THREE.UniformNode<"float", number>;
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;
   material: THREE.MeshStandardNodeMaterial;
@@ -1161,6 +1192,7 @@ const npcCannotLookForClip: Record<string, string | undefined> = {
   sit_rub_chin: "not while sitting",
   sit_shrug: "not while sitting",
   sit_toilet: "not while sitting",
+  sit_toilet_upright: "not while sitting",
   sit_lean_forward: "not while sitting",
   lie: "not while lying",
   lie_stretch: "not while lying",

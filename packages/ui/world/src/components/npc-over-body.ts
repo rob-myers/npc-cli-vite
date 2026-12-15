@@ -45,6 +45,11 @@ export function removeCorpseCollider(anim: NpcAnimation) {
   for (const other of Object.values(anim.w.npc.npc)) other.anim.overBody?.on.delete(anim.npc.key);
 }
 
+/** Their body as they lie still, a fall's or not, e.g. shoved into a portal */
+function lyingOf(anim: NpcAnimation) {
+  return anim.fall?.body ?? anim.lying ?? undefined;
+}
+
 /** Lifts them onto the corpses under them at once, e.g. a sensor made round them, so they stand on it whilst paused */
 export function liftOverBody(anim: NpcAnimation) {
   undoOverBody(anim.overBody);
@@ -90,7 +95,7 @@ export function tickOverBody(o: OverBody, anim: NpcAnimation, delta: number) {
   if (on)
     for (const key of o.on) {
       const other = anim.w.npc.npc[key]?.anim;
-      if (other?.fall?.body?.parts !== undefined) tmpBodies.push(other); // no `parts` on a body from before hmr
+      if (other !== undefined && lyingOf(other)?.parts !== undefined) tmpBodies.push(other); // no `parts` on a body from before hmr
     }
   const now = on ? [footLift(o, anim, 0, forward, ahead), footLift(o, anim, 1, forward, ahead)] : [0, 0];
   const { lift: up, settle } = corpseConfig;
@@ -138,7 +143,7 @@ function overCuboids(o: OverBody, anim: NpcAnimation) {
   let [up, under] = [0, null as null | NpcAnimation];
   for (const other of o.on) {
     const corpse = anim.w.npc.npc[other]?.anim;
-    const body = corpse?.fall?.body;
+    const body = corpse === undefined ? undefined : lyingOf(corpse);
     if (corpse === undefined || body?.box === undefined) continue; // no `box` on a body from before hmr
     if (body.box.containsPoint(toBody(position.x - body.x, position.z - body.z, body.ry, tmpPoint)) === false) continue;
     const top = Math.max(0, (body.top ?? 0) - corpseConfig.sink) + corpseConfig.clear;
@@ -240,7 +245,7 @@ function footLift(o: OverBody, anim: NpcAnimation, i: number, forward: THREE.Vec
   let [most, under] = [0, null as null | NpcAnimation];
   // stood still, the same bodies under the same sole give the same lift: one test, rather than sampling
   const last = o.sampled[i];
-  const bodies = tmpBodies.length === 0 ? null : tmpBodies[0].fall?.body;
+  const bodies = tmpBodies.length === 0 ? null : lyingOf(tmpBodies[0]);
   if (
     anim.moving !== true &&
     last.bodies === bodies &&
@@ -258,7 +263,7 @@ function footLift(o: OverBody, anim: NpcAnimation, i: number, forward: THREE.Vec
       const x = p.x + forward.x * f - forward.z * s;
       const z = p.z + forward.z * f + forward.x * s;
       for (const other of tmpBodies) {
-        const body = other.fall?.body;
+        const body = lyingOf(other);
         if (body == null) continue;
         const at = toBody(x - body.x, z - body.z, body.ry, tmpPoint);
         if (body.box?.containsPoint(at) === false || upRamp(body.hull, at) === 0) continue; // no `box` before hmr

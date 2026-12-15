@@ -6,15 +6,26 @@ import type { PairAt } from "../service/victim-clips";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
+import { pullOff } from "./npc-attack";
 import { canBeShoved } from "./npc-shove";
 import type { State as WorldState } from "./World";
 
-/** The attacker and their victim, once the attack clips have loaded and its last attack is done, else why not */
-export async function pairOf(w: UseStateRef<WorldState>, npcKey: string, at: string, verb: string) {
+/**
+ * The attacker and their victim, once the attack clips have loaded and its last attack is done, else why not.
+ * To `pull`, one sat or lying is pulled off onto the floor first — see `pullOff`
+ */
+export async function pairOf(
+  w: UseStateRef<WorldState>,
+  npcKey: string,
+  at: string,
+  verb: string,
+  { pull = false, signal }: { pull?: boolean; signal?: AbortSignal } = {},
+) {
   await w.npc.untilLazyClips();
   const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
   if (by === victim) throw Error(`cannot ${verb} themself`);
   await by.anim.attack.acting; // e.g. still letting go
+  if (pull) await pullOff(w, by, victim, signal); // sat or lying, off onto the floor
   if (!canBeShoved(victim)) throw Error(`not ${verb}able`);
   return [by, victim] as const;
 }
@@ -34,54 +45,39 @@ export function attachPair(by: Npc, victim: Npc, twist = 0) {
 }
 
 /**
- * Let go before the end, e.g. killed: lowered onto their feet by `key`, they stand back in the crowd.
- * Not if hurt, as a hit plays its own clip
+ * Let go at once, e.g. shot: they stand back in the crowd where they are, unless a hit of their own plays.
+ * Unless to `stand`, they are left in the pose they were held in, e.g. to fall from it
  */
-export async function releasePair(by: Npc, victim: Npc, key: AnimationClipKey) {
-  const { w } = victim;
-  if (victim.anim.hurt === null) {
-    by.anim.setPose(key, { force: true });
-    const until = w.gameTime.now() + by.clips[key].duration;
-    while (w.gameTime.now() < until && victim.anim.attack.pair?.with === by) await w.npc.nextTick();
-  }
+export function letGoAt(by: Npc, victim: Npc, stand = true) {
   letGo(by, victim);
-  victim.anim.setPose(victim.anim.restKey, { force: true });
-  victim.anim.setEyes("open");
-  const near = w.npc.getClosestPoly(victim.point, 0.5);
-  if (near.success === true) w.npc.placeNpcAt(victim, near);
-  by.anim.setPose(by.anim.restKey, { force: true });
-}
-
-/**
- * Let go lifeless: the victim lies where the drop left them, as a corpse, else with `faint` unconscious until revived.
- * The drop ends on `die_back`'s last frame, which `restoreDead` lays over where their hips are
- */
-export function dropPair(by: Npc, victim: Npc, faint: boolean) {
-  const before = letGo(by, victim);
-  const { anim } = victim;
-  anim.restoreDead("die_back");
-  // exactly where they lay, whatever the corpse's own fit moved
-  const after = victim.group?.getObjectByName("hips")?.getWorldPosition(tmpRoot);
-  if (before !== null && after !== undefined) victim.position.add(before.sub(after).setY(0));
-  if (faint) {
-    anim.dead = false;
-    anim.attack.downed = { until: Number.POSITIVE_INFINITY };
-  }
-  victim.w.events.next({ key: "npc-hurt", npcKey: victim.key, clip: "die_back", dead: !faint });
-  by.anim.setPose(by.anim.restKey, { force: true });
-}
-
-/** Let go at once, e.g. shot: they stand back in the crowd where they are, unless a hit of their own plays */
-export function letGoAt(by: Npc, victim: Npc) {
-  letGo(by, victim);
-  if (victim.anim.hurt === null) victim.anim.setPose(victim.anim.restKey, { force: true });
+  if (stand && victim.anim.hurt === null) victim.anim.setPose(victim.anim.restKey, { force: true });
   const near = victim.w.npc.getClosestPoly(victim.point, 0.5);
   if (near.success === true) victim.w.npc.placeNpcAt(victim, near);
   if (by.anim.hurt === null) by.anim.setPose(by.anim.restKey, { force: true });
 }
 
 /** Unpaired, the victim on `by`'s floor, their body where it was. Their hips as they were, else `null` */
-function letGo(by: Npc, victim: Npc) {
+/**
+ * `by` takes hold of `victim` lying there by `clip`, its first frame as they lie: they turn as authored,
+ * and `by` is moved so their chest stays where it lies
+ */
+export function attachAsLying(by: Npc, victim: Npc, clip: AnimationClipKey) {
+  const chest = victim.group?.getObjectByName("chest");
+  const was = chest?.getWorldPosition(new THREE.Vector3());
+  victim.rotation.y = by.rotation.y + (pairAtOf(by, clip)?.turn ?? Math.PI);
+  attachPair(by, victim);
+  by.anim.setPose(clip, { force: true, fade: 0.2 });
+  victim.anim.setPose(victimKeyOf(clip), { force: true, fade: 0 });
+  tickHeld(victim.anim, 0);
+  victim.anim.poseNow();
+  victim.group?.updateMatrixWorld(true);
+  const now = chest?.getWorldPosition(tmpRoot);
+  if (was !== undefined && now !== undefined) by.position.add(was.sub(now).setY(0));
+  tickHeld(victim.anim, 0);
+}
+
+/** `by` lets go of `victim`, who stays as they are, e.g. hauled into a portal's dark. Returns where their hips were */
+export function letGo(by: Npc, victim: Npc) {
   by.anim.attack.pair = victim.anim.attack.pair = null;
   victim.setHardPin(false);
   const before = victim.group?.getObjectByName("hips")?.getWorldPosition(new THREE.Vector3()) ?? null;
@@ -222,4 +218,4 @@ const tmpRoot = new THREE.Vector3();
 const liftRate = 3;
 
 /** The share of a drop (`_drop`) at which its arms let go and the victim falls */
-export const dropLetGo = 0.24;
+const dropLetGo = 0.24;

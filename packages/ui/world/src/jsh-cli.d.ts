@@ -122,12 +122,6 @@ declare namespace JshCli {
     /** `auto` when a behaviour asked for the move, e.g. sidestep */
     | { key: "started-moving"; npcKey: string; auto?: boolean }
     | {
-        /** A move was asked of them, at once, even whilst paused: `meta` is its destination's */
-        key: "move-requested";
-        npcKey: string;
-        meta?: Meta;
-      }
-    | {
         /** `npcKey`, idle, overlaps `otherKey`, so shuffles off them */
         key: "npc-overlap";
         npcKey: string;
@@ -270,6 +264,25 @@ declare namespace JshCli {
         by: string;
       }
     | {
+        /** Slashed by scp-106 `by`: hurt — see `docs/scp-attacks.md` */
+        key: "npc-slashed";
+        npcKey: string;
+        by: string;
+      }
+    | {
+        /** Shoved by `by` into portal `portalKey`, falling into its pocket — see `docs/scp-attacks.md` */
+        key: "npc-pocketed";
+        npcKey: string;
+        by: string;
+        portalKey: string;
+      }
+    | {
+        /** Stepped into, or out of, the pocket beyond portal `portalKey` — see `docs/portals.md` */
+        key: "entered-portal" | "exited-portal";
+        npcKey: string;
+        portalKey: string;
+      }
+    | {
         /** About to look at (if close enough), then fade onto, a free doable */
         key: "npc-pre-do";
         npcKey: string;
@@ -385,7 +398,7 @@ declare namespace JshCli {
      */
     looks?: (number | JshCli.PointAnyFormat)[];
     skins?: string[];
-    /** Skip any `w.npc.spawn` would refuse, returning why */
+    /** Skip any `w.npc.spawn` would refuse, or past a room's `maxWalkers`, returning why */
     verify?: boolean;
   };
 
@@ -408,23 +421,34 @@ declare namespace JshCli {
     kill?: boolean;
     wait?: boolean;
     by?: number;
+    /** A portal's key: they are shoved to it, and fall in — see `npc-portal` */
+    into?: string;
     signal?: AbortSignal;
   };
 
-  /** `npcKey` leaps onto `at`, who is gone — see `w.e.engulf` */
+  /** `npcKey` leaps onto `at`, who is gone — see `jsh/world/scp/scp-017` */
   type EngulfOpts = { npcKey: string; at: string };
 
-  /** `npcKey`, wearing scp-035's mask, passes it to `at` — see `w.e.mask` */
+  /** `npcKey`, wearing scp-035's mask, passes it to `at` — see `jsh/world/scp/scp-035` */
   type MaskOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
-  /** `npcKey`, wearing scp-049's skin, touches `at`, who dies and rises a 049-2 — see `w.e.touch` */
+  /** `npcKey`, wearing scp-049's skin, touches `at`, who dies and rises a 049-2, else harmlessly — see `jsh/world/scp/scp-049`, `w.e.touchFace` */
   type TouchOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
-  /** `npcKey`, a 049-2, claws `at` — see `w.e.claw` */
+  /** `npcKey`, a 049-2, claws `at` — see `jsh/world/scp/scp-049` */
   type ClawOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
-  /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them — see `w.e.maul` */
+  /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them — see `jsh/world/scp/scp-096` */
   type MaulOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey`, wearing scp-106's skin, slashes `at` and takes them into a portal — see `jsh/world/scp/scp-106` */
+  type PocketAttackOpts = { npcKey: string; at: string; signal?: AbortSignal };
+
+  /** `npcKey` pulls `at` a step, else off their seat, bed or doable, `smooth` without flailing — see `w.e.pull` */
+  type PullOpts = { npcKey: string; at: string; by?: number; smooth?: boolean; signal?: AbortSignal };
+
+  /** `npcKey` goes in or out by a portal, `at` its key: out, by default the one they went in by — see `npc-portal` */
+  type PortalOpts = { npcKey: string; at?: string; signal?: AbortSignal };
 
   /** `npcKey` walks after `at`, waiting `gap` metres off, running if `fast`, until `until()` holds — see `w.e.follow` */
   type FollowOpts = {
@@ -504,6 +528,8 @@ declare namespace JshCli {
     speaking: boolean;
     /** Square brackets round their name, e.g. jsh's `lastPicked` */
     bracketed?: boolean;
+    /** `1` by default. Lower fades it, e.g. as scp-017 leaps into someone */
+    opacity?: number;
   };
 
   type FindDoMetaResult = {
@@ -514,6 +540,8 @@ declare namespace JshCli {
   type BaseDoableMeta = { decorKey?: string; groundPoint?: Geom.VectJson; y?: number; orient?: number };
 
   type Npc = import("./components/npc").Npc;
+
+  type AnimationClipKey = import("./components/NPCs").AnimationClipKey;
 
   type NpcLast = {
     /** Target ground point */

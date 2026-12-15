@@ -26,6 +26,7 @@ export function watchAssetsPlugin(): Plugin {
   return {
     name: "watch-assets",
     configureServer(server) {
+      server.watcher.setMaxListeners(32); // each asset watcher listens: many by design, no leak
       /**
        * can edit /public/decor/*.svg and see changes in world
        */

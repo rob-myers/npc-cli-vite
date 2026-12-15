@@ -1,5 +1,5 @@
 import type { UseStateRef } from "@npc-cli/util";
-import type * as THREE from "three/webgpu";
+import * as THREE from "three/webgpu";
 import { npcScale } from "../const.npc";
 import { type BodyShape, bodyShapeOf, skinSizeOf } from "../service/body-shape";
 import { blendBodyShapes } from "../service/geometry";
@@ -55,22 +55,59 @@ export function morph(npc: Npc, form: Form, u: number) {
     }
   }
   // both rigs are one glTF's
+  const held = (userData.morphHeld ??= []) as Held[];
   for (const [i, bone] of skeleton.bones.entries()) {
     const to = form.pose?.[i];
     if (to === undefined) break;
+    const h = (held[i] ??= { mixed: newPose(), wrote: newPose() });
+    putBack(bone, h);
+    copyPose(h.mixed, bone);
     bone.position.lerp(to.p, u);
     bone.quaternion.slerp(to.q, u);
+    copyPose(h.wrote, bone);
   }
   const clips = u >= 0.5 ? form.clips : null;
   if ((npc.clipsFrom ?? null) !== clips) npc.setClipsOf(clips);
 }
 
-/** Their own look back: size, body shape, skin and clips. Their pose is their clip's next tick */
+/** Their own look back: size, body shape, skin, clips and pose */
 export function unmorph(npc: Npc) {
+  releasePose(npc);
   npc.remapSkin("reset", { by: morphBy });
   delete npc.skinnedMesh.userData.morphSkin;
+  delete npc.skinnedMesh.userData.morphed; // so a later morph to the same form resizes them again
   npc.syncSkinShape();
   if (npc.clipsFrom != null) npc.setClipsOf(null);
+}
+
+/** Whether `npc` is drawn as another, mid-morph */
+export function isMorphed(npc: Npc) {
+  return npc.skinnedMesh.userData.morphed !== undefined;
+}
+
+/** Their bones back as their mixer left them, e.g. before their pose changes mid-morph */
+export function releasePose(npc: Npc) {
+  const { skeleton, userData } = npc.skinnedMesh;
+  ((userData.morphHeld ?? []) as Held[]).forEach((h, i) => putBack(skeleton.bones[i], h));
+  delete userData.morphHeld;
+}
+
+/**
+ * `bone` as their mixer left it, if it still holds what a morph wrote.
+ * Their mixer skips a value it wrote last time, e.g. a still limb's, which would keep the morph's
+ */
+function putBack(bone: THREE.Bone, { mixed, wrote }: Held) {
+  if (bone.position.equals(wrote.p)) bone.position.copy(mixed.p);
+  if (bone.quaternion.equals(wrote.q)) bone.quaternion.copy(mixed.q);
+}
+
+function copyPose(into: BonePose, bone: THREE.Bone) {
+  into.p.copy(bone.position);
+  into.q.copy(bone.quaternion);
+}
+
+function newPose(): BonePose {
+  return { p: new THREE.Vector3(), q: new THREE.Quaternion() };
 }
 
 function shapeOf(npc: Npc) {
@@ -78,6 +115,12 @@ function shapeOf(npc: Npc) {
 }
 
 export type FormOpts = { scale?: number; skin?: boolean; remap?: string; poseOf?: Npc };
+
+/** A bone's place and turn */
+type BonePose = { p: THREE.Vector3; q: THREE.Quaternion };
+
+/** Per bone, as their mixer left it and as a morph then wrote it — see `putBack` */
+type Held = { mixed: BonePose; wrote: BonePose };
 
 /** Whose skin patches a morph's are — see `npc.remapSkin` */
 const morphBy = "morph";
@@ -90,7 +133,7 @@ export type Form = {
   height: number;
   shape: BodyShape;
   /** Each bone's place and turn, else `null` to keep one's own */
-  pose: null | { p: THREE.Vector3; q: THREE.Quaternion }[];
+  pose: null | BonePose[];
   /** The skin whose clips they play, else `null` to keep one's own */
   clips: null | string;
   /** Whether their skin shows too, dithered in */

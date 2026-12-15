@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path/posix";
 import { gzipSync } from "node:zlib";
-import { type Document, type Node, NodeIO, VertexLayout } from "@gltf-transform/core";
+import { Accessor, type Document, type Node, NodeIO, VertexLayout } from "@gltf-transform/core";
 import { cloneDocument, dedup, prune, resample } from "@gltf-transform/functions";
 import { isAttackClip, isLazyClip, rootBone, victimBoneOf, victimClipOf, victimRootBone } from "@npc-cli/media/clips";
 import * as THREE from "three";
@@ -24,6 +24,7 @@ splitVictimClips(doc);
 /** Drops keyframes their neighbours' line matches to within about 2°. The default, 1e-4, keeps 40% more for 0.2° */
 const resampleTolerance = 5e-4;
 await doc.transform(dedup(), resample({ tolerance: resampleTolerance }));
+quantizeRotations(doc);
 
 /** The bones and the lazy clips alone, bound to the model's skeleton by bone name */
 const lazyDoc = cloneDocument(doc);
@@ -112,6 +113,21 @@ function listDescendants(node: Node): Node[] {
 }
 
 /** Disposes every other clip. Its samplers go too, else they keep their accessors */
+/** Rotation keys as normalised shorts, which glTF allows: within about 0.004°, in half the bytes. three reads them back as floats */
+function quantizeRotations(document: Document) {
+  for (const anim of document.getRoot().listAnimations()) {
+    for (const channel of anim.listChannels()) {
+      const output = channel.getSampler()?.getOutput();
+      if (channel.getTargetPath() !== "rotation" || output?.getComponentType() !== Accessor.ComponentType.FLOAT)
+        continue;
+      const floats = output.getArray() as Float32Array;
+      output
+        .setArray(Int16Array.from(floats, (v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767)))
+        .setNormalized(true);
+    }
+  }
+}
+
 function keepClips(document: Document, keep: (name: string) => boolean) {
   for (const anim of document.getRoot().listAnimations()) {
     if (keep(anim.getName())) continue;

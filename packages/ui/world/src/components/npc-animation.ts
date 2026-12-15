@@ -42,7 +42,7 @@ import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body"
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { hitDowned, newAttack, tickDowned, tickStatueHold } from "./npc-attack";
+import { type Grasp, hitDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
 import { newClutch, takeClutch, tickClutch } from "./npc-clutch";
 import { restoreDead } from "./npc-death";
 import {
@@ -68,6 +68,7 @@ import { newLean, tickLean } from "./npc-lean";
 import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
 import { centreHeld, tickHeld } from "./npc-pair";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
+import { type Palm, tickPalm } from "./npc-touch-face";
 
 const emptyMixer = new THREE.AnimationMixer({} as THREE.Object3D);
 /** Stands in until the gltf loads, and for a clip it lacks */
@@ -221,6 +222,8 @@ export class NpcAnimation {
   staggering = false;
   /** Their part in an attack: a shove's stumble or fall, or a statue's held pose — see `npc-attack` */
   attack = newAttack();
+  /** Lying still by no fall, e.g. shoved into a portal: their body, for others to step over — see `npc-over-body` */
+  lying = null as null | CorpseBody;
   /** Falling dead: where they stood, their hips' offset then, and the slide off a near wall — see `tickFall` */
   fall = null as null | {
     start: THREE.Vector2;
@@ -244,6 +247,12 @@ export class NpcAnimation {
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
   /** Whilst hurt, a hand on their wound — see `npc-clutch` */
   clutch = newClutch();
+  /** Their hands on another's arm, e.g. pulling them off a bed — see `npc-attack` */
+  grasp = null as null | Grasp;
+  /** A palm on another's face — see `npc-touch-face` */
+  palm = null as null | Palm;
+  /** Their body over the floor whilst a clip carries it off their origin, e.g. pulled off a bed, else `null` */
+  bodyAt = null as null | THREE.Vector3;
   /** Over a corpse, their feet lift — see `npc-over-body` */
   overBody = newOverBody();
   /** Seconds into a shake of the head, else `null` — see `shakeHead` */
@@ -296,7 +305,7 @@ export class NpcAnimation {
 
   /** How low they crouch: `0` stood, `1` half (`crouch_half`), `2` full (`crouch_cover`). Their gaits follow */
   get crouchLevel(): CrouchLevel {
-    const key = keyOf(this.idleClip);
+    const key = clipKeyOf(this.idleClip);
     return key === "crouch_cover" ? 2 : key === "crouch_half" ? 1 : 0;
   }
 
@@ -326,7 +335,7 @@ export class NpcAnimation {
 
   /** What they stand, sit or lie in at rest: the hurt clip whilst there is one */
   get restKey() {
-    return this.hurt?.key ?? this.attack.statue?.key ?? keyOf(this.idleClip);
+    return this.hurt?.key ?? this.attack.statue?.key ?? clipKeyOf(this.idleClip);
   }
 
   get w(): UseStateRef<import("./World").State> {
@@ -509,7 +518,7 @@ export class NpcAnimation {
     const region = hitConfig.region[part ?? ""];
     if (region === undefined) return null;
     if (this.npc.ignoreHits.has(outcome ?? "hit")) return null;
-    const posture = postureOf(keyOf(this.idleClip));
+    const posture = postureOf(clipKeyOf(this.idleClip));
     /** Held down already, e.g. collapsed: they stay so, rather than sink again */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
     const sink = outcome === "down" && posture === "stand" && region === "torso" && held === false;
@@ -827,7 +836,7 @@ export class NpcAnimation {
     if (this.stance.held === true) letGo(this.stance); // a hold from standing would sink them through the floor
     const fall = deathConfig.die[Math.random() < 0.5 ? "back" : "forward"];
     const fallen = Math.random() < 0.5 ? (mirrorOf.get(fall) ?? fall) : fall;
-    restoreDead(this, clip ?? deathConfig.dead[postureOf(keyOf(this.idleClip))] ?? fallen);
+    restoreDead(this, clip ?? deathConfig.dead[postureOf(clipKeyOf(this.idleClip))] ?? fallen);
   }
 
   /** Where they stagger to, killed by `clip` with no room to fall here — see `npc-fall` */
@@ -837,7 +846,7 @@ export class NpcAnimation {
 
   /** Roll one lain onto `to`, a lie clip */
   rollOnto(to: AnimationClipKey) {
-    const from = keyOf(this.idleClip);
+    const from = clipKeyOf(this.idleClip);
     if (isLieKey(from) === false || to === from) return;
     this.rolledAt = this.w.gameTime.now();
     this.idleClip = this.npc.clips[to];
@@ -872,6 +881,7 @@ export class NpcAnimation {
     if (this.moving === false) return this.setPose(this.restKey, { fade: snap ? 0 : undefined });
     this.showGait(); // mid-move, the other gaits
     this.syncMaxSpeed();
+    this.w.events.next({ key: "npc-posed", npcKey: this.npc.key }); // their pose is still the gait
   }
 
   /** A clip chosen by hand, ending pain, a stoop or a crouch. `duck` stoops over their pose, as a pose it would loop */
@@ -887,6 +897,10 @@ export class NpcAnimation {
   /** Their pose shown at once, as a tick would, e.g. whilst paused: the clips, then any upper pose and turned head */
   poseNow() {
     this.mixer.update(0);
+    // a corpse fitted to the floor, as each tick does, else shown a frame as its clip lies
+    rebindFall(this);
+    tickFall(this);
+    tickSettle(this);
     this.tickHead(0, this.tickUpper(0));
     this.tickTurn(0);
   }
@@ -967,7 +981,7 @@ export class NpcAnimation {
     const down = impact === undefined || impact.outcome === "down";
     /** What follows the clip: killed, the dead pose. One pacified stays so, whatever else hits them */
     const next = kill
-      ? (deathConfig.dead[postureOf(keyOf(this.idleClip))] ?? null)
+      ? (deathConfig.dead[postureOf(clipKeyOf(this.idleClip))] ?? null)
       : key !== null && down && pacified === false
         ? (hitConfig.next[key] ?? held)
         : held;
@@ -1058,8 +1072,8 @@ export class NpcAnimation {
     const { clips } = this.npc;
 
     const action = this.mixer.clipAction(clips[next]);
-    // held on its last frame, so it does not wrap as it fades out
-    const once = onceClips.has(next);
+    // held on its last frame, so it does not wrap as it fades out. A skin's own clip by its name, e.g. `scp_017_lie`
+    const once = onceClips.has(next) || onceClips.has(clips[next].name as AnimationClipKey);
     action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
     action.clampWhenFinished = once;
     /** Already on show, e.g. walk as a strafe starts: restarting it would pop the feet and dip its weight */
@@ -1233,7 +1247,7 @@ export class NpcAnimation {
 
   /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
   snapStill() {
-    this.setPose(this.idleClip.name as AnimationClipKey, { fade: 0, force: true });
+    this.setPose(clipKeyOf(this.idleClip), { fade: 0, force: true });
     if (this.stance.held === true) letGo(this.stance);
   }
 
@@ -1378,7 +1392,7 @@ export class NpcAnimation {
     if (this.backwards === true) return; // one gait
     this.gaitSecs += delta;
     const half = this.crouchLevel === 1;
-    const key = keyOf(this.moveClip);
+    const key = clipKeyOf(this.moveClip);
     const running = half ? key === "crouch_half_run" : isRun(key);
     const fast = this.fast;
     if (fast === false && running === false) return; // walking on, as most are
@@ -1394,7 +1408,7 @@ export class NpcAnimation {
       ? ([this.gaitKeys[0], "crouch_half_run"] as const)
       : (["walk", this.strafe ? "run_ahead" : "run"] as const);
     this.moveClip = this.npc.clips[next ? run : walk];
-    this.setPose(keyOf(this.moveClip));
+    this.setPose(clipKeyOf(this.moveClip));
   }
 
   /** Mid-move, the agent's top speed follows a change of intent. Not whilst pinned (`0`), nor strafing (`syncStrafe`'s) */
@@ -1496,6 +1510,8 @@ export class NpcAnimation {
     tickFlinch(this, delta); // over what every other wrote
     // last, so the hand meets the wound where the flinch and stance leave it
     if (this.clutch !== undefined) tickClutch(this.clutch, this, delta);
+    tickGrasp(this, delta);
+    tickPalm(this, delta);
 
     const { fadeState: f, face } = this;
     const { colorScale, rotation } = this.npc;
@@ -1526,7 +1542,7 @@ export class NpcAnimation {
     if (this.stopSecs > 0 && (this.stopSecs -= delta) <= 0) this.setPose(this.restKey);
     if (this.moving === true || this.stopSecs > 0) {
       if (this.moving === true && this.shuffling === false) this.syncGait(delta);
-      const key = keyOf(this.moveClip);
+      const key = clipKeyOf(this.moveClip);
       const action = this.mixer.clipAction(this.moveClip);
       if (this.shuffling === true && isCrouchGait(key) === false) {
         // at their speed, which the crowd eases to nothing: `syncStrafe` divides by the blend's stride
@@ -2044,6 +2060,7 @@ const headClips = new Set<AnimationClipKey>(Object.values(hitConfig.clips).map((
 
 /** Hit clips played once, then left */
 const onceClips = new Set<AnimationClipKey>([
+  "scp_017_lie",
   ...Object.values(hitConfig.clips).flatMap((byRegion) => Object.values(byRegion).filter((key) => !isPacified(key))),
   hitConfig.sink,
   ...dieClips,
@@ -2061,7 +2078,28 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_shove",
   "scp_096_scream",
   "attack_claw",
+  "attack_slash",
+  "attack_yank",
+  "attack_yank_low",
+  "attack_yank_up",
+  "attack_pulled_off_victim",
+  "attack_pulled_off_right_victim",
+  "attack_pulled_off_high_victim",
+  "attack_pulled_off_high_right_victim",
+  "attack_pulled_off_smooth_victim",
+  "attack_pulled_off_smooth_right_victim",
+  "attack_pulled_off_slip_victim",
+  "attack_pulled_off_slip_right_victim",
+  "attack_pulled_off_end_victim",
+  "attack_haul_grab",
+  "attack_haul_grab_victim",
+  "attack_fall_back_victim",
   "attack_touch",
+  "attack_touch_left",
+  "attack_touch_low",
+  "attack_touch_low_left",
+  "attack_touch_mid",
+  "attack_touch_mid_left",
   "attack_touch_victim",
   "attack_brace_back_victim",
   "attack_brace_forward_victim",
@@ -2474,7 +2512,7 @@ export type UpperAim = {
 type HeadAim = { at: THREE.Vector3; headAt?: null | THREE.Vector3 };
 
 /** A clip's key: the one a skin's clip stands in for, else its name — see `Npc.syncSkinClips` */
-function keyOf(clip: THREE.AnimationClip) {
+export function clipKeyOf(clip: THREE.AnimationClip) {
   return (clip.userData.clipKey ?? clip.name) as AnimationClipKey;
 }
 

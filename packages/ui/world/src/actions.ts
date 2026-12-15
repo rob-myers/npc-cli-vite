@@ -1,0 +1,17 @@
+/** The World's generic npc actions, for jsh to compose behaviours from, e.g. an SCP's attack — see `docs/scp-attacks.md` */
+export { nextTickOr, overhangs, pullOff, strikeNow, whileActing } from "./components/npc-attack";
+export { follow } from "./components/npc-follow";
+export { formOf, morph, releasePose, unmorph } from "./components/npc-morph";
+export {
+  attachAsLying,
+  attachPair,
+  letGo,
+  letGoAt,
+  pairAtOf,
+  pairOf,
+  settlePair,
+  victimKeyOf,
+} from "./components/npc-pair";
+export { exitPortal, haulIn, portalEdge } from "./components/npc-portal";
+export { approach, canBeShoved, glide, lineClear, shoveNow, stumbleOff, unpin } from "./components/npc-shove";
+export { touchFaceNow, walkBeside } from "./components/npc-touch-face";

@@ -1,26 +1,37 @@
-import type { UseStateRef } from "@npc-cli/util";
+import {
+  attachPair,
+  canBeShoved,
+  follow,
+  glide,
+  letGoAt,
+  lineClear,
+  nextTickOr,
+  pairAtOf,
+  settlePair,
+  stumbleOff,
+  unpin,
+  whileActing,
+} from "@npc-cli/ui__world/actions";
+import { crowdConfig, deathConfig, shoveConfig } from "@npc-cli/ui__world/const.npc";
 import * as THREE from "three/webgpu";
-import { crowdConfig, deathConfig, maulConfig, shoveConfig } from "../const.npc";
-import type { AnimationClipKey } from "./NPCs";
-import type { Npc } from "./npc";
-import { nextTickOr, whileActing } from "./npc-attack";
-import { follow } from "./npc-follow";
-import { attachPair, letGoAt, pairAtOf, pairOf, settlePair } from "./npc-pair";
-import { canBeShoved, glide, lineClear, stumbleOff, unpin } from "./npc-shove";
-import type { State as WorldState } from "./World";
+import { placedAt, pullUp } from "./pull-up";
 
 /**
- * `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead.
+ * `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead. Sat or lying, it pulls them off after screaming.
  * Once `signal` aborts before it seizes them, e.g. its jsh paused, it calms, no harm done
  */
-export async function maul(w: UseStateRef<WorldState>, { npcKey, at, signal }: JshCli.MaulOpts) {
-  const [by, victim] = await pairOf(w, npcKey, at, "maul");
+export async function maul(w: JshCli.WorldState, { npcKey, at, signal }: JshCli.MaulOpts) {
+  await w.npc.untilLazyClips();
+  const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
+  if (by === victim) throw Error("cannot maul themself");
+  await by.anim.attack.acting; // e.g. still letting go
+  if (w.npc.npcToDoable[victim.key] == null && !canBeShoved(victim)) throw Error("not maulable");
   await whileActing(by.anim, maulNow(w, by, victim, signal), victim);
 }
 
 /** `maul` from its scream on, raging until done however it ends */
-async function maulNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
-  const clip: AnimationClipKey = "attack_maul";
+async function maulNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, signal?: AbortSignal) {
+  const clip: JshCli.AnimationClipKey = "attack_maul";
   const at = pairAtOf(by, clip);
   if (at === null) throw Error(`${clip}: no victim half`);
   const gap = Math.hypot(at.x, at.z);
@@ -29,7 +40,10 @@ async function maulNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?
     await scream(w, by, victim, signal);
     const stopPushing = pushAside(w, by, victim);
     try {
-      await sprint(w, by, victim, maulConfig.rageRadius + victim.agentRadius + 0.1, signal); // as near as its wide body goes
+      if (w.npc.npcToDoable[victim.key] != null) {
+        setRadius(by, radius); // in close to pull them off their seat or bed
+        await pullUp(w, by, victim, gap, signal);
+      } else await sprint(w, by, victim, maulConfig.rageRadius + victim.agentRadius + 0.1, signal); // as near as its wide body goes
       setRadius(by, radius);
       await sprint(w, by, victim, gap, signal);
     } finally {
@@ -37,7 +51,7 @@ async function maulNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?
     }
     if (!canBeShoved(victim)) throw Error("not maulable"); // e.g. hit meanwhile
     if (by.isMoving()) by.anim.startIdle({ force: true });
-    await glide(w, by, victim, gap, maulConfig.glideSecs, signal);
+    await glide(w, by, victim, gap, placedAt(by, victim, gap) ? 0 : maulConfig.glideSecs, signal);
     by.anim.setPose(clip, { force: true });
     attachPair(by, victim);
     settlePair(by, victim, clip, maulConfig.settleSecs);
@@ -54,7 +68,8 @@ async function maulNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?
     } catch (e) {
       if (!seized) throw e; // seized, they die all the same
     } finally {
-      if (victim.anim.attack.pair?.with === by) letGoAt(by, victim);
+      // seized, they fall from their knees, never standing first
+      if (victim.anim.attack.pair?.with === by) letGoAt(by, victim, !seized);
       unpin(w, by);
     }
     dieTorn(w, victim, by);
@@ -64,7 +79,7 @@ async function maulNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?
 }
 
 /** Wears its rage: its clips, a sprinter's pace, and a radius that keeps walkers off its arms. Returns its own radius */
-function rage(by: Npc) {
+function rage(by: JshCli.Npc) {
   const radius = by.agentRadius;
   by.setClipsOf(maulConfig.rageSet);
   setRadius(by, maulConfig.rageRadius);
@@ -73,7 +88,7 @@ function rage(by: Npc) {
 }
 
 /** Gives back its own clips, pace and `radius`. A scream cut short is let go first, else it would play again */
-function calm(by: Npc, radius: number) {
+function calm(by: JshCli.Npc, radius: number) {
   if (by.anim.pose === "scp_096_scream" && by.anim.hurt === null) by.anim.setPose(by.anim.restKey, { force: true });
   by.setClipsOf(null);
   setRadius(by, radius);
@@ -81,7 +96,7 @@ function calm(by: Npc, radius: number) {
 }
 
 /** Its crowd radius, its neighbours found twice that far out, so it steers round them before they touch */
-function setRadius(by: Npc, radius: number) {
+function setRadius(by: JshCli.Npc, radius: number) {
   by.agentRadius = radius;
   if (by.agent === null) return;
   by.agent.radius = radius;
@@ -89,7 +104,7 @@ function setRadius(by: Npc, radius: number) {
 }
 
 /** It turns to them, moves off those its raised arms would reach, and screams through to the end */
-async function scream(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
+async function scream(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, signal?: AbortSignal) {
   if (by.isMoving()) by.anim.startIdle({ force: true });
   await by.look({ at: victim.key });
   for (const { npc, dist } of w.npc.near.beside(by.key, maulConfig.screamClear)) {
@@ -101,14 +116,14 @@ async function scream(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?:
     };
     void w.e.move({ npcKey: npc.key, to, fast: true, near: true }).catch(() => {}); // else they stay put
   }
-  const clip: AnimationClipKey = "scp_096_scream";
+  const clip: JshCli.AnimationClipKey = "scp_096_scream";
   by.anim.setPose(clip, { force: true });
   const t0 = w.gameTime.now();
   while (w.gameTime.now() - t0 < by.clips[clip].duration) await nextTickOr(w, signal);
 }
 
 /** It runs after them, wherever they go, until within `gap` with a clear line, or they can no longer be mauled */
-function sprint(w: UseStateRef<WorldState>, by: Npc, victim: Npc, gap: number, signal?: AbortSignal) {
+function sprint(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, gap: number, signal?: AbortSignal) {
   const reached = () => by.distanceTo(victim.point) <= gap + shoveConfig.reachSlack && lineClear(by, victim);
   return follow(w, {
     npcKey: by.key,
@@ -124,7 +139,7 @@ function sprint(w: UseStateRef<WorldState>, by: Npc, victim: Npc, gap: number, s
  * Whilst it sprints, each tick, those its body would meet ahead are knocked aside, never `victim`.
  * Stalled a while, e.g. beside someone at a corner, anyone touching it is knocked away. Returns its stop
  */
-function pushAside(w: UseStateRef<WorldState>, by: Npc, victim: Npc) {
+function pushAside(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc) {
   const { pushAhead, pushBy, stallSecs, repushSecs } = maulConfig;
   /** When each was last knocked aside */
   const pushedAt = new Map<string, number>();
@@ -160,7 +175,7 @@ function pushAside(w: UseStateRef<WorldState>, by: Npc, victim: Npc) {
 }
 
 /** `victim` falls dead, torn down, away from `by` */
-function dieTorn(w: UseStateRef<WorldState>, victim: Npc, by: Npc) {
+function dieTorn(w: JshCli.WorldState, victim: JshCli.Npc, by: JshCli.Npc) {
   victim.rejectAll(Error("mauled"));
   if (w.phasers?.isArmed(victim.key)) w.phasers.disarm(victim.key);
   const away = new THREE.Vector3(victim.position.x - by.position.x, 0, victim.position.z - by.position.z).normalize();
@@ -169,3 +184,30 @@ function dieTorn(w: UseStateRef<WorldState>, victim: Npc, by: Npc) {
   w.e.makeWayFor(victim);
   w.events.next({ key: "npc-mauled", npcKey: victim.key, by: by.key });
 }
+
+/** scp-096's rage and maul: it screams, sprints at them and tears them down — see `docs/scp-attacks.md` */
+const maulConfig = {
+  /** Clip set it wears whilst raging, e.g. `scp_096_rage_run` */
+  rageSet: "scp_096_rage",
+  /** Its agent's pace whilst raging, times its own */
+  sprintScale: 1.6,
+  /** Its agent's radius whilst it sprints, past its reach, so the crowd keeps walkers off its arms */
+  rageRadius: 0.6,
+  /** Metres within which others are moved off before it screams, its arms raised */
+  screamClear: 0.8,
+  /** Metres ahead within which those its body would meet are knocked aside as it sprints */
+  pushAhead: 1,
+  /** Seconds held up before anyone touching it is knocked away, and before one knocked aside may be again */
+  stallSecs: 0.4,
+  repushSecs: 1.5,
+  /** Metres they stumble aside */
+  pushBy: 0.9,
+  /** Seconds it glides into the clip's own gap, turning to them */
+  glideSecs: 0.3,
+  /** Seconds the victim takes to ease into their place, facing it */
+  settleSecs: 0.5,
+  /** Seconds into `attack_maul` its hands seize them: after this, nothing saves them */
+  seizeSecs: 0.35,
+  /** Seconds into it that it lets go, and they fall dead */
+  letGoSecs: 2.5,
+} as const;

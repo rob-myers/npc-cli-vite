@@ -23,6 +23,10 @@ type Predicates = {
   sidestep: Map<string, SidestepRule>;
   /** By npcKey, whether they heed others close ahead, over the default: the player alone (`dodgem heed`) */
   dodgem: Map<string, boolean>;
+  /** Those whose skin leans, drawn up for someone close ahead (`npc.leans`). Only those with an agent get a box */
+  leaners: Set<string>;
+  /** Those crouched, half or full */
+  crouchers: Set<string>;
   // ...
 };
 
@@ -40,6 +44,8 @@ const pred = sharedMapSlot<Predicates>("pred", () => ({
   padded: new Map(),
   sidestep: new Map(),
   dodgem: new Map(),
+  leaners: new Set(),
+  crouchers: new Set(),
 }));
 
 pred.setHandler(function onWorldEvent(e, w) {
@@ -73,6 +79,7 @@ pred.setHandler(function onWorldEvent(e, w) {
     case "map-settled": {
       const next = restorePred(w.mapKey);
       next.player = w.player.key; // we ignored "set-player" during map change
+      trackAll(next, w);
       visualisePredicates(w);
       break;
     }
@@ -80,6 +87,10 @@ pred.setHandler(function onWorldEvent(e, w) {
     // does not: `restoreNpcs` runs off "map-settled", so a restore lands here parked
     case "spawned":
       if (e.spawns > 1) unmark(p, e.npcKey);
+      track(tracked.get(w), w.n[e.npcKey]);
+      break;
+    case "npc-posed":
+      track(tracked.get(w), w.n[e.npcKey]);
       break;
     case "started-moving":
       unmark(p, e.npcKey);
@@ -138,6 +149,8 @@ function unmark(p: Predicates, npcKey: string) {
 /** No trace of them, as they no longer exist */
 function forget(p: Predicates, npcKey: string) {
   unmark(p, npcKey);
+  p.leaners?.delete(npcKey);
+  p.crouchers?.delete(npcKey);
   p.picked.delete(npcKey);
   p.pickedBefore = p.pickedBefore.filter((x) => x !== npcKey);
   p.everPicked.delete(npcKey);
@@ -148,6 +161,29 @@ function forget(p: Predicates, npcKey: string) {
 function syncLastPicked(p: Predicates) {
   p.lastPicked = [...p.picked].at(-1) ?? null;
 }
+
+/** Notes whether `npc` leans or crouches */
+function track(p: Pick<Predicates, "leaners" | "crouchers">, npc: JshCli.Npc | undefined) {
+  if (npc === undefined) return;
+  if (npc.leans !== null) p.leaners.add(npc.key);
+  else p.leaners.delete(npc.key);
+  if (npc.anim.crouchLevel > 0) p.crouchers.add(npc.key);
+  else p.crouchers.delete(npc.key);
+}
+
+function trackAll(p: Predicates, w: JshCli.WorldState) {
+  [p.leaners, p.crouchers] = [new Set(), new Set()];
+  for (const npc of Object.values(w.n)) track(p, npc);
+}
+
+/** Who leans and who crouches, kept by events. Filled on first use, e.g. after a hot reload */
+export const tracked = {
+  get(w: JshCli.WorldState) {
+    const p = pred.get();
+    if (p.leaners instanceof Set === false || p.crouchers instanceof Set === false) trackAll(p, w);
+    return p as Pick<Predicates, "leaners" | "crouchers">;
+  },
+};
 
 /** `sidestep`'s per-npc rules on this map. An object, so no shell function is made of it */
 export const sidestepRules = {
@@ -266,6 +302,7 @@ function togglePicked(w: JshCli.WorldState, npcKey: string) {
 export function predicates(ct: JshCli.RunArg) {
   const p = restorePred(ct.w.mapKey);
   p.player = ct.w.player.key;
+  trackAll(p, ct.w);
   visualisePredicates(ct.w);
   ct.w.e.addKeyedListener("pred", pred.handle);
   // picking is otherwise a click on the npc alone, which the speech UI has no way to do

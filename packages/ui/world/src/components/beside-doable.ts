@@ -7,7 +7,7 @@ import type { State as WorldState } from "./World";
 /**
  * A navigable point of room `grKey` beside the doable at `at`, the nearest by `besideTurnCost` metres per radian off the way to `toward`.
  * One with no wall or other obstacle between first, then one in sight. Straight out of its front, if `decorKey`'s doable is `meta.front-only`.
- * Each way goes on to `besideClear` from others in the room, bar `exclude`
+ * Each way goes on to `besideClear` from others in the room, bar `exclude`, e.g. the npc going there
  */
 export async function besideDoable(
   w: UseStateRef<WorldState>,
@@ -16,7 +16,7 @@ export async function besideDoable(
   grKey?: Geomorph.GmRoomKey,
   decorKey: null | string = null,
   body: null | CorpseBody = null,
-  exclude?: string,
+  exclude?: string | string[],
 ): Promise<null | Geom.VectJson> {
   const { doableLook } = w.npc.config.dist;
   const front = w.e.frontOf(decorKey);
@@ -32,7 +32,9 @@ export async function besideDoable(
       : rect.distanceToPoint(toBody(p.x - body.x, p.y - body.z, body.ry, tmpVec2));
   /** Rays reach `doableLook` past their body, e.g. beyond their feet lying down */
   const reach = doableLook + Math.max(0, ...(body?.hull.map((v) => v.length()) ?? []));
-  const others = grKey === undefined ? [] : w.npc.near.inRooms([helper.getGmRoomId(grKey)], exclude);
+  const skip = [exclude ?? []].flat();
+  const others =
+    grKey === undefined ? [] : w.npc.near.inRooms([helper.getGmRoomId(grKey)]).filter((o) => !skip.includes(o.key));
   /** Along each way, the first point in their room clear of others, else the first point in it */
   const tried: { p: Geom.VectJson; cost: number }[] = [];
   for (let k = 0; k < besideRays; k++) {

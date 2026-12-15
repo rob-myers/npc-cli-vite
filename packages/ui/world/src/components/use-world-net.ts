@@ -27,8 +27,8 @@ import {
 } from "../service/net-signaling";
 import { queryClientApi } from "../service/query-client";
 import { getSiteStore, getWorldMapStore, getWorldStore } from "../service/storage";
-import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
+import { clipKeyOf } from "./npc-animation";
 import type { State as WorldState } from "./World";
 
 /**
@@ -249,7 +249,7 @@ export default function useWorldNet(w: UseStateRef<WorldState>) {
           decorKey: w.npc.npcToDoable[npc.key] ?? undefined,
           lit: npc.lit === true ? true : undefined,
           netId,
-          idleClipKey: npc.anim.idleClip.name as AnimationClipKey,
+          idleClipKey: clipKeyOf(npc.anim.idleClip),
         };
       },
       onWorldEvent(e) {

@@ -254,6 +254,7 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
       }
     }
     syncDoors(w, hearing, now);
+    syncPortals(w, player);
   });
 }
 
@@ -297,49 +298,72 @@ function syncCharge(w: JshCli.WorldState, npc: JshCli.Npc, charges: Map<string, 
 }
 
 /**
- * An SCP near the player, by its skin or scp-035's mask, louder moving, and its attack as the clip plays.
- * Fading steeply with distance, gone by `scpHearMetres`
+ * An SCP near the player, by its skin or scp-035's mask, louder moving, and its attack as the clip plays, voiced or not.
+ * Fading steeply with distance, gone by `scpHearMetres`, else gently by `scpCarryMetres` if it `carries`, e.g. a scream
  */
 function syncScp(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
   const voice =
     scpVoices[npc.clipsFrom ?? ""] ?? scpVoices[npc.skinKey ?? ""] ?? (scp035(npc) ? scpVoices["scp-035"] : undefined);
-  if (voice === undefined || npc.anim.dead) return;
-  const dist = Math.hypot(npc.position.x - player.position.x, npc.position.z - player.position.z);
-  const near = Math.max(0, 1 - dist / hearConfig.scpHearMetres);
-  if (near === 0) return;
-  const at = heardAt(w, npc.position);
-  at.gain *= near * near; // a fresh object each call, so scaled in place
-  // attacking, as far through its clip
   const attack = scpAttacks[npc.anim.pose];
+  if ((voice === undefined && attack === undefined) || npc.anim.dead) return;
+  const dist = Math.hypot(npc.position.x - player.position.x, npc.position.z - player.position.z);
+  /** Where it is heard, by how far `carries` goes, else `null` out of earshot */
+  const heardBy = (carries = false) => {
+    const near = Math.max(0, 1 - dist / (carries ? hearConfig.scpCarryMetres : hearConfig.scpHearMetres));
+    if (near === 0) return null;
+    const at = heardAt(w, npc.position);
+    at.gain *= carries ? near : near * near; // a fresh object each call, so scaled in place
+    return at;
+  };
+  // attacking, as far through its clip, else through its loop
   const acting = attack && npc.anim.mixer.existingAction(npc.clips[npc.anim.pose]);
-  if (attack && acting)
-    getAudio().hold(attack, npc.key, {
-      level: Math.min(1, acting.time / acting.getClip().duration),
-      ...at,
-      pick: voice.pick,
-    });
+  const attackAt = attack && heardBy(attack.carries);
+  if (attack && acting && attackAt) {
+    const through = acting.time / acting.getClip().duration;
+    const level = attack.loops === true ? through % 1 : Math.min(1, through);
+    getAudio().hold(attack.key, npc.key, { level, ...attackAt, pick: attack.pick ?? voice?.pick });
+  }
+  const at = voice && heardBy(voice.carries);
+  if (!voice || !at) return;
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
   const level = Math.min(1, Math.hypot(vx, vz) / hearConfig.scpFullSpeed);
   getAudio().hold(voice.key, npc.key, { level, ...at, pick: voice.pick });
 }
 
-/** Each SCP's held voice by its clip set, else its skin, and which of it */
-const scpVoices: Record<string, { key: HoldKey; pick?: number }> = {
+/** Each SCP's held voice by its clip set, else its skin, which of it, and whether it carries — see `syncScp` */
+const scpVoices: Record<string, { key: HoldKey; pick?: number; carries?: boolean }> = {
   "scp-017": { key: "shadow" },
   "scp-035": { key: "decay" },
   "scp-049": { key: "doctor" },
   "scp-049-2a": { key: "ghoul", pick: 0 },
   "scp-049-2b": { key: "ghoul", pick: 1 },
   "scp-096": { key: "sobs" },
-  scp_096_rage: { key: "wail" }, // `maulConfig.rageSet`
+  scp_096_rage: { key: "wail", carries: true }, // `maulConfig.rageSet`
 };
 
-/** Each SCP attack's held voice by its clip */
-const scpAttacks: Partial<Record<string, HoldKey>> = {
-  attack_engulf: "engulf",
-  attack_claw: "claw",
-  attack_maul: "maul",
+/** Each SCP attack's held voice by its clip, which of it, whether its clip loops, e.g. a haul's stride, and whether it carries */
+const scpAttacks: Partial<Record<string, { key: HoldKey; pick?: number; loops?: boolean; carries?: boolean }>> = {
+  attack_engulf: { key: "engulf" },
+  attack_claw: { key: "claw" },
+  attack_maul: { key: "maul", carries: true },
+  attack_slash: { key: "slash" },
+  attack_haul_grab: { key: "haul", pick: 0 },
+  attack_haul: { key: "haul", pick: 1, loops: true },
 };
+
+/** Each portal near the player, held by how open it is, carrying as a scream does. Shut, it lapses */
+function syncPortals(w: JshCli.WorldState, player: JshCli.Npc) {
+  for (const portal of w.portals?.byKey.values() ?? []) {
+    if (portal.open <= 0) continue;
+    const at = { x: portal.centre.x, z: portal.centre.y };
+    const dist = Math.hypot(at.x - player.position.x, at.z - player.position.z);
+    const near = Math.max(0, 1 - dist / hearConfig.scpCarryMetres);
+    if (near === 0) continue;
+    const heard = heardAt(w, at);
+    heard.gain *= near;
+    getAudio().hold("portal", portal.key, { level: portal.open, ...heard });
+  }
+}
 
 /** Whether `npc` is scp-035: its skin, or wearing its mask */
 const scp035 = (npc: JshCli.Npc) => npc.skinKey === "scp-035" || npc.skinRemap.includes(":scp-035");
@@ -418,6 +442,8 @@ const hearConfig = {
   /** Metres a second at which an SCP is heard moving fully, and beyond which it is not heard — see `syncScp` */
   scpFullSpeed: 1.5,
   scpHearMetres: 8,
+  /** Metres a loud SCP voice carries, e.g. scp-096's screams, fading evenly: as far as npcs are heard at all */
+  scpCarryMetres: 10,
   /** How often the npcs near the player are found, in game seconds */
   everySecs: 0.5,
   /** Beyond this, an npc's steps are not heard */
@@ -528,6 +554,9 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
       break;
     case "corpse-stepped":
       heard(e.npcKey) && playAt(w, "tread", e.npcKey);
+      break;
+    case "npc-pocketed":
+      heard(e.npcKey) && playAt(w, "fallIn", e.npcKey);
       break;
   }
 }

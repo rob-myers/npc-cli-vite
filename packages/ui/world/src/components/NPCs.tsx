@@ -64,11 +64,12 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { clipKeyOf, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces, skinCellPartIds, wornBits } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
+import { warnThroughObstacle } from "./npc-through-obstacle";
 import { pastVia } from "./npc-walk";
 import useNearbyNpcs from "./use-nearby-npcs";
 import { WorldContext } from "./world-context";
@@ -81,6 +82,8 @@ export default function NPCs() {
       clips: mapValues(fromAnimationClipKey, () => emptyAnimationClip),
       headYByPose: mapValues(fromAnimationClipKey, () => 0),
       shapeCache: new Map(),
+      drawnSheets: new WeakMap(),
+      shapedBy: new Map(),
       fxMaps: new NpcFxMaps(),
       crowd: crowdApi.create(npcDims.maxAgentRadius),
       fold: true,
@@ -235,10 +238,10 @@ export default function NPCs() {
         state.fxMaps.reset(w);
         for (const npc of Object.values(state.npc)) {
           // `NpcInstance` carries their position and rotation over to the new mesh
-          if (newGltf === true) {
-            Object.assign(npc, state.buildNpcMesh(), { epochMs: Date.now() });
-            npc.syncSkinShape();
-          }
+          if (newGltf === true) Object.assign(npc, state.buildNpcMesh(), { epochMs: Date.now() });
+          const meta = JSON.stringify(state.getSkinMeta(npc.skinKey ?? ""));
+          if (newGltf === true || state.shapedBy.get(npc.key) !== meta) npc.syncSkinShape(); // e.g. `headTop` edited
+          state.shapedBy.set(npc.key, meta);
 
           state.resetMaterials(npc); // can overwrite materials while debugging
           npc.init();
@@ -386,6 +389,7 @@ export default function NPCs() {
             continue;
           }
           npc.anim.tick(delta);
+          if (import.meta.env.DEV) warnThroughObstacle(w, npc);
 
           if (npc.agentId === null) {
             // a corpse's physics body goes where it lies, so a doorway it lies in is not clear, and stays open
@@ -394,7 +398,7 @@ export default function NPCs() {
           }
 
           const agent = state.crowd.agents[npc.agentId];
-          if (npc.uprightIdle != null) state.syncWallAhead(npc); // turning or pinned too, for `tickLean`
+          if (npc.leans != null) state.syncWallAhead(npc); // turning or pinned too, for `tickLean`
           if (npc.hardPinned === true) {
             agent.updateFlags = 0; // neither steered nor separated: see `setHardPin`
             // back from where the crowd's collisions pushed them, so a walker gives way instead
@@ -459,6 +463,7 @@ export default function NPCs() {
           const [tx, , tz] = agent.targetPosition;
           const targetDist = Math.hypot(tx - npc.position.x, tz - npc.position.z);
           const stuck = updateStuck(npc, delta, worldSeconds, targetDist);
+          if (import.meta.env.DEV && stuck === "still") console.warn(`[on the spot] ${npc.key}: stuck walking`);
 
           if (npc.anim.fast === true) {
             // to arrive they walk in — see `walkIn`; gliding through, they keep running
@@ -667,7 +672,10 @@ export default function NPCs() {
         for (const npc of Object.values(state.npc)) {
           const prev = npc.clips;
           npc.syncSkinClips();
-          if (npc.group === null || npc.clips[npc.anim.pose] === prev[npc.anim.pose]) continue;
+          if (npc.group === null || npc.clips[npc.anim.pose] === prev[npc.anim.pose]) {
+            if (npc.clips !== prev) w.events.next({ key: "npc-posed", npcKey: npc.key }); // e.g. now leaning
+            continue;
+          }
           // `setPose` fades out only clips of their new set
           const kept = new Set(Object.values(npc.clips));
           for (const clip of Object.values(prev)) {
@@ -738,9 +746,14 @@ export default function NPCs() {
         mat.npcLit.value = npc.lit === true ? 1 : 0;
         mat.dotScreen.value = npc.dotScreen?.value ?? 0; // undefined on an npc from before hmr
         mat.stipple.value = npc.stipple?.value ?? 0;
+        mat.rise.value = npc.rise?.value ?? 0;
+        mat.solid.value = npc.solid?.value ?? 0;
+        mat.down.value = npc.down?.value ?? 0;
+        mat.outlineLight.value = npc.outlineLight?.value ?? 0;
         mat.roomLit.value = npc.roomLit?.value ?? 0;
         mat.roomSlot.value = npc.roomSlot.value; // fresh uniforms, but they stand where they did
         mat.labelYShiftUniform.value = npc.labelYShiftUniform.value; // ...and their label sits where it did
+        if (npc.labelXZUniform !== undefined) mat.labelXZUniform.value.copy(npc.labelXZUniform.value); // undefined from before hmr
         mat.labelRectUniform.value.copy(npc.labelRectUniform.value);
         mat.eyesUniform.value = npc.eyesUniform.value;
         mat.fxKind.value = npc.fxKind?.value ?? 0; // undefined on an npc from before hmr
@@ -907,9 +920,9 @@ export default function NPCs() {
         return room;
       },
       syncWallAhead(npc) {
-        const idle = npc.uprightIdle;
-        if (idle !== null && state.roomAheadOf(npc) < uprightConfig.wallRoom * npc.heightScale) {
-          idle.until = w.gameTime.now() + poseConfig.holdSecs;
+        const { leans } = npc;
+        if (leans !== null && state.roomAheadOf(npc) < uprightConfig.wallRoom * npc.heightScale) {
+          leans.until = w.gameTime.now() + poseConfig.holdSecs;
         }
       },
       syncOutlineMask() {
@@ -1041,9 +1054,14 @@ export default function NPCs() {
         else ct.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, tw, th);
         w.texSkin.updateIndex(i);
       });
+    const drawn = state.drawnSheets.get(w.texSkin) ?? new Set<number>();
+    state.drawnSheets.set(w.texSkin, drawn);
     queryData.sheetImages.forEach((loading, sheetId) => {
-      if (sheetId > 0) drawSheet(sheetId, null);
-      loading.then((image) => drawSheet(sheetId, image));
+      if (sheetId > 0 && !drawn.has(sheetId)) drawSheet(sheetId, null);
+      loading.then((image) => {
+        drawSheet(sheetId, image);
+        drawn.add(sheetId);
+      });
     });
 
     // ...and each skin's slices into its layer of the slices' — see `docs/skin-slices.md`
@@ -1088,8 +1106,8 @@ export default function NPCs() {
     );
     /** on new clips show the pose afresh: carrying each old action over revives one caught fading out */
     for (const npc of Object.values(state.npc)) {
-      npc.anim.moveClip = clips[keyOfClip(npc.anim.moveClip)] ?? clips.walk;
-      npc.anim.idleClip = clips[keyOfClip(npc.anim.idleClip)] ?? clips[defaultIdleAnimationClipKey];
+      npc.anim.moveClip = clips[clipKeyOf(npc.anim.moveClip)] ?? clips.walk;
+      npc.anim.idleClip = clips[clipKeyOf(npc.anim.idleClip)] ?? clips[defaultIdleAnimationClipKey];
       npc.syncSkinClips?.(); // their skin's clips, from the new ones
       if (staleClips.length === 0 || npc.group === null) continue; // unmounted: the mount shows it
       const posed = staleClips.find((clip) => clip.name === npc.anim.pose);
@@ -1140,6 +1158,10 @@ export type State = {
   headYByPose: Record<AnimationClipKey, number>;
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
   shapeCache: Map<string, ShapedBody>;
+  /** By npc key, the skin meta they were last reshaped by in `devHotReload`: an edited one reshapes its wearers alone */
+  shapedBy: Map<string, string>;
+  /** By skin texture array, the sheets drawn into it: drawn again, e.g. hot reloaded, none shows black whilst loading */
+  drawnSheets: WeakMap<object, Set<number>>;
   /** Effects baked on first use, e.g. `decay` — see `NpcFxMaps` */
   fxMaps: NpcFxMaps;
   crowd: crowdApi.Crowd;
@@ -1234,7 +1256,7 @@ export type State = {
   roomAheadOf(npc: Npc): number;
   /** Whether a wall, jamb or shut door is close in front: by their raised arm's cast, else `roomAheadOf` */
   wallAhead(npc: Npc): boolean;
-  /** Notes whether a wall or a shut door is close ahead (`uprightIdle.until`), for `tickLean`. Someone is jsh `dodgem`'s */
+  /** Notes whether a wall or a shut door is close ahead (`leans.until`), for `tickLean`. Someone is jsh `dodgem`'s */
   syncWallAhead(npc: Npc): void;
   /** Keeps every npc's `mrtNode` in step with `w.view.npcMaskMrt` */
   syncOutlineMask(): void;
@@ -1397,11 +1419,6 @@ function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: 
   return false;
 }
 
-/** A clip's key: the one a skin's clip stands in for, else its name */
-function keyOfClip(clip: THREE.AnimationClip) {
-  return (clip.userData.clipKey ?? clip.name) as AnimationClipKey;
-}
-
 /** The glb in production. DEV loads the gltf, or the glb given `?glb` in the page's url */
 function getModelUrl() {
   const glb = !import.meta.env.DEV || new URLSearchParams(location.search).has("glb");
@@ -1489,9 +1506,10 @@ function isClipKey(key: unknown): key is AnimationClipKey {
   return typeof key === "string" && key in fromAnimationClipKey;
 }
 
-/** Back to the default idle on leaving a doable, unless their idle has changed since, e.g. drawn */
+/** Back to the default idle on leaving a doable, unless their idle has changed since, e.g. drawn. Sat or lain, always: e.g. rolled to look */
 function leaveDoableIdle(npc: Npc, meta: Meta) {
-  if (npc.anim.idleClip === npc.clips[metaToIdleAnimationClipKey(meta)]) {
+  const idle = npc.anim.idleClip;
+  if (idle === npc.clips[metaToIdleAnimationClipKey(meta)] || postureOf(clipKeyOf(idle)) !== "stand") {
     npc.anim.idleClip = npc.clips[defaultIdleAnimationClipKey];
   }
 }

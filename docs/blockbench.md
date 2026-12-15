@@ -25,8 +25,8 @@ The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it 
 - **Export at rest.** Show the default pose first (`Animator.showDefaultPose()`, Edit mode alone is not enough). The glTF takes the pose on show as its bind pose, and a posed one breaks every reshaped body (`docs/skins.md`), e.g. a forearm lying across the chest.
 - **Animation Sample Rate is 48** (Settings, Export). A smooth (catmullrom) curve is sampled at that rate, but the exporter drops any sample within one interval of a keyframe. Many clips have keyframes every 1/12s, so at the default 24 nearly every sample is dropped, and the curve becomes straight lines. At 48 every 1/24s sample is kept, and each clip plays as Blockbench previews it.
 - A DEV World loads `current.gltf`, and refetches it on each export (`docs/mcp.md`).
-- The dev server, and the pre-commit hook, write `current.glb` from it (`gen-current-glb`), which production loads. It is deduped, pruned and resampled: a keyframe its neighbours' line matches to within about 2° goes (`resampleTolerance`, 5e-4). That keeps it smaller than a 24 export's, about 104KB brotlied.
-- **Lazy clips** go in `current-lazy.glb` instead (`isLazyClip`, in `@npc-cli/media/clips`): the SCPs' own and the attacks' (`attack_*`), with the bones alone, about 112KB brotlied.
+- The dev server, and the pre-commit hook, write `current.glb` from it (`gen-current-glb`), which production loads. It is deduped, pruned and resampled: a keyframe its neighbours' line matches to within about 2° goes (`resampleTolerance`, 5e-4). Rotation keys are then stored as normalised shorts (`quantizeRotations`), within about 0.004°, which three's loader reads back as floats. That keeps it smaller than a 24 export's, about 83KB brotlied.
+- **Lazy clips** go in `current-lazy.glb` instead (`isLazyClip`, in `@npc-cli/media/clips`): the SCPs' own and the attacks' (`attack_*`), with the bones alone, about 89KB brotlied.
   - It loads once a skin with `clips` meta is worn (`w.npc.loadLazyClips`). Until then they play the shared clips.
   - A DEV World holds them back from the gltf alike. The debug menu's **animations**, **suppress lazy** keeps them unloaded, as a slow network would.
 - A clip they must show at once stays in `current.glb` (`lazyEagerClips`), e.g. `scp_173_breathe`: a statue must never be seen breathing.
@@ -85,13 +85,13 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - `scp_173_breathe`: a statue. Stood rigid, a head snaps aside for a frame now and then. It has no walk: it is placed, never seen to move.
 - `scp_049_*`: upright, the hands clasped behind, the head tilting as it studies. Its walk is a deliberate stride, arms still.
 - `scp_035_*`: too still, the head tilting with too much interest then snapping back, a forearm twitching. Its walk is too smooth: no bob, no sway.
-- `scp_017_*`: hunched and utterly still, then a slow head turn. Its walk floats: raised about 0.1m and bobbing once a cycle, it leans in with its arms hanging back and its legs trailing, toes down.
+- `scp_017_*`: hunched and utterly still, then a slow head turn. Its walk floats: raised about 0.1m and bobbing once a cycle, it leans in with its arms hanging back and its legs trailing, toes down. `scp_017_sit` hovers over the seat the same way, leant forward, bobbing a pixel twice a loop, its feet clear of it. `scp_017_lie` is `lie` sinking over 3s until barely above the bed, then held there: it is in `onceClips` by its own name.
 - `scp_1000_*`: a slow sway, heavy breaths, the head scanning, long arms swinging. Its walk rolls heavily. Its body is big for an agent, so its skin's meta has `agentRadius=1.5`: the crowd keeps others off it.
 - `scp-650` wears `clips=scp_173`: a statue too.
 - `scp_096_*`: hunched, the hands over the face, shoulders heaving in sobs. Its walk shambles in short steps, swaying, the hands over its eyes. `scp_096_breathe_avoid` stands upright, arms against the chest, hands at the face. Every gait covers its eyes: `scp_096_backwards`, `_strafe_left`, `_strafe_right`, `_run` and `_shuffle` are the shared gaits' legs, the hands held over the eyes, a little apart, clear of the face, as in its walk. So no blend of them opens its arms.
 - `scp_049_2a_*`: a gaunt zombie, slack, the head lolled and twitching, the arms half raised. Its walk shambles, lurching side to side.
 - `scp_049_2b_*`: a fresh zombie, slumped on its left leg, the head hanging, the arms limp. Its walk limps, the right leg stiff and dragging. Both have `agentRadius=1.6`. `_backwards`, `_strafe_left` and `_strafe_right` are the shared gaits' legs, hips and chest, with the stomach, head and arms of their walk, so backing off or strafing never swings their arms out into others. They have no run: hurried, the default `run` plays. Their lurch rolls `hips`, never `skeleton-root`: the thighs hang from the root, so rolling it slides the planted foot sideways.
-- `attack_touch` (with a victim half): scp-049's right hand comes round from behind it to the victim's cheek, holds whilst they stiffen and shudder, and withdraws as their knees soften. `attack_claw`: a 049-2 rears back, arms raised, and slashes down clumsily, the left arm a beat behind. `attack_maul` (with a victim half): scp-096 seizes the victim's shoulders, rains alternating blows, and drags them to their knees, slumped back. See `docs/scp-attacks.md`.
+- `attack_touch` (with a victim half): scp-049's right hand comes round from behind it to the victim's cheek, holds whilst they stiffen and shudder, and withdraws as their knees soften. `attack_touch_mid` and `attack_touch_low` are its toucher's half alone, stooping to a face sat or lying, timed alike. `attack_claw`: a 049-2 rears back, arms raised, and slashes down clumsily, the left arm a beat behind. `attack_maul` (with a victim half): scp-096 seizes the victim's shoulders, rains alternating blows, and drags them to their knees, slumped back. See `docs/scp-attacks.md`.
 - scp-096's rage: `scp_096_scream`, its hands dragged off its face, head thrown back and arms raised high, folded as they pass its front, ending crouched to run. The clip set `scp_096_rage` (`scp_096_rage_breathe`, `scp_096_rage_run`, worn by `npc.setClipsOf`) holds its arms close in, so they reach little past its run's own head.
 - `scp_1471_*`: dog-like. A shallow hunch, the long arms dangling. Its idle sniffs in quick bobs, cocks its head one way then the other, and pants. Its walk is a low loping trot, bouncing twice a step, the head low and level. Its skin's meta has `agentRadius=1.5`: its idle stays within that, its walk within about 0.4 m.
 - `scp_610_*`: hunched and labouring, spasms jerking a shoulder, the head and the chest in turn, an arm twitching with each (linear keys, so they stay sharp). Its walk lurches and limps, the right leg swinging short, the right arm wide and the left limp, a chest jerk and a head spasm each stride. Its skin's meta has `agentRadius=1.5`.
@@ -111,12 +111,16 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - It is never a pose. Chosen by hand (`anim.showClip`, from the context menu or jsh `pose rob as:duck`) it eases in, and another clip chosen ends it. Played as a pose it would loop, and stay.
 - Tall npcs stoop under lintels with it (`docs/skins.md`). It lowers a 1.2-height npc's head about 0.2m. Taller than `doorwayDuck.crouchAbove` (1.3), they crouch instead: a stoop deep enough would bend them double. Keep its first key the rest pose, every bone keyed.
 
+## Sat up on the toilet
+
+`sit_toilet_upright` is `sit_toilet` with its back straight and head level, hands on the thighs: the same legs, seat and breath. jsh `dodgem` plays it whilst someone stands close before them (`docs/dodgem.md`).
+
 ## Mirrored clips
 
 Some clips are made at load by mirroring another, so they are in neither the `.bbmodel` nor the glTF. `mirroredClips` in `const.npc.ts` lists each by the clip it mirrors, and `NPCs` builds them with `mirrorClip` (`service/clips.ts`).
 
 - **How.** Left and right bones' tracks swap, rotations' `y` and `z` are negated, and positions' `x`. That is exact only because the rig rests unrotated and symmetric: keep it so.
-- **Which.** The left or right take of a symmetric clip: `crouch_left`, `drop_left`, `pick_up_left`, `lie_right`, `pain_arm_right`, `pain_leg_right`, and the left crouch strafes. Each matched its old Blockbench take to 0°. Also each death's mirror, `die_back_mirror` and `die_forward_mirror`, which a death plays at random, and each get-up's, `get_up_back_mirror` and `get_up_forward_mirror`.
+- **Which.** The left or right take of a symmetric clip: `attack_touch_left` (and its `_mid` and `_low`), `crouch_left`, `drop_left`, `pick_up_left`, `lie_right`, `pain_arm_right`, `pain_leg_right`, and the left crouch strafes. Each matched its old Blockbench take to 0°. Also each death's mirror, `die_back_mirror` and `die_forward_mirror`, which a death plays at random, and each get-up's, `get_up_back_mirror` and `get_up_forward_mirror`.
 - **Editing one.** Edit the clip it mirrors: its mirror follows on the next export. Never make the mirror in Blockbench too, as the made one replaces it.
 - **Not for** clips whose sides differ on purpose, e.g. `strafe_*`, `shuffle_step_*` and `run_strafe_*`, whose lead foot or timing differs. Nor for one holding something in a hand: the item stays in the right hand whilst the arms swap.
 - `gen-clip-keys` writes only the right crouch strafes. Their left ones are mirrored at load.
@@ -131,6 +135,7 @@ An attack clip keys both rigs, else the victim's alone, e.g. a stumble (see The 
   - Their sway is in the hips, never the root: the root pivots at head height, so turning it swings the feet.
   - The hips sit a little lower than at rest, so the legs reach the stride.
   - Each loop is paced by `shoveConfig.stumbleStride`, measured in the game: twice a planted foot's sweep. Re-measure it after editing one.
+- **`attack_yank_low`** is `attack_yank` crouched, timed alike so the victim's clips keep step: a squat with the back near upright, so its head stays over its feet, clear of a top bunk. Its root's height is keyed so the feet stay on the floor.
 - **Braces.** `attack_brace_{back,forward,left}` teeter from the ankles and catch themselves, the feet planted. The impulse travels down: the chest, then the stomach, then the hips. They reach the way they are pushed, never towards the shover, nor much to either side: check the victim's box over the clip against its rest pose.
 
 ## The run

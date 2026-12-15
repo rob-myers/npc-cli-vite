@@ -12,8 +12,12 @@ import {
   doctorVoice,
   engulfVoice,
   ghoulVoice,
+  haulVoice,
   maulVoice,
+  portalVoice,
+  scpSfx,
   shadowVoice,
+  slashVoice,
   sobsVoice,
   wailVoice,
 } from "./scp";
@@ -25,6 +29,7 @@ export const sfxKeys = [
   ...(["opened", "closed", "lock", "unlock", "hold", "unhold", "denied"] as const),
   ...(["sit", "lie", "stand", "put", "take"] as const),
   ...(["fall", "tread"] as const),
+  ...(["fallIn"] as const),
 ];
 export type SfxKey = (typeof sfxKeys)[number];
 
@@ -67,7 +72,7 @@ export function playSfx(key: SfxKey, c: SfxContext) {
   window.setTimeout(() => out.disconnect(), (c.at - c.ctx.currentTime + sfxSecs) * 1000);
 }
 
-const sfx: Record<SfxKey, SfxBuilder> = { ...phaserSfx, ...doorSfx, ...postureSfx, ...itemSfx, ...bodySfx };
+const sfx: Record<SfxKey, SfxBuilder> = { ...phaserSfx, ...doorSfx, ...postureSfx, ...itemSfx, ...bodySfx, ...scpSfx };
 
 /** The bus an effect plays through: the World's own sounds through `world`, the phaser's through `fx` */
 export const sfxBus = (key: SfxKey) => (key in phaserSfx ? "fx" : "world");
@@ -91,6 +96,9 @@ export const holdKeys = [
   "sobs",
   "wail",
   "maul",
+  "slash",
+  "haul",
+  "portal",
 ] as const;
 export type HoldKey = (typeof holdKeys)[number];
 
@@ -118,6 +126,9 @@ export const holds: Record<
   sobs: sobsVoice,
   wail: wailVoice,
   maul: maulVoice,
+  slash: slashVoice,
+  haul: haulVoice,
+  portal: portalVoice,
 };
 
 /** The bus a held voice plays through */

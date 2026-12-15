@@ -162,9 +162,21 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
         const hold = () => {
           const u = (performance.now() - from) / 1000 / secs;
           if (u >= 1) return audio.release(key, "desk");
-          // an attack, how far through its clip, else how fast they move
-          const level = key === "engulf" || key === "claw" || key === "maul" ? u : moving ? 1 : 0;
-          audio.hold(key, "desk", { level, pan: 0, gain: 1, pick: "pick" in demo ? demo.pick : undefined });
+          const t = u * secs;
+          // an attack, how far through its clip. A haul's stride, after its grip. A portal, how open. Else how fast they move
+          const level = attackDemos.has(key)
+            ? u
+            : key === "haul"
+              ? t < haulGripSecs
+                ? t / haulGripSecs
+                : (t - haulGripSecs) % 1
+              : key === "portal"
+                ? Math.min(1, t / 0.6, (secs - t) / 0.5)
+                : moving
+                  ? 1
+                  : 0;
+          const pick = key === "haul" ? (t < haulGripSecs ? 0 : 1) : "pick" in demo ? demo.pick : undefined;
+          audio.hold(key, "desk", { level, pan: 0, gain: 1, pick });
           requestAnimationFrame(hold);
         };
         hold();
@@ -778,6 +790,7 @@ const sfxLabels: Record<SfxKey, string> = {
   take: "take",
   fall: "fall",
   tread: "tread",
+  fallIn: "fall in",
 };
 /** The phaser's sounds, on the fx strip */
 const fxKeys = sfxKeys.filter((key) => sfxBus(key) === "fx");
@@ -795,8 +808,15 @@ const scpDemos = [
   { key: "sobs", label: "scp-096", secs: 10, title: "scp-096 near, shift moving" },
   { key: "wail", label: "wail", secs: 4, title: "scp-096 raging, shift sprinting" },
   { key: "maul", label: "maul", secs: 2.6, title: "scp-096 mauling someone" },
+  { key: "slash", label: "slash", secs: 1.7, title: "scp-106 slashing someone" },
+  { key: "haul", label: "haul", secs: 3, title: "scp-106 taking hold of someone, then hauling them" },
+  { key: "portal", label: "portal", secs: 3, title: "a portal opening, open a while, then shutting" },
 ] as const;
 type ScpDemo = (typeof scpDemos)[number];
+/** The desk's attacks, played through once over their clip */
+const attackDemos = new Set<string>(["engulf", "claw", "maul", "slash"]);
+/** Seconds of `attack_haul_grab`, before the desk's haul drags */
+const haulGripSecs = 0.6;
 /** How long the desk's psi sings */
 const psiDemoMs = 16000;
 /** How long the desk's door moves, as the World's at `doorSpeed` */

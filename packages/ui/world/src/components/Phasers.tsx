@@ -101,8 +101,8 @@ import {
   resolveLook,
   type SpreadRay,
 } from "../service/phaser-look";
-import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
+import { clipKeyOf } from "./npc-animation";
 import { WorldContext } from "./world-context";
 
 /**
@@ -171,6 +171,7 @@ export default function Phasers() {
           return;
         }
         if (w.n?.[npcKey]?.anim.hurt != null) return; // nor in pain, or pacified
+        if (w.portals?.pocket.has(npcKey) === true) return; // nor beyond a portal
         const at = opts.at ?? null;
         if (at !== null && at !== npcKey && state.isDrawnIn(npcKey)) return; // no shot leaves `phaser_aim_avoid`
         const holster = state.holstering.get(npcKey);
@@ -1507,7 +1508,7 @@ export default function Phasers() {
             ? aimClips("stand").pose
             : null;
         if (stance !== arm.ownIdle) {
-          const from = anim.idleClip.name as AnimationClipKey;
+          const from = clipKeyOf(anim.idleClip);
           if (arm.ownIdle === null) arm.idleBefore = from;
           const to = stance ?? arm.idleBefore ?? from;
           if (arm.ownIdle === null || arm.ownIdle === from) {

@@ -32,13 +32,20 @@
 - 🚧 SCP attacks, one each
   - ✅ scp-017 (shadow, small): engulf, leaps on as them, see-through, then darkens and they are gone
     - also `act kate mimic:mtf-1`
-  - 🚧 scp-035 (mask): possess, both hands to the victim's face
-  - scp-049 (plague doctor): a touch to the chest, and the victim drops dead
-  - scp-049-2a / 2b (zombies): one shared clip, grab and claw or bite
-  - scp-096 (shy guy): maul, a frenzied flurry, the victim torn down
-  - scp-106 (old man): grab and drag the victim down into the floor
+  - ✅ scp-035 (mask): `act d-0 mask:d-1`, both hands to the victim's face, the mask passed face to face
+  - ✅ scp-049 (plague doctor): a touch to the chest, and the victim drops dead
+    - the victim morphs into one of 2a or 2b
+    - scp-049-2a / 2b (zombies): one shared clip, grab and claw or bite
+  - ✅ scp-096 (shy guy): maul, a frenzied flurry, the victim torn down
+  - ✅ scp-106 (old man): slash, shove into a portal, follow, come out of another
+    - ✅ attack a victim lying or sat: pulled off onto the navmesh first (`pullOff`): 035, 049-2, 096, 106
+      - the attacker's hands don't stay on the victim's arm (`tickGrasp` targets kept clear of its body)
+    - scp-017 should possess them where they sit or lie
+    - scp-049 should touch them where they sit or lie
+    - review 106 stepping over the victim lying in the portal (`anim.lying`, `overBody.on` by hand)
+    - audio: slash, portal open and shut, falling in, the haul
   - scp-1000 (bigfoot): slam or crush
-  - scp-1471 (dog-like): pounce and pin
+  - scp-1471 (dog-like): ghost when line-of-sight
   - scp-173 (statue): neck snap, held as one frame
   - scp-650 (statue, uses 173's clips): harmless in lore, maybe a looming pose or none
   - scp-457 (fire man): burning grab, the victim catching fire
@@ -46,22 +53,34 @@
   - scp-682 (reptile): already has shove, add a bite or maul
 
 - lockstep should support player better
-- drop fast strafe?
-- minimal audio extension
+- ❌ drop fast strafe?
+- 🚧 minimal audio extension
+  - 🚧 SCP
 - go through console warns
 - lie look puts head back down when look behind
-
 - icon to indicate stand/half-crouch/crouch also for mobile toggle
 - blue laser dot when not over someone?
 - SkipNet avoidance ui: succinct tooltips
   - ideally discard some inputs
   - could try to remove some Phasers parameters
-- try extending physics bodies a bit
+- ✅ try extending physics bodies a bit
 - 🚧 fix for multiple tabs open overwriting saves
-
 - support basic multi-move: when multiple selected non-last-picked go to same room
 - support `spawn mtf-2 scp-106 at:$( pick 2 )`
 - light-theme needs to be darker?
+- wasd player doesn't intersect others but saw planned movement intersect heads
+  - is player dynamic sensor only used by wasd?
+- player has key for resetting focal length to short
+- instability of many nearby npcs post-redirect-around-scp-1471-in-doorway-fix
+- ✅ support `act scp-035 attack:kate` e.g. via scrubbed face after
+- saw wasd avoidance oscillation against follower
+- can we absorb shuffle into move?
+
+- improve hitting animations i.e. can we eliminate "generic part"
+- phaser -> phaser, pistol, shotgun, smg, rifle
+  - remove phaser attachments
+  - everything needs ammo
+  - no charge up for pistol
 
 After vid:
 
@@ -83,6 +102,7 @@ After vid:
   - slashing
 - `lockstep` and player?
 - currently a right-angle crossing is left to navcat's avoidance
+- clean up npc contextmenu
 
 ## World
 

@@ -190,8 +190,11 @@ A banner near the top of the page, below a World's hud-toasts, says "mcp testing
   `vite-plugin-dev-mcp` passes that to the page as the HMR event `dev-mcp:turn-end`.
 - A `PreCompact` hook posts to `/api/dev-mcp/compact` alike, and the banner says "mcp compacting" until
   Claude's next call or the turn's end.
-- Claude can write the user a line under it, e.g. what a demo shows now: `__devMcp.getState().say(text)` from a
+- Claude writes the user a line under it, its current thinking or next step: the `say` of `jsh`, `query` or
+  `click` (`__devMcp.getState().note`, which puts the banner up first). Or `__devMcp.getState().say(text)` from a
   `query` with `world: ""` (`null` clears it). It lasts until replaced or the turn ends.
+- Before spawning or moving npcs, Claude counts down there: `await __devMcp.getState().countdown(secs, text)` shows
+  "{text} in 3…", and throws if the user presses, types or scrolls meanwhile, so nothing moves under them.
   Whilst the banner is down it does nothing, so jsh may call it, e.g. `debug_walks` naming each scenario.
 
 ### The user's own input

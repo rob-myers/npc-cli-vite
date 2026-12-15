@@ -17,7 +17,9 @@ import {
   normalGeometry,
   normalWorld,
   output,
+  positionGeometry,
   positionLocal,
+  positionView,
   positionWorld,
   screenCoordinate,
   select,
@@ -50,6 +52,7 @@ import {
 } from "../const.npc";
 import { noirTone } from "../service/extra-fx";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
+import { type Apertures, apertureNodes } from "../service/portal-aperture";
 import { alwaysShownSlot } from "../service/room-slots";
 import { bayer4, selectAs } from "../service/tsl";
 import { keepInDarkOf } from "./fade-rooms";
@@ -67,6 +70,8 @@ export type NpcUniforms = {
   fxKind: THREE.UniformNode<"float", number>;
   labelRectUniform: THREE.UniformNode<"vec4", THREE.Vector4>;
   labelYShiftUniform: THREE.UniformNode<"float", number>;
+  /** Their label's offset across their model's xz, e.g. over their body as they are pulled off a bed */
+  labelXZUniform: THREE.UniformNode<"vec2", THREE.Vector2>;
   npcLit: THREE.UniformNode<"float", number>;
   /** `1` to show the head overlay's sides from within too — see `setOverlayBackfaces` */
   overlayBackfaces: THREE.UniformNode<"float", number>;
@@ -82,6 +87,14 @@ export type NpcUniforms = {
   skinPatchRects: SkinPatchArray;
   /** How much of a stipple a ghost shot has made them — see `NpcGhost` */
   stipple: THREE.UniformNode<"float", number>;
+  /** Their body below this bind-pose height is dropped, dithered, e.g. engulfed from the feet. `0` none */
+  rise: THREE.UniformNode<"float", number>;
+  /** Their body below this bind-pose height is never stippled, e.g. scp-017 darkening from the feet. `0` none */
+  solid: THREE.UniformNode<"float", number>;
+  /** `1` turns `rise` and `solid` round: above the height, from the head down */
+  down: THREE.UniformNode<"float", number>;
+  /** `1` if their border is light, else `0` dark — see `service/npc-outline` */
+  outlineLight: THREE.UniformNode<"float", number>;
 };
 
 export type NpcMaterial = NpcUniforms & {
@@ -196,14 +209,24 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   // must replace rather than accumulate: an arm passing over the torso writes the mask twice,
   // and blending would sum it. `bodyTint` takes the border with it as they black out, and it
   // reaches `0` before the wipe does, so nothing outlines a figure that is no longer there
-  const maskAmount = u.colorScale.mul(fold).mul(bodyTint);
+  const { near, far, least } = npcMaterialConfig.outlineFade;
+  /** `0` near, `1` far: their border fades, and a light one darkens */
+  const farness = smoothstep(near, far, positionView.z.negate());
+  const maskAmount = u.colorScale
+    .mul(fold)
+    .mul(bodyTint)
+    .mul(mix(1, least, farness));
   // The label writes no silhouette — it is not part of the figure — but marks itself in `g`
   // as a caption the border may not paint over: it sits a few pixels above the head, well
   // inside the border's reach. Keyed to the label's OWN alpha, so a faded one protects
   // nothing; that alpha also scales `r` back under it, which only ever costs mask the
   // caption is covering anyway
   const maskMrt = mrt({
-    npcMask: selectAs(isMain, vec4(maskAmount, 0, 0, 1), vec4(0, 1, 0, label.a)),
+    npcMask: selectAs(
+      isMain,
+      vec4(maskAmount, 0, maskAmount.mul(u.outlineLight).mul(farness.oneMinus()), 1),
+      vec4(0, 1, 0, label.a),
+    ),
   });
   // attached only whilst the scene pass declares the extra output — see `syncOutlineMask`
   material.mrtNode = w.view.npcMaskMrt === null ? null : maskMrt;
@@ -221,6 +244,7 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     // the text's own box in the label's uv, set by `drawLabel`
     labelRectUniform: uniform(new THREE.Vector4(0, 0, 1, 1)),
     labelYShiftUniform: uniform(0, "float"),
+    labelXZUniform: uniform(new THREE.Vector2()),
     npcLit: uniform(0),
     overlayBackfaces: uniform(0),
     // ONE uniform for both uses, so renumbering is a value write rather than a rebuilt material
@@ -238,6 +262,10 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
       "vec4",
     ),
     stipple: uniform(0),
+    rise: uniform(0),
+    solid: uniform(0),
+    down: uniform(0),
+    outlineLight: uniform(0),
   };
 }
 
@@ -290,7 +318,12 @@ function shownFace(u: NpcUniforms) {
 function vertexPosition(u: NpcUniforms, isLabel: THREE.Node<"bool">) {
   const { labelHalfWidth, labelHalfHeight } = npcMaterialConfig;
   const sign = attribute<"vec2">("billboardOffset", "vec2");
-  const anchor = vec4(positionLocal.x, positionLocal.y.add(u.labelYShiftUniform), positionLocal.z, 1);
+  const anchor = vec4(
+    positionLocal.x.add(u.labelXZUniform.x),
+    positionLocal.y.add(u.labelYShiftUniform),
+    positionLocal.z.add(u.labelXZUniform.y),
+    1,
+  );
   const viewCtr = cameraViewMatrix.mul(modelWorldMatrix.mul(anchor));
   const labelPos = cameraProjectionMatrix.mul(
     viewCtr.add(vec4(sign.x.mul(labelHalfWidth), sign.y.mul(labelHalfHeight), 0, 0)),
@@ -418,9 +451,19 @@ function stippled(u: NpcUniforms, isPickMode: THREE.Node<"bool">, bodyTint: THRE
   return Fn(() => {
     const shown = float(1).toVar();
     const isGhost = u.fxKind.equal(ghostKind);
-    If(isPickMode.not().and(isGhost.or(u.stipple.greaterThan(0)).or(bodyTint.lessThan(1))), () => {
+    const dropping = isGhost
+      .or(u.stipple.greaterThan(0))
+      .or(bodyTint.lessThan(1))
+      .or(u.rise.greaterThan(0))
+      .or(u.down.greaterThan(0));
+    If(isPickMode.not().and(dropping), () => {
       const amount = u.stipple.max(select(isGhost, u.fxAmount, 0));
-      shown.assign(step(amount.mul(ghostConfig.stipple).max(bodyTint.oneMinus()), bayer4()));
+      const height = positionGeometry.y.add(bayer4().mul(npcMaterialConfig.riseBand));
+      const down = u.down.greaterThan(0);
+      const risen = select(u.rise.equal(0), float(1), select(down, step(height, u.rise), step(u.rise, height))); // `0` none, either way
+      const solid = select(down, step(u.solid, height), step(height, u.solid));
+      const dropped = amount.mul(ghostConfig.stipple).mul(solid.oneMinus()).max(bodyTint.oneMinus());
+      shown.assign(step(dropped, bayer4()).mul(risen));
     });
     return shown;
   })();
@@ -526,4 +569,33 @@ export function wornBits(meta: Meta) {
       )
         bits |= 1 << (1 + 2 * i + j);
   return bits;
+}
+
+/**
+ * Whilst in a portal, `slot` its index: seen only through its oval, drawn as if just behind its panel, with no label.
+ * `null` gives back their usual material. Its nodes are made once, on first use
+ */
+export function setPortalView(material: THREE.MeshStandardNodeMaterial, ap: Apertures, slot: null | number) {
+  const view: PortalViewNodes = (material.userData.portalView ??= createPortalView(material, ap));
+  if (slot !== null) view.slot.value = slot;
+  const on = material.alphaTestNode === view.alphaTest;
+  if (on === (slot !== null)) return;
+  if (slot === null) [material.alphaTestNode, material.depthNode] = [view.base, null];
+  else [view.base, material.alphaTestNode, material.depthNode] = [material.alphaTestNode, view.alphaTest, view.depth];
+  material.needsUpdate = true;
+}
+
+type PortalViewNodes = ReturnType<typeof createPortalView>;
+
+function createPortalView(material: THREE.MeshStandardNodeMaterial, ap: Apertures) {
+  const slot = uniform(0);
+  const { hidden, depth } = apertureNodes(ap, slot, positionWorld, positionView.z);
+  // their label too, which is placed by the vertex shader where this cannot tell
+  const isLabel = attribute<"float">("groupId", "float").greaterThan(0.5);
+  return {
+    slot,
+    base: material.alphaTestNode,
+    alphaTest: selectAs<"float">(hidden.or(isLabel), float(2), material.alphaTestNode ?? float(0)),
+    depth,
+  };
 }

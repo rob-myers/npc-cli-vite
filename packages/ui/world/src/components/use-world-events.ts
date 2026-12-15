@@ -29,15 +29,14 @@ import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
-import * as npcEngulf from "./npc-engulf";
+import * as npcAttack from "./npc-attack";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
-import * as npcMask from "./npc-mask";
 import * as npcMorph from "./npc-morph";
+import * as npcPortal from "./npc-portal";
 import * as npcReach from "./npc-reach";
-import * as npcScp049 from "./npc-scp-049";
-import * as npcScp096 from "./npc-scp-096";
 import * as npcShove from "./npc-shove";
+import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
 
@@ -88,22 +87,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       admitWalker(grKey, npcKey, admit = true) {
         const room = w.gmRoomGraph.getNode(grKey);
         if (room?.type !== "room" || room.maxWalkers === null) return true;
-        /** Those on its floor, or at a doable tagged `as-walker`, e.g. a shower. Others at a doable are held still */
-        const walkers = new Set(
-          w.npc.near.inRooms([room]).flatMap(({ key }) => {
-            const decorKey = w.npc.npcToDoable[key];
-            return decorKey == null || w.decor.byKey[decorKey]?.meta["as-walker"] === true ? [key] : [];
-          }),
-        );
-        const admitted = state.roomWalkers.get(grKey);
-        for (const key of admitted ?? []) {
-          // admitted but not yet inside: kept whilst on their way in
-          const npc = w.n[key];
-          if (npc?.isFading() || (npc?.isMoving() && npc.last.dstGrId?.grKey === grKey)) walkers.add(key);
-          else admitted?.delete(key);
-        }
+        const walkers = state.walkersIn(grKey);
         if (walkers.has(npcKey) === false && walkers.size >= room.maxWalkers) return false;
-        if (admit === true) state.roomWalkers.set(grKey, (admitted ?? new Set()).add(npcKey));
+        if (admit === true) state.roomWalkers.set(grKey, (state.roomWalkers.get(grKey) ?? new Set()).add(npcKey));
         return true;
       },
       after(secs, fn) {
@@ -160,7 +146,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               cast.hit === null && cast.hitDoor === null && cast.windows === 0 && passesOther(cast, passable) === false,
           );
       },
-      canShuffle(npc, groundPoint, { fast, backwards, shuffle }) {
+      canShuffle(npc, groundPoint, { backwards, shuffle }) {
         const { anim, position } = npc;
         // crouched, a shuffle steps in the crouch's gaits: half crouched, a sneak
         if (shuffle === false || npc.agent === null || anim.dragged === true) return false;
@@ -168,7 +154,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const manhattan = Math.abs(groundPoint.x - position.x) + Math.abs(groundPoint.y - position.z);
         // from rest: one walking walks on, e.g. wasd's steps clamped short by a wall
         if (npc.isMoving() === true || manhattan >= w.npc.config.dist.shuffleTarget) return false;
-        return fast !== true && backwards !== true;
+        return backwards !== true; // so short, a fast move shuffles too, e.g. making way for a body
       },
       chainKey(npcKey, itemKey) {
         const had = state.carried[npcKey];
@@ -274,9 +260,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           await state.reachFor(npc, "drop", top, put, gun === true ? "right" : undefined);
         });
         return true;
-      },
-      engulf(opts) {
-        return npcEngulf.engulf(w, opts);
       },
       findPathAsync(srcGrKey, dstGrKey, opts) {
         return w.gmRoomGraph.findPathAsync(srcGrKey, dstGrKey, {
@@ -394,14 +377,14 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         });
         return moves.length === 0 ? null : Promise.all(moves).then(() => {});
       },
-      claw(opts) {
-        return npcScp049.claw(w, opts);
+      enterPortal(opts) {
+        return npcPortal.enterPortal(w, opts);
       },
-      mask(opts) {
-        return npcMask.mask(w, opts);
+      exitPortal(opts) {
+        return npcPortal.exitPortal(w, opts);
       },
-      maul(opts) {
-        return npcScp096.maul(w, opts);
+      pull(opts) {
+        return npcAttack.pull(w, opts);
       },
       morph(npcKey, form, u = 1) {
         const npc = w.npc.get(npcKey);
@@ -418,6 +401,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           throw Error("hurt");
         }
         if (npc.anim.attack.pair?.role === "victim") throw Error("held");
+        if (w.portals?.pocket.has(npcKey) === true) throw Error("in a portal: act exit"); // only out, by `exitPortal`
         // a doable's pin goes as they step off it, any other only by `setHardPin(false)`
         if (npc.hardPinned === true && w.npc.npcToDoable[npcKey] == null) {
           throw Error("hard pinned");
@@ -429,7 +413,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
 
         // so can resume doable or nav
         const dst = (npc.last.dst = helper.parseGroundPoint(to));
-        w.events.next({ key: "move-requested", npcKey, meta: dst.meta });
         const moveId = state.getMoveId(npc);
         if (npc.fading != null && (await state.waitOutFade(npc, moveId)) === false) return;
         // a move of their own ends a pause, its walk settling as interrupted. A shove does not
@@ -470,6 +453,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
 
           if (state.canShuffle(npc, groundPoint, opts)) return state.shuffleTo(npc, groundPoint, result);
+          if (import.meta.env.DEV && npc.distanceTo(groundPoint) < 0.15)
+            console.warn(`[on the spot] ${npc.key}: walks under 0.15m`);
           await state.walkTo(npc, groundPoint, result, { ...opts, turnFirst }, moveId);
         } catch (e) {
           // failed before its own move began: at rest, else a stale `moving` fails every later move as stuck
@@ -721,6 +706,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.door.setOpacity(doors.opacity, doors.labelOpacity);
         w.door.setDissolve(doors.dissolve);
         w.npc?.setAmbient(npcs.ambient, npcs.sameRoom);
+        w.view?.syncNpcOutlineLight(); // none before it mounts
         w.npcBrightness = persisted.getSiteStore().read().npcBrightnessByTheme[w.themeKey] ?? npcs.brightness;
         w.npc?.setBrightness(w.npcBrightness);
         for (const npc of Object.values(w.n ?? {})) npc.drawLabel(); // their colour is the theme's
@@ -1044,7 +1030,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             // than at `enter-room`, which only fires for one who walked there
             state.syncLitRoom(npc); // a lit npc lights their new room, not the last
             state.syncFadeRooms();
-
+            if (w.portals.pocket.has(e.npcKey)) npcPortal.unpocket(w, npc);
             break;
           }
           case "npc-overlap":
@@ -1080,7 +1066,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "door-denied":
           case "guard-spotted":
           case "item-handled":
-          case "move-requested":
           case "npc-toggled":
           case "npc-posed":
           case "corpse-stepped":
@@ -1094,6 +1079,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-cured":
           case "npc-clawed":
           case "npc-mauled":
+          case "npc-slashed":
+          case "npc-pocketed":
+          case "entered-portal":
+          case "exited-portal":
           case "phaser-stowed":
           case "psi-action":
           case "sidestep":
@@ -1213,6 +1202,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.npcArmour?.onTick();
         w.phasers?.onTick();
         w.shields?.onTick();
+        w.portals?.onTick();
         w.player?.aimAtPointer();
         w.player?.syncRun();
         for (const tick of state.keyedTick.values()) tick(w);
@@ -1630,6 +1620,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const failed: { npcKey: string; error: string }[] = [];
         // 1st spawn only, no respawning
         const npcs: Npc[] = [];
+        /** By grKey: places left on a `maxWalkers` floor, as this batch fills it */
+        const floorLeft = new Map<Geomorph.GmRoomKey, number>();
 
         for (const [i, at] of opts.ats.slice(0, numPermitted).entries()) {
           const npcKey = opts.keys?.[i] ?? `${baseKey}-${i}`;
@@ -1642,6 +1634,16 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           const groundPoint = helper.parseGroundPoint(at);
           /** Ground point should either be doable or navigable */
           const doResult = check?.doResult ?? w.npc.findFreeDoMeta(groundPoint.meta ?? emptyMeta, npcKey, groundPoint);
+          const grKey = check !== null && doResult.type === "none" ? check.gmRoomId?.grKey : undefined;
+          const room = grKey === undefined ? undefined : w.gmRoomGraph.getNode(grKey);
+          if (grKey !== undefined && room?.type === "room" && room.maxWalkers !== null) {
+            const left = floorLeft.get(grKey) ?? room.maxWalkers - state.walkersIn(grKey).size;
+            if (left <= 0) {
+              failed.push({ npcKey, error: "room full" });
+              continue;
+            }
+            floorLeft.set(grKey, left - 1);
+          }
           const look = opts.looks?.[i];
           npcs.push(
             w.npc.rawSpawn({
@@ -1883,7 +1885,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             npc.roomSlot.value = next;
           // a lit npc keeps their colour as their room fades
           const lit = npc.npcLit.value * w.view.litNpcsEnabled.value > 0;
-          npc.setHidden(lit === false && now >= (fx.hiddenFrom?.(npc.roomSlot.value) ?? Infinity));
+          const lost = w.portals?.isLost(npc.key) === true; // in a shut portal's pocket
+          npc.setHidden(lost || (lit === false && now >= (fx.hiddenFrom?.(npc.roomSlot.value) ?? Infinity)));
         }
         // those in the player's room are lit more
         if (w.npc != null) w.npc.playerRoom = w.n[w.player.key]?.roomSlot.value ?? neverShownSlot;
@@ -1973,8 +1976,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             .addScaled(door.normal, doorConfig.doorwayOut * (indexOfRoomId === 0 ? 1 : -1)), // out of the way of the door
         };
       },
-      touch(opts) {
-        return npcScp049.touch(w, opts);
+      touchFace(opts) {
+        return npcTouchFace.touchFace(w, opts);
       },
       toggleDoor(gdKey, opts = {}) {
         const door = w.door.byKey[gdKey];
@@ -2107,15 +2110,31 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           state.moveFailed(npc, e);
         }
       },
+      walkersIn(grKey) {
+        const room = w.gmRoomGraph.getNode(grKey);
+        if (room?.type !== "room") return new Set();
+        /** Those on its floor, or at a doable tagged `as-walker`, e.g. a shower. Others at a doable are held still */
+        const walkers = new Set(
+          w.npc.near.inRooms([room]).flatMap(({ key }) => {
+            const decorKey = w.npc.npcToDoable[key];
+            return decorKey == null || w.decor.byKey[decorKey]?.meta["as-walker"] === true ? [key] : [];
+          }),
+        );
+        const admitted = state.roomWalkers.get(grKey);
+        for (const key of admitted ?? []) {
+          // admitted but not yet inside: kept whilst on their way in
+          const npc = w.n[key];
+          if (npc?.isFading() || (npc?.isMoving() && npc.last.dstGrId?.grKey === grKey)) walkers.add(key);
+          else admitted?.delete(key);
+        }
+        return walkers;
+      },
       async warpTo(npc, to) {
         const blocked = await state.testTargetUnreachable(npc, w.findRoomContaining(to));
         const near = blocked === null ? null : w.npc.getClosestPoly(blocked.nearbyPoint).position;
         await npc.fadeSpawn({ at: near === null ? to : { x: near[0], y: near[2] }, facingTarget: true });
         if (blocked !== null)
           throw state.refusesWalker(blocked.blockingGdKey, npc.key) ? state.roomFull(npc) : Error("locked");
-      },
-      wearsMask(npcKey) {
-        return npcMask.wearsMask(w.npc.get(npcKey));
       },
     }),
   );
@@ -2138,14 +2157,12 @@ export type State = {
   carried: Record<string, persisted.Carried>;
   /** Starts putting an item of theirs (by its key, or the first of a kind) down, a drawn phaser put away first — or revokes `psi`. `false` with no surface in reach that it fits, bar a point which may lie at their feet */
   dropItem(npcKey: string, name: string): boolean;
-  /** `npcKey` leaps onto `at`, who is gone — see `npc-engulf` */
-  engulf(opts: JshCli.EngulfOpts): Promise<void>;
-  /** `npcKey`, a 049-2, claws `at`, who is hurt — see `npc-scp-049` */
-  claw(opts: JshCli.ClawOpts): Promise<void>;
-  /** `npcKey`, wearing scp-035's mask, passes it to `at`, and is left brain dead — see `npc-mask` */
-  mask(opts: JshCli.MaskOpts): Promise<void>;
-  /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead — see `npc-scp-096` */
-  maul(opts: JshCli.MaulOpts): Promise<void>;
+  /** `npcKey` pulls `at`, sat or lying, off onto the floor, stumbling to their feet — see `npc-attack` */
+  pull(opts: JshCli.PullOpts): Promise<void>;
+  /** `npcKey` walks into a portal and down the corridor beyond — see `npc-portal` */
+  enterPortal(opts: JshCli.PortalOpts & { at: string }): Promise<void>;
+  /** `npcKey` walks out of the pocket, by a portal — see `npc-portal` */
+  exitPortal(opts: JshCli.PortalOpts): Promise<void>;
   /** `npcKey` walks after `at`, knowing where they are, re-aimed as they move, waiting `gap` off — see `npc-follow` */
   follow(opts: JshCli.FollowOpts): Promise<void>;
   /** The doors they hold keys to, if any */
@@ -2197,8 +2214,8 @@ export type State = {
   takeHit(...args: Parameters<import("./NPCs").State["hit"]>): Promise<void>;
   /** Starts taking a runtime decor with `meta.item` off the map — `false` if it is no item, in another room, or they have no room */
   takeItem(npcKey: string, decorKey: string): boolean;
-  /** `npcKey`, wearing scp-049's skin, touches `at`, who dies and rises a 049-2 — see `npc-scp-049` */
-  touch(opts: JshCli.TouchOpts): Promise<void>;
+  /** Lays a palm on the face of `at`, stood, sat or lying, harmlessly — see `npc-touch-face` */
+  touchFace(opts: JshCli.TouchOpts): Promise<void>;
   /** Set by `onChangeMap`, consumed by `onBootstrapMap`: this map is not the page's first */
   changingMap: boolean;
   /** When the first map was on screen, its shaders warmed, else `0`. Never reset */
@@ -2350,7 +2367,7 @@ export type State = {
     grKey?: Geomorph.GmRoomKey,
     decorKey?: null | string,
     body?: null | CorpseBody,
-    exclude?: string,
+    exclude?: string | string[],
   ): Promise<null | Geom.VectJson>;
   /**
    * Whether a fade to `dst` keeps to the front of a `meta.front-only` doable it leaves or takes.
@@ -2426,6 +2443,8 @@ export type State = {
    * Admits them unless not `admit`
    */
   admitWalker(grKey: Geomorph.GmRoomKey, npcKey: string, admit?: boolean): boolean;
+  /** Those counted against a room's `maxWalkers`: on its floor, or admitted and on their way in */
+  walkersIn(grKey: Geomorph.GmRoomKey): Set<string>;
   /** Outside the room's nearest door they may pass, on the navmesh. With `near`, only within `doableLook` of it */
   closestExitFrom(grKey: Geomorph.GmRoomKey, npc: Npc, near?: Geom.VectJson): null | Geom.VectJson;
   /** A `move` of theirs begins (`1`) or settles (`-1`) — see `pendingMoves` */
@@ -2568,8 +2587,6 @@ export type State = {
   pressedDoorOf(e: Extract<JshCli.Event, { key: "picked" }>): null | Geomorph.GmDoorKey;
   /** Resolves after `secs` of game time */
   wait(secs: number): Promise<void>;
-  /** Whether they wear scp-035's mask, as a remap or as scp-035, so `act … attack:` passes it on */
-  wearsMask(npcKey: string): boolean;
   /**
    * Waits for their fade under way to end, else a move would cut it off, e.g. each step of a held key off a seat.
    * Whether move `moveId` goes on: they are still there, and no newer move has begun

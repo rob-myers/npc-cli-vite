@@ -220,6 +220,8 @@ export const WorldThemeSchema = z.object({
       fxStrength: z.number().min(0).max(8).default(1),
       /** The exposure added to those in the player's room — see `NpcAnimation.tickRoomLit` */
       sameRoom: z.number().min(0).max(1).default(0.2),
+      /** The grey of an `outlineLight` npc's border, `0` black to `1` white — see `service/npc-outline` */
+      outlineLight: z.number().min(0).max(1).default(0.27),
       /** Other npcs' labels: their colour, opacity and halo (none if empty). The player's is their own — see `Npc.drawLabel` */
       labelColor: z.string().default("#bbb" satisfies typeof import("./const.npc.ts").otherNpcLabelColor),
       labelOpacity: z.number().min(0).max(1).default(0.35),
@@ -230,6 +232,7 @@ export const WorldThemeSchema = z.object({
       brightness: 0.25,
       fxStrength: 1,
       sameRoom: 0.2,
+      outlineLight: 0.27,
       labelColor: "#bbb",
       labelOpacity: 0.35,
       labelHalo: "",

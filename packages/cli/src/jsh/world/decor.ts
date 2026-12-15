@@ -52,6 +52,45 @@ export async function* decor(ct: JshCli.RunArg) {
   }
 }
 
+/**
+ * List, open or close portals — see `docs/portals.md`.
+ * ```sh
+ * portal                          # each portal's key, centre, how open, and who is in it
+ * portal lost                     # who is in a shut portal's pocket: `act d-0 exit:portal-1`
+ * portal open at:$( pick 1 )      # on the nearest wall, its key
+ * pick 1 | portal open
+ * portal close portal-0           # it shuts, then a runtime one is removed
+ * act link portal-{0..2}           # each to every other: `act d-2 exit:portal-1` from portal-0
+ * ```
+ */
+export async function* portal({ api, args, w }: JshCli.RunArg) {
+  switch (args[0]) {
+    case undefined: {
+      const pocket = [...w.portals.pocket];
+      return yield* [...w.portals.byKey.values()].map(({ key, centre, open, links }) => {
+        const inside = pocket.filter(([, at]) => at === key).map(([npcKey]) => npcKey);
+        return { key, centre, open, links, inside };
+      });
+    }
+    case "lost":
+      return yield* [...w.portals.pocket]
+        .filter(([npcKey]) => w.portals.isLost(npcKey))
+        .map(([npcKey, was]) => ({ npcKey, was }));
+    case "open": {
+      const opts = api.jsArg(args.slice(1)) as { at?: JshCli.PointAnyFormat };
+      const at = opts.at ?? (api.isTtyAt(0) ? undefined : await api.read());
+      if (!w.helper.isPointAnyFormat(at)) throw Error("expected at:{point} or a piped point");
+      yield w.portals.make({ near: w.helper.parseGroundPoint(at) });
+      return;
+    }
+    case "close":
+      for (const key of args.slice(1)) void w.portals.close(key);
+      return;
+    default:
+      throw Error(`expected open, close or lost: ${args[0]}`);
+  }
+}
+
 async function* add({ api, w }: JshCli.RunArg, opts: AddOpts) {
   const type = opts.type ?? "point";
   const points: Geom.VectJson[] = [];
@@ -106,8 +145,8 @@ async function remove({ api, w }: JshCli.RunArg, keys: string[]) {
 }
 
 function toDef(type: DecorType, key: string, [p, q]: Geom.VectJson[], opts: AddOpts): Geomorph.DecorDef {
-  // else it could not be seen where it was put — bar a shield, which draws itself
-  const meta = { shown: !opts.meta?.shield, ...opts.meta };
+  // else it could not be seen where it was put — bar a shield or portal, which draws itself
+  const meta = { shown: !opts.meta?.shield && !opts.meta?.portal, ...opts.meta };
   switch (type) {
     case "point":
       return { type, key, x: p.x, y: p.y, img: opts.img, orient: opts.orient, scale: opts.scale, y3d: opts.y3d, meta };
