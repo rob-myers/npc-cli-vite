@@ -7,6 +7,7 @@ import { graphs } from "./graph";
 import { isSpot, perceive, spotQuery } from "./perception.main";
 import { isPaused, npcQuery, parkedNow, requestDetached, roomOthers } from "./plan.main";
 import { padded, parked } from "./pred";
+import * as scp035 from "./scp/scp-035";
 import * as scp049 from "./scp/scp-049";
 
 /**
@@ -310,7 +311,7 @@ const verbs: Record<string, Verb> = {
     if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
     const { w } = ctx.ct;
     const at = w.npc.get(opts.at).key;
-    if (w.e.wearsMask(ctx.npcKey)) return passMask(ctx, at);
+    if (scp035.wearsMask(w.npc.get(ctx.npcKey))) return passMask(ctx, at);
     const skinKey = w.npc.get(ctx.npcKey).skinKey ?? "";
     if (skinKey === "scp-017") {
       await settled(ctx, w.e.engulf({ npcKey: ctx.npcKey, at }));
@@ -699,7 +700,7 @@ const maskSlackSecs = 2.3;
 async function passMask(ctx: Ctx, at: string) {
   const { w } = ctx.ct;
   ctx.npcKeys.push(at); // so a pause or kill stops their shove too
-  await resumable(ctx, (signal) => w.e.mask({ npcKey: ctx.npcKey, at, signal }));
+  await resumable(ctx, (signal) => scp035.mask(w, { npcKey: ctx.npcKey, at, signal }));
   await waitSecs(ctx, maskSlackSecs);
   await resumable(ctx, (signal) => w.e.shove({ npcKey: at, at: ctx.npcKey, kill: true, wait: true, signal }));
 }

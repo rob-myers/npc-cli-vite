@@ -33,7 +33,6 @@ import * as npcAttack from "./npc-attack";
 import * as npcEngulf from "./npc-engulf";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
-import * as npcMask from "./npc-mask";
 import * as npcMorph from "./npc-morph";
 import * as npcPortal from "./npc-portal";
 import * as npcReach from "./npc-reach";
@@ -383,9 +382,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           return (lain ? npcShove.stumbleOff(w, other, to, npc.key).catch(walk) : walk()).catch(() => {}); // else they stay put
         });
         return moves.length === 0 ? null : Promise.all(moves).then(() => {});
-      },
-      mask(opts) {
-        return npcMask.mask(w, opts);
       },
       enterPortal(opts) {
         return npcPortal.enterPortal(w, opts);
@@ -2152,9 +2148,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (blocked !== null)
           throw state.refusesWalker(blocked.blockingGdKey, npc.key) ? state.roomFull(npc) : Error("locked");
       },
-      wearsMask(npcKey) {
-        return npcMask.wearsMask(w.npc.get(npcKey));
-      },
     }),
   );
 
@@ -2178,8 +2171,6 @@ export type State = {
   dropItem(npcKey: string, name: string): boolean;
   /** `npcKey` leaps onto `at`, who is gone — see `npc-engulf` */
   engulf(opts: JshCli.EngulfOpts): Promise<void>;
-  /** `npcKey`, wearing scp-035's mask, passes it to `at`, and is left brain dead — see `npc-mask` */
-  mask(opts: JshCli.MaskOpts): Promise<void>;
   /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead — see `npc-scp-096` */
   maul(opts: JshCli.MaulOpts): Promise<void>;
   /** `npcKey`, wearing scp-106's skin, slashes `at` and takes them into a portal — see `npc-scp-106` */
@@ -2614,8 +2605,6 @@ export type State = {
   pressedDoorOf(e: Extract<JshCli.Event, { key: "picked" }>): null | Geomorph.GmDoorKey;
   /** Resolves after `secs` of game time */
   wait(secs: number): Promise<void>;
-  /** Whether they wear scp-035's mask, as a remap or as scp-035, so `act … attack:` passes it on */
-  wearsMask(npcKey: string): boolean;
   /**
    * Waits for their fade under way to end, else a move would cut it off, e.g. each step of a held key off a seat.
    * Whether move `moveId` goes on: they are still there, and no newer move has begun

@@ -429,13 +429,13 @@ declare namespace JshCli {
   /** `npcKey` leaps onto `at`, who is gone — see `w.e.engulf` */
   type EngulfOpts = { npcKey: string; at: string };
 
-  /** `npcKey`, wearing scp-035's mask, passes it to `at` — see `w.e.mask` */
+  /** `npcKey`, wearing scp-035's mask, passes it to `at` — see `jsh/world/scp/scp-035` */
   type MaskOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
-  /** `npcKey`, wearing scp-049's skin, touches `at`, who dies and rises a 049-2 — see `w.e.touch` */
+  /** `npcKey`, wearing scp-049's skin, touches `at`, who dies and rises a 049-2, else harmlessly — see `jsh/world/scp/scp-049`, `w.e.touchFace` */
   type TouchOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
-  /** `npcKey`, a 049-2, claws `at` — see `w.e.claw` */
+  /** `npcKey`, a 049-2, claws `at` — see `jsh/world/scp/scp-049` */
   type ClawOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
   /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them — see `w.e.maul` */

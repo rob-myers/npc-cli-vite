@@ -994,30 +994,6 @@ export const maulConfig = {
   letGoSecs: 2.5,
 } as const;
 
-/** scp-035's mask, its skin's face overlay, worn by it or as a remap, and its passing (`act … attack:`) — see `docs/scp-attacks.md` */
-export const maskConfig = {
-  remap: "face+:scp-035",
-  skinKey: "scp-035",
-  /** Seconds it glides into the clip's own gap, turning to them */
-  glideSecs: 0.3,
-  /** Seconds the victim takes to ease into their place, facing it */
-  settleSecs: 0.5,
-  /** Seconds into `attack_mask` its hands meet their face */
-  gripSecs: 0.6,
-  /** Seconds into it the faces meet, the mask passing from one to the other */
-  passSecs: [1.8, 2.4],
-  /** Seconds into it the new host's decay fades in, as a host's always is */
-  decaySecs: [1.8, 3.6],
-  /** Seconds into it the old host, the mask gone, lets go */
-  limpSecs: 2.6,
-  /** Seconds they then stand dazed, as they were, before going brain dead */
-  dazeSecs: 0.8,
-  /** Seconds the brain dead clips fade in over: their head sinks slowly */
-  brainDeadFadeSecs: 1.5,
-  /** Radians off facing it past which they are grabbed and turned first (`attack_grab_turn`), else eased round */
-  grabOver: 0.6,
-} as const;
-
 /**
  * A skin's parts: each one's base and overlay as `[x, y, width, height]` of its 64px layout, `all` the whole.
  * Each skin is a layer of the texture array, so a part is the same in each — see `npc.remapSkin`
