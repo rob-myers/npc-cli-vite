@@ -1351,6 +1351,7 @@ export default function Guns() {
         arm.npcHit = met !== null;
         arm.npcSoon = met !== null && met <= pollSecs + wieldConfig.quickDrawInSecs;
         const tuck = npc.muzzleAvoid === "tuck";
+        const hadHipHit = arm.hipHit;
         arm.hipHit = met !== null && tuck && state.hipMeetsNpc(npc, arm, pollSecs, others, ahead);
         /** As far in as the nearest body or wall ahead needs. It comes out again only once clear by `clearM`, ahead or aside */
         const [bodies, wideBodies] =
@@ -1361,6 +1362,10 @@ export default function Guns() {
         /** An obstacle or shield, not a wall: to the hip */
         const full = arm.shielded || (arm.armHit === true && arm.reach.wallHit === false);
         const extra = gunExtraOf(arm); // the muzzle reaches further by the gun's length
+        /** At the hip a long gun still reaches the wall, so it flips too. Flipped, it needs `clearM` more to come down */
+        const hipRoom = wall - extra - (hadHipHit ? poseConfig.clearM : 0);
+        if (tuck && arm.reach.wallHit && hipRoom < wieldConfig.drawAhead[wieldConfig.drawAhead.length - 1])
+          arm.hipHit = true;
         const fit = THREE.MathUtils.clamp(upper.drawTo, drawOf(room - extra), drawOf(wide - extra));
         upper.drawTo = !tuck || (met === null && arm.reach.wallHit === false) ? 0 : full ? 1 : fit;
         // in by the next poll, or the draw-in's own time if sooner

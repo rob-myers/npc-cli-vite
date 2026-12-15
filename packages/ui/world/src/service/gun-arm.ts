@@ -91,7 +91,7 @@ export type ArmEntry = {
   sideProbe: { x: number; y: number; ry: number; secs: number; wall: boolean };
   /** Drawn in to the hip (`phaser_aim_draw_in`), from which it still aims and fires */
   hip: boolean;
-  /** Drawn in to the hip, the gun would meet someone, as last polled: so it flips instead */
+  /** Drawn in to the hip, the gun would meet someone or a wall, as last polled: so it flips instead */
   hipHit: boolean;
   /** World seconds of that poll */
   npcPolledSecs: number;

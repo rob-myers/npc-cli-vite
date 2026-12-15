@@ -145,6 +145,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   - An obstacle or shield as well draws it right to the hip, rather than swapping to the tuck: one clip, one movement.
   - At the hip its gun is `wieldConfig.hip`, 0 to 0.3m ahead. Should that still meet someone (`arm.hipHit`,
     `hipMeetsNpc`: bodies only, by their shoulders, led only to the next poll), it flips.
+    A long gun that would still reach the wall at the hip flips too, e.g. the lightning gun's prongs, 0.11 past the phaser's muzzle: the navmesh keeps them 0.25m from walls. Flipped, it needs `clearM` more room to come down.
 - A clip is chosen only whilst raised, or whilst one is being put on. One being let go of keeps its clip, else a swap
   would swing the arm on the way down.
 - `phaser_aim_draw_in` is made by `gen-clip-keys phaser_aim` (`drawBack` 45, `drawTwist` 20), with no head keys. It
