@@ -108,10 +108,7 @@ export async function haulIn(
     if (gone >= shutAfter && w.portals.byKey.get(portal.key)?.target === 1) void w.portals.close(portal.key);
   };
   await traverse(w, by, portal, "in", async () => {
-    by.anim.overBody.on.add(victim.key); // out of physics, no sensor says so
-    await walk(w, by, stand); // straight over them
-    by.anim.overBody.on.delete(victim.key);
-    victim.anim.lying = null;
+    await walkOver(w, by, victim, stand);
     await turnTo(w, by, { x: lies.x, y: lies.z }, turnSecs);
     attachAsLying(by, victim, grabClip);
     await w.e.wait(by.clips[grabClip].duration);
@@ -120,6 +117,17 @@ export async function haulIn(
     letGo(by, victim);
     victim.anim.holdPose();
   });
+}
+
+/** `by` walks straight over lying `victim` to `to`, its feet lifting over them. However it ends, they are stepped over no more */
+async function walkOver(w: UseStateRef<WorldState>, by: Npc, victim: Npc, to: Geom.VectJson) {
+  by.anim.overBody.on.add(victim.key); // out of physics, no sensor says so
+  try {
+    await walk(w, by, to);
+  } finally {
+    by.anim.overBody.on.delete(victim.key);
+    victim.anim.lying = null;
+  }
 }
 
 /** Out of their pocket at once, e.g. respawned, no longer faded into its dark */

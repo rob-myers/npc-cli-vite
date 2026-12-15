@@ -146,7 +146,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               cast.hit === null && cast.hitDoor === null && cast.windows === 0 && passesOther(cast, passable) === false,
           );
       },
-      canShuffle(npc, groundPoint, { fast, backwards, shuffle }) {
+      canShuffle(npc, groundPoint, { backwards, shuffle }) {
         const { anim, position } = npc;
         // crouched, a shuffle steps in the crouch's gaits: half crouched, a sneak
         if (shuffle === false || npc.agent === null || anim.dragged === true) return false;
@@ -154,7 +154,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const manhattan = Math.abs(groundPoint.x - position.x) + Math.abs(groundPoint.y - position.z);
         // from rest: one walking walks on, e.g. wasd's steps clamped short by a wall
         if (npc.isMoving() === true || manhattan >= w.npc.config.dist.shuffleTarget) return false;
-        return fast !== true && backwards !== true;
+        return backwards !== true; // so short, a fast move shuffles too, e.g. making way for a body
       },
       chainKey(npcKey, itemKey) {
         const had = state.carried[npcKey];
