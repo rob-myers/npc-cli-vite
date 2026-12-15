@@ -220,7 +220,9 @@ async function planPull(
       ? `${side}${left ? "" : "_right"}_victim`
       : `attack_stumble_${stumbleWay(victim, dir)}_victim`;
   const part = end ? "leftshin" : lying ? (left ? "leftforearm" : "rightforearm") : null;
-  const yank = high ? yankUpClip : yankClip;
+  /** Under something low over them, e.g. a top bunk over theirs, it crouches to pull */
+  const low = !standing && !high && (await overhangs(w, by, stand, from, victim.position.y));
+  const yank = high ? yankUpClip : low ? yankLowClip : yankClip;
   /** Standing, the rest of `by` past where they land beside their doable, if any. Else as told */
   const drag = standing
     ? Math.max(0, (pullBy ?? pullConfig.by) - Math.hypot(land.x - from.x, land.y - from.y))
@@ -717,7 +719,7 @@ const freeTurns = 8;
 const [asideStep, alongStep] = [0.1, 0.25];
 
 /** An attacker pulls with one clip, reaching up for a high bed */
-const [yankClip, yankUpClip]: AnimationClipKey[] = ["attack_yank", "attack_yank_up"];
+const [yankClip, yankUpClip, yankLowClip]: AnimationClipKey[] = ["attack_yank", "attack_yank_up", "attack_yank_low"];
 
 const [tmpGrasp, tmpHand, tmpElbow, tmpLabel] = [
   new THREE.Vector3(),

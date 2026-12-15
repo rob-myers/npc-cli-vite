@@ -69,6 +69,7 @@ import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces, skinCellPartIds, wornBits } from "./npc-material";
 import { removeCorpseCollider } from "./npc-over-body";
+import { warnThroughObstacle } from "./npc-through-obstacle";
 import { pastVia } from "./npc-walk";
 import useNearbyNpcs from "./use-nearby-npcs";
 import { WorldContext } from "./world-context";
@@ -388,6 +389,7 @@ export default function NPCs() {
             continue;
           }
           npc.anim.tick(delta);
+          if (import.meta.env.DEV) warnThroughObstacle(w, npc);
 
           if (npc.agentId === null) {
             // a corpse's physics body goes where it lies, so a doorway it lies in is not clear, and stays open

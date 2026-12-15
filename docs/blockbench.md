@@ -135,6 +135,7 @@ An attack clip keys both rigs, else the victim's alone, e.g. a stumble (see The 
   - Their sway is in the hips, never the root: the root pivots at head height, so turning it swings the feet.
   - The hips sit a little lower than at rest, so the legs reach the stride.
   - Each loop is paced by `shoveConfig.stumbleStride`, measured in the game: twice a planted foot's sweep. Re-measure it after editing one.
+- **`attack_yank_low`** is `attack_yank` crouched, timed alike so the victim's clips keep step: a squat with the back near upright, so its head stays over its feet, clear of a top bunk. Its root's height is keyed so the feet stay on the floor.
 - **Braces.** `attack_brace_{back,forward,left}` teeter from the ankles and catch themselves, the feet planted. The impulse travels down: the chest, then the stomach, then the hips. They reach the way they are pushed, never towards the shover, nor much to either side: check the victim's box over the clip against its rest pose.
 
 ## The run

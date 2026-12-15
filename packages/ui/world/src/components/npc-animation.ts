@@ -2080,6 +2080,7 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_claw",
   "attack_slash",
   "attack_yank",
+  "attack_yank_low",
   "attack_yank_up",
   "attack_pulled_off_victim",
   "attack_pulled_off_right_victim",
