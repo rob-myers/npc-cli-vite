@@ -1,6 +1,6 @@
 import { filter, gain, getPinkNoise, osc, panner } from "./nodes";
 import type { SampleBank } from "./samples";
-import type { HeldVoice, HoldParams } from "./sfx";
+import type { HeldVoice, HoldParams, SfxBuilder } from "./sfx";
 import { envelope, layer, sfxLevel, sweep } from "./synth";
 
 /**
@@ -275,6 +275,87 @@ export function maulVoice(ctx: AudioContext, dest: AudioNode, _params: HoldParam
   };
 }
 
+/**
+ * scp-106 slashing, `level` how far through `attack_slash`:
+ * a slow heavy swipe, and its hand tearing as it lands
+ */
+export function slashVoice(ctx: AudioContext, dest: AudioNode, _params: HoldParams, sample: Sample): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  return {
+    set({ level, pan, gain: heard }, at) {
+      const t = level * slash.clipSecs;
+      if (t >= slash.swipeSecs) v.once("swipe", () => heavySwipe(ctx, v.out, at));
+      if (t >= slash.hitSecs) v.once("hit", () => rend(ctx, v.out, at, 1.1, sample("tear")));
+      v.place(pan, heard * slash.level, at);
+    },
+    stop: v.stop,
+  };
+}
+
+/**
+ * scp-106 hauling someone by the wrists, `pick` `0` as it takes hold, else `1` as it drags them, `level` how far through its stride:
+ * a grip, then a body scraping over the floor, tugged each stride
+ */
+export function haulVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  /** The dragged body, heard only once hauling */
+  const scrape = gain(ctx, 0);
+  scrape.connect(v.out);
+  let [dragging, last] = [false, 0];
+  return {
+    set({ level, pan, gain: heard, pick }, at) {
+      if (pick !== 1) v.once("grip", () => grip(ctx, v.out, at));
+      else {
+        if (!dragging) {
+          dragging = true;
+          v.start(loopNoise(ctx))
+            .connect(filter(ctx, "bandpass", haul.scrapeHz, 0.9))
+            .connect(scrape);
+        }
+        if (level < last) tug(ctx, v.out, at); // its stride comes round
+        ease(scrape.gain, haul.scrape * (0.7 + 0.3 * Math.sin(2 * Math.PI * level)), at);
+      }
+      last = level;
+      v.place(pan, heard * haul.level, at);
+    },
+    stop: v.stop,
+  };
+}
+
+/**
+ * A portal, `level` how open: a swell as it opens, a faint low hum whilst open,
+ * and as it shuts a rush drawn in, then a dull thud as it closes
+ */
+export function portalVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  const hum = gain(ctx, 0);
+  hum.connect(v.out);
+  v.start(osc(ctx, "sine", portal.humHz)).connect(hum);
+  v.start(loopNoise(ctx))
+    .connect(filter(ctx, "lowpass", portal.murkHz, 0.8))
+    .connect(hum);
+  let last = 0;
+  return {
+    set({ level, pan, gain: heard }, at) {
+      if (level > last && last < 0.05) v.once("open", () => closingNoise(ctx, v.out, at, 200, 1600, 0.6, 0.7));
+      if (level < last) v.once("shut", () => (suck(ctx, v.out, at), thud(ctx, v.out, at + level * portal.closeSecs)));
+      ease(hum.gain, level * portal.hum, at);
+      last = level;
+      v.place(pan, heard * portal.level, at);
+    },
+    stop: v.stop,
+  };
+}
+
+/** One-shots of the SCPs, by key — see `sfxKeys` */
+export const scpSfx: Record<"fallIn", SfxBuilder> = {
+  /** Falling backwards into a portal's dark: a rush dropping away, and a distant thud */
+  fallIn({ ctx, at }, out) {
+    closingNoise(ctx, out, at, 2400, 160, 0.55, 0.8);
+    thud(ctx, out, at + 0.45, 0.5);
+  },
+};
+
 /** A held voice's frame: its level and pan, the sources it starts, a timer it runs, its moments, and stopping them all */
 function voiceOf(ctx: AudioContext, dest: AudioNode) {
   const out = gain(ctx, 0);
@@ -432,6 +513,56 @@ function swipe(ctx: AudioContext, out: AudioNode, at: number) {
     .connect(out);
   source.start(at, Math.random());
   source.stop(at + 0.35);
+}
+
+/** A slow heavy swipe: lower and longer than `swipe` */
+function heavySwipe(ctx: AudioContext, out: AudioNode, at: number) {
+  const source = loopNoise(ctx);
+  const band = filter(ctx, "bandpass", 300, 1.2);
+  sweep(band.frequency, 300, 1800, at, 0.3);
+  source
+    .connect(band)
+    .connect(envelope(ctx, at, 0.08, 0.25, 1.8))
+    .connect(out);
+  source.start(at, Math.random());
+  source.stop(at + 0.6);
+}
+
+/** Taking hold of wrists: a soft thump, and cloth gripped */
+function grip(ctx: AudioContext, out: AudioNode, at: number) {
+  const thump = osc(ctx, "sine", 120);
+  sweep(thump.frequency, 120, 60, at, 0.12);
+  thump.connect(envelope(ctx, at, 0.004, 0.15, 0.9)).connect(out);
+  thump.start(at);
+  thump.stop(at + 0.3);
+  grains(ctx, out, at + 0.02, { count: 4, hz: 1600, q: 2, gap: 0.025, level: 1.2 });
+}
+
+/** A body tugged a stride on: a short scuff */
+function tug(ctx: AudioContext, out: AudioNode, at: number) {
+  closingNoise(ctx, out, at, 1200, 300, 0.18, 0.5);
+}
+
+/** Air drawn in: noise through a band rising fast */
+function suck(ctx: AudioContext, out: AudioNode, at: number) {
+  const source = loopNoise(ctx);
+  const band = filter(ctx, "bandpass", 250, 1.5);
+  sweep(band.frequency, 250, 2400, at, 0.35);
+  source
+    .connect(band)
+    .connect(envelope(ctx, at, 0.25, 0.1, 1.2))
+    .connect(out);
+  source.start(at, Math.random());
+  source.stop(at + 0.5);
+}
+
+/** A dull thud, as something heavy closing, by `level` */
+function thud(ctx: AudioContext, out: AudioNode, at: number, level = 1) {
+  const body = osc(ctx, "sine", 70);
+  sweep(body.frequency, 70, 30, at, 0.25);
+  body.connect(envelope(ctx, at, 0.004, 0.35, 1.4 * level)).connect(out);
+  body.start(at);
+  body.stop(at + 0.5);
 }
 
 /** A hand landing, by `level`: a heavy thud, flesh tearing, a crunch */
@@ -597,3 +728,9 @@ const engulf = {
   struggleHz: [2.1, 3.7],
   level: 0.3,
 } as const;
+/** `attack_slash`'s seconds, its hand landing as `slashConfig.hitSecs` has it */
+const slash = { clipSecs: 1.7, swipeSecs: 0.62, hitSecs: 0.85, level: 0.9 } as const;
+/** A haul's dragged body: its scrape's band and level */
+const haul = { scrapeHz: 700, scrape: 0.5, level: 0.7 } as const;
+/** A portal's hum: its tone and murk, their level, and its seconds to shut, as `portalConfig.closeSecs` */
+const portal = { humHz: 48, murkHz: 260, hum: 0.5, closeSecs: 0.5, level: 1.3 } as const;
