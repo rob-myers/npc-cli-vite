@@ -97,6 +97,7 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
   const jagged = is(1).add(is(2)); // lightning, tesla
   const crackling = is(3);
   const bolted = is(4);
+  const tracing = is(5);
   /** Redrawn `hz` times a game second: wrapped, so a float keeps it exact */
   const tickOf = (hz: number) => mod(floor(phase.mul(hz)), 4096) as F;
 
@@ -105,7 +106,10 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
     const side = normalize(vec3(d.z.negate(), 0, d.x).add(vec3(1e-4, 0, 0)));
     const normal = normalize(cross(side, d));
     const across = side.mul(positionLocal.x).add(normal.mul(positionLocal.z));
-    const r = locked.mul(cfg.tipRadius).mul(look.w);
+    const r = locked
+      .mul(cfg.tipRadius)
+      .mul(look.w)
+      .mul(mix(float(1), float(cfg.tracerTip), tracing));
     p = dst.xyz.add(across.add(normalize(d).mul(positionLocal.y)).mul(r).mul(shown)) as THREE.Node<"vec3">;
   } else {
     const c = mix(src.xyz, dst.xyz, t);
@@ -129,7 +133,7 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
     // static: its width flickers along it
     const flick = hash(floor(t.mul(cfg.segments)).add(tickOf(cfg.staticHz).mul(131)).add(look.y.mul(17)));
     const crackle = mix(float(1), flick.mul(1.4).add(0.3), crackling);
-    const thin = mix(float(1), float(cfg.jagWidth), jagged);
+    const thin = mix(mix(float(1), float(cfg.jagWidth), jagged), float(cfg.tracerWidth), tracing);
 
     /** Pixels per metre across it, where it is */
     const clip = (q: THREE.Node<"vec3">) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(q, 1)));
@@ -159,8 +163,10 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
   /** `-1` to `1` across the ribbon */
   const vAcross = varyingAs<"float">(positionLocal.x.mul(2), name("Across"));
   const vSeed = varyingAs<"float">(look.y, name("Seed"));
-  /** Its style, one-hot: jagged, crackling, bolted */
-  const vStyle = varyingAs<"vec3">(vec3(jagged, crackling, bolted), name("Style"));
+  /** Its style, one-hot: jagged, crackling, bolted, tracing */
+  const vStyle = varyingAs<"vec4">(vec4(jagged, crackling, bolted, tracing), name("Style"));
+  /** Its length in metres */
+  const vLen = varyingAs<"float">(len as F, name("Len"));
   /** Lightning's brightness, flickering as it is redrawn: the same along the segment */
   const vFlash = varyingAs<"float">(
     hash(look.y.add(tickOf(cfg.jagHz).mul(31)))
@@ -188,17 +194,27 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
       float(cfg.solid),
       smoothstep(0, 0.05, boltT).mul(smoothstep(dash, dash - 0.1, boltT)),
     );
-    const others = vStyle.x.add(vStyle.y).add(vStyle.z);
+    // a tracer: its dash's head is as far along as the shot has locked on, a faint trail behind, none ahead
+    const headToEnd = vLocked.oneMinus().mul(vLen);
+    const behind = toEnd.sub(headToEnd);
+    const dashA = smoothstep(-0.01, 0.01, behind).mul(smoothstep(cfg.tracerDash, cfg.tracerDash * 0.6, behind));
+    const trailA = smoothstep(0, cfg.tracerDash, behind)
+      .mul(cfg.tracerTrail)
+      .mul(toEnd.div(vLen.max(1e-3)).oneMinus());
+    const tracerA = max(dashA.mul(cfg.solid), trailA);
+    const others = vStyle.x.add(vStyle.y).add(vStyle.z).add(vStyle.w);
     const styled = plain
       .mul(others.oneMinus())
       .add(vFlash.mul(vStyle.x))
       .add(crackleA.mul(vStyle.y))
-      .add(boltA.mul(vStyle.z));
+      .add(boltA.mul(vStyle.z))
+      .add(tracerA.mul(vStyle.w));
     /** A solid core with a halo falling off to its edges */
     const off = abs(vAcross);
     const coreEdge = 1 / cfg.span;
     const profile = max(smoothstep(coreEdge * 1.3, coreEdge * 0.7, off), off.oneMinus().pow(2).mul(cfg.halo));
-    const body = tip ? float(cfg.solid) : styled.mul(vLocked).mul(profile);
+    // a tracer's dash is bright as it races out, before the shot has locked on
+    const body = tip ? float(cfg.solid) : styled.mul(mix(vLocked, float(1), vStyle.w)).mul(profile);
     const bright = body.mul(gain).min(1);
     const a = view.objectPick.notEqual(0).select(0, vShown.mul(vSeen).mul(bright).mul(view.foldNode));
     Discard(a.lessThan(1 / 512));
@@ -235,6 +251,11 @@ export const beamShaderConfig = {
   speed: 20,
   dash: 0.35,
   boltBase: 0.12,
+  /** Tracer: its width and ball as multiples, metres of its bright dash, and its faint trail's alpha */
+  tracerWidth: 0.45,
+  tracerTip: 0.35,
+  tracerDash: 0.6,
+  tracerTrail: 0.18,
   /** The ball's sides, and the ribbon's lengthways segments: a multiple of `jagKnots` */
   sides: 6,
   segments: 48,

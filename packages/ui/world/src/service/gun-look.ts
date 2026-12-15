@@ -1,10 +1,10 @@
 import * as THREE from "three/webgpu";
-import { gunConfig } from "../const.env";
+import { gunLooks } from "../const.env";
 import { gunLook } from "./gun.shader";
 import { type GunKind, isGunKind } from "./gun-model";
 
 /** The beam's styles, in the shader's order (`beamLook.x`) */
-export const beamStyles = ["plain", "lightning", "tesla", "static", "bolts"] as const;
+export const beamStyles = ["plain", "lightning", "tesla", "static", "bolts", "tracer"] as const;
 type BeamStyle = (typeof beamStyles)[number];
 
 /** Which gun, by its item, and how its beam looks: its item's meta, overridden by jsh `give` */
@@ -20,9 +20,9 @@ export const defaultLook: GunLook = { kind: "phaser", style: "plain", color: gun
 /** Writes into `out` the look from item meta (`item`, `beam`, `beam-color`) and an override. A bad meta value is ignored */
 export function resolveLook(meta: undefined | Meta, override: undefined | Partial<GunLook>, out: GunLook) {
   out.kind = isGunKind(meta?.item) ? meta.item : defaultLook.kind;
-  const style = beamStyles.includes(meta?.beam) ? meta?.beam : (gunConfig[out.kind].style as BeamStyle);
+  const style = beamStyles.includes(meta?.beam) ? meta?.beam : (gunLooks[out.kind].style as BeamStyle);
   out.style = override?.style ?? style;
-  out.color = override?.color ?? (isColor(meta?.["beam-color"]) ? meta?.["beam-color"] : defaultLook.color);
+  out.color = override?.color ?? (isColor(meta?.["beam-color"]) ? meta?.["beam-color"] : gunLooks[out.kind].color);
   return out;
 }
 

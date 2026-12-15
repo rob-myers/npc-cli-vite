@@ -179,6 +179,7 @@ export function WorldView(props: React.PropsWithChildren) {
       wasdAlignMs: null,
       wasdPolledMs: 0,
       postFx: createPostProcessing(),
+      scenePass: null,
       rgbShiftFx: createRgbShift(),
       extraFx: createExtraFx(),
       roomOutlineFx: createRoomOutline(),
@@ -1238,8 +1239,14 @@ export function WorldView(props: React.PropsWithChildren) {
           try {
             await prepare?.();
             try {
+              // the scene's own pass: a material drawing nothing yet, e.g. a gun's bursts, else compiles on its first draw
+              const target = state.postProcessing ? (state.scenePass?.renderTarget ?? null) : null;
+              renderer.setMRT(target === null ? null : state.npcMaskMrt);
+              renderer.setRenderTarget(target);
+              await renderer.compileAsync(scene, camera);
+              performance.mark(`${w.key}:warm-scene`);
               // the pick pass has other attachments, so each material needs a second pipeline.
-              // Off the main thread, yielding between materials. The screen's pipelines compile on each material's first draw
+              // Off the main thread, yielding between materials
               renderer.setMRT(state.npcMaskMrt);
               renderer.setRenderTarget(state.pickRT);
               await renderer.compileAsync(scene, camera);
@@ -1711,6 +1718,7 @@ export function WorldView(props: React.PropsWithChildren) {
       setupPostProcessing() {
         const { gl, scene, camera } = w.r3f;
         const scenePass = pass(scene, camera);
+        state.scenePass = scenePass;
 
         // the silhouette the npc borders grow from, declared only whilst they are wanted — off, no
         // npc shader writes it. Shared with the pick pass, so both compile the same variant
@@ -2122,6 +2130,8 @@ export type State = {
   getFrontierStops(): [max: number, min: number];
   /** What the post pass does to the finished frame — see `service/post-processing` */
   postFx: PostProcessingType;
+  /** The pass the scene is drawn in, whose target and mrt its pipelines are built for: see `warmPipelines` */
+  scenePass: null | ReturnType<typeof pass>;
   /** Hung off the end of it — see `service/rgb-shift` */
   rgbShiftFx: RgbShiftFx;
   /** Last of all, see `service/extra-fx` */

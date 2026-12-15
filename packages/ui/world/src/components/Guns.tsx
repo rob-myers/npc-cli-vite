@@ -4,7 +4,7 @@ import { deltaAngle } from "maath/misc";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
-import { type AmmoKind, gunConfig, wallHeight, wallOutset } from "../const.env";
+import { type AmmoKind, gunConfig, gunLooks, wallHeight, wallOutset } from "../const.env";
 import { lieAim, poseConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay, alongAim } from "../service/aim-target";
 import { eased } from "../service/fade";
@@ -401,6 +401,7 @@ export default function Guns() {
         arm.hitAt = null;
         arm.met = new Map();
         state.sync();
+        if (npc !== undefined) state.muzzleFlash(npc, arm);
         w.events.next({ key: "gun-fired", by: npcKey });
         return true;
       },
@@ -722,7 +723,9 @@ export default function Guns() {
         upload(state.beams, beams);
 
         if (state.landed.length > 0) {
-          const kept = state.landed.filter((l) => now - l.secs < impactShaderConfig.secs);
+          const kept = state.landed.filter(
+            (l) => now - l.secs < (l.flash ? impactShaderConfig.muzzleSecs : impactShaderConfig.secs),
+          );
           if (kept.length < state.landed.length) {
             state.landed = kept;
             state.writeImpacts();
@@ -938,11 +941,16 @@ export default function Guns() {
         const face = w.shields.stoppedBy;
         return { at, reflect: face?.reflect === true ? { a: face.a, b: face.b } : null };
       },
+      addBurst(burst) {
+        state.landed.push(burst);
+        if (state.landed.length > MAX_IMPACTS) state.landed.shift();
+        state.writeImpacts();
+      },
       impact(npc, at, from, on) {
         const arm = state.arms.get(npc.key);
         const rgb = beamRgb(arm?.look?.color ?? defaultLook.color, state.pale);
         const { roomSlot, npcLit } = on ?? npc;
-        state.landed.push({
+        state.addBurst({
           at: at.clone(),
           way: new THREE.Vector3().subVectors(at, from).normalize(),
           size: on === null ? 1 : impactSize.onNpc,
@@ -950,16 +958,33 @@ export default function Guns() {
           secs: w.gameTime.now(),
           room: roomSlot.value,
           lit: npcLit.value,
+          flash: false,
         });
-        if (state.landed.length > MAX_IMPACTS) state.landed.shift();
-        state.writeImpacts();
+      },
+      muzzleFlash(npc, arm) {
+        const kind = arm.look?.kind ?? "phaser";
+        const size = gunLooks[kind].flash;
+        const hand = arm.hand?.bone;
+        if (size === 0 || hand === undefined) return;
+        hand.updateWorldMatrix(true, false);
+        const rgb = beamRgb(arm.look?.color ?? defaultLook.color, state.pale);
+        state.addBurst({
+          at: hand.localToWorld(new THREE.Vector3().fromArray(muzzleOf(kind))),
+          way: new THREE.Vector3(0, -1, 0).transformDirection(hand.matrixWorld),
+          size,
+          rgb: [rgb.r, rgb.g, rgb.b],
+          secs: w.gameTime.now(),
+          room: npc.roomSlot.value,
+          lit: npc.npcLit.value,
+          flash: true,
+        });
       },
       writeImpacts() {
         const { impacts } = state;
-        state.landed.forEach(({ at, way, size, rgb, secs, room, lit }, i) => {
+        state.landed.forEach(({ at, way, size, rgb, secs, room, lit, flash }, i) => {
           put(impacts.atData, i, at.x, at.y, at.z, secs);
           put(impacts.dirData, i, way.x, way.y, way.z, size);
-          impacts.lookData.set(rgb, 3 * i);
+          put(impacts.lookData, i, rgb[0], rgb[1], rgb[2], flash ? 1 : 0);
           impacts.roomData[2 * i] = room;
           impacts.roomData[2 * i + 1] = lit;
         });
@@ -1041,6 +1066,7 @@ export default function Guns() {
           shot.spreading = false;
           w.r3f?.invalidate();
         });
+        state.muzzleFlash(npc, arm);
         w.events.next({ key: "gun-fired", by: npc.key });
         if (dst === undefined) return;
         /** Aimed at a point, the line from the muzzle through it meets no part of them: it passes there */
@@ -1733,6 +1759,10 @@ export type State = GunUniforms & {
   impact(npc: Npc, at: THREE.Vector3, from: THREE.Vector3, on: null | Npc): void;
   /** Every impact still fading, sending only those, as one lands or fades */
   writeImpacts(): void;
+  /** An impact or muzzle flash to draw, the oldest dropped past `MAX_IMPACTS` */
+  addBurst(burst: Landed): void;
+  /** A muzzle flash at their gun's muzzle as a shot leaves, sized by its kind: none for a phaser */
+  muzzleFlash(npc: Npc, arm: ArmEntry): void;
   /** By npcKey: whoever is armed, or whose gun or beam still fades */
   arms: Map<string, ArmEntry>;
   /** Casts asked for this tick, sent together by `flushCasts` */
@@ -1960,6 +1990,8 @@ type Landed = {
   secs: number;
   room: number;
   lit: number;
+  /** A muzzle flash, not an impact */
+  flash: boolean;
 };
 
 /** A shot waits for a shotgun's spread. Passing them, it waits until it knows whom it meets beyond, and every ghost among them is one */

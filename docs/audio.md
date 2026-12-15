@@ -113,12 +113,10 @@ Synthesised, over a few recorded layers (`phaser.ts`).
 | `struck` | `gun-struck` | the charge soaked up alone (`absorb`): a shot striking a wall, door, obstacle or decor |
 | `ghost` | `npc-shot` ghost | recorded static (`static`) as it passes through them, then the charge soaked up beyond, as `struck` |
 
-- `fire` takes the shooter's look (`w.guns.lookOf`, passed as `look` by jsh `sounds`). Its gun kind reshapes the zap (`zapShapes`) and adds a layer (`fireKinds`), and its beam style another (`fireStyles`):
+- `fire` takes the shooter's look (`w.guns.lookOf`, passed as `look` by jsh `sounds`). A firearm's is a gunshot (`gunshots`, by kind): a crack of high noise, a body ringing out, and a thump, the smg short, the shotgun booming, the rifle cracking hardest. Else a zap, its beam style adding a layer (`fireStyles`):
 
   | look | sound |
   | --- | --- |
-  | `shotgun` | fat: a lower zap and four side rays in tight unison fanned wide, warmly overdriven (`warmed`), over a sub sliding down and a heavy thump |
-  | `smg` | a short, higher zap and the barrel's click, so held fire rattles |
   | `lightning` | a sharp snap, then a hissing sizzle crackling all along it |
   | `tesla` | a coil's raspy roar, two arcs overdriven and flickering, a falling zip, and sparks |
   | `static` | a hum and static hiss cutting in and out irregularly, as a bad connection |

@@ -53,11 +53,12 @@ export const phaserSfx = {
   },
   /**
    * A zap of electricity, recorded: a tap higher and cut short, a full charge lower, louder and longer.
-   * Its gun kind shapes it and adds a layer, and its beam style another (`fireKinds`, `fireStyles`)
+   * A firearm's is a gunshot instead, shaped by its kind (`gunshots`). Else its beam style adds a layer (`fireStyles`)
    */
   fire(c, out) {
-    zap(c, out, zapShapes[c.look.kind] ?? zapShapes.phaser);
-    fireKinds[c.look.kind]?.(c, out);
+    const shot = gunshots[c.look.kind];
+    if (shot !== undefined) return gunshot(c, out, shot);
+    zap(c, out, plainZap);
     fireStyles[c.look.style]?.(c, out);
   },
   /** A cancelled charge: its pulse slowing, sinking and fading, the air falling away */
@@ -185,50 +186,28 @@ function zap({ ctx, at, pitch, amount: a, sample }: SfxContext, out: AudioNode, 
   source.stop(at + delay + secs + 0.1);
 }
 
-/** How a gun kind shapes the zap: its speed, length and level, each a ratio */
+/** How a zap is shaped: its speed, length and level, each a ratio */
 type ZapShape = { rate: number; secs: number; level: number };
-const zapShapes: Record<string, ZapShape> = {
-  phaser: { rate: 1, secs: 1, level: 1 },
-  shotgun: { rate: 0.8, secs: 0.6, level: 1 },
-  smg: { rate: 1.3, secs: 0.22, level: 0.75 },
+const plainZap: ZapShape = { rate: 1, secs: 1, level: 1 };
+
+/** A firearm's report: a crack of high noise, a body of noise ringing out, and a thump sliding down */
+function gunshot({ ctx, at, pitch }: SfxContext, out: AudioNode, { crack, body, thump }: Gunshot) {
+  noise(ctx, at, crack[2], out, crack[0], "highpass", crack[1] * pitch, 0.001);
+  noise(ctx, at, body[2], out, body[0], "lowpass", body[1] * pitch, 0.002);
+  thud(ctx, at, out, thump[0] * pitch, thump[1] * pitch, thump[2], thump[3]);
+}
+
+/** Its crack and body as level, Hz and seconds, then its thump as Hz from and to, seconds and level */
+type Gunshot = { crack: readonly number[]; body: readonly number[]; thump: readonly number[] };
+
+/** Each firearm's report, by its kind: the smg short, the shotgun booming, the rifle cracking hardest */
+const gunshots: Record<string, Gunshot> = {
+  pistol: { crack: [0.55, 2400, 0.05], body: [0.4, 2200, 0.22], thump: [170, 60, 0.12, 0.55] },
+  smg: { crack: [0.45, 2800, 0.035], body: [0.3, 2600, 0.12], thump: [190, 80, 0.08, 0.4] },
+  shotgun: { crack: [0.6, 1600, 0.07], body: [0.65, 1400, 0.45], thump: [110, 38, 0.25, 0.8] },
+  rifle: { crack: [0.75, 3200, 0.06], body: [0.5, 2000, 0.35], thump: [150, 50, 0.16, 0.65] },
 };
 
-/** Each gun kind's layer over the zap */
-const fireKinds: Record<string, SfxBuilder> = {
-  /** Fat: a spread of rays in tight unison, warmly overdriven, over a sub and a heavy thump */
-  shotgun(c, out) {
-    const { ctx, at, pitch, amount: a } = c;
-    const rays = warmed(ctx, out);
-    for (const [rate, delay, pan] of shotgunSides) {
-      const side = panner(ctx, pan + (Math.random() - 0.5) * 0.15);
-      side.connect(rays);
-      const varied = rate * (1 + (Math.random() - 0.5) * 0.02);
-      zap({ ...c, pitch: pitch * varied }, side, { ...zapShapes.shotgun, level: 0.55 }, delay + Math.random() * 0.004);
-    }
-    noise(ctx, at, 0.18, rays, 0.25 + 0.1 * a, "lowpass", 3500);
-    // weight: a sub sliding down, and a heavy thump
-    const sub = osc(ctx, "sawtooth", 60 * pitch);
-    sweep(sub.frequency, 60 * pitch, 38 * pitch, at, 0.25);
-    sub
-      .connect(filter(ctx, "lowpass", 260))
-      .connect(envelope(ctx, at, 0.004, 0.28, 0.5))
-      .connect(out);
-    sub.start(at);
-    sub.stop(at + 0.4);
-    thud(ctx, at, out, 90 * pitch, 40 * pitch, 0.22, 0.7);
-  },
-  /** Rapid bolts: the barrel's click as it turns, so held fire rattles */
-  smg({ ctx, at, pitch, sample }, out) {
-    layer(ctx, sample("click"), at, out, 0.3, 1.5 * pitch);
-  },
-};
-/** The shotgun's side rays, fanned out in tight unison about the shot: each zap's pitch ratio, seconds behind, and pan */
-const shotgunSides = [
-  [1.03, 0.002, -0.75],
-  [1.012, 0.006, -0.4],
-  [0.988, 0.004, 0.4],
-  [0.97, 0.008, 0.75],
-] as const;
 /** Each beam style's layer over the zap, but `plain`'s */
 const fireStyles: Record<string, SfxBuilder> = {
   /** Jagged: a sharp snap, then a hissing sizzle crackling all along it */
@@ -311,18 +290,6 @@ function tanhCurve(drive: number) {
   for (let i = 0; i < curve.length; i++)
     curve[i] = Math.tanh(drive * ((2 * i) / (curve.length - 1) - 1)) / Math.tanh(drive);
   return curve;
-}
-
-/** A warm overdrive, gently rounding the shotgun's rays */
-const warmCurve = tanhCurve(2.2);
-
-/** A bus into `out` through the warm overdrive, for rays to thicken */
-function warmed(ctx: AudioContext, out: AudioNode) {
-  const rays = gain(ctx, 1);
-  const warm = ctx.createWaveShaper();
-  warm.curve = warmCurve;
-  rays.connect(warm).connect(out);
-  return rays;
 }
 
 /** A thump: a sine falling from `from` to `to` Hz over `secs` */

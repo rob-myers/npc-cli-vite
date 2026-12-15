@@ -37,8 +37,9 @@ created on the thread that also finishes frames).
 - **Door labels are drawn once per boot.** Doors redraws them only when `labelsKey`
   (`gmsHash`, `hash`, `themeKey`, `lastHmr`) changes.
 - **`warmPipelines`** (`WorldView`). With no frame drawn (`frameloop: "never"`) it
-  `compileAsync`s the pick pass, whose attachments differ from the screen's, so the first tap
-  needn't build every material a second pipeline. Dawn creates them on worker threads. The warm
+  `compileAsync`s the scene pass (its target and mrt, `scenePass`), so a material with nothing to draw
+  yet, e.g. a gun's beams and bursts, needn't compile on its first draw mid-fight. Then the pick pass,
+  whose attachments differ from the screen's, so the first tap needn't build every material a second pipeline. Dawn creates them on worker threads. The warm
   then sets `w.e.bootedAt`.
   - It waits for the screen's deferred pipelines first (`pipelinesSettled`), so what they draw is
     shown before frames are held. Started at once, it held a cold boot's World black until `booted`.

@@ -505,7 +505,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 
 A gun's look is its kind, and its beam's style and colour (`GunLook`, `service/gun-look.ts`).
 
-- Its kind is its item's (`meta.item`). Its style and colour come from its meta, saved with the map: `beam`, `beam-color`, else its kind's style (`gunConfig[kind].style`, e.g. `bolts` for an smg). A bad value is ignored.
+- Its kind is its item's (`meta.item`). Its style and colour come from its meta, saved with the map: `beam`, `beam-color`, else its kind's style (`gunLooks[kind].style`). A bad value is ignored.
 - jsh `give` overrides the beam until the page reloads (`w.guns.setLook`, `lookOf`):
   - `give phaser to:rob beam:lightning color:#4cf`
   - `give phaser to:rob --plain` drops the override.
@@ -520,7 +520,9 @@ A gun's look is its kind, and its beam's style and colour (`GunLook`, `service/g
   - `lightning`: jagged, pinned at both ends, redrawn `jagHz` times a game second.
   - `tesla`: lightning with two thinner forks arcing from the muzzle to either side (`teslaForks`).
   - `static`: straight, its width and brightness flickering along it.
-  - `bolts`: dashes racing to the target, for the smg.
+  - `bolts`: dashes racing to the target.
+  - `tracer`: a firearm's, thin and faint, a bright dash racing out as the shot locks on, its ball small (`tracerWidth`, `tracerDash`).
+- A kind's style and colour are its own unless its item's meta says otherwise (`gunLooks[kind].style`, `.color`): `tracer` in warm yellow-white for firearms, `plain` orange for the phaser, `lightning` pale blue.
 
 ## Gun kinds
 
@@ -535,7 +537,7 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
 | `rifle` | a bullpup: the mag behind the grip, a carry handle, a scope if `meta.scope` | 2 | one ray |
 | `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`. Continuous: held, it fires every `everySecs` (0.15), each shot spending that many of its 10 seconds and re-aimed, so the beam follows whom it touches. It hums whilst firing (`humWhilst` in jsh `sounds`). The bar shows seconds, e.g. `7.4s` |
 
-`gunConfig` in `const.env` gives each its hands, capacity, ammo, fire (`single`, `auto`, `continuous`), `everySecs`, `reloadSecs` and beam style. Capacity, ammo and reloading are not used yet.
+`gunConfig` in `const.env` gives each its hands, capacity, ammo, fire (`single`, `auto`, `continuous`), `everySecs` and `reloadSecs`. `gunLooks` gives its beam style, colour and muzzle flash. Capacity, ammo and reloading are not used yet.
 
 - **Every npc a ray meets is shot**, once a shot each, e.g. a shotgun kills two side by side. Each is given its own outcome (`ray: "side"`, see [Deciding outcomes](#deciding-outcomes)).
   - Any ray meeting someone ends on them, its own ring there, glancing off armour too (`spreadOn`, `shotRay`, `arm.spreadHit`).
@@ -559,6 +561,9 @@ A shield with `meta.reflect` bounces a shot off it once (`bounce`, `castLegs`).
 ## Impacts
 
 Where a shot lands, a ring widens and fades in its beam's colour, a flash at its centre at first (`impactNodes`, `impactShaderConfig`).
+
+- **One depth-tested mesh**, so a body in front hides a burst. An impact is drawn `forward` (0.2m) towards the camera along the view ray, which leaves it where it was on screen: a ring on someone is never hidden by them.
+- **A muzzle flash** shares the mesh: a star facing the camera at the muzzle as a firearm's shot leaves, a white-hot core and spikes, gone in `muzzleSecs` (`muzzleFlash`, sized by `gunLooks[kind].flash`, none for the phaser or lightning gun). Its colour channel's fourth value is `1`.
 
 - They land on someone hit (not a ghost), on a wall or door in the way, and at a free shot's end (`gun-struck`).
 - A ring lies across the shot's way, turned mostly to the camera (`faceCamera`), so it is never seen edge on. One on someone is larger.

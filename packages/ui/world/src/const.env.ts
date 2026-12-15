@@ -100,20 +100,12 @@ export const defaultCameraMaxDistance = isTouchDevice() ? 20 : 24;
 export const defaultPlayerKey = "rob";
 /** Each gun kind: hands it is held in, rounds a load holds (seconds of beam for `continuous`), and their ammo */
 export const gunConfig = {
-  phaser: { hands: 1, capacity: 5, ammo: "cell", fire: "single", everySecs: 0, reloadSecs: 1.5, style: "plain" },
-  pistol: { hands: 1, capacity: 8, ammo: "9mm", fire: "single", everySecs: 0, reloadSecs: 1.2, style: "plain" },
-  smg: { hands: 2, capacity: 30, ammo: "9mm", fire: "auto", everySecs: 0.125, reloadSecs: 1.8, style: "bolts" },
-  shotgun: { hands: 2, capacity: 5, ammo: "shell", fire: "single", everySecs: 0, reloadSecs: 2.5, style: "plain" },
-  rifle: { hands: 2, capacity: 10, ammo: ".45", fire: "single", everySecs: 0, reloadSecs: 2, style: "plain" },
-  lightning: {
-    hands: 1,
-    capacity: 10,
-    ammo: "cell",
-    fire: "continuous",
-    everySecs: 0.15,
-    reloadSecs: 1.5,
-    style: "lightning",
-  },
+  phaser: { hands: 1, capacity: 5, ammo: "cell", fire: "single", everySecs: 0, reloadSecs: 1.5 },
+  pistol: { hands: 1, capacity: 8, ammo: "9mm", fire: "single", everySecs: 0, reloadSecs: 1.2 },
+  smg: { hands: 2, capacity: 30, ammo: "9mm", fire: "auto", everySecs: 0.125, reloadSecs: 1.8 },
+  shotgun: { hands: 2, capacity: 5, ammo: "shell", fire: "single", everySecs: 0, reloadSecs: 2.5 },
+  rifle: { hands: 2, capacity: 10, ammo: ".45", fire: "single", everySecs: 0, reloadSecs: 2 },
+  lightning: { hands: 1, capacity: 10, ammo: "cell", fire: "continuous", everySecs: 0.15, reloadSecs: 1.5 },
 } as const satisfies Record<
   GunKind,
   {
@@ -124,10 +116,18 @@ export const gunConfig = {
     fire: "single" | "auto" | "continuous";
     everySecs: number;
     reloadSecs: number;
-    /** Its beam's style, unless its item's meta says otherwise */
-    style: string;
   }
 >;
+
+/** Each gun kind's beam style and colour, unless its item's meta says otherwise, and its muzzle flash's size (`0` none) */
+export const gunLooks: Record<GunKind, { style: string; color: string; flash: number }> = {
+  phaser: { style: "plain", color: "#ff8a5c", flash: 0 },
+  pistol: { style: "tracer", color: "#ffd98a", flash: 1 },
+  smg: { style: "tracer", color: "#ffd98a", flash: 0.85 },
+  shotgun: { style: "tracer", color: "#ffc070", flash: 1.6 },
+  rifle: { style: "tracer", color: "#ffe6a8", flash: 1.25 },
+  lightning: { style: "lightning", color: "#9fd8ff", flash: 0 },
+};
 
 /** Each gun's name as an alias of its ammo kind, e.g. `smg` for `9mm` */
 export const ammoAliases = Object.fromEntries(gunKinds.map((kind) => [kind, gunConfig[kind].ammo])) as Record<
