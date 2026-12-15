@@ -472,6 +472,7 @@ export function WorldMenu() {
         w.debug?.set({ raysShown: next });
         store.patch({ raysShown: next });
         if (next === false) w.e.clearRays();
+        state.update();
         break;
       }
     }
