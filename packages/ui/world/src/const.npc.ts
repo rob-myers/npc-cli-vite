@@ -229,6 +229,11 @@ export const fromAnimationClipKey = {
   attack_pulled_off_slip_right_victim: true,
   attack_pulled_off_end_victim: true,
   attack_touch: true,
+  attack_touch_left: true,
+  attack_touch_low: true,
+  attack_touch_low_left: true,
+  attack_touch_mid: true,
+  attack_touch_mid_left: true,
   attack_touch_victim: true,
   attack_haul: true,
   attack_haul_victim: true,
@@ -416,6 +421,9 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   lie_right: "lie_left",
   attack_pulled_off_right_victim: "attack_pulled_off_victim",
   attack_pulled_off_high_right_victim: "attack_pulled_off_high_victim",
+  attack_touch_left: "attack_touch",
+  attack_touch_low_left: "attack_touch_low",
+  attack_touch_mid_left: "attack_touch_mid",
   attack_pulled_off_smooth_right_victim: "attack_pulled_off_smooth_victim",
   attack_pulled_off_slip_right_victim: "attack_pulled_off_slip_victim",
   pain_arm_right: "pain_arm_left",
@@ -829,6 +837,34 @@ export const nervesConfig = {
 } as const;
 
 /** scp-049's touch, bare skin on skin, and its victim rising a 049-2 (`act … attack:`) — see `docs/scp-attacks.md` */
+/** A right palm laid on the face of one sat or lying — see `npc-touch-face` */
+export const touchFaceConfig = {
+  /** Metres from its spot beside their seat or bed it may stand */
+  besideSlack: 0.3,
+  /** Metres their face is over its feet, scaled with it, below which it stoops `attack_touch_low`, else `attack_touch_mid`, else stands */
+  lowBelow: 0.85,
+  midBelow: 1.3,
+  /** Seconds it turns to them */
+  turnSecs: 0.3,
+  /** Seconds into the clip the palm meets their face, and it lets go */
+  touchSecs: 0.8,
+  letGoSecs: 2.1,
+  /** Seconds into the clip the palm is laid on, and taken off */
+  palmOn: [0.45, 1.8],
+  /** Seconds the palm eases on or off */
+  palmSecs: 0.3,
+  /** Metres the palm stands off their face */
+  palmGap: 0.02,
+  /** Where on their cheek it lays it: shares of their head's height, and of the way from its middle to its front */
+  cheek: { up: 0.4, forward: 0.6 },
+  /** Metres its elbow goes out past the side of their head, and down */
+  elbow: { out: 0.5, down: 0.3 },
+  /** It slides in at `speed` m/s, at most `most` metres, till their cheek is within `share` of its arm's length */
+  closeIn: { share: 0.8, speed: 0.6, most: 0.2 },
+  /** Metres from its feet to their cheek, along the floor and scaled with it, beyond which it cannot reach their face */
+  reach: 0.85,
+} as const;
+
 export const cureConfig = {
   /** Seconds it glides into the clip's own gap, turning to them */
   glideSecs: 0.3,
@@ -863,6 +899,8 @@ const dropOff = { edgeSecs: 0.45, sitSecs: 0.75, landSecs: 0.85, slide: false, e
 export const pullConfig = {
   /** Metres high a bed is high, e.g. a top bunk: it reaches up for them, and they land deeper */
   highBed: 0.8,
+  /** Metres up, scaled with it, its stoop passes. Something over them there, e.g. a top bunk, has it crouch (`attack_yank_low`) */
+  lowSpan: [0.9, 1.7],
   /** Metres at least from a seat it stands, so its lean misses their head */
   sitReach: 0.8,
   /** Metres from one standing it stands, so its hands reach their arm hanging at their side */
@@ -1094,6 +1132,11 @@ export const fadeSecs: Record<
   attack_pulled_off_slip_right_victim: {},
   attack_pulled_off_end_victim: {},
   attack_touch: {},
+  attack_touch_left: {},
+  attack_touch_low: {},
+  attack_touch_low_left: {},
+  attack_touch_mid: {},
+  attack_touch_mid_left: {},
   attack_touch_victim: {},
   attack_haul: {},
   attack_haul_victim: {},

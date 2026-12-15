@@ -48,6 +48,7 @@ import { padded, parked } from "./pred";
  * act scp-682 push:d-0 by:2
  * act scp-106 pull:kate
  * act scp-106 pull:kate smooth
+ * act rob touch:kate
  * act patrol test-patrol npc:guard-0 watch:rob
  * act patrol cycle:$( pick 4 ) npcs:$( [] guard-{0..1} ) say:""
  * ```
@@ -130,6 +131,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
   nudge: (value) => [`from:${value}`],
   pull: (value) => [`at:${value}`],
   push: (value) => [`at:${value}`],
+  touch: (value) => [`at:${value}`],
 };
 
 /** Verbs taking several npcs, planned together */
@@ -345,6 +347,15 @@ const verbs: Record<string, Verb> = {
     const at = w.npc.get(opts.at).key;
     const [down, kill, wait] = [opts.down === true, opts.kill === true, opts.wait === true];
     await resumable(ctx, (signal) => w.e.shove({ npcKey: ctx.npcKey, at, by, down, kill, wait, signal }));
+  },
+  /** `at:<npcKey>`: walks up to `at`, or beside them sat or lying, and lays a palm on their face, harmlessly. scp-049's touch is its attack */
+  async touch(ctx, opts, args) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const { w } = ctx.ct;
+    if (w.npc.get(ctx.npcKey).skinKey === "scp-049") return verbs.attack(ctx, opts, args);
+    const at = w.npc.get(opts.at).key;
+    ctx.npcKeys.push(at); // so a pause or kill stops them too
+    await resumable(ctx, (signal) => w.e.touchFace({ npcKey: ctx.npcKey, at, signal }));
   },
   /**
    * `[walls:<m>] [npcs:<m>]`: where there is room to walk right round them, from walls and doorways, and from others.

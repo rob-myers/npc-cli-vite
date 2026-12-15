@@ -41,6 +41,7 @@ import * as npcScp049 from "./npc-scp-049";
 import * as npcScp096 from "./npc-scp-096";
 import * as npcScp106 from "./npc-scp-106";
 import * as npcShove from "./npc-shove";
+import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
 
@@ -1998,6 +1999,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       touch(opts) {
         return npcScp049.touch(w, opts);
       },
+      touchFace(opts) {
+        return npcTouchFace.touchFace(w, opts);
+      },
       toggleDoor(gdKey, opts = {}) {
         const door = w.door.byKey[gdKey];
         if (!door) {
@@ -2248,6 +2252,8 @@ export type State = {
   takeItem(npcKey: string, decorKey: string): boolean;
   /** `npcKey`, wearing scp-049's skin, touches `at`, who dies and rises a 049-2 — see `npc-scp-049` */
   touch(opts: JshCli.TouchOpts): Promise<void>;
+  /** Lays a palm on the face of `at`, stood, sat or lying, harmlessly — see `npc-touch-face` */
+  touchFace(opts: JshCli.TouchOpts): Promise<void>;
   /** Set by `onChangeMap`, consumed by `onBootstrapMap`: this map is not the page's first */
   changingMap: boolean;
   /** When the first map was on screen, its shaders warmed, else `0`. Never reset */
@@ -2399,7 +2405,7 @@ export type State = {
     grKey?: Geomorph.GmRoomKey,
     decorKey?: null | string,
     body?: null | CorpseBody,
-    exclude?: string,
+    exclude?: string | string[],
   ): Promise<null | Geom.VectJson>;
   /**
    * Whether a fade to `dst` keeps to the front of a `meta.front-only` doable it leaves or takes.

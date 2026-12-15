@@ -84,6 +84,17 @@ scp-049 lays a bare hand on its victim's cheek, and they die, then rise a 049-2 
 - **Death.** At `letGoSecs` it lets go and they fall dead, limp (`die_brain_dead`), a drawn phaser lowered.
 - **Rising.** On game time, outliving the act: once landed and `riseAfterSecs` lain, they morph into a 049-2 over `morphSecs` (`npc-morph.ts`), take its skin, and get up as one, any phaser stowed (`w.phasers.stow`). Which, of `turnInto`, is `w.gameTime.random()`'s, so `lockstep` replays it. It emits `npc-cured`.
 - **Paused or killed** before `touchSecs`, it lets go, no harm done, and `act` begins again once resumed. After, the touch is done: they die and rise all the same.
+- **Sat or lying.** It walks beside their seat or bed, by their head, and lays a palm on their cheek there (`touchFaceNow`, `npc-touch-face.ts`). They clutch their head (`{sit,lie}_pain_head`) and die where they are, then rise a 049-2 and stay put.
+- **Out of reach**, it pulls them up first (see Pulled), steps in as they stand, and touches them standing. That is a top bunk (`pullConfig.highBed`), something low over them, e.g. a top bunk over theirs (`overhangs`), or a cheek past `touchFaceConfig.reach`, e.g. across a double bed. It decides before walking.
+- jsh `act scp-049 touch:d-0` is its attack too.
+
+### A palm on the face
+
+jsh `act rob touch:kate` does the same touch harmlessly (`touchFace`). Stood, it walks up before their face. Sat or lying, beside them, as above.
+
+- **Its stoop** goes by how high their face is: `attack_touch_low`, `attack_touch_mid`, else stood `attack_touch`. It uses its hand nearer their cheek, the left one mirrored (`attack_touch_left`...).
+- **Its palm** is laid on by IK each tick (`tickPalm`), eased on and off over `palmOn`. Its elbow goes out past their head and down (`touchFaceConfig.elbow`).
+- **Closing in.** Whilst their cheek is out of its arm's reach, it slides towards it, at most `closeIn.most`. Once done it eases back, still pinned, so it never walks on the spot.
 
 ## The claw
 
@@ -115,7 +126,7 @@ act rob pull:kate              # `oust:` its old name
 act rob pull:kate by:2         # standing, dragged 2m; sat or lying, 2m more once up
 ```
 
-One sat, lying or at a doable, e.g. a shower or basin, is pulled off onto the floor first (`pullOff`, `npc-attack.ts`, `pullConfig`): by scp-035's mask, a 049-2's claw, scp-096 and scp-106 (`pairOf`'s `pull`). jsh `act … pull:` does it alone, and pulls one standing free too (`free`).
+One sat, lying or at a doable, e.g. a shower or basin, is pulled off onto the floor first (`pullOff`, `npc-attack.ts`, `pullConfig`): by scp-035's mask, a 049-2's claw, scp-096 and scp-106 (`pairOf`'s `pull`), and by scp-049 out of reach. jsh `act … pull:` does it alone, and pulls one standing free too (`free`).
 
 - **Standing.** At a doable, they are hauled to `w.e.besideDoable`'s spot beside it, as when sat, with no drop. Free, they stay put till dragged. Still stumbling, e.g. just pushed, they are not pullable.
 - **Dragged.** Standing, the rest of `by` (`pullConfig.by` unless told) past where they land: sat or lying, `by` more once up (`drag`). They stumble towards it as a push's victim does (`stumble`, with `leads`, so it is never met), and it walks backwards ahead of them, its hands still on them, as far as it has room behind.

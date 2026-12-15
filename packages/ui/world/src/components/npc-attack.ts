@@ -84,14 +84,27 @@ export async function pull(w: UseStateRef<WorldState>, { npcKey, at, by: pullBy,
  * Facing as they were, they stumble the way they are pulled, from the front, side or back. `free`, one at no doable is pulled a step too.
  * Else, or moved before it takes hold, nothing: it returns whether it pulled them. Once `signal` aborts as it walks up, it stops.
  * Lying, `smooth` gets them up without flailing, from a high bed sliding down feet first.
- * Standing, they are pulled `by` metres, `pullConfig.by` unless told. Sat or lying, `by` more once up
+ * Standing, they are pulled `by` metres, `pullConfig.by` unless told. Sat or lying, `by` more once up.
+ * `onStand` is told where they will stand as they get up. Unless `settle`, it ends as its hands let go, not after
  */
 export async function pullOff(
   w: UseStateRef<WorldState>,
   by: Npc,
   victim: Npc,
   signal?: AbortSignal,
-  { smooth = false, free = false, by: pullBy }: { smooth?: boolean; free?: boolean; by?: number } = {},
+  {
+    smooth = false,
+    free = false,
+    by: pullBy,
+    onStand,
+    settle = true,
+  }: {
+    smooth?: boolean;
+    free?: boolean;
+    by?: number;
+    onStand?: (at: Geom.VectJson) => void;
+    settle?: boolean;
+  } = {},
 ) {
   const { anim } = victim;
   const doable = w.npc.npcToDoable[victim.key] ?? null;
@@ -103,7 +116,8 @@ export async function pullOff(
   // from here it plays out, a pause or kill held till they land
   if (doable !== null) {
     await haul(w, p);
-    if (p.lying) await standFrom(w, victim);
+    if (p.lying) await standFrom(w, victim, onStand);
+    else onStand?.(victim.point);
     anim.bodyAt = null;
     if (p.lying) labelOver(victim, null);
     w.npc.placeNpcAt(victim, w.npc.getClosestPoly(p.lying ? victim.point : p.land, 0.5)); // back in the crowd
@@ -113,7 +127,7 @@ export async function pullOff(
   }
   if (p.drag > 0) await drag(w, p, doable !== null);
   letGo(p); // stood
-  await w.e.wait(graspConfig.secs);
+  if (settle) await w.e.wait(graspConfig.secs);
   return true;
 }
 
@@ -143,6 +157,22 @@ type PullPlan = {
   drag: number;
 };
 
+/**
+ * Whether something on the way from `from` to `to` hangs where `by`'s stoop would pass, e.g. a top bunk over theirs.
+ * Its underside is over `above`, e.g. their bed, and it spans part of `pullConfig.lowSpan`
+ */
+export async function overhangs(
+  w: UseStateRef<WorldState>,
+  by: Npc,
+  from: Geom.VectJson,
+  to: Geom.VectJson,
+  above: number,
+) {
+  const [lo, hi] = pullConfig.lowSpan.map((y) => y * by.heightScale);
+  const cast = await w.e.raycast(from, to).catch(() => null);
+  return cast?.obstacles.some((o) => o.bottom > above && o.bottom < hi && o.top > lo) ?? false;
+}
+
 /** Where `victim`, on `doable`, goes off it, where `by` stands to pull them, and the clips they play. Else it throws */
 async function planPull(
   w: UseStateRef<WorldState>,
@@ -155,7 +185,9 @@ async function planPull(
   const body = chest === undefined ? victim.point : { x: chest.x, y: chest.z };
   const grKey = w.npc.npcToRoom.get(victim.key)?.grKey;
   const beside =
-    doable === null ? by.point : await w.e.besideDoable(body, by.point, grKey, doable, bodyOf(victim), victim.key);
+    doable === null
+      ? by.point
+      : await w.e.besideDoable(body, by.point, grKey, doable, bodyOf(victim), [victim.key, by.key]);
   if (beside == null) throw Error("not pullable");
   if (grKey !== undefined && !roomFor(w, grKey, [by, victim])) throw w.e.roomFull(by); // a full floor they would join
   const { backGap, highBed, sitReach, standReach } = pullConfig;
@@ -561,11 +593,12 @@ function nearerArm(npc: Npc, by: Npc) {
  * Pulled off a bed, `victim` eases from the clip's end into standing at rest, on the floor.
  * The clip's root is off to one side, turned and raised: their origin and facing take it over as it fades, so their body stays put
  */
-async function standFrom(w: UseStateRef<WorldState>, victim: Npc) {
+async function standFrom(w: UseStateRef<WorldState>, victim: Npc, onStand?: (at: Geom.VectJson) => void) {
   const { anim } = victim;
   const chest = victim.group?.getObjectByName("chest")?.getWorldPosition(new THREE.Vector3());
   const hips = victim.group?.getObjectByName("hips")?.getWorldQuaternion(new THREE.Quaternion());
   if (chest === undefined || hips === undefined) return;
+  onStand?.({ x: chest.x, y: chest.z });
   /** Their facing as the clip leaves them: its ahead is `-z` */
   const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(hips);
   const [x0, y0, z0, ry0] = [victim.position.x, victim.position.y, victim.position.z, victim.rotation.y];

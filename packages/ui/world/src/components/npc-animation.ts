@@ -68,6 +68,7 @@ import { newLean, tickLean } from "./npc-lean";
 import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
 import { centreHeld, tickHeld } from "./npc-pair";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
+import { type Palm, tickPalm } from "./npc-touch-face";
 
 const emptyMixer = new THREE.AnimationMixer({} as THREE.Object3D);
 /** Stands in until the gltf loads, and for a clip it lacks */
@@ -248,6 +249,8 @@ export class NpcAnimation {
   clutch = newClutch();
   /** Their hands on another's arm, e.g. pulling them off a bed — see `npc-attack` */
   grasp = null as null | Grasp;
+  /** A palm on another's face — see `npc-touch-face` */
+  palm = null as null | Palm;
   /** Their body over the floor whilst a clip carries it off their origin, e.g. pulled off a bed, else `null` */
   bodyAt = null as null | THREE.Vector3;
   /** Over a corpse, their feet lift — see `npc-over-body` */
@@ -1508,6 +1511,7 @@ export class NpcAnimation {
     // last, so the hand meets the wound where the flinch and stance leave it
     if (this.clutch !== undefined) tickClutch(this.clutch, this, delta);
     tickGrasp(this, delta);
+    tickPalm(this, delta);
 
     const { fadeState: f, face } = this;
     const { colorScale, rotation } = this.npc;
@@ -2090,6 +2094,11 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_haul_grab_victim",
   "attack_fall_back_victim",
   "attack_touch",
+  "attack_touch_left",
+  "attack_touch_low",
+  "attack_touch_low_left",
+  "attack_touch_mid",
+  "attack_touch_mid_left",
   "attack_touch_victim",
   "attack_brace_back_victim",
   "attack_brace_forward_victim",

@@ -134,7 +134,7 @@ export async function stumbleOff(w: UseStateRef<WorldState>, npc: Npc, to: Geom.
 export async function glide(
   w: UseStateRef<WorldState>,
   by: Npc,
-  victim: Npc,
+  victim: { position: THREE.Vector3 },
   contact: number,
   secs: number,
   signal?: AbortSignal,

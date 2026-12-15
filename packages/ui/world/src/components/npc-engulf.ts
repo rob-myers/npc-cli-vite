@@ -2,7 +2,6 @@ import type { UseStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
 import { engulfConfig, ghostConfig, npcMaterialConfig, npcScale, pullConfig } from "../const.npc";
-import { bodyOf } from "../service/corpse-body";
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
@@ -10,6 +9,7 @@ import { whileActing } from "./npc-attack";
 import { type Form, formOf, morph, releasePose, unmorph } from "./npc-morph";
 import { victimKeyOf } from "./npc-pair";
 import { approach, canBeShoved } from "./npc-shove";
+import { walkBeside } from "./npc-touch-face";
 import type { State as WorldState } from "./World";
 
 /**
@@ -75,15 +75,7 @@ async function engulfNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc) {
 /** Walks within leaping reach: beside their seat or bed as a pull would stand, else up to them */
 async function reach(w: UseStateRef<WorldState>, by: Npc, victim: Npc, seat: null | string) {
   if (seat === null) return approach(w, by, victim, engulfConfig.leapFrom);
-  const chest = victim.group?.getObjectByName("chest")?.getWorldPosition(tmpVec);
-  const body = chest === undefined ? victim.point : { x: chest.x, y: chest.z };
-  const grKey = w.npc.npcToRoom.get(victim.key)?.grKey;
-  const beside = await w.e.besideDoable(body, by.point, grKey, seat, bodyOf(victim), victim.key);
-  if (beside == null) throw Error("not engulfable: no room beside them");
-  await w.e.move({ npcKey: by.key, to: beside, shuffle: false }).catch((e) => {
-    if (e instanceof Error && e.message === "paused") throw e; // begun again once resumed
-  });
-  if (by.distanceTo(beside) > engulfConfig.besideSlack) throw Error("out of reach");
+  await walkBeside(w, by, victim, seat, engulfConfig.besideSlack);
 }
 
 /** It leaps into the middle of their body, facing it and shrinking to a point about its feet. Up high, it rises and turns first */
