@@ -45,44 +45,6 @@ export function attachPair(by: Npc, victim: Npc, twist = 0) {
 }
 
 /**
- * Let go before the end, e.g. killed: lowered onto their feet by `key`, they stand back in the crowd.
- * Not if hurt, as a hit plays its own clip
- */
-export async function releasePair(by: Npc, victim: Npc, key: AnimationClipKey) {
-  const { w } = victim;
-  if (victim.anim.hurt === null) {
-    by.anim.setPose(key, { force: true });
-    const until = w.gameTime.now() + by.clips[key].duration;
-    while (w.gameTime.now() < until && victim.anim.attack.pair?.with === by) await w.npc.nextTick();
-  }
-  letGo(by, victim);
-  victim.anim.setPose(victim.anim.restKey, { force: true });
-  victim.anim.setEyes("open");
-  const near = w.npc.getClosestPoly(victim.point, 0.5);
-  if (near.success === true) w.npc.placeNpcAt(victim, near);
-  by.anim.setPose(by.anim.restKey, { force: true });
-}
-
-/**
- * Let go lifeless: the victim lies where the drop left them, as a corpse, else with `faint` unconscious until revived.
- * The drop ends on `die_back`'s last frame, which `restoreDead` lays over where their hips are
- */
-export function dropPair(by: Npc, victim: Npc, faint: boolean) {
-  const before = letGo(by, victim);
-  const { anim } = victim;
-  anim.restoreDead("die_back");
-  // exactly where they lay, whatever the corpse's own fit moved
-  const after = victim.group?.getObjectByName("hips")?.getWorldPosition(tmpRoot);
-  if (before !== null && after !== undefined) victim.position.add(before.sub(after).setY(0));
-  if (faint) {
-    anim.dead = false;
-    anim.attack.downed = { until: Number.POSITIVE_INFINITY };
-  }
-  victim.w.events.next({ key: "npc-hurt", npcKey: victim.key, clip: "die_back", dead: !faint });
-  by.anim.setPose(by.anim.restKey, { force: true });
-}
-
-/**
  * Let go at once, e.g. shot: they stand back in the crowd where they are, unless a hit of their own plays.
  * Unless to `stand`, they are left in the pose they were held in, e.g. to fall from it
  */
@@ -256,4 +218,4 @@ const tmpRoot = new THREE.Vector3();
 const liftRate = 3;
 
 /** The share of a drop (`_drop`) at which its arms let go and the victim falls */
-export const dropLetGo = 0.24;
+const dropLetGo = 0.24;

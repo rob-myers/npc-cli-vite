@@ -837,7 +837,6 @@ export const nervesConfig = {
   ],
 } as const;
 
-/** scp-049's touch, bare skin on skin, and its victim rising a 049-2 (`act … attack:`) — see `docs/scp-attacks.md` */
 /** A right palm laid on the face of one sat or lying — see `npc-touch-face` */
 export const touchFaceConfig = {
   /** Metres from its spot beside their seat or bed it may stand */
@@ -864,33 +863,6 @@ export const touchFaceConfig = {
   closeIn: { share: 0.8, speed: 0.6, most: 0.2 },
   /** Metres from its feet to their cheek, along the floor and scaled with it, beyond which it cannot reach their face */
   reach: 0.85,
-} as const;
-
-export const cureConfig = {
-  /** Seconds it glides into the clip's own gap, turning to them */
-  glideSecs: 0.3,
-  /** Seconds the victim takes to ease into their place, facing it */
-  settleSecs: 0.5,
-  /** Seconds into `attack_touch` its palm meets their cheek: after this, nothing saves them */
-  touchSecs: 0.8,
-  /** Seconds into it that it lets them go, and they fall dead */
-  letGoSecs: 2.1,
-  /** Seconds they lie dead, once landed, before the change starts */
-  riseAfterSecs: 3,
-  /** Seconds they change into a 049-2, lying there */
-  morphSecs: 2.5,
-  /** What they become, chosen by `w.gameTime.random()` so `lockstep` replays it */
-  turnInto: ["scp-049-2a", "scp-049-2b"],
-} as const;
-
-/** scp-049-2's clumsy claw (`act … attack:`): it hurts, nothing more */
-export const clawConfig = {
-  /** Metres past both radii it walks up to */
-  reachGap: 0.25,
-  /** Metres apart, scaled by its width, its hands meet their chest */
-  contactAt: 0.55,
-  /** Seconds into `attack_claw` its hands land */
-  hitSecs: 0.5,
 } as const;
 
 /** A lying clip's timings that drops them off a bed — see `pullConfig.ways` */

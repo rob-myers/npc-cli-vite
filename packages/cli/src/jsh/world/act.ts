@@ -7,6 +7,7 @@ import { graphs } from "./graph";
 import { isSpot, perceive, spotQuery } from "./perception.main";
 import { isPaused, npcQuery, parkedNow, requestDetached, roomOthers } from "./plan.main";
 import { padded, parked } from "./pred";
+import * as scp049 from "./scp/scp-049";
 
 /**
  * An npc acting on the spots about them, until done or killed — see `docs/acts.md`.
@@ -684,9 +685,9 @@ function nudgeFrom(ctx: Ctx, from: unknown, by: number): Geom.VectJson {
 
 /** Each SCP's own attack, by its skin — see `act attack` */
 const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => Promise<void>> = {
-  "scp-049": (w, opts) => w.e.touch(opts),
-  "scp-049-2a": (w, opts) => w.e.claw(opts),
-  "scp-049-2b": (w, opts) => w.e.claw(opts),
+  "scp-049": scp049.touch,
+  "scp-049-2a": scp049.claw,
+  "scp-049-2b": scp049.claw,
   "scp-096": (w, opts) => w.e.maul(opts),
   "scp-106": (w, opts) => w.e.pocketAttack(opts),
 };

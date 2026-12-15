@@ -5,7 +5,8 @@ declare namespace JshCli {
   type ProcessApi = import("../shell/command").ProcessApi;
   type ProcessContext = import("../shell/command").ProcessContext;
 
-  type WorldState = import("@npc-cli/ui__world").WorldState;
+  /** The World's state, a `useStateRef` */
+  type WorldState = import("@npc-cli/util").UseStateRef<import("@npc-cli/ui__world").WorldState>;
 
   interface RunArg<Datum = any> {
     api: ProcessApi & {

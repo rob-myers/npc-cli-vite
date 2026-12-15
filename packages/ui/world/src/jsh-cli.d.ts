@@ -541,6 +541,8 @@ declare namespace JshCli {
 
   type Npc = import("./components/npc").Npc;
 
+  type AnimationClipKey = import("./components/NPCs").AnimationClipKey;
+
   type NpcLast = {
     /** Target ground point */
     dst: MaybeMeta<Geom.VectJson>;

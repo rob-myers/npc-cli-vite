@@ -1,21 +1,31 @@
-import type { UseStateRef } from "@npc-cli/util";
+import {
+  approach,
+  attachPair,
+  canBeShoved,
+  formOf,
+  glide,
+  letGoAt,
+  morph,
+  nextTickOr,
+  pairAtOf,
+  pairOf,
+  pullOff,
+  settlePair,
+  strikeNow,
+  touchFaceNow,
+  unmorph,
+  unpin,
+  whileActing,
+} from "@npc-cli/ui__world/actions";
+import { deathConfig, pullConfig } from "@npc-cli/ui__world/const.npc";
 import * as THREE from "three/webgpu";
-import { clawConfig, cureConfig, deathConfig, pullConfig } from "../const.npc";
-import type { AnimationClipKey } from "./NPCs";
-import type { Npc } from "./npc";
-import { nextTickOr, pullOff, strikeNow, whileActing } from "./npc-attack";
-import { formOf, morph, unmorph } from "./npc-morph";
-import { attachPair, letGoAt, pairAtOf, pairOf, settlePair } from "./npc-pair";
-import { approach, canBeShoved, glide, unpin } from "./npc-shove";
-import { touchFaceNow } from "./npc-touch-face";
-import type { State as WorldState } from "./World";
 
 /**
  * `npcKey`, wearing scp-049's skin, lays a bare hand on `at`'s cheek: they die, then rise a 049-2.
  * Sat or lying, they die where they are, else out of reach it pulls them up first.
  * Once `signal` aborts before the touch lands, e.g. its jsh paused, it lets go, no harm done
  */
-export async function touch(w: UseStateRef<WorldState>, { npcKey, at, signal }: JshCli.TouchOpts) {
+export async function touch(w: JshCli.WorldState, { npcKey, at, signal }: JshCli.TouchOpts) {
   await w.npc.untilLazyClips();
   const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
   if (by === victim) throw Error("cannot touch themself");
@@ -36,19 +46,20 @@ export async function touch(w: UseStateRef<WorldState>, { npcKey, at, signal }: 
 }
 
 /** `npcKey`, a 049-2, lurches up and claws `at`, who is hurt. Once `signal` aborts before it lands, it stops */
-export async function claw(w: UseStateRef<WorldState>, { npcKey, at, signal }: JshCli.ClawOpts) {
+export async function claw(w: JshCli.WorldState, { npcKey, at, signal }: JshCli.ClawOpts) {
   const [by, victim] = await pairOf(w, npcKey, at, "claw", { pull: true, signal });
-  await whileActing(by.anim, clawNow(w, by, victim, signal), victim);
+  const onHit = () => w.events.next({ key: "npc-clawed", npcKey: victim.key, by: by.key });
+  await whileActing(by.anim, strikeNow(w, by, victim, { clip: "attack_claw", ...clawConfig, onHit }, signal), victim);
 }
 
 /** Whether `victim`'s skin is immune to `by`'s, by its meta `immune`, e.g. `immune=scp-049` */
-function immuneTo(w: UseStateRef<WorldState>, victim: Npc, by: Npc) {
+function immuneTo(w: JshCli.WorldState, victim: JshCli.Npc, by: JshCli.Npc) {
   const immune = w.npc.getSkinMeta(victim.skinKey ?? "").immune;
   return typeof immune === "string" && by.skinKey !== null && immune.split(",").includes(by.skinKey);
 }
 
 /** `by` pulls `victim` off their seat or bed, stepping in as they get up, so the touch follows on */
-async function pullUp(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
+async function pullUp(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, signal?: AbortSignal) {
   const gap = touchGap(by);
   const onStand = (to: Geom.VectJson) =>
     void glide(w, by, { position: new THREE.Vector3(to.x, 0, to.y) }, gap, pullConfig.standSecs, signal).catch(() =>
@@ -58,8 +69,8 @@ async function pullUp(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?:
 }
 
 /** `touch` from walking up to them on, mid-attack */
-async function touchNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
-  const clip: AnimationClipKey = "attack_touch";
+async function touchNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, signal?: AbortSignal) {
+  const clip: JshCli.AnimationClipKey = "attack_touch";
   const gap = touchGap(by);
   await approach(w, by, victim, gap);
   if (!canBeShoved(victim)) throw Error("not touchable"); // e.g. hit meanwhile
@@ -90,23 +101,23 @@ async function touchNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal
 }
 
 /** Metres from them `attack_touch` stands it */
-function touchGap(by: Npc) {
+function touchGap(by: JshCli.Npc) {
   const at = pairAtOf(by, "attack_touch");
   if (at === null) throw Error("attack_touch: no victim half");
   return Math.hypot(at.x, at.z);
 }
 
 /** `victim`, sat or lying, dies there, clutching their head */
-function dieInPlace(w: UseStateRef<WorldState>, victim: Npc) {
+function dieInPlace(w: JshCli.WorldState, victim: JshCli.Npc) {
   victim.rejectAll(Error("touched"));
   if (w.phasers?.isArmed(victim.key)) w.phasers.disarm(victim.key);
   const at = victim.position.clone().setY(victim.position.y + 1);
-  const key = `${victim.anim.posture}_pain_head` as AnimationClipKey;
+  const key = `${victim.anim.posture}_pain_head` as JshCli.AnimationClipKey;
   victim.anim.setHurt(key, { part: "head", at, dir: new THREE.Vector3(0, -1, 0), outcome: "kill" });
 }
 
 /** `victim` falls dead, limp, away from `by` */
-function dieLimp(w: UseStateRef<WorldState>, victim: Npc, by: Npc) {
+function dieLimp(w: JshCli.WorldState, victim: JshCli.Npc, by: JshCli.Npc) {
   victim.rejectAll(Error("touched"));
   if (w.phasers?.isArmed(victim.key)) w.phasers.disarm(victim.key);
   const away = new THREE.Vector3(victim.position.x - by.position.x, 0, victim.position.z - by.position.z).normalize();
@@ -119,11 +130,12 @@ function dieLimp(w: UseStateRef<WorldState>, victim: Npc, by: Npc) {
  * Dead `npc`, once landed and a while lain, changes into a 049-2 where they lie, then gets up as one.
  * Dead sat or lying, they change and stay there. On game time, so it outlives the act. Revived or removed meanwhile, it stops
  */
-async function riseAs(w: UseStateRef<WorldState>, npc: Npc, byKey: string) {
+async function riseAs(w: JshCli.WorldState, npc: JshCli.Npc, byKey: string) {
   const into = cureConfig.turnInto[Math.floor(w.gameTime.random() * cureConfig.turnInto.length)];
   const lying = () => w.n[npc.key] === npc && npc.anim.dead;
-  const seated = () => w.npc.npcToDoable[npc.key] != null;
-  while (lying() && npc.anim.fall?.landed !== true && !seated()) await w.npc.nextTick();
+  /** Fallen and not yet landed: else sat or lying at a doable, or sunk where they stood with no room to fall */
+  const falling = () => npc.anim.fall !== null && npc.anim.fall.landed !== true;
+  while (lying() && falling()) await w.npc.nextTick();
   if (lying()) await w.e.wait(cureConfig.riseAfterSecs);
   const form = formOf(w, into);
   const t0 = w.gameTime.now();
@@ -141,8 +153,30 @@ async function riseAs(w: UseStateRef<WorldState>, npc: Npc, byKey: string) {
   w.events.next({ key: "npc-cured", npcKey: npc.key, by: byKey, as: into });
 }
 
-/** `claw` from walking up to them on, mid-attack */
-function clawNow(w: UseStateRef<WorldState>, by: Npc, victim: Npc, signal?: AbortSignal) {
-  const onHit = () => w.events.next({ key: "npc-clawed", npcKey: victim.key, by: by.key });
-  return strikeNow(w, by, victim, { clip: "attack_claw", ...clawConfig, onHit }, signal);
-}
+/** scp-049's touch, bare skin on skin, and its victim rising a 049-2 — see `docs/scp-attacks.md` */
+const cureConfig = {
+  /** Seconds it glides into the clip's own gap, turning to them */
+  glideSecs: 0.3,
+  /** Seconds the victim takes to ease into their place, facing it */
+  settleSecs: 0.5,
+  /** Seconds into `attack_touch` its palm meets their cheek: after this, nothing saves them */
+  touchSecs: 0.8,
+  /** Seconds into it that it lets them go, and they fall dead */
+  letGoSecs: 2.1,
+  /** Seconds they lie dead, once landed, before the change starts */
+  riseAfterSecs: 3,
+  /** Seconds they change into a 049-2, lying there */
+  morphSecs: 2.5,
+  /** What they become, chosen by `w.gameTime.random()` so `lockstep` replays it */
+  turnInto: ["scp-049-2a", "scp-049-2b"],
+} as const;
+
+/** scp-049-2's clumsy claw: it hurts, nothing more */
+const clawConfig = {
+  /** Metres past both radii it walks up to */
+  reachGap: 0.25,
+  /** Metres apart, scaled by its width, its hands meet their chest */
+  contactAt: 0.55,
+  /** Seconds into `attack_claw` its hands land */
+  hitSecs: 0.5,
+} as const;
