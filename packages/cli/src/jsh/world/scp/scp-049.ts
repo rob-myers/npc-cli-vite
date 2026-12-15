@@ -9,7 +9,6 @@ import {
   nextTickOr,
   pairAtOf,
   pairOf,
-  pullOff,
   settlePair,
   strikeNow,
   touchFaceNow,
@@ -17,8 +16,9 @@ import {
   unpin,
   whileActing,
 } from "@npc-cli/ui__world/actions";
-import { deathConfig, pullConfig } from "@npc-cli/ui__world/const.npc";
+import { deathConfig } from "@npc-cli/ui__world/const.npc";
 import * as THREE from "three/webgpu";
+import { placedAt, pullUp } from "./pull-up";
 
 /**
  * `npcKey`, wearing scp-049's skin, lays a bare hand on `at`'s cheek: they die, then rise a 049-2.
@@ -39,7 +39,7 @@ export async function touch(w: JshCli.WorldState, { npcKey, at, signal }: JshCli
     } catch (e) {
       if (!(e instanceof Error && e.message === "out of reach")) throw e;
     }
-    await pullUp(w, by, victim, signal);
+    await pullUp(w, by, victim, touchGap(by), signal);
   }
   if (!canBeShoved(victim)) throw Error("not touchable");
   await whileActing(by.anim, touchNow(w, by, victim, signal), victim);
@@ -58,16 +58,6 @@ function immuneTo(w: JshCli.WorldState, victim: JshCli.Npc, by: JshCli.Npc) {
   return typeof immune === "string" && by.skinKey !== null && immune.split(",").includes(by.skinKey);
 }
 
-/** `by` pulls `victim` off their seat or bed, stepping in as they get up, so the touch follows on */
-async function pullUp(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, signal?: AbortSignal) {
-  const gap = touchGap(by);
-  const onStand = (to: Geom.VectJson) =>
-    void glide(w, by, { position: new THREE.Vector3(to.x, 0, to.y) }, gap, pullConfig.standSecs, signal).catch(() =>
-      unpin(w, by),
-    );
-  await pullOff(w, by, victim, signal, { onStand, settle: false });
-}
-
 /** `touch` from walking up to them on, mid-attack */
 async function touchNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, signal?: AbortSignal) {
   const clip: JshCli.AnimationClipKey = "attack_touch";
@@ -75,8 +65,7 @@ async function touchNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc
   await approach(w, by, victim, gap);
   if (!canBeShoved(victim)) throw Error("not touchable"); // e.g. hit meanwhile
   if (by.isMoving()) by.anim.startIdle({ force: true });
-  const placed = Math.abs(by.distanceTo(victim.point) - gap) < 0.05; // e.g. stepped in as they stood
-  await glide(w, by, victim, gap, placed ? 0 : cureConfig.glideSecs, signal);
+  await glide(w, by, victim, gap, placedAt(by, victim, gap) ? 0 : cureConfig.glideSecs, signal);
   by.anim.setPose(clip, { force: true });
   attachPair(by, victim);
   settlePair(by, victim, clip, cureConfig.settleSecs);

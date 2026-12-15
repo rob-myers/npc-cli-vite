@@ -7,7 +7,6 @@ import {
   lineClear,
   nextTickOr,
   pairAtOf,
-  pullOff,
   settlePair,
   stumbleOff,
   unpin,
@@ -15,6 +14,7 @@ import {
 } from "@npc-cli/ui__world/actions";
 import { crowdConfig, deathConfig, shoveConfig } from "@npc-cli/ui__world/const.npc";
 import * as THREE from "three/webgpu";
+import { placedAt, pullUp } from "./pull-up";
 
 /**
  * `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them dead. Sat or lying, it pulls them off after screaming.
@@ -42,7 +42,7 @@ async function maulNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc,
     try {
       if (w.npc.npcToDoable[victim.key] != null) {
         setRadius(by, radius); // in close to pull them off their seat or bed
-        await pullOff(w, by, victim, signal, { settle: false });
+        await pullUp(w, by, victim, gap, signal);
       } else await sprint(w, by, victim, maulConfig.rageRadius + victim.agentRadius + 0.1, signal); // as near as its wide body goes
       setRadius(by, radius);
       await sprint(w, by, victim, gap, signal);
@@ -51,7 +51,7 @@ async function maulNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc,
     }
     if (!canBeShoved(victim)) throw Error("not maulable"); // e.g. hit meanwhile
     if (by.isMoving()) by.anim.startIdle({ force: true });
-    await glide(w, by, victim, gap, maulConfig.glideSecs, signal);
+    await glide(w, by, victim, gap, placedAt(by, victim, gap) ? 0 : maulConfig.glideSecs, signal);
     by.anim.setPose(clip, { force: true });
     attachPair(by, victim);
     settlePair(by, victim, clip, maulConfig.settleSecs);

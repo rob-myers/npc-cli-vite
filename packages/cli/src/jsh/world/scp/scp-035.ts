@@ -6,13 +6,13 @@ import {
   letGoAt,
   nextTickOr,
   pairAtOf,
-  pullOff,
   settlePair,
   unpin,
   whileActing,
 } from "@npc-cli/ui__world/actions";
 import { deathConfig } from "@npc-cli/ui__world/const.npc";
 import { deltaAngle } from "maath/misc";
+import { placedAt, pullUp } from "./pull-up";
 
 /**
  * `npcKey`, wearing scp-035's mask, takes `at`'s face in its hands and draws it to its own: the mask passes over.
@@ -26,7 +26,9 @@ export async function mask(w: JshCli.WorldState, { npcKey, at, signal }: JshCli.
   if (!wearsMask(by)) throw Error("wears no mask");
   if (wearsMask(victim)) throw Error("already masked");
   await by.anim.attack.acting; // e.g. a shove still following through
-  await pullOff(w, by, victim, signal); // sat or lying, off onto the floor
+  const pairAt = pairAtOf(by, "attack_mask");
+  if (pairAt === null) throw Error("attack_mask: no victim half");
+  await pullUp(w, by, victim, Math.hypot(pairAt.x, pairAt.z), signal); // sat or lying, off onto the floor
   if (!canBeShoved(victim)) throw Error("not maskable");
   await whileActing(by.anim, maskNow(w, by, victim, signal), victim);
 }
@@ -50,7 +52,7 @@ async function maskNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc,
   await approach(w, by, victim, gap);
   if (!canBeShoved(victim)) throw Error("not maskable"); // e.g. hit meanwhile
   if (by.isMoving()) by.anim.startIdle({ force: true });
-  await glide(w, by, victim, gap, maskConfig.glideSecs, signal);
+  await glide(w, by, victim, gap, placedAt(by, victim, gap) ? 0 : maskConfig.glideSecs, signal);
   const { gripSecs, passSecs, decaySecs, limpSecs, grabOver, settleSecs } = maskConfig;
   /** Radians they face off facing it: far off, they are grabbed and turned round first */
   const twist = deltaAngle(by.rotation.y + at.turn, victim.rotation.y);
