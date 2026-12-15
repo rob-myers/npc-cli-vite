@@ -192,6 +192,8 @@ export class Npc {
   clipsFrom: null | string = null;
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
+  /** Their skin's `maxWeapons` meta: how many guns they carry */
+  maxWeapons = 1;
   /**
    * Their skin's lean, drawn up until `until`, which `NPCs`' `syncWallAhead` and jsh `dodgem` set. Else `null`.
    * `calm` and `drawn` are its idle's takes (`syncUprightIdle`), and `upright` the turn between them over any pose (`tickLean`)
@@ -894,6 +896,7 @@ export class Npc {
           : null;
     if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadLazyClips(); // then syncs again
     this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
+    this.maxWeapons = Math.max(1, Math.floor(Number(meta.maxWeapons)) || 1);
     this.skinClips =
       prefix !== null || this.muzzleAvoid === "tuck"
         ? mapValues(base, (clip, key) => {

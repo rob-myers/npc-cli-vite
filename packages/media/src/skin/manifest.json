@@ -8,7 +8,8 @@
         "skinKey": "chaos-0",
         "muzzleAvoid": "tuck",
         "prefix": "chaos",
-        "noEyes": true
+        "noEyes": true,
+        "maxWeapons": 2
       },
       "url": "https://namemc.com/skin/73c9ab816d77b3b9",
       "svgPath": "skin/chaos-0.svg"
@@ -21,7 +22,8 @@
         "skinKey": "chaos-1",
         "muzzleAvoid": "tuck",
         "prefix": "chaos",
-        "noEyes": true
+        "noEyes": true,
+        "maxWeapons": 2
       },
       "url": "https://namemc.com/skin/cffd94eb8cc74d2a",
       "svgPath": "skin/chaos-1.svg"
@@ -34,7 +36,8 @@
         "skinKey": "chaos-2",
         "muzzleAvoid": "tuck",
         "prefix": "chaos",
-        "noEyes": true
+        "noEyes": true,
+        "maxWeapons": 2
       },
       "url": "https://namemc.com/skin/464a4c7bfdef2f46",
       "svgPath": "skin/chaos-2.svg"
@@ -268,7 +271,8 @@
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
         "noEyes": true,
-        "immune": "scp-049"
+        "immune": "scp-049",
+        "maxWeapons": 2
       },
       "url": "https://namemc.com/skin/543f56fb2b80fc9a",
       "svgPath": "skin/mtf-0.svg"
@@ -282,6 +286,7 @@
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
         "immune": "scp-049",
+        "maxWeapons": 2,
         "eyes": {"open": [1, 4, 2, 1], "pupil": [2, 4, 1, 1]}
       },
       "url": "https://namemc.com/skin/e4d405deeb9ce415",
@@ -296,7 +301,8 @@
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
         "noEyes": true,
-        "immune": "scp-049"
+        "immune": "scp-049",
+        "maxWeapons": 2
       },
       "url": "https://namemc.com/skin/c447b8bcb6c785c0",
       "svgPath": "skin/mtf-2.svg"

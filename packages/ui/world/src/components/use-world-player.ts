@@ -68,8 +68,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if ((held === false || posture !== "stand") && face.aim === state.pointerAim) face.aim = null;
         // a strafe that ends mid-move goes on until the move keys change, else they turn and walk off
         const keys = [..."wasd"].filter((key) => w.view.keysDown.has(key)).join("");
-        if (w.guns?.isArmed(state.key) === true || (state.strafe && free && posture === "stand"))
-          state.strafeLatch = keys || null;
+        const raised = w.guns?.isArmed(state.key) === true || w.guns?.swapping.has(state.key) === true;
+        if (raised || (state.strafe && free && posture === "stand")) state.strafeLatch = keys || null;
         // let go, it holds only whilst they come to a stop (`""`): any press then ends it, the same key too
         else if (keys === "" && state.strafeLatch !== null) state.strafeLatch = npc.isMoving() ? "" : null;
         else if (state.strafeLatch !== keys) state.strafeLatch = null;
@@ -176,6 +176,12 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (held !== undefined && reach <= far.reach) return; // along the line it holds, it only extends
         state.look.far = { ...far, reach, angle: bearing, from: { x, z }, landed: true, doors, out };
         w.r3f?.invalidate();
+      },
+      chooseGun(i) {
+        const def = w.e.gunsOf(state.key)[i];
+        if (def === undefined || w.guns?.choose(state.key, def.key) !== true) return;
+        w.hud?.update();
+        w.view.forceUpdate();
       },
       dragLookTowards(clientX, clientY) {
         state.lookTowards(clientX, clientY);
@@ -348,13 +354,11 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       eKey(repeat) {
         if (repeat === true) {
           // a long press, raised: a reload, once, and its release lowers nothing
-          if (state.eHold === null || state.eHold.reloaded) return;
-          state.eHold.reloaded = true;
-          if (w.guns?.reload(state.key) === false) {
-            const had = w.guns.roundsOf(state.key);
-            w.hud?.say(had === null ? "no gun" : had.rounds >= had.capacity ? "already loaded" : "no ammo");
+          if (state.eHold?.reloaded === false) {
+            state.eHold.reloaded = true;
+            w.guns?.reload(state.key);
           }
-          return;
+          return state.sayRounds(); // whilst held
         }
         // raised, it is decided on release or repeat. Else drawn at once
         if (w.guns?.isArmed(state.key) === true) return void (state.eHold = { reloaded: false });
@@ -399,6 +403,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           state.lookCodes.add(e.code);
           return state.lookByKeys();
         }
+        // a weapon slot: the gun in hand holsters, and theirs drawn
+        if (gunSlotCodes.has(e.code)) return state.chooseGun(Number(e.code.slice(-1)) - 1);
         if (e.code === "KeyQ") state.togglePsi();
         else return;
         w.hud?.update();
@@ -648,6 +654,29 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         };
         fire();
       },
+      sayRounds() {
+        const had = w.guns?.roundsOf(state.key);
+        if (had == null) return;
+        const infinite = w.debug?.hudDebugShown.includes("ammo") === true;
+        const progress = w.guns.reloadOf(state.key);
+        const loading = Math.min(had.capacity - had.rounds, infinite ? Number.POSITIVE_INFINITY : had.spare);
+        const rounds = had.rounds + (progress === null ? 0 : progress * loading);
+        const continuous = gunConfig[had.kind].fire === "continuous";
+        const count = infinite
+          ? "∞"
+          : continuous
+            ? `${rounds.toFixed(1)}s/${had.capacity}s`
+            : `${Math.floor(rounds)}/${had.capacity}`;
+        const why =
+          progress !== null
+            ? "reloading "
+            : had.rounds >= had.capacity
+              ? "loaded "
+              : had.spare <= 0 && !infinite
+                ? "no ammo "
+                : "";
+        w.hud?.say(`${why}${count}`);
+      },
       sayNoShot() {
         const why = w.guns?.whyNoShot(state.key) ?? null;
         if (why !== null)
@@ -878,10 +907,14 @@ export type State = {
   onKeyDown(e: KeyboardEvent): void;
   /** `c` down, or its repeat: standing it crouches half. Crouched, its long press toggles half and full */
   crouchKey(repeat: boolean): void;
+  /** Their `i`th gun drawn in place of the one in hand, raised if it was */
+  chooseGun(i: number): void;
   /** `e` down, or its repeat: lowered it draws. Raised, a tap lowers it on release, and a long press reloads */
   eKey(repeat: boolean): void;
   /** `e` held down whilst raised: let go before it reloads, it lowers */
   eHold: null | { reloaded: boolean };
+  /** Says on the bar their gun's rounds and clip size, as `e` held does: climbing whilst it reloads */
+  sayRounds(): void;
   /** Says on the bar why no shot left, and returns it: blocked, empty or reloading */
   sayNoShot(): null | "blocked" | "empty" | "reloading";
   /** `m` let go ends an autofire. Space let go ends the aim and the far look. `c` let go untoggled stands them */
@@ -955,3 +988,6 @@ function isLookTarget(meta: Meta, sat: boolean) {
 function finiteOrNull(n: null | number) {
   return Number.isFinite(n) ? n : null;
 }
+
+/** The keys picking a weapon slot, by `code`: `1` to `9` */
+const gunSlotCodes = new Set(Array.from({ length: 9 }, (_, i) => `Digit${i + 1}`));

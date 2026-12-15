@@ -22,8 +22,8 @@ import {
 import "./world-hud.css";
 import { deltaAngle } from "maath/misc";
 import { AnimatePresence, type MotionValue, motion, useDragControls, useMotionValue } from "motion/react";
-import { memo, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { type AmmoKind, ammoCarry, gunConfig, type ItemKind } from "../const.env";
+import { memo, useContext, useEffect, useReducer, useRef, useState } from "react";
+import { type AmmoKind, ammoCarry, type ItemKind } from "../const.env";
 import { type GunIconKey, gunIconConfig, gunIcons, gunStowedIcons } from "../service/gun-icon";
 import { beamStyles, defaultLook, type GunLook } from "../service/gun-look";
 import { type GunKind, gunColors, isGunKind } from "../service/gun-model";
@@ -187,15 +187,21 @@ export default function WorldHud() {
         if (e.button !== 2 || !e.currentTarget.contains(target) || target.closest("[data-menu]") !== null) return;
         w.view.forwardPointer(e);
       },
+      pressGun(i) {
+        const { key } = w.player;
+        const def = w.e.gunsOf(key)[i];
+        if (def !== undefined && def.key !== w.e.gunOf(key)?.key) return void w.guns?.choose(key, def.key);
+        // stowed, a press draws it lowered
+        if (w.guns?.isStowed(key) === true) w.guns.unstow(key);
+        else w.player.toggleArm();
+      },
       persistY() {
         store.patch(state.isColumn() ? { hudColumnY: state.y.get() } : { hudY: state.y.get() });
       },
       press(index) {
         if (w.client === true) return;
         if (index === 0) w.player.togglePsi();
-        // stowed, a press draws it lowered
-        else if (index === 1 && w.guns?.isStowed(w.player.key) === true) w.guns.unstow(w.player.key);
-        else if (index === 1) w.player.toggleArm();
+        else if (index === 1 || index < 0) state.pressGun(index === 1 ? 0 : -index);
         else if (index > 2) {
           const def = state.getItems()[index - 3];
           if (def === undefined) return;
@@ -226,7 +232,7 @@ export default function WorldHud() {
       say(notice) {
         window.clearTimeout(state.noticeTimer);
         state.noticeTimer = window.setTimeout(() => state.set({ notice: null }), noticeMs);
-        state.set({ notice });
+        if (state.notice !== notice) state.set({ notice }); // the same again only stays longer
       },
       syncCompass() {
         const { compassEl: el } = state;
@@ -429,7 +435,11 @@ export default function WorldHud() {
   const heldDoors = w.e.getHeldDoors(playerKey) ?? [];
   const keyCount = heldDoors.length;
   const psiOn = w.e.isPsiRaised();
-  const gunKind = w.e.gunOf(playerKey)?.meta?.item as undefined | GunKind;
+  const gunDef = w.e.gunOf(playerKey);
+  const gunKind = gunDef?.meta?.item as undefined | GunKind;
+  const guns = w.e.gunsOf(playerKey);
+  /** Their slots go weakest first, the one in hand among them */
+  const handIndex = Math.max(0, guns.indexOf(gunDef as Geomorph.DecorDef));
   /** Their spare ammo by kind, a slot each */
   const spares = w.e.carried[playerKey]?.ammo ?? {};
   const hasGun = gunKind !== undefined;
@@ -537,6 +547,26 @@ export default function WorldHud() {
           )}
         </div>
       </Tip>
+    );
+  };
+  /** Another gun they carry, holstered: a press draws it in place of the one in hand */
+  const holsteredSlot = (def: Geomorph.DecorDef, i: number) => {
+    const kind = def.meta?.item as GunKind;
+    return slot(
+      gunSlotOf(i),
+      {
+        title: `${kind} (holstered)`,
+        hotkey: `${i + 1}`,
+        had: true,
+        active: false,
+        plain: true,
+        drop: def.key,
+        menu: [
+          { label: "draw", run: () => w.guns?.choose(playerKey, def.key) },
+          { label: "drop", run: () => state.drop(def.key) },
+        ],
+      },
+      <GunIcon armed={false} stowed locked={false} dead={false} kind={kind} />,
     );
   };
 
@@ -675,15 +705,16 @@ export default function WorldHud() {
               { title: "psi", hotkey: "q", had: w.e.hasItem(playerKey, "psi"), active: psiOn, plain: true },
               <BrainIcon firing={psiOn} paused={w.disabled} />,
             )}
+            {guns.map((def, i) => i < handIndex && holsteredSlot(def, i))}
             {slot(
-              1,
+              gunSlotOf(handIndex),
               {
                 title: `${gunKind ?? "gun"}${dead ? " (deactivated)" : stowed ? " (stowed)" : ""}`,
-                hotkey: "e",
+                hotkey: guns.length > 1 ? `e, ${handIndex + 1}` : "e",
                 had: hasGun,
                 active: armed,
                 plain: true,
-                drop: gunKind,
+                drop: gunDef?.key,
                 onLong: hasGun && !stowed ? () => w.guns?.stow(playerKey) : undefined,
                 // dropped without drawing it first, and with the phaser debug its look
                 menu:
@@ -696,7 +727,7 @@ export default function WorldHud() {
                           label: "reload",
                           run: () => w.guns?.reload(playerKey) === false && state.say("cannot reload"),
                         },
-                        { label: "drop", run: () => state.drop(gunKind) },
+                        { label: "drop", run: () => state.drop(gunDef?.key as string) },
                         ...(w.debug?.hudDebugShown.includes("phaser") === true ? state.lookMenu() : []),
                       ]
                     : undefined,
@@ -709,10 +740,10 @@ export default function WorldHud() {
                   dead={dead}
                   kind={gunKind ?? "phaser"}
                 />
-                {gunKind !== undefined && <GunRoundsBadge playerKey={playerKey} kind={gunKind} />}
                 {column === false && forceShot}
               </>,
             )}
+            {guns.map((def, i) => i > handIndex && holsteredSlot(def, i))}
             {column === true && forceShot}
             {slot(
               2,
@@ -1454,51 +1485,8 @@ const ItemIcon = memo(function ItemIcon({ kind }: { kind: ItemKind | "keychain" 
 });
 
 /** Their gun's rounds and spares at the slot's corner, red when empty, and a bar filling whilst it reloads */
-function GunRoundsBadge({ playerKey, kind }: { playerKey: string; kind: GunKind }) {
-  const w = useContext(WorldContext);
-  const countRef = useRef<HTMLSpanElement>(null);
-  /** Writes the count: a shot spends a round without a render */
-  const syncCount = () => {
-    const [el, had] = [countRef.current, w.guns?.roundsOf(playerKey)];
-    if (el === null || had == null) return;
-    const infinite = w.debug?.hudDebugShown.includes("ammo") === true;
-    const rounds = gunConfig[kind].fire === "continuous" ? `${had.rounds.toFixed(1)}s` : had.rounds;
-    el.textContent = infinite ? "∞" : `${rounds}|${Math.floor(had.spare)}`;
-    const empty = had.rounds === 0 && !infinite;
-    el.classList.toggle("text-red-400", empty);
-    el.classList.toggle("text-white", !empty);
-  };
-  useLayoutEffect(syncCount);
-  useEffect(() => {
-    const sub = w.events.subscribe({
-      next(e) {
-        if (e.key === "gun-fired" && e.by === playerKey) syncCount();
-      },
-    });
-    return () => sub.unsubscribe();
-  }, [playerKey, kind]);
-  const had = w.guns?.roundsOf(playerKey);
-  if (had == null) return null;
-  const progress = w.guns.reloadOf(playerKey);
-  const secs = w.guns.reloading.get(playerKey)?.secs ?? 0;
-  return (
-    <>
-      <span
-        ref={countRef}
-        className="pointer-events-none absolute right-0.5 top-0 font-mono text-[11px] font-bold leading-none text-white [text-shadow:0_0_2px_#000,0_0_2px_#000]"
-      />
-      {progress !== null && (
-        <motion.span
-          key={kind}
-          className="pointer-events-none absolute bottom-0 left-1 right-1 h-0.5 origin-left rounded bg-yellow-200/80"
-          initial={{ scaleX: progress }}
-          animate={{ scaleX: 1 }}
-          transition={{ duration: (1 - progress) * secs, ease: "linear" }}
-        />
-      )}
-    </>
-  );
-}
+/** A gun slot's index: their first gun's `1`, apart from items, any other's negative */
+const gunSlotOf = (i: number) => (i === 0 ? 1 : -i);
 
 /** The gun `Guns` draws, by its kind, its boxes turned a little towards us (`gen-gun-icon`), and whilst `locked` its beam */
 const GunIcon = memo(function GunIcon({
@@ -1903,8 +1891,10 @@ export type State = {
   getToasts(): (HudToast & { key: string })[];
   /** The hud-toasts kept over the bar. A raised phaser strafes them too, which only lowering it ends */
   getKept(): Kept[];
-  /** As a click on that slot, from `0`: psi, phaser, keys, then items */
+  /** As a click on that slot, from `0`: psi, gun, keys, then items. Any other gun's is negative (`gunSlotOf`) */
   press(index: number): void;
+  /** As a click on their `i`th gun's slot: another is drawn in its place, else as `e` */
+  pressGun(i: number): void;
   /** Options jsh added to the bar's options menu, by key */
   options: Map<string, () => HudOption>;
   removeToast(key: string): void;

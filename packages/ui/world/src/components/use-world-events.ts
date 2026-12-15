@@ -19,7 +19,7 @@ import {
 import type { AStarSearchResult } from "../pathfinding/AStar";
 import { bodyOf, type CorpseBody } from "../service/corpse-body";
 import { pipelinesSettled } from "../service/defer-pipelines";
-import { isGunKind } from "../service/gun-model";
+import { type GunKind, gunKinds, isGunKind } from "../service/gun-model";
 import { helper } from "../service/helper";
 import { probeWebRtcWhenIdle } from "../service/net-signaling";
 import { rayPolyline, raysDebug, type ShownRay } from "../service/rays-overlay";
@@ -352,7 +352,15 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         void run().finally(() => state.handling.delete(npcKey));
       },
       gunOf(npcKey) {
-        return state.carried[npcKey]?.items.find((def) => isGunKind(def.meta?.item));
+        const had = state.carried[npcKey];
+        // read each frame: no array made
+        return had?.items.find((def) => def.key === had.hand && isGunDef(def)) ?? had?.items.find(isGunDef);
+      },
+      gunsOf(npcKey) {
+        const guns = state.carried[npcKey]?.items.filter(isGunDef) ?? [];
+        return guns.sort(
+          (a, b) => gunKinds.indexOf(a.meta?.item as GunKind) - gunKinds.indexOf(b.meta?.item as GunKind),
+        );
       },
       hasItem(npcKey, name) {
         const had = state.carried[npcKey];
@@ -367,7 +375,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       hasRoomFor(npcKey, kind) {
         const items = state.carried[npcKey]?.items ?? [];
         if (kind === "ammo") return true; // spare, apart from items
-        if (isGunKind(kind)) return items.every((def) => isGunKind(def.meta?.item) === false);
+        if (isGunKind(kind)) return state.gunsOf(npcKey).length < (w.n?.[npcKey]?.maxWeapons ?? 1);
         return items.filter((def) => isGunKind(def.meta?.item) === false).length < inventoryConfig.maxCarried;
       },
       isPsiRaised(npcKey = w.player.key) {
@@ -1581,6 +1589,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.view?.update(); // hides "compiling shaders"
         void probeWebRtcWhenIdle().then(() => w.menu.update?.()); // its peers would stall the boot
       },
+      setHand(npcKey, decorKey) {
+        const had = state.carried[npcKey];
+        if (had === undefined || state.gunsOf(npcKey).some((def) => def.key === decorKey) === false) return false;
+        had.hand = decorKey;
+        state.onCarriedChange(npcKey);
+        return true;
+      },
       setNpcLit(npc, next = npc.lit === false) {
         if (npc.key === w.player.key) {
           return;
@@ -1921,7 +1936,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (def === undefined || npc === undefined || inventoryConfig.kinds.includes(kind) === false) return false;
         if (def.type !== "quad" && def.type !== "point") return false;
         if (state.hasRoomFor(npcKey, kind) === false) {
-          if (npcKey === w.player.key) w.hud?.say(isGunKind(kind) ? "already have one" : "inventory full");
+          const most = w.n?.[npcKey]?.maxWeapons ?? 1;
+          const full = isGunKind(kind) ? (most === 1 ? "already have one" : `already have ${most}`) : "inventory full";
+          if (npcKey === w.player.key) w.hud?.say(full);
           return false;
         }
         const ammo = kind === "ammo" ? ammoOf(def.meta?.ammo) : null;
@@ -2200,8 +2217,12 @@ export type State = {
   /** Revokes `psi`, or takes an item of theirs away outright, never put down — `false` if they have none */
   revokeItem(npcKey: string, name: "psi" | ItemKind): boolean;
   hasItem(npcKey: string, name: "psi" | ItemKind): boolean;
-  /** The gun they carry, if any: its item's def */
+  /** The gun in their hand, else their first, if any: its item's def */
   gunOf(npcKey: string): undefined | Geomorph.DecorDef;
+  /** Every gun they carry, weakest first (`gunKinds`) */
+  gunsOf(npcKey: string): Geomorph.DecorDef[];
+  /** Puts the gun `decorKey` of theirs in hand, as is: see `w.guns.choose` — `false` if they have none */
+  setHand(npcKey: string, decorKey: string): boolean;
   /** A new move's id, counting `npc`'s moves begun, for `moveOverridden` */
   getMoveId(npc: Npc): number;
   /** They shake their head, as a full room is not to be entered. Then the error to throw */
@@ -2214,7 +2235,7 @@ export type State = {
   setPsi(active: boolean, ...npcKeys: string[]): void;
   /** Whether their hand is at their temple. The player's, by default */
   isPsiRaised(npcKey?: string): boolean;
-  /** One phaser, and `inventoryConfig.maxCarried` of the rest */
+  /** Their skin's `maxWeapons` guns, and `inventoryConfig.maxCarried` of the rest */
   hasRoomFor(npcKey: string, kind: ItemKind): boolean;
   onCarriedChange(npcKey: string): void;
   persistCarried(): void;
@@ -2622,3 +2643,6 @@ const noDoors: ReadonlySet<Geomorph.GmDoorKey> = new Set();
 
 /** Pipelines settling slower than this were compiled afresh, so the GPU is cold */
 const coldSettleMs = 500;
+
+/** Whether a carried item is a gun */
+const isGunDef = (def: Geomorph.DecorDef) => isGunKind(def.meta?.item);

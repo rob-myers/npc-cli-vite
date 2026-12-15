@@ -526,7 +526,7 @@ A gun's look is its kind, and its beam's style and colour (`GunLook`, `service/g
 
 ## Gun kinds
 
-Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightning` (`gunKinds`, `service/gun-model.ts`). Each carries one gun: jsh `give pistol to:rob` swaps theirs.
+Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightning` (`gunKinds`, `service/gun-model.ts`). Each carries `maxWeapons` guns, one in hand (`docs/inventory.md`, Weapon slots).
 
 | kind | look | hands | fires |
 | --- | --- | --- | --- |

@@ -21,7 +21,7 @@ export function spendRound(w: UseStateRef<WorldState>, npcKey: string, amount = 
   if (isInfiniteAmmo(w)) return true;
   const def = w.e.gunOf(npcKey) as Geomorph.DecorDef;
   def.meta = { ...def.meta, rounds: roundedOf(Math.max(0, had.rounds - amount)) };
-  w.e.persistCarried(); // no rerender nor event: the bar's badge updates on `gun-fired`
+  w.e.persistCarried(); // saved, with no rerender nor `carried` event
   return true;
 }
 

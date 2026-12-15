@@ -122,6 +122,8 @@ export default function Guns() {
       stowed: new Set(),
       holstering: new Map(),
       reloading: new Map(),
+      inHand: new Map(),
+      swapping: new Set(),
       decide: null,
       pale: false,
       tickedSecs: w.gameTime.now(),
@@ -178,6 +180,7 @@ export default function Guns() {
         if (holster?.stow === true) state.cancelHolster(npcKey);
         else if (state.stowed.has(npcKey) && state.canHolster(npcKey))
           return state.unstow(npcKey, () => state.arm(npcKey, opts));
+        state.swapping.delete(npcKey);
         const arm = state.ensure(npcKey);
         state.drawAtOnce(npcKey); // drawn again
         arm.target =
@@ -449,6 +452,7 @@ export default function Guns() {
       },
       stow(...npcKeys) {
         for (const npcKey of npcKeys) {
+          state.swapping.delete(npcKey);
           if (state.holstering.get(npcKey)?.stow === true) continue; // on its way already
           state.cancelHolster(npcKey); // being drawn, it goes back unseen
           // to the hip first, still in hand: stowed once there (`holstered`)
@@ -458,6 +462,37 @@ export default function Guns() {
           anim?.setNearWall(anim.wall.near, anim.wall.room); // an arm a wall drew in lets go
         }
         state.disarm(...npcKeys); // its `sync` lowers the arm, even if already lowered
+      },
+      choose(npcKey, decorKey) {
+        const had = w.e.gunOf(npcKey);
+        if (had === undefined || had.key === decorKey) return false;
+        if (w.e.gunsOf(npcKey).some((def) => def.key === decorKey) === false) return false;
+        const raised = state.isArmed(npcKey);
+        const holster = state.holstering.get(npcKey);
+        state.reloading.delete(npcKey);
+        const draw = () => {
+          w.e.setHand(npcKey, decorKey);
+          state.unstow(npcKey, raised ? () => state.arm(npcKey) : undefined);
+        };
+        // holstered, it is drawn
+        if ((holster?.stow ?? state.stowed.has(npcKey)) === false) state.stow(npcKey);
+        if (raised) state.swapping.add(npcKey); // they strafe on meanwhile
+        const stowing = state.holstering.get(npcKey);
+        if (stowing?.stow === true) stowing.then = draw;
+        else draw(); // at once, e.g. sat
+        return true;
+      },
+      syncHand(npcKey) {
+        const [was, key] = [state.inHand.get(npcKey), w.e.gunOf(npcKey)?.key];
+        if (key === undefined) state.inHand.delete(npcKey);
+        else state.inHand.set(npcKey, key);
+        if (was === undefined || key === undefined || was === key) return;
+        // the one in hand went, e.g. dropped: the gun left them stays holstered
+        if (w.e.gunsOf(npcKey).some((def) => def.key === was) === false) {
+          state.disarm(npcKey);
+          state.stowAtOnce(npcKey);
+          state.sync();
+        }
       },
       stowAtOnce(npcKey) {
         if (state.stowed.has(npcKey) === false) w.events.next({ key: "gun-stowed", npcKey, stowed: true });
@@ -1308,6 +1343,8 @@ export default function Guns() {
       wieldFacing(npc, arm, target, free) {
         const { anim } = npc;
         const { armed } = arm;
+        /** Raised, or swapping one raised gun for another */
+        const held = armed === true || state.swapping.has(npc.key);
         const sat = anim.posture === "sit";
         const lain = anim.posture === "lie";
         // the aim — only ours, so a look still turns them: at the target, else held so a move strafes
@@ -1324,7 +1361,7 @@ export default function Guns() {
                 ? null
                 : { x: heldAt.x, y: heldAt.z };
         // lowered, on no one: no aim nor turn of ours to keep or let go
-        if (armed === false && lockAt === null && arm.ownAim == null && arm.ownTurn !== true) return heldAt;
+        if (held === false && lockAt === null && arm.ownAim == null && arm.ownTurn !== true) return heldAt;
         if (sat === true) {
           // sat they turn their head, not round: and only ours to put back
           if (face.aim !== null && face.aim === arm.ownAim) face.aim = arm.ownAim = null;
@@ -1338,8 +1375,7 @@ export default function Guns() {
           /** On a move told not to strafe, whose forward gait a held aim would slide */
           const forwardOnly = npc.isMoving() && anim.strafe !== true && anim.strafeFollowsAim !== true;
           if (lockAt !== null) arm.lockAim.at = bearingPast(npc, lockAt, arm.muzzleRight);
-          face.aim = arm.ownAim =
-            lockAt !== null ? arm.lockAim : armed === true && forwardOnly === false ? heldAim : null;
+          face.aim = arm.ownAim = lockAt !== null ? arm.lockAim : held && forwardOnly === false ? heldAim : null;
         }
         return heldAt;
       },
@@ -1668,7 +1704,8 @@ export default function Guns() {
         if (e.key === "door-open" || e.key === "door-closed") state.markDirty();
         else if (e.key === "door-closing") state.doorClosing(e.gdKey);
         // whoever carries one has it in hand: on taking one up, standing up, or arriving
-        else if (e.key === "carried" || e.key === "npc-do" || e.key === "spawned") state.hold(e.npcKey);
+        if (e.key === "carried") state.syncHand(e.npcKey);
+        if (e.key === "carried" || e.key === "npc-do" || e.key === "spawned") state.hold(e.npcKey);
         if (e.key === "spawned" && e.spawns > 1) state.respawned(e.npcKey);
         else if (e.key === "spawned-many") e.npcKeys.forEach(state.hold);
         // paused, an arm raised before the rest arrived never looks again
@@ -1794,6 +1831,10 @@ export type State = GunUniforms & {
   holstering: Map<string, { stow: boolean; at: number; then: null | (() => void) }>;
   /** By npcKey: a reload under way, since game `since`, taking `secs` */
   reloading: Map<string, { since: number; secs: number }>;
+  /** By npcKey: the key of the gun last seen in hand — see `syncHand` */
+  inHand: Map<string, string>;
+  /** By npcKey: swapping a raised gun for another (`choose`), facing kept so they strafe on */
+  swapping: Set<string>;
   /** Gives them up to `count` spare rounds of `ammo`, as far as `ammoCarry` lets them: how many */
   addAmmo(npcKey: string, ammo: AmmoKind, count: number): number;
   /** Puts all their spare `ammo` down as one case: `false` if none, or nowhere to */
@@ -1876,6 +1917,10 @@ export type State = GunUniforms & {
   steady(npcKey: string, on: boolean): void;
   /** Puts it away: lowered, and the gun gone from their hand at once until drawn again by `arm` or `unstow` */
   stow(...npcKeys: string[]): void;
+  /** Holsters the gun in hand and draws their gun `decorKey`, raised if the other was — `false` if in hand or not theirs */
+  choose(npcKey: string, decorKey: string): boolean;
+  /** Once the gun in hand is gone, another they carry is holstered */
+  syncHand(npcKey: string): void;
   /** Carried but put away by `stow` */
   isStowed(npcKey: string): boolean;
   /** Puts it away now, unseen at once */

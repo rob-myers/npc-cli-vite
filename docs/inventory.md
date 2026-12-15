@@ -25,7 +25,7 @@ nor guns are mirrored.
 | slot | shows | a press |
 | --- | --- | --- |
 | psi, `q` | faded unless granted; its neurons fire whilst on | `w.player.togglePsi()` |
-| gun, `e` | its kind's icon, faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on. Its rounds and spares at its corner (`6|16`, red at 0, `∞` with infinite ammo), and a bar filling whilst it reloads (`GunRoundsBadge`). A shot spends a round without a carried change, so nothing rerenders: the badge writes its count on `gun-fired` | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.guns.disarm`), the gun still in hand. `w.guns.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `gunStowedIcon`), and a press then draws it lowered (`w.guns.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). Space held aims, and `m` fires (lowered, Space is a far look), see Targeting in `docs/combat.md` |
+| gun, `e` | its kind's icon, faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on. `e` held shows its rounds and clip size in the bar's notice, e.g. `reloading 7/10`, climbing as it reloads (`sayRounds`). A shot spends a round without a carried change, so nothing rerenders | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.guns.disarm`), the gun still in hand. `w.guns.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `gunStowedIcon`), and a press then draws it lowered (`w.guns.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). Space held aims, and `m` fires (lowered, Space is a far look), see Targeting in `docs/combat.md` |
 | keys | how many doors they hold keys to | nothing; right-click splits a key off |
 | items | what else they carry, at most `inventoryConfig.maxCarried` | selects it, or lets it go |
 
@@ -156,7 +156,8 @@ give phaser to:rob
 take rob item:phaser # gone outright, as `drop` puts it down
 take phaser from:rob
 drop rob items:phaser
-give shotgun to:rob   # one gun each: it takes the place of theirs
+give shotgun to:rob   # held holstered if they have room, else in place of the one in hand
+wield rob 2           # their second gun drawn, as key 2 does, also `wield rob shotgun`
 give laser to:rob     # a fitting for their gun
 give phaser to:kate,rob   # several, also to:"kate rob" or to:$( echo medic-{0..5} )
 inventory rob         # items, door keys, the gun's look, laser and frequencies
@@ -196,6 +197,16 @@ ammo rob        # its rounds, capacity and spares
 ammo infinite   # and `ammo finite`
 pick 1 | decor type:quad img:ammo-shell meta:'{ item: "ammo", ammo: "shell", count: 5, h: 0.06 }' y3d:0.06
 ```
+
+## Weapon slots
+
+A skin's `maxWeapons` meta says how many guns its wearer carries (`npc.maxWeapons`, default 1). The mtf and chaos skins carry 2.
+
+- `w.e.gunsOf(npcKey)` lists them weakest first, by `gunKinds`, so `1` is always the weakest. One is in hand, `Carried.hand`, else the first (`w.e.gunOf`). The rest are holstered, not drawn.
+- The bar has a slot per gun, in that order. The one in hand keeps `e`. A holstered one shows muzzle down with its own count, and a press or its key draws it.
+- `1` to `9` (by `e.code`) pick a slot: the gun in hand holsters and the chosen one is drawn, raised if the other was (`w.guns.choose`). The slot in hand does nothing. Swapping a raised gun, they keep their facing, so a move strafes on (`w.guns.swapping`).
+- At `maxWeapons`, taking another gun is refused: "already have one", else "already have 2".
+- Once the gun in hand is gone, e.g. dropped, the one left them stays holstered (`w.guns.syncHand`).
 
 ## The phaser
 

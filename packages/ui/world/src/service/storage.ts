@@ -170,7 +170,13 @@ const defaultWorldSettings: WorldSettings = {
 
 /** What an npc has: the defs of the decor they took, and psi if granted */
 /** What they carry: items, `psi`, and spare `ammo` by kind */
-export type Carried = { items: Geomorph.DecorDef[]; psi?: true; ammo?: Partial<Record<AmmoKind, number>> };
+export type Carried = {
+  items: Geomorph.DecorDef[];
+  psi?: true;
+  ammo?: Partial<Record<AmmoKind, number>>;
+  /** The key of the gun in hand, else their first */
+  hand?: string;
+};
 
 /** What a World's npcs carry, as saved: spare ammo saved under a gun's name, e.g. `rifle`, is moved to its kind */
 export function readCarried(worldKey: string) {

@@ -2,6 +2,7 @@
  * Each gun's boxes in the right forearm's frame: `+x` up whilst aiming, `-y` out of the muzzle, the fist ending at `y` `-0.37`.
  * Model units. Drawn by `gun-model.shader.ts`, projected into the hud's icons by `gen-gun-icon`. Three-free
  */
+/** Weakest first: a carrier's weapon slots go in this order */
 export const gunKinds = ["phaser", "pistol", "smg", "shotgun", "rifle", "lightning"] as const;
 export type GunKind = (typeof gunKinds)[number];
 

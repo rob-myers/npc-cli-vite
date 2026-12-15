@@ -460,12 +460,17 @@ function needGun(w: JshCli.WorldState, npcKey: string) {
   if (w.e.gunOf(npcKey) === undefined) throw Error(`${npcKey} carries no gun: give phaser to:${npcKey}`);
 }
 
-/** Their gun, if any, taken away outright for one of `kind`: they carry one gun. `false` if they had none */
+/** With no room for another, the gun in hand is taken away outright for one of `kind`. `false` if there is room, or none */
 function swapGun(w: JshCli.WorldState, npcKey: string, kind: ItemKind) {
-  const had = w.e.gunOf(npcKey)?.meta?.item;
-  if (isGunKind(had) === false) return false;
-  w.e.revokeItem(npcKey, had);
+  const had = w.e.gunOf(npcKey);
+  if (had === undefined || w.e.hasRoomFor(npcKey, kind)) return false;
+  const stowed = w.guns.isStowed(npcKey);
+  const items = w.e.carried[npcKey]?.items ?? [];
+  items.splice(items.indexOf(had), 1);
+  w.guns.disarm(npcKey);
   if (w.e.giveItem(npcKey, kind) === false) throw Error(`${npcKey} has no room for ${kind}`);
+  w.e.setHand(npcKey, items[items.length - 1].key); // in hand in its place
+  if (stowed === false) w.guns.unstow(npcKey);
   return true;
 }
 
@@ -558,6 +563,8 @@ function carriedBy(w: JshCli.WorldState, npcKey: string) {
   const items = (w.e.carried[npcKey]?.items ?? []).map((def) => def.meta?.item as string);
   const gun = w.e.gunOf(npcKey) !== undefined && {
     ...w.guns.lookOf(npcKey),
+    carried: w.e.gunsOf(npcKey).map((def) => def.meta?.item as string),
+    max: w.n[npcKey]?.maxWeapons ?? 1,
     rounds: w.guns.roundsOf(npcKey)?.rounds,
     laser: w.npcFocus.lasers.has(npcKey),
     freqs: [...w.shields.freqsOf(npcKey)],
@@ -2220,6 +2227,29 @@ export function reload({ api, args, w }: JshCli.RunArg, opts = api.jsArg(args, {
   for (const npcKey of namedNpcs({ api, args, w }, opts, true)) {
     if (w.guns.reload(npcKey) === false) throw Error(`${npcKey}: cannot reload`);
   }
+}
+
+/**
+ * Draws another gun of theirs, by kind or by slot from 1, holstering the one in hand. Raised if it was
+ * ```sh
+ * wield rob smg
+ * wield rob 2
+ * ```
+ */
+export function wield({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
+  api.setPausable("world", false);
+  const words = api.getJsOperands(args, opts).map(String);
+  const { key } = w.npc.get(opts.npcKey ?? words.shift() ?? "");
+  const [which] = words;
+  const guns = w.e.gunsOf(key);
+  const def = isStringInt(which)
+    ? guns[Number(which) - 1]
+    : guns.find((def) => def.key === which || def.meta?.item === which);
+  if (def === undefined) {
+    const kinds = guns.map((def) => def.meta?.item).join(", ") || "none";
+    throw Error(`${key} carries no ${which ?? "gun named"}: ${kinds}`);
+  }
+  w.guns.choose(key, def.key);
 }
 
 /**
