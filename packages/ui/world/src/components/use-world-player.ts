@@ -38,6 +38,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       tapMs: {},
       rDownMs: 0,
       crouchHold: null,
+      eHold: null,
       farCasting: false,
       keepAim: { at: 0, rate: 0, untilRest: false },
       pointerAim: { at: 0, rate: 1, untilRest: false },
@@ -344,10 +345,30 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.crouchHold = anim.crouchLevel === 0 ? null : { toggled: false };
         if (anim.crouchLevel === 0) anim.setCrouch(1);
       },
+      eKey(repeat) {
+        if (repeat === true) {
+          // a long press, raised: a reload, once, and its release lowers nothing
+          if (state.eHold === null || state.eHold.reloaded) return;
+          state.eHold.reloaded = true;
+          if (w.guns?.reload(state.key) === false) {
+            const had = w.guns.roundsOf(state.key);
+            w.hud?.say(had === null ? "no gun" : had.rounds >= had.capacity ? "already loaded" : "no ammo");
+          }
+          return;
+        }
+        // raised, it is decided on release or repeat. Else drawn at once
+        if (w.guns?.isArmed(state.key) === true) return void (state.eHold = { reloaded: false });
+        state.eHold = null;
+        state.toggleArm();
+        w.hud?.update();
+        w.view.forceUpdate();
+      },
       onKeyDown(e) {
         if (isTypingTarget(e) || w.client === true || w.view.isControlKey(e)) return;
         // `c`'s repeat is its long press
         if (e.code === "KeyC" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.crouchKey(e.repeat);
+        // `e`'s repeat is its long press too
+        if (e.code === "KeyE" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.eKey(e.repeat);
         if (e.repeat === true) return;
         // twice quickly toggles strafing, whatever else is held
         if (e.key === "Shift") return void (state.isDoubleTap("Shift", e.timeStamp) && state.toggleStrafe());
@@ -379,7 +400,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           return state.lookByKeys();
         }
         if (e.code === "KeyQ") state.togglePsi();
-        else if (e.code === "KeyE") state.toggleArm();
         else return;
         w.hud?.update();
         w.view.forceUpdate();
@@ -391,6 +411,15 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           else if (state.lookAt?.turn !== undefined) state.lookAlong(state.lookAt.turn);
         }
         if (e.code === "KeyM") return state.releaseTrigger();
+        if (e.code === "KeyE") {
+          // a tap, raised, lowers it
+          if (state.eHold?.reloaded === false) {
+            state.toggleArm();
+            w.hud?.update();
+            w.view.forceUpdate();
+          }
+          state.eHold = null;
+        }
         if (e.code === "Space") state.setFarLook(false);
         if (e.code === "KeyC") {
           // a tap, crouched, stands them
@@ -451,7 +480,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (raised === false || w.disabled === true) return;
         if (gunConfig[w.guns.lookOf(state.key).kind].fire === "auto") return state.startAutofire();
         if (w.npcFocus?.fire(state.key) === true) w.hud?.fireHint?.fired();
-        else if (w.guns.isDrawnIn(state.key)) w.hud?.say("gun blocked");
+        else state.sayNoShot();
       },
       recastFarLook(bearing) {
         const { far } = state.look;
@@ -613,11 +642,17 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
             return;
           }
           if (w.npcFocus?.fire(state.key) === true) w.hud?.fireHint?.fired();
-          else if (w.guns.isDrawnIn(state.key)) w.hud?.say("gun blocked");
+          else if (state.sayNoShot() !== "blocked") return void (state.stopAutofire = null); // empty, or reloading
           // on game time: a pause holds it
           state.stopAutofire = w.e.after(gun.everySecs, fire);
         };
         fire();
+      },
+      sayNoShot() {
+        const why = w.guns?.whyNoShot(state.key) ?? null;
+        if (why !== null)
+          w.hud?.say(why === "blocked" ? "gun blocked" : why === "empty" ? "empty: hold e to reload" : why);
+        return why;
       },
       stopLooking() {
         if (state.gaze === true) state.toggleGaze();
@@ -843,6 +878,12 @@ export type State = {
   onKeyDown(e: KeyboardEvent): void;
   /** `c` down, or its repeat: standing it crouches half. Crouched, its long press toggles half and full */
   crouchKey(repeat: boolean): void;
+  /** `e` down, or its repeat: lowered it draws. Raised, a tap lowers it on release, and a long press reloads */
+  eKey(repeat: boolean): void;
+  /** `e` held down whilst raised: let go before it reloads, it lowers */
+  eHold: null | { reloaded: boolean };
+  /** Says on the bar why no shot left, and returns it: blocked, empty or reloading */
+  sayNoShot(): null | "blocked" | "empty" | "reloading";
   /** `m` let go ends an autofire. Space let go ends the aim and the far look. `c` let go untoggled stands them */
   onKeyUp(e: KeyboardEvent): void;
   /** Raised, fires at whom its line crosses, else along it. Lowered, raises it instead, e.g. from the bar's fire button */

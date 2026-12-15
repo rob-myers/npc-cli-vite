@@ -8,6 +8,38 @@
       "outputWidth": 52,
       "outputHeight": 52
     },
+    "ammo-cell": {
+      "key": "ammo-cell",
+      "filename": "ammo-cell.svg",
+      "width": 9,
+      "height": 6,
+      "outputWidth": 116,
+      "outputHeight": 77
+    },
+    "ammo-pistol": {
+      "key": "ammo-pistol",
+      "filename": "ammo-pistol.svg",
+      "width": 9,
+      "height": 6,
+      "outputWidth": 116,
+      "outputHeight": 77
+    },
+    "ammo-rifle": {
+      "key": "ammo-rifle",
+      "filename": "ammo-rifle.svg",
+      "width": 9,
+      "height": 6,
+      "outputWidth": 116,
+      "outputHeight": 77
+    },
+    "ammo-shell": {
+      "key": "ammo-shell",
+      "filename": "ammo-shell.svg",
+      "width": 9,
+      "height": 6,
+      "outputWidth": 116,
+      "outputHeight": 77
+    },
     "arrow": {
       "key": "arrow",
       "filename": "arrow.svg",

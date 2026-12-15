@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { type AmmoKind, ammoKinds } from "@npc-cli/ui__world/const.env";
 import { gunIconConfig, gunIconKeys, gunIcons, gunStowedIcons } from "@npc-cli/ui__world/gun-icon";
 import { type GunKind, gunBoxes, gunColors, gunKinds, partColor } from "@npc-cli/ui__world/gun-model";
 import { Canvas, Path2D } from "skia-canvas";
@@ -66,12 +67,51 @@ if (opts.png !== undefined) {
   console.log(`wrote ${opts.png}`);
 }
 
-if (opts.decor !== undefined)
+if (opts.decor !== undefined) {
   for (const kind of gunKinds.filter((k) => k !== "phaser")) {
     const file = path.join(opts.decor, `${kind}.svg`);
     fs.writeFileSync(file, decorSvg(kind));
     console.log(`wrote ${file}`);
   }
+  for (const kind of ammoKinds) {
+    const file = path.join(opts.decor, `ammo-${kind}.svg`);
+    fs.writeFileSync(file, ammoSvg(kind));
+    console.log(`wrote ${file}`);
+  }
+}
+
+/** A small case of rounds, from above: brass with grey tips, red shells, long rifle rounds, or two lit cells */
+function ammoSvg(kind: AmmoKind) {
+  const [w, h, inset] = [90, 64, 9];
+  const rounds = {
+    pistol: { n: 8, rw: 5.5, rh: 20, body: "#c9a227", tip: "#8f969e", tipH: 6 },
+    shell: { n: 5, rw: 9, rh: 30, body: "#b23a2e", tip: "#c9a227", tipH: 8 },
+    rifle: { n: 6, rw: 7, rh: 36, body: "#c9a227", tip: "#8f969e", tipH: 10 },
+    cell: { n: 3, rw: 15, rh: 34, body: "#6f86a6", tip: "#ffb08a", tipH: 7 },
+  }[kind];
+  const gap = (w - 2 * inset - 2 * 8 - rounds.n * rounds.rw) / Math.max(1, rounds.n - 1);
+  const top = (h - rounds.rh) / 2;
+  const shapes = Array.from({ length: rounds.n }, (_, i) => {
+    const x = inset + 8 + i * (rounds.rw + gap);
+    // a shell's brass is its base, a round's tip its top
+    const tipY = kind === "shell" ? top + rounds.rh - rounds.tipH : top;
+    const bodyY = kind === "shell" ? top : top + rounds.tipH;
+    return [
+      `    <rect x="${x}" y="${bodyY}" width="${rounds.rw}" height="${rounds.rh - rounds.tipH}" rx="1.5" fill="${rounds.body}" stroke="${decorEdge}" stroke-width="1.5"/>`,
+      `    <rect x="${x}" y="${tipY}" width="${rounds.rw}" height="${rounds.tipH}" rx="${kind === "shell" ? 1 : 3}" fill="${rounds.tip}" stroke="${decorEdge}" stroke-width="1.5"/>`,
+    ].join("\n");
+  });
+  return `<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w / 10}" height="${h / 10}">
+  <g>
+    <title>px-per-tile=768</title>
+    <rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="6" fill="#3a3f2a" stroke="#14170d" stroke-width="3"/>
+    <rect x="${inset}" y="${inset}" width="${w - 2 * inset}" height="${h - 2 * inset}" rx="3" fill="#1a1d14" stroke="#4d5236" stroke-width="2"/>
+${shapes.join("\n")}
+  </g>
+</svg>
+`;
+}
 
 /** Side-on, its muzzle right, on a case as `phaser.svg` draws one: at its scale, so a case fits its gun */
 function decorSvg(kind: GunKind) {

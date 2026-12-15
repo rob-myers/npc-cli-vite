@@ -12,6 +12,20 @@ export const phaserSfx = {
     heft(ctx, at + 0.2, out, 0.25);
   },
   /** A click as it is made safe, a rustle, and the leather taking it back */
+  /** A dry click: the trigger on an empty gun */
+  empty({ ctx, at, pitch, sample }, out) {
+    layer(ctx, sample("click"), at, out, 0.45, 1.5 * pitch);
+  },
+  /** A reload begun: the old load out, a rustle. Done (`amount` `1`): the new one seated, a firmer click */
+  reload({ ctx, at, pitch, sample, amount: done }, out) {
+    if (done > 0.5) {
+      layer(ctx, sample("click"), at, out, 0.5, 0.9 * pitch);
+      layer(ctx, sample("click"), at + 0.08, out, 0.35, 1.25 * pitch);
+      return;
+    }
+    layer(ctx, sample("click"), at, out, 0.35, 1.1 * pitch);
+    layer(ctx, sample("cloth"), at + 0.06, out, 0.3, pitch);
+  },
   lower({ ctx, at, pitch, sample }, out) {
     layer(ctx, sample("click"), at, out, 0.3, 1.1 * pitch);
     layer(ctx, sample("cloth"), at + 0.05, out, 0.35, pitch);

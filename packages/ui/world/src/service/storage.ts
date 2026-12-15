@@ -3,7 +3,7 @@ import type { LocalStore } from "@npc-cli/util/local-store";
 import { createLocalStore, listLocalStorageKeys, removeLocalStorageKeys } from "@npc-cli/util/local-store";
 import type { CameraModeType } from "../components/CameraControls";
 import type { FadeRoomsMode } from "../components/fade-rooms";
-import { defaultBrightness, defaultPlayerKey, type ItemKind, inventoryConfig } from "../const.env";
+import { type AmmoKind, defaultBrightness, defaultPlayerKey, type ItemKind, inventoryConfig } from "../const.env";
 import type { ExtraFxKey } from "./extra-fx";
 
 /**
@@ -160,15 +160,18 @@ const defaultWorldSettings: WorldSettings = {
 };
 
 /** What an npc has: the defs of the decor they took, and psi if granted */
-export type Carried = { items: Geomorph.DecorDef[]; psi?: true };
+/** What they carry: items, `psi`, and spare `ammo` by kind */
+export type Carried = { items: Geomorph.DecorDef[]; psi?: true; ammo?: Partial<Record<AmmoKind, number>> };
 
 /** An item as carried: a quad stood its height off the floor, or a point flat on it */
 export function createItemDef(name: ItemKind, key: string, extra?: Meta): Geomorph.DecorDef {
   const h = inventoryConfig.height[name];
   const meta = { item: name, h, shown: true, ...extra };
+  /** Ammo is drawn by its kind, e.g. `ammo-shell` */
+  const img = name === "ammo" ? `ammo-${extra?.ammo ?? "pistol"}` : name;
   return h === undefined
-    ? { type: "point", key, img: name, x: 0, y: 0, scale: inventoryConfig.pointScale, meta }
-    : { type: "quad", key, img: name, transform: [1, 0, 0, 1, 0, 0], meta };
+    ? { type: "point", key, img, x: 0, y: 0, scale: inventoryConfig.pointScale, meta }
+    : { type: "quad", key, img, transform: [1, 0, 0, 1, 0, 0], meta };
 }
 
 /** What we left behind on some map, restored on returning to it */

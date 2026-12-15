@@ -1771,7 +1771,10 @@ type DebugGroup = keyof typeof debugGroups;
 const hudDebugPrefix = "hud debug ";
 
 /** The "hud" options showing the bar's debug controls: the phaser's shot badge */
-const hudDebugItems = [{ key: "phaser", value: `${hudDebugPrefix}phaser`, section: "debug" }];
+const hudDebugItems = [
+  { key: "phaser", value: `${hudDebugPrefix}phaser`, section: "debug" },
+  { key: "ammo", value: `${hudDebugPrefix}ammo`, section: "debug" },
+];
 
 /** Debug options that each open a modal, picked from "modals" */
 const modalItems = ["fx maps", "graphs", "guns", "room hit", "skins", "skirts"].map((value) => ({ key: value, value }));

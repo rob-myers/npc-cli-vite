@@ -58,6 +58,7 @@ export default function NpcFocus() {
       fire(by) {
         const entry = state.guns.get(by);
         if (entry === undefined || w.guns.isDrawnIn(by)) return false; // none leaves `phaser_aim_avoid`
+        if (w.guns.spend(by) === false) return false; // empty, or reloading
         // one with a laser dot, or a held aim, stays whilst raised: anyone else's is over
         if (state.showsDot(by) === false && w.guns.arms.get(by)?.aimAt?.held !== true) {
           state.guns.delete(by);

@@ -150,6 +150,17 @@ declare namespace JshCli {
         by: string;
       }
     | {
+        /** No shot left `by`'s gun: it was empty */
+        key: "gun-empty";
+        by: string;
+      }
+    | {
+        /** A reload of `npcKey`'s gun began, else it is `done` */
+        key: "gun-reload";
+        npcKey: string;
+        done: boolean;
+      }
+    | {
         /** A guard on a patrol saw someone they watch for — jsh `act patrol` */
         key: "guard-spotted";
         npcKey: string;

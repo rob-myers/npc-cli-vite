@@ -28,6 +28,7 @@ import * as persisted from "../service/storage";
 import { backOff, besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
+import { addAmmo, isAmmoKind, roomForAmmo } from "./gun-ammo";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcAttack from "./npc-attack";
@@ -365,6 +366,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       hasRoomFor(npcKey, kind) {
         const items = state.carried[npcKey]?.items ?? [];
+        if (kind === "ammo") return true; // spare, apart from items
         if (isGunKind(kind)) return items.every((def) => isGunKind(def.meta?.item) === false);
         return items.filter((def) => isGunKind(def.meta?.item) === false).length < inventoryConfig.maxCarried;
       },
@@ -666,7 +668,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       onCarriedChange(npcKey) {
         const had = state.carried[npcKey];
-        if (had !== undefined && had.items.length === 0 && had.psi !== true) delete state.carried[npcKey];
+        const spare = Object.values(had?.ammo ?? {}).some((count) => count > 0);
+        if (had !== undefined && had.items.length === 0 && had.psi !== true && !spare) delete state.carried[npcKey];
         state.persistCarried();
         w.hud?.update();
         w.events.next({ key: "carried", npcKey });
@@ -903,6 +906,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
           case "guns":
           case "gun-fired":
+          case "gun-empty":
           case "gun-struck":
             break;
           case "update-faded-rooms":
@@ -1088,6 +1092,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "entered-portal":
           case "exited-portal":
           case "gun-stowed":
+          case "gun-reload":
           case "psi-action":
           case "sidestep":
           case "speech":
@@ -1919,6 +1924,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           if (npcKey === w.player.key) w.hud?.say(isGunKind(kind) ? "already have one" : "inventory full");
           return false;
         }
+        if (kind === "ammo" && isAmmoKind(def.meta?.ammo) && roomForAmmo(w, npcKey, def.meta.ammo) === 0) {
+          if (npcKey === w.player.key) w.hud?.say(`can carry no more ${def.meta.ammo}`);
+          return false;
+        }
         const { bounds, meta } = w.decor.runtime.byKey[decorKey];
         const room = w.npc.npcToRoom.get(npcKey);
         if (room?.gmId !== meta.gmId || room?.roomId !== meta.roomId) return false; // not through a wall
@@ -1927,8 +1936,14 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           state.reachFor(npc, "pick_up", at, () => {
             // still there, and still room for it
             if (w.decor.runtime.defByKey[decorKey] !== def || state.hasRoomFor(npcKey, kind) === false) return;
-            (state.carried[npcKey] ??= { items: [] }).items.push(structuredClone(def));
+            /** Ammo they had no room for, left in the case */
+            let rest = 0;
+            if (kind === "ammo" && isAmmoKind(def.meta?.ammo)) {
+              const count = Number(def.meta.count) || 0;
+              rest = count - addAmmo(w, npcKey, def.meta.ammo, count);
+            } else (state.carried[npcKey] ??= { items: [] }).items.push(structuredClone(def));
             w.decor.remove(decorKey);
+            if (rest > 0) w.decor.create({ ...def, meta: { ...def.meta, count: rest } });
             state.onCarriedChange(npcKey);
             w.events.next({ key: "item-handled", npcKey, kind, taken: true, floor: at.y3d === 0 });
           }),

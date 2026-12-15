@@ -765,6 +765,8 @@ const masterColour = graphColours.master;
 const tour: HelpStep[] = ["intro", "steps", "fx", "world", "master"];
 
 const sfxLabels: Record<SfxKey, string> = {
+  empty: "empty",
+  reload: "reload",
   raise: "raise",
   lower: "lower",
   holster: "stow",

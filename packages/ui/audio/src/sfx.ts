@@ -26,6 +26,7 @@ import { sfxLevel } from "./synth";
 /** The sound effects, synthesised over a few recorded layers — see `docs/audio.md` */
 export const sfxKeys = [
   ...(["raise", "lower", "holster", "draw", "charged", "fire", "cool", "hit", "armour", "struck", "ghost"] as const),
+  ...(["empty", "reload"] as const),
   ...(["opened", "closed", "lock", "unlock", "hold", "unhold", "denied"] as const),
   ...(["sit", "lie", "stand", "put", "take"] as const),
   ...(["fall", "tread"] as const),

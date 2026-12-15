@@ -119,7 +119,7 @@ export const gunConfig = {
   {
     hands: 1 | 2;
     capacity: number;
-    ammo: string;
+    ammo: AmmoKind;
     /** `auto` fires every `everySecs` whilst held */
     fire: "single" | "auto" | "continuous";
     everySecs: number;
@@ -129,10 +129,16 @@ export const gunConfig = {
   }
 >;
 
+/** A gun's ammo kinds, as `gunConfig[kind].ammo`: carried spare by kind, apart from items */
+export const ammoKinds = ["cell", "pistol", "shell", "rifle"] as const;
+export type AmmoKind = (typeof ammoKinds)[number];
+/** Spare rounds of each ammo kind they can carry at most: seconds of beam for `cell` */
+export const ammoCarry: Record<AmmoKind, number> = { cell: 30, pistol: 60, shell: 20, rifle: 40 };
+
 /** What can be carried, and how — see `docs/inventory.md` */
 export const inventoryConfig = {
   /** A decor's `meta.item` */
-  kinds: [...gunKinds, "book", "box", "box-case", "box-crate", "box-tote", "keycard"],
+  kinds: [...gunKinds, "ammo", "book", "box", "box-case", "box-crate", "box-tote", "keycard"],
   /** Metres each stands off the floor, as its quad's `meta.h` — one without is a point, flat on it */
   height: {
     phaser: 0.12,
@@ -141,6 +147,7 @@ export const inventoryConfig = {
     shotgun: 0.12,
     rifle: 0.12,
     lightning: 0.12,
+    ammo: 0.06,
     book: 0.05,
     box: 0.1,
     "box-case": 0.12,

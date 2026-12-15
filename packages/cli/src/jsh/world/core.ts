@@ -1,5 +1,5 @@
 import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both";
-import { type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
+import { type AmmoKind, ammoKinds, type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
 import {
   agentConfig,
   npcConfig,
@@ -315,7 +315,9 @@ export async function fire({ api, args, w }: JshCli.RunArg, opts: AimOpts = api.
     npcKeys.map(async (npcKey) => {
       await aimOne({ api, w }, npcKey, opts, false);
       await untilRaised({ api, w }, npcKey);
-      if (w.npcFocus.fire(npcKey) === false) throw Error(`${npcKey}: cannot fire`);
+      if (w.npcFocus.fire(npcKey) === true) return;
+      const why = w.guns.whyNoShot(npcKey);
+      throw Error(`${npcKey}: cannot fire${why === null ? "" : `: ${why}`}`);
     }),
   );
 }
@@ -369,6 +371,7 @@ export async function* fx({ args, w }: JshCli.RunArg) {
  * give phaser to:$( echo medic-{0..5} )
  * give phaser to:kate beam:lightning color:#4cf
  * give smg to:kate
+ * give ammo:pistol count:16 to:kate
  * give laser to:kate
  * give phaser to:kate --plain
  * ```
@@ -385,7 +388,10 @@ export function give(
   } as NonNullable<Parameters<typeof w.guns.setLook>[1]>;
   const restyled = Object.keys(look).length > 0;
 
+  if (opts.ammo !== undefined && ammoKinds.includes(opts.ammo as AmmoKind) === false)
+    throw Error(`ammo: expected one of ${ammoKinds.join(", ")}`);
   for (const npcKey of npcKeys) {
+    if (opts.ammo !== undefined) w.guns.addAmmo(npcKey, opts.ammo as AmmoKind, Number(opts.count ?? 10));
     for (const name of items) {
       if (name === "laser") needGun(w, npcKey);
       if (name === "laser") w.npcFocus.setLaser(npcKey, true);
@@ -408,6 +414,9 @@ type CarryOpts = {
   beam?: string;
   color?: string;
   "--plain"?: boolean;
+  /** Spare rounds of this kind, `count` of them */
+  ammo?: string;
+  count?: number;
 };
 
 /** Throws unless they carry a gun */
@@ -493,7 +502,7 @@ function carries(w: JshCli.WorldState, npcKey: string, name: string) {
 }
 
 /**
- * Given an npc, what they carry: items, door keys, and their gun's look, laser and frequencies.
+ * Given an npc, what they carry: items, door keys, spare ammo, and their gun's look, rounds, laser and frequencies.
  * Bare, what the player's presses do: an item is walked to and taken, whilst their phaser is out an npc
  * is its target, and whilst psi is raised an npc's thought is read. Idempotent, as `predicates` — see `docs/inventory.md`
  * ```sh
@@ -513,6 +522,7 @@ function carriedBy(w: JshCli.WorldState, npcKey: string) {
   const items = (w.e.carried[npcKey]?.items ?? []).map((def) => def.meta?.item as string);
   const gun = w.e.gunOf(npcKey) !== undefined && {
     ...w.guns.lookOf(npcKey),
+    rounds: w.guns.roundsOf(npcKey)?.rounds,
     laser: w.npcFocus.lasers.has(npcKey),
     freqs: [...w.shields.freqsOf(npcKey)],
     dead: w.shields.gunOf(npcKey)?.meta?.dead ?? [],
@@ -520,6 +530,7 @@ function carriedBy(w: JshCli.WorldState, npcKey: string) {
   return {
     items: w.e.hasItem(npcKey, "psi") ? ["psi", ...items] : items,
     doors: w.e.getHeldDoors(npcKey) ?? [],
+    ammo: { ...w.e.carried[npcKey]?.ammo },
     ...(gun !== false && { gun }),
   };
 }
@@ -2159,6 +2170,36 @@ export function take(
       if (name === "laser") w.npcFocus.setLaser(npcKey, false);
       else w.e.revokeItem(npcKey, name as ItemKind);
     }
+}
+
+/**
+ * Fills their gun from their spares, taking its `reloadSecs`. Fails if it is full or none are spare
+ * ```sh
+ * reload rob
+ * reload kate rob
+ * ```
+ */
+export function reload({ api, args, w }: JshCli.RunArg, opts = api.jsArg(args, { npc: "npcKey" })) {
+  api.setPausable("world", false);
+  for (const npcKey of namedNpcs({ api, args, w }, opts, true)) {
+    if (w.guns.reload(npcKey) === false) throw Error(`${npcKey}: cannot reload`);
+  }
+}
+
+/**
+ * Their gun's rounds and spares. `infinite` makes firing spend nothing, as the bar's **ammo** debug, and `finite` ends it
+ * ```sh
+ * ammo rob
+ * ammo infinite
+ * ammo finite
+ * ```
+ */
+export function ammo({ args, w }: JshCli.RunArg): undefined | Record<string, string | number> {
+  if (args[0] === "infinite" || args[0] === "finite") return void w.guns.setInfiniteAmmo(args[0] === "infinite");
+  const npcKey = w.npc.get(args[0] ?? w.player.key).key;
+  const had = w.guns.roundsOf(npcKey);
+  if (had === null) throw Error(`${npcKey} carries no gun`);
+  return had;
 }
 
 /**

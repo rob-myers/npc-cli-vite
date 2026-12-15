@@ -49,3 +49,22 @@
     animation: none;
   }
 }
+
+/* the carried items fade out at an edge with more beyond: see `syncItemsScroll` */
+.hud-items-wrap {
+  --fade: to right;
+  --fade-start: #000;
+  --fade-end: #000;
+}
+.hud-items-wrap.column {
+  --fade: to bottom;
+}
+.hud-items-wrap[data-more-start] {
+  --fade-start: transparent;
+}
+.hud-items-wrap[data-more-end] {
+  --fade-end: transparent;
+}
+.hud-items-wrap > .hud-items {
+  mask-image: linear-gradient(var(--fade), var(--fade-start), #000 22px, #000 calc(100% - 22px), var(--fade-end));
+}

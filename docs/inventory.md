@@ -25,7 +25,7 @@ nor guns are mirrored.
 | slot | shows | a press |
 | --- | --- | --- |
 | psi, `q` | faded unless granted; its neurons fire whilst on | `w.player.togglePsi()` |
-| gun, `e` | its kind's icon, faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.guns.disarm`), the gun still in hand. `w.guns.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `gunStowedIcon`), and a press then draws it lowered (`w.guns.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). Space held aims, and `m` fires (lowered, Space is a far look), see Targeting in `docs/combat.md` |
+| gun, `e` | its kind's icon, faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on. Its rounds and spares at its corner (`6|16`, red at 0, `∞` with infinite ammo), and a bar filling whilst it reloads (`GunRoundsBadge`) | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.guns.disarm`), the gun still in hand. `w.guns.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `gunStowedIcon`), and a press then draws it lowered (`w.guns.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). Space held aims, and `m` fires (lowered, Space is a far look), see Targeting in `docs/combat.md` |
 | keys | how many doors they hold keys to | nothing; right-click splits a key off |
 | items | what else they carry, at most `inventoryConfig.maxCarried` | selects it, or lets it go |
 
@@ -56,7 +56,8 @@ Rules:
 
 - Turning psi or the gun ON needs it. So do jsh `aim` and `fire`, which throw without one. Turning either off never does.
 - A phaser can be DEAD, and then cannot be raised: see `docs/shields.md`.
-- The first three slots are grouped apart from the items. Only psi and the gun have keys (`q`, `e`). The rest are clicked.
+- The first three slots are grouped apart from the items, and stay in view: only the items scroll, never narrower than one slot. An edge with more beyond fades, with a caret that scrolls a slot (`syncItemsScroll`, `scrollItems`). Only psi and the gun have keys (`q`, `e`). The rest are clicked.
+- **Ammo and reloading.** See [Ammo](#ammo).
 - `r` held turns the player to the pointer, phaser raised or not.
 - A slot's tooltip is its name, and its key if it has one, e.g. `psi (Q)`.
 - An item, and a carried phaser, show an "x" on hover which puts it down. An item shows it whilst selected too,
@@ -174,6 +175,26 @@ A `keycard` may have `meta.door`, a gdKey. Not `meta.gdKey`: Debug's door toggle
   (`w.e.unchainKey`). That stamps `meta.map`, because a gdKey means nothing on another map, so the card only goes
   back on there.
 - Their keys are saved with the npc, per map. Not to be confused with a held door: see `docs/doors.md`.
+
+## Ammo
+
+A gun holds `gunConfig[kind].capacity` rounds, the lightning gun seconds of beam. Spares are carried by ammo kind (`ammoKinds`: `pistol`, `shell`, `rifle`, `cell`), apart from items, so they take no slot (`w.e.carried[npcKey].ammo`). Both are saved with what they carry. `components/gun-ammo.ts` holds the rules.
+
+- **The bar** gives each ammo kind carried a slot of its own after the items: its icon (`AmmoIcon`), its count, its limit in the tooltip (`ammoCarry`, e.g. 20 shells), and "drop" in its menu, which puts them all down as one case (`w.guns.dropAmmo`).
+- **Carry limits**: adding stops at `ammoCarry`. A case taken gives what fits and keeps the rest; a kind already full refuses it.
+- **Rounds** are the gun item's `meta.rounds`, full if absent. So a gun put down and taken up keeps them.
+- **A shot spends one** as it leaves (`w.guns.spend`, from `NpcFocus.fire`). Empty or reloading, none leaves: the player is told why, an smg's autofire stops, and an empty gun clicks (`gun-empty`).
+- **Reloading** fills it from the spares over `reloadSecs` of game time (`w.guns.reload`, `reloading`). Whilst raised, `e` held reloads once its key repeats, and a tap lowers it on release (`eKey`, `eHold`). Lowered, `e` draws it at once. The gun slot's menu offers "reload" too. It emits `gun-reload` as it starts, and again `done`. A "reloading" hud-toast shows meanwhile.
+- **Ammo lying about** is an item, `meta.item: "ammo"`, with `meta.ammo` its kind and `meta.count`. Taking it adds to their spares. It is drawn by its kind, `ammo-{kind}.svg`, written by `gen-gun-icon --decor`.
+- **Infinite ammo**: **ammo** under **debug** in the World menu's **hud** select, saved per World (`w.guns.setInfiniteAmmo`). Firing then spends nothing, and a reload takes none.
+
+```sh
+give ammo:pistol count:16 to:rob
+reload rob
+ammo rob        # its rounds, capacity and spares
+ammo infinite   # and `ammo finite`
+pick 1 | decor type:quad img:ammo-shell meta:'{ item: "ammo", ammo: "shell", count: 5, h: 0.06 }' y3d:0.06
+```
 
 ## The phaser
 

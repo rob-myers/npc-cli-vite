@@ -4,7 +4,7 @@ import { deltaAngle } from "maath/misc";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
-import { gunConfig, wallHeight, wallOutset } from "../const.env";
+import { type AmmoKind, gunConfig, wallHeight, wallOutset } from "../const.env";
 import { lieAim, poseConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay, alongAim } from "../service/aim-target";
 import { eased } from "../service/fade";
@@ -94,6 +94,8 @@ import {
 } from "../service/gun-look";
 import { type GunKind, gunColors, gunKinds, muzzleOf, supportGrips } from "../service/gun-model";
 import { createGunResources, type GunResources, gunNodes, MAX_GUNS } from "../service/gun-model.shader";
+import { getWorldStore } from "../service/storage";
+import { addAmmo, canReload, dropAmmo, type GunRounds, loadFromSpare, roundsOf, spendRound } from "./gun-ammo";
 import type { Npc } from "./npc";
 import { clipKeyOf } from "./npc-animation";
 import { WorldContext } from "./world-context";
@@ -119,6 +121,7 @@ export default function Guns() {
       looks: new Map(),
       stowed: new Set(),
       holstering: new Map(),
+      reloading: new Map(),
       decide: null,
       pale: false,
       tickedSecs: w.gameTime.now(),
@@ -583,6 +586,54 @@ export default function Guns() {
       },
       lookOf(npcKey) {
         return resolveLook(w.shields?.gunOf(npcKey)?.meta, state.looks.get(npcKey), { ...defaultLook });
+      },
+      addAmmo(npcKey, ammo, count) {
+        return addAmmo(w, npcKey, ammo, count);
+      },
+      dropAmmo(npcKey, ammo) {
+        return dropAmmo(w, npcKey, ammo);
+      },
+      reload(npcKey) {
+        const def = w.e.gunOf(npcKey);
+        if (def === undefined || state.reloading.has(npcKey) || canReload(w, npcKey) === false) return false;
+        const secs = gunConfig[def.meta?.item as GunKind].reloadSecs;
+        const since = w.gameTime.now();
+        state.reloading.set(npcKey, { since, secs });
+        w.e.after(secs, () => {
+          if (state.reloading.get(npcKey)?.since !== since) return; // called off meanwhile
+          state.reloading.delete(npcKey);
+          if (w.e.gunOf(npcKey) === def) loadFromSpare(w, npcKey); // the same gun
+          w.events.next({ key: "gun-reload", npcKey, done: true });
+          w.hud?.update();
+        });
+        w.events.next({ key: "gun-reload", npcKey, done: false });
+        w.hud?.update();
+        return true;
+      },
+      reloadOf(npcKey) {
+        const at = state.reloading.get(npcKey);
+        return at === undefined ? null : Math.min(1, (w.gameTime.now() - at.since) / at.secs);
+      },
+      roundsOf(npcKey) {
+        return roundsOf(w, npcKey);
+      },
+      setInfiniteAmmo(on) {
+        const shown = w.debug.hudDebugShown.filter((key) => key !== "ammo");
+        const hudDebugShown = on ? [...shown, "ammo"] : shown;
+        w.debug.set({ hudDebugShown });
+        getWorldStore(w.key).patch({ hudDebugShown });
+        w.hud?.update();
+      },
+      whyNoShot(npcKey) {
+        if (state.isDrawnIn(npcKey)) return "blocked";
+        if (state.reloading.has(npcKey)) return "reloading";
+        return roundsOf(w, npcKey)?.rounds === 0 ? "empty" : null;
+      },
+      spend(npcKey) {
+        if (state.reloading.has(npcKey)) return false;
+        if (spendRound(w, npcKey)) return true;
+        w.events.next({ key: "gun-empty", by: npcKey });
+        return false;
       },
       setLook(npcKey, look) {
         if (look !== null) checkLook(look);
@@ -1696,6 +1747,24 @@ export type State = GunUniforms & {
   stowed: Set<string>;
   /** By npcKey: a stow or draw by way of the hip (`phaser_holster`), there at game `at`, then `then`, e.g. a raise */
   holstering: Map<string, { stow: boolean; at: number; then: null | (() => void) }>;
+  /** By npcKey: a reload under way, since game `since`, taking `secs` */
+  reloading: Map<string, { since: number; secs: number }>;
+  /** Gives them up to `count` spare rounds of `ammo`, as far as `ammoCarry` lets them: how many */
+  addAmmo(npcKey: string, ammo: AmmoKind, count: number): number;
+  /** Puts all their spare `ammo` down as one case: `false` if none, or nowhere to */
+  dropAmmo(npcKey: string, ammo: AmmoKind): boolean;
+  /** Starts filling their gun from their spares, over its `reloadSecs`: `false` if full, with none spare, or already */
+  reload(npcKey: string): boolean;
+  /** How far their reload has got, `0` to `1`, else `null` */
+  reloadOf(npcKey: string): null | number;
+  /** Their gun's rounds, capacity and spares, else `null` */
+  roundsOf(npcKey: string): null | GunRounds;
+  /** Firing spends nothing whilst on, as the bar's **ammo** debug: saved per World */
+  setInfiniteAmmo(on: boolean): void;
+  /** Why no shot would leave their gun: drawn in, reloading or empty. `null` if it would */
+  whyNoShot(npcKey: string): null | "blocked" | "reloading" | "empty";
+  /** Spends a round, as a shot leaves: `false` if empty or reloading, when it emits `gun-empty` */
+  spend(npcKey: string): boolean;
   tickedSecs: number;
 
   /** Their aim whilst armed: from the muzzle at full aim, on the ground, and its bearing. See `service/aim-target` */

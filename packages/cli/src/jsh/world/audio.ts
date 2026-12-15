@@ -496,6 +496,12 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
       // its look shapes it: gun kind and beam style, as a short zap
       heard(e.by) && playAt(w, "fire", e.by, { amount: 0, look: w.guns?.lookOf(e.by) });
       break;
+    case "gun-empty":
+      heard(e.by) && playAt(w, "empty", e.by);
+      break;
+    case "gun-reload":
+      heard(e.npcKey) && playAt(w, "reload", e.npcKey, { amount: e.done ? 1 : 0 });
+      break;
     case "npc-shot":
       // a static shot passes through as a ghost's does, and sounds the same
       heard(e.by, e.npcKey) &&
