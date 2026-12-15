@@ -41,7 +41,7 @@ import {
   getPresetCameraView,
   minNearView,
 } from "../service/camera-view";
-import { FxMapsModal, GeomorphGraphsModal, RoomHitModal, SkinsModal, SkirtsModal } from "../service/debug";
+import { FxMapsModal, GeomorphGraphsModal, GunsModal, RoomHitModal, SkinsModal, SkirtsModal } from "../service/debug";
 import { extraFxKeys } from "../service/extra-fx";
 import { mapGroupsOf } from "../service/geomorph";
 import { isRenamableMap } from "../service/map-rename";
@@ -84,6 +84,7 @@ export function WorldMenu() {
       resizing: false,
       skinDebugOpen: false,
       skirtsOpen: false,
+      gunsOpen: false,
       fxMapsOpen: false,
       stateSelectOpen: false,
       themeEditorOpen: false,
@@ -403,6 +404,9 @@ export function WorldMenu() {
         break;
       case "skirts":
         state.set({ skirtsOpen: true });
+        break;
+      case "guns":
+        state.set({ gunsOpen: true });
         break;
       case "fx maps":
         state.set({ fxMapsOpen: true });
@@ -1093,6 +1097,7 @@ export function WorldMenu() {
         onOpenChange={(open) => state.set({ skirtsOpen: open })}
         container={w.rootEl}
       />
+      <GunsModal open={state.gunsOpen} onOpenChange={(open) => state.set({ gunsOpen: open })} container={w.rootEl} />
       <FxMapsModal
         open={state.fxMapsOpen}
         onOpenChange={(open) => state.set({ fxMapsOpen: open })}
@@ -1203,6 +1208,7 @@ function MenuShell({
           state.gmGraphsOpen ||
           state.skinDebugOpen ||
           state.skirtsOpen ||
+          state.gunsOpen ||
           state.fxMapsOpen
         ) {
           // a press or escape in a debug modal is for the modal
@@ -1604,6 +1610,8 @@ export type State = {
   skinDebugOpen: boolean;
   /** The obstacle skirts modal, from the "skirts" option */
   skirtsOpen: boolean;
+  /** The guns modal, from the "guns" option */
+  gunsOpen: boolean;
   /** The baked npc fx modal, from the "fx maps" option */
   fxMapsOpen: boolean;
   /** The column was just dragged, so the button released on swallows its click */
@@ -1766,7 +1774,7 @@ const hudDebugPrefix = "hud debug ";
 const hudDebugItems = [{ key: "phaser", value: `${hudDebugPrefix}phaser`, section: "debug" }];
 
 /** Debug options that each open a modal, picked from "modals" */
-const modalItems = ["fx maps", "graphs", "room hit", "skins", "skirts"].map((value) => ({ key: value, value }));
+const modalItems = ["fx maps", "graphs", "guns", "room hit", "skins", "skirts"].map((value) => ({ key: value, value }));
 
 /** A section's label in a multiselect's popup, e.g. the "hud" select's "layout" */
 const sectionLabelClass = tw(

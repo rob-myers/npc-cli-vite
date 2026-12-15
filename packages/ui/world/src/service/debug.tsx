@@ -7,6 +7,7 @@ import { type ContextType, useContext, useEffect, useMemo, useState } from "reac
 import { WorldContext } from "../components/world-context";
 import { eyeFrames, skinSliceDims } from "../const.both";
 import { gmFloorExtraScale, roomHitTextureScaleDown, worldToSguScale } from "../const.env";
+import { type GunPreview, renderGunPreviews } from "./gun-preview";
 import { renderSkirtPreviews, skirtKinds } from "./skirt-panels";
 import { getWorldStore } from "./storage";
 
@@ -446,6 +447,58 @@ export function SkirtsModal({ open, onOpenChange, container }: DebugModalProps) 
                   className="aspect-[4/3] w-full rounded bg-slate-800 [&>canvas]:size-full"
                   ref={(el) => void (canvases[i] && el?.replaceChildren(canvases[i]))}
                 />
+              </figure>
+            ))}
+          </div>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** Each gun kind lowered and raised, drawn by the World's renderer as the guns are, all at one scale */
+export function GunsModal({ open, onOpenChange, container }: DebugModalProps) {
+  const w = useContext(WorldContext);
+  const [previews, setPreviews] = useState<GunPreview[]>([]);
+
+  useEffect(() => {
+    if (open === false || w.r3f == null) return;
+    let live = true;
+    void renderGunPreviews(w.r3f.gl, w.view).then((next) => live && setPreviews(next));
+    return () => void (live = false);
+  }, [open]);
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal container={container}>
+        <Dialog.Backdrop className="absolute inset-0 z-50 bg-black/60" />
+        <Dialog.Popup
+          className={cn(
+            "absolute left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2",
+            "bg-slate-900 border border-slate-700 rounded-lg shadow-2xl",
+            "max-w-4xl w-[90%] max-h-[90%] flex flex-col",
+          )}
+        >
+          <div className="flex items-center justify-between gap-4 px-4 py-3 border-b border-slate-700">
+            <div className="flex items-baseline gap-2">
+              <Dialog.Title className="text-sm font-semibold text-slate-200">Guns</Dialog.Title>
+              <span className="text-xs text-slate-500">lowered, then raised: docs/combat.md</span>
+            </div>
+            <Dialog.Close className="p-1 hover:bg-slate-700 rounded cursor-pointer">
+              <XIcon className="size-5 text-slate-400" />
+            </Dialog.Close>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3 overflow-y-auto p-4">
+            {previews.map(({ kind, scoped, canvas }) => (
+              <figure
+                key={`${kind} ${scoped}`}
+                className="flex w-96 flex-col gap-1.5 rounded-md border border-slate-700/70 p-2"
+              >
+                <figcaption className="text-xs font-medium text-slate-200">
+                  {kind}
+                  {scoped && <span className="font-normal text-slate-500"> scoped</span>}
+                </figcaption>
+                <div className="w-full rounded [&>canvas]:w-full" ref={(el) => void el?.replaceChildren(canvas)} />
               </figure>
             ))}
           </div>

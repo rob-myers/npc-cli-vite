@@ -544,6 +544,7 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
   - A box's part colours it: `body` by its kind (`gunColors.kinds`), `dark`, `metal`, `wood`, and `accent` and `emitter` taking the beam's colour whilst raised. A box's colour is worked out per vertex. Its edges are darkened from its cube's own corners.
   - Each kind has a box named `muzzle`: the beam leaves the middle of its front (`muzzleOf`).
 - **The hud's gun icon** is its kind projected from the same boxes, fitted on its own, with a light outline round it so thin and dark parts read (`gunIcons`, `gunStowedIcons`, `service/gun-icon.ts`). `gen-gun-icon --png` draws them to a file.
+- **The guns modal** (the World menu's debug modals, **guns**) draws every kind lowered and raised, all at one scale, by the World's renderer and the same mesh (`renderGunPreviews`, `service/gun-preview.ts`). Tune a kind's boxes against it.
 - **A gun lying about** is its kind's decor svg, side-on in a case. `gen-gun-icon --decor packages/media/src/decor` redraws all but the phaser's, then re-run `gen-decor-sheets`.
 
 ### Reflecting shields
