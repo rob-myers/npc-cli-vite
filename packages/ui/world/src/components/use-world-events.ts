@@ -1152,7 +1152,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       persistCarried() {
         if (w.client === true) return;
-        persisted.getWorldStore(w.key).patch({ carried: structuredClone(state.carried) });
+        persisted.getWorldStore(w.key).patch({ carried: state.carried }); // serialised by the debounced write
       },
       persistDecor() {
         if (w.client === true) return; // mirrors must never clobber our own save

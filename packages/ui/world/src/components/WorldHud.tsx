@@ -22,7 +22,7 @@ import {
 import "./world-hud.css";
 import { deltaAngle } from "maath/misc";
 import { AnimatePresence, type MotionValue, motion, useDragControls, useMotionValue } from "motion/react";
-import { memo, useContext, useEffect, useReducer, useRef, useState } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { type AmmoKind, ammoCarry, gunConfig, type ItemKind } from "../const.env";
 import { type GunIconKey, gunIconConfig, gunIcons, gunStowedIcons } from "../service/gun-icon";
 import { beamStyles, defaultLook, type GunLook } from "../service/gun-look";
@@ -1456,23 +1456,37 @@ const ItemIcon = memo(function ItemIcon({ kind }: { kind: ItemKind | "keychain" 
 /** Their gun's rounds and spares at the slot's corner, red when empty, and a bar filling whilst it reloads */
 function GunRoundsBadge({ playerKey, kind }: { playerKey: string; kind: GunKind }) {
   const w = useContext(WorldContext);
+  const countRef = useRef<HTMLSpanElement>(null);
+  /** Writes the count: a shot spends a round without a render */
+  const syncCount = () => {
+    const [el, had] = [countRef.current, w.guns?.roundsOf(playerKey)];
+    if (el === null || had == null) return;
+    const infinite = w.debug?.hudDebugShown.includes("ammo") === true;
+    const rounds = gunConfig[kind].fire === "continuous" ? `${had.rounds.toFixed(1)}s` : had.rounds;
+    el.textContent = infinite ? "∞" : `${rounds}|${Math.floor(had.spare)}`;
+    const empty = had.rounds === 0 && !infinite;
+    el.classList.toggle("text-red-400", empty);
+    el.classList.toggle("text-white", !empty);
+  };
+  useLayoutEffect(syncCount);
+  useEffect(() => {
+    const sub = w.events.subscribe({
+      next(e) {
+        if (e.key === "gun-fired" && e.by === playerKey) syncCount();
+      },
+    });
+    return () => sub.unsubscribe();
+  }, [playerKey, kind]);
   const had = w.guns?.roundsOf(playerKey);
   if (had == null) return null;
-  const infinite = w.debug?.hudDebugShown.includes("ammo") === true;
   const progress = w.guns.reloadOf(playerKey);
   const secs = w.guns.reloading.get(playerKey)?.secs ?? 0;
   return (
     <>
       <span
-        className={cn(
-          "pointer-events-none absolute right-0.5 top-0 font-mono text-[11px] font-bold leading-none [text-shadow:0_0_2px_#000,0_0_2px_#000]",
-          had.rounds === 0 && !infinite ? "text-red-400" : "text-white",
-        )}
-      >
-        {infinite
-          ? "∞"
-          : `${gunConfig[kind].fire === "continuous" ? `${had.rounds.toFixed(1)}s` : had.rounds}|${Math.floor(had.spare)}`}
-      </span>
+        ref={countRef}
+        className="pointer-events-none absolute right-0.5 top-0 font-mono text-[11px] font-bold leading-none text-white [text-shadow:0_0_2px_#000,0_0_2px_#000]"
+      />
       {progress !== null && (
         <motion.span
           key={kind}
