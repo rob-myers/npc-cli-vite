@@ -13,7 +13,7 @@ import {
   skinParts,
 } from "@npc-cli/ui__world/const.npc";
 import { mapGroupsOf } from "@npc-cli/ui__world/geomorph";
-import { kindReach, type SleeveKind, sleeveKinds } from "@npc-cli/ui__world/gun-model";
+import { isGunKind, kindReach } from "@npc-cli/ui__world/gun-model";
 import { Task } from "@npc-cli/util";
 import { geomService } from "@npc-cli/util/geom-service";
 import { isStringInt, keys, listOf } from "@npc-cli/util/legacy/generic";
@@ -38,8 +38,8 @@ import { inSight } from "./in-sight";
 export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
   opts ??= api.jsArg(args, { npc: "npcKey" });
   if (opts.at === undefined) api.setPausable("world", false); // raises whilst paused
-  if (opts.with !== undefined && opts.with !== "phaser" && opts.with !== "hand")
-    throw Error("with: expected phaser or hand");
+  if (opts.with !== undefined && opts.with !== "gun" && opts.with !== "phaser" && opts.with !== "hand")
+    throw Error("with: expected gun or hand");
   const npcKeys = namedNpcs({ api, args, w }, opts);
   if (opts.with === "hand") {
     if (typeof opts.at !== "string") throw Error("with:hand: expected at:npcKey");
@@ -47,8 +47,7 @@ export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
     return void (await Promise.all(npcKeys.map((key) => poseUpper(api, w, w.npc.get(key), "point", target, true))));
   }
   for (const key of npcKeys)
-    if (w.e.hasItem(key, "phaser") === false)
-      throw Error(`${key} carries no phaser: give phaser to:${key}, or with:hand`);
+    if (w.e.gunOf(key) === undefined) throw Error(`${key} carries no gun: give phaser to:${key}, or with:hand`);
   await Promise.all(npcKeys.map((npcKey) => aimOne({ api, w }, npcKey, opts, true)));
 }
 
@@ -359,7 +358,7 @@ export async function* fx({ args, w }: JshCli.RunArg) {
 }
 
 /**
- * `psi`, items out of nothing, or fittings for their phaser: another gun kind, `shotgun` or `smg`, or a `laser` sight.
+ * `psi`, items out of nothing, or a `laser` sight for their gun. A gun takes the place of the one they carry.
  * `beam` and `color` restyle their phaser, and `--plain` restores its own look. See `docs/inventory.md`
  * ```sh
  * give rob items:psi
@@ -369,7 +368,7 @@ export async function* fx({ args, w }: JshCli.RunArg) {
  * give phaser to:kate,rob
  * give phaser to:$( echo medic-{0..5} )
  * give phaser to:kate beam:lightning color:#4cf
- * give shotgun to:kate
+ * give smg to:kate
  * give laser to:kate
  * give phaser to:kate --plain
  * ```
@@ -388,11 +387,11 @@ export function give(
 
   for (const npcKey of npcKeys) {
     for (const name of items) {
-      if (name === "laser" || isSleeveKind(name)) needGun(w, npcKey);
+      if (name === "laser") needGun(w, npcKey);
       if (name === "laser") w.npcFocus.setLaser(npcKey, true);
-      else if (isSleeveKind(name)) w.guns.setLook(npcKey, { kind: name });
-      else if (name === "phaser" && w.e.hasItem(npcKey, "phaser"))
+      else if (isGunKind(name) && w.e.hasItem(npcKey, name))
         continue; // theirs is kept, maybe restyled
+      else if (isGunKind(name) && swapGun(w, npcKey, name)) continue;
       else if (name !== "psi" && inventoryConfig.kinds.includes(name as ItemKind) === false)
         throw Error(`unknown item: ${name}`);
       else if (w.e.giveItem(npcKey, name as ItemKind) === false) throw Error(`${npcKey} has no room for ${name}`);
@@ -411,9 +410,18 @@ type CarryOpts = {
   "--plain"?: boolean;
 };
 
-/** Throws unless they carry a phaser */
+/** Throws unless they carry a gun */
 function needGun(w: JshCli.WorldState, npcKey: string) {
-  if (w.e.hasItem(npcKey, "phaser") === false) throw Error(`${npcKey} carries no phaser: give phaser to:${npcKey}`);
+  if (w.e.gunOf(npcKey) === undefined) throw Error(`${npcKey} carries no gun: give phaser to:${npcKey}`);
+}
+
+/** Their gun, if any, taken away outright for one of `kind`: they carry one gun. `false` if they had none */
+function swapGun(w: JshCli.WorldState, npcKey: string, kind: ItemKind) {
+  const had = w.e.gunOf(npcKey)?.meta?.item;
+  if (isGunKind(had) === false) return false;
+  w.e.revokeItem(npcKey, had);
+  if (w.e.giveItem(npcKey, kind) === false) throw Error(`${npcKey} has no room for ${kind}`);
+  return true;
 }
 
 /** Whom and what: `to:` or `from:` lists npcs, as does any word naming one. Any other word is an item */
@@ -478,19 +486,14 @@ export function has({ api, args, w }: JshCli.RunArg) {
   if (names.every((name) => carries(w, key, name)) === false) throw api.getShError("", 1);
 }
 
-/** Whether they carry `name`: an item, `psi`, or a fitting of their phaser */
+/** Whether they carry `name`: an item, `psi`, or their gun's `laser` sight */
 function carries(w: JshCli.WorldState, npcKey: string, name: string) {
   if (name === "laser") return w.npcFocus.lasers.has(npcKey);
-  if (isSleeveKind(name)) return w.e.hasItem(npcKey, "phaser") && w.guns.lookOf(npcKey).kind === name;
   return w.e.hasItem(npcKey, name as ItemKind);
 }
 
-function isSleeveKind(name: string): name is SleeveKind {
-  return sleeveKinds.includes(name as SleeveKind);
-}
-
 /**
- * Given an npc, what they carry: items, door keys, and their phaser's look, fittings and frequencies.
+ * Given an npc, what they carry: items, door keys, and their gun's look, laser and frequencies.
  * Bare, what the player's presses do: an item is walked to and taken, whilst their phaser is out an npc
  * is its target, and whilst psi is raised an npc's thought is read. Idempotent, as `predicates` — see `docs/inventory.md`
  * ```sh
@@ -508,7 +511,7 @@ export function inventory({ args, w }: JshCli.RunArg) {
 /** What they carry, as `inventory kate` prints it */
 function carriedBy(w: JshCli.WorldState, npcKey: string) {
   const items = (w.e.carried[npcKey]?.items ?? []).map((def) => def.meta?.item as string);
-  const phaser = w.e.hasItem(npcKey, "phaser") && {
+  const gun = w.e.gunOf(npcKey) !== undefined && {
     ...w.guns.lookOf(npcKey),
     laser: w.npcFocus.lasers.has(npcKey),
     freqs: [...w.shields.freqsOf(npcKey)],
@@ -517,7 +520,7 @@ function carriedBy(w: JshCli.WorldState, npcKey: string) {
   return {
     items: w.e.hasItem(npcKey, "psi") ? ["psi", ...items] : items,
     doors: w.e.getHeldDoors(npcKey) ?? [],
-    ...(phaser !== false && { phaser }),
+    ...(gun !== false && { gun }),
   };
 }
 
@@ -2140,7 +2143,6 @@ export function stow({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } 
  * take rob items:"psi phaser"
  * take phaser from:rob
  * take phaser from:kate,rob
- * take shotgun from:kate
  * take laser from:kate
  * ```
  */
@@ -2155,7 +2157,6 @@ export function take(
     for (const name of items) {
       if (carries(w, npcKey, name) === false) throw Error(`${npcKey} has no ${name}`);
       if (name === "laser") w.npcFocus.setLaser(npcKey, false);
-      else if (isSleeveKind(name)) w.guns.setLook(npcKey, { kind: "phaser" });
       else w.e.revokeItem(npcKey, name as ItemKind);
     }
 }

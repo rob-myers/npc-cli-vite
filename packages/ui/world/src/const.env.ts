@@ -1,4 +1,5 @@
 import { isTouchDevice } from "@npc-cli/util/legacy/dom";
+import { type GunKind, gunKinds } from "./service/gun-model.ts";
 
 /**
  * The world's constants, bar the npcs' tuning — that is `const.npc.ts`, split off so editing it
@@ -97,13 +98,49 @@ export const defaultCameraMinDistance = isTouchDevice() ? 12 : 14;
 export const defaultCameraMaxDistance = isTouchDevice() ? 20 : 24;
 /** Default `w.player.key` */
 export const defaultPlayerKey = "rob";
+/** Each gun kind: hands it is held in, rounds a load holds (seconds of beam for `continuous`), and their ammo */
+export const gunConfig = {
+  phaser: { hands: 1, capacity: 5, ammo: "cell", fire: "single", everySecs: 0, reloadSecs: 1.5, style: "plain" },
+  pistol: { hands: 1, capacity: 8, ammo: "pistol", fire: "single", everySecs: 0, reloadSecs: 1.2, style: "plain" },
+  smg: { hands: 2, capacity: 30, ammo: "pistol", fire: "auto", everySecs: 0.125, reloadSecs: 1.8, style: "bolts" },
+  shotgun: { hands: 2, capacity: 5, ammo: "shell", fire: "single", everySecs: 0, reloadSecs: 2.5, style: "plain" },
+  rifle: { hands: 2, capacity: 10, ammo: "rifle", fire: "single", everySecs: 0, reloadSecs: 2, style: "plain" },
+  lightning: {
+    hands: 1,
+    capacity: 10,
+    ammo: "cell",
+    fire: "continuous",
+    everySecs: 0,
+    reloadSecs: 1.5,
+    style: "lightning",
+  },
+} as const satisfies Record<
+  GunKind,
+  {
+    hands: 1 | 2;
+    capacity: number;
+    ammo: string;
+    /** `auto` fires every `everySecs` whilst held */
+    fire: "single" | "auto" | "continuous";
+    everySecs: number;
+    reloadSecs: number;
+    /** Its beam's style, unless its item's meta says otherwise */
+    style: string;
+  }
+>;
+
 /** What can be carried, and how — see `docs/inventory.md` */
 export const inventoryConfig = {
   /** A decor's `meta.item` */
-  kinds: ["phaser", "book", "box", "box-case", "box-crate", "box-tote", "keycard"],
+  kinds: [...gunKinds, "book", "box", "box-case", "box-crate", "box-tote", "keycard"],
   /** Metres each stands off the floor, as its quad's `meta.h` — one without is a point, flat on it */
   height: {
     phaser: 0.12,
+    pistol: 0.1,
+    smg: 0.12,
+    shotgun: 0.12,
+    rifle: 0.12,
+    lightning: 0.12,
     book: 0.05,
     box: 0.1,
     "box-case": 0.12,
@@ -137,7 +174,7 @@ export const inventoryConfig = {
   pointScale: 2,
   /** Metres within which an item can be taken — further for one topping `raisedFrom` e.g. on a desk, and further again sat at it */
   reach: { floor: 0.6, raised: 1, seated: 1.1, raisedFrom: 0.5 },
-  /** Items an npc carries at most, their phaser aside */
+  /** Items an npc carries at most, their gun aside */
   maxCarried: 6,
 } as const;
 export type ItemKind = (typeof inventoryConfig.kinds)[number];

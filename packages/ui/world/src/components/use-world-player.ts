@@ -4,7 +4,7 @@ import { error, warn } from "@npc-cli/util/legacy/generic";
 import { deltaAngle } from "maath/misc";
 import { useEffect } from "react";
 import * as THREE from "three/webgpu";
-import { defaultPlayerKey, frontierConfig, spawnRoomLabels } from "../const.env";
+import { defaultPlayerKey, frontierConfig, gunConfig, spawnRoomLabels } from "../const.env";
 import { spanBlocksStood } from "../service/spot-sight";
 import { drawnStateOf, getWorldMapStore, getWorldStore } from "../service/storage";
 import { isDoorAreaId, largestNavPolyCentre } from "../worker/nav-util";
@@ -17,9 +17,6 @@ import type { State as WorldState } from "./World";
  * Their per-map position is persisted alongside every other npc — see
  * `w.e.persistNpcs`.
  */
-/** Game seconds between an smg's shots whilst its fire is held */
-const rapidFireSecs = 0.15;
-
 export default function useWorldPlayer(w: UseStateRef<WorldState>) {
   const state = useStateRef(
     (): State => ({
@@ -360,7 +357,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           e.preventDefault();
           return state.setFarLook(true); // raised, it aims too
         }
-        // raised, `m` fires. An smg fires on whilst it is held
+        // raised, `m` fires. An automatic fires on whilst it is held
         if (e.code === "KeyM") return void (w.guns?.isArmed(state.key) === true && state.pullTrigger());
         // a hand each: by `code`, so wherever a layout puts the letters
         if (moveCodes.has(e.code) === true) {
@@ -452,9 +449,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const raised = w.guns?.isArmed(state.key) === true;
         w.npcFocus?.target(state.key); // lowered, it is raised
         if (raised === false || w.disabled === true) return;
-        if (w.guns.lookOf(state.key).kind === "smg") return state.startAutofire();
+        if (gunConfig[w.guns.lookOf(state.key).kind].fire === "auto") return state.startAutofire();
         if (w.npcFocus?.fire(state.key) === true) w.hud?.fireHint?.fired();
-        else if (w.guns.isDrawnIn(state.key)) w.hud?.say("phaser blocked");
+        else if (w.guns.isDrawnIn(state.key)) w.hud?.say("gun blocked");
       },
       recastFarLook(bearing) {
         const { far } = state.look;
@@ -610,14 +607,15 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       },
       startAutofire() {
         const fire = () => {
-          if (w.guns?.isArmed(state.key) !== true || w.guns.lookOf(state.key).kind !== "smg") {
+          const gun = w.guns?.isArmed(state.key) === true ? gunConfig[w.guns.lookOf(state.key).kind] : null;
+          if (gun?.fire !== "auto") {
             state.stopAutofire = null;
             return;
           }
           if (w.npcFocus?.fire(state.key) === true) w.hud?.fireHint?.fired();
-          else if (w.guns.isDrawnIn(state.key)) w.hud?.say("phaser blocked");
+          else if (w.guns.isDrawnIn(state.key)) w.hud?.say("gun blocked");
           // on game time: a pause holds it
-          state.stopAutofire = w.e.after(rapidFireSecs, fire);
+          state.stopAutofire = w.e.after(gun.everySecs, fire);
         };
         fire();
       },
@@ -634,7 +632,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       toggleArm() {
         if (state.exists() === false || w.guns === null) return;
         // holstering needs no phaser
-        if (w.guns.isArmed(state.key) === false && w.e.hasItem(state.key, "phaser") === false) return;
+        if (w.guns.isArmed(state.key) === false && w.e.gunOf(state.key) === undefined) return;
         if (w.guns.isLocked(state.key))
           w.guns.arm(state.key); // lets go of them first, still drawn
         else w.guns.toggle(state.key);
@@ -849,9 +847,9 @@ export type State = {
   onKeyUp(e: KeyboardEvent): void;
   /** Raised, fires at whom its line crosses, else along it. Lowered, raises it instead, e.g. from the bar's fire button */
   pullTrigger(): void;
-  /** An smg's: fires now, then every `rapidFireSecs` until `releaseTrigger` */
+  /** An automatic's: fires now, then every `gunConfig[kind].everySecs` until `releaseTrigger` */
   startAutofire(): void;
-  /** Ends the smg's autofire, whilst it runs */
+  /** Ends an autofire, whilst it runs */
   stopAutofire: null | (() => void);
   /** Ends an autofire, if any */
   releaseTrigger(): void;

@@ -5,6 +5,7 @@ import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect,
 import * as THREE from "three/webgpu";
 import { doorHeight } from "../const.env";
 import { defaultIdleAnimationClipKey, npcFxKinds } from "../const.npc";
+import type { GunKind } from "../service/gun-model";
 import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScreen } from "../service/overlay";
 import { slotOf } from "../service/room-slots";
 import BreathControls from "./BreathControls";
@@ -438,7 +439,9 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
   if (npc === undefined) return null;
   const grKey = w.npc.npcToRoom.get(npcKey)?.grKey;
   const act = (fn: () => void) => () => (fn(), touch());
-  const itemToggle = (name: "psi" | "phaser", className?: string) => {
+  /** `psi`, else their gun: on, the kind they carry, and off, a phaser to give */
+  const itemToggle = (item: "psi" | "gun", className?: string) => {
+    const name = item === "psi" ? item : ((w.e.gunOf(npcKey)?.meta?.item as undefined | GunKind) ?? "phaser");
     const had = w.e.hasItem(npcKey, name);
     return (
       <Tip content={`${had ? "take away" : "give"} ${name}`}>
@@ -452,7 +455,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
       </Tip>
     );
   };
-  const hasGun = w.e.hasItem(npcKey, "phaser");
+  const hasGun = w.e.gunOf(npcKey) !== undefined;
   const fxKind = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
   /** The clip their pose plays, e.g. `brain_dead_breathe` for `breathe` */
   const played = npc.clips[npc.anim.pose]?.name ?? npc.anim.pose;
@@ -488,12 +491,12 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
       <div className="flex max-w-56 flex-wrap items-center gap-1">
         {itemToggle("psi")}
         {npcKey === w.player?.key ? (
-          itemToggle("phaser")
+          itemToggle("gun")
         ) : (
           // sight is the phaser's laser dot, so joined to it
           <span className="flex">
-            {itemToggle("phaser", "rounded-r-none")}
-            <Tip content="sight: their phaser's laser dot">
+            {itemToggle("gun", "rounded-r-none")}
+            <Tip content="sight: their gun's laser dot">
               <Toggle
                 on={hasGun && w.npcFocus.lasers.has(npcKey)}
                 disabled={hasGun === false}

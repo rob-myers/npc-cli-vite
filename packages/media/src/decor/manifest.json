@@ -160,6 +160,14 @@
       "outputWidth": 171,
       "outputHeight": 64
     },
+    "lightning": {
+      "key": "lightning",
+      "filename": "lightning.svg",
+      "width": 19,
+      "height": 13,
+      "outputWidth": 244,
+      "outputHeight": 167
+    },
     "number-one": {
       "key": "number-one",
       "filename": "number-one.svg",
@@ -176,30 +184,6 @@
       "outputWidth": 43,
       "outputHeight": 43
     },
-    "phaser-caliber": {
-      "key": "phaser-caliber",
-      "filename": "phaser-caliber.svg",
-      "width": 16,
-      "height": 12,
-      "outputWidth": 205,
-      "outputHeight": 154
-    },
-    "phaser-rotator": {
-      "key": "phaser-rotator",
-      "filename": "phaser-rotator.svg",
-      "width": 16,
-      "height": 12,
-      "outputWidth": 205,
-      "outputHeight": 154
-    },
-    "phaser-shotgun": {
-      "key": "phaser-shotgun",
-      "filename": "phaser-shotgun.svg",
-      "width": 16,
-      "height": 12,
-      "outputWidth": 205,
-      "outputHeight": 154
-    },
     "phaser": {
       "key": "phaser",
       "filename": "phaser.svg",
@@ -207,6 +191,22 @@
       "height": 12,
       "outputWidth": 205,
       "outputHeight": 154
+    },
+    "pistol": {
+      "key": "pistol",
+      "filename": "pistol.svg",
+      "width": 11,
+      "height": 12,
+      "outputWidth": 141,
+      "outputHeight": 154
+    },
+    "rifle": {
+      "key": "rifle",
+      "filename": "rifle.svg",
+      "width": 23,
+      "height": 14,
+      "outputWidth": 295,
+      "outputHeight": 180
     },
     "screen-0": {
       "key": "screen-0",
@@ -240,6 +240,14 @@
       "outputWidth": 274,
       "outputHeight": 171
     },
+    "shotgun": {
+      "key": "shotgun",
+      "filename": "shotgun.svg",
+      "width": 21,
+      "height": 12,
+      "outputWidth": 269,
+      "outputHeight": 154
+    },
     "sign-hazard": {
       "key": "sign-hazard",
       "filename": "sign-hazard.svg",
@@ -247,6 +255,14 @@
       "height": 10,
       "outputWidth": 171,
       "outputHeight": 171
+    },
+    "smg": {
+      "key": "smg",
+      "filename": "smg.svg",
+      "width": 19,
+      "height": 14,
+      "outputWidth": 244,
+      "outputHeight": 180
     },
     "speaker-bar": {
       "key": "speaker-bar",

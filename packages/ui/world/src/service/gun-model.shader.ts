@@ -8,54 +8,45 @@ import {
   float,
   fwidth,
   If,
+  int,
   mix,
   normalize,
   normalLocal,
   positionLocal,
   smoothstep,
   uniform,
-  vec2,
+  uniformArray,
   vec3,
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { keepInDarkOf } from "../components/fade-rooms";
 import { type GunUniforms, type GunView, seenBy } from "./gun.shader";
-import {
-  type GunBox,
-  gunBoxes,
-  gunColors,
-  gunFaces,
-  gunKindIndex,
-  gunKinds,
-  gunStripY,
-  isHole,
-  sleeveBoxes,
-  sleeveHoles,
-  sleeveKinds,
-} from "./gun-model";
+import { type GunPart, gunBoxes, gunColors, gunKinds, gunParts, maxGunBoxes } from "./gun-model";
 import { bayer4, varyingAs } from "./tsl";
 
-export const MAX_GUNS = 128;
+export const MAX_GUNS = 256;
 
 export type GunResources = ReturnType<typeof createGunResources>;
 
-/** One instance per gun shown, held along its npc's right forearm */
+/** One instance per gun shown: `maxGunBoxes` unit cubes, each shaped by its kind's box in that slot */
 export function createGunResources() {
-  /** The right forearm's origin, and its world scale by the gun's eased presence — then its world quaternion */
+  /** Where it is, and its scale by its eased presence: negative if deactivated. Then its quaternion, `w > 0` if armed */
   const gunData = new Float32Array(MAX_GUNS * 4);
   const quatData = new Float32Array(MAX_GUNS * 4);
-  /** Its npc's room slot, whether they are lit, and its kind's index in `gunKinds` */
-  const roomData = new Float32Array(MAX_GUNS * 3);
-  /** Its beam's colour, then its glow as it charges or cools */
+  /** Its room slot, whether lit, its kind's index in `gunKinds`, and `1` if scoped */
+  const roomData = new Float32Array(MAX_GUNS * 4);
+  /** Its beam's colour */
   const tintData = new Float32Array(MAX_GUNS * 4);
   const attrs = [gunData, quatData, roomData, tintData].map((data) =>
-    new THREE.InstancedBufferAttribute(data, data.length / MAX_GUNS).setUsage(THREE.DynamicDrawUsage),
+    new THREE.InstancedBufferAttribute(data, 4).setUsage(THREE.DynamicDrawUsage),
   );
 
   const geo = new THREE.InstancedBufferGeometry();
-  const { attributes, index } = gunGeometry();
-  for (const [key, data] of Object.entries(attributes)) geo.setAttribute(key, new THREE.BufferAttribute(data, 3));
+  const { position, normal, slot, index } = slotCubes();
+  geo.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  geo.setAttribute("gunSlot", new THREE.BufferAttribute(slot, 1));
   geo.setIndex(index);
   ["gunPose", "gunQuat", "gunRooms", "gunTint"].forEach((key, i) => geo.setAttribute(key, attrs[i]));
   geo.instanceCount = 0;
@@ -66,174 +57,131 @@ export function createGunResources() {
   mesh.frustumCulled = false;
   mesh.renderOrder = +5;
 
-  return {
-    mesh,
-    mat,
-    attrs,
-    gunData,
-    quatData,
-    roomData,
-    tintData,
-    gunColor: uniform(new THREE.Color(gunShaderConfig.gunColor)),
-    slotColor: uniform(new THREE.Color(gunShaderConfig.slotColor)),
-    deadColor: uniform(new THREE.Color(gunShaderConfig.deadColor)),
-    attachColor: uniform(new THREE.Color(gunShaderConfig.attachColor)),
-    attachEdgeColor: uniform(new THREE.Color(gunShaderConfig.attachEdgeColor)),
-    holeColor: uniform(new THREE.Color(gunShaderConfig.holeColor)),
-  };
+  return { mesh, mat, attrs, gunData, quatData, roomData, tintData, paleLift: uniform(1) };
 }
 
-/**
- * Every box's faces as indexed triangles, bar those never seen: its position and flat normal, its box (`gunBox`: kind, tone, and its
- * sleeve's kind in `gunKinds`, `0` for the phaser, `-1` under any sleeve), and per corner `gunBary`: `2` more
- * for a triangle's edge that is not its face's, so never edged. One attribute, as at most 8 buffers are bound.
- * A hole is drawn on its sleeve's front instead (`gunNodes`). A cylinder's sides take normals from its axis, so shade round
- */
-function gunGeometry() {
-  const out: Record<string, number[]> = { position: [], normal: [], gunBox: [], gunBary: [] };
+/** `maxGunBoxes` unit cubes, corners `0` to `1`, each face its own four corners so its normal is flat */
+function slotCubes() {
+  const position: number[] = [];
+  const normal: number[] = [];
+  const slot: number[] = [];
   const index: number[] = [];
-  const all = [
-    ...gunBoxes.map((box) => ({ box, owner: box.under === true ? -1 : 0 })),
-    ...sleeveKinds.flatMap((key) => sleeveBoxes[key].map((box) => ({ box, owner: gunKinds.indexOf(key) }))),
-  ].filter(({ box }) => isHole(box) === false);
-
-  for (const { box, owner } of all) {
-    const [cx, cz] = [(box.min[0] + box.max[0]) / 2, (box.min[2] + box.max[2]) / 2];
-    /** Another box shown whenever this is: the gun's own, or one of its kind */
-    const covers = all.filter(
-      (o) => o.box !== box && o.box.round === undefined && (o.owner === 0 || o.owner === owner),
-    );
-    for (const { points, normal, edges } of gunFaces(box)) {
-      // flush against a box always there, it is never seen
-      if (
-        covers.some((o) =>
-          points.every((p) =>
-            within(
-              p.map((v, i) => v + normal[i] * 1e-4),
-              o.box,
-            ),
-          ),
-        )
-      )
-        continue;
-      const radial = box.round?.smooth === true && normal[1] === 0;
-      const vertex = (p: number[], bary: number[]) => {
-        out.position.push(...p);
-        out.normal.push(...(radial ? unit([p[0] - cx, 0, p[2] - cz]) : normal));
-        out.gunBox.push(gunKindIndex[box.kind], box.tone, owner);
-        out.gunBary.push(...bary);
-        return out.position.length / 3 - 1;
-      };
-      const edged = (i: number) => (edges[i] === true ? 0 : 2);
-      // a quad edged alike on its sides 0, 3 and 1, 2 shares its corners: its diagonal is never edged
-      if (points.length === 4 && edged(0) === edged(3) && edged(1) === edged(2)) {
-        const [x, z] = [edged(1), edged(0)];
-        const at = [
-          vertex(points[0], [1 + x, 2, z]),
-          vertex(points[1], [x, 3, z]),
-          vertex(points[2], [x, 2, 1 + z]),
-          vertex(points[3], [x, 3, z]),
-        ];
-        index.push(at[0], at[1], at[2], at[0], at[2], at[3]);
-        continue;
+  /** Each face's axis across it, then the two along it */
+  const axes = [
+    [0, 1, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+  ] as const;
+  for (let s = 0; s < maxGunBoxes; s++)
+    for (const [a, b, c] of axes)
+      for (const side of [0, 1]) {
+        const at = position.length / 3;
+        for (const [u, v] of [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ]) {
+          const p = [0, 0, 0];
+          [p[a], p[b], p[c]] = [side, u, v];
+          const n = [0, 0, 0];
+          n[a] = side === 1 ? 1 : -1;
+          position.push(...p);
+          normal.push(...n);
+          slot.push(s);
+        }
+        // `b` then `c` turns anticlockwise about `+a`, so the far side is wound as is, the near one reversed
+        index.push(
+          ...(side === 1 ? [at, at + 1, at + 2, at, at + 2, at + 3] : [at, at + 2, at + 1, at, at + 3, at + 2]),
+        );
       }
-      // else a fan from its first point: each triangle's edge opposite a corner is a face edge, or a diagonal
-      const last = points.length - 1;
-      for (let i = 1; i < last; i++) {
-        const mask = [edged(i), i + 1 === last ? edged(last) : 2, i === 1 ? edged(0) : 2];
-        [points[0], points[i], points[i + 1]].forEach((p, corner) => {
-          index.push(
-            vertex(
-              p,
-              [0, 1, 2].map((k) => (k === corner ? 1 : 0) + mask[k]),
-            ),
-          );
-        });
-      }
-    }
-  }
   return {
-    attributes: Object.fromEntries(Object.entries(out).map(([key, values]) => [key, new Float32Array(values)])),
+    position: new Float32Array(position),
+    normal: new Float32Array(normal),
+    slot: new Float32Array(slot),
     index,
   };
 }
 
-/** Whether `p` lies in `box`, or on it */
-const within = (p: number[], { min, max }: GunBox) => p.every((v, i) => v >= min[i] - 1e-6 && v <= max[i] + 1e-6);
+/** Per kind and slot, two `vec4`s: its box's `min` and tone, then its `max` and part's index, `-1` for none */
+function boxTable() {
+  const out: THREE.Vector4[] = [];
+  for (const kind of gunKinds)
+    for (let s = 0; s < maxGunBoxes; s++) {
+      const box = gunBoxes[kind][s];
+      if (box === undefined) out.push(new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, -1));
+      else out.push(new THREE.Vector4(...box.min, box.tone), new THREE.Vector4(...box.max, gunParts.indexOf(box.part)));
+    }
+  return out;
+}
 
-/** The most holes a sleeve has */
-const maxHoles = Math.max(...sleeveHoles.map(({ holes }) => holes.length));
-
-const unit = (v: number[]) => {
-  const len = Math.hypot(...v) || 1;
-  return v.map((x) => x / len);
+const colorOf = (hex: string) => {
+  const c = new THREE.Color(hex);
+  return vec3(c.r, c.g, c.b);
 };
 
-/** The gun, held along the forearm */
-export function gunNodes(
-  { gunColor, slotColor, deadColor, attachColor, attachEdgeColor, holeColor }: GunResources,
-  { gain }: GunUniforms,
-  view: GunView,
-) {
-  const { edgePx, attachEdgePx, edgeDarken, chargeBody, chargeEmitter, stripArmed, stripFull } = gunShaderConfig;
+/** The guns, each held along its forearm */
+export function gunNodes({ paleLift }: GunResources, { gain }: GunUniforms, view: GunView) {
+  const { edgePx, edgeDarken, accentArmed } = gunShaderConfig;
+  const table = uniformArray(boxTable(), "vec4");
+  const kindColors = uniformArray(
+    gunKinds.map((kind) => {
+      const c = new THREE.Color(gunColors.kinds[kind]);
+      return new THREE.Vector4(c.r, c.g, c.b, 1);
+    }),
+    "vec4",
+  );
   const gun = attribute<"vec4">("gunPose", "vec4");
   const quat = attribute<"vec4">("gunQuat", "vec4");
+  const rooms = attribute<"vec4">("gunRooms", "vec4");
+  const tint = attribute<"vec4">("gunTint", "vec4");
+  const slot = attribute<"float">("gunSlot", "float");
   /** `v` turned by the forearm's quaternion */
   const turned = (v: THREE.Node<"vec3">) => {
     const inner = cross(quat.xyz, v).add(v.mul(quat.w)) as THREE.Node<"vec3">;
     return v.add(cross(quat.xyz, inner).mul(2)) as THREE.Node<"vec3">;
   };
-  const rooms = attribute<"vec3">("gunRooms", "vec3");
-  const box = attribute<"vec3">("gunBox", "vec3");
-  /** `0` for another sleeve's box, or one under the sleeve, collapsed to nothing */
-  const fitted = box.z
-    .equal(0)
-    .or(box.z.equal(rooms.z))
-    .or(box.z.lessThan(0).and(rooms.z.equal(0)))
+
+  const at = int(rooms.z.mul(maxGunBoxes).add(slot).mul(2));
+  const lo = table.element(at) as unknown as THREE.Node<"vec4">;
+  const hi = table.element(at.add(1)) as unknown as THREE.Node<"vec4">;
+  const part = hi.w;
+  const is = (key: GunPart) => part.equal(gunParts.indexOf(key)).select(1, 0) as THREE.Node<"float">;
+  /** `0` for a slot its kind leaves empty, or a scope unfitted, collapsed to nothing */
+  const shown = part
+    .greaterThanEqual(0)
+    .and(is("scope").equal(0).or(rooms.w.greaterThan(0.5)))
     .select(1, 0);
-  const p = gun.xyz.add(turned(positionLocal.mul(gun.w.abs()).mul(fitted) as THREE.Node<"vec3">));
+  const local = lo.xyz.add(hi.xyz.sub(lo.xyz).mul(positionLocal)) as THREE.Node<"vec3">;
+  const p = gun.xyz.add(turned(local.mul(gun.w.abs()).mul(shown) as THREE.Node<"vec3">));
   const vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1)));
 
-  // packed four to a varying: at most 16 are bound
-  const glow = box.x.equal(gunKindIndex.emitter).select(1, 0) as THREE.Node<"float">;
-  const isStrip = box.x.equal(gunKindIndex.strip).select(1, 0) as THREE.Node<"float">;
-  /** Its emitter, its strip, an sleeve's (white, edged black, its holes on its front), and its tone */
-  const vKind = varyingAs<"vec4">(vec4(glow, isStrip, box.z.greaterThan(0).select(1, 0), box.y), "vGunKind");
-  const [vGlow, vStrip, vAttached, vTone] = [vKind.x, vKind.y, vKind.z, vKind.w];
-  const tint = attribute<"vec4">("gunTint", "vec4");
-  const charge = tint.w;
-  const vTint = varyingAs<"vec3">(tint.xyz, "vGunTint");
-  /**
-   * Armed (its quaternion's `w` positive: `q` and `-q` turn alike), dead (its scale negative), its charge, and how much
-   * of the beam's colour it gains as it does: its emitter most, per vertex as each box is one or other
-   */
-  const vState = varyingAs<"vec4">(
-    vec4(
-      quat.w.greaterThan(0).select(1, 0),
-      gun.w.lessThan(0).select(1, 0),
-      charge,
-      charge.mul(mix(float(chargeBody), float(chargeEmitter), glow)).mul(isStrip.oneMinus()),
-    ),
-    "vGunState",
-  );
-  const [vArmed, vDead, vCharge, vCharged] = [vState.x, vState.y, vState.z, vState.w];
+  // a box's colour is the same all over it, so worked out per vertex
+  const armed = quat.w.greaterThan(0).select(1, 0) as THREE.Node<"float">;
+  const dead = gun.w.lessThan(0).select(1, 0) as THREE.Node<"float">;
+  const beam = tint.xyz.mul(gain.min(1));
+  const tone = lo.w;
+  const body = (kindColors.element(int(rooms.z)) as unknown as THREE.Node<"vec4">).xyz.mul(paleLift);
+  const base = body
+    .mul(is("body"))
+    .add(colorOf(gunColors.dark).mul(is("dark").add(is("scope"))))
+    .add(colorOf(gunColors.metal).mul(is("metal")))
+    .add(colorOf(gunColors.wood).mul(is("wood")))
+    .add(colorOf(gunColors.accent).mul(is("accent")))
+    .mul(tone);
+  const emitter = mix(mix(colorOf(gunColors.emitter), colorOf(gunColors.dead), dead).mul(tone), beam, armed);
+  const accent = mix(base, beam, armed.mul(dead.oneMinus()).mul(accentArmed));
+  const color = mix(mix(base, accent, is("accent")), emitter, is("emitter"));
+  const vColor = varyingAs<"vec3">(color as THREE.Node<"vec3">, "vGunColor");
+
   /** Lit from above, so its faces tell apart */
   const lit = turned(normalLocal as THREE.Node<"vec3">).dot(normalize(vec3(0.3, 1, 0.2)));
-  /** Seen, its shade, how far along the strip from its back (which a charge fills to), and the sleeve */
-  const vMisc = varyingAs<"vec4">(
-    vec4(
-      seenBy(view)(rooms.x, rooms.y),
-      lit.mul(0.3).add(0.7),
-      positionLocal.y.sub(gunStripY[0]).div(gunStripY[1] - gunStripY[0]),
-      rooms.z,
-    ),
-    "vGunMisc",
-  );
-  const [vSeen, vShade, vStripT, vFitted] = [vMisc.x, vMisc.y, vMisc.z, vMisc.w];
-  const vBary = varyingAs<"vec3">(attribute<"vec3">("gunBary", "vec3"), "vGunBary");
-  /** Where on its box, and whether it faces forward: an sleeve's holes are drawn there */
-  const vLocal = varyingAs<"vec4">(vec4(positionLocal, normalLocal.y.lessThan(-0.5).select(1, 0)), "vGunLocal");
-  const vForward = vLocal.w;
+  const vMisc = varyingAs<"vec4">(vec4(seenBy(view)(rooms.x, rooms.y), lit.mul(0.3).add(0.7), 0, 0), "vGunMisc");
+  const [vSeen, vShade] = [vMisc.x, vMisc.y];
+  /** Where on its cube, and the axis its face is across: its edges are where either other one reaches `0` or `1` */
+  const vUnit = varyingAs<"vec3">(positionLocal as THREE.Node<"vec3">, "vGunUnit");
+  const vAcross = varyingAs<"vec3">(normalLocal.abs() as THREE.Node<"vec3">, "vGunAcross");
+
   const colorNode = Fn(() => {
     const isPick = view.objectPick.notEqual(0);
     const a = isPick.select(0, vSeen.mul(view.foldNode));
@@ -243,68 +191,23 @@ export function gunNodes(
     If(kept.lessThan(1), () => {
       Discard(kept.oneMinus().greaterThan(bayer4()));
     });
-    // each face edged in a line a constant few pixels wide: pixels to the nearest of its triangle's edges that is its face's
-    const toEdge = (b: THREE.Node<"float">) => b.div(fwidth(b).max(1e-6)) as THREE.Node<"float">;
-    const fromEdge = toEdge(vBary.x).min(toEdge(vBary.y)).min(toEdge(vBary.z));
-    const px = mix(float(edgePx), float(attachEdgePx), vAttached);
-    const edge = smoothstep(px.sub(0.5), px.add(0.5), fromEdge).oneMinus();
-    const beamColor = vTint.mul(gain.min(1));
-    const emitter = mix(mix(mix(gunColor, holeColor, vAttached), deadColor, vDead).mul(vShade), beamColor, vArmed);
-    /** Dark, faintly lit whilst armed, and filled from the back by the charge */
-    const slot = mix(slotColor, beamColor, vArmed.mul(vDead.oneMinus()).mul(stripArmed)).mul(vShade);
-    const filled = smoothstep(vStripT.sub(0.04), vStripT, vCharge);
-    const strip = mix(slot, beamColor.mul(stripFull), filled);
-    const shell = mix(mix(gunColor.mul(vTone), attachColor, vAttached).mul(vShade), emitter, vGlow);
-    const body = mix(shell, strip, vStrip).add(beamColor.mul(vCharged));
-    // the fitted sleeve's holes, on its front: dark, glowing whilst armed, rimmed black
-    const front = vForward.greaterThan(0.5).select(1, 0) as THREE.Node<"float">;
-    /** Model units per pixel on its front, alike for every hole there */
-    const unitsPx = fwidth(vLocal.x).max(fwidth(vLocal.z)).max(1e-6);
-    let inHole = float(0) as THREE.Node<"float">;
-    let rim = float(0) as THREE.Node<"float">;
-    for (let k = 0; k < maxHoles; k++) {
-      /** Of the sleeve's holes, its `k`th, else none: radius `-1` */
-      const pick = (of: (h: (typeof sleeveHoles)[number]["holes"][number]) => number, none: number) =>
-        sleeveHoles.reduceRight(
-          (rest, { kind, holes }) => vFitted.equal(kind).select(holes[k] === undefined ? none : of(holes[k]), rest),
-          float(none) as THREE.Node<"float">,
-        ) as THREE.Node<"float">;
-      const [x, y, z, r] = [pick((h) => h.x, 0), pick((h) => h.y, 1), pick((h) => h.z, 0), pick((h) => h.r, -1)];
-      const on = front.mul(vLocal.y.sub(y).abs().lessThan(0.002).select(1, 0));
-      const fromRim = vLocal.xz.sub(vec2(x, z)).length().sub(r).div(unitsPx);
-      inHole = inHole.max(smoothstep(0.5, -0.5, fromRim).mul(on));
-      rim = rim.max(smoothstep(attachEdgePx + 0.5, attachEdgePx - 0.5, fromRim.abs()).mul(on));
-    }
-    const hole = mix(holeColor.mul(vDead.oneMinus()).add(deadColor.mul(vDead)), beamColor, vArmed).add(
-      beamColor.mul(vCharge).mul(chargeEmitter),
-    );
+    /** Pixels to the face's nearest edge along one axis: none along the axis it is across */
+    const toEdge = (u: THREE.Node<"float">, across: THREE.Node<"float">) =>
+      u.min(u.oneMinus()).div(fwidth(u).max(1e-6)).add(across.mul(1e6)) as THREE.Node<"float">;
+    const fromEdge = toEdge(vUnit.x, vAcross.x).min(toEdge(vUnit.y, vAcross.y)).min(toEdge(vUnit.z, vAcross.z));
+    const edge = smoothstep(float(edgePx).sub(0.5), float(edgePx).add(0.5), fromEdge).oneMinus();
     // opaque, so it fades to black as the body does
-    const darkened = mix(body, hole, inHole).mul(edge.mul(edgeDarken).oneMinus());
-    const edged = mix(darkened, attachEdgeColor, edge.mul(vAttached).max(rim));
-    return vec4(edged.mul(a), 1);
+    const shaded = vColor.mul(vShade).mul(edge.mul(edgeDarken).oneMinus());
+    return vec4(shaded.mul(a), 1);
   })();
 
   return { vertexNode, colorNode };
 }
 
 export const gunShaderConfig = {
-  /** Pixels of darker line along each of the gun's edges, and how far it darkens */
+  /** Pixels of darker line along each box's edges, and how far it darkens */
   edgePx: 1,
   edgeDarken: 0.6,
-  /** An sleeve's body, white, and its edges instead: pixels of line, and their colour. Its holes put away */
-  attachColor: gunColors.attach,
-  attachEdgePx: 1.5,
-  attachEdgeColor: gunColors.attachEdge,
-  holeColor: gunColors.hole,
-  gunColor: gunColors.gun,
-  paleGunColor: gunColors.paleGun,
-  /** The strip along its side: dark, `stripArmed` of the beam's colour whilst armed, `stripFull` times it where charged */
-  slotColor: gunColors.slot,
-  stripArmed: 0.45,
-  stripFull: 1.3,
-  /** Its emitter, deactivated */
-  deadColor: gunColors.dead,
-  /** Charging, how much of the beam's colour the gun gains: its body, and its emitter */
-  chargeBody: 0.25,
-  chargeEmitter: 1.2,
+  /** How much of the beam's colour an accent takes whilst armed */
+  accentArmed: 0.45,
 } as const;

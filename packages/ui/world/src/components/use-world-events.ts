@@ -19,6 +19,7 @@ import {
 import type { AStarSearchResult } from "../pathfinding/AStar";
 import { bodyOf, type CorpseBody } from "../service/corpse-body";
 import { pipelinesSettled } from "../service/defer-pipelines";
+import { isGunKind } from "../service/gun-model";
 import { helper } from "../service/helper";
 import { probeWebRtcWhenIdle } from "../service/net-signaling";
 import { rayPolyline, raysDebug, type ShownRay } from "../service/rays-overlay";
@@ -244,7 +245,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (spot === null) return false;
         state.handle(npcKey, async () => {
           /** Out of the hand it is in */
-          const gun = def.meta?.item === "phaser";
+          const gun = isGunKind(def.meta?.item);
           const put = () => {
             const items = state.carried[npcKey]?.items ?? [];
             const index = items.indexOf(def);
@@ -349,6 +350,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         state.handling.add(npcKey);
         void run().finally(() => state.handling.delete(npcKey));
       },
+      gunOf(npcKey) {
+        return state.carried[npcKey]?.items.find((def) => isGunKind(def.meta?.item));
+      },
       hasItem(npcKey, name) {
         const had = state.carried[npcKey];
         return name === "psi" ? had?.psi === true : had?.items.some((def) => def.meta?.item === name) === true;
@@ -361,8 +365,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       hasRoomFor(npcKey, kind) {
         const items = state.carried[npcKey]?.items ?? [];
-        if (kind === "phaser") return items.every((def) => def.meta?.item !== "phaser");
-        return items.filter((def) => def.meta?.item !== "phaser").length < inventoryConfig.maxCarried;
+        if (isGunKind(kind)) return items.every((def) => isGunKind(def.meta?.item) === false);
+        return items.filter((def) => isGunKind(def.meta?.item) === false).length < inventoryConfig.maxCarried;
       },
       isPsiRaised(npcKey = w.player.key) {
         const arm = w.n?.[npcKey]?.anim.upperLeft;
@@ -1178,9 +1182,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         });
       },
       gunDrawnOf(npcKey) {
-        if (w.guns === null || state.hasItem(npcKey, "phaser") === false) return undefined;
+        const kind = state.gunOf(npcKey)?.meta?.item;
+        if (w.guns === null || isGunKind(kind) === false) return undefined;
         const gunState = w.guns.isArmed(npcKey) ? "armed" : w.guns.stowed.has(npcKey) ? "stowed" : "disarmed";
-        return { kind: "phaser", state: gunState };
+        return { kind, state: gunState };
       },
       postNpcTick() {
         if (state.timers.size > 0) {
@@ -1528,7 +1533,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const index = items.findIndex((def) => def.meta?.item === name);
         if (index === -1) return false;
         items.splice(index, 1);
-        if (name === "phaser") w.guns?.disarm(npcKey);
+        if (isGunKind(name)) w.guns?.disarm(npcKey);
         state.onCarriedChange(npcKey);
         return true;
       },
@@ -1911,7 +1916,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (def === undefined || npc === undefined || inventoryConfig.kinds.includes(kind) === false) return false;
         if (def.type !== "quad" && def.type !== "point") return false;
         if (state.hasRoomFor(npcKey, kind) === false) {
-          if (npcKey === w.player.key) w.hud?.say(kind === "phaser" ? "already have one" : "inventory full");
+          if (npcKey === w.player.key) w.hud?.say(isGunKind(kind) ? "already have one" : "inventory full");
           return false;
         }
         const { bounds, meta } = w.decor.runtime.byKey[decorKey];
@@ -2179,6 +2184,8 @@ export type State = {
   /** Revokes `psi`, or takes an item of theirs away outright, never put down — `false` if they have none */
   revokeItem(npcKey: string, name: "psi" | ItemKind): boolean;
   hasItem(npcKey: string, name: "psi" | ItemKind): boolean;
+  /** The gun they carry, if any: its item's def */
+  gunOf(npcKey: string): undefined | Geomorph.DecorDef;
   /** A new move's id, counting `npc`'s moves begun, for `moveOverridden` */
   getMoveId(npc: Npc): number;
   /** They shake their head, as a full room is not to be entered. Then the error to throw */
@@ -2472,7 +2479,7 @@ export type State = {
   persistDecor(): void;
   /** Persist every npc for `w.mapKey`, so `restoreNpcs` can bring them back */
   persistNpcs(): void;
-  /** Their phaser as saved, if they carry one */
+  /** Their gun as saved, if they carry one */
   gunDrawnOf(npcKey: string): undefined | NonNullable<persisted.PersistedNpc["drawn"]>;
   /** Recreate the runtime decor persisted for `w.mapKey` */
   restoreDecor(saved?: null | Geomorph.DecorDef[]): void;

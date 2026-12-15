@@ -178,11 +178,12 @@ export class NpcAnimation {
   /** Moving whilst steadying a gun, the stomach turns back the gait's turn of the chest by `weight` — see `tickSquare` */
   square = { weight: 0, stomach: null as null | UpperBone };
   /**
-   * The left hand steadying their phaser, eased by `weight`. `base` is the pose's arm before the reach,
+   * The left hand steadying their gun at `grip`, eased by `weight`. `base` is the pose's arm before the reach,
    * `wrote` what it wrote — see `tickSupport`
    */
   support = {
     on: false,
+    grip: supportConfig.grip as readonly number[],
     weight: 0,
     written: false,
     base: [new THREE.Quaternion(), new THREE.Quaternion()],
@@ -1605,7 +1606,7 @@ export class NpcAnimation {
     if (weight > 0) this.aimArm(r.aim, weight);
   }
 
-  /** After the right arm aims: the left hand reaches the phaser's `supportConfig.grip`, by `support.weight` */
+  /** After the right arm aims: the left hand reaches the gun's `support.grip`, by `support.weight` */
   tickSupport(delta: number) {
     const s = this.support;
     const on = s.on === true && this.posture !== "lie";
@@ -1617,7 +1618,7 @@ export class NpcAnimation {
     s.base[0].copy(upper.bone.quaternion);
     s.base[1].copy(fore.bone.quaternion);
     gun.updateWorldMatrix(true, false);
-    const at = gun.localToWorld(tmpSupport.fromArray(supportConfig.grip));
+    const at = gun.localToWorld(tmpSupport.fromArray(s.grip ?? supportConfig.grip)); // none from before hmr
     const { ahead, up, out } = supportConfig.elbow;
     const elbow = tmpSupportElbow.set(-out, up, -ahead).applyAxisAngle(yAxis, this.npc.rotation.y);
     const weight = s.weight * s.weight * (3 - 2 * s.weight);

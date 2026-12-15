@@ -1,12 +1,13 @@
 import * as THREE from "three/webgpu";
+import { gunConfig } from "../const.env";
 import { gunLook } from "./gun.shader";
-import { type GunKind, gunKinds } from "./gun-model";
+import { type GunKind, isGunKind } from "./gun-model";
 
 /** The beam's styles, in the shader's order (`beamLook.x`) */
 export const beamStyles = ["plain", "lightning", "tesla", "static", "bolts"] as const;
 type BeamStyle = (typeof beamStyles)[number];
 
-/** Which gun, and how its beam looks: its item's meta, overridden by jsh `give` */
+/** Which gun, by its item, and how its beam looks: its item's meta, overridden by jsh `give` */
 export type GunLook = {
   kind: GunKind;
   style: BeamStyle;
@@ -16,11 +17,12 @@ export type GunLook = {
 
 export const defaultLook: GunLook = { kind: "phaser", style: "plain", color: gunLook.color };
 
-/** Writes into `out` the look from item meta (`gun`, `beam`, `beam-color`) and an override. A bad meta value is ignored */
+/** Writes into `out` the look from item meta (`item`, `beam`, `beam-color`) and an override. A bad meta value is ignored */
 export function resolveLook(meta: undefined | Meta, override: undefined | Partial<GunLook>, out: GunLook) {
-  out.style = override?.style ?? (beamStyles.includes(meta?.beam) ? meta?.beam : defaultLook.style);
+  out.kind = isGunKind(meta?.item) ? meta.item : defaultLook.kind;
+  const style = beamStyles.includes(meta?.beam) ? meta?.beam : (gunConfig[out.kind].style as BeamStyle);
+  out.style = override?.style ?? style;
   out.color = override?.color ?? (isColor(meta?.["beam-color"]) ? meta?.["beam-color"] : defaultLook.color);
-  out.kind = override?.kind ?? (gunKinds.includes(meta?.gun) ? meta?.gun : defaultLook.kind);
   return out;
 }
 
@@ -29,8 +31,6 @@ export function checkLook(look: Partial<GunLook>) {
   if (look.style !== undefined && !beamStyles.includes(look.style))
     throw Error(`beam: expected one of ${beamStyles.join(", ")}`);
   if (look.color !== undefined && !isColor(look.color)) throw Error("color: expected e.g. #4cf or orange");
-  if (look.kind !== undefined && !gunKinds.includes(look.kind))
-    throw Error(`gun: expected one of ${gunKinds.join(", ")}`);
 }
 
 /** The colour a beam is drawn in: over a pale deck its hue, fully saturated at `paleLightness` */

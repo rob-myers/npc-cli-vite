@@ -11,7 +11,7 @@ What an npc has, and the bar that shows the player's. The ONLY doc for it.
 | `ui/world/src/service/storage.ts` | `carried` (per World), `PersistedNpc.access` (per map) |
 | `ui/world/src/const.env.ts` | `inventoryConfig`: kinds, heights, reach, the most carried |
 | `cli/src/jsh/world/core.ts` | `give`, `take`, `drop`, `inventory` |
-| `media/src/decor/{phaser,book,box,box-*,keycard}.svg` | an item's one textured face, as decor |
+| `media/src/decor/{phaser,pistol,smg,shotgun,rifle,lightning,book,box,box-*,keycard}.svg` | an item's one textured face, as decor |
 | `media/src/icon/*-icon.svg` | its drawing in the bar, imported as `itemIconUrl` from `@npc-cli/media/icon` |
 
 The player sets out with psi and a phaser: `defaultWorldSettings.carried`, for `defaultPlayerKey`. A World
@@ -25,7 +25,7 @@ nor guns are mirrored.
 | slot | shows | a press |
 | --- | --- | --- |
 | psi, `q` | faded unless granted; its neurons fire whilst on | `w.player.togglePsi()` |
-| phaser, `e` | faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.guns.disarm`), the gun still in hand. `w.guns.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `gunStowedIcon`), and a press then draws it lowered (`w.guns.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). Space held aims, and `m` fires (lowered, Space is a far look), see Targeting in `docs/combat.md` |
+| gun, `e` | its kind's icon, faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.guns.disarm`), the gun still in hand. `w.guns.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `gunStowedIcon`), and a press then draws it lowered (`w.guns.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). Space held aims, and `m` fires (lowered, Space is a far look), see Targeting in `docs/combat.md` |
 | keys | how many doors they hold keys to | nothing; right-click splits a key off |
 | items | what else they carry, at most `inventoryConfig.maxCarried` | selects it, or lets it go |
 
@@ -54,9 +54,9 @@ After the slots come buttons for the player themself. A client gets only these. 
 
 Rules:
 
-- Turning psi or the phaser ON needs it. So do jsh `aim` and `fire`, which throw without one. Turning either off never does.
+- Turning psi or the gun ON needs it. So do jsh `aim` and `fire`, which throw without one. Turning either off never does.
 - A phaser can be DEAD, and then cannot be raised: see `docs/shields.md`.
-- The first three slots are grouped apart from the items. Only psi and the phaser have keys (`q`, `e`). The rest are clicked.
+- The first three slots are grouped apart from the items. Only psi and the gun have keys (`q`, `e`). The rest are clicked.
 - `r` held turns the player to the pointer, phaser raised or not.
 - A slot's tooltip is its name, and its key if it has one, e.g. `psi (Q)`.
 - An item, and a carried phaser, show an "x" on hover which puts it down. An item shows it whilst selected too,
@@ -155,10 +155,10 @@ give phaser to:rob
 take rob item:phaser # gone outright, as `drop` puts it down
 take phaser from:rob
 drop rob items:phaser
-give shotgun to:rob   # a fitting: a gun kind, or laser
+give shotgun to:rob   # one gun each: it takes the place of theirs
+give laser to:rob     # a fitting for their gun
 give phaser to:kate,rob   # several, also to:"kate rob" or to:$( echo medic-{0..5} )
-take shotgun from:rob
-inventory rob         # items, door keys, the phaser's look, fittings and frequencies
+inventory rob         # items, door keys, the gun's look, laser and frequencies
 has rob phaser && echo armed
 ```
 

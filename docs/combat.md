@@ -59,8 +59,8 @@ crouched. The gun at full aim is `gunBelowHead` (0.07m) under it. `headHeight.y`
 
 ## Holding the phaser
 
-Psi and the phaser run together, an arm each (`anim.upperLeft`, `anim.upper`). Whoever carries a phaser and stands
-has it in their right hand, raised or not (`w.guns.holds`). Sat or lain it shows only whilst raised.
+Psi and the gun run together, an arm each (`anim.upperLeft`, `anim.upper`). Whoever carries a gun (`w.e.gunOf`) and stands
+has it in their right hand, raised or not (`w.guns.holds`). Sat or lain it shows only whilst raised. See [Gun kinds](#gun-kinds).
 
 - The gun shows and hides at once, never fading, bar a drop. It stays in hand right through a teleport's fade-out,
   gone only whilst they are faded right out, and back as they fade in.
@@ -76,7 +76,8 @@ has it in their right hand, raised or not (`w.guns.holds`). Sat or lain it shows
 - Stood and aimed at someone (`arm.aimAt`), the head looks at their head, neck to neck, not at the part the arm aims
   at (`UpperAim.headAt`). So someone close is looked in the face, not at the chest.
 - **Steadied.** Raised, stood or half crouched, the left hand steadies the gun by default (`anim.support`,
-  `supportConfig`). Psi raised or an item in that hand keeps it off. `w.guns.steady(npcKey, false)` makes them
+  `supportConfig`), sat too if it takes two hands (`gunConfig[kind].hands`). It takes the gun at its kind's
+  `supportGrips` point, e.g. the shotgun's pump. Psi raised or an item in that hand keeps it off. `w.guns.steady(npcKey, false)` makes them
   one-handed until set back.
 - **Held up.** Lowered and held up out of the way (the flip), fully crouched, the left hand holds the gun too
   (`heldUp`), so a crouched walk's arm swing never reaches a low obstacle ahead. Stood or half crouched, one hand.
@@ -190,9 +191,10 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   (`wieldConfig.gun`, measured off `phaser_aim`): from the elbow to the muzzle, beside their right shoulder. Crouched,
   it is `crouchLean` further ahead (0.24m half, 0.04m full), as is the wall's `reach`. Sat or lain, it is a line
   `reach` long from their right shoulder bone, the way the arm points (`armBearingOf`).
-- A gun kind's sleeve lengthens the gun past the phaser's muzzle (`gunExtraOf`: 0.05m for an smg, 0.066m for a
-  shotgun). So it lengthens the gun line, the wall's `reach`, the draw's room and a pointing arm's `gunNear`. It widens
-  it too (`gunWiderOf`: 0.015m a side for a shotgun, 0.043m for an smg), wherever the gun's width counts.
+- A gun reaching past the phaser's muzzle lengthens the gun line by as much (`gunExtraOf`, from `kindReach`: none for a
+  pistol, 0.05 model units for an smg, 0.11 a lightning gun, 0.125 a shotgun, 0.185 a rifle). So it lengthens the gun
+  line, the wall's `reach`, the draw's room and a pointing arm's `gunNear`. One wider than the phaser widens it too
+  (`gunWiderOf`), wherever the gun's width counts.
 - Drawn in part-way, the gun swings out sideways, up to about 0.04m at half drawn. The draw's room allows `drawSwing`
   (0.03m) for it.
 - Anyone further from it than its reach and their own is passed over by `|dx|` and `|dz|` first, their bones unread.
@@ -502,10 +504,10 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 
 A gun's look is its kind, and its beam's style and colour (`GunLook`, `service/gun-look.ts`).
 
-- It comes from its item's meta, saved with the map: `gun`, `beam`, `beam-color`. A bad value is ignored.
-- jsh `give` overrides it until the page reloads (`w.guns.setLook`, `lookOf`):
-  - `give phaser to:rob beam:lightning color:#4cf`, `give shotgun to:rob`
-  - `take shotgun from:rob` makes it a phaser again, and `give phaser to:rob --plain` drops the override.
+- Its kind is its item's (`meta.item`). Its style and colour come from its meta, saved with the map: `beam`, `beam-color`, else its kind's style (`gunConfig[kind].style`, e.g. `bolts` for an smg). A bad value is ignored.
+- jsh `give` overrides the beam until the page reloads (`w.guns.setLook`, `lookOf`):
+  - `give phaser to:rob beam:lightning color:#4cf`
+  - `give phaser to:rob --plain` drops the override.
   - `inventory rob` prints it, with their laser and frequencies.
 - With the bar's phaser debug shown, the phaser slot's right-click menu does the same for the player: each of gun, beam and color cycles on a press, the menu kept open (`lookMenu` in `WorldHud`).
 - Changing a look recasts.
@@ -521,24 +523,28 @@ A gun's look is its kind, and its beam's style and colour (`GunLook`, `service/g
 
 ## Gun kinds
 
-For now each kind bar the `phaser` is the phaser with a sleeve: white shapes with black edges over the barrel (`gunKinds`, `sleeveBoxes`, `gun-model.ts`).
+Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightning` (`gunKinds`, `service/gun-model.ts`). Each carries one gun: jsh `give pistol to:rob` swaps theirs.
 
-| kind | sleeve | fires |
-| --- | --- | --- |
-| `phaser` | none | one ray |
-| `shotgun` | a wide cylinder with a wide hole | 5 rays fanned out 2° apart, ±4° in all. The middle one is the shot. The others go on, each to its own wall (`castSpread`, in `recast`, `arm.spread`), or the floor if pitched down |
-| `smg` | a triangular prism, its end larger, with three holes | `bolts` unless given another style. Held, its fire repeats every `rapidFireSecs` (0.15 game seconds) (`startAutofire`, `use-world-player.ts`) |
+| kind | look | hands | fires |
+| --- | --- | --- | --- |
+| `phaser` | blocky, a lit strip down its side | 1 | one ray |
+| `pistol` | a slide over the frame | 1 | one ray |
+| `smg` | its long mag forward of the grip | 2 | `bolts`. Held, its fire repeats every `everySecs` (0.125 game seconds) (`startAutofire`, `use-world-player.ts`) |
+| `shotgun` | sawn off: a fat barrel over a wooden pump | 2 | 5 rays fanned out 2° apart, ±4° in all. The middle one is the shot. The others go on, each to its own wall (`castSpread`, in `recast`, `arm.spread`), or the floor if pitched down |
+| `rifle` | a bullpup: the mag behind the grip, a carry handle, a scope if `meta.scope` | 2 | one ray |
+| `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`, as one shot for now |
+
+`gunConfig` in `const.env` gives each its hands, capacity, ammo, fire (`single`, `auto`, `continuous`), `everySecs`, `reloadSecs` and beam style. Capacity, ammo and reloading are not used yet.
 
 - **Every npc a ray meets is shot**, once a shot each, e.g. a shotgun kills two side by side. Each is given its own outcome (`ray: "side"`, see [Deciding outcomes](#deciding-outcomes)).
   - Any ray meeting someone ends on them, its own ring there, glancing off armour too (`spreadOn`, `shotRay`, `arm.spreadHit`).
   - The red dot stays on the shot's own line.
   - A shot at no one whose dot end is already cast skips `castAlong`, so its side rays are not cast to their walls: they stop with the middle one.
-- **The gun** is built from every box's faces (`gunFaces`, `gunGeometry`), other kinds' sleeves and what a sleeve covers (`under`) collapsing to nothing.
-  - A box may be `round`: a prism of `sides` sides, or a cylinder (`smooth`).
-  - Its emitters are holes: dark discs proud of its front, glowing whilst armed. The beam leaves their middle (`muzzleOf`).
-  - Each face is edged along its own edges, not its triangles' (`gunBary`).
-- **The hud's gun icon** shows its kind's sleeve, 1.3 times its size (`gunIcons`, `service/gun-icon.ts`, from the same faces). A cylinder's sides are edged only on its silhouette.
-- **A gun lying about** shows its item meta's kind: `Decor` draws `phaser-{gun}` (`media/src/decor/phaser-*.svg`) where the decor sheet has it. The smg has none yet. Re-run `gen-decor-sheets` after editing them.
+- **The guns** are one instanced mesh, at most `MAX_GUNS` (256) (`gun-model.shader.ts`). Each instance is `maxGunBoxes` (10) unit cubes, each shaped by its kind's box in that slot, read from a uniform table (`min`, `max`, tone, part). A slot its kind leaves empty, or a scope unfitted, collapses to nothing.
+  - A box's part colours it: `body` by its kind (`gunColors.kinds`), `dark`, `metal`, `wood`, and `accent` and `emitter` taking the beam's colour whilst raised. A box's colour is worked out per vertex. Its edges are darkened from its cube's own corners.
+  - Each kind has a box named `muzzle`: the beam leaves the middle of its front (`muzzleOf`).
+- **The hud's gun icon** is its kind projected from the same boxes, fitted on its own, with a light outline round it so thin and dark parts read (`gunIcons`, `gunStowedIcons`, `service/gun-icon.ts`). `gen-gun-icon --png` draws them to a file.
+- **A gun lying about** is its kind's decor svg, side-on in a case. `gen-gun-icon --decor packages/media/src/decor` redraws all but the phaser's, then re-run `gen-decor-sheets`.
 
 ### Reflecting shields
 
@@ -574,9 +580,9 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/service/gun-arm.ts` | the arm's pure geometry: the gun's line and tip, the hold, its reach to walls and obstacles, the bearing and lock point (`ArmEntry`) |
 | `ui/world/src/service/gun-beam.ts` | where a part is (`bodyPartPoint`), where the beam ends, and a bounce (`reflect`, `Leg`, `legMeets`) |
 | `ui/world/src/service/gun-look.ts` | the look, and the segments drawn from it (`beamSegments`, one `SpreadRay` per shotgun ray) |
-| `ui/world/src/service/gun-model.ts` | the gun's boxes, its muzzle and colours (`gunColors`). After an edit, redraw `media/src/decor/phaser*.svg` to match |
+| `ui/world/src/service/gun-model.ts` | each kind's boxes, muzzle, left-hand grip and colours (`gunColors`). After an edit, re-run `gen-gun-icon --decor` and `gen-decor-sheets` |
 | `ui/world/src/service/gun-icon.ts` | the hud's icons, projected from the gun's boxes as it loads. `gen-gun-icon --png` draws them to a file |
-| `ui/world/src/service/gun-model.shader.ts` | the gun, one instance per gun shown |
+| `ui/world/src/service/gun-model.shader.ts` | the guns, one instance per gun shown, shaped from a table of boxes |
 | `ui/world/src/service/gun-beam.shader.ts` | the beam and its ball, one instance per beam segment shown |
 | `ui/world/src/service/gun-impact.shader.ts` | rings where shots land, one instance per impact still fading |
 | `ui/world/src/service/gun.shader.ts` | what the gun and beam share: the beam's colour, `seenBy` |

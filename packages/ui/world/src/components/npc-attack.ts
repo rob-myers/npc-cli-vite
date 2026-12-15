@@ -253,7 +253,7 @@ async function takeHold(w: UseStateRef<WorldState>, p: PullPlan, still: () => bo
   w.npc.clearMomentum(by); // a walk cut short keeps its target: else it walks on the spot once let go
   await by.look({ at: p.body }).catch(() => {}); // their chest, which their roll barely moves
   w.guns?.stow(by.key); // both hands to them
-  if (w.e.hasItem(victim.key, "phaser")) w.guns?.stow(victim.key); // holstered as they are hauled about
+  if (w.e.gunOf(victim.key) !== undefined) w.guns?.stow(victim.key); // holstered as they are hauled about
   if (w.e.isPsiRaised(by.key)) w.e.setPsi(false, by.key);
   by.anim.setPose(p.yank, { force: true });
   /** Off its end, their ankles. Sat, the arm nearer it */

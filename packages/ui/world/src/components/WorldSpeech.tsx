@@ -711,7 +711,7 @@ function NpcKeyMenu({ npcKey, className }: { npcKey: string; className?: string 
   const npc = w.n[npcKey];
   // `setNpcLit` refuses the player, so the item would silently do nothing for them
   const canLightOrDelete = npc !== undefined && npc.key !== w.player?.key;
-  const hasGun = w.e.hasItem(npcKey, "phaser");
+  const hasGun = w.e.gunOf(npcKey) !== undefined;
 
   return (
     <Menu.Root

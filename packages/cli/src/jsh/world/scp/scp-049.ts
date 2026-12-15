@@ -137,7 +137,7 @@ async function riseAs(w: JshCli.WorldState, npc: JshCli.Npc, byKey: string) {
   unmorph(npc);
   if (!lying()) return; // revived meanwhile: still themselves
   npc.setSkin(into);
-  if (w.e.hasItem(npc.key, "phaser")) w.guns?.stow(npc.key); // a 049-2 carries it holstered
+  if (w.e.gunOf(npc.key) !== undefined) w.guns?.stow(npc.key); // a 049-2 carries it holstered
   npc.revive();
   w.events.next({ key: "npc-cured", npcKey: npc.key, by: byKey, as: into });
 }

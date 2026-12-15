@@ -4,7 +4,7 @@ import { deltaAngle } from "maath/misc";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
-import { wallHeight, wallOutset } from "../const.env";
+import { gunConfig, wallHeight, wallOutset } from "../const.env";
 import { lieAim, poseConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay, alongAim } from "../service/aim-target";
 import { eased } from "../service/fade";
@@ -92,14 +92,8 @@ import {
   type SpreadRay,
   shotgunRays,
 } from "../service/gun-look";
-import { type GunKind, gunKinds, muzzleOf } from "../service/gun-model";
-import {
-  createGunResources,
-  type GunResources,
-  gunNodes,
-  gunShaderConfig,
-  MAX_GUNS,
-} from "../service/gun-model.shader";
+import { type GunKind, gunColors, gunKinds, muzzleOf, supportGrips } from "../service/gun-model";
+import { createGunResources, type GunResources, gunNodes, MAX_GUNS } from "../service/gun-model.shader";
 import type { Npc } from "./npc";
 import { clipKeyOf } from "./npc-animation";
 import { WorldContext } from "./world-context";
@@ -164,7 +158,7 @@ export default function Guns() {
 
       arm(npcKey, opts = {}) {
         if (w.npc.npcToDoable[npcKey] != null && w.n?.[npcKey]?.anim.posture === "stand") return; // sat or lain alone
-        if (w.e.hasItem(npcKey, "phaser") === false) return; // nor without one
+        if (w.e.gunOf(npcKey) === undefined) return; // nor without one
         if (w.shields?.isDead(npcKey) === true) {
           if (npcKey === w.player.key) w.hud?.say("phaser deactivated");
           return;
@@ -431,9 +425,7 @@ export default function Guns() {
       },
       holds(npcKey) {
         return (
-          w.e.hasItem(npcKey, "phaser") === true &&
-          w.npc.npcToDoable[npcKey] == null &&
-          state.stowed.has(npcKey) === false
+          w.e.gunOf(npcKey) !== undefined && w.npc.npcToDoable[npcKey] == null && state.stowed.has(npcKey) === false
         );
       },
 
@@ -441,7 +433,7 @@ export default function Guns() {
         return state.arms.get(npcKey)?.armed === true;
       },
       isStowed(npcKey) {
-        return state.stowed.has(npcKey) && w.e.hasItem(npcKey, "phaser") === true;
+        return state.stowed.has(npcKey) && w.e.gunOf(npcKey) !== undefined;
       },
       steady(npcKey, on) {
         const arm = state.arms.get(npcKey);
@@ -606,7 +598,7 @@ export default function Guns() {
         // light cannot be added to a pale deck, so there the beam is laid over it, in a deeper ink
         const pale = theme.floor.deck === "light";
         state.pale = pale; // each beam's colour follows, see `beamRgb`
-        state.gun.gunColor.value.set(pale ? gunShaderConfig.paleGunColor : gunShaderConfig.gunColor);
+        state.gun.paleLift.value = pale ? gunColors.paleLift : 1;
         state.gain.value = pale ? 1 : theme.npcs.fxStrength;
         state.faint.value = pale ? gunLook.paleFaint : gunLook.faint;
         const blending = pale ? THREE.NormalBlending : THREE.AdditiveBlending;
@@ -737,9 +729,8 @@ export default function Guns() {
         if (room > 0) {
           const { roomSlot, npcLit } = dst ?? npc;
           const { beams } = state;
-          // an smg fires bolts, unless given another style
-          const style = beamStyles.indexOf(look.kind === "smg" && look.style === "plain" ? "bolts" : look.style);
-          const from = look.kind === "phaser" ? tip : hand.localToWorld(tmpMuzzle.fromArray(muzzleOf(look.kind)));
+          const style = beamStyles.indexOf(look.style);
+          const from = hand.localToWorld(tmpMuzzle.fromArray(muzzleOf(look.kind)));
           const legs = beamSegments(look, from, end, arm.spreadHit ?? arm.spread ?? null, free?.leg);
           for (const seg of legs) {
             if (drawn === room) break;
@@ -769,9 +760,14 @@ export default function Guns() {
         tmpAt.addScaledVector(along, wieldConfig.grip * tmpScale.x * (1 - present));
         const { gun } = state;
         put(gun.tintData, i, rgb.r, rgb.g, rgb.b, 0);
-        gun.roomData[3 * i] = npc.roomSlot.value;
-        gun.roomData[3 * i + 1] = npc.npcLit.value;
-        gun.roomData[3 * i + 2] = gunKinds.indexOf(look.kind);
+        put(
+          gun.roomData,
+          i,
+          npc.roomSlot.value,
+          npc.npcLit.value,
+          gunKinds.indexOf(look.kind),
+          item?.scope === true ? 1 : 0,
+        );
         const sign = (item?.dead?.length ?? 0) > 0 ? -1 : 1; // negative: dead, see `gunNodes`
         put(gun.gunData, i, tmpAt.x, tmpAt.y, tmpAt.z, tmpScale.x * present * sign);
         const flip = arm.armed === tmpQuat.w > 0 ? 1 : -1; // so `w > 0` says armed, see `gunNodes`
@@ -1050,8 +1046,10 @@ export default function Guns() {
           w.events.next({ key: "guns", armed: false, npcKeys: [npc.key] });
         }
         const { upper, upperLeft, posture, crouchLevel } = npc.anim;
-        /** Raised, stood or half crouched, the left hand steadies it unless one-handed */
-        const steadied = arm.armed === true && arm.oneHanded !== true && posture === "stand" && crouchLevel < 2;
+        const kind = arm.look?.kind ?? "phaser";
+        /** Raised, stood or half crouched, the left hand steadies it unless one-handed. Sat too, if it takes two */
+        const upright = posture === "stand" || (posture === "sit" && gunConfig[kind].hands === 2);
+        const steadied = arm.armed === true && arm.oneHanded !== true && upright && crouchLevel < 2;
         const shownClip = upper.target === 1 && upper.key !== null ? npc.clips[upper.key].name : null;
         const gripClip = shownClip === "phaser_aim_tuck" || shownClip === "phaser_aim_draw_in";
         /** Lowered and held up out of the way, fully crouched: the left hand holds it too, so its swing keeps in */
@@ -1065,6 +1063,7 @@ export default function Guns() {
         /** At the hip, the left hand steadies it, lowering psi */
         const hipGrip = shownClip === "phaser_aim_draw_in" && (leftFree || psi);
         npc.anim.support.on = (arm.armed === true || heldUp) && (grip || hipGrip);
+        npc.anim.support.grip = supportGrips[kind];
         if (hipGrip && psi) {
           w.e.setPsi(false, npc.key); // the left hand leaves their temple for the gun
           w.hud?.update();

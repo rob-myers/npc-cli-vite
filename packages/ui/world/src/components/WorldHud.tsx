@@ -20,9 +20,9 @@ import { deltaAngle } from "maath/misc";
 import { AnimatePresence, type MotionValue, motion, useDragControls, useMotionValue } from "motion/react";
 import { memo, useContext, useEffect, useReducer, useRef, useState } from "react";
 import type { ItemKind } from "../const.env";
-import { type GunIconKey, gunIconConfig, gunIcons, gunStowedIcon } from "../service/gun-icon";
+import { type GunIconKey, gunIconConfig, gunIcons, gunStowedIcons } from "../service/gun-icon";
 import { beamStyles, defaultLook, type GunLook } from "../service/gun-look";
-import { gunColors, gunKinds } from "../service/gun-model";
+import { type GunKind, gunColors, isGunKind } from "../service/gun-model";
 import { getWorldStore, type HudLayout } from "../service/storage";
 import { WorldContext } from "./world-context";
 
@@ -89,7 +89,7 @@ export default function WorldHud() {
         return { top, bottom: Math.max(top, rootH - (state.colEl?.offsetHeight ?? 0) - columnGap) };
       },
       getItems() {
-        return (w.e.carried[w.player.key]?.items ?? []).filter((def) => def.meta?.item !== "phaser");
+        return (w.e.carried[w.player.key]?.items ?? []).filter((def) => isGunKind(def.meta?.item) === false);
       },
       focusKept() {
         const button = state.keptEl?.querySelector<HTMLButtonElement>("button:not(:disabled)");
@@ -149,7 +149,6 @@ export default function WorldHud() {
         return [
           { label: `beam: ${look.style}`, keep: true, run: () => set({ style: cycle(beamStyles, look.style) }) },
           { label: `color: ${look.color}`, keep: true, run: () => set({ color: cycle(debugColors, look.color) }) },
-          { label: `gun: ${look.kind}`, keep: true, run: () => set({ kind: cycle(gunKinds, look.kind) }) },
           { label: "reset look", keep: true, run: () => set(null) },
         ];
       },
@@ -396,7 +395,8 @@ export default function WorldHud() {
   const heldDoors = w.e.getHeldDoors(playerKey) ?? [];
   const keyCount = heldDoors.length;
   const psiOn = w.e.isPsiRaised();
-  const hasGun = w.e.hasItem(playerKey, "phaser");
+  const gunKind = w.e.gunOf(playerKey)?.meta?.item as undefined | GunKind;
+  const hasGun = gunKind !== undefined;
   const armed = w.guns?.isArmed(playerKey) === true;
   const stowed = w.guns?.isStowed(playerKey) === true;
   /** None before the canvas: their refs watch it each frame */
@@ -647,23 +647,24 @@ export default function WorldHud() {
               {slot(
                 1,
                 {
-                  title: dead ? "phaser (deactivated)" : stowed ? "phaser (stowed)" : "phaser",
+                  title: `${gunKind ?? "gun"}${dead ? " (deactivated)" : stowed ? " (stowed)" : ""}`,
                   hotkey: "e",
                   had: hasGun,
                   active: armed,
                   plain: true,
-                  drop: hasGun ? "phaser" : undefined,
+                  drop: gunKind,
                   onLong: hasGun && !stowed ? () => w.guns?.stow(playerKey) : undefined,
                   // dropped without drawing it first, and with the phaser debug its look
-                  menu: hasGun
-                    ? [
-                        stowed
-                          ? { label: "draw", run: () => w.guns?.unstow(playerKey) }
-                          : { label: "stow", run: () => w.guns?.stow(playerKey) },
-                        { label: "drop", run: () => state.drop("phaser") },
-                        ...(w.debug?.hudDebugShown.includes("phaser") === true ? state.lookMenu() : []),
-                      ]
-                    : undefined,
+                  menu:
+                    gunKind !== undefined
+                      ? [
+                          stowed
+                            ? { label: "draw", run: () => w.guns?.unstow(playerKey) }
+                            : { label: "stow", run: () => w.guns?.stow(playerKey) },
+                          { label: "drop", run: () => state.drop(gunKind) },
+                          ...(w.debug?.hudDebugShown.includes("phaser") === true ? state.lookMenu() : []),
+                        ]
+                      : undefined,
                 },
                 <>
                   <GunIcon
@@ -671,7 +672,7 @@ export default function WorldHud() {
                     stowed={stowed}
                     locked={w.guns?.isLocked(playerKey) === true}
                     dead={dead}
-                    kind={hasGun ? (w.guns?.lookOf(playerKey).kind ?? "phaser") : "phaser"}
+                    kind={gunKind ?? "phaser"}
                   />
                   {column === false && forceShot}
                 </>,
@@ -1239,6 +1240,11 @@ function setReadout(el: null | HTMLElement, metres: null | number) {
 const iconScale: Record<"psi" | "keychain" | ItemKind, number> = {
   psi: 0.7,
   phaser: 0.7,
+  pistol: 0.7,
+  smg: 0.7,
+  shotgun: 0.7,
+  rifle: 0.7,
+  lightning: 0.7,
   keychain: 0.7,
   book: 0.6,
   box: 0.7,
@@ -1276,7 +1282,7 @@ const GunIcon = memo(function GunIcon({
   kind,
 }: {
   armed: boolean;
-  /** Put away: in its holster (`gunStowedIcon`) */
+  /** Put away: in its holster (`gunStowedIcons`) */
   stowed: boolean;
   locked: boolean;
   /** Deactivated: a padlock by its top right corner, e.g. by a shield of another frequency */
@@ -1287,7 +1293,7 @@ const GunIcon = memo(function GunIcon({
     faces,
     beam: { from, to },
   } = gunIcons[kind];
-  const shown = stowed ? gunStowedIcon.faces : faces;
+  const shown = stowed ? gunStowedIcons[kind].faces : faces;
   const beam = `M${from.x} ${from.y} ${to.x} ${to.y}`;
   return (
     // shifted, as the gun's drawing spans x 0 to 52: centred, it lines up with psi and the keys
@@ -1312,17 +1318,22 @@ const GunIcon = memo(function GunIcon({
         </mask>
       </defs>
       <g strokeLinecap="round">
+        {/* stroked thick beneath the faces, so only its outer edge shows: an outline round the whole */}
+        {shown.map((face) => (
+          <path
+            key={`outline ${face.d}`}
+            d={face.d}
+            fill="none"
+            stroke={gunIconConfig.outline}
+            strokeWidth={gunIconConfig.outlineWidth}
+            strokeLinejoin="round"
+          />
+        ))}
         {shown.map((face) => (
           <g key={face.d}>
             {/* one fill, else its own put away and drawn */}
             <path d={face.d} fill={"fill" in face ? face.fill : armed ? face.armed : face.off} />
-            {/* a sleeve's edges black, so it stands out */}
-            <path
-              d={face.edges}
-              fill="none"
-              stroke={"attached" in face ? gunColors.attachEdge : gunColors.iconEdge}
-              strokeWidth={"attached" in face ? gunIconConfig.attachEdgeWidth : gunIconConfig.edgeWidth}
-            />
+            <path d={face.edges} fill="none" stroke={gunColors.iconEdge} strokeWidth={gunIconConfig.edgeWidth} />
           </g>
         ))}
       </g>

@@ -128,7 +128,7 @@ export default function Shields() {
         return false;
       },
       gunOf(npcKey) {
-        return w.e.carried[npcKey]?.items.find((def) => def.meta?.item === "phaser");
+        return w.e.gunOf(npcKey);
       },
       freqsOf(npcKey) {
         return state.gunOf(npcKey)?.meta?.freqs ?? noFreqs;
@@ -378,7 +378,7 @@ export type State = ShieldResources & {
   setFreq(key: string, freq: null | number): void;
   /** Whether the line `from` to `to` meets a shield that is on, and not let through by `freqs` */
   reaches(from: Geom.VectJson, to: Geom.VectJson, freqs?: readonly number[]): boolean;
-  /** The phaser they carry, whose `meta` has the `freqs` it knows and those it went `dead` to */
+  /** The gun they carry, whose `meta` has the `freqs` it knows and those it went `dead` to */
   gunOf(npcKey: string): undefined | Geomorph.DecorDef;
   freqsOf(npcKey: string): readonly number[];
   /** Whether their phaser cannot be raised */

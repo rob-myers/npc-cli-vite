@@ -13,7 +13,7 @@ import { aimToRay } from "./aim-target";
 import { eased } from "./fade";
 import { type Beam, type BeamTarget, bodyPartPoint, type Leg, type NpcTarget, targetPoint } from "./gun-beam";
 import type { GunLook, SpreadRay } from "./gun-look";
-import { gunMuzzle, kindReach, kindWidth } from "./gun-model";
+import { kindReach, kindWidth, muzzleOf } from "./gun-model";
 
 export type Tilt = -1 | 0 | 1;
 
@@ -485,8 +485,8 @@ export const wieldConfig = {
   hip: { from: 0, ahead: 0.3, right: 0.19 },
   /** Metres ahead one sat or lain points with nobody to aim at */
   aimAhead: 5,
-  /** The gun's muzzle, where the beam leaves, off the right forearm — its `+x` is up whilst aiming — in model units */
-  beamFrom: gunMuzzle,
+  /** The phaser's muzzle, which every gun's reach is measured past, off the right forearm — its `+x` is up whilst aiming — in model units */
+  beamFrom: muzzleOf("phaser"),
   /** How far down the forearm the hand holds it, which it fades into and out of — model units */
   grip: 0.29,
   fadeSecs: 0.3,

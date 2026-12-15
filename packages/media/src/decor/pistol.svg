@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 115 129" width="11.5" height="12.9">
+  <g>
+    <title>px-per-tile=768</title>
+    <rect x="2" y="2" width="111" height="125" rx="7" fill="#232a33" stroke="#0e1319" stroke-width="4"/>
+    <rect x="13" y="13" width="89" height="103" rx="4" fill="#151a21" stroke="#39424e" stroke-width="2"/>
+    <path d="M47.5 2V13M67.5 2V13M47.5 116V127M67.5 116V127" stroke="#4d5866" stroke-width="3"/>
+    <rect x="82.6" y="25.6" width="2.9" height="2.9" fill="#23272d" stroke="#4a5361" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="58.1" y="54.4" width="15.8" height="10.1" fill="#292d32" stroke="#4a5361" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="88.4" y="31.9" width="1.4" height="10.4" fill="#121417" stroke="#4a5361" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="26.4" y="25" width="4.3" height="3.5" fill="#23272d" stroke="#4a5361" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="36.5" y="54.4" width="20.2" height="46.1" fill="#2c3036" stroke="#4a5361" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="35.1" y="100.5" width="23" height="2.9" fill="#23272d" stroke="#4a5361" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="27.9" y="45.7" width="54.7" height="8.6" fill="#353a41" stroke="#4a5361" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="25" y="28.5" width="63.4" height="17.3" fill="#646a71" stroke="#4a5361" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+</svg>
