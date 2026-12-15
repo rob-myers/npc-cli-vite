@@ -30,7 +30,6 @@ import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcAttack from "./npc-attack";
-import * as npcEngulf from "./npc-engulf";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcMorph from "./npc-morph";
@@ -261,9 +260,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           await state.reachFor(npc, "drop", top, put, gun === true ? "right" : undefined);
         });
         return true;
-      },
-      engulf(opts) {
-        return npcEngulf.engulf(w, opts);
       },
       findPathAsync(srcGrKey, dstGrKey, opts) {
         return w.gmRoomGraph.findPathAsync(srcGrKey, dstGrKey, {
@@ -2161,8 +2157,6 @@ export type State = {
   carried: Record<string, persisted.Carried>;
   /** Starts putting an item of theirs (by its key, or the first of a kind) down, a drawn phaser put away first — or revokes `psi`. `false` with no surface in reach that it fits, bar a point which may lie at their feet */
   dropItem(npcKey: string, name: string): boolean;
-  /** `npcKey` leaps onto `at`, who is gone — see `npc-engulf` */
-  engulf(opts: JshCli.EngulfOpts): Promise<void>;
   /** `npcKey` pulls `at`, sat or lying, off onto the floor, stumbling to their feet — see `npc-attack` */
   pull(opts: JshCli.PullOpts): Promise<void>;
   /** `npcKey` walks into a portal and down the corridor beyond — see `npc-portal` */

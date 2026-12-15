@@ -91,6 +91,8 @@ export type NpcUniforms = {
   rise: THREE.UniformNode<"float", number>;
   /** Their body below this bind-pose height is never stippled, e.g. scp-017 darkening from the feet. `0` none */
   solid: THREE.UniformNode<"float", number>;
+  /** `1` turns `rise` and `solid` round: above the height, from the head down */
+  down: THREE.UniformNode<"float", number>;
   /** `1` if their border is light, else `0` dark — see `service/npc-outline` */
   outlineLight: THREE.UniformNode<"float", number>;
 };
@@ -262,6 +264,7 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     stipple: uniform(0),
     rise: uniform(0),
     solid: uniform(0),
+    down: uniform(0),
     outlineLight: uniform(0),
   };
 }
@@ -448,11 +451,17 @@ function stippled(u: NpcUniforms, isPickMode: THREE.Node<"bool">, bodyTint: THRE
   return Fn(() => {
     const shown = float(1).toVar();
     const isGhost = u.fxKind.equal(ghostKind);
-    const dropping = isGhost.or(u.stipple.greaterThan(0)).or(bodyTint.lessThan(1)).or(u.rise.greaterThan(0));
+    const dropping = isGhost
+      .or(u.stipple.greaterThan(0))
+      .or(bodyTint.lessThan(1))
+      .or(u.rise.greaterThan(0))
+      .or(u.down.greaterThan(0));
     If(isPickMode.not().and(dropping), () => {
       const amount = u.stipple.max(select(isGhost, u.fxAmount, 0));
       const height = positionGeometry.y.add(bayer4().mul(npcMaterialConfig.riseBand));
-      const [risen, solid] = [step(u.rise, height), step(height, u.solid)];
+      const down = u.down.greaterThan(0);
+      const risen = select(u.rise.equal(0), float(1), select(down, step(height, u.rise), step(u.rise, height))); // `0` none, either way
+      const solid = select(down, step(u.solid, height), step(height, u.solid));
       const dropped = amount.mul(ghostConfig.stipple).mul(solid.oneMinus()).max(bodyTint.oneMinus());
       shown.assign(step(dropped, bayer4()).mul(risen));
     });

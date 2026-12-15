@@ -7,6 +7,7 @@ import { graphs } from "./graph";
 import { isSpot, perceive, spotQuery } from "./perception.main";
 import { isPaused, npcQuery, parkedNow, requestDetached, roomOthers } from "./plan.main";
 import { padded, parked } from "./pred";
+import * as scp017 from "./scp/scp-017";
 import * as scp035 from "./scp/scp-035";
 import * as scp049 from "./scp/scp-049";
 import * as scp096 from "./scp/scp-096";
@@ -316,7 +317,7 @@ const verbs: Record<string, Verb> = {
     if (scp035.wearsMask(w.npc.get(ctx.npcKey))) return passMask(ctx, at);
     const skinKey = w.npc.get(ctx.npcKey).skinKey ?? "";
     if (skinKey === "scp-017") {
-      await settled(ctx, w.e.engulf({ npcKey: ctx.npcKey, at }));
+      await settled(ctx, scp017.engulf(w, { npcKey: ctx.npcKey, at }));
       return;
     }
     const run = attacks[skinKey];

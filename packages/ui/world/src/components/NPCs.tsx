@@ -748,6 +748,7 @@ export default function NPCs() {
         mat.stipple.value = npc.stipple?.value ?? 0;
         mat.rise.value = npc.rise?.value ?? 0;
         mat.solid.value = npc.solid?.value ?? 0;
+        mat.down.value = npc.down?.value ?? 0;
         mat.outlineLight.value = npc.outlineLight?.value ?? 0;
         mat.roomLit.value = npc.roomLit?.value ?? 0;
         mat.roomSlot.value = npc.roomSlot.value; // fresh uniforms, but they stand where they did

@@ -1413,27 +1413,6 @@ export const uprightConfig = {
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;
 
-/** An engulf (`act scp-017 attack:`): it shrinks into its victim, darkens within them and they are gone — see `docs/scp-attacks.md` */
-export const engulfConfig = {
-  /** Metres between their middles it leaps from */
-  leapFrom: 1,
-  /** Seconds into `attack_engulf` it leaps into them, shrinking to a point */
-  leapSecs: [0.25, 0.75],
-  /** Its size over theirs, so their surfaces never meet and flicker */
-  coverBy: 1.02,
-  /** Seconds into it that it darkens solid from the feet up as they dissolve, their struggle slowing to a stop. Then they are gone */
-  solidSecs: [1.3, 2.5],
-  /** Up high, e.g. a top bunk: seconds into it that it rises beside them, then crosses into them */
-  climbSecs: [0.25, 0.5],
-  crossSecs: [0.5, 1.1],
-  /** Seconds into it that it shrinks back to its own size, in their place */
-  shrinkSecs: [2.75, 3.3],
-  /** Seconds it eases back to where it leapt from, having missed */
-  backSecs: 0.4,
-  /** Metres from its spot beside a seat or bed it may leap from */
-  besideSlack: 0.3,
-} as const;
-
 /** A shove (`act … shove:`), and the stumble or fall it causes — see `docs/scp-attacks.md` */
 export const shoveConfig = {
   /** Metres between the two agents' edges as the attacker shoves */

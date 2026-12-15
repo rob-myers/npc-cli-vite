@@ -5,13 +5,14 @@ import * as THREE from "three/webgpu";
 import { bodyPart } from "../service/phaser-beam";
 import { obstacleBottom } from "../service/spot-sight";
 import type { Npc } from "./npc";
+import { isMorphed } from "./npc-morph";
 import type { State as WorldState } from "./World";
 
-/** DEV: warns `[through obstacle]` once a clip, when an attacker's head or chest goes into an obstacle */
+/** DEV: warns `[through obstacle]` once a clip, when an attacker's head or chest goes into an obstacle. Not mid-morph, e.g. within another */
 export function warnThroughObstacle(w: UseStateRef<WorldState>, npc: Npc) {
   const { pose } = npc.anim;
   if (!pose.startsWith("attack_")) return void warned.delete(npc);
-  if (warned.get(npc) === pose) return;
+  if (warned.get(npc) === pose || isMorphed(npc)) return;
   const gmId = w.npc.npcToRoom.get(npc.key)?.gmId;
   const gm = gmId === undefined ? undefined : w.gms[gmId];
   if (gm === undefined) return;

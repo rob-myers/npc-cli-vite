@@ -75,8 +75,14 @@ export function unmorph(npc: Npc) {
   releasePose(npc);
   npc.remapSkin("reset", { by: morphBy });
   delete npc.skinnedMesh.userData.morphSkin;
+  delete npc.skinnedMesh.userData.morphed; // so a later morph to the same form resizes them again
   npc.syncSkinShape();
   if (npc.clipsFrom != null) npc.setClipsOf(null);
+}
+
+/** Whether `npc` is drawn as another, mid-morph */
+export function isMorphed(npc: Npc) {
+  return npc.skinnedMesh.userData.morphed !== undefined;
 }
 
 /** Their bones back as their mixer left them, e.g. before their pose changes mid-morph */

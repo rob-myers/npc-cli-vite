@@ -113,6 +113,8 @@ export class Npc {
   rise: THREE.UniformNode<"float", number>;
   /** Never stipples their body below this bind-pose height, e.g. scp-017 darkening from the feet up */
   solid: THREE.UniformNode<"float", number>;
+  /** `1` turns `rise` and `solid` round: above the height, from the head down */
+  down: THREE.UniformNode<"float", number>;
   /** `1` if their border is light: their skin's `outlineLight` meta, or whom scp-017 engulfs */
   outlineLight: THREE.UniformNode<"float", number>;
   /** `1` in the player's room, eased — see `NpcAnimation.tickRoomLit` */
@@ -289,6 +291,7 @@ export class Npc {
     this.stipple = init.stipple;
     this.rise = init.rise;
     this.solid = init.solid;
+    this.down = init.down;
     this.outlineLight = init.outlineLight;
     this.roomLit = init.roomLit;
     this.roomSlot = init.roomSlot;
@@ -1151,6 +1154,7 @@ export type NpcInit = {
   stipple: THREE.UniformNode<"float", number>;
   rise: THREE.UniformNode<"float", number>;
   solid: THREE.UniformNode<"float", number>;
+  down: THREE.UniformNode<"float", number>;
   outlineLight: THREE.UniformNode<"float", number>;
   roomLit: THREE.UniformNode<"float", number>;
   roomSlot: THREE.UniformNode<"float", number>;

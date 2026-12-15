@@ -426,7 +426,7 @@ declare namespace JshCli {
     signal?: AbortSignal;
   };
 
-  /** `npcKey` leaps onto `at`, who is gone — see `w.e.engulf` */
+  /** `npcKey` leaps onto `at`, who is gone — see `jsh/world/scp/scp-017` */
   type EngulfOpts = { npcKey: string; at: string };
 
   /** `npcKey`, wearing scp-035's mask, passes it to `at` — see `jsh/world/scp/scp-035` */
