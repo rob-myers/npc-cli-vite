@@ -195,7 +195,7 @@ On the `world` bus (`scp.ts`), synthesised, bar scp-096's sobs and screams and t
 
 - **Heard.** Each fades with the square of its distance from the player, gone by `scpHearMetres` (8 m).
 - **Level.** The idle voices' `level` is their speed over `scpFullSpeed` (1.5 m/s). The engulf's is how far through its clip, read off the mixer, so the sound follows the clip whatever stops it.
-- **Its moments** are seconds into `attack_engulf`, `attack_claw` and `attack_maul`, copied from `engulfConfig`, `clawConfig` and `maulConfig`, as audio never imports the World. Change them together.
+- **Its moments** are seconds into `attack_engulf`, `attack_claw` and `attack_maul`, copied from `engulfConfig`, `clawConfig` and `maulConfig` in `jsh/world/scp`, as audio never imports jsh. Change them together.
 - **The desk.** The world strip has a button for each: **scp-017**, **scp-035**, **scp-049**, **049-2a**, **049-2b**, **scp-096** and **wail** hold a while, shift moving. **engulf**, **claw** and **maul** play their attacks through.
 
 ## Psi
