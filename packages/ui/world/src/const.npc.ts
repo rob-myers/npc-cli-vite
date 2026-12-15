@@ -967,33 +967,6 @@ export const followConfig = {
   retrySecs: 0.5,
 } as const;
 
-/** scp-096's rage and maul (`act … attack:`): it screams, sprints at them and tears them down — see `docs/scp-attacks.md` */
-export const maulConfig = {
-  /** Clip set it wears whilst raging, e.g. `scp_096_rage_run` */
-  rageSet: "scp_096_rage",
-  /** Its agent's pace whilst raging, times its own */
-  sprintScale: 1.6,
-  /** Its agent's radius whilst it sprints, past its reach, so the crowd keeps walkers off its arms */
-  rageRadius: 0.6,
-  /** Metres within which others are moved off before it screams, its arms raised */
-  screamClear: 0.8,
-  /** Metres ahead within which those its body would meet are knocked aside as it sprints */
-  pushAhead: 1,
-  /** Seconds held up before anyone touching it is knocked away, and before one knocked aside may be again */
-  stallSecs: 0.4,
-  repushSecs: 1.5,
-  /** Metres they stumble aside */
-  pushBy: 0.9,
-  /** Seconds it glides into the clip's own gap, turning to them */
-  glideSecs: 0.3,
-  /** Seconds the victim takes to ease into their place, facing it */
-  settleSecs: 0.5,
-  /** Seconds into `attack_maul` its hands seize them: after this, nothing saves them */
-  seizeSecs: 0.35,
-  /** Seconds into it that it lets go, and they fall dead */
-  letGoSecs: 2.5,
-} as const;
-
 /**
  * A skin's parts: each one's base and overlay as `[x, y, width, height]` of its 64px layout, `all` the whole.
  * Each skin is a layer of the texture array, so a part is the same in each — see `npc.remapSkin`

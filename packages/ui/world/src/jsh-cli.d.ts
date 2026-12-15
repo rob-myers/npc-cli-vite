@@ -438,7 +438,7 @@ declare namespace JshCli {
   /** `npcKey`, a 049-2, claws `at` — see `jsh/world/scp/scp-049` */
   type ClawOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
-  /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them — see `w.e.maul` */
+  /** `npcKey`, wearing scp-096's skin, screams, sprints at `at` and mauls them — see `jsh/world/scp/scp-096` */
   type MaulOpts = { npcKey: string; at: string; signal?: AbortSignal };
 
   /** `npcKey`, wearing scp-106's skin, slashes `at` and takes them into a portal — see `w.e.pocketAttack` */
