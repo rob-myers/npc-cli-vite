@@ -219,7 +219,7 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, steps, side
 type Props = {
   w: JshCli.WorldState;
   s: SeparateSettings;
-  /** Each kind seen and acted on, since `on` or the last `separate status` */
+  /** Each kind seen and acted on, since it started or the last `separate reset` */
   counts(): { kind: string; seen: number; acted: number }[];
   acts: readonly HeadOnAct[];
   yielders: readonly Yielder[];
@@ -299,8 +299,7 @@ const sectionTitles: Record<keyof SeparateOpen, string> = {
   tooClose: "a walker too close behind another going their way",
   watch: "the limits it watches walkers by",
 };
-const countsTitle =
-  "each kind of sighting since separate on or the last separate status: how many began, and how many were acted on";
+const countsTitle = "each kind of sighting since the last separate reset: how many began, and how many were acted on";
 
 const headOnTitles = {
   within: "they yield once they would meet within this, in game seconds",

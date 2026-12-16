@@ -8,8 +8,8 @@ predicates
 inventory
 comms
 dodgem
-sidestep on
-separate on
+sidestep
+separate
 sounds
 spots auto
 

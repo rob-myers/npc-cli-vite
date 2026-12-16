@@ -3,10 +3,11 @@
 jsh `separate` (`packages/cli/src/jsh/world/separate.ts`, sourced and run by the default profile, as `separate on`, as is `sidestep on`) watches walkers for four things. Two might meet head-on, two might be jammed, one might follow another too closely, or several might crowd one spot. It responds as its SkipNet pane says (see Responses), by default to a head-on alone, by `yield`. It is a keyed tick. `separate --debug` is a process besides, running until killed: it draws what it sees, and says each sighting as it begins, and a jam as it ends, e.g. `jam kate/hazmat-0 over, 0.4s`. Killing it leaves `separate` on. From its first run, a hud-toast stays over the bar: `separate`, green whilst on, with a power button, as `sidestep`'s (`docs/sidestep.md`).
 
 ```sh
-separate           # watch, as separate on
+separate           # watch, as separate on: a running one is kept
 separate on head-on:yield who:key   # watch and respond, setting the pane's choices
 separate --debug   # watch, drawing and saying what it sees, until killed
-separate status    # tables what it saw since the last status
+separate log       # tables what it saw since the last reset
+separate reset     # starts afresh: counts cleared, those it paused walked on
 separate off
 ```
 
@@ -74,7 +75,7 @@ A brief brush shows as a jam for a tick or two. A long one is trouble. Two walke
 
 ## Status
 
-`separate status` tables what it saw, in game time since `separate on` or the last status, then starts counting afresh. Anything still in sight carries over, counted once.
+`separate log` tables what it saw, in game time since it started or the last `separate reset`. `separate reset` starts it afresh, as `off` then `on` would.
 
 A sighting is counted once from when it is first seen until it is gone. Seen again later, it counts again (**times**).
 
@@ -107,7 +108,7 @@ Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debu
 - A respawn forgets an npc, and the next look comes at once (`forget`), so each `lockstep` run looks on the same steps.
 - `--debug` says `hazmat-1 yields to hazmat-0, meeting in 0.9s`, `hazmat-1 walks on`, and why a step was not yet taken, e.g. `not stepped aside yet: busy`.
 - The bar's options menu has a **separate** option from its first run, checked whilst on, running `separate on` or `off` (`powerOption`).
-- `separate off` walks on whoever it paused. `separate status` tables those paused, for whom, how long is left, and `back`.
+- `separate off` walks on whoever it paused. `separate log` tables those paused, for whom, how long is left, and `back`.
 
 **too close: `slow`.** A follower too close behind a leader going their way slows, to `least` (0.4) of their top speed at no gap, full speed at `closeGap`, eased over `easeSecs` (0.3s) (their agent's `speedScale`, patched into navcat, `docs/navcat.md`). Side by side, each is behind the other, so only the one `who` yields slows. Never a player walking by wasd, nor an attacker. They ease back once clear. `--debug` says `hazmat-0 slows behind hazmat-2`.
 

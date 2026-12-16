@@ -73,8 +73,10 @@ export async function* sidestep(ct: JshCli.RunArg) {
   } = api.jsArg(quiet ? args.slice(1) : args, { "--debug": "debug" }) as Record<string, unknown>;
   if (npcKeys !== undefined) return yield* forNpcs(listOf(npcKeys), picks, reset === true);
   if (reset !== undefined) throw Error("reset needs for:, e.g. sidestep for:rob reset");
-  setChoices(picks);
-  watchWalkers(w);
+  const choices = setChoices(picks);
+  // a running one is kept, so nothing it is doing is dropped
+  if (watcher === null || w.e.keyedTick.has("sidestep") === false) watchWalkers(w);
+  else watcher.s.choices = choices;
   w.hud?.update();
   if (debug !== undefined) yield* watchChoices(ct, debug === true ? [] : listOf(debug));
 }
@@ -690,6 +692,7 @@ function setChoices(picks: Record<string, unknown>) {
   const choices = debugChoices();
   mergeRule(choices, ruleOf(picks, choices.kind));
   choices.orElse = elsesOf(choices.orElse); // `else:none` left a null
+  return choices;
 }
 
 /** Only the kinds with a fallback, else the defaults */

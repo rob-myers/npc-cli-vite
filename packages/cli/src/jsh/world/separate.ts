@@ -35,13 +35,13 @@ export async function* separate(ct: JshCli.RunArg) {
     stop(w);
     return;
   }
-  if (cmd === "status") return yield* status(w);
-  const opts = api.jsArg(cmd === "on" ? args.slice(1) : args, { "--debug": "debug" }) as Record<string, unknown>;
-  const { debug, ...picks } = opts;
+  if (cmd === "log") return yield* log(w);
+  const rest = cmd === "on" || cmd === "reset" ? args.slice(1) : args;
+  const { debug, ...picks } = api.jsArg(rest, { "--debug": "debug" }) as Record<string, unknown>;
   setSettings(picks);
 
-  // `on` counts afresh, `--debug` keeps one running
-  const s = cmd === "on" || watcher === null ? start(w) : watcher;
+  // `reset` starts afresh, else a running one is kept
+  const s = cmd === "reset" || watcher === null ? start(w) : watcher;
   w.hud?.update();
   if (debug) yield* watchDebug(api, w, s);
 }
@@ -773,7 +773,8 @@ function undraw(w: JshCli.WorldState, s: Separate) {
   w.r3f?.invalidate();
 }
 
-function* status(w: JshCli.WorldState): Generator<string> {
+/** Tables what it saw since the last reset, and what it is doing now */
+function* log(w: JshCli.WorldState): Generator<string> {
   if (watcher === null) return yield "separate is off";
   const s = watcher;
   const seen = [...s.seen.values()];
@@ -783,7 +784,7 @@ function* status(w: JshCli.WorldState): Generator<string> {
   const metres = (d: number) => `${d.toFixed(2)}m`;
 
   const over = secs(w.gameTime.now() - s.since);
-  yield `${heading("seen")} ${ansi.Grey}over ${over} of game time, since the last status${ansi.Reset}`;
+  yield `${heading("seen")} ${ansi.Grey}over ${over} of game time, since the last reset${ansi.Reset}`;
   yield heading("head-on");
   yield* table(
     ["pair", "times", "seen ahead"],
@@ -828,11 +829,6 @@ function* status(w: JshCli.WorldState): Generator<string> {
     ["", "count", "mean", "most"],
     [["ticks", ticks, (ms / Math.max(ticks, 1)).toFixed(3), most.toFixed(2)]],
   );
-
-  // the next status counts from here
-  [s.since, s.perf] = [w.gameTime.now(), { ticks: 0, ms: 0, most: 0 }];
-  for (const [key, x] of s.seen) if (x.live === false) s.seen.delete(key);
-  for (const x of s.seen.values()) [x.times, x.secs] = [1, 0];
 }
 
 /** Each pair of walkers, once */
@@ -862,7 +858,7 @@ let endDebug: null | (() => void) = null;
 
 type Separate = {
   debug: boolean;
-  /** When the counts began, in game seconds: `separate on` or the last status */
+  /** When the counts began, in game seconds: its start, or the last `separate reset` */
   since: number;
   /** When walkers are next looked at, in game seconds */
   nextLook: number;
