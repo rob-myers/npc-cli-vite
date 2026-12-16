@@ -1,6 +1,7 @@
 import type { UseStateRef } from "@npc-cli/util";
 import * as THREE from "three/webgpu";
 import { inventoryConfig } from "../const.env";
+import { isGunPose } from "../service/gun-arm";
 import type { Npc } from "./npc";
 import { clipKeyOf } from "./npc-animation";
 import type { State as WorldState } from "./World";
@@ -66,7 +67,9 @@ export async function reachFor(
   if (sat) await wait(rearm === null ? sitReach.homeSecs : sitReach.aimOut[1]);
   // back as they were, unless something else has moved them on
   if (anim.pose === shown) anim.setPose(clipKeyOf(anim.idleClip));
-  if (u.key === shown) anim.setUpper(before, { side });
+  // a gun's pose only if one is still in hand: put down, there is nothing to hold up
+  const back = isGunPose(before) && w.e.gunOf(key) === undefined ? null : before;
+  if (u.key === shown) anim.setUpper(back, { side });
   // let go with the arm, unless another pose takes it over at once
   if (before !== null && anim.upper.aim === aim) anim.upper.aim = null;
   if (w.n[key] === npc) rearm?.();

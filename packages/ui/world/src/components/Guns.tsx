@@ -504,8 +504,10 @@ export default function Guns() {
         const [was, key] = [state.inHand.get(npcKey), w.e.gunOf(npcKey)?.key];
         if (key === undefined) state.inHand.delete(npcKey);
         else state.inHand.set(npcKey, key);
-        if (was === undefined || key === undefined || was === key) return;
-        // the one in hand went, e.g. dropped: the gun left them stays holstered
+        if (was === undefined || was === key) return;
+        // the one in hand went, e.g. put down: lowered, its arm let go of. With none left, that is all
+        if (key === undefined) return void state.disarm(npcKey);
+        // else the gun left them stays holstered
         if (w.e.gunsOf(npcKey).some((def) => def.key === was) === false) {
           state.disarm(npcKey);
           state.stowAtOnce(npcKey);
@@ -757,9 +759,11 @@ export default function Guns() {
           if (beam.locked.presence === 1 && beam.to !== arm.struck) state.strike(npc, arm);
           const hidden = beam.shown.presence === 0 && beam.gun.presence === 0;
           if (arm.armed === false && hidden && state.holds(srcKey) === false) {
-            state.arms.delete(srcKey); // no longer held, its pose and stance already let go of
-            // its aims too, else they outlive it: the next gun's arm, finding them taken, never aims
+            state.arms.delete(srcKey); // no longer held
+            // its poses and aims too, else they outlive it: e.g. raised as it was put down, or the next gun's never aiming
             const { anim } = npc;
+            if (isGunPose(anim.upper.key)) anim.setUpper(null);
+            if (isGunPose(anim.upperLeft.key)) anim.setUpper(null, { side: "left" });
             if (anim.upper.aim !== null && anim.upper.aim === arm.armAim) anim.upper.aim = null;
             if (anim.face.aim !== null && anim.face.aim === arm.ownAim) anim.face.aim = null;
             continue;
@@ -1154,6 +1158,17 @@ export default function Guns() {
       repoll() {
         for (const arm of state.arms.values()) arm.npcPolledSecs = -Infinity;
         state.sync();
+      },
+      repairAims() {
+        for (const npc of Object.values(w.n ?? {})) {
+          const { anim } = npc;
+          const arm = state.arms.get(npc.key);
+          // only an arm entry poses or aims with a gun: left over without one, e.g. from code since hot reloaded
+          if (arm === undefined && isGunPose(anim.upper.key)) anim.setUpper(null);
+          if (arm === undefined && isGunPose(anim.upperLeft.key)) anim.setUpper(null, { side: "left" });
+          if (anim.upper.aim?.hold !== undefined && anim.upper.aim !== arm?.armAim) anim.upper.aim = null;
+        }
+        w.r3f?.invalidate();
       },
       respawned(npcKey) {
         const [arm, npc] = [state.arms.get(npcKey), w.n?.[npcKey]];
@@ -1720,9 +1735,9 @@ export default function Guns() {
 
   w.guns = state;
 
-  useEffect(() => state.syncTheme(), []);
-
   useEffect(() => {
+    state.syncTheme();
+    state.repairAims(); // a hot reload re-runs it too
     const sub = w.events.subscribe({
       next(e) {
         // a door opening or closing may clear an arm or a line of sight
@@ -2049,6 +2064,8 @@ export type State = GunUniforms & {
   repoll(): void;
   /** Respawned armed, they lower it at once: the gun is never left raised into a wall it was put beside */
   respawned(npcKey: string): void;
+  /** Lets go of gun poses and aims no arm entry owns, as a hot reload may leave them: run on mount */
+  repairAims(): void;
 };
 
 /** A phaser's detent: down, level or up */
