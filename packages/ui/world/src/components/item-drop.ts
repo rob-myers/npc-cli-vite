@@ -31,6 +31,8 @@ export function dropItem(
   if (spot === null) return false;
   const kind = def.meta?.item;
   const gun = isGunKind(kind);
+  /** The gun in hand, not one holstered: it turns in that hand as it is put down */
+  const inHand = gun && w.e.gunOf(npcKey)?.key === def.key;
   /** A gun's barrel: as `at` says, else the way they face, turned to the spot */
   const lie = at?.lie ?? (gun ? Math.atan2(spot.y - npc.point.y, spot.x - npc.point.x) : undefined);
   /** Where it appears: a gun put down, by the right hand */
@@ -51,11 +53,10 @@ export function dropItem(
   };
   if (at !== undefined) return putDown(), true;
   w.e.handle(npcKey, async () => {
-    // it turns in the hand to lie as it will
-    if (gun && lie !== undefined) w.guns?.place(npcKey, kind, laid, laid.y3d, lie);
+    if (inHand && lie !== undefined) w.guns?.place(npcKey, kind, laid, laid.y3d, lie);
     /** Its top, as it is taken from: so the arm goes out the same either way */
     const top = { ...spot, y3d: spot.y3d + (Number(def.meta?.h) || 0) };
-    await w.e.reachFor(npc, "drop", top, putDown, gun ? "right" : undefined);
+    await w.e.reachFor(npc, "drop", top, putDown, inHand ? "right" : undefined);
   });
   return true;
 }

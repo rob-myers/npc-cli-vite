@@ -253,24 +253,37 @@ function doorRefusal(w: JshCli.WorldState, gdKey: Geomorph.GmDoorKey, act: strin
 }
 
 /**
- * Their items go to their feet, and `psi` is revoked — see `docs/inventory.md`
+ * They put an item down, on a table in reach, else the floor before them, or `psi` is revoked — see `docs/inventory.md`.
+ * Waits until it is down
  * ```sh
- * drop rob items:phaser
- * drop npc:rob items:'["psi","book-1"]'
- * drop npc:rob items:"psi book-1"
+ * drop item:smg-1 kate
+ * drop item:psi rob
  * ```
  */
-export function drop(
-  { api, args, w }: JshCli.RunArg,
-  opts: CarryOpts = api.jsArg(args, { npc: "npcKey" }, { array: { items: true } }),
-) {
+export async function drop({ api, args, w }: JshCli.RunArg, opts: { item?: string } = api.jsArg(args)) {
   api.setPausable("world", false);
-  const { npcKeys, items } = carryOf(w, opts);
-  for (const npcKey of npcKeys)
-    for (const name of items) {
-      if (w.e.dropItem(npcKey, name) === false) throw Error(`${npcKey} has no ${name}, or no surface in reach`);
+  const { item } = opts;
+  const npcKeys = getUnknownNakeds(opts);
+  if (typeof item !== "string" || npcKeys.length === 0 || npcKeys.some((key) => !(key in w.n)))
+    throw Error("expected e.g. drop item:smg-1 kate");
+  await killable(api, async (task) => {
+    for (const npcKey of npcKeys) {
+      if (w.e.dropItem(npcKey, item) === false) throw Error(`${npcKey} has no ${item}, or nowhere to put it`);
+      await task.until(() => w.e.handling.has(npcKey) === false);
     }
-  w.view.forceUpdate();
+  });
+}
+
+/** Runs `steps` as a `Task` a kill cancels, then throws the kill's error */
+async function killable(api: JshCli.RunArg["api"], steps: (task: Task) => Promise<unknown>) {
+  const task = new Task();
+  const handlers = api.handleStatus({ cleanup: () => task.cancel() });
+  try {
+    await task.run(() => steps(task));
+  } finally {
+    handlers.dispose();
+  }
+  if (task.isCancelled === true) throw api.getKillError();
 }
 
 /**
@@ -578,6 +591,21 @@ function carriedBy(w: JshCli.WorldState, npcKey: string) {
   };
 }
 
+/** The decor key of the nearest item of `kind` on the map, within `takeKindWithin` of them, if any */
+function nearestItem(w: JshCli.WorldState, npcKey: string, kind: string) {
+  const npc = w.npc.get(npcKey);
+  let [best, bestDist] = [null as null | string, takeKindWithin];
+  for (const d of Object.values(w.decor.runtime.byKey)) {
+    if (d.meta.item !== kind) continue;
+    const dist = npc.distanceTo(d.bounds.center);
+    if (dist <= bestDist) [best, bestDist] = [d.key, dist];
+  }
+  return best;
+}
+
+/** Metres within which `take` finds an item by its kind */
+const takeKindWithin = 1.5;
+
 /** Metres past an item's reach it is still taken from: a walk up to it stops a little short */
 const takeSlack = 0.2;
 
@@ -612,25 +640,38 @@ function onInventoryEvent(e: JshCli.Event, w: JshCli.WorldState) {
 
 async function takeOnPress(w: JshCli.WorldState, npcKey: string, decorKey: string, press: number) {
   await null; // out of the dispatch: a move pushes events
+  const why = await walkUpAndTake(w, npcKey, decorKey, new Task(), () => press === takePress);
+  if (why === "nowhere to reach it from") w.n[npcKey]?.anim.shakeHead(); // e.g. far up a bed
+}
+
+/** They walk up to an item on the map and start taking it: why not, else `null`. `still` false gives up */
+async function walkUpAndTake(
+  w: JshCli.WorldState,
+  npcKey: string,
+  decorKey: string,
+  task: Task,
+  still = () => true,
+): Promise<null | string> {
   const decor = w.decor.byKey[decorKey];
-  if (decor === undefined || (decor.type !== "quad" && decor.type !== "point")) return;
+  if (decor === undefined || (decor.type !== "quad" && decor.type !== "point")) return "no such item";
   const at = decor.type === "quad" ? decor.center : { x: decor.x, y: decor.y };
   // no room for it: said now, by `takeItem`, not after a walk over
-  if (w.e.hasRoomFor(npcKey, decor.meta.item) === false) return void w.e.takeItem(npcKey, decorKey);
+  if (w.e.hasRoomFor(npcKey, decor.meta.item) === false) return w.e.takeItem(npcKey, decorKey), "no room for it";
   const reach = takeReach(w, npcKey, decor.meta.y ?? 0);
   const inReach = () => (w.n[npcKey]?.distanceTo(at) ?? Infinity) <= reach + takeSlack;
   const from = w.n[npcKey]?.point;
-  if (from !== undefined) {
-    // in reach and in its room, so never through a wall
-    if (inReach() === true && w.findRoomContaining(from, true)?.grKey === w.findRoomContaining(at, true)?.grKey) {
-      return void w.e.takeItem(npcKey, decorKey);
-    }
+  if (from === undefined) return "not here";
+  // in reach and in its room, so never through a wall
+  if (inReach() === false || w.findRoomContaining(from, true)?.grKey !== w.findRoomContaining(at, true)?.grKey) {
     const spot = findTakeSpot(w, at, from, reach);
-    // no floor of its room in reach e.g. far up a bed: a "no"
-    if (spot === undefined) return void w.n[npcKey]?.anim.shakeHead();
-    await walkToTakeSpot(w, npcKey, spot.p, press);
+    if (spot === undefined) return "nowhere to reach it from";
+    await task.wait(w.e.move({ npcKey, to: spot.p }).catch(() => {}));
+    // another's move may have taken ours over e.g. `pick | move`: wherever that leaves them
+    await task.until(() => still() === false || w.n[npcKey]?.isMoving() !== true);
+    if (still() === false) return "gave up";
+    if (inReach() === false) return "out of reach";
   }
-  if (press === takePress && inReach() === true) w.e.takeItem(npcKey, decorKey);
+  return w.e.takeItem(npcKey, decorKey) ? null : "cannot take it";
 }
 
 /** Metres within which they can take an item `y` up: further for one raised e.g. on a desk, and again sat at it */
@@ -654,13 +695,6 @@ function findTakeSpot(w: JshCli.WorldState, at: Geom.VectJson, from: Geom.VectJs
       if (w.findRoomContaining(p, true)?.grKey === room) return { d, p };
     }
   }
-}
-
-/** Resolves once they have stopped, or a newer press has taken over */
-async function walkToTakeSpot(w: JshCli.WorldState, npcKey: string, to: Geom.VectJson, press: number) {
-  await w.e.move({ npcKey, to }).catch(() => {});
-  // another's move may have taken ours over e.g. `pick | move`: wherever that leaves them
-  while (press === takePress && w.n[npcKey]?.isMoving() === true) await w.npc.nextTick();
 }
 
 /**
@@ -2191,28 +2225,40 @@ export function stow({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } 
 }
 
 /**
- * The inverse of `give`: `psi`, items taken away outright, not put down, or fittings off their phaser
+ * The inverse of `give`: `psi`, items taken away outright, not put down, or fittings off their phaser.
+ * An item they lack but which lies on the map, by its decor key or the nearest of a kind, they walk up to and pick up
  * ```sh
  * take rob item:phaser
  * take rob items:"psi phaser"
  * take phaser from:rob
  * take phaser from:kate,rob
  * take laser from:kate
+ * take item:smg-1 kate
+ * take item:rifle kate
  * ```
  */
-export function take(
+export async function take(
   { api, args, w }: JshCli.RunArg,
   opts: CarryOpts = api.jsArg(args, { npc: "npcKey", from: "npcKey", item: "items" }, { array: { items: true } }),
 ) {
   api.setPausable("world", false);
   const { npcKeys, items } = carryOf(w, opts);
-
-  for (const npcKey of npcKeys)
-    for (const name of items) {
-      if (carries(w, npcKey, name) === false) throw Error(`${npcKey} has no ${name}`);
-      if (name === "laser") w.npcFocus.setLaser(npcKey, false);
-      else w.e.revokeItem(npcKey, name as ItemKind);
-    }
+  await killable(api, async (task) => {
+    for (const npcKey of npcKeys)
+      for (const name of items) {
+        if (carries(w, npcKey, name) === true) {
+          if (name === "laser") w.npcFocus.setLaser(npcKey, false);
+          else w.e.revokeItem(npcKey, name as ItemKind);
+          continue;
+        }
+        // lying on the map: by its key, else the nearest of that kind
+        const decorKey = typeof w.decor.byKey[name]?.meta.item === "string" ? name : nearestItem(w, npcKey, name);
+        if (decorKey === null) throw Error(`${npcKey} has no ${name}, nor is one within ${takeKindWithin}m`);
+        const why = await walkUpAndTake(w, npcKey, decorKey, task);
+        if (why === null) await task.until(() => w.e.handling.has(npcKey) === false);
+        if (why !== null || decorKey in w.decor.byKey) throw Error(`${npcKey}: ${decorKey}: ${why ?? "not taken"}`);
+      }
+  });
 }
 
 /**

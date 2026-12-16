@@ -156,7 +156,9 @@ give rob items:"psi phaser"
 give phaser to:rob
 take rob item:phaser # gone outright, as `drop` puts it down
 take phaser from:rob
-drop rob items:phaser
+drop item:phaser rob
+take item:smg-1 kate  # one lying on the map: walked up to and picked up
+take item:rifle kate  # the nearest rifle lying within 1.5m
 give shotgun to:rob   # held holstered if they have room, else in place of the one in hand
 wield rob 2           # their second gun drawn, as key 2 does, also `wield rob shotgun`
 give laser to:rob     # a fitting for their gun
