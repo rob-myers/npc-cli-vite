@@ -28,13 +28,18 @@ export const sampleFiles = {
   scream: numbered("sfx/scream-", 4),
   tear: numbered("sfx/tear-", 5),
   ponder: numbered("sfx/ponder-", 13),
+  gaspM: numbered("sfx/gasp-m-", 3),
+  gaspF: numbered("sfx/gasp-f-", 3),
+  breathM: numbered("sfx/breath-m-", 10),
+  breathF: numbered("sfx/breath-f-", 7),
 };
 
 export type SampleBank = keyof typeof sampleFiles;
 /** Banks fetched only once one of theirs is wanted, all together, then each decoded once wanted (`wantSample`) */
-const lazyBanks: SampleBank[] = ["psi", "sob", "scream", "tear", "ponder"];
+const painBanks: SampleBank[] = ["gaspM", "gaspF", "breathM", "breathF"];
+const lazyBanks: SampleBank[] = ["psi", "sob", "scream", "tear", "ponder", ...painBanks];
 /** Lazy banks small enough to fetch and decode whole once any of theirs is wanted, e.g. by an SCP's voice (`wantBank`) */
-const wholeBanks: SampleBank[] = ["sob", "scream", "tear", "ponder"];
+const wholeBanks: SampleBank[] = ["sob", "scream", "tear", "ponder", ...painBanks];
 const sampleBanks = (Object.keys(sampleFiles) as SampleBank[]).filter((bank) => !lazyBanks.includes(bank));
 
 /** Filled in as they arrive, so each plays once it has. A lazy bank's are each missing until wanted */

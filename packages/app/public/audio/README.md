@@ -81,3 +81,25 @@ before its onset (found at -35 dB), a 3 ms fade in and a 40 ms fade out, mono at
 - `shot-smg`: Carl Gustav M45, 9mm, a single shot (`G_31P`), 0.35 s.
 - `shot-shotgun`: Benelli Nova, 12 gauge pump (`O_21P`), 0.9 s.
 - `shot-rifle`: AR-15, 5.56 (`D_32P`), 0.6 s.
+
+Gasps, from Freesound (CC0), cut at their gaps as the steps are, mono at 48 kHz, a 3 ms fade in and a 40 ms fade out,
+a peak at -3 dB, 128 kbps mp3. A man's (`-m-`) and a woman's (`-f-`):
+
+- `gasp-m-0`: "Gasp Male" by bertiehs, https://freesound.org/s/271245/.
+- `gasp-m-1`: "Male Gasp 1.wav" by jawbutch, https://freesound.org/s/344407/, at 0.12 s.
+- `gasp-m-2`: "Male Gasp 4.wav" by jawbutch, https://freesound.org/s/344415/, at 0.08 s.
+- `gasp-f-0`: "Whimper_Gasp_1_Female" by Drkvixn91, https://freesound.org/s/318078/.
+- `gasp-f-1`: "Woman Gasping" by Soundjougi, https://freesound.org/s/826714/, at 0.68 s.
+- `gasp-f-2`: "woman heavily breathing in pain" by Barboo, https://freesound.org/s/845822/, at 5.10 s.
+
+Breaths, from Freesound (CC0), cut as the gasps, a breath each, at its gaps. Breaths alone, no voice: a wounded npc's
+ragged breathing.
+
+- `breath-m-0..3`: "Labored Male Breathing.wav" by B.Harkins, https://freesound.org/s/683653/, from 12.65 s.
+- `breath-m-4..7`: "Heavy breath male.WAV" by AdrianoAnjos, https://freesound.org/s/538870/, at 0.95, 1.90, 9.65 and
+  11.40 s.
+- `breath-m-8..9`: "Scared Male Heavy Breathing" by casiba842, https://freesound.org/s/554307/, at 4.95 and 7.30 s.
+- `breath-f-0..3`: "Female Heavy Breathing - In Pain.wav" by Vanalosswen, https://freesound.org/s/572452/, at 3.10,
+  4.85, 10.80 and 12.95 s.
+- `breath-f-4..6`: "woman heavily breathing in pain" by Barboo, https://freesound.org/s/845822/, at 0.30, 7.30 and
+  15.00 s.

@@ -41,6 +41,7 @@ import {
 import { graphColours } from "./graph-data";
 import { type HelpStep, type HelpWhen, help, helpIntro } from "./help";
 import { Graph } from "./NodeGraph";
+import { sampleFiles } from "./samples";
 import type { AudioUiMeta } from "./schema";
 import type { PhaserSfxLook } from "./sfx";
 
@@ -54,6 +55,8 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
       bins: new Uint8Array(2048),
       frameId: 0,
       gun: "phaser",
+      scp: "scp-017",
+      clip: "man",
       live: false,
       help: null,
       rootEl: null,
@@ -295,6 +298,19 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
     ),
     onFocusCapture: () => state.help !== null && state.help !== key && state.setHelp(key),
   });
+  const sfxButton = (key: SfxKey) => (
+    <button
+      key={key}
+      type="button"
+      title={`play ${key}`}
+      className={cn(buttonClass, worldButtonClass)}
+      onClick={() => audio.sfx(key)}
+    >
+      {sfxLabels[key]}
+    </button>
+  );
+  /** The SCP its picker chose */
+  const scpDemo = scpDemos.find((demo) => demo.label === state.scp);
   const fader = (key: AudioKey & AudioMeterKey, colour: string, heightClass = faderClass) => (
     <div className={cn("mt-auto flex justify-center gap-3 px-2 pt-3 [@container_(height<40rem)]:pt-1.5", heightClass)}>
       <div
@@ -426,55 +442,79 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
 
           <Strip title="world" colour={worldColour} className="@max-lg:grow">
             <div className="grid grid-cols-[3.5rem_3.5rem] justify-center gap-1.5 px-2 pt-2">
+              <div className={headingClass}>doors</div>
               {doorVoices.map((voice) => (
                 <button
                   key={voice}
                   type="button"
                   title={`a ${voice} door opening: shift for shutting`}
-                  className={cn(buttonClass, "h-7 w-full text-[9px] tracking-wider uppercase")}
+                  className={cn(buttonClass, worldButtonClass)}
                   onClick={(e) => state.playDoor(voice, e.shiftKey)}
                 >
                   {voice}
                 </button>
               ))}
-              {worldKeys.map((key) => (
+              {doorKeys.map(sfxButton)}
+              <div className={headingClass}>body</div>
+              {bodyKeys.map(sfxButton)}
+              <div className={headingClass}>voices</div>
+              <div className={pickRowClass}>
+                <Picker
+                  title="what sings whilst psi is raised"
+                  value={audio.psiVoice}
+                  options={psiVoices}
+                  className={pickerClass}
+                  popupClassName="text-[10px]"
+                  onChange={(voice) => audio.setPsiVoice(voice)}
+                />
                 <button
-                  key={key}
                   type="button"
-                  title={`play ${key}`}
-                  className={cn(buttonClass, "h-7 w-full text-[9px] tracking-wider uppercase")}
-                  onClick={() => audio.sfx(key)}
+                  title="sing what psi raised sings"
+                  className={cn(buttonClass, playClass)}
+                  onClick={state.playPsi}
                 >
-                  {sfxLabels[key]}
+                  <PlayIcon weight="fill" />
                 </button>
-              ))}
-              <Picker
-                title="what sings whilst psi is raised"
-                value={audio.psiVoice}
-                options={psiVoices}
-                className="h-7 w-full justify-between text-[9px] tracking-wider uppercase"
-                popupClassName="text-[10px]"
-                onChange={(voice) => audio.setPsiVoice(voice)}
-              />
-              <button
-                type="button"
-                title="sing what psi raised sings"
-                className={cn(buttonClass, "h-7 w-full text-[9px] tracking-wider uppercase")}
-                onClick={state.playPsi}
-              >
-                psi
-              </button>
-              {scpDemos.map((demo) => (
+              </div>
+              <div className={pickRowClass}>
+                <Picker
+                  title="the SCP to play"
+                  value={state.scp}
+                  options={scpDemos.map((demo) => demo.label)}
+                  className={pickerClass}
+                  popupClassName="text-[10px]"
+                  onChange={(scp) => state.set({ scp })}
+                />
                 <button
-                  key={demo.label}
                   type="button"
-                  title={demo.title}
-                  className={cn(buttonClass, "h-7 w-full text-[9px] tracking-wider uppercase")}
-                  onClick={(e) => state.playScp(demo, e.shiftKey)}
+                  title={scpDemo?.title}
+                  className={cn(buttonClass, playClass)}
+                  onClick={(e) => scpDemo !== undefined && state.playScp(scpDemo, e.shiftKey)}
                 >
-                  {demo.label}
+                  <PlayIcon weight="fill" />
                 </button>
-              ))}
+              </div>
+              <div className={pickRowClass}>
+                <Picker
+                  title="a gasp as a wound lands, a voice's at random, else a gasp or breath file"
+                  value={state.clip}
+                  options={clips}
+                  className={pickerClass}
+                  popupClassName="text-[10px]"
+                  onChange={(clip) => state.set({ clip })}
+                />
+                <button
+                  type="button"
+                  title={`play ${state.clip}`}
+                  className={cn(buttonClass, playClass)}
+                  onClick={() => {
+                    const { key, ...opts } = clipOf(state.clip);
+                    audio.sfx(key, opts);
+                  }}
+                >
+                  <PlayIcon weight="fill" />
+                </button>
+              </div>
             </div>
             {fader("world", worldColour)}
             <Readout value={config.world} colour={worldColour} />
@@ -721,6 +761,10 @@ type ControlProps = { k: AudioKey; value: number; colour: string; onChange(value
 type State = {
   /** The gun the fx strip's buttons sound as — see `deskLooks` */
   gun: DeskGun;
+  /** The SCP the world strip's play button sounds */
+  scp: ScpDemo["label"];
+  /** The world strip's clip: a voice's gasp at random, else a gasp or breath file by name */
+  clip: (typeof clips)[number];
   canvas: null | HTMLCanvasElement;
   /** The spectrum's levels, read into each frame */
   bins: Uint8Array<ArrayBuffer>;
@@ -811,6 +855,8 @@ const sfxLabels: Record<SfxKey, string> = {
   fall: "fall",
   tread: "tread",
   fallIn: "fall in",
+  gasp: "gasp",
+  breath: "breath",
 };
 /** The guns the fx strip may sound as. Audio never imports the World, so each one's look and ammo are copied here */
 const deskGuns = ["phaser", "pistol", "smg", "shotgun", "rifle", "lightning"] as const;
@@ -850,8 +896,33 @@ const scpDemos = [
   { key: "slash", label: "slash", secs: 1.7, title: "scp-106 slashing someone" },
   { key: "haul", label: "haul", secs: 3, title: "scp-106 taking hold of someone, then hauling them" },
   { key: "portal", label: "portal", secs: 3, title: "a portal opening, open a while, then shutting" },
+  { key: "pain", label: "wounded", secs: 10, title: "a wounded man breathing near, shift moving", pick: 0 },
+  { key: "pain", label: "wounded f", secs: 10, title: "a wounded woman breathing near, shift moving", pick: 1 },
 ] as const;
+/** A voice's gasps at random, then each gasp and breath file, e.g. `breath-f-1` */
+const clips = [
+  "man",
+  "woman",
+  ...[...sampleFiles.gaspM, ...sampleFiles.gaspF, ...sampleFiles.breathM, ...sampleFiles.breathF].map((path) =>
+    path.slice(path.lastIndexOf("/") + 1),
+  ),
+] as const;
+/** What a choice plays: a gasp or a breath, its voice, and a file's index in its bank */
+const clipOf = (clip: string) => ({
+  key: clip.startsWith("breath-") ? ("breath" as const) : ("gasp" as const),
+  kind: clip === "woman" || clip.includes("-f-") ? "female" : "male",
+  pick: clip.includes("-") ? Number(clip.slice(clip.lastIndexOf("-") + 1)) : undefined,
+});
 type ScpDemo = (typeof scpDemos)[number];
+/** The doors' sounds on the world strip, before the body's */
+const doorKeys = worldKeys.filter((key) => ["lock", "unlock", "hold", "unhold", "denied"].includes(key));
+const bodyKeys = worldKeys.filter((key) => doorKeys.includes(key) === false && key !== "gasp" && key !== "breath");
+const headingClass = tw("col-span-2 pt-1 text-[8px] tracking-widest text-neutral-500 uppercase");
+const worldButtonClass = tw("h-7 w-full text-[9px] tracking-wider uppercase");
+const pickerClass = tw("h-7 w-full justify-between text-[9px] tracking-wider uppercase");
+/** A picker the row's width, and a small play button beside it */
+const pickRowClass = tw("col-span-2 grid grid-cols-[1fr_1.75rem] gap-1.5");
+const playClass = tw("grid h-7 w-full place-items-center text-[10px]");
 /** The desk's attacks, played through once over their clip */
 const attackDemos = new Set<string>(["engulf", "claw", "maul", "slash"]);
 /** Seconds of `attack_haul_grab`, before the desk's haul drags */

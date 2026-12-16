@@ -175,6 +175,12 @@ On the `world` bus (`body.ts`), from samples other sounds use too.
 | --- | --- | --- |
 | `fall` | `npc-fell`: falling dead, their hips near the floor (`deathConfig.fellHipsY`, in `tickFall`) | their body slapping the deck (`book`, low), its plating under them (`armour`, lower), then their limbs: one of four ways it lands (`falls`). Then their head's knock, an arm flopping down, and half the time their gear's click, each a little early or late |
 | `tread` | `corpse-stepped`: a foot planted on a corpse (`npc-over-body`'s jolt) | a muffled thud, softer, and a rustle |
+| `gasp` | `npc-shot` with outcome `wounded` | a recorded gasp in their voice, by their skin's `voice` meta: `gaspF` if `female`, else `gaspM` (`pain.ts`). Lazy banks, so a page's first gasp is silent whilst they load |
+
+A wounded npc within `woundHearMetres` (6m) of the player, the player too, breathes raggedly: the held voice `pain`
+(`syncWounded` in jsh `sounds`, `painVoice`). Breaths alone, no voice (`breathM`, `breathF` by their skin's `voice`
+meta), each its own length, rate and wait, quicker just after the wound, settling over `woundSettleSecs`, and whilst
+they move. The first comes as soon as the breaths load. Healed, dead or paused, it fades.
 
 One killed with walls all round collapses where they stand, with no fall, so no `fall` is heard.
 
@@ -257,8 +263,10 @@ Put down on the floor, it is louder than on a surface.
 
 The Audio pane, `Audio.tsx`: strips for steps (a button to hear one, shift for running), fx (a button per sound), and
 master. The fx strip's **gun** picker sets which gun its buttons sound as, its look and ammo copied from the World's (`deskLooks`, `deskAmmo`), as audio never imports it. Its **charge** fills a charge over 1.2 s, holds it, then fires: shift cancels it, and it cools.
-Shift on **fire** fires a tap, uncharged. The world strip moves a door of each voice as the World does, then stops
-it open, shift for shut, and plays each other door sound.
+Shift on **fire** fires a tap, uncharged. The world strip, grouped as **doors**, **body** and **voices**, moves a
+door of each voice as the World does, then stops it open, shift for shut, and plays each other sound. Its voices are
+pickers, each with a play button: what psi sings, an SCP (shift as if moving), and a gasp, a voice's at random or a
+file by name (`pick` in `SfxOpts`).
 
 - **Changes.** A fader calls `set`. Every change, from jsh too, is saved into the pane's `meta.config`, and
   pushed back into the engine on mount. A saved config the schema cannot read is dropped.

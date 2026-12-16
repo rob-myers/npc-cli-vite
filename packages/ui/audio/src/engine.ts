@@ -72,6 +72,8 @@ export type SfxOpts = {
   kind?: string;
   /** A phaser's look, for `fire` */
   look?: PhaserSfxLook;
+  /** Which of a bank's samples, else one at random */
+  pick?: number;
 };
 
 /** The page's one audio engine, made on first use — see `docs/audio.md` */
@@ -268,7 +270,8 @@ function createEngine() {
       engine.voices++;
       window.setTimeout(() => engine.voices--, sfxSecs * 1000);
       const level = (opts.gain ?? 1) * vary();
-      const sample = (bank: SampleBank) => pickSample(samples, bank);
+      // a lazy bank fetched on first use: until it has loaded, its effect is silent
+      const sample = (bank: SampleBank) => (wantBank(ctx, samples, bank), pickSample(samples, bank, opts.pick));
       const { amount = 1, voice = "glide", speed = 1, kind = "", look = plainLook } = opts;
       const out = sfxBus(key) === "world" ? world : fx;
       const pitch = vary() * Math.max(minSpeed, speed);

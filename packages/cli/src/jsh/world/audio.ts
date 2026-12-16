@@ -245,6 +245,7 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
     }
     for (const npc of heard) {
       syncScp(w, npc, player);
+      syncWounded(w, npc, player);
       if (npc.group == null) continue;
       // sat or lain, a foot moving is no step, as rolling over in bed: read afresh once up
       if (npc.isNotStanding()) {
@@ -318,6 +319,20 @@ function syncScp(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
   const level = Math.min(1, Math.hypot(vx, vz) / hearConfig.scpFullSpeed);
   getAudio().hold(voice.key, npc.key, { level, ...at, pick: voice.pick });
+}
+
+/** A wounded npc near the player, the player too, breathing raggedly: quicker just after the wound, and moving */
+function syncWounded(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
+  const { wounded, dead, woundPose } = npc.anim;
+  if (wounded !== true || dead === true) return;
+  const dist = Math.hypot(npc.position.x - player.position.x, npc.position.z - player.position.z);
+  const near = Math.max(0, 1 - dist / hearConfig.woundHearMetres);
+  if (near === 0) return;
+  const at = heardAt(w, npc.position);
+  at.gain *= near * near;
+  const fresh = Math.exp(-(woundPose?.since ?? 0) / hearConfig.woundSettleSecs);
+  const level = Math.max(fresh, npc.isMoving() ? hearConfig.woundMoving : 0);
+  getAudio().hold("pain", npc.key, { level, ...at, pick: voiceOfNpc(w, npc.key) === "female" ? 1 : 0 });
 }
 
 /** Each SCP's held voice by its clip set, else its skin, which of it, and whether it carries — see `syncScp` */
@@ -432,6 +447,11 @@ const hearConfig = {
   /** Metres a second at which an SCP is heard moving fully, and beyond which it is not heard — see `syncScp` */
   scpFullSpeed: 1.5,
   scpHearMetres: 8,
+  /** Metres a wounded npc's breathing is heard within, and seconds it takes to settle — see `syncWounded` */
+  woundHearMetres: 6,
+  woundSettleSecs: 6,
+  /** How laboured it is whilst they move */
+  woundMoving: 0.7,
   /** Metres a loud SCP voice carries, e.g. scp-096's screams, fading evenly: as far as npcs are heard at all */
   scpCarryMetres: 10,
   /** How often the npcs near the player are found, in game seconds */
@@ -527,6 +547,9 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
           e.npcKey,
           { look: w.guns?.lookOf(e.by) }, // a firearm's round strikes as one
         );
+      // the dead make no sound
+      if (e.outcome === "wounded" && w.n[e.npcKey]?.anim.dead !== true && heard(e.npcKey))
+        playAt(w, "gasp", e.npcKey, { kind: voiceOfNpc(w, e.npcKey) });
       break;
     case "gun-struck":
       // a charge soaked up, or a round chipping it
@@ -569,6 +592,12 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
 function playAtDoor(w: JshCli.WorldState, key: SfxKey, gdKey: Geomorph.GmDoorKey, amount?: number) {
   const door = w.door.byKey[gdKey];
   if (door !== undefined) getAudio().sfx(key, { ...heardAt(w, centreOf(door)), voice: voiceOf(door), amount });
+}
+
+/** Their voice, by their skin's `voice` meta: `female`, else `male` */
+function voiceOfNpc(w: JshCli.WorldState, npcKey: string) {
+  const skinKey = w.n[npcKey]?.skinKey;
+  return skinKey != null && w.npc.getSkinMeta(skinKey).voice === "female" ? "female" : "male";
 }
 
 /** Their gun's ammo kind, which its reload and empty click sound by */

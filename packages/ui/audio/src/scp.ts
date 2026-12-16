@@ -357,7 +357,7 @@ export const scpSfx: Record<"fallIn", SfxBuilder> = {
 };
 
 /** A held voice's frame: its level and pan, the sources it starts, a timer it runs, its moments, and stopping them all */
-function voiceOf(ctx: AudioContext, dest: AudioNode) {
+export function voiceOf(ctx: AudioContext, dest: AudioNode) {
   const out = gain(ctx, 0);
   const pan = panner(ctx, 0);
   out.connect(pan).connect(dest);
@@ -639,7 +639,7 @@ function echoOf(ctx: BaseAudioContext) {
 const echoes = new WeakMap<BaseAudioContext, AudioBuffer>();
 
 /** A sample of `bank`, loading it whole the first time, else `null` until it has */
-type Sample = (bank: SampleBank, pick?: number) => null | AudioBuffer;
+export type Sample = (bank: SampleBank, pick?: number) => null | AudioBuffer;
 const ease = (param: AudioParam, value: number, at: number, secs = 0.08) => param.setTargetAtTime(value, at, secs);
 /** From `low` to `high` by `level`, evenly in pitch */
 const between = ([low, high]: readonly [number, number], level: number) => low * (high / low) ** level;

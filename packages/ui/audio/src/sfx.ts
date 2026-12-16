@@ -3,6 +3,7 @@ import { chantVoice, choirVoice } from "./choir";
 import { type DoorVoice, doorSfx, doorVoice } from "./doors";
 import { itemSfx } from "./items";
 import { gain, panner } from "./nodes";
+import { painSfx, painVoice } from "./pain";
 import { arcVoice, chargeVoice, phaserSfx } from "./phaser";
 import { postureSfx } from "./posture";
 import type { SampleBank } from "./samples";
@@ -31,6 +32,7 @@ export const sfxKeys = [
   ...(["sit", "lie", "stand", "put", "take"] as const),
   ...(["fall", "tread"] as const),
   ...(["fallIn"] as const),
+  ...(["gasp", "breath"] as const),
 ];
 export type SfxKey = (typeof sfxKeys)[number];
 
@@ -73,7 +75,15 @@ export function playSfx(key: SfxKey, c: SfxContext) {
   window.setTimeout(() => out.disconnect(), (c.at - c.ctx.currentTime + sfxSecs) * 1000);
 }
 
-const sfx: Record<SfxKey, SfxBuilder> = { ...phaserSfx, ...doorSfx, ...postureSfx, ...itemSfx, ...bodySfx, ...scpSfx };
+const sfx: Record<SfxKey, SfxBuilder> = {
+  ...phaserSfx,
+  ...doorSfx,
+  ...postureSfx,
+  ...itemSfx,
+  ...bodySfx,
+  ...scpSfx,
+  ...painSfx,
+};
 
 /** The bus an effect plays through: the World's own sounds through `world`, the phaser's through `fx` */
 export const sfxBus = (key: SfxKey) => (key in phaserSfx ? "fx" : "world");
@@ -101,6 +111,7 @@ export const holdKeys = [
   "slash",
   "haul",
   "portal",
+  "pain",
 ] as const;
 export type HoldKey = (typeof holdKeys)[number];
 
@@ -132,6 +143,7 @@ export const holds: Record<
   slash: slashVoice,
   haul: haulVoice,
   portal: portalVoice,
+  pain: painVoice,
 };
 
 /** The bus a held voice plays through */
