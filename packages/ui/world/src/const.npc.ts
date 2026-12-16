@@ -692,6 +692,8 @@ export const deathConfig = {
   limpSet: "brain_dead",
   /** Their share of every gait's speed whilst wearing `limpSet`: sleepy */
   limpPace: 0.5,
+  /** Metres past their hand, along the forearm, that the gun in it lands */
+  letGoBy: 0.1,
   /** A limp body falls by these instead, along the same path */
   limp: { die_back: "die_brain_dead", die_back_mirror: "die_brain_dead_mirror" } as Partial<Record<ClipKey, ClipKey>>,
   /** Deaths played by hand, never fitted to a shot: the way each falls (its mirror the other), and its hips' height as it lands */

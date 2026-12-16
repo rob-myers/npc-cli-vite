@@ -31,6 +31,7 @@ A `kill` holds them still once its clip ends (`anim.dead`, `holdStill`).
   pace.
 - Sat, lain or already collapsed, their pose freezes (`deathConfig.dead`, paused at `deadSecs`).
 - Eyes shut, no breath, no hand on the wound, no lean.
+- The gun in hand is let go of once they have fallen (`w.guns.letGo`): it lands on the floor just past their hand, its barrel along their forearm (`deathConfig.letGoBy`, `w.e.dropItem` with `at` and `lie`, kept as the decor's `meta.lie`). A holstered one stays holstered.
 - A shove does not move them, nor a drag. A shot only jolts them.
 - Their label and bubble sit as a lain npc's, eased down as they fall (`labelYShiftForClip`).
 - `npc-hurt` carries `dead`. `npc.kill()` kills them at once, as a chest shot from in front would (`w.e.takeHit`).

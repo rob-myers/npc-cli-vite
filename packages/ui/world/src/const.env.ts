@@ -180,6 +180,8 @@ export const inventoryConfig = {
   surface: { margin: 0.05, step: 0.02, span: 1 },
   /** Seconds their arm is given to reach out, before what they put down is there, or what they take is gone */
   reachSecs: 0.45,
+  /** Metres to their right that a gun put down on the floor appears, by the hand it came from */
+  reachAside: 0.15,
   /**
    * Sat, the `sit_reach` clip instead: seconds till the hand is out, and till it is home. Their aim
    * eases `in` once the hand is over the table's edge, and `out` before it comes back under; their head

@@ -16,7 +16,7 @@ import {
   wallHeight,
   wallOutset,
 } from "../const.env";
-import { lieAim, npcScale, poseConfig, upperFadeSecs } from "../const.npc";
+import { deathConfig, lieAim, npcScale, poseConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay, alongAim } from "../service/aim-target";
 import { boxBody } from "../service/corpse-body";
 import { eased } from "../service/fade";
@@ -137,6 +137,7 @@ export default function Guns() {
       holstering: new Map(),
       reloading: new Map(),
       inHand: new Map(),
+      dropping: new Set(),
       lying: new Map(),
       placing: new Map(),
       drawAfterDown: new Map(),
@@ -502,9 +503,13 @@ export default function Guns() {
       onHurt(npcKey) {
         const anim = w.n?.[npcKey]?.anim;
         if (anim === undefined) return;
-        if (anim.dead === true) return void state.drawAfterDown.delete(npcKey);
-        // put down, it goes at once: drawn again once they are up, raised if it was
         const inHand = state.holds(npcKey) || state.isArmed(npcKey); // sat, only raised
+        if (anim.dead === true) {
+          state.drawAfterDown.delete(npcKey);
+          if (inHand) state.dropping.add(npcKey);
+          return;
+        }
+        // put down, it goes at once: drawn again once they are up, raised if it was
         if (anim.putDown && state.drawAfterDown.has(npcKey) === false && inHand) {
           state.drawAfterDown.set(npcKey, state.isArmed(npcKey));
           state.disarm(npcKey);
@@ -751,6 +756,7 @@ export default function Guns() {
         state.tickedSecs = now;
         state.phase.value = now;
         for (const [npcKey, { at }] of state.holstering) if (now >= at) state.holstered(npcKey);
+        for (const npcKey of state.dropping) state.letGo(npcKey);
 
         let [guns, beams] = [0, 0];
         for (const [srcKey, arm] of state.arms) {
@@ -1194,10 +1200,26 @@ export default function Guns() {
         for (const arm of state.arms.values()) arm.npcPolledSecs = -Infinity;
         state.sync();
       },
-      place(npcKey, decorKey, kind, at, base) {
+      letGo(npcKey) {
+        const npc = w.n?.[npcKey];
+        const key = w.e.gunOf(npcKey)?.key;
+        if (npc?.anim.dead !== true || key === undefined) return void state.dropping.delete(npcKey);
+        if (npc.anim.fall != null && npc.anim.fall.body == null) return; // still falling
+        state.dropping.delete(npcKey);
+        /** Their forearm: its origin the elbow, its `-y` down to the grip */
+        const forearm = state.arms.get(npcKey)?.hand?.bone;
+        if (forearm === undefined) return void w.e.dropItem(npcKey, key, { x: npc.position.x, y: npc.position.z });
+        const elbow = forearm.getWorldPosition(tmpLetGo);
+        const grip = forearm.localToWorld(tmpLetGoGrip.set(0, -wieldConfig.grip, 0));
+        // barrel along the forearm, a little past the hand
+        const lie = Math.atan2(grip.z - elbow.z, grip.x - elbow.x);
+        const by = deathConfig.letGoBy;
+        w.e.dropItem(npcKey, key, { x: grip.x + Math.cos(lie) * by, y: grip.z + Math.sin(lie) * by, lie });
+      },
+      place(npcKey, kind, at, base, lie) {
         const { reach, crouchSecs, reachSecs } = inventoryConfig;
         const secs = base < reach.raisedFrom ? crouchSecs : reachSecs;
-        const { quat } = lyingGun(kind, at, base, decorKey, 0, false);
+        const { quat } = lyingGun(kind, at, base, 0, false, lie);
         state.placing.set(npcKey, { quat, since: w.gameTime.now(), secs });
       },
       syncLying(decorKeys) {
@@ -1211,7 +1233,8 @@ export default function Guns() {
           }
           const base = (Number(def.y3d) || 0) - Number(def.meta?.h ?? decorCuboidHeight);
           const slot = slotOf(d.meta.gmId, d.meta.roomId);
-          const lying = lyingGun(kind, d.bounds.center, base, key, slot, def.meta?.scope === true);
+          const lie = typeof def.meta?.lie === "number" ? def.meta.lie : seededLie(key);
+          const lying = lyingGun(kind, d.bounds.center, base, slot, def.meta?.scope === true, lie);
           state.lying.set(key, lying);
           // on the floor, stepped over: its body fitted to it as it lies
           const { hw, hd, ry, top } = lying.foot;
@@ -1799,6 +1822,7 @@ export default function Guns() {
   useEffect(() => {
     state.syncTheme();
     state.repairAims(); // a hot reload re-runs it too
+    for (const npcKey of Object.keys(w.e.carried)) state.syncHand(npcKey); // knows what each has in hand
     state.syncLying();
     const sub = w.events.subscribe({
       next(e) {
@@ -1937,12 +1961,16 @@ export type State = GunUniforms & {
   reloading: Map<string, { since: number; secs: number }>;
   /** By npcKey: the key of the gun last seen in hand — see `syncHand` */
   inHand: Map<string, string>;
+  /** Killed holding a gun: it is let go of once they have fallen — see `letGo` */
+  dropping: Set<string>;
+  /** Dead, their gun goes onto the floor by their hand, once fallen */
+  letGo(npcKey: string): void;
   /** By decorKey: guns lying about, on the floor or a surface, each drawn as an instance — see `lyingGun` */
   lying: Map<string, LyingGun>;
   /** By npcKey: a gun being put down, turning in the hand to lie by `quat`, from game `since` over `secs` */
   placing: Map<string, { quat: [number, number, number, number]; since: number; secs: number }>;
-  /** Their gun turns in the hand to lie as it will once put down `at`, on a surface `base` metres up, as `decorKey` */
-  place(npcKey: string, decorKey: string, kind: GunKind, at: Geom.VectJson, base: number): void;
+  /** Their gun turns in the hand to lie as it will once put down `at`, on a surface `base` metres up, its barrel turned `lie` */
+  place(npcKey: string, kind: GunKind, at: Geom.VectJson, base: number, lie: number): void;
   /** Notes which of these decor, else all, are guns lying about, and how each lies */
   syncLying(decorKeys?: string[]): void;
   /** By npcKey: swapping a raised gun for another (`choose`), facing kept so they strafe on */
@@ -2367,14 +2395,10 @@ type LyingGun = {
   foot: { hw: number; hd: number; ry: number; top: number };
 };
 
-/**
- * How a gun of `kind` lies with its middle over `at`, on a surface `base` metres up: on its side, its side face down,
- * its barrel at an angle seeded by `key`, so the same gun always lies the same way
- */
-function lyingGun(kind: GunKind, at: Geom.VectJson, base: number, key: string, slot: number, scope: boolean): LyingGun {
+/** How a gun of `kind` lies with its middle over `at`, on a surface `base` metres up: on its side, its barrel turned `lie` */
+function lyingGun(kind: GunKind, at: Geom.VectJson, base: number, slot: number, scope: boolean, lie: number): LyingGun {
   const size = (gunExtents[kind] ??= extentOf(kind)).getSize(tmpLieSize).multiplyScalar(npcScale);
-  const turn = ((hashText(key) >>> 0) % 360) * (Math.PI / 180);
-  const ahead = tmpLieAhead.set(Math.cos(turn), 0, Math.sin(turn));
+  const ahead = tmpLieAhead.set(Math.cos(lie), 0, Math.sin(lie));
   // its `z` up, its barrel `ahead`, its slide's `x` across: `x = y × z`
   tmpLieX.crossVectors(tmpLieY.copy(ahead).negate(), tmpLieZ.set(0, 1, 0));
   const quat = tmpLieQuat.setFromRotationMatrix(tmpLieBasis.makeBasis(tmpLieX, tmpLieY, tmpLieZ));
@@ -2400,6 +2424,8 @@ function lyingGun(kind: GunKind, at: Geom.VectJson, base: number, key: string, s
 }
 
 const tmpLieAhead = new THREE.Vector3();
+const tmpLetGo = new THREE.Vector3();
+const tmpLetGoGrip = new THREE.Vector3();
 const tmpPlaced = new THREE.Quaternion();
 const tmpLieX = new THREE.Vector3();
 const tmpLieY = new THREE.Vector3();
@@ -2408,6 +2434,11 @@ const tmpLieMid = new THREE.Vector3();
 const tmpLieSize = new THREE.Vector3();
 const tmpLieQuat = new THREE.Quaternion();
 const tmpLieBasis = new THREE.Matrix4();
+
+/** A lying gun's turn when none was given, seeded by its decor key, so it always lies the same way */
+function seededLie(key: string) {
+  return ((hashText(key) >>> 0) % 360) * (Math.PI / 180);
+}
 
 /** A gun model's extent: `+x` up its slide, `-y` along its barrel, `z` across */
 function extentOf(kind: GunKind) {

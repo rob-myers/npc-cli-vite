@@ -87,7 +87,7 @@ An item goes onto a table if one is in reach: an obstacle with `meta.surface` in
 
 - Else any item goes on the floor before them (`floorSpot` in `item-drop.ts`): in their room, on the navmesh, clear of their body (`standOff`, else their radius and half its depth) and of other items. Ahead first, then round them, then a step further. A quad lies square to them, its image the right way up for them.
 - Sat or lain they are off the floor, so it goes on a table or not at all.
-- On the floor, a box-shaped item is stepped over as a corpse is: feet lift onto it, and the body with them (`Decor`'s `itemBodies`, see Walking over a corpse in `docs/deaths.md`).
+- On the floor, an item is a box stepped over as a corpse is: feet lift onto it, and the body with them (`Decor`'s `itemBodies`, see Walking over a corpse in `docs/deaths.md`). A gun's box is fitted to it: see Guns lying about.
 
 `w.e.getDropSpot` picks the spot NEAREST them:
 
@@ -208,6 +208,17 @@ A skin's `maxWeapons` meta says how many guns its wearer carries (`npc.maxWeapon
 - `1` to `9` (by `e.code`) pick a slot: the gun in hand holsters and the chosen one is drawn, raised if the other was (`w.guns.choose`). The slot in hand does nothing. Swapping a raised gun, they keep their facing, so a move strafes on (`w.guns.swapping`).
 - At `maxWeapons`, taking another gun is refused: "already have one", else "already have 2".
 - Once the gun in hand is gone, e.g. dropped, the one left them stays holstered (`w.guns.syncHand`).
+
+## Guns lying about
+
+A gun put down, on the floor or a table, is drawn by the gun mesh, not its decor quad (`w.guns.lying`, `lyingGun` in `Guns.tsx`).
+
+- It lies on its side, its barrel along `meta.lie`: put down, the way they face; let go of by the dead, along their forearm. Without one, at an angle seeded by its decor key.
+- Its quad stays, to be taken and saved, but is a ghost: drawn only by the pick pass (`isPoint` 2 in `Decor`).
+- On the floor (below `floorItemAbove`) it has one cuboid fitted to it as it lies, stepped over as any item (`w.decor.addItemBody`). Its `inventoryConfig.height` is its thickness on its side.
+- Put down on the floor, it appears `reachAside` to the right of the spot they turned to, by the hand it came from (`byRightHand`).
+- Being put down, it turns in the hand about the grip to lie as it will (`w.guns.place`, `placing`), so its barrel never goes into the floor.
+- The dead let go of theirs: see Killed in `docs/deaths.md`.
 
 ## The phaser
 

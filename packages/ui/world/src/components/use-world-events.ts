@@ -218,44 +218,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           listener(e, w);
         }
       },
-      dropItem(npcKey, name) {
-        const had = state.carried[npcKey];
-        if (had === undefined) return false;
-        if (name === "psi") {
-          if (had.psi !== true) return false;
-          delete had.psi;
-          state.setPsi(false, npcKey);
-          state.onCarriedChange(npcKey);
-          return true;
-        }
-        const def = had.items.find((def) => def.key === name || def.meta?.item === name);
-        const npc = w.n?.[npcKey];
-        if (def === undefined || npc === undefined) return false;
-        // onto a surface in reach, else the floor before them
-        const spot = state.getDropSpot(npcKey, def);
-        if (spot === null) return false;
-        state.handle(npcKey, async () => {
-          /** Out of the hand it is in */
-          const gun = isGunKind(def.meta?.item);
-          /** As it will stand: a gun turns in the hand to lie so, keyed as it will be */
-          const placed = state.getItemDefAt(def, spot);
-          if (gun) w.guns?.place(npcKey, placed.key, def.meta?.item, spot, spot.y3d);
-          const put = () => {
-            const items = state.carried[npcKey]?.items ?? [];
-            const index = items.indexOf(def);
-            if (index === -1) return; // gone meanwhile
-            items.splice(index, 1);
-            w.decor.create(placed.key in w.decor.byKey ? state.getItemDefAt(def, spot) : placed);
-            state.onCarriedChange(npcKey);
-            const kind = String(def.meta?.item);
-            const ammo = typeof def.meta?.ammo === "string" ? def.meta.ammo : undefined;
-            w.events.next({ key: "item-handled", npcKey, kind, taken: false, floor: spot.y3d === 0, ammo });
-          };
-          /** Its top, as it is taken from: so the arm goes out the same either way */
-          const top = { ...spot, y3d: spot.y3d + (Number(def.meta?.h) || 0) };
-          await state.reachFor(npc, "drop", top, put, gun === true ? "right" : undefined);
-        });
-        return true;
+      dropItem(npcKey, name, at) {
+        return itemDrop.dropItem(w, npcKey, name, at);
       },
       findPathAsync(srcGrKey, dstGrKey, opts) {
         return w.gmRoomGraph.findPathAsync(srcGrKey, dstGrKey, {
@@ -2184,8 +2148,11 @@ export type State = {
   unchainKey(npcKey: string, gdKey: Geomorph.GmDoorKey): boolean;
   /** By npcKey, what each has — persisted per World, so it goes with them between maps. See `docs/inventory.md` */
   carried: Record<string, persisted.Carried>;
-  /** Starts putting an item of theirs (by its key, or the first of a kind) down, a drawn phaser put away first — or revokes `psi`. `false` with no surface in reach that it fits, bar a point which may lie at their feet */
-  dropItem(npcKey: string, name: string): boolean;
+  /**
+   * Starts putting an item of theirs (by its key, or the first of a kind) down, or revokes `psi`. `false` with nowhere it fits.
+   * Given `at`, it is let go of at once, on the floor nearest there
+   */
+  dropItem(npcKey: string, name: string, at?: Geom.VectJson & { lie?: number }): boolean;
   /** `npcKey` pulls `at`, sat or lying, off onto the floor, stumbling to their feet — see `npc-attack` */
   pull(opts: JshCli.PullOpts): Promise<void>;
   /** `npcKey` walks into a portal and down the corridor beyond — see `npc-portal` */
