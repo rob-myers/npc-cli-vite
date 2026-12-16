@@ -53,8 +53,28 @@ export function bodyOf(npc: Npc): null | CorpseBody {
   return { x, z, ry, hull, box: new THREE.Box2().setFromPoints(hull), top, parts };
 }
 
+/** A rigid box's body, e.g. an item on the floor: its footprint on the ground, and its top */
+export function boxBody(rect: Geom.RectJson, top: number): CorpseBody {
+  const [hw, hh] = [rect.width / 2, rect.height / 2];
+  const [x, z] = [rect.x + hw, rect.y + hh];
+  const hull = convexHull([-1, 1].flatMap((u) => [-1, 1].map((v) => toBody(u * hw, v * hh, 0, new THREE.Vector2()))));
+  const box = new THREE.Box2().setFromPoints(hull);
+  /** A foot sinks into a body by `sink`, but into a box not at all */
+  const height = top + corpseConfig.sink;
+  return { x, z, ry: 0, hull, box, top: height, parts: [{ hull, top: height, box: box.clone() }] };
+}
+
 /** The physics worker's message for a sensor round where `npcKey`'s corpse lies */
-export function corpseCollider(npcKey: string, { x, z, ry, hull }: CorpseBody): WW.MsgToWorker {
+export function corpseCollider(npcKey: string, body: CorpseBody): WW.MsgToWorker {
+  return bodyCollider(corpseColliderKey(npcKey), body, { corpse: npcKey });
+}
+
+/** The physics worker's message for a sensor round a body, as `colliderKey`, telling who enters it `userData` */
+export function bodyCollider(
+  colliderKey: string,
+  { x, z, ry, hull }: CorpseBody,
+  userData: Record<string, string>,
+): WW.MsgToWorker {
   const [side, ahead] = [
     { x: Math.cos(ry), y: -Math.sin(ry) },
     { x: -Math.sin(ry), y: -Math.cos(ry) },
@@ -66,13 +86,13 @@ export function corpseCollider(npcKey: string, { x, z, ry, hull }: CorpseBody): 
     colliders: [
       {
         type: "rect",
-        colliderKey: corpseColliderKey(npcKey),
+        colliderKey,
         x: x + rect.min.x * side.x + rect.max.y * ahead.x,
         y: z + rect.min.x * side.y + rect.max.y * ahead.y,
         width: rect.max.x - rect.min.x,
         height: rect.max.y - rect.min.y,
         angle: -ry,
-        userData: { corpse: npcKey },
+        userData,
       },
     ],
   };

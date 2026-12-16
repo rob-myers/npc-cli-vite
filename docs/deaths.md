@@ -95,6 +95,7 @@ Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`
   - It goes when they are revived or removed (`removeCorpseCollider`). Its exits come from the worker
     (`exitWithin`), but whoever was on it is let off at once.
   - A physics rebuild loses it, so `w.npc.syncCorpseColliders` posts each again.
+- **Items on the floor** are stepped over the same way: each is a rigid box body (`boxBody`, no `sink`) with a sensor `item-{decorKey}`, made and removed with it by `Decor` (`itemBodies`). Its colliders carry `meta.item`, filling `overBody.items`. It never jolts.
 - **Feet.** Whilst `on` holds a corpse, each foot lifts so its sole's heel, middle and toe clear the parts under them
   by `clear` (`footLift`), standing on `give` of a part's height, as a body gives underfoot. A lift eases up at `lift` and
   down at `settle`. A swinging foot also samples its toe `lookAhead` ahead, so it is up before the body: a planted one
@@ -104,7 +105,7 @@ Others step over a fallen corpse, or onto it (`npc-over-body.ts`, `corpseConfig`
   - The leg is solved side on to lift its ankle straight up (`legTurns`), from the leg as posed, its knee bent forward
     and the foot kept level. Their hips stay. Each joint's turn eases towards its solve (`legEase`), at most `legTurnRate`
     a second: a nearly straight leg needs a large turn for a small lift, so its solve leaps from frame to frame.
-  - Their root rises towards the lower foot's lift, eased (`riseEase`) and at most `speed` either way, so with both feet on it they stand on it. Walking, it rises at least far enough that the higher foot's knee reaches the rest (`legReach`): stepping on, the leading leg never goes through the body. Stood still, it stays at the lower foot's, so no foot hangs in the air, and sinks at most `stoodDrop` whilst a foot is
+  - Their root rises towards the lower foot's lift, eased (`riseEase`) and at most `speed` either way, so with both feet on it they stand on it. Walking, it rises at least far enough that the higher foot's knee reaches the rest (`legReach`): stepping on, the leading leg never goes through the body. It also rises at least `stepRise` (half) of the higher foot's lift, so the body steps up onto it and down off it, the head bobbing. Stood still, it stays at the lower foot's, so no foot hangs in the air, and sinks at most `stoodDrop` whilst a foot is
     still on it, so feet shuffling into place never bob them. Stopping on a body, the stance (`docs/npc-stance.md`) is
     taken from the pose without the lift, else it is held and lifted again.
     Running, one foot at most is down, so it rises towards the higher instead, and they rise over it.

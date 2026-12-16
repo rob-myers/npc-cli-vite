@@ -22,6 +22,7 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import {
+  decorCuboidHeight,
   decorKeyFallback,
   decorPointDefaultRadius,
   decorPointKeyFallback,
@@ -32,10 +33,12 @@ import {
   precision,
   sguToWorldScale,
 } from "../const.env";
+import { bodyCollider, boxBody, type CorpseBody } from "../service/corpse-body";
 import { quadBox, quadMatrix, stopsShots } from "../service/decor-box";
 import { createUnitBox, createXzQuad, embedXZMat4 } from "../service/geometry";
 import { addToDecorGrid, queryDecorGridRect, removeFromDecorGrid } from "../service/grid";
 import { helper } from "../service/helper";
+import { itemColliderKey } from "../service/physics-bijection";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
 import { alwaysShownSlot, slotOf } from "../service/room-slots";
 import { selectAs } from "../service/tsl";
@@ -56,6 +59,7 @@ export default function Decor() {
       lastHmr: 0,
       ready: false,
       restored: false,
+      itemBodies: new Map(),
 
       // assigned rather than spread: a batch's `ref` writes to the batch itself
       static: Object.assign(createTexBatch(MAX_DECOR_QUAD_INSTANCES), { gdKeyToDecorKeys: {} }),
@@ -68,6 +72,11 @@ export default function Decor() {
           type: "add-physics-colliders",
           colliders: decorDefs.map(state.getColliderDefFromDecorDef),
         } satisfies WW.MsgToWorker);
+      },
+      addItemBody(d, top) {
+        const body = boxBody(d.bounds, top);
+        state.itemBodies.set(d.key, body);
+        w.physics.worker.postMessage(bodyCollider(itemColliderKey(d.key), body, { item: d.key }));
       },
       addRuntimeDecorAgain() {
         for (const runtimeDecor of Object.values(state.runtime.byKey)) {
@@ -291,6 +300,11 @@ export default function Decor() {
 
         if (isColliderDecor(d) && (def.type === "circle" || def.type === "rect")) {
           state.addDecorColliders(def);
+        }
+        // an item on the floor, which feet lift over
+        if (def.type === "quad" && def.meta?.item !== undefined) {
+          const top = Number(def.y3d) || 0;
+          if (top - Number(def.meta.h ?? decorCuboidHeight) < floorAbove) state.addItemBody(d, top);
         }
 
         w.events.next({ key: "decor-created", decorKeys: [d.key] });
@@ -536,6 +550,10 @@ export default function Decor() {
           }
           removed.push(decorKey);
           if (stopsShots(d)) solids.push(decorKey);
+          if (state.itemBodies.delete(decorKey)) {
+            const colliders = [{ type: "rect" as const, colliderKey: itemColliderKey(decorKey) }];
+            w.physics.worker.postMessage({ type: "remove-physics-colliders", colliders } satisfies WW.MsgToWorker);
+          }
 
           removeFromDecorGrid(d, state.grid);
           delete runtime.byKey[decorKey];
@@ -927,6 +945,10 @@ export type State = {
   ready: boolean;
   /** Whether this map's saved decor is back. Until then a save would overwrite it with less — see `persistDecor` */
   restored: boolean;
+  /** By decorKey: the bodies of items on the floor, which feet lift over — see `npc-over-body` */
+  itemBodies: Map<string, CorpseBody>;
+  /** An item on the floor's body and sensor, its top `top` metres up */
+  addItemBody(d: Geomorph.Decor, top: number): void;
 
   /** Static quads and points */
   static: TexBatch & {
@@ -1156,3 +1178,6 @@ import.meta.hot?.on("vite:beforeUpdate", (payload) => {
     import.meta.hot.data.__JUST_HMR_DECOR__ = true;
   }
 });
+
+/** Metres above the floor an item's foot may be, and still lie on it */
+const floorAbove = 0.05;

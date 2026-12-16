@@ -3,7 +3,7 @@ import { debug, warn } from "@npc-cli/util/legacy/generic";
 import { useContext, useEffect } from "react";
 import { npcBoxDims } from "../const.both";
 import { helper } from "../service/helper";
-import { corpseOf, npcBoxKinds, parsePhysicsBodyKey } from "../service/physics-bijection";
+import { corpseOf, itemOf, npcBoxKinds, parsePhysicsBodyKey } from "../service/physics-bijection";
 import { getDecorCollidersPayload, getPhysicsDoorsPayload } from "../service/worker-data";
 import { useWorkerLoadRetry } from "./use-worker-load-retry";
 import { WorldContext } from "./world-context";
@@ -38,12 +38,13 @@ export default function PhysicsWorker() {
             type,
             meta: { ...door.connector.meta, ...helper.getGmDoorId(subKey) },
           });
-        } else if (corpseOf(subKey) !== null) {
+        } else if (corpseOf(subKey) !== null || itemOf(subKey) !== null) {
+          const [corpse, item] = [corpseOf(subKey), itemOf(subKey)];
           w.events.next({
             key: isEnter === true ? "enter-collider" : "exit-collider",
             npcKey,
             type,
-            meta: { corpse: corpseOf(subKey) },
+            meta: corpse !== null ? { corpse } : { item },
           });
         } else {
           const decor = w.decor.byKey[subKey];

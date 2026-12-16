@@ -968,9 +968,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               (state.npcToDoors[e.npcKey] ??= { inside: null, nearby: new Set() }).inside = e.meta.gdKey;
               state.trackDoorway(npc.key, e.meta.gdKey);
             }
-            // a corpse's own body lies on its sensor
-            if (typeof e.meta.corpse === "string" && e.meta.corpse !== npc.key) {
-              npc.anim.overBody?.on.add(e.meta.corpse);
+            // over a corpse, not their own body, or an item on the floor
+            const over = npc.anim.overBody;
+            const corpse = typeof e.meta.corpse === "string" && e.meta.corpse !== npc.key ? e.meta.corpse : null;
+            const item = typeof e.meta.item === "string" ? e.meta.item : null;
+            if (over !== undefined && (corpse !== null || item !== null)) {
+              if (corpse !== null) over.on.add(corpse);
+              if (item !== null) (over.items ??= new Set()).add(item);
               if (npc.anim.moving !== true) npc.anim.liftOverBody?.(); // a walker eases up instead
             }
 
@@ -1009,6 +1013,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               if (state.insideDoorways.get(npc.key)?.gdKey === e.meta.gdKey) state.insideDoorways.delete(npc.key);
             }
             if (typeof e.meta.corpse === "string") npc.anim.overBody?.on.delete(e.meta.corpse);
+            if (typeof e.meta.item === "string") npc.anim.overBody?.items?.delete(e.meta.item);
 
             state.onExitCollider(e, npc);
             break;

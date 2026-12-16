@@ -87,6 +87,7 @@ An item goes onto a table if one is in reach: an obstacle with `meta.surface` in
 
 - Else any item goes on the floor before them (`floorSpot` in `item-drop.ts`): in their room, on the navmesh, clear of their body (`standOff`, else their radius and half its depth) and of other items. Ahead first, then round them, then a step further. A quad lies square to them, its image the right way up for them.
 - Sat or lain they are off the floor, so it goes on a table or not at all.
+- On the floor, a box-shaped item is stepped over as a corpse is: feet lift onto it, and the body with them (`Decor`'s `itemBodies`, see Walking over a corpse in `docs/deaths.md`).
 
 `w.e.getDropSpot` picks the spot NEAREST them:
 

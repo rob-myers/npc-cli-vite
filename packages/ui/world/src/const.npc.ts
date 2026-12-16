@@ -771,6 +771,8 @@ export const corpseConfig = {
   legTurnRate: 6,
   /** Metres a foot lifts by its knee alone: their hips rise to leave the higher foot no more */
   legReach: 0.2,
+  /** Walking, their hips rise this share of the higher foot's lift at least: the body steps up onto it, and down off it */
+  stepRise: 0.5,
 };
 
 /**
