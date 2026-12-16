@@ -28,7 +28,6 @@ import * as persisted from "../service/storage";
 import { backOff, besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
-import { addAmmo, ammoOf, roomForAmmo } from "./gun-ammo";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcAttack from "./npc-attack";
@@ -1760,6 +1759,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (npc.key !== w.player.key) return void state.removeNpcs(npc.key);
         void w.player.restoreFromSpawnPoint().then((ok) => ok || w.player.spawnSomewhere());
       },
+      swapsFor(npcKey, kind) {
+        return isGunKind(kind) && state.hasRoomFor(npcKey, kind) === false ? state.gunOf(npcKey) : undefined;
+      },
       syncDoorsState() {
         for (const gdKey of Object.keys(state.doorOpen) as Geomorph.GmDoorKey[]) {
           if (w.d[gdKey] === undefined) delete state.doorOpen[gdKey];
@@ -1898,45 +1900,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         state.makeWayFor(npc);
       },
       takeItem(npcKey, decorKey) {
-        const def = w.decor.runtime.defByKey[decorKey];
-        const kind = def?.meta?.item as ItemKind;
-        const npc = w.n?.[npcKey];
-        if (def === undefined || npc === undefined || inventoryConfig.kinds.includes(kind) === false) return false;
-        if (def.type !== "quad" && def.type !== "point") return false;
-        if (state.hasRoomFor(npcKey, kind) === false) {
-          const most = w.n?.[npcKey]?.maxWeapons ?? 1;
-          const full = isGunKind(kind) ? (most === 1 ? "already have one" : `already have ${most}`) : "inventory full";
-          if (npcKey === w.player.key) w.hud?.say(full);
-          return false;
-        }
-        const ammo = kind === "ammo" ? ammoOf(def.meta?.ammo) : null;
-        if (ammo !== null && roomForAmmo(w, npcKey, ammo) === 0) {
-          if (npcKey === w.player.key) w.hud?.say(`can carry no more ${ammo}`);
-          return false;
-        }
-        const { bounds, meta } = w.decor.runtime.byKey[decorKey];
-        const room = w.npc.npcToRoom.get(npcKey);
-        if (room?.gmId !== meta.gmId || room?.roomId !== meta.roomId) return false; // not through a wall
-        const at = { ...bounds.center, y3d: Number(def.y3d) || 0 };
-        /** A gun that goes into their hand, having none: taken with that hand */
-        const toHand = isGunKind(kind) && state.gunOf(npcKey) === undefined;
-        const take = () => {
-          // still there, and still room for it
-          if (w.decor.runtime.defByKey[decorKey] !== def || state.hasRoomFor(npcKey, kind) === false) return;
-          /** Ammo they had no room for, left in the case */
-          let rest = 0;
-          if (ammo !== null) {
-            const count = Number(def.meta?.count) || 0;
-            rest = count - addAmmo(w, npcKey, ammo, count);
-          } else (state.carried[npcKey] ??= { items: [] }).items.push(structuredClone(def));
-          w.decor.remove(decorKey);
-          if (rest > 0) w.decor.create({ ...def, meta: { ...def.meta, count: rest } });
-          state.onCarriedChange(npcKey);
-          const floor = at.y3d === 0;
-          w.events.next({ key: "item-handled", npcKey, kind, taken: true, floor, ammo: ammo ?? undefined });
-        };
-        state.handle(npcKey, () => state.reachFor(npc, "pick_up", at, take, toHand ? "right" : undefined));
-        return true;
+        return itemDrop.takeItem(w, npcKey, decorKey);
       },
       async testTargetUnreachable(npc, dstGrId = npc.last.dstGrId) {
         const grId = w.npc.npcToRoom.get(npc.key) ?? null;
@@ -2220,6 +2184,8 @@ export type State = {
   takeHit(...args: Parameters<import("./NPCs").State["hit"]>): Promise<void>;
   /** Starts taking a runtime decor with `meta.item` off the map — `false` if it is no item, in another room, or they have no room */
   takeItem(npcKey: string, decorKey: string): boolean;
+  /** At their limit of guns, the gun in hand they would put down to take one of `kind` */
+  swapsFor(npcKey: string, kind: string): undefined | Geomorph.DecorDef;
   /** Lays a palm on the face of `at`, stood, sat or lying, harmlessly — see `npc-touch-face` */
   touchFace(opts: JshCli.TouchOpts): Promise<void>;
   /** Set by `onChangeMap`, consumed by `onBootstrapMap`: this map is not the page's first */

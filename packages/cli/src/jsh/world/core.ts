@@ -656,7 +656,9 @@ async function walkUpAndTake(
   if (decor === undefined || (decor.type !== "quad" && decor.type !== "point")) return "no such item";
   const at = decor.type === "quad" ? decor.center : { x: decor.x, y: decor.y };
   // no room for it: said now, by `takeItem`, not after a walk over
-  if (w.e.hasRoomFor(npcKey, decor.meta.item) === false) return w.e.takeItem(npcKey, decorKey), "no room for it";
+  // a gun in hand to swap for it walks up as any other
+  if (w.e.hasRoomFor(npcKey, decor.meta.item) === false && w.e.swapsFor(npcKey, decor.meta.item) === undefined)
+    return w.e.takeItem(npcKey, decorKey), "no room for it";
   const reach = takeReach(w, npcKey, decor.meta.y ?? 0);
   const inReach = () => (w.n[npcKey]?.distanceTo(at) ?? Infinity) <= reach + takeSlack;
   const from = w.n[npcKey]?.point;

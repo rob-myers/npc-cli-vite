@@ -210,7 +210,7 @@ A skin's `maxWeapons` meta says how many guns its wearer carries (`npc.maxWeapon
 - `w.e.gunsOf(npcKey)` lists them weakest first, by `gunKinds`, so `1` is always the weakest. One is in hand, `Carried.hand`, else the first (`w.e.gunOf`). The rest are holstered, not drawn.
 - The bar has a slot per gun, in that order. The one in hand keeps `e`. A holstered one shows muzzle down with its own count, and a press or its key draws it.
 - `1` to `9` (by `e.code`) pick a slot: the gun in hand holsters and the chosen one is drawn, raised if the other was (`w.guns.choose`). The slot in hand does nothing. Swapping a raised gun, they keep their facing, so a move strafes on (`w.guns.swapping`).
-- At `maxWeapons`, taking another gun is refused: "already have one", else "already have 2".
+- At `maxWeapons`, taking another gun swaps it: in one reach the gun in hand is put down where it lay, turned as it lay, and it is taken into the right hand, drawn if the other was (`w.e.swapsFor`, `takeItem` in `item-drop.ts`).
 - Once the gun in hand is gone, e.g. dropped, the one left them stays holstered (`w.guns.syncHand`).
 
 ## Guns lying about

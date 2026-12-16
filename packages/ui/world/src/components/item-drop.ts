@@ -1,9 +1,92 @@
 import type { UseStateRef } from "@npc-cli/util";
 import { Rect } from "@npc-cli/util/geom";
 import { geomService } from "@npc-cli/util/geom-service";
-import { decorCuboidHeight, inventoryConfig, sguToWorldScale } from "../const.env";
+import { decorCuboidHeight, type ItemKind, inventoryConfig, sguToWorldScale } from "../const.env";
 import { isGunKind } from "../service/gun-model";
+import { addAmmo, ammoOf, roomForAmmo } from "./gun-ammo";
 import type { State as WorldState } from "./World";
+
+/**
+ * Starts taking a runtime decor with `meta.item` off the map — `false` if it is no item, in another room, or they have no room.
+ * At their limit of guns, the gun in hand goes down where it lay, and it is taken into their hand
+ */
+export function takeItem(w: UseStateRef<WorldState>, npcKey: string, decorKey: string): boolean {
+  const def = w.decor.runtime.defByKey[decorKey];
+  const kind = def?.meta?.item as ItemKind;
+  const npc = w.n?.[npcKey];
+  if (def === undefined || npc === undefined || inventoryConfig.kinds.includes(kind) === false) return false;
+  if (def.type !== "quad" && def.type !== "point") return false;
+  const swap = w.e.swapsFor(npcKey, kind);
+  if (cannotTake(w, npcKey, def, swap)) return false;
+  const { bounds, meta } = w.decor.runtime.byKey[decorKey];
+  const room = w.npc.npcToRoom.get(npcKey);
+  if (room?.gmId !== meta.gmId || room?.roomId !== meta.roomId) return false; // not through a wall
+  const at = { ...bounds.center, y3d: Number(def.y3d) || 0 };
+  /** A gun that goes into their hand, having none or swapping: taken with that hand */
+  const toHand = isGunKind(kind) && (w.e.gunOf(npcKey) === undefined || swap !== undefined);
+  w.e.handle(npcKey, () =>
+    w.e.reachFor(npc, "pick_up", at, () => take(w, npcKey, def, at, swap), toHand ? "right" : undefined),
+  );
+  return true;
+}
+
+/** Whether they cannot take `def`: no room for it nor a gun to `swap`, or no room for its ammo. The player is told why */
+function cannotTake(w: UseStateRef<WorldState>, npcKey: string, def: Geomorph.DecorDef, swap?: Geomorph.DecorDef) {
+  const kind = def.meta?.item as ItemKind;
+  const refuse = (why: string) => (npcKey === w.player.key && w.hud?.say(why), true);
+  if (w.e.hasRoomFor(npcKey, kind) === false && swap === undefined) return refuse("inventory full");
+  const ammo = kind === "ammo" ? ammoOf(def.meta?.ammo) : null;
+  if (ammo !== null && roomForAmmo(w, npcKey, ammo) === 0) return refuse(`can carry no more ${ammo}`);
+  return false;
+}
+
+/**
+ * As their hand gets there, `def` is theirs, if still there with room for it, or still the gun to `swap`: ammo into their
+ * spares, the rest left in its case, else into what they carry, the gun swapped out put down where it lay
+ */
+function take(
+  w: UseStateRef<WorldState>,
+  npcKey: string,
+  def: Geomorph.DecorDef,
+  at: Geom.VectJson & { y3d: number },
+  swap?: Geomorph.DecorDef,
+) {
+  const had = (w.e.carried[npcKey] ??= { items: [] });
+  const kind = def.meta?.item as ItemKind;
+  if (w.decor.runtime.defByKey[def.key] !== def) return;
+  if (swap === undefined ? w.e.hasRoomFor(npcKey, kind) === false : had.items.includes(swap) === false) return;
+  const ammo = kind === "ammo" ? ammoOf(def.meta?.ammo) : null;
+  const count = Number(def.meta?.count) || 0;
+  /** Ammo they had no room for, left in the case */
+  const rest = ammo === null ? 0 : count - addAmmo(w, npcKey, ammo, count);
+  if (ammo === null) had.items.push(structuredClone(def));
+  w.decor.remove(def.key);
+  if (rest > 0) w.decor.create({ ...def, meta: { ...def.meta, count: rest } });
+  const drawn = swap !== undefined && w.guns?.holds(npcKey) === true;
+  if (swap !== undefined) {
+    had.items.splice(had.items.indexOf(swap), 1);
+    had.hand = def.key;
+    w.decor.create(swappedAt(w, swap, def, at));
+  }
+  w.e.onCarriedChange(npcKey);
+  if (drawn) w.guns?.drawAtOnce(npcKey); // in hand, as the gun it replaced was
+  w.events.next({ key: "item-handled", npcKey, kind, taken: true, floor: at.y3d === 0, ammo: ammo ?? undefined });
+}
+
+/** `gun` lying where `taken` lay, its middle `at`, turned as it was */
+function swappedAt(
+  w: UseStateRef<WorldState>,
+  gun: Geomorph.DecorDef,
+  taken: Geomorph.DecorDef,
+  at: Geom.VectJson & { y3d: number },
+): Geomorph.DecorDef {
+  const base = at.y3d - Number(taken.meta?.h ?? decorCuboidHeight);
+  const linear = taken.type === "quad" ? (taken.transform?.slice(0, 4) as DropSpot["linear"]) : undefined;
+  const lie = typeof taken.meta?.lie === "number" ? taken.meta.lie : undefined;
+  const { lie: _, ...meta } = gun.meta ?? {};
+  const turned = { ...gun, meta: lie === undefined ? meta : { ...meta, lie } } as Geomorph.DecorDef;
+  return getItemDefAt(w, turned, { x: at.x, y: at.y, y3d: base, linear });
+}
 
 /**
  * Starts putting an item of theirs (by its key, or the first of a kind) down, or revokes `psi`. `false` with nowhere it fits.
