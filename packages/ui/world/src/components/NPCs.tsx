@@ -1330,7 +1330,14 @@ export type State = {
   hit(
     npcKey: string,
     part: null | string,
-    impact?: { at: THREE.Vector3; from: THREE.Vector3; outcome: HitOutcome },
+    impact?: {
+      at: THREE.Vector3;
+      from: THREE.Vector3;
+      outcome: HitOutcome;
+      /** Metres a `hit` staggers them back, by whom */
+      push?: number;
+      by?: string;
+    },
   ): void;
   /** The skin of that key, else the first whose key begins with it, else `defaultSkinKey` */
   findSkinKey(prefix?: string): string;

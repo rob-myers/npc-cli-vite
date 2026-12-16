@@ -1928,6 +1928,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           hit = { ...impact, at: impact.at.clone().add(moved), from: impact.from.clone().add(moved) };
         }
         w.npc.hit(npcKey, part, hit);
+        if (hit?.outcome === "hit" && dir !== undefined && hit.push !== undefined)
+          void npcShove.staggerFromShot(w, npc, dir, hit.push, hit.by ?? npcKey);
         state.makeWayFor(npc);
       },
       takeItem(npcKey, decorKey) {

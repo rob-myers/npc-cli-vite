@@ -4,7 +4,7 @@ import { deltaAngle } from "maath/misc";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
-import { type AmmoKind, gunConfig, gunLooks, wallHeight, wallOutset } from "../const.env";
+import { type AmmoKind, gunConfig, gunForce, gunLooks, wallHeight, wallOutset } from "../const.env";
 import { lieAim, poseConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay, alongAim } from "../service/aim-target";
 import { eased } from "../service/fade";
@@ -1016,7 +1016,7 @@ export default function Guns() {
         });
       },
       kick(npc, arm) {
-        const { kick, shake } = gunConfig[arm.look?.kind ?? "phaser"];
+        const { kick, shake } = gunForce[arm.look?.kind ?? "phaser"];
         npc.anim.kickRecoil(kick, shake);
         state.muzzleFlash(npc, arm);
       },
@@ -1052,7 +1052,10 @@ export default function Guns() {
       },
       land(npc, dst, part, outcome, at, from) {
         const hits = outcome === "hit" || outcome === "down" || outcome === "kill";
-        if (hits) void w.e.takeHit(dst.key, part, { at, from, outcome });
+        if (hits) {
+          const push = gunForce[state.lookOf(npc.key).kind].stagger;
+          void w.e.takeHit(dst.key, part, { at, from, outcome, push, by: npc.key });
+        }
         w.events.next({ key: "npc-shot", by: npc.key, npcKey: dst.key, part, outcome });
         if (hits === false && npc.key === w.player.key) w.hud?.say(outcome);
         // lowered here, not by `disarm`, whose `sync` would tick again mid-tick

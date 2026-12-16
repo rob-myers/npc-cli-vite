@@ -688,7 +688,8 @@ export type Attack = {
   /** By whom an attack under way is against them: they make way for no one meanwhile — see `whileActing` */
   targetedBy: null | string;
   /** Stumbling from a shove, driven by hand: the crowd's walkers ignore them — see `npc-shove` */
-  stumble: null | { way: JshCli.StumbleWay };
+  /** Under way. `more` is metres a hit meanwhile adds, walked on once it ends — see `staggerFromShot` */
+  stumble: null | { way: JshCli.StumbleWay; more?: number };
   /** Knocked down alive, held on the fall's last frame until `until` in game seconds, then up — see `npc-shove` */
   downed: null | {
     until: number;

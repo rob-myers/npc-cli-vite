@@ -427,6 +427,7 @@ No pain clip plays: a `down` goes straight into what it puts them in (`hitClipFo
 
 A hit reacts to its point and its way (`w.npc.hit`'s `impact`, from `strike`).
 
+- **A stagger.** Shot stood, a `hit` pushes them back along the shot by its gun's `gunForce.stagger` (the pistol 0.25m, the shotgun 0.8m), by the shove's stumble (`staggerFromShot`, `npc-shove.ts`): slid along walls, through doors they may open. A hit mid-stagger adds its push, up to `staggerMost` (0.5m), walked on in the stumble's loop once it ends, never restarting the jolt, so an smg's burst builds. Sat, lain or put down, none.
 - **A jolt.** The struck part, and the bones it hangs from, are kicked away from the shot (`flinch` with `hitFlinchConfig`). Whilst pacified or collapsed their springs settle `hold` of the way over, not at rest. Released, they come back.
 - **A hand on the wound** (`npc-clutch.ts`, `clutchConfig`). The left hand, or the right for a left-arm wound, reaches for where it landed, held in that bone's frame (`clutch.wound`), by `reachTo`.
   - On the head or torso (`coreParts`) it goes on the front, or the front half of the side towards the hand, whichever is nearer the wound, never the back. A side point within `sideMin` of the shoulder takes the front instead, else the arm folds up. So a shot in the back is held at the flank or front, and one behind the head at the temple.
@@ -530,7 +531,7 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
 | `rifle` | a bullpup: the mag behind the grip, a carry handle, a scope if `meta.scope` | 2 | one ray |
 | `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`. Continuous: held, it fires every `everySecs` (0.15), each shot spending that many of its 10 seconds and re-aimed, so the beam follows whom it touches. It crackles whilst firing (the `arc` voice, `humWhilst` in jsh `sounds`). An npc's burst keeps its target throughout, as an automatic's does. The bar shows seconds, e.g. `7.4s` |
 
-`gunConfig` in `const.env` gives each its hands, capacity, ammo, fire (`single`, `auto`, `continuous`), `everySecs`, `reloadSecs`, `kick` and `shake`. `gunLooks` gives its beam style, colour and muzzle flash.
+`gunConfig` in `const.env` gives each its hands, capacity, ammo, fire (`single`, `auto`, `continuous`), `everySecs` and `reloadSecs`. `gunForce` gives how hard its shot lands: `kick` and `shake` (recoil) and `stagger`. `gunLooks` gives its beam style, colour and muzzle flash.
 
 - **Recoil.** Each shot kicks the right forearm up by about its kind's `kick` radians, and shakes it by `shake` for a while (`w.guns.kick`, `anim.kickRecoil`).
   - The shotgun kicks hardest (0.18) and the phaser barely. The lightning gun shakes whilst it fires.

@@ -117,6 +117,34 @@ export async function shoveNow(
 }
 
 /** `npc` stumbles to `to`, pushed off by `byKey`, e.g. getting up under them */
+/** Shot stood, they stagger back along the shot `by` metres: not if stumbling already, or unable */
+export async function staggerFromShot(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  dir: THREE.Vector3,
+  by: number,
+  byKey: string,
+) {
+  const going = npc.anim.attack.stumble;
+  // a hit mid-stagger adds on, never restarting its clip, e.g. an smg's burst
+  if (going !== null) return void (going.more = Math.min(staggerMost, (going.more ?? 0) + by));
+  if (by <= 0 || !canBeShoved(npc)) return;
+  await w.npc.untilLazyClips();
+  const len = Math.hypot(dir.x, dir.z);
+  if (len === 0 || !canBeShoved(npc)) return;
+  const way = { x: dir.x / len, y: dir.z / len };
+  for (let jolted = false; by > staggerLeast; jolted = true) {
+    const stumbling = stumble(w, npc, way, { by, byKey, jolted });
+    const st = npc.anim.attack.stumble;
+    await stumbling;
+    by = st?.more ?? 0;
+    if (!canBeShoved(npc)) return;
+  }
+}
+
+/** Metres a stagger's add-ons come to at most, and the least walked on */
+const [staggerMost, staggerLeast] = [0.5, 0.05];
+
 export async function stumbleOff(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, byKey: string) {
   const [dx, dy] = [to.x - npc.position.x, to.y - npc.position.z];
   const by = Math.hypot(dx, dy);
