@@ -255,7 +255,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             w.decor.create(state.getItemDefAt(def, spot));
             state.onCarriedChange(npcKey);
             const kind = String(def.meta?.item);
-            w.events.next({ key: "item-handled", npcKey, kind, taken: false, floor: spot.y3d === 0 });
+            const ammo = typeof def.meta?.ammo === "string" ? def.meta.ammo : undefined;
+            w.events.next({ key: "item-handled", npcKey, kind, taken: false, floor: spot.y3d === 0, ammo });
           };
           /** Its top, as it is taken from: so the arm goes out the same either way */
           const top = { ...spot, y3d: spot.y3d + (Number(def.meta?.h) || 0) };
@@ -1963,7 +1964,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             w.decor.remove(decorKey);
             if (rest > 0) w.decor.create({ ...def, meta: { ...def.meta, count: rest } });
             state.onCarriedChange(npcKey);
-            w.events.next({ key: "item-handled", npcKey, kind, taken: true, floor: at.y3d === 0 });
+            const floor = at.y3d === 0;
+            w.events.next({ key: "item-handled", npcKey, kind, taken: true, floor, ammo: ammo ?? undefined });
           }),
         );
         return true;

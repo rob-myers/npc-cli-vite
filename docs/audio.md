@@ -105,15 +105,19 @@ Synthesised, over a few recorded layers (`phaser.ts`).
 | `holster` | `gun-stowed`, stowed | leather taking it, a knock as it seats, the strap's snap |
 | `draw` | `gun-stowed`, drawn | the strap's snap undone, leather letting it go, a rustle |
 | `charge` (held) | the desk alone: shots are no longer charged | a low tone throbbing faster as it fills, 3 to 18 times a second, with a swell of air |
+| `arc` (held) | a continuous gun firing (`humWhilst` in jsh `sounds`), let go `humSecs` after its last shot | a sawtooth buzz through a band, stuttering on two unrelated wobbles, a hiss, and sparks looped from a second of scattered clicks, some in runs (`arcVoice`, `sparksOf`) |
 | `charged` | the desk alone | a snap of current |
 | `fire` | `gun-fired` | a recorded zap of electricity (`zap`, six), its body lifted and fizz eased (`zapBody`, `zapSoft`): a tap as recorded, a full charge lower, louder and longer (`zapRate`, `zapSecs`). Its look shapes it: see below |
 | `cool` | the desk alone | its pulse slowing, sinking and fading, the air falling away |
-| `hit` | `npc-shot` hit, down or kill | a recorded electric hum (`shock`, one): a shot striking someone |
-| `armour` | `npc-shot` armour | a recorded plate pitched down, the charge soaked up (`absorb`), sparks off it, and a low knock |
-| `struck` | `gun-struck` | the charge soaked up alone (`absorb`): a shot striking a wall, door, obstacle or decor |
-| `ghost` | `npc-shot` ghost | recorded static (`static`) as it passes through them, then the charge soaked up beyond, as `struck` |
+| `hit` | `npc-shot` hit, down or kill | a recorded electric hum (`shock`, one): a shot striking someone. A firearm's round: a dull smack of low noise, a thump and cloth (`thwack`) |
+| `armour` | `npc-shot` armour | a recorded plate pitched down, the charge soaked up (`absorb`), sparks off it, and a low knock. A round rings off with a falling whine instead of the charge |
+| `struck` | `gun-struck` | the charge soaked up alone (`absorb`): a shot striking a wall, door, obstacle or decor. A round chips it: a crack, a spray of grit, and a ricochet's whine `ricochetChance` (0.3) of the time (`chip`) |
+| `ghost` | `npc-shot` ghost | recorded static (`static`) as it passes through them, then what strikes beyond, as `struck` |
+| `empty` | `gun-empty` | a firearm's dry click, a cell gun's softer tick and a dying blip, by its ammo kind (`ammoEmpty`) |
+| `reload` | `gun-reload` | by its ammo kind (`ammoReload`, `ammo.ts`). Begun: a 9mm or .45 magazine out, three shells pushed in, or a cell unlatched. Done: the magazine seated and the slide racked, the pump worked, or the cell in and charging up. The .45 is pitched lower (`ammoPitch`) |
 
-- `fire` takes the shooter's look (`w.guns.lookOf`, passed as `look` by jsh `sounds`). A firearm's is a gunshot (`gunshots`, by kind): a crack of high noise, a body ringing out, and a thump, the smg short, the shotgun booming, the rifle cracking hardest. Else a zap, its beam style adding a layer (`fireStyles`):
+- `fire`, `hit`, `armour`, `struck` and `ghost` take the shooter's look (`w.guns.lookOf`, passed as `look` by jsh `sounds`): a firearm's are a round's (`isFirearm`), the rest a charge's. `empty` and `reload` take the gun's ammo kind as `kind`, and `take` and `put` an ammo case's (`item-handled`'s `ammo`): rounds rattling for 9mm and .45, shells clacking, a cell's dull clunk (`ammoHandled`).
+- `fire` takes the shooter's look. A firearm's is a recorded gunshot (`gunshots`, by kind: the `shotPistol`, `shotSmg`, `shotShotgun` and `shotRifle` banks, 42 KB, sourced in `public/audio/README.md`), with a sub thump sliding down under it, the shotgun's deepest. Else a zap, its beam style adding a layer (`fireStyles`):
 
   | look | sound |
   | --- | --- |
@@ -252,7 +256,7 @@ Put down on the floor, it is louder than on a surface.
 ## The desk
 
 The Audio pane, `Audio.tsx`: strips for steps (a button to hear one, shift for running), fx (a button per sound), and
-master. The fx strip's **charge** fills a charge over 1.2 s, holds it, then fires: shift cancels it, and it cools.
+master. The fx strip's **gun** picker sets which gun its buttons sound as, its look and ammo copied from the World's (`deskLooks`, `deskAmmo`), as audio never imports it. Its **charge** fills a charge over 1.2 s, holds it, then fires: shift cancels it, and it cools.
 Shift on **fire** fires a tap, uncharged. The world strip moves a door of each voice as the World does, then stops
 it open, shift for shut, and plays each other door sound.
 
@@ -272,6 +276,7 @@ sounds set:tile3         # which footsteps, as the desk's buttons choose
 sounds off
 sfx fire                 # any of sfxKeys
 sfx fire amount:0.2      # a shot charged a fifth
+sfx fire gun:shotgun     # as that gun's: its shot, impacts, reload and empty click
 sfx armour rob           # heard where rob is
 doorvoice                # the doors the player hears, and their voices
 doorvoice air            # every door's voice, until a reload

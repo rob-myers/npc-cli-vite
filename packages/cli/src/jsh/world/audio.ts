@@ -15,7 +15,7 @@ import {
   stepSets,
   warmAudio,
 } from "@npc-cli/ui__audio/engine";
-import { gunConfig } from "@npc-cli/ui__world/const.env";
+import { gunConfig, gunLooks } from "@npc-cli/ui__world/const.env";
 import { Task } from "@npc-cli/util";
 
 type Foot = {
@@ -100,19 +100,29 @@ const feetConfig = {
 };
 
 /**
- * Plays a sound effect, heard where an npc is if given. `amount:` from `0` to `1`, e.g. a zap's length
+ * Plays a sound effect, heard where an npc is if given. `amount:` from `0` to `1`, e.g. a zap's length.
+ * `gun:` sounds it as that gun's: its shot, impacts, reload and empty click
  * ```sh
  * sfx fire
  * sfx fire amount:0.2
+ * sfx fire gun:shotgun
+ * sfx reload gun:rifle amount:1
  * sfx armour rob
  * ```
  */
 export function sfx({ api, args, w }: JshCli.RunArg) {
-  const opts: { amount?: unknown } = api.jsArg(args.filter((arg) => arg.includes(":")));
+  const opts: { amount?: unknown; gun?: unknown } = api.jsArg(args.filter((arg) => arg.includes(":")));
   const [key, npcKey] = args.filter((arg) => !arg.includes(":"));
   if (!isSfxKey(key)) throw Error(`expected one of ${sfxKeys.join(", ")}`);
   const amount = typeof opts.amount === "number" ? opts.amount : undefined;
-  getAudio().sfx(key, { amount, ...(npcKey === undefined ? {} : heardAt(w, w.npc.get(npcKey).position)) });
+  const gun = opts.gun as undefined | keyof typeof gunConfig;
+  if (gun !== undefined && !(gun in gunConfig))
+    throw Error(`gun: expected one of ${Object.keys(gunConfig).join(", ")}`);
+  getAudio().sfx(key, {
+    amount,
+    ...(gun !== undefined && { look: { kind: gun, style: gunLooks[gun].style }, kind: gunConfig[gun].ammo }),
+    ...(npcKey === undefined ? {} : heardAt(w, w.npc.get(npcKey).position)),
+  });
 }
 
 /**
@@ -491,7 +501,8 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
       break;
     }
     case "item-handled":
-      heard(e.npcKey) && playAt(w, e.taken ? "take" : "put", e.npcKey, { kind: e.kind, amount: e.floor ? 1 : 0 });
+      heard(e.npcKey) &&
+        playAt(w, e.taken ? "take" : "put", e.npcKey, { kind: e.ammo ?? e.kind, amount: e.floor ? 1 : 0 });
       break;
     case "gun-fired": {
       if (heard(e.by) === false) break;
@@ -502,10 +513,10 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
       break;
     }
     case "gun-empty":
-      heard(e.by) && playAt(w, "empty", e.by);
+      heard(e.by) && playAt(w, "empty", e.by, { kind: ammoKindOf(w, e.by) });
       break;
     case "gun-reload":
-      heard(e.npcKey) && playAt(w, "reload", e.npcKey, { amount: e.done ? 1 : 0 });
+      heard(e.npcKey) && playAt(w, "reload", e.npcKey, { amount: e.done ? 1 : 0, kind: ammoKindOf(w, e.npcKey) });
       break;
     case "npc-shot":
       // a static shot passes through as a ghost's does, and sounds the same
@@ -514,10 +525,14 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
           w,
           e.outcome === "down" || e.outcome === "kill" ? "hit" : e.outcome === "static" ? "ghost" : e.outcome,
           e.npcKey,
+          { look: w.guns?.lookOf(e.by) }, // a firearm's round strikes as one
         );
       break;
     case "gun-struck":
-      e.what !== "nothing" && heard(e.by) && getAudio().sfx("struck", heardAt(w, e.at)); // its charge soaked up
+      // a charge soaked up, or a round chipping it
+      e.what !== "nothing" &&
+        heard(e.by) &&
+        getAudio().sfx("struck", { ...heardAt(w, e.at), look: w.guns?.lookOf(e.by) });
       break;
     case "door-open":
     case "door-closed": {
@@ -556,18 +571,23 @@ function playAtDoor(w: JshCli.WorldState, key: SfxKey, gdKey: Geomorph.GmDoorKey
   if (door !== undefined) getAudio().sfx(key, { ...heardAt(w, centreOf(door)), voice: voiceOf(door), amount });
 }
 
+/** Their gun's ammo kind, which its reload and empty click sound by */
+function ammoKindOf(w: JshCli.WorldState, npcKey: string) {
+  return w.guns?.roundsOf(npcKey)?.ammo;
+}
+
 /** Holds a continuous gun's hum at `npcKey`, let go of `humSecs` after its last shot */
 function humWhilst(w: JshCli.WorldState, npcKey: string) {
   const npc = w.n[npcKey];
   if (npc === undefined) return;
   const id = `${npcKey}/beam`;
-  getAudio().hold("charge", id, { level: 1, ...heardAt(w, npc.position) });
+  getAudio().hold("arc", id, { level: 1, ...heardAt(w, npc.position) });
   hums.get(id)?.();
   hums.set(
     id,
     w.e.after(humSecs, () => {
       hums.delete(id);
-      getAudio().release("charge", id);
+      getAudio().release("arc", id);
     }),
   );
 }

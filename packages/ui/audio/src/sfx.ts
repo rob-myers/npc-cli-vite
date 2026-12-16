@@ -3,7 +3,7 @@ import { chantVoice, choirVoice } from "./choir";
 import { type DoorVoice, doorSfx, doorVoice } from "./doors";
 import { itemSfx } from "./items";
 import { gain, panner } from "./nodes";
-import { chargeVoice, phaserSfx } from "./phaser";
+import { arcVoice, chargeVoice, phaserSfx } from "./phaser";
 import { postureSfx } from "./posture";
 import type { SampleBank } from "./samples";
 import {
@@ -85,6 +85,7 @@ export type HeldVoice = { set(params: HoldParams, at: number): void; stop(at: nu
 
 export const holdKeys = [
   "charge",
+  "arc",
   "door",
   "choir",
   "chant",
@@ -115,6 +116,7 @@ export const holds: Record<
   ) => HeldVoice
 > = {
   charge: chargeVoice,
+  arc: arcVoice,
   door: doorVoice,
   choir: choirVoice,
   chant: chantVoice,
@@ -133,4 +135,4 @@ export const holds: Record<
 };
 
 /** The bus a held voice plays through */
-export const holdBus = (key: HoldKey) => (key === "charge" ? "fx" : "world");
+export const holdBus = (key: HoldKey) => (key === "charge" || key === "arc" ? "fx" : "world");

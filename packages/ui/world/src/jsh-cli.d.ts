@@ -8,6 +8,8 @@ declare namespace JshCli {
         kind: string;
         taken: boolean;
         floor: boolean;
+        /** An ammo case's ammo kind, e.g. `shell` */
+        ammo?: string;
       }
     | { key: "decor-created"; decorKeys: string[] }
     | { key: "decor-removed"; decorKeys: string[] }

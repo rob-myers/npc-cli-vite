@@ -528,7 +528,7 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
 | `smg` | its long mag forward of the grip | 2 | `bolts`. Held, its fire repeats every `everySecs` (0.125 game seconds) (`startAutofire`, `use-world-player.ts`) |
 | `shotgun` | sawn off: a fat barrel over a wooden pump | 2 | 5 rays fanned out 2° apart, ±4° in all. The middle one is the shot. The others go on, each to its own wall (`castSpread`, in `recast`, `arm.spread`), or the floor if pitched down |
 | `rifle` | a bullpup: the mag behind the grip, a carry handle, a scope if `meta.scope` | 2 | one ray |
-| `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`. Continuous: held, it fires every `everySecs` (0.15), each shot spending that many of its 10 seconds and re-aimed, so the beam follows whom it touches. It hums whilst firing (`humWhilst` in jsh `sounds`). The bar shows seconds, e.g. `7.4s` |
+| `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`. Continuous: held, it fires every `everySecs` (0.15), each shot spending that many of its 10 seconds and re-aimed, so the beam follows whom it touches. It crackles whilst firing (the `arc` voice, `humWhilst` in jsh `sounds`). An npc's burst keeps its target throughout, as an automatic's does. The bar shows seconds, e.g. `7.4s` |
 
 `gunConfig` in `const.env` gives each its hands, capacity, ammo, fire (`single`, `auto`, `continuous`), `everySecs`, `reloadSecs`, `kick` and `shake`. `gunLooks` gives its beam style, colour and muzzle flash.
 

@@ -72,3 +72,12 @@ Fetched only once an SCP is heard (`wholeBanks`).
 - `tear-2..4`: "Squelching SFX [13]" by SoundDesignForYou, https://freesound.org/s/649973/, at 0.18, 2.11 and 1.32 s.
 - `ponder-0..12`: "Hmm Ahh.wav" by esperar, https://freesound.org/s/170781/, at 0.89, 3.59, 6.40, 9.31, 16.83,
   19.49, 22.19, 24.41, 26.96, 29.28, 32.73, 35.38 and 38.36 s: scp-049 thinking aloud. Mono 32 kHz 56 kbps.
+
+Gunshots, from "The Free Firearm Sound Library" (CC0) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney,
+https://opengameart.org/content/the-free-firearm-sound-library, each the first shot of its near-distance take, from 5 ms
+before its onset (found at -35 dB), a 3 ms fade in and a 40 ms fade out, mono at 48 kHz, a peak at -3 dB, 128 kbps mp3:
+
+- `shot-pistol`: Walther PPQ, 9mm (`X_39P`), 0.5 s.
+- `shot-smg`: Carl Gustav M45, 9mm, a single shot (`G_31P`), 0.35 s.
+- `shot-shotgun`: Benelli Nova, 12 gauge pump (`O_21P`), 0.9 s.
+- `shot-rifle`: AR-15, 5.56 (`D_32P`), 0.6 s.

@@ -2,6 +2,7 @@ import { cn, useStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
+import { gunConfig } from "../const.env";
 import { hitConfig, psiActions } from "../const.npc";
 import { type Aim, aimToRay, alongAim, npcOnRay } from "../service/aim-target";
 import { bodyPartPoint, type PartHit, type StruckKind } from "../service/gun-beam";
@@ -59,8 +60,9 @@ export default function NpcFocus() {
         const entry = state.guns.get(by);
         if (entry === undefined || w.guns.isDrawnIn(by)) return false; // none leaves `phaser_aim_avoid`
         if (w.guns.spend(by) === false) return false; // empty, or reloading
-        // one with a laser dot, or a held aim, stays whilst raised: anyone else's is over
-        if (state.showsDot(by) === false && w.guns.arms.get(by)?.aimAt?.held !== true) {
+        // one with a laser dot, a held aim, or a gun that fires on, stays whilst raised: anyone else's is over
+        const firesOn = gunConfig[w.guns.lookOf(by).kind].fire !== "single";
+        if (state.showsDot(by) === false && w.guns.arms.get(by)?.aimAt?.held !== true && firesOn === false) {
           state.guns.delete(by);
           state.update();
         }

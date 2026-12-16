@@ -42,6 +42,7 @@ import { graphColours } from "./graph-data";
 import { type HelpStep, type HelpWhen, help, helpIntro } from "./help";
 import { Graph } from "./NodeGraph";
 import type { AudioUiMeta } from "./schema";
+import type { PhaserSfxLook } from "./sfx";
 
 /** Plays the player's footsteps and the weapon sounds, tuned by ear on a mixing desk: a strip per channel */
 export default function Audio({ meta }: { meta: AudioUiMeta }) {
@@ -52,6 +53,7 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
       canvas: null,
       bins: new Uint8Array(2048),
       frameId: 0,
+      gun: "phaser",
       live: false,
       help: null,
       rootEl: null,
@@ -384,6 +386,14 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
 
           <Strip title="fx" colour={fxColour} className="@max-lg:grow">
             <div className="grid grid-cols-[3.5rem_3.5rem] justify-center gap-1.5 px-2 pt-2">
+              <Picker
+                title="the gun its buttons sound as: its shot, impacts, reload and empty click"
+                value={state.gun}
+                options={deskGuns}
+                className="col-span-2 h-7 w-full justify-between text-[9px] tracking-wider uppercase"
+                popupClassName="text-[10px]"
+                onChange={(gun) => state.set({ gun })}
+              />
               <button
                 type="button"
                 title="charge to full, then fire: shift to cancel, and cool"
@@ -398,7 +408,13 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
                   type="button"
                   title={key === "fire" ? "play fire, fully charged: shift for a tap" : `play ${key}`}
                   className={cn(buttonClass, "h-7 w-full text-[9px] tracking-wider uppercase")}
-                  onClick={(e) => audio.sfx(key, { amount: e.shiftKey ? 0 : 1 })}
+                  onClick={(e) =>
+                    audio.sfx(key, {
+                      amount: e.shiftKey ? 0 : 1,
+                      look: deskLooks[state.gun],
+                      kind: deskAmmo[state.gun],
+                    })
+                  }
                 >
                   {sfxLabels[key]}
                 </button>
@@ -703,6 +719,8 @@ function snap(value: number, [min, max, step]: [number, number, number]) {
 type ControlProps = { k: AudioKey; value: number; colour: string; onChange(value: number): void };
 
 type State = {
+  /** The gun the fx strip's buttons sound as — see `deskLooks` */
+  gun: DeskGun;
   canvas: null | HTMLCanvasElement;
   /** The spectrum's levels, read into each frame */
   bins: Uint8Array<ArrayBuffer>;
@@ -793,6 +811,25 @@ const sfxLabels: Record<SfxKey, string> = {
   fall: "fall",
   tread: "tread",
   fallIn: "fall in",
+};
+/** The guns the fx strip may sound as. Audio never imports the World, so each one's look and ammo are copied here */
+const deskGuns = ["phaser", "pistol", "smg", "shotgun", "rifle", "lightning"] as const;
+type DeskGun = (typeof deskGuns)[number];
+const deskLooks: Record<DeskGun, PhaserSfxLook> = {
+  phaser: { kind: "phaser", style: "plain" },
+  pistol: { kind: "pistol", style: "tracer" },
+  smg: { kind: "smg", style: "tracer" },
+  shotgun: { kind: "shotgun", style: "tracer" },
+  rifle: { kind: "rifle", style: "tracer" },
+  lightning: { kind: "lightning", style: "lightning" },
+};
+const deskAmmo: Record<DeskGun, string> = {
+  phaser: "cell",
+  pistol: "9mm",
+  smg: "9mm",
+  shotgun: "shell",
+  rifle: ".45",
+  lightning: "cell",
 };
 /** The phaser's sounds, on the fx strip */
 const fxKeys = sfxKeys.filter((key) => sfxBus(key) === "fx");
