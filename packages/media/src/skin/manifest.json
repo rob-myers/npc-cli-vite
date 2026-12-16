@@ -96,6 +96,7 @@
       "meta": {
         "skinKey": "d-0",
         "prefix": "d",
+        "voice": "female",
         "eyes": {"open": [1, 5, 2, 2], "pupil": [2, 5, 1, 2]}
       },
       "url": "https://namemc.com/skin/786e7e7dd850c2b8",
@@ -146,6 +147,7 @@
       "meta": {
         "skinKey": "d-4",
         "prefix": "d",
+        "voice": "female",
         "eyes": {"open": [1, 6, 2, 1], "pupil": [2, 6, 1, 1]}
       },
       "url": "https://namemc.com/skin/01e468ce1edd3688",
@@ -176,7 +178,12 @@
       "key": "hazmat-1",
       "id": "568e754121b16914",
       "filename": "hazmat-1--568e754121b16914.png",
-      "meta": {"skinKey": "hazmat-1", "prefix": "hazmat", "noEyes": true},
+      "meta": {
+        "skinKey": "hazmat-1",
+        "prefix": "hazmat",
+        "noEyes": true,
+        "voice": "female"
+      },
       "url": "https://namemc.com/skin/568e754121b16914",
       "svgPath": "skin/hazmat-1.svg"
     },
@@ -184,7 +191,12 @@
       "key": "hazmat-2",
       "id": "5cd8a924f6737812",
       "filename": "hazmat-2--5cd8a924f6737812.png",
-      "meta": {"skinKey": "hazmat-2", "prefix": "hazmat", "noEyes": true},
+      "meta": {
+        "skinKey": "hazmat-2",
+        "prefix": "hazmat",
+        "noEyes": true,
+        "voice": "female"
+      },
       "url": "https://namemc.com/skin/5cd8a924f6737812",
       "svgPath": "skin/hazmat-2.svg"
     },
@@ -219,6 +231,7 @@
       "meta": {
         "skinKey": "medic-2",
         "prefix": "medic",
+        "voice": "female",
         "eyes": {"open": [1, 5, 2, 2], "pupil": [2, 5, 1, 2]}
       },
       "url": "https://namemc.com/skin/88ecd22f251083c2",
@@ -257,6 +270,7 @@
       "meta": {
         "skinKey": "medic-5",
         "prefix": "medic",
+        "voice": "female",
         "eyes": {"open": [1, 4, 2, 1], "pupil": [2, 4, 1, 1]}
       },
       "url": "https://namemc.com/skin/212b959e126fa575",
@@ -287,6 +301,7 @@
         "muzzleAvoid": "tuck",
         "immune": "scp-049",
         "maxWeapons": 2,
+        "voice": "female",
         "eyes": {"open": [1, 4, 2, 1], "pupil": [2, 4, 1, 1]}
       },
       "url": "https://namemc.com/skin/e4d405deeb9ce415",
@@ -314,6 +329,7 @@
       "meta": {
         "skinKey": "postdoc-0",
         "prefix": "postdoc",
+        "voice": "female",
         "eyes": {"open": [1, 5, 2, 2], "pupil": [2, 5, 1, 2]}
       },
       "url": "https://namemc.com/skin/8c524ef1dc111a13",
@@ -362,6 +378,7 @@
       "meta": {
         "skinKey": "ra-1",
         "prefix": "ra",
+        "voice": "female",
         "eyes": {"open": [1, 5, 2, 1], "pupil": [2, 5, 1, 1]}
       },
       "url": "https://namemc.com/skin/2e367f0724df8057",
