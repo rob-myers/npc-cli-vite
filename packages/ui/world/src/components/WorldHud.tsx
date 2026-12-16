@@ -713,7 +713,7 @@ export default function WorldHud() {
               {
                 title: `${gunKind ?? "gun"}${dead ? " (deactivated)" : stowed ? " (stowed)" : ""}`,
                 hotkey: guns.length > 1 ? `e, ${handIndex + 1}` : "e",
-                had: hasGun,
+                had: true, // empty, its own icon says so
                 active: armed,
                 plain: true,
                 drop: gunDef?.key,
@@ -735,13 +735,17 @@ export default function WorldHud() {
                     : undefined,
               },
               <>
-                <GunIcon
-                  armed={armed}
-                  stowed={stowed}
-                  locked={w.guns?.isLocked(playerKey) === true}
-                  dead={dead}
-                  kind={gunKind ?? "phaser"}
-                />
+                {gunKind === undefined ? (
+                  <NoGunIcon />
+                ) : (
+                  <GunIcon
+                    armed={armed}
+                    stowed={stowed}
+                    locked={w.guns?.isLocked(playerKey) === true}
+                    dead={dead}
+                    kind={gunKind}
+                  />
+                )}
                 {column === false && forceShot}
               </>,
             )}
@@ -1399,6 +1403,33 @@ const iconStyle = (kind: keyof typeof iconScale) => ({
 /** The shadow is each icon's own */
 const iconShadow = "drop-shadow-[0_1px_3px_rgb(0_0_0/0.9)]";
 const iconClass = cn("aspect-square", iconShadow);
+
+/** The empty gun slot's icon, and its darker dashes */
+const [noGunGrey, noGunDash] = ["#474d55", "#33383e"];
+
+/** No gun carried: the slot itself, dashed and empty, a flat pistol in it */
+const NoGunIcon = memo(function NoGunIcon() {
+  return (
+    <svg className={iconClass} style={iconStyle("phaser")} viewBox="0 0 64 64" aria-label="no gun">
+      <rect
+        x="6"
+        y="6"
+        width="52"
+        height="52"
+        rx="8"
+        fill="none"
+        stroke={noGunDash}
+        strokeWidth="2.5"
+        strokeDasharray="6 5"
+      />
+      {/* a pistol side on, flat, its muzzle right: the slide, the grip under its back raked back, a trigger guard */}
+      <g transform="translate(32 34) scale(0.75) translate(-31 -34.5)">
+        <path d="M17 24h30v7H28l-4 14h-9l4-14h-2z" fill={noGunGrey} />
+        <path d="M28 31v3q0 3 4 3h1v-6" fill="none" stroke={noGunGrey} strokeWidth="1.8" />
+      </g>
+    </svg>
+  );
+});
 
 /** A kind of spare ammo, as a few of its rounds stood side by side, each part shaded as a cylinder */
 const AmmoIcon = memo(function AmmoIcon({ ammo }: { ammo: AmmoKind }) {
