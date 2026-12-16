@@ -85,8 +85,8 @@ Rules:
 An item goes onto a table if one is in reach: an obstacle with `meta.surface` in their room, no further than
 `inventoryConfig.reach.raised` (`seated` whilst sat, a little more). That is as far as it could be taken back from.
 
-- A quad goes nowhere else.
-- A point (the keycard) otherwise lies at their feet. Sat or lain they are off the floor, so it cannot be put down.
+- Else any item goes on the floor before them (`floorSpot` in `item-drop.ts`): in their room, on the navmesh, clear of their body (`standOff`, else their radius and half its depth) and of other items. Ahead first, then round them, then a step further. A quad lies square to them, its image the right way up for them.
+- Sat or lain they are off the floor, so it goes on a table or not at all.
 
 `w.e.getDropSpot` picks the spot NEAREST them:
 
@@ -94,7 +94,7 @@ An item goes onto a table if one is in reach: an obstacle with `meta.surface` in
 - ALL of it on the table top, which may be several abutting obstacles of one height;
 - overlapping no other item, though they may touch.
 
-Every edge in reach is tried, slid along `surface.step` at a time. With none, `dropItem` is `false`: the bar says
+Every edge in reach is tried, slid along `surface.step` at a time. With none, and no floor free, `dropItem` is `false`: the bar says
 "cannot drop here" above itself, and `drop` throws.
 
 ### Reaching

@@ -4,7 +4,10 @@ import { geomService } from "@npc-cli/util/geom-service";
 import { decorCuboidHeight, inventoryConfig, sguToWorldScale } from "../const.env";
 import type { State as WorldState } from "./World";
 
-/** Where they could put that item down: on a `meta.surface` obstacle in reach, in their room, all of it fitting and squared up to the edge */
+/**
+ * Where they could put that item down: on a `meta.surface` obstacle in reach, in their room, all of it fitting and squared
+ * up to the edge. Else on the floor before them, unless sat or lain (`floorSpot`)
+ */
 export function getDropSpot(w: UseStateRef<WorldState>, npcKey: string, def: Geomorph.DecorDef): null | DropSpot {
   const [npc, room] = [w.n?.[npcKey], w.npc.npcToRoom.get(npcKey)];
   if (npc === undefined || room === undefined) return null;
@@ -56,8 +59,45 @@ export function getDropSpot(w: UseStateRef<WorldState>, npcKey: string, def: Geo
         }
     }
   }
-  return best;
+  return best ?? (w.npc.npcToDoable[npcKey] == null ? floorSpot(w, npc, def, items) : null);
 }
+
+/**
+ * The floor nearest ahead of them in their room, on the navmesh, clear of their body and of other items: tried round them, then further.
+ * A quad lies square to them, its image the right way up for them
+ */
+function floorSpot(
+  w: UseStateRef<WorldState>,
+  npc: NonNullable<WorldState["n"]>[string],
+  def: Geomorph.DecorDef,
+  items: { bounds: Rect }[],
+): null | DropSpot {
+  const [halfW, halfH] = halfSizeOf(w.sheets, def);
+  const near = Math.max(inventoryConfig.standOff, npc.agentRadius + halfH + floorGap);
+  const { x: px, y: py } = npc.point;
+  const room = w.npc.npcToRoom.get(npc.key)?.grKey;
+  for (const dist of [near, near + floorStep])
+    for (const turn of floorTurns) {
+      const ry = npc.rotation.y + turn;
+      /** Away from them, unit, and across */
+      const [nx, ny] = [-Math.sin(ry), -Math.cos(ry)];
+      const [x, y] = [px + nx * dist, py + ny * dist];
+      // in their room, so taken back from it: never through a wall
+      if (w.findRoomContaining({ x, y }, true)?.grKey !== room) continue;
+      if (w.npc.getClosestPoly({ x, y }, 0.1).success !== true) continue;
+      const [tx, ty] = [ny, -nx];
+      const corners = [-halfW, halfW].flatMap((u) =>
+        [-halfH, halfH].map((v) => ({ x: x + u * tx + v * nx, y: y + u * ty + v * ny })),
+      );
+      if (items.some((d) => d.bounds.intersects(Rect.fromPoints(...corners).inset(0.01)))) continue;
+      return { x, y, y3d: 0, linear: [-tx, -ty, -nx, -ny] };
+    }
+  return null;
+}
+
+/** Ways round them a floor spot is tried, ahead first; metres clear of their body, and further out a second time */
+const floorTurns = [0, 1, -1, 2, -2, 3, -3, 4].map((n) => (n * Math.PI) / 4);
+const [floorGap, floorStep] = [0.05, 0.25];
 
 /** A carried def as it would stand at the spot, under a key no decor has */
 export function getItemDefAt(w: UseStateRef<WorldState>, def: Geomorph.DecorDef, at: DropSpot): Geomorph.DecorDef {

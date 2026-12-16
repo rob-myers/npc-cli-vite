@@ -231,18 +231,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const def = had.items.find((def) => def.key === name || def.meta?.item === name);
         const npc = w.n?.[npcKey];
         if (def === undefined || npc === undefined) return false;
-        // onto a surface in reach — else a point goes on the floor, unless sat or lain: those are not on it
-        let spot = state.getDropSpot(npcKey, def);
-        if (spot === null && def.type !== "quad" && w.npc.npcToDoable[npcKey] == null) {
-          // where their hand comes down, so it is taken up again from where they stand — else at their feet
-          const { x, y } = npc.point;
-          const ry = npc.rotation.y;
-          const ahead = {
-            x: x - Math.sin(ry) * inventoryConfig.standOff,
-            y: y - Math.cos(ry) * inventoryConfig.standOff,
-          };
-          spot = { ...(w.npc.getClosestPoly(ahead, 0.1).success === true ? ahead : { x, y }), y3d: 0 };
-        }
+        // onto a surface in reach, else the floor before them
+        const spot = state.getDropSpot(npcKey, def);
         if (spot === null) return false;
         state.handle(npcKey, async () => {
           /** Out of the hand it is in */
