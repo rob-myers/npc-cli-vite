@@ -1,12 +1,24 @@
 import { useStateRef } from "@npc-cli/util";
 import { geomService } from "@npc-cli/util/geom-service";
+import { hashText } from "@npc-cli/util/legacy/generic";
 import { deltaAngle } from "maath/misc";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
-import { type AmmoKind, gunConfig, gunForce, gunLooks, wallHeight, wallOutset } from "../const.env";
-import { lieAim, poseConfig, upperFadeSecs } from "../const.npc";
+import {
+  type AmmoKind,
+  decorCuboidHeight,
+  floorItemAbove,
+  gunConfig,
+  gunForce,
+  gunLooks,
+  inventoryConfig,
+  wallHeight,
+  wallOutset,
+} from "../const.env";
+import { lieAim, npcScale, poseConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay, alongAim } from "../service/aim-target";
+import { boxBody } from "../service/corpse-body";
 import { eased } from "../service/fade";
 import { createGunUniforms, type GunUniforms, gunLook } from "../service/gun.shader";
 import {
@@ -92,8 +104,9 @@ import {
   type SpreadRay,
   shotgunRays,
 } from "../service/gun-look";
-import { type GunKind, gunColors, gunKinds, muzzleOf, supportGrips } from "../service/gun-model";
+import { type GunKind, gunBoxes, gunColors, gunKinds, isGunKind, muzzleOf, supportGrips } from "../service/gun-model";
 import { createGunResources, type GunResources, gunNodes, MAX_GUNS } from "../service/gun-model.shader";
+import { slotOf } from "../service/room-slots";
 import { getWorldStore } from "../service/storage";
 import { addAmmo, canReload, dropAmmo, type GunRounds, loadFromSpare, roundsOf, spendRound } from "./gun-ammo";
 import type { Npc } from "./npc";
@@ -124,6 +137,8 @@ export default function Guns() {
       holstering: new Map(),
       reloading: new Map(),
       inHand: new Map(),
+      lying: new Map(),
+      placing: new Map(),
       drawAfterDown: new Map(),
       swapping: new Set(),
       decide: null,
@@ -504,6 +519,7 @@ export default function Guns() {
         const [was, key] = [state.inHand.get(npcKey), w.e.gunOf(npcKey)?.key];
         if (key === undefined) state.inHand.delete(npcKey);
         else state.inHand.set(npcKey, key);
+        if (key !== was) state.placing.delete(npcKey); // put down, or another taken up
         if (was === undefined || was === key) return;
         // the one in hand went, e.g. put down: lowered, its arm let go of. With none left, that is all
         if (key === undefined) return void state.disarm(npcKey);
@@ -781,6 +797,16 @@ export default function Guns() {
           beams += drawn;
         }
 
+        // those lying about, as their transforms were worked out once
+        for (const l of state.lying.values()) {
+          if (guns === MAX_GUNS) break;
+          const { gun } = state;
+          put(gun.tintData, guns, ...l.rgb, 0);
+          put(gun.roomData, guns, l.slot, 0, l.kindIndex, l.scope ? 1 : 0);
+          put(gun.gunData, guns, ...l.at, npcScale);
+          put(gun.quatData, guns++, ...l.quat); // `w` not above nought: lowered, see `gunNodes`
+        }
+
         state.flushCasts(); // every arm's casts this tick, in one worker request
         upload(state.gun, guns);
         upload(state.beams, beams);
@@ -872,6 +898,15 @@ export default function Guns() {
           tmpGrip.set(0, -grip * (1 - Math.cos(wrist)), grip * Math.sin(wrist)).multiply(tmpScale);
           tmpAt.add(tmpGrip.applyQuaternion(tmpQuat));
           tmpQuat.multiply(tmpRoll.set(Math.sin(wrist / 2), 0, 0, Math.cos(wrist / 2)));
+        }
+        // being put down, it turns in the hand to lie as it will: its barrel never into the floor
+        const placing = state.placing.get(npc.key);
+        if (placing !== undefined) {
+          const u = Math.min(1, (w.gameTime.now() - placing.since) / placing.secs);
+          tmpGrip.set(0, -wieldConfig.grip, 0).multiply(tmpScale); // about the grip, not the elbow
+          tmpAt.add(tmpGrip.applyQuaternion(tmpQuat));
+          tmpQuat.slerp(tmpPlaced.fromArray(placing.quat), u * u * (3 - 2 * u));
+          tmpAt.sub(tmpGrip.set(0, -wieldConfig.grip, 0).multiply(tmpScale).applyQuaternion(tmpQuat));
         }
         const present = eased(beam.gun.presence);
         // scaled about the forearm's origin, their elbow: slid down it, so it shrinks into the hand instead
@@ -1157,6 +1192,32 @@ export default function Guns() {
       },
       repoll() {
         for (const arm of state.arms.values()) arm.npcPolledSecs = -Infinity;
+        state.sync();
+      },
+      place(npcKey, decorKey, kind, at, base) {
+        const { reach, crouchSecs, reachSecs } = inventoryConfig;
+        const secs = base < reach.raisedFrom ? crouchSecs : reachSecs;
+        const { quat } = lyingGun(kind, at, base, decorKey, 0, false);
+        state.placing.set(npcKey, { quat, since: w.gameTime.now(), secs });
+      },
+      syncLying(decorKeys) {
+        for (const key of decorKeys ?? Object.keys(w.decor.runtime.byKey)) {
+          const def = w.decor.runtime.defByKey[key];
+          const d = w.decor.runtime.byKey[key];
+          const kind = def?.meta?.item;
+          if (def?.type !== "quad" || d === undefined || isGunKind(kind) === false) {
+            state.lying.delete(key);
+            continue;
+          }
+          const base = (Number(def.y3d) || 0) - Number(def.meta?.h ?? decorCuboidHeight);
+          const slot = slotOf(d.meta.gmId, d.meta.roomId);
+          const lying = lyingGun(kind, d.bounds.center, base, key, slot, def.meta?.scope === true);
+          state.lying.set(key, lying);
+          // on the floor, stepped over: its body fitted to it as it lies
+          const { hw, hd, ry, top } = lying.foot;
+          if (base < floorItemAbove)
+            w.decor.addItemBody(key, boxBody(d.bounds.center.x, d.bounds.center.y, ry, hw, hd, top));
+        }
         state.sync();
       },
       repairAims() {
@@ -1738,6 +1799,7 @@ export default function Guns() {
   useEffect(() => {
     state.syncTheme();
     state.repairAims(); // a hot reload re-runs it too
+    state.syncLying();
     const sub = w.events.subscribe({
       next(e) {
         // a door opening or closing may clear an arm or a line of sight
@@ -1745,6 +1807,7 @@ export default function Guns() {
         else if (e.key === "door-closing") state.doorClosing(e.gdKey);
         // whoever carries one has it in hand: on taking one up, standing up, or arriving
         if (e.key === "carried") state.syncHand(e.npcKey);
+        if (e.key === "decor-created" || e.key === "decor-removed") state.syncLying(e.decorKeys);
         if (e.key === "npc-hurt") state.onHurt(e.npcKey);
         if (e.key === "carried" || e.key === "npc-do" || e.key === "spawned") state.hold(e.npcKey);
         if (e.key === "spawned" && e.spawns > 1) state.respawned(e.npcKey);
@@ -1874,6 +1937,14 @@ export type State = GunUniforms & {
   reloading: Map<string, { since: number; secs: number }>;
   /** By npcKey: the key of the gun last seen in hand — see `syncHand` */
   inHand: Map<string, string>;
+  /** By decorKey: guns lying about, on the floor or a surface, each drawn as an instance — see `lyingGun` */
+  lying: Map<string, LyingGun>;
+  /** By npcKey: a gun being put down, turning in the hand to lie by `quat`, from game `since` over `secs` */
+  placing: Map<string, { quat: [number, number, number, number]; since: number; secs: number }>;
+  /** Their gun turns in the hand to lie as it will once put down `at`, on a surface `base` metres up, as `decorKey` */
+  place(npcKey: string, decorKey: string, kind: GunKind, at: Geom.VectJson, base: number): void;
+  /** Notes which of these decor, else all, are guns lying about, and how each lies */
+  syncLying(decorKeys?: string[]): void;
   /** By npcKey: swapping a raised gun for another (`choose`), facing kept so they strafe on */
   swapping: Set<string>;
   /** Gives them up to `count` spare rounds of `ammo`, as far as `ammoCarry` lets them: how many */
@@ -2283,3 +2354,68 @@ const tmpAimRay = new THREE.Ray();
 
 /** A ray `raycasts` casts: `offMap` lets it end off the map, and `grKey` is `src`'s room if known */
 type CastSeg = { src: Geom.VectJson; dst: Geom.VectJson; offMap?: boolean; grKey?: Geomorph.GmRoomKey };
+
+/** A gun lying about: its kind's index, origin, turn and room slot, its beam colour, and if scoped */
+type LyingGun = {
+  kindIndex: number;
+  at: [number, number, number];
+  quat: [number, number, number, number];
+  slot: number;
+  rgb: [number, number, number];
+  scope: boolean;
+  /** Its footprint, `hw` across and `hd` along its barrel either way, turned `ry`, and its top's height */
+  foot: { hw: number; hd: number; ry: number; top: number };
+};
+
+/**
+ * How a gun of `kind` lies with its middle over `at`, on a surface `base` metres up: on its side, its side face down,
+ * its barrel at an angle seeded by `key`, so the same gun always lies the same way
+ */
+function lyingGun(kind: GunKind, at: Geom.VectJson, base: number, key: string, slot: number, scope: boolean): LyingGun {
+  const size = (gunExtents[kind] ??= extentOf(kind)).getSize(tmpLieSize).multiplyScalar(npcScale);
+  const turn = ((hashText(key) >>> 0) % 360) * (Math.PI / 180);
+  const ahead = tmpLieAhead.set(Math.cos(turn), 0, Math.sin(turn));
+  // its `z` up, its barrel `ahead`, its slide's `x` across: `x = y × z`
+  tmpLieX.crossVectors(tmpLieY.copy(ahead).negate(), tmpLieZ.set(0, 1, 0));
+  const quat = tmpLieQuat.setFromRotationMatrix(tmpLieBasis.makeBasis(tmpLieX, tmpLieY, tmpLieZ));
+  if (quat.w > 0) quat.set(-quat.x, -quat.y, -quat.z, -quat.w); // lowered, see `gunNodes`
+  /** Its model's middle, turned and scaled, so its origin sits that far back from where its middle lies */
+  const mid = gunExtents[kind].getCenter(tmpLieMid).multiplyScalar(npcScale).applyQuaternion(quat);
+  const y = base + size.z / 2;
+  const rgb = new THREE.Color(gunLooks[kind].color);
+  return {
+    kindIndex: gunKinds.indexOf(kind),
+    at: [at.x - mid.x, y - mid.y, at.y - mid.z],
+    quat: [quat.x, quat.y, quat.z, quat.w],
+    slot,
+    rgb: [rgb.r, rgb.g, rgb.b],
+    scope,
+    foot: {
+      hw: size.x / 2,
+      hd: size.y / 2,
+      ry: Math.atan2(-ahead.x, -ahead.z), // its barrel ahead
+      top: base + size.z,
+    },
+  };
+}
+
+const tmpLieAhead = new THREE.Vector3();
+const tmpPlaced = new THREE.Quaternion();
+const tmpLieX = new THREE.Vector3();
+const tmpLieY = new THREE.Vector3();
+const tmpLieZ = new THREE.Vector3();
+const tmpLieMid = new THREE.Vector3();
+const tmpLieSize = new THREE.Vector3();
+const tmpLieQuat = new THREE.Quaternion();
+const tmpLieBasis = new THREE.Matrix4();
+
+/** A gun model's extent: `+x` up its slide, `-y` along its barrel, `z` across */
+function extentOf(kind: GunKind) {
+  const box = new THREE.Box3();
+  for (const b of gunBoxes[kind])
+    box.expandByPoint(tmpLieMid.fromArray(b.min)).expandByPoint(tmpLieMid.fromArray(b.max));
+  return box;
+}
+
+/** By kind: its model's extent, made on first use */
+const gunExtents: Partial<Record<GunKind, THREE.Box3>> = {};

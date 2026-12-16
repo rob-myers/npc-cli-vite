@@ -53,15 +53,13 @@ export function bodyOf(npc: Npc): null | CorpseBody {
   return { x, z, ry, hull, box: new THREE.Box2().setFromPoints(hull), top, parts };
 }
 
-/** A rigid box's body, e.g. an item on the floor: its footprint on the ground, and its top */
-export function boxBody(rect: Geom.RectJson, top: number): CorpseBody {
-  const [hw, hh] = [rect.width / 2, rect.height / 2];
-  const [x, z] = [rect.x + hw, rect.y + hh];
-  const hull = convexHull([-1, 1].flatMap((u) => [-1, 1].map((v) => toBody(u * hw, v * hh, 0, new THREE.Vector2()))));
+/** A rigid box's body, e.g. an item on the floor: its middle at `x, z` facing `ry`, `hw` across and `hd` ahead either way, and its top */
+export function boxBody(x: number, z: number, ry: number, hw: number, hd: number, top: number): CorpseBody {
+  const hull = convexHull([-1, 1].flatMap((u) => [-1, 1].map((v) => new THREE.Vector2(u * hw, v * hd))));
   const box = new THREE.Box2().setFromPoints(hull);
   /** A foot sinks into a body by `sink`, but into a box not at all */
   const height = top + corpseConfig.sink;
-  return { x, z, ry: 0, hull, box, top: height, parts: [{ hull, top: height, box: box.clone() }] };
+  return { x, z, ry, hull, box, top: height, parts: [{ hull, top: height, box: box.clone() }] };
 }
 
 /** The physics worker's message for a sensor round where `npcKey`'s corpse lies */

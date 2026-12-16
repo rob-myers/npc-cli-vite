@@ -237,12 +237,15 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         state.handle(npcKey, async () => {
           /** Out of the hand it is in */
           const gun = isGunKind(def.meta?.item);
+          /** As it will stand: a gun turns in the hand to lie so, keyed as it will be */
+          const placed = state.getItemDefAt(def, spot);
+          if (gun) w.guns?.place(npcKey, placed.key, def.meta?.item, spot, spot.y3d);
           const put = () => {
             const items = state.carried[npcKey]?.items ?? [];
             const index = items.indexOf(def);
             if (index === -1) return; // gone meanwhile
             items.splice(index, 1);
-            w.decor.create(state.getItemDefAt(def, spot));
+            w.decor.create(placed.key in w.decor.byKey ? state.getItemDefAt(def, spot) : placed);
             state.onCarriedChange(npcKey);
             const kind = String(def.meta?.item);
             const ammo = typeof def.meta?.ammo === "string" ? def.meta.ammo : undefined;

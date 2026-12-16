@@ -98,6 +98,8 @@ export const defaultCameraMinDistance = isTouchDevice() ? 12 : 14;
 export const defaultCameraMaxDistance = isTouchDevice() ? 20 : 24;
 /** Default `w.player.key` */
 export const defaultPlayerKey = "rob";
+/** Metres above the floor an item's foot may be, and still lie on it: it is stepped over */
+export const floorItemAbove = 0.05;
 /** Each gun kind: hands it is held in, rounds a load holds (seconds of beam for `continuous`), and their ammo */
 export const gunConfig = {
   phaser: { hands: 1, capacity: 5, ammo: "cell", fire: "single", everySecs: 0, reloadSecs: 1.5 },
@@ -160,12 +162,13 @@ export const inventoryConfig = {
   kinds: [...gunKinds, "ammo", "book", "box", "box-case", "box-crate", "box-tote", "keycard"],
   /** Metres each stands off the floor, as its quad's `meta.h` — one without is a point, flat on it */
   height: {
-    phaser: 0.12,
-    pistol: 0.1,
-    smg: 0.12,
-    shotgun: 0.12,
-    rifle: 0.12,
-    lightning: 0.12,
+    // a gun as it lies on its side, its model's thickness — see `lyingGun`
+    phaser: 0.075,
+    pistol: 0.05,
+    smg: 0.065,
+    shotgun: 0.065,
+    rifle: 0.07,
+    lightning: 0.08,
     ammo: 0.06,
     book: 0.05,
     box: 0.1,
