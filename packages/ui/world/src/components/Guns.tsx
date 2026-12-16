@@ -756,7 +756,11 @@ export default function Guns() {
           if (beam.locked.presence === 1 && beam.to !== arm.struck) state.strike(npc, arm);
           const hidden = beam.shown.presence === 0 && beam.gun.presence === 0;
           if (arm.armed === false && hidden && state.holds(srcKey) === false) {
-            state.arms.delete(srcKey); // no longer held, its pose, stance and aim already let go of
+            state.arms.delete(srcKey); // no longer held, its pose and stance already let go of
+            // its aims too, else they outlive it: the next gun's arm, finding them taken, never aims
+            const { anim } = npc;
+            if (anim.upper.aim !== null && anim.upper.aim === arm.armAim) anim.upper.aim = null;
+            if (anim.face.aim !== null && anim.face.aim === arm.ownAim) anim.face.aim = null;
             continue;
           }
           if (hidden || guns === MAX_GUNS) continue;
