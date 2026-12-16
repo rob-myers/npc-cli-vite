@@ -98,6 +98,7 @@ import { getWorldStore } from "../service/storage";
 import { addAmmo, canReload, dropAmmo, type GunRounds, loadFromSpare, roundsOf, spendRound } from "./gun-ammo";
 import type { Npc } from "./npc";
 import { clipKeyOf } from "./npc-animation";
+import { staggerFromShot } from "./npc-shove";
 import { WorldContext } from "./world-context";
 
 /**
@@ -1056,10 +1057,10 @@ export default function Guns() {
       },
       land(npc, dst, part, outcome, at, from) {
         const hits = outcome === "hit" || outcome === "down" || outcome === "kill";
-        if (hits) {
-          const push = gunForce[state.lookOf(npc.key).kind].stagger;
-          void w.e.takeHit(dst.key, part, { at, from, outcome, push, by: npc.key });
-        }
+        const push = gunForce[state.lookOf(npc.key).kind].stagger;
+        if (hits) void w.e.takeHit(dst.key, part, { at, from, outcome, push, by: npc.key });
+        // armour blunts it: half the stagger
+        else if (outcome === "armour") void staggerFromShot(w, dst, at.clone().sub(from), push / 2, npc.key);
         w.events.next({ key: "npc-shot", by: npc.key, npcKey: dst.key, part, outcome });
         if (hits === false && npc.key === w.player.key) w.hud?.say(outcome);
         // lowered here, not by `disarm`, whose `sync` would tick again mid-tick

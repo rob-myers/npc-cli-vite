@@ -464,13 +464,13 @@ function needGun(w: JshCli.WorldState, npcKey: string) {
 function swapGun(w: JshCli.WorldState, npcKey: string, kind: ItemKind) {
   const had = w.e.gunOf(npcKey);
   if (had === undefined || w.e.hasRoomFor(npcKey, kind)) return false;
-  const stowed = w.guns.isStowed(npcKey);
+  const [stowed, raised] = [w.guns.isStowed(npcKey), w.guns.isArmed(npcKey)];
   const items = w.e.carried[npcKey]?.items ?? [];
   items.splice(items.indexOf(had), 1);
   w.guns.disarm(npcKey);
   if (w.e.giveItem(npcKey, kind) === false) throw Error(`${npcKey} has no room for ${kind}`);
   w.e.setHand(npcKey, items[items.length - 1].key); // in hand in its place
-  if (stowed === false) w.guns.unstow(npcKey);
+  if (stowed === false) w.guns.unstow(npcKey, raised ? () => w.guns.arm(npcKey) : undefined); // raised, as it was
   return true;
 }
 
