@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { type FlinchTune, flinchConfig } from "../const.npc";
+import { deathConfig, type FlinchTune, flinchConfig } from "../const.npc";
 import type { NpcAnimation } from "./npc-animation";
 
 /** Springs jolted by shots, one per bone. A hit's hold leans them `level` of its `tune.hold` whilst they are hurt */
@@ -47,7 +47,10 @@ export function tickFlinch(anim: NpcAnimation, delta: number) {
   if (f == null) return;
   const { tune } = f;
   const { hold = 0 } = tune;
-  const holding = hold > 0 && anim.hurt !== null && anim.dead !== true;
+  // held whilst hurt, and dead in a seat until they slump: the hit that killed them stays in them a moment
+  const slumped =
+    anim.posture !== "sit" || (anim.slump?.since ?? Number.POSITIVE_INFINITY) >= deathConfig.slump.holdSecs;
+  const holding = hold > 0 && anim.hurt !== null && (anim.dead !== true || slumped === false);
   f.level = THREE.MathUtils.clamp(f.level + (holding ? delta : -delta) / tune.secs, 0, 1);
   // exact for an underdamped spring: each turn's offset from the hold, and its spin, mix by these
   const { w0, wd, zw } = springOf(tune);

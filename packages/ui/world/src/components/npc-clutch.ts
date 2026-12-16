@@ -18,6 +18,8 @@ export const newClutch = () => ({
   written: false,
   base: [new THREE.Quaternion(), new THREE.Quaternion()],
   wrote: [new THREE.Quaternion(), new THREE.Quaternion()],
+  /** The last full solve, reused whilst nothing has moved in the chest's frame — see `reuseSolve` */
+  solved: null as null | Solved,
 });
 
 export type Clutch = ReturnType<typeof newClutch>;
@@ -26,6 +28,7 @@ export type Clutch = ReturnType<typeof newClutch>;
 export function takeClutch(clutch: Clutch, anim: NpcAnimation, impact?: HitImpact) {
   clutch.wound = impact === undefined || impact.outcome === "kill" ? null : woundOf(anim, impact);
   clutch.face = null;
+  clutch.solved = null;
   clutch.side = leftArmBones.has(clutch.wound?.bone.name ?? "") ? "right" : "left";
 }
 
@@ -34,18 +37,19 @@ export function tickClutch(c: Clutch, anim: NpcAnimation, delta: number) {
   const { wound } = c;
   if (wound === null) return void (c.weight = 0); // nearly always
   // held whilst hurt, and `lingerSecs` after they recover, unless they move off or the arm is wanted
-  c.linger = anim.hurt !== null ? clutchConfig.lingerSecs : (c.linger ?? 0) - delta;
+  c.linger = anim.hurt !== null || anim.wounded ? clutchConfig.lingerSecs : (c.linger ?? 0) - delta;
   const { bones, key } = anim.upperOf(c.side);
   // fallen, e.g. knocked down, their hand would reach through the floor
   const on =
     anim.dead !== true &&
     anim.fall == null &&
-    anim.moving === false &&
+    (anim.moving === false || anim.wounded) &&
     (anim.hurt !== null || key === null) &&
     c.linger > 0;
   if (on === false && c.weight === 0) return;
   const [upper, fore] = bones;
   if (upper === undefined || fore === undefined) return void (c.weight = 0);
+  if (on && c.weight === 1 && reuseSolve(c, upper.bone, fore.bone, wound.bone)) return;
   const { palm, palmHead, cross, sideMin } = clutchConfig;
   const { npc } = anim;
   const { bone, local } = wound;
@@ -113,7 +117,54 @@ export function tickClutch(c: Clutch, anim: NpcAnimation, delta: number) {
   c.wrote[0].copy(upper.bone.quaternion);
   c.wrote[1].copy(fore.bone.quaternion);
   c.written = true;
+  // fully on: kept, for the ticks after it whilst nothing moves in the chest's frame
+  const chest = upper.bone.parent;
+  if (c.weight === 1 && chest !== null) {
+    const solved = (c.solved ??= {
+      base: [new THREE.Quaternion(), new THREE.Quaternion()],
+      rel: new THREE.Matrix4(),
+      out: [new THREE.Quaternion(), new THREE.Quaternion()],
+    });
+    solved.base[0].copy(c.base[0]);
+    solved.base[1].copy(c.base[1]);
+    solved.rel.multiplyMatrices(tmpInverse.copy(chest.matrixWorld).invert(), bone.matrixWorld);
+    solved.out[0].copy(c.wrote[0]);
+    solved.out[1].copy(c.wrote[1]);
+  } else c.solved = null;
 }
+
+/**
+ * The last solve again, if the arm's pose and the wound in the chest's frame are as they were: the shoulder hangs from the
+ * chest, so wherever the chest goes the answer is the same
+ */
+function reuseSolve(c: Clutch, upper: THREE.Object3D, fore: THREE.Object3D, wound: THREE.Object3D) {
+  const { solved } = c;
+  const chest = upper.parent;
+  if (solved == null || chest === null) return false;
+  if (upper.quaternion.angleTo(solved.base[0]) > reuseRad || fore.quaternion.angleTo(solved.base[1]) > reuseRad)
+    return false;
+  chest.updateWorldMatrix(true, false);
+  wound.updateWorldMatrix(true, false);
+  const rel = tmpRel.multiplyMatrices(tmpInverse.copy(chest.matrixWorld).invert(), wound.matrixWorld).elements;
+  const was = solved.rel.elements;
+  for (let i = 0; i < 16; i++) if (Math.abs(rel[i] - was[i]) > reuseOff) return false;
+  c.base[0].copy(upper.quaternion);
+  c.base[1].copy(fore.quaternion);
+  upper.quaternion.copy(solved.out[0]);
+  fore.quaternion.copy(solved.out[1]);
+  c.wrote[0].copy(solved.out[0]);
+  c.wrote[1].copy(solved.out[1]);
+  c.written = true;
+  return true;
+}
+
+/** The arm's two starting rotations, how far it turned to reach, and the wound's matrix relative to the chest */
+type Solved = { base: THREE.Quaternion[]; rel: THREE.Matrix4; out: THREE.Quaternion[] };
+
+/** Within these the last solve is reused: radians the arm's pose may differ by, and any element of the wound's matrix */
+const [reuseRad, reuseOff] = [0.005, 0.001];
+const tmpInverse = new THREE.Matrix4();
+const tmpRel = new THREE.Matrix4();
 
 /**
  * Which way the elbow goes from `shoulder`: in front of the chest as far as the hand crosses their middle.
@@ -145,6 +196,24 @@ function woundOf(anim: NpcAnimation, { part, at, dir }: HitImpact): null | Wound
   bone.updateWorldMatrix(true, false);
   const toNpc = -anim.npc.rotation.y; // their group is not turned, so -z is ahead after this
   return { bone, local: bone.worldToLocal(at.clone()), dir: dir.clone().applyAxisAngle(yAxis, toNpc) };
+}
+
+/** A wound as saved with the map: its bone, where on it, and its way in their frame */
+export type SavedWound = { part: string; local: [number, number, number]; dir: [number, number, number] };
+
+export function saveWound({ wound }: Clutch): undefined | SavedWound {
+  if (wound === null) return undefined;
+  const [local, dir] = [wound.local.toArray(), wound.dir.toArray()];
+  return { part: wound.bone.name, local, dir };
+}
+
+export function restoreWound(clutch: Clutch, anim: NpcAnimation, { part, local, dir }: SavedWound) {
+  const bone = anim.npc.group?.getObjectByName(part);
+  clutch.wound =
+    bone === undefined ? null : { bone, local: new THREE.Vector3(...local), dir: new THREE.Vector3(...dir) };
+  clutch.face = null;
+  clutch.solved = null;
+  clutch.side = leftArmBones.has(part) ? "right" : "left";
 }
 
 /** Where a shot landed, in its bone's frame, and its way in their own frame */

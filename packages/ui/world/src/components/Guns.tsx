@@ -989,7 +989,7 @@ export default function Guns() {
         if (leg == null || shot.at === null) return;
         const met = shot.legHit ?? null;
         if (met === null) state.impact(npc, leg, shot.at, null);
-        else state.landRay(npc, met.on, met.part, state.outcomeFor(npc, met.on, "bounce"), leg, shot.at);
+        else state.landRay(npc, met.on, met.part, state.outcomeFor(npc, met.on, "bounce", met.part), leg, shot.at);
       },
 
       spreadOn(npc, arm, tip, end) {
@@ -1012,7 +1012,8 @@ export default function Guns() {
           [met, "side"],
           [legMet, "bounce"],
         ] as const)
-          for (const m of byDist(ms)) state.landRay(npc, m.on, m.part, state.outcomeFor(npc, m.on, ray), m.at, m.from);
+          for (const m of byDist(ms))
+            state.landRay(npc, m.on, m.part, state.outcomeFor(npc, m.on, ray, m.part), m.at, m.from);
         // each ending on whom it meets, bar a ghost: a bounce drawn only after it met no one
         const solid = (m: null | { on: Npc }) =>
           m !== null && passesThrough(arm.met?.get(m.on.key)?.outcome ?? "hit") === false;
@@ -1101,7 +1102,7 @@ export default function Guns() {
         w.r3f?.invalidate();
       },
       land(npc, dst, part, outcome, at, from) {
-        const hits = outcome === "hit" || outcome === "down" || outcome === "kill";
+        const hits = outcome === "hit" || outcome === "wounded" || outcome === "down" || outcome === "kill";
         const push = gunForce[state.lookOf(npc.key).kind].stagger;
         if (hits) void w.e.takeHit(dst.key, part, { at, from, outcome, push, by: npc.key });
         // armour blunts it: half the stagger
@@ -1124,13 +1125,13 @@ export default function Guns() {
         Object.assign(to, { part: met.part, local: met.local.clone() });
         return true;
       },
-      outcomeFor(npc, on, ray) {
+      outcomeFor(npc, on, ray, part) {
         const arm = state.arms.get(npc.key);
         const known = arm?.met?.get(on.key)?.outcome;
         if (known !== undefined) return known;
         let decided: undefined | JshCli.ShotOutcome;
         try {
-          decided = state.decide?.({ by: npc.key, npcKey: on.key, ray, kind: arm?.look?.kind ?? "phaser" });
+          decided = state.decide?.({ by: npc.key, npcKey: on.key, ray, part, kind: arm?.look?.kind ?? "phaser" });
         } catch (e) {
           console.warn("w.guns.decide threw", e);
         }
@@ -1158,7 +1159,7 @@ export default function Guns() {
           .sort((a, b) => a.dist - b.dist);
         for (const { on, part, local, x, y } of met) {
           // a ghost already passes it on too
-          const outcome = w.npcGhost?.ghosts.get(on.key)?.look ?? state.outcomeFor(npc, on, "beyond");
+          const outcome = w.npcGhost?.ghosts.get(on.key)?.look ?? state.outcomeFor(npc, on, "beyond", part);
           shot.beyond.push({ npcKey: on.key, part, local, outcome });
           if (passesThrough(outcome) === false) {
             shot.past = { x, y }; // it ends on them
@@ -1171,7 +1172,9 @@ export default function Guns() {
       shoot(npc, arm, to) {
         const dst = w.n[to.npcKey];
         arm.met = new Map();
-        const outcome = dst === undefined ? (w.debug?.forceShot ?? "hit") : state.outcomeFor(npc, dst, "own");
+        /** Aimed at a point, the line from the muzzle through it meets no part of them: it passes there */
+        const clear = dst !== undefined && to.local != null && state.meetPart(npc, arm, dst, to) === false;
+        const outcome = dst === undefined ? (w.debug?.forceShot ?? "hit") : state.outcomeFor(npc, dst, "own", to.part);
         const shot: ArmShot = { to, outcome, through: null, past: null, beyond: null, spreading: true };
         arm.shot = shot;
         void state.fireSpread(npc, arm).then(() => {
@@ -1181,8 +1184,6 @@ export default function Guns() {
         state.kick(npc, arm);
         w.events.next({ key: "gun-fired", by: npc.key });
         if (dst === undefined) return;
-        /** Aimed at a point, the line from the muzzle through it meets no part of them: it passes there */
-        const clear = to.local != null && state.meetPart(npc, arm, dst, to) === false;
         // a ghost's passes through them, as one aimed beside them passes
         const passes = passesThrough(shot.outcome) ? shot.outcome : null;
         if (clear === false && passes !== null) w.npcGhost?.ghost(dst, passes);
@@ -1868,6 +1869,8 @@ export type ShotDecide = (meet: {
   by: string;
   npcKey: string;
   ray: ShotRay;
+  /** The body part it meets, e.g. `head`: `null` if not known, e.g. aimed at their middle */
+  part: null | string;
   kind: GunKind;
 }) => undefined | JshCli.ShotOutcome;
 
@@ -1950,7 +1953,7 @@ export type State = GunUniforms & {
   /** Overrides each npc's outcome as a shot meets them, e.g. set from jsh. `undefined` leaves it to the debug badge */
   decide: null | ShotDecide;
   /** Their shot's outcome on `on`, met by `ray`: `decide`'s, else the debug badge's. Decided once per npc a shot (`arm.met`) */
-  outcomeFor(npc: Npc, on: Npc, ray: ShotRay): JshCli.ShotOutcome;
+  outcomeFor(npc: Npc, on: Npc, ray: ShotRay, part: null | string): JshCli.ShotOutcome;
   /** Over a pale deck, where beams are laid over it rather than added: see `syncTheme` */
   pale: boolean;
   /** By npcKey: who put theirs away, so `holds` is false until `arm` draws it */

@@ -32,6 +32,7 @@ import { addAmmo, ammoOf, roomForAmmo } from "./gun-ammo";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcAttack from "./npc-attack";
+import { saveWound } from "./npc-clutch";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcMorph from "./npc-morph";
@@ -1153,6 +1154,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               skinRemap: npc.skinRemap || undefined,
               clips: npc.clipsFrom ?? undefined,
               fx: npc.fx,
+              wounded: npc.anim.wounded ? saveWound(npc.anim.clutch) : undefined,
             })),
           },
         });
@@ -1462,7 +1464,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
         const npcs = saved?.npcs ?? [];
         for (const npc of npcs) {
-          const { key, at, angle, skinKey, decorKey, lit, access, dead, crouch, skinRemap, clips, fx } = npc;
+          const { key, at, angle, skinKey, decorKey, lit, access, dead, crouch, skinRemap, clips, fx, wounded } = npc;
           if (key === w.player.key || w.n[key] !== undefined) {
             continue;
           }
@@ -1486,6 +1488,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (skinRemap !== undefined) spawned?.remapSkin(skinRemap);
             if (clips !== undefined) spawned?.setClipsOf(clips);
             if (fx !== undefined) spawned?.setFx(fx.kind, fx.amount);
+            if (wounded !== undefined && dead === undefined) spawned?.anim.setWounded(wounded);
           } catch (e) {
             warn(`${key}: could not restore`, e); // e.g. no longer placable
           }
@@ -1890,7 +1893,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           hit = { ...impact, at: impact.at.clone().add(moved), from: impact.from.clone().add(moved) };
         }
         w.npc.hit(npcKey, part, hit);
-        if (hit?.outcome === "hit" && dir !== undefined && hit.push !== undefined)
+        if ((hit?.outcome === "hit" || hit?.outcome === "wounded") && dir !== undefined && hit.push !== undefined)
           void npcShove.staggerFromShot(w, npc, dir, hit.push, hit.by ?? npcKey);
         state.makeWayFor(npc);
       },

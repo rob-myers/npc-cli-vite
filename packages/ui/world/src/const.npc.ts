@@ -577,6 +577,9 @@ export const flinchConfig: FlinchTune = { rad: 0.3, peakSecs: 0.06, secs: 0.45, 
 /** A hit jolts them twice as hard, peaking later. Whilst hurt they stay turned `hold` of the way. An arm turns `arms` as far */
 export const hitFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.6, peakSecs: 0.1, hold: 0.3, arms: 0.4 };
 
+/** A kill jolts as a hit does, damped so it barely swings back, held in a seat until they slump (`slump.holdSecs`) */
+export const killFlinchConfig: FlinchTune = { ...hitFlinchConfig, damping: 0.85, hold: 0.8, secs: 0.15 };
+
 /** A foot landing on a corpse jolts it a little */
 export const stepFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.12, peakSecs: 0.05, secs: 0.3 };
 
@@ -611,6 +614,39 @@ export const clutchConfig = {
   elbow: 0.1,
   easeSecs: 0.5,
   lingerSecs: 1.5,
+} as const;
+
+/** Whilst wounded: how the head hangs, the chest heaves and they limp (radians) — see `npc-wounded` */
+export const woundConfig = {
+  easeSecs: 0.8,
+  /** The head's hang, and its bob as they breathe in */
+  droop: 0.35,
+  bob: 0.06,
+  /** The chest's hunch, and how far it straightens as they breathe in */
+  hunch: 0.12,
+  heave: 0.08,
+  /** How far the chest bends towards the wound's side, and folds further over it */
+  curl: 0.5,
+  fold: 0.12,
+  /** Metres the wound's side's arm drops at the shoulder */
+  shoulderDrop: 0.05,
+  /** Walking, the gait runs this much faster whilst the wound's side's foot is down, and they lean over it */
+  limp: 0.5,
+  limpLean: 0.12,
+  /** Metres lower one foot is than the other for it to bear their weight fully */
+  limpFoot: 0.03,
+  /** A wound off their legs limps by this share */
+  armLimp: 0.4,
+  /** Metres off their middle a wound curls them fully */
+  curlFrom: 0.15,
+  /** The stomach's share of the chest's turn, so the torso curves and its two boxes stay together */
+  stomachShare: 0.5,
+  /** Sat or lain, metres within which someone on the wound's side stops the sideways curl, e.g. beside them on a sofa */
+  besideMetres: 0.8,
+  /** Breaths a second: panting just after, settling over `settleSecs` */
+  breathHz: 0.5,
+  pantHz: 1.1,
+  settleSecs: 6,
 } as const;
 
 type ClipKey = keyof typeof fromAnimationClipKey;
@@ -743,6 +779,22 @@ export const deathConfig = {
   /** Killed sat or lain, the pain clip goes on to this, held still at `deadSecs` into it. Stood, they `die` */
   dead: { sit: "sit_pacified", lie: "lie_pacified" } as Partial<Record<string, ClipKey>>,
   deadSecs: 0,
+  /**
+   * Dead in a seat, the killing jolt held `holdSecs`, they slump forwards over it (radians), their hips back into it
+   * (metres), over `easeSecs` — see `npc-slump`
+   */
+  slump: {
+    holdSecs: 0.6,
+    easeSecs: 0.8,
+    stomach: 0.35,
+    chest: 0.35,
+    head: 0.1,
+    hips: 0.08,
+    /** Leaning the way the shot pushed them: the chest so far, the head further. Square on, at random up to `sideRandom` */
+    side: 0.3,
+    headSide: 0.35,
+    sideRandom: 0.4,
+  },
 };
 
 /** Over a corpse, a sole clears their body by `clear`. Its sensor is `margin` wider */

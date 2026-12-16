@@ -307,19 +307,32 @@ turn eases too (`headTurn`), so it glides.
 | outcome | the beam | effect |
 | --- | --- | --- |
 | `hit` | lands on the part | see [What a hit does](#what-a-hit-does): they recover after |
+| `wounded` | lands on the part | a hit that leaves them wounded: see [Wounded](#wounded) |
 | `down` | lands on the part | a hit that puts them down, collapsed or pacified |
 | `ghost` | passes through them, once they are a stipple | see [Ghost](#ghost) |
 | `static` | passes through them, once they are a dot screen | as a ghost: see [Ghost](#ghost) |
 | `armour` | lands where aimed, as a hit does | see [Armour](#armour) |
 | `kill` | lands on the part | a hit that leaves them dead: see [Kill](#kill) |
 
+### Wounded
+
+A `wounded` hit flinches and staggers as a `hit` does, then lasts (`anim.setWounded`, `anim.wounded`).
+
+- They stay half crouched, at its own speeds, running in `crouch_half_run`: `setCrouch` will not stand them, though a full crouch is allowed. Stood again, e.g. off a seat, they crouch once at rest or walking (`tickWounded`).
+- They limp: whilst the wound's side's foot bears their weight the gait runs faster (`limp`), so they step off it quickly, leaning over it (`limpLean`). A leg wound limps on its own side, fully, any other on its side by `armLimp` (`limpScale`).
+- A hand stays on the wound, on the move too (`npc-clutch.ts`).
+- Their head hangs and their chest heaves as they breathe, panting at first and settling over `settleSecs` (`npc-wounded.ts`, `woundConfig`). Written after the mixer and the head's look, so a look still turns the head, lower.
+- Lopsided, so it reads as a wound rather than fatigue: the chest curls towards the wound's side and folds over it (`curl`, `fold`), and that side's arm drops at the shoulder (`shoulderDrop`), by how far off their middle it is (`curlFrom`). Sat or lain with someone within `besideMetres` on the wound's side, e.g. beside them on a sofa, they curl forwards alone, eased. Standing, a full curl moves the head about 0.29m sideways, and crowd radii let middles be 0.4m apart, so it can touch someone close on that side. Rare enough to leave.
+- It is saved with the map (`PersistedNpc.wounded`: the bone, where on it, its way). `npc.revive()` heals them.
+
 ## Deciding outcomes
 
 `w.guns.decide` is a function you set. It is asked for the outcome of each npc a shot meets.
 
 ```js
-w.guns.decide = ({ by, npcKey, ray, kind }) => {
-  if (npcKey === "kate") return "kill";
+w.guns.decide = ({ by, npcKey, ray, part, kind }) => {
+  if (part === "head") return "kill";
+  if (npcKey === "kate") return "wounded";
   if (by === "rob" && ray === "side") return "down"; // the other rays of rob's shotgun
   return undefined; // the debug badge decides
 };
@@ -328,7 +341,7 @@ w.guns.decide = null; // stop deciding
 
 ![how a shot meets each npc: own, beyond, side and bounce](combat/rays.svg)
 
-- **What it gets**: who fired (`by`), who was met (`npcKey`), the gun's kind (`kind`) and how the shot met them (`ray`):
+- **What it gets**: who fired (`by`), who was met (`npcKey`), the body part met (`part`, e.g. `head`, `null` if aimed at their middle), the gun's kind (`kind`) and how the shot met them (`ray`):
 
   | `ray` | met by | asked |
   | --- | --- | --- |
@@ -344,7 +357,7 @@ w.guns.decide = null; // stop deciding
 **The debug badge** (`w.debug.forceShot`) decides whatever `decide` leaves.
 
 - It shows on the phaser slot whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World).
-- A click cycles it through `hit`, `down`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
+- A click cycles it through `hit`, `wounded`, `down`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
 
 ## How a shot ends
 

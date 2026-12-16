@@ -1861,7 +1861,7 @@ export type HudOption = { label: string; title: string; on: boolean; toggle(): v
 export type HudToastButton = { icon: keyof typeof toastIcons; title: string; active?: boolean; run(): void };
 
 /** How every shot ends, cycled by the phaser's debug badge */
-const shotCycle: JshCli.ShotOutcome[] = ["hit", "down", "ghost", "static", "armour", "kill"];
+const shotCycle: JshCli.ShotOutcome[] = ["hit", "wounded", "down", "ghost", "static", "armour", "kill"];
 /** A debug badge on the bar: the shot's, or a mounted item's error */
 const debugBadgeClass = tw(
   "cursor-pointer rounded border border-amber-300/50 bg-neutral-900 px-1 text-[0.6rem] text-amber-200 opacity-100!",

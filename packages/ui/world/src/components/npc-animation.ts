@@ -22,6 +22,7 @@ import {
   headShakeConfig,
   hitConfig,
   hitFlinchConfig,
+  killFlinchConfig,
   lieAim,
   lieHeadMaxRad,
   lieRoll,
@@ -44,7 +45,7 @@ import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { type Grasp, hitDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
-import { newClutch, takeClutch, tickClutch } from "./npc-clutch";
+import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
 import { restoreDead } from "./npc-death";
 import {
   dieClips,
@@ -68,8 +69,10 @@ import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
 import { newLean, tickLean } from "./npc-lean";
 import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
 import { centreHeld, tickHeld } from "./npc-pair";
+import { pushSlump, type Slump, tickSlump, undoSlump } from "./npc-slump";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
 import { type Palm, tickPalm } from "./npc-touch-face";
+import { limpScale, newWoundPose, tickWounded, undoWounded, type WoundPose } from "./npc-wounded";
 
 const emptyMixer = new THREE.AnimationMixer({} as THREE.Object3D);
 /** Stands in until the gltf loads, and for a clip it lacks */
@@ -251,6 +254,12 @@ export class NpcAnimation {
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
   /** Whilst hurt, a hand on their wound — see `npc-clutch` */
   clutch = newClutch();
+  /** Shot and wounded: half crouched, limping, a hand on the wound — see `setWounded` */
+  wounded = false;
+  /** Whilst wounded, the head hangs and the chest heaves — see `npc-wounded` */
+  woundPose?: WoundPose;
+  /** Dead in a seat, they slump forwards — see `npc-slump` */
+  slump?: Slump;
   /** Their hands on another's arm, e.g. pulling them off a bed — see `npc-attack` */
   grasp = null as null | Grasp;
   /** A palm on another's face — see `npc-touch-face` */
@@ -528,13 +537,14 @@ export class NpcAnimation {
     const region = hitConfig.region[part ?? ""];
     if (region === undefined) return null;
     if (this.npc.ignoreHits.has(outcome ?? "hit")) return null;
-    if ((outcome ?? "hit") === "hit") return null; // it only flinches
+    if (outcome === undefined || outcome === "hit" || outcome === "wounded") return null; // it only flinches
     const posture = postureOf(clipKeyOf(this.idleClip));
     /** Held down already, e.g. collapsed: they stay so, rather than sink again */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
     const sink = outcome === "down" && posture === "stand" && region === "torso" && held === false;
     if (outcome === "kill" && posture === "stand")
       return deathConfig.die[pushedBack(dir, this.npc.rotation.y) ? "back" : "forward"];
+    if (outcome === "kill") return deathConfig.dead[posture] ?? null; // sat or lain, wherever it lands
     if (sink) return hitConfig.sink;
     return (hitConfig.next[hitConfig.clips[posture][region]] ?? null) as null | AnimationClipKey; // no pain clip first
   }
@@ -895,6 +905,7 @@ export class NpcAnimation {
    * `snap`: at once, e.g. as restored
    */
   setCrouch(level: CrouchLevel, snap = false) {
+    if (level === 0 && this.wounded) level = 1; // they stay crouched
     if (level === this.crouchLevel) return;
     if (level > 0 && (this.posture !== "stand" || this.w.npc.npcToDoable[this.npc.key] != null)) return;
     this.idleClip = this.npc.clips[crouchIdleKeys[level]];
@@ -902,6 +913,17 @@ export class NpcAnimation {
     this.showGait(); // mid-move, the other gaits
     this.syncMaxSpeed();
     this.w.events.next({ key: "npc-posed", npcKey: this.npc.key }); // their pose is still the gait
+  }
+
+  /** Wounded by `impact`, else healed: half crouched and clutching it, or not */
+  setWounded(impact: null | HitImpact | SavedWound) {
+    this.wounded = impact !== null;
+    if (impact === null) this.clutch.wound = null;
+    else if ("at" in impact) takeClutch(this.clutch, this, impact);
+    else restoreWound(this.clutch, this, impact);
+    if (impact !== null) (this.woundPose ??= newWoundPose()).since = 0; // panting afresh
+    if (this.wounded || this.crouchLevel === 1) this.setCrouch(this.wounded ? 1 : 0);
+    this.syncMaxSpeed();
   }
 
   /** A clip chosen by hand, ending pain, a stoop or a crouch. `duck` stoops over their pose, as a pose it would loop */
@@ -977,7 +999,14 @@ export class NpcAnimation {
     const dead = this.dead === true;
     /** A clip asked for whilst they got up, shown once up */
     let asked: undefined | AnimationClipKey;
-    if (impact !== undefined) flinch(this, impact.part, impact.at, impact.dir, dead ? flinchConfig : hitFlinchConfig);
+    if (impact !== undefined)
+      flinch(
+        this,
+        impact.part,
+        impact.at,
+        impact.dir,
+        dead ? flinchConfig : impact.outcome === "kill" ? killFlinchConfig : hitFlinchConfig,
+      );
     if (key !== null && dead) return; // a corpse only jolts
     if (key !== null && this.attack.downed !== null) return hitDowned(this, impact);
     if (key === null && (dead || this.attack.downed !== null) && !snap && startRise(this) === true)
@@ -1009,6 +1038,7 @@ export class NpcAnimation {
     this.hurt = key === null ? null : { key, secs: 0, next, rate };
     if (key !== null) {
       this.dead = kill;
+      if (kill && impact !== undefined) pushSlump(this, impact.dir); // dead in a seat, as the shot pushed them
       this.settle = null;
       takeClutch(this.clutch, this, impact);
       if (dieClips.has(key)) startFall(this, turn, slide);
@@ -1024,6 +1054,8 @@ export class NpcAnimation {
     // a clip asked for as they got up blends in from the get-up below: its handover to their rest pose is no fade
     if (asked === undefined) this.setPose(this.restKey, { force: key !== null, fade });
     if (key !== null) this.mixer.existingAction(this.npc.clips[key])?.setEffectiveTimeScale(rate);
+    // killed straight into a looped pose, e.g. sat, with no clip to end first: held still at once
+    if (kill && key !== null && onceClips.has(key) === false) this.holdStill();
     if (key === hitConfig.sink) this.setEyes("scared"); // until released
     this.w.r3f?.invalidate();
     if (changed) this.w.events.next({ key: "npc-hurt", npcKey: this.npc.key, clip: key, dead: this.dead });
@@ -1498,6 +1530,8 @@ export class NpcAnimation {
     tickSettle(this);
     centreHeld(this);
     undoFlinch(this);
+    undoWounded(this); // after the flinch's, as it writes before
+    undoSlump(this);
     // as the pose and its arms' clips left them, before either reads them again
     if (this.turn.written === true) {
       for (const { bone, base, written } of this.turn.bones)
@@ -1530,9 +1564,11 @@ export class NpcAnimation {
     if (stance.held === true && this.npc.group !== null)
       tickStance(stance, this.npc.group, isStill(this.pose), delta, this.npc);
     if (this.overBody !== undefined) tickOverBody(this.overBody, this, delta);
+    if (shown) tickSlump(this, delta);
+    if (shown) tickWounded(this, delta);
     tickFlinch(this, delta); // over what every other wrote
     // last, so the hand meets the wound where the flinch and stance leave it
-    if (this.clutch !== undefined) tickClutch(this.clutch, this, delta);
+    if (shown && this.clutch !== undefined) tickClutch(this.clutch, this, delta); // only for show
     tickGrasp(this, delta);
     tickPalm(this, delta);
 
@@ -1582,6 +1618,7 @@ export class NpcAnimation {
         action.timeScale =
           key === "run" && this.strafing === false ? (pace * this.moveClip.duration) / gaitStride.run : pace;
       }
+      if (this.wounded) action.timeScale *= limpScale(this);
       if (this.strafing === true) this.syncStrafe(delta);
     }
 
@@ -2360,7 +2397,7 @@ export type HitImpact = {
 };
 
 /** A shot that hits: they recover, are put down, or die */
-export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "down" | "kill">;
+export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "wounded" | "down" | "kill">;
 
 /** A bone, the pose's rotation of it, ours as last written, and where a swap set out from — see `tickUpper` */
 type UpperBone = { bone: THREE.Object3D; base: THREE.Quaternion; written: THREE.Quaternion; from: THREE.Quaternion };

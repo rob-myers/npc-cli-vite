@@ -29,7 +29,8 @@ A `kill` holds them still once its clip ends (`anim.dead`, `holdStill`).
 - Each death plays mirrored half the time (`mirroredClips`, made at load: see Mirrored clips in `docs/blockbench.md`),
   at a random rate within `deathConfig.dieRate`. The hurt clock runs at that rate too, so the fall's turn and hold keep
   pace.
-- Sat, lain or already collapsed, their pose freezes (`deathConfig.dead`, paused at `deadSecs`).
+- Sat or lain, a kill wherever it lands puts them straight into `deathConfig.dead`'s pose for it: no pain clip leads there.
+- Sat, lain or already collapsed, their pose freezes (`deathConfig.dead`, paused at `deadSecs`), at once if it is where the kill put them. Sat, a kill is a flinch, a hold, then a slump. The jolt along the shot, damped so it never swings back (`killFlinchConfig`), is held `slump.holdSecs`. Then they slump forwards over the seat under their own weight, the back curled, their hips slid back so they take up less room ahead, leaning the way the shot pushed them, or square on to one side at random (`npc-slump.ts`, `deathConfig.slump`).
 - Eyes shut, no breath, no hand on the wound, no lean.
 - The gun in hand is let go of once they have fallen (`w.guns.letGo`): it lands on the floor just past their hand, its barrel along their forearm (`deathConfig.letGoBy`, `w.e.dropItem` with `at` and `lie`, kept as the decor's `meta.lie`). A holstered one stays holstered.
 - A shove does not move them, nor a drag. A shot only jolts them.

@@ -523,7 +523,7 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
       heard(e.by, e.npcKey) &&
         playAt(
           w,
-          e.outcome === "down" || e.outcome === "kill" ? "hit" : e.outcome === "static" ? "ghost" : e.outcome,
+          e.outcome === "static" ? "ghost" : e.outcome === "ghost" || e.outcome === "armour" ? e.outcome : "hit",
           e.npcKey,
           { look: w.guns?.lookOf(e.by) }, // a firearm's round strikes as one
         );

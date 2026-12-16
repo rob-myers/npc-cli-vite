@@ -268,6 +268,8 @@ export type PersistedNpc = {
   clips?: string;
   /** Their effect, if any, and how much of it shows, e.g. a decaying host — see `npc.setFx` */
   fx?: { kind: string; amount: number };
+  /** Set whilst they were wounded: the bone, where on it, and its way in their frame — see `anim.setWounded` */
+  wounded?: { part: string; local: [number, number, number]; dir: [number, number, number] };
 };
 
 export type GunState = "stowed" | "disarmed" | "armed";

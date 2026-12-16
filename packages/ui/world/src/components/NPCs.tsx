@@ -322,6 +322,8 @@ export default function NPCs() {
         } else if (impact !== undefined && dir !== undefined && npc.ignoreHits.has(impact.outcome) === false) {
           flinch(npc.anim, part, impact.at, dir, hitFlinchConfig); // a hit plays no clip
         }
+        if (impact?.outcome === "wounded" && dir !== undefined && npc.anim.dead !== true)
+          npc.anim.setWounded({ part, at: impact.at.clone(), dir, outcome: "wounded" });
         w.events.next({ key: "npc-hit", npcKey, part, clip });
       },
       get(npcKey) {
