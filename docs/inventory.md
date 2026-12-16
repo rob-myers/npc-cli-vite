@@ -110,6 +110,7 @@ Taking is the same in reverse (`w.e.takeItem`): they turn to the item and reach,
 
 Which arm:
 
+- the right to take a gun that goes into their hand, having none;
 - the left (`drop_left`, `pick_up_left`, `crouch_left`) if a gun is in their right hand;
 - the right if psi has their left at their temple;
 - else each in turn.
@@ -117,8 +118,9 @@ Which arm:
 With both, the left hand leaves the temple and goes back, and psi stays on. The phaser itself is put down from the
 right hand, straight from an aim.
 
-On the FLOOR (below `reach.raisedFrom`) either is a squat instead: the whole-body `crouch` pose for `crouchSecs`,
-then back to idle. Not whilst sat or lain, which use the arm clip.
+On the FLOOR (below `reach.lowFrom`) either is a squat instead: the whole-body `crouch` pose for `crouchSecs`,
+then back to idle. On a low table (from `lowFrom` to `raisedFrom`) they half crouch (`crouch_half`) for `crouchSecs`,
+the arm clip AIMED down to it, either arm (`aimArm`). They stay crouched `lowHomeSecs` whilst the arm comes home, else standing swings it round to the table. Not whilst sat or lain, which use the arm clip.
 
 #### Sat or lain
 

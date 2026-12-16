@@ -203,8 +203,13 @@ export const inventoryConfig = {
   } as Partial<Record<string, string>>,
   /** How much larger than life a point is drawn, to be seen and pressed */
   pointScale: 2,
-  /** Metres within which an item can be taken — further for one topping `raisedFrom` e.g. on a desk, and further again sat at it */
-  reach: { floor: 0.6, raised: 1, seated: 1.1, raisedFrom: 0.5 },
+  /**
+   * Metres within which an item can be taken — further for one topping `raisedFrom` e.g. on a desk, and further again sat at it.
+   * One topping `lowFrom` but not `raisedFrom`, e.g. on a low table, is reached half crouched
+   */
+  reach: { floor: 0.6, raised: 1, seated: 1.1, lowFrom: 0.2, raisedFrom: 0.5 },
+  /** Seconds they stay half crouched after reaching to a low table, whilst the arm comes home */
+  lowHomeSecs: 0.2,
   /** Items an npc carries at most, their gun aside */
   maxCarried: 6,
 } as const;

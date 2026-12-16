@@ -356,9 +356,9 @@ export class NpcAnimation {
     this.npc = npc;
   }
 
-  /** Swing the right arm at the shoulder, by `weight` of the turn that lines its forearm up on `aim.at` */
-  aimArm(aim: UpperAim, weight: number) {
-    const [entry, forearm] = [this.upper.bones[0], this.upper.bones[1]?.bone];
+  /** Swing an arm, by default the right, at the shoulder, by `weight` of the turn that lines its forearm up on `aim.at` */
+  aimArm(aim: UpperAim, weight: number, u = this.upper) {
+    const [entry, forearm] = [u.bones[0], u.bones[1]?.bone];
     const arm = entry?.bone;
     if (arm?.parent == null || forearm === undefined) return;
     arm.parent.updateWorldMatrix(true, false);
@@ -1517,6 +1517,7 @@ export class NpcAnimation {
     this.tickBlade(delta);
     this.tickTurn(delta);
     this.tickAimArm();
+    this.tickAimLeftArm();
     this.tickRecoil(delta);
     /** Their room is dark, so nothing of them is drawn: what is only for show waits — see `docs/frame-cost.md` */
     const shown = this.npc.hidden !== true;
@@ -1625,6 +1626,12 @@ export class NpcAnimation {
     if (hold?.weight === 1) return; // which aimed it too
     const weight = r.aim.weight * r.eased;
     if (weight > 0) this.aimArm(r.aim, weight);
+  }
+
+  /** The left arm's aim, e.g. reaching to a low table */
+  tickAimLeftArm() {
+    const { key, aim, eased } = this.upperLeft;
+    if (key !== null && aim !== null && aim.weight * eased > 0) this.aimArm(aim, aim.weight * eased, this.upperLeft);
   }
 
   /** After the right arm aims: the left hand reaches the gun's `support.grip`, by `support.weight` */

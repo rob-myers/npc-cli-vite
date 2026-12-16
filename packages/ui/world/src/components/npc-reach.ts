@@ -28,27 +28,30 @@ export async function reachFor(
       : anim.upperLeft.target === 1 || w.e.reachedRight.delete(key) === false
         ? (w.e.reachedRight.add(key), "right")
         : "left";
-  /** Down to the floor for it, unless off it themselves */
-  const crouch = (at.y3d ?? 0) < inventoryConfig.reach.raisedFrom && seated === false;
+  const { lowFrom, raisedFrom } = inventoryConfig.reach;
+  const y3d = at.y3d ?? 0;
+  /** Down to the floor for it, or half crouched for a low table, its arm aimed down to it — unless off the floor themselves */
+  const [crouch, low] = seated ? [false, false] : [y3d < lowFrom, y3d >= lowFrom && y3d < raisedFrom];
   /** Sat, their hand rests under the table: a clip that brings it out and round the edge */
   const sat = seated && side === "right" && anim.pose === "sit";
   const shown = sat ? "sit_reach" : (`${crouch ? "crouch" : clip}${side === "left" ? "_left" : ""}` as const);
   /** What that hand was doing e.g. psi, which it goes back to */
   const u = anim.upperOf(side);
   const before = u.target === 1 ? u.key : null;
-  if (crouch) anim.setPose(shown);
+  const posed = crouch ? shown : low ? "crouch_half" : null;
+  if (posed !== null) anim.setPose(posed);
   anim.setUpper(shown, { side, played: sat });
   const aim =
-    seated && side === "right"
+    (seated && side === "right") || low
       ? {
-          at: new THREE.Vector3(at.x, at.y3d ?? 0, at.y),
+          at: new THREE.Vector3(at.x, y3d, at.y),
           from: reachFrom,
           weight: sat ? 0 : reachAimWeight,
           head: sat ? 0 : undefined,
           maxRad: Math.PI,
         }
       : null;
-  if (aim !== null) anim.upper.aim = aim;
+  if (aim !== null) u.aim = aim;
   // an aim is let go only now, so the arm goes from it straight to the reach. Sat or lain, it is raised again after
   const rearm = side === "right" ? (w.guns?.lowerAwhile(key) ?? null) : null;
   const { sitReach } = inventoryConfig;
@@ -60,18 +63,21 @@ export async function reachFor(
       await w.npc.nextTick();
     }
   };
-  await wait(sat ? sitReach.outSecs : inventoryConfig[crouch ? "crouchSecs" : "reachSecs"]);
+  const outSecs = sat ? sitReach.outSecs : inventoryConfig[posed !== null ? "crouchSecs" : "reachSecs"];
+  await wait(outSecs);
   if (w.n[key] === npc) act();
   w.view.forceUpdate();
   // their hand home, before the arm is let go. To raise the phaser again, only until the reach's aim is out
   if (sat) await wait(rearm === null ? sitReach.homeSecs : sitReach.aimOut[1]);
-  // back as they were, unless something else has moved them on
-  if (anim.pose === shown) anim.setPose(clipKeyOf(anim.idleClip));
   // a gun's pose only if one is still in hand: put down, there is nothing to hold up
   const back = isGunPose(before) && w.e.gunOf(key) === undefined ? null : before;
   if (u.key === shown) anim.setUpper(back, { side });
+  // low, the arm home before they stand, else standing swings it round to the table
+  if (low) await wait(outSecs + inventoryConfig.lowHomeSecs);
+  // back as they were, unless something else has moved them on
+  if (posed !== null && anim.pose === posed) anim.setPose(clipKeyOf(anim.idleClip));
   // let go with the arm, unless another pose takes it over at once
-  if (before !== null && anim.upper.aim === aim) anim.upper.aim = null;
+  if (before !== null && u.aim === aim) u.aim = null;
   if (w.n[key] === npc) rearm?.();
 }
 

@@ -1915,23 +1915,24 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const room = w.npc.npcToRoom.get(npcKey);
         if (room?.gmId !== meta.gmId || room?.roomId !== meta.roomId) return false; // not through a wall
         const at = { ...bounds.center, y3d: Number(def.y3d) || 0 };
-        state.handle(npcKey, () =>
-          state.reachFor(npc, "pick_up", at, () => {
-            // still there, and still room for it
-            if (w.decor.runtime.defByKey[decorKey] !== def || state.hasRoomFor(npcKey, kind) === false) return;
-            /** Ammo they had no room for, left in the case */
-            let rest = 0;
-            if (ammo !== null) {
-              const count = Number(def.meta?.count) || 0;
-              rest = count - addAmmo(w, npcKey, ammo, count);
-            } else (state.carried[npcKey] ??= { items: [] }).items.push(structuredClone(def));
-            w.decor.remove(decorKey);
-            if (rest > 0) w.decor.create({ ...def, meta: { ...def.meta, count: rest } });
-            state.onCarriedChange(npcKey);
-            const floor = at.y3d === 0;
-            w.events.next({ key: "item-handled", npcKey, kind, taken: true, floor, ammo: ammo ?? undefined });
-          }),
-        );
+        /** A gun that goes into their hand, having none: taken with that hand */
+        const toHand = isGunKind(kind) && state.gunOf(npcKey) === undefined;
+        const take = () => {
+          // still there, and still room for it
+          if (w.decor.runtime.defByKey[decorKey] !== def || state.hasRoomFor(npcKey, kind) === false) return;
+          /** Ammo they had no room for, left in the case */
+          let rest = 0;
+          if (ammo !== null) {
+            const count = Number(def.meta?.count) || 0;
+            rest = count - addAmmo(w, npcKey, ammo, count);
+          } else (state.carried[npcKey] ??= { items: [] }).items.push(structuredClone(def));
+          w.decor.remove(decorKey);
+          if (rest > 0) w.decor.create({ ...def, meta: { ...def.meta, count: rest } });
+          state.onCarriedChange(npcKey);
+          const floor = at.y3d === 0;
+          w.events.next({ key: "item-handled", npcKey, kind, taken: true, floor, ammo: ammo ?? undefined });
+        };
+        state.handle(npcKey, () => state.reachFor(npc, "pick_up", at, take, toHand ? "right" : undefined));
         return true;
       },
       async testTargetUnreachable(npc, dstGrId = npc.last.dstGrId) {
