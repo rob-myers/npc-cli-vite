@@ -38,7 +38,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       tapMs: {},
       rDownMs: 0,
       crouchHold: null,
-      eHold: null,
       farCasting: false,
       keepAim: { at: 0, rate: 0, untilRest: false },
       pointerAim: { at: 0, rate: 1, untilRest: false },
@@ -351,28 +350,16 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.crouchHold = anim.crouchLevel === 0 ? null : { toggled: false };
         if (anim.crouchLevel === 0) anim.setCrouch(1);
       },
-      eKey(repeat) {
-        if (repeat === true) {
-          // a long press, raised: a reload, once, and its release lowers nothing
-          if (state.eHold?.reloaded === false) {
-            state.eHold.reloaded = true;
-            w.guns?.reload(state.key);
-          }
-          return state.sayRounds(); // whilst held
-        }
-        // raised, it is decided on release or repeat. Else drawn at once
-        if (w.guns?.isArmed(state.key) === true) return void (state.eHold = { reloaded: false });
-        state.eHold = null;
-        state.toggleArm();
-        w.hud?.update();
-        w.view.forceUpdate();
+      nKey(repeat) {
+        if (repeat === false) w.guns?.reload(state.key);
+        state.sayRounds(); // whilst held, climbing as it reloads
       },
       onKeyDown(e) {
         if (isTypingTarget(e) || w.client === true || w.view.isControlKey(e)) return;
         // `c`'s repeat is its long press
         if (e.code === "KeyC" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.crouchKey(e.repeat);
-        // `e`'s repeat is its long press too
-        if (e.code === "KeyE" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.eKey(e.repeat);
+        // held, `n` keeps saying the rounds
+        if (e.code === "KeyN" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.nKey(e.repeat);
         if (e.repeat === true) return;
         // twice quickly toggles strafing, whatever else is held
         if (e.key === "Shift") return void (state.isDoubleTap("Shift", e.timeStamp) && state.toggleStrafe());
@@ -406,6 +393,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         // a weapon slot: the gun in hand holsters, and theirs drawn
         if (gunSlotCodes.has(e.code)) return state.chooseGun(Number(e.code.slice(-1)) - 1);
         if (e.code === "KeyQ") state.togglePsi();
+        else if (e.code === "KeyE") state.toggleArm();
         else return;
         w.hud?.update();
         w.view.forceUpdate();
@@ -417,15 +405,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           else if (state.lookAt?.turn !== undefined) state.lookAlong(state.lookAt.turn);
         }
         if (e.code === "KeyM") return state.releaseTrigger();
-        if (e.code === "KeyE") {
-          // a tap, raised, lowers it
-          if (state.eHold?.reloaded === false) {
-            state.toggleArm();
-            w.hud?.update();
-            w.view.forceUpdate();
-          }
-          state.eHold = null;
-        }
         if (e.code === "Space") state.setFarLook(false);
         if (e.code === "KeyC") {
           // a tap, crouched, stands them
@@ -679,8 +658,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       },
       sayNoShot() {
         const why = w.guns?.whyNoShot(state.key) ?? null;
-        if (why !== null)
-          w.hud?.say(why === "blocked" ? "gun blocked" : why === "empty" ? "empty: hold e to reload" : why);
+        if (why !== null) w.hud?.say(why === "blocked" ? "gun blocked" : why === "empty" ? "empty: n to reload" : why);
         return why;
       },
       stopLooking() {
@@ -909,11 +887,9 @@ export type State = {
   crouchKey(repeat: boolean): void;
   /** Their `i`th gun drawn in place of the one in hand, raised if it was */
   chooseGun(i: number): void;
-  /** `e` down, or its repeat: lowered it draws. Raised, a tap lowers it on release, and a long press reloads */
-  eKey(repeat: boolean): void;
-  /** `e` held down whilst raised: let go before it reloads, it lowers */
-  eHold: null | { reloaded: boolean };
-  /** Says on the bar their gun's rounds and clip size, as `e` held does: climbing whilst it reloads */
+  /** `n` down reloads, and whilst held its repeat keeps saying the rounds */
+  nKey(repeat: boolean): void;
+  /** Says on the bar their gun's rounds and clip size, as `n` held does: climbing whilst it reloads */
   sayRounds(): void;
   /** Says on the bar why no shot left, and returns it: blocked, empty or reloading */
   sayNoShot(): null | "blocked" | "empty" | "reloading";

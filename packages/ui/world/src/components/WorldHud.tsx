@@ -136,7 +136,7 @@ export default function WorldHud() {
         else if (!armed && stood) kept.push({ label: "strafe", title: "strafing on until the move keys change" });
         if (w.view?.follow === true)
           kept.push({ label: "follow", title: "stop following: v", end: () => w.view.setFollow(false) });
-        if (w.guns?.reloadOf(key) != null) kept.push({ label: "reloading", title: "reloading: e held" });
+        if (w.guns?.reloadOf(key) != null) kept.push({ label: "reloading", title: "reloading: n reloads" });
         return kept;
       },
       getLayout() {
