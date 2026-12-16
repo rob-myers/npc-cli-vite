@@ -1016,7 +1016,7 @@
         {
           "id": "937df8a0-b88b-4d3a-af94-eb0ec920298b",
           "name": "console--051 y=0.5",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {
             "a": 0,
@@ -1499,7 +1499,7 @@
         {
           "id": "2bbdd869-33f0-4862-9c4f-29cf60cc5f38",
           "name": "stateroom--100",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 0, "b": -1, "c": -1, "d": 0, "e": 960, "f": 180},
           "type": "symbol",

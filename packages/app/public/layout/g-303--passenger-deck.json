@@ -3787,7 +3787,7 @@
         "on": true,
         "img": "arrow",
         "transform": [-1, 0, 0, 1, 23.625, 1.8125],
-        "obstacleId": 110,
+        "obstacleId": 112,
         "y": 0.51,
         "gmId": -1,
         "grKey": "g-1r-1",
@@ -3811,7 +3811,7 @@
         "on": true,
         "img": "arrow",
         "transform": [-1, 0, 0, 1, 23.625, 1.015],
-        "obstacleId": 110,
+        "obstacleId": 112,
         "y": 0.51,
         "gmId": -1,
         "grKey": "g-1r-1",
@@ -3969,7 +3969,7 @@
         "front-only": true,
         "img": "arrow",
         "transform": [0, -1, 1, 0, 21.7875, 3.955],
-        "obstacleId": 113,
+        "obstacleId": 115,
         "y": 0.41,
         "gmId": -1,
         "grKey": "g-1r-1",
@@ -3994,7 +3994,7 @@
         "front-only": true,
         "img": "arrow",
         "transform": [0, -1, 1, 0, 22.4, 3.955],
-        "obstacleId": 113,
+        "obstacleId": 115,
         "y": 0.41,
         "gmId": -1,
         "grKey": "g-1r-1",
@@ -4019,7 +4019,7 @@
         "front-only": true,
         "img": "arrow",
         "transform": [0, -1, 1, 0, 23.0125, 3.955],
-        "obstacleId": 113,
+        "obstacleId": 115,
         "y": 0.41,
         "gmId": -1,
         "grKey": "g-1r-1",
@@ -4043,7 +4043,7 @@
         "on": true,
         "img": "arrow",
         "transform": [-1, 0, 0, -1, 19.1375, 3.82],
-        "obstacleId": 114,
+        "obstacleId": 116,
         "y": 0.41,
         "underTable": true,
         "gmId": -1,
@@ -4070,7 +4070,7 @@
         "idle": "wash_hands",
         "img": "arrow",
         "transform": [-1, 0, 0, 1, 18.7825, 2.32],
-        "obstacleId": 115,
+        "obstacleId": 117,
         "gmId": -1,
         "grKey": "g-1r-1",
         "roomId": -1
@@ -4094,7 +4094,7 @@
         "idle": "sit_toilet",
         "img": "arrow",
         "transform": [1, 0, 0, 1, 18.3325, 1.4425],
-        "obstacleId": 116,
+        "obstacleId": 118,
         "y": 0.51,
         "gmId": -1,
         "grKey": "g-1r-1",
@@ -4119,7 +4119,7 @@
         "idle": "shower",
         "img": "arrow",
         "transform": [1, 0, 0, 1, 18.845, 0.375],
-        "obstacleId": 117,
+        "obstacleId": 119,
         "y": 0.01,
         "gmId": -1,
         "grKey": "g-1r-1",
@@ -8736,12 +8736,7 @@
       "origPoly": {
         "type": "Polygon",
         "coordinates": [
-          [
-            [4.5825, 3.8825],
-            [4.5825, 4.5425],
-            [2.9825, 4.5425],
-            [2.9825, 3.8825]
-          ]
+          [[3.5, 3.8875], [3.5, 4.5475], [2.9875, 4.5475], [2.9875, 3.8875]]
         ],
         "meta": {
           "obstacle": true,
@@ -8754,7 +8749,7 @@
         }
       },
       "transform": {"a": 0, "b": -1, "c": -1, "d": 0, "e": 24, "f": 4.5},
-      "center": {"x": 19.79, "y": 0.72},
+      "center": {"x": 19.78, "y": 1.26},
       "meta": {
         "obstacle": true,
         "sink": true,
@@ -8768,6 +8763,68 @@
     {
       "symbolKey": "stateroom--100",
       "obstacleId": 3,
+      "height": 0.8,
+      "origPoly": {
+        "type": "Polygon",
+        "coordinates": [
+          [[4.0125, 3.8875], [4.0125, 4.5475], [3.5, 4.5475], [3.5, 3.8875]]
+        ],
+        "meta": {
+          "obstacle": true,
+          "sink": true,
+          "basin": true,
+          "y": 0.8,
+          "h": 0.8,
+          "symKey": "stateroom--100",
+          "origObstacleId": 3
+        }
+      },
+      "transform": {"a": 0, "b": -1, "c": -1, "d": 0, "e": 24, "f": 4.5},
+      "center": {"x": 19.78, "y": 0.74},
+      "meta": {
+        "obstacle": true,
+        "sink": true,
+        "basin": true,
+        "y": 0.8,
+        "h": 0.8,
+        "symKey": "stateroom--100",
+        "origObstacleId": 3
+      }
+    },
+    {
+      "symbolKey": "stateroom--100",
+      "obstacleId": 4,
+      "height": 0.8,
+      "origPoly": {
+        "type": "Polygon",
+        "coordinates": [
+          [[4.5125, 3.8875], [4.5125, 4.5475], [4, 4.5475], [4, 3.8875]]
+        ],
+        "meta": {
+          "obstacle": true,
+          "sink": true,
+          "surface": true,
+          "y": 0.8,
+          "h": 0.8,
+          "symKey": "stateroom--100",
+          "origObstacleId": 4
+        }
+      },
+      "transform": {"a": 0, "b": -1, "c": -1, "d": 0, "e": 24, "f": 4.5},
+      "center": {"x": 19.78, "y": 0.24},
+      "meta": {
+        "obstacle": true,
+        "sink": true,
+        "surface": true,
+        "y": 0.8,
+        "h": 0.8,
+        "symKey": "stateroom--100",
+        "origObstacleId": 4
+      }
+    },
+    {
+      "symbolKey": "stateroom--100",
+      "obstacleId": 5,
       "height": 0.7,
       "origPoly": {
         "type": "Polygon",
@@ -8785,7 +8842,7 @@
           "surface": true,
           "y": 0.7,
           "symKey": "stateroom--100",
-          "origObstacleId": 3
+          "origObstacleId": 5
         }
       },
       "transform": {"a": 0, "b": -1, "c": -1, "d": 0, "e": 24, "f": 4.5},
@@ -8796,12 +8853,12 @@
         "surface": true,
         "y": 0.7,
         "symKey": "stateroom--100",
-        "origObstacleId": 3
+        "origObstacleId": 5
       }
     },
     {
       "symbolKey": "stateroom--100",
-      "obstacleId": 4,
+      "obstacleId": 6,
       "height": 0.5,
       "origPoly": {
         "type": "Polygon",
@@ -8819,7 +8876,7 @@
           "y": 0.5,
           "h": 0.3,
           "symKey": "stateroom--100",
-          "origObstacleId": 4
+          "origObstacleId": 6
         }
       },
       "transform": {"a": 0, "b": -1, "c": -1, "d": 0, "e": 24, "f": 4.5},
@@ -8830,7 +8887,7 @@
         "y": 0.5,
         "h": 0.3,
         "symKey": "stateroom--100",
-        "origObstacleId": 4,
+        "origObstacleId": 6,
         "decorIds": [164, 165]
       }
     },
@@ -10788,9 +10845,9 @@
       {"x": 19.2, "y": 0.35},
       {"x": 19.2, "y": 1.9375},
       {"x": 19.8, "y": 1.9375},
-      {"x": 19.8, "y": 1.7675},
-      {"x": 20.3675, "y": 1.7675},
-      {"x": 20.3675, "y": 0.35},
+      {"x": 19.8, "y": 1.7625},
+      {"x": 20.3625, "y": 1.7625},
+      {"x": 20.3625, "y": 0.35},
       {"x": 21.4325, "y": 0.35},
       {"x": 21.4325, "y": 2.6675},
       {"x": 23.1075, "y": 2.6675},
