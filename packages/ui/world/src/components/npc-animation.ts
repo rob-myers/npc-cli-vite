@@ -318,6 +318,12 @@ export class NpcAnimation {
     return this.crouchLevel > 0;
   }
 
+  /** Put down, alive: sinking, or held in a clip until released, e.g. `pacified` or `collapsed` */
+  get putDown() {
+    const key = this.hurt?.key;
+    return key !== undefined && this.dead !== true && (key === hitConfig.sink || onceClips.has(key) === false);
+  }
+
   /** Running: the arms swing furthest */
   get running() {
     return this.moving === true && isRun(this.pose);
@@ -522,13 +528,15 @@ export class NpcAnimation {
     const region = hitConfig.region[part ?? ""];
     if (region === undefined) return null;
     if (this.npc.ignoreHits.has(outcome ?? "hit")) return null;
+    if ((outcome ?? "hit") === "hit") return null; // it only flinches
     const posture = postureOf(clipKeyOf(this.idleClip));
     /** Held down already, e.g. collapsed: they stay so, rather than sink again */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
     const sink = outcome === "down" && posture === "stand" && region === "torso" && held === false;
     if (outcome === "kill" && posture === "stand")
       return deathConfig.die[pushedBack(dir, this.npc.rotation.y) ? "back" : "forward"];
-    return sink ? hitConfig.sink : hitConfig.clips[posture][region];
+    if (sink) return hitConfig.sink;
+    return (hitConfig.next[hitConfig.clips[posture][region]] ?? null) as null | AnimationClipKey; // no pain clip first
   }
 
   /** Off the floor: their corpse's collider gone, the rise's hold let go, back in the crowd on the nearest poly if any */
@@ -1012,7 +1020,7 @@ export class NpcAnimation {
         this.leaveFall(snap);
       }
     }
-    const fade = key !== null ? hitConfig.fadeInSecs : snap ? 0 : undefined;
+    const fade = key !== null ? hitConfig[onceClips.has(key) ? "fadeInSecs" : "holdFadeSecs"] : snap ? 0 : undefined;
     // a clip asked for as they got up blends in from the get-up below: its handover to their rest pose is no fade
     if (asked === undefined) this.setPose(this.restKey, { force: key !== null, fade });
     if (key !== null) this.mixer.existingAction(this.npc.clips[key])?.setEffectiveTimeScale(rate);

@@ -572,7 +572,7 @@ export const talkConfig = { pitch: 0.12, sway: 0.08, hz: 2.5, swayHz: 0.6, easeS
  * A shot armour took jolts them: radians the struck part turns at most, and seconds to that and in all.
  * Each bone it hangs from turns `falloff` as far as the one below.
  */
-export const flinchConfig: FlinchTune = { rad: 0.3, peakSecs: 0.06, secs: 0.45, falloff: 0.5 };
+export const flinchConfig: FlinchTune = { rad: 0.3, peakSecs: 0.06, secs: 0.45, falloff: 0.5, damping: 0.4 };
 
 /** A hit jolts them twice as hard, peaking later. Whilst hurt they stay turned `hold` of the way. An arm turns `arms` as far */
 export const hitFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.6, peakSecs: 0.1, hold: 0.3, arms: 0.4 };
@@ -581,10 +581,14 @@ export const hitFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.6, peakSecs
 export const stepFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.12, peakSecs: 0.05, secs: 0.3 };
 
 export type FlinchTune = {
+  /** Radians a bone turns at its first peak, `peakSecs` after a hit */
   rad: number;
   peakSecs: number;
+  /** Seconds a hold eases in or out over */
   secs: number;
   falloff: number;
+  /** The spring's damping ratio: under `1` it swings past rest and back, lower wobbling longer */
+  damping: number;
   hold?: number;
   /** How far it turns an arm, of `rad`, and what the arm hangs from falls off from that. A full turn takes it into the body */
   arms?: number;
@@ -660,8 +664,8 @@ export const hitConfig = {
   /** Looped until released: every other clip above plays once */
   pacified: ["pacified", "sit_pacified", "lie_pacified"] as ClipKey[],
   /**
-   * What a clip played once goes on to, looped until released: a head shot pacifies, and a body shot collapses one
-   * stood. Any other goes back to rest, or to whatever they were in before
+   * What a put-down goes into, looped until released, by the pain clip that once led there: a head shot pacifies,
+   * and a body shot collapses one stood. Any other plays nothing: they flinch
    */
   next: {
     collapse: "collapsed",
@@ -676,6 +680,8 @@ export const hitConfig = {
   sinkFoot: { back: 0.25, ahead: 0.65, half: 0.3 },
   /** Seconds a hurt clip fades in over, so its first jolt reads */
   fadeInSecs: 0.08,
+  /** Seconds a held one, e.g. `pacified`, fades in over: no pain clip leads into it */
+  holdFadeSecs: 0.35,
 };
 
 /** Killed: how they fall, fit and lie, and get up again — see `w.e.takeHit` */

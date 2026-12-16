@@ -123,6 +123,7 @@ export default function Guns() {
       holstering: new Map(),
       reloading: new Map(),
       inHand: new Map(),
+      drawAfterDown: new Map(),
       swapping: new Set(),
       decide: null,
       pale: false,
@@ -481,6 +482,22 @@ export default function Guns() {
         if (stowing?.stow === true) stowing.then = draw;
         else draw(); // at once, e.g. sat
         return true;
+      },
+      onHurt(npcKey) {
+        const anim = w.n?.[npcKey]?.anim;
+        if (anim === undefined) return;
+        if (anim.dead === true) return void state.drawAfterDown.delete(npcKey);
+        // put down, it goes at once: drawn again once they are up, raised if it was
+        const inHand = state.holds(npcKey) || state.isArmed(npcKey); // sat, only raised
+        if (anim.putDown && state.drawAfterDown.has(npcKey) === false && inHand) {
+          state.drawAfterDown.set(npcKey, state.isArmed(npcKey));
+          state.disarm(npcKey);
+          state.stowAtOnce(npcKey);
+        } else if (anim.hurt === null && state.drawAfterDown.has(npcKey)) {
+          const raised = state.drawAfterDown.get(npcKey) === true;
+          state.drawAfterDown.delete(npcKey);
+          state.unstow(npcKey, raised ? () => state.arm(npcKey) : undefined);
+        }
       },
       syncHand(npcKey) {
         const [was, key] = [state.inHand.get(npcKey), w.e.gunOf(npcKey)?.key];
@@ -1705,6 +1722,7 @@ export default function Guns() {
         else if (e.key === "door-closing") state.doorClosing(e.gdKey);
         // whoever carries one has it in hand: on taking one up, standing up, or arriving
         if (e.key === "carried") state.syncHand(e.npcKey);
+        if (e.key === "npc-hurt") state.onHurt(e.npcKey);
         if (e.key === "carried" || e.key === "npc-do" || e.key === "spawned") state.hold(e.npcKey);
         if (e.key === "spawned" && e.spawns > 1) state.respawned(e.npcKey);
         else if (e.key === "spawned-many") e.npcKeys.forEach(state.hold);
@@ -1921,6 +1939,10 @@ export type State = GunUniforms & {
   choose(npcKey: string, decorKey: string): boolean;
   /** Once the gun in hand is gone, another they carry is holstered */
   syncHand(npcKey: string): void;
+  /** On `npc-hurt`: put down, their gun is put away at once, and drawn again once they are up */
+  onHurt(npcKey: string): void;
+  /** By npcKey: whose gun being put down put away, and whether it was raised — see `onHurt` */
+  drawAfterDown: Map<string, boolean>;
   /** Carried but put away by `stow` */
   isStowed(npcKey: string): boolean;
   /** Puts it away now, unseen at once */

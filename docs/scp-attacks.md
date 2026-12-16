@@ -104,7 +104,7 @@ jsh `act rob touch:kate` does the same touch harmlessly (`touchFace`). Stood, it
 act scp-049-2a attack:kate
 ```
 
-A 049-2 lurches up and claws them (`jsh/world/scp/scp-049.ts`, `clawConfig`): it walks within both radii and `reachGap`, turns to them, and glides so `attack_claw`'s hands land on their chest at `hitSecs`. They take a hit there, a flinch and a hand to the wound, and recover. It emits `npc-clawed`. Paused or killed before it lands, it stops.
+A 049-2 lurches up and claws them (`jsh/world/scp/scp-049.ts`, `clawConfig`): it walks within both radii and `reachGap`, turns to them, and glides so `attack_claw`'s hands land on their chest at `hitSecs`. They take a hit there: a flinch alone, no clip. It emits `npc-clawed`. Paused or killed before it lands, it stops.
 
 ## The maul
 
@@ -156,7 +156,7 @@ act scp-106 attack:kate
 scp-106 slashes them, shoves them through a portal it opens, follows, and comes out of another (`jsh/world/scp/scp-106.ts`, `slashConfig`, `scp106Config`).
 
 - **Where.** It aims at the edge of each clear place within `wallReach` of them (`w.portals.placesNear`), wherever anyone stands, at most 60° off square on (`squareCos`). For each, it may stand `reach` from them opposite it, both ends on the navmesh with a clear line (`standFor`). The nearest push wins, then the shortest walk. It looks at `wallsPerTick` walls a tick. None, it only slashes.
-- **Slash.** A slow backhand, `attack_slash`, by `strikeNow` (`npc-attack.ts`), which the claw shares. Its glide ends on that line, facing along it (`glide`'s `along`). They flinch and clutch. It emits `npc-slashed`. As it lands, the portal opens there.
+- **Slash.** A slow backhand, `attack_slash`, by `strikeNow` (`npc-attack.ts`), which the claw shares. Its glide ends on that line, facing along it (`glide`'s `along`). They flinch. It emits `npc-slashed`. As it lands, the portal opens there.
 - **Shove.** Once they recover, they turn to it, and `shoveNow` with `into` glides onto the same line: pushed along its facing to the portal's edge. Still stumbling (`intoFallAt`), they fall backwards through it (`fallIn`, `docs/portals.md`), unless stopped short by `intoSlack`.
 - **Haul.** Once they lie there, it walks in over them past their head, takes their wrists and hauls them backwards into the dark, both fading (`haulIn`). The portal shuts as it hauls them. Both are lost.
 - **Emerge.** After `pocketSecs` it opens another within `emergeReach`, at least `emergeMin` off, walks out and shuts it. The victim stays lost: `act kate exit:portal-3` brings them out.

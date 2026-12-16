@@ -375,7 +375,9 @@ They become a ghost, and the shot passes through them (`w.npcGhost`, `ghostConfi
 The shot glances off them (`w.npcArmour`, `armourConfig`).
 
 - A ricochet streak leaves where it landed, mirrored about the face of the part it met, with a spray of sparks off that face. A shot at a part's middle takes the face it enters by.
-- They flinch: the struck part, and each bone it hangs from by `falloff` less, turns away from the shot about its joint, easing back over `flinchConfig.secs`. The hips and legs stay, so the feet do.
+- They flinch: the struck part, and each bone it hangs from by `falloff` less, is kicked away from the shot about its joint. The hips and legs stay, so the feet do.
+  - Each bone is an underdamped spring (`damping`): it peaks at `rad` after `peakSecs`, swings a little past rest and settles.
+  - A further hit kicks the springs still moving, so a burst piles up rather than restarting.
 - Every burst of one moment is kept, e.g. a shotgun's rays (`NpcArmour.flash`).
 
 ### A shot at no one
@@ -398,43 +400,34 @@ Fired with no one targeted (`w.guns.fireAlong`), a shot runs straight along the 
 
 ## What a hit does
 
-A `hit`, `down` or `kill` has `w.npc.hit` play a clip on them, once the beam reaches them and no shield or obstacle stops it. It emits `npc-hit`.
+Once the beam reaches them and no shield or obstacle stops it, `w.npc.hit` reacts and emits `npc-hit`. A `hit` plays no clip: they flinch alone, the spring flinch with `hitFlinchConfig` (`hitClipFor` gives `null`). A `down` or `kill` plays a clip.
 
 **Obstacles.** The beam's cast runs from the muzzle at full aim to the part (`arm.sight`). Each tick it stops where it first meets one: at its side, or down through its top or up through its underside (`acrossStop`). Nothing within `partDepth` of the part's middle stops it, e.g. a thigh on its seat. Stopped, it never lands.
 
-The clip depends on the part locked on to, and on whether they stand, sit or lie (`hitConfig` in `const.npc`):
+No pain clip plays: a `down` goes straight into what it puts them in (`hitClipFor`, by `hitConfig.next`), fading in over `holdFadeSecs`. The part locked on to and whether they stand, sit or lie decide which:
 
-| part | stood | sat / lain |
-| --- | --- | --- |
-| head | `pain_head` | `{sit,lie}_pain_head` |
-| chest, stomach, hips | `pain_high` | `{sit,lie}_pain_high` |
-| an arm or leg | `pain_{arm,leg}_{left,right}` | `{sit,lie}_pain_low` |
-
-Its pain clip plays once. After a `hit` they go back to rest, or to what they were in. After a `down` (`hitConfig.next`):
-
-| part | after |
+| part | put down |
 | --- | --- |
 | head | `pacified` (or `{sit,lie}_pacified`) loops |
-| body, stood | `collapse` plays instead of `pain_high` (`hitConfig.sink`), then `collapsed` loops: sat on the floor, slumped, breathing hard |
-| body sat or lain, or a limb | back to rest: `breathe`, `sit` or `lie` |
+| body, stood | `collapse` (`hitConfig.sink`), then `collapsed` loops: sat on the floor, slumped, breathing hard |
+| body sat or lain, or a limb | nothing: they flinch, as a `hit` |
 
-- A head shot's clip ends slumped, so goes straight on.
 - `collapse` (1.65s) is a stunned sway, then the left knee gives and they sink where they stand. It ends on `collapsed`'s first frame, so goes straight on. Their eyes are `scared` from then until released.
 - Put down stood where a corpse lies, so `collapse` would sit them on it (`sinkClear`, `hitConfig.sinkFoot`), they are knocked off it as a shove `down` would along the shot (`knockOff`): they stumble, fall over as the dead do, alive, and lie out cold `downSecs` (3s), eyes shut. Then they get up only as far as sitting (`deathConfig.sitUpSecs`) and sink into `collapsed` (`anim.sitUp`).
-- A hurt clip fades in over `hitConfig.fadeInSecs`, so its first jolt reads.
-- Collapsed, the right forearm lies across the lap, so a gun in hand stays clear of others' feet.
+- A clip played once, e.g. `collapse`, fades in over `hitConfig.fadeInSecs`, so its first jolt reads.
+- Put down, their gun is put away at once, raised or not, sat too (`w.guns.onHurt`, `anim.putDown`). Released, it is drawn again, raised if it was (`drawAfterDown`).
 - Pacified or collapsed lasts until released: `pose npc-0 as:breathe`, or `as:sit` / `as:lie`.
-- Whilst hurt (`anim.hurt`) they can do nothing. A move under way is stopped (it rejects with `hit`), their phaser is lowered, and `move`, `look` and arming are refused.
+- Whilst hurt (`anim.hurt`) they can do nothing. A move under way is stopped (it rejects with `hit`), and `move`, `look` and arming are refused.
 - A shove (`w.e.move`'s `shove`, e.g. jsh `sidestep`) still moves one pacified, or one collapsed. Collapsed, they scoot back-first in `collapsed_drag` (`anim.dragged`), at `dragConfig.speed`, turning as they go.
-- Pain on someone already pacified or collapsed leaves them as they were after.
-  - A stood pain clip never plays on one collapsed (`hitDown`), a head shot's included: they stay down, jolted, a hand on the new wound.
+- A `down` on someone already pacified or collapsed leaves them as they were.
+  - On one collapsed, a stood clip never plays (`hitDown`), a head shot's included: they stay down, jolted, a hand on the new wound.
   - A head shot on someone pacified has no effect, nor does the label, or no part.
 
 ### Where it lands
 
 A hit reacts to its point and its way (`w.npc.hit`'s `impact`, from `strike`).
 
-- **A jolt.** The struck part, and the bones it hangs from, turn away from the shot (`flinch` with `hitFlinchConfig`). Whilst pacified or collapsed they stay turned `hold` of the way. Released, it eases out.
+- **A jolt.** The struck part, and the bones it hangs from, are kicked away from the shot (`flinch` with `hitFlinchConfig`). Whilst pacified or collapsed their springs settle `hold` of the way over, not at rest. Released, they come back.
 - **A hand on the wound** (`npc-clutch.ts`, `clutchConfig`). The left hand, or the right for a left-arm wound, reaches for where it landed, held in that bone's frame (`clutch.wound`), by `reachTo`.
   - On the head or torso (`coreParts`) it goes on the front, or the front half of the side towards the hand, whichever is nearer the wound, never the back. A side point within `sideMin` of the shoulder takes the front instead, else the arm folds up. So a shot in the back is held at the flank or front, and one behind the head at the temple.
   - The face is chosen once a wound (`clutch.face`), else it could flip mid-reach as they move.
@@ -605,7 +598,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/components/use-nearby-npcs.ts` | `w.npc.near`: whom an arm is tested against |
 | `cli/src/jsh/world/core.ts` | jsh `aim`, `fire`, `lower`, `stow`, and a pointing arm's draw-in (`poseUpper`, `isNpcAlong`, `isWallAlong`) |
 | `ui/world/src/components/npc-animation.ts` | crouching (`setCrouch`, `crouchLevel`, `rising`), `headHeight`, the upper clips (`setUpper`, `reswapUpper`, `support`), hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
-| `ui/world/src/components/npc-flinch.ts` | a jolt from a shot, and a hit's held lean (`flinch`, `tickFlinch`) |
+| `ui/world/src/components/npc-flinch.ts` | a spring per bone a shot kicks, and a hit's held lean (`flinch`, `tickFlinch`) |
 | `ui/world/src/components/npc-clutch.ts` | a hand on the wound (`takeClutch`, `tickClutch`) |
 | `ui/world/src/components/NpcGhost.tsx` | ghost: a dot screen, `w.npcGhost` |
 | `ui/world/src/components/NpcArmour.tsx`, `service/armour.ts` | armour: ricochet and sparks, `w.npcArmour` |

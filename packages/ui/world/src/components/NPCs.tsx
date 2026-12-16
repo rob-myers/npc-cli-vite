@@ -34,6 +34,7 @@ import {
   defaultFadeSecs,
   defaultIdleAnimationClipKey,
   fromAnimationClipKey,
+  hitFlinchConfig,
   mirroredClips,
   npcConfig,
   npcMaterialConfig,
@@ -65,6 +66,7 @@ import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
 import { clipKeyOf, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { flinch } from "./npc-flinch";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces, skinCellPartIds, wornBits } from "./npc-material";
@@ -317,6 +319,8 @@ export default function NPCs() {
         if (clip !== null) {
           npc.rejectAll(new Error("hit")); // a move's own catch idles them, onto the clip
           npc.anim.setHurt(clip, impact && dir && { part, at: impact.at.clone(), dir, outcome: impact.outcome });
+        } else if (impact !== undefined && dir !== undefined && npc.ignoreHits.has(impact.outcome) === false) {
+          flinch(npc.anim, part, impact.at, dir, hitFlinchConfig); // a hit plays no clip
         }
         w.events.next({ key: "npc-hit", npcKey, part, clip });
       },
