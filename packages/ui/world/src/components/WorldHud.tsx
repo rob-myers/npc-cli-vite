@@ -493,7 +493,9 @@ export default function WorldHud() {
             slotSizeClass(big, column),
             opts.active === true && opts.plain !== true && "bg-yellow-200/10 ring-1 ring-yellow-200/25",
             opts.had === false && "*:opacity-25",
+            opts.className,
           )}
+          style={opts.style}
           data-menu={opts.menu?.length ? "" : undefined}
           // the canvas keeps the focus: Enter there unpauses, and would press this again too
           onMouseDown={(e) => e.preventDefault()}
@@ -805,7 +807,7 @@ export default function WorldHud() {
               )}
               {ammoOrder
                 .filter((ammo) => (spares[ammo] ?? 0) > 0)
-                .map((ammo, i) => {
+                .map((ammo, i, kinds) => {
                   const count = Math.floor(spares[ammo] ?? 0);
                   return slot(
                     3 + state.getItems().length + i,
@@ -814,6 +816,9 @@ export default function WorldHud() {
                       had: true,
                       active: false,
                       plain: true,
+                      // stacked, each tucked behind the one before: every count stays in view
+                      className: i > 0 ? (column ? "-mt-7" : "-ml-7") : undefined,
+                      style: { zIndex: kinds.length - i },
                       menu: [
                         {
                           label: `drop ${count} ${ammo}`,
@@ -823,7 +828,7 @@ export default function WorldHud() {
                     },
                     <>
                       <AmmoIcon ammo={ammo} />
-                      <span className={countBadgeClass}>{count}</span>
+                      <span className={ammoBadgeClass}>{count}</span>
                     </>,
                   );
                 })}
@@ -1301,6 +1306,8 @@ const rowClass = tw("pointer-events-none relative mx-auto flex max-w-full");
 const countBadgeClass = tw(
   "absolute right-1 bottom-3 rounded bg-on-background p-0.5 text-xs font-bold leading-3 text-background",
 );
+/** Spare ammo's count, inverted beside its faint rounds */
+const ammoBadgeClass = cn(countBadgeClass, "bg-background text-on-background");
 /** Its slots, scrolled sideways once they outgrow a narrow World; padded, else the scroll clips a slot's ring */
 const itemsClass = tw("pointer-events-none flex min-w-0 overflow-x-auto p-1 [scrollbar-width:none]");
 /** The bar as a column on either side */
@@ -1376,7 +1383,7 @@ const iconScale: Record<"psi" | "keychain" | ItemKind, number> = {
   shotgun: 0.7,
   rifle: 0.7,
   lightning: 0.7,
-  ammo: 0.7,
+  ammo: 0.55,
   keychain: 0.7,
   book: 0.6,
   box: 0.7,
@@ -1396,10 +1403,29 @@ const iconClass = cn("aspect-square", iconShadow);
 /** A kind of spare ammo, as a few of its rounds stood side by side, each part shaded as a cylinder */
 const AmmoIcon = memo(function AmmoIcon({ ammo }: { ammo: AmmoKind }) {
   const { xs, w } = ammoLayout[ammo];
+  const rounds = xs.map((x) => ({ x, parts: roundParts(ammo, x, w) }));
   return (
-    <svg className={iconClass} style={iconStyle("ammo")} viewBox="0 0 64 64" aria-label={`${ammo} ammo`}>
-      {xs.map((x, i) =>
-        roundParts(ammo, x, w).map(({ d, fill: [base, light, dark] }, j) => {
+    <svg
+      className={cn(iconClass, "opacity-70")}
+      style={iconStyle("ammo")}
+      viewBox="0 0 64 64"
+      aria-label={`${ammo} ammo`}
+    >
+      {/* stroked thick beneath, as a gun's icon is: a light outline round the whole */}
+      {rounds.map(({ parts }, i) =>
+        parts.map(({ d }, j) => (
+          <path
+            key={`outline-${i}-${j}`}
+            d={d}
+            fill="none"
+            stroke={gunIconConfig.outline}
+            strokeWidth={gunIconConfig.outlineWidth}
+            strokeLinejoin="round"
+          />
+        )),
+      )}
+      {rounds.map(({ x, parts }, i) =>
+        parts.map(({ d, fill: [base, light, dark] }, j) => {
           const id = `hud-ammo-${ammo.replace(/\W/g, "")}-${i}-${j}`;
           return (
             <g key={id}>
@@ -1411,7 +1437,7 @@ const AmmoIcon = memo(function AmmoIcon({ ammo }: { ammo: AmmoKind }) {
                 <rect x={x + w * 0.14} y="0" width={w * 0.2} height="64" fill={light} />
                 <rect x={x + w * 0.74} y="0" width={w * 0.26} height="64" fill={dark} />
               </g>
-              <path d={d} fill="none" stroke="#16191d" strokeWidth="1.2" strokeLinejoin="round" />
+              <path d={d} fill="none" stroke={gunColors.iconEdge} strokeWidth={gunIconConfig.edgeWidth} />
             </g>
           );
         }),
@@ -1824,6 +1850,8 @@ type SlotOpts = {
   menu?: SlotMenuItem[];
   /** What a long press does, by mouse or touch, in place of touch opening the menu */
   onLong?: () => void;
+  className?: string;
+  style?: React.CSSProperties;
 };
 
 export type State = {
