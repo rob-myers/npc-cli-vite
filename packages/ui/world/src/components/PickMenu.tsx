@@ -430,7 +430,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
         </div>
         {collapsed === false && (
           <div className="flex flex-col items-start gap-1">
-            {npcMenu && <NpcRows npcKey={target.npcKey} touch={touch} />}
+            {npcMenu && <NpcRows menuKey={menuKey} npcKey={target.npcKey} touch={touch} />}
             {"decorKey" in target && <DecorRows decorKey={target.decorKey} />}
             {"gdKey" in target && target.gdKey !== undefined && <DoorRows gdKey={target.gdKey} touch={touch} />}
           </div>
@@ -441,7 +441,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
 });
 
 /** `touch` renders their menu again, the change announced or not, e.g. a gift */
-function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
+function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; touch(): void }) {
   const w = useContext(WorldContext);
   const npc = w.n?.[npcKey];
   if (npc === undefined) return null;
@@ -539,7 +539,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
             touch();
           }}
         />
-        <NpcActions actions={actions} badges={badges} touch={touch} />
+        <NpcActions menuKey={menuKey} actions={actions} badges={badges} touch={touch} />
         <Tip content="revive" side="left">
           <Button
             aria-label="revive"
@@ -604,7 +604,17 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
 }
 
 /** One-off actions, then badges that toggle, the popup kept open for them */
-function NpcActions({ actions, badges, touch }: { actions: Badge[]; badges: Badge[]; touch(): void }) {
+function NpcActions({
+  menuKey,
+  actions,
+  badges,
+  touch,
+}: {
+  menuKey: string;
+  actions: Badge[];
+  badges: Badge[];
+  touch(): void;
+}) {
   const w = useContext(WorldContext);
   const [open, setOpen] = useState(false);
   const press = useRef({ timer: 0, long: false }).current;
@@ -660,7 +670,8 @@ function NpcActions({ actions, badges, touch }: { actions: Badge[]; badges: Badg
         actions
         <CaretDownIcon className="size-3 text-white/50" />
       </BaseMenu.Trigger>
-      <BaseMenu.Portal container={w.rootEl}>
+      {/* inside its menu, so it moves with it */}
+      <BaseMenu.Portal container={w.pickMenu.menus.get(menuKey)?.el ?? w.rootEl}>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
           <BaseMenu.Popup className="pointer-events-auto select-none rounded border border-white/20 bg-black/80 py-1 font-mono text-[11px] text-white shadow-lg outline-none">
             {actions.map(item)}
