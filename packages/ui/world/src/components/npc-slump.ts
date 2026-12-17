@@ -15,6 +15,8 @@ export const newSlump = () => ({
   back: false,
   /** Slumped back, metres to the wall behind the seat, once cast: `null` for none near */
   wall: null as null | number,
+  /** Slumped back, metres of seat behind them, once cast */
+  seat: 0,
   bones: [] as TurnedBone[],
   hips: newMovedBone(),
   /** Their whole body, slid back against that wall, and how far it is, eased: at once as the shot lands */
@@ -36,15 +38,18 @@ export function pushSlump(anim: NpcAnimation, dir: THREE.Vector3) {
   s.back = -dir.x * Math.sin(ry) - dir.z * Math.cos(ry) < deathConfig.slump.backCos * dir.length();
   s.since = 0;
   s.wall = null;
+  s.seat = 0;
   s.varied = s.varied.map(() => 1 + deathConfig.slump.vary * (anim.w.gameTime.random() * 2 - 1));
   if (s.back === false) return;
-  // the wall behind them, found as the jolt is held, before they slump
+  // the wall or window behind them, found as the jolt is held, before they slump
   const { x, y } = anim.npc.point;
   const to = { x: x + Math.sin(ry) * 1.5, y: y + Math.cos(ry) * 1.5 };
   void anim.w.e
-    .raycast({ x, y }, to)
+    .raycast({ x, y }, to, { offMap: true })
     .then((cast) => {
-      if (s.since < deathConfig.slump.holdSecs) s.wall = cast.hit && Math.hypot(cast.hit.x - x, cast.hit.y - y);
+      if (s.since >= deathConfig.slump.holdSecs) return;
+      s.wall = cast.window ?? (cast.hit && Math.hypot(cast.hit.x - x, cast.hit.y - y));
+      s.seat = cast.obstacles.find((o) => o.dist === 0)?.leave ?? 0; // the seat they sit on
     })
     .catch(() => {});
 }
@@ -74,7 +79,7 @@ export function tickSlump(anim: NpcAnimation, delta: number) {
   const hipBone = group.getObjectByName("hips");
   if (hipBone !== undefined) moveBone(s.hips, hipBone, tmpBy.copy(ahead).multiplyScalar(-level * hips));
   /** Slouched back, the pelvis tips back and the back rounds over it: as far as the wall behind lets them */
-  const [share, push] = s.back === true ? againstWall(s.wall) : [1, 0];
+  const [share, push] = s.back === true ? againstWall(s.wall, s.seat ?? 0) : [1, 0];
   if (pelvis !== 0) turnBone(s.bones, group.getObjectByName("hips"), right, level * share * back * pelvis);
   if (push > 0) {
     // slammed back against the wall at once, their legs coming up off the seat's front
@@ -107,13 +112,13 @@ export function undoSlump(anim: NpcAnimation) {
 }
 
 /**
- * Slouched back against a wall `wall` metres behind the seat: the share of the recline, and the metres they slide back so
- * their back meets it. Nearer, they recline less instead. No wall near, as they are
+ * Slouched back against a wall `wall` metres behind the seat: the share of the recline, and the metres they slide back
+ * towards it, never off the `seat` metres behind them. Nearer, they recline less instead. No wall near, as they are
  */
-function againstWall(wall: null | number): [number, number] {
+function againstWall(wall: null | number, seat: number): [number, number] {
   if (wall === null) return [1, 0];
-  const { lean, depth, pushMax } = deathConfig.slump.wall;
-  if (wall - depth >= lean) return [1, Math.min(pushMax, wall - depth - lean)];
+  const { lean, depth, pushMax, onSeat } = deathConfig.slump.wall;
+  if (wall - depth >= lean) return [1, Math.max(0, Math.min(pushMax, wall - depth - lean, seat - onSeat))];
   return [THREE.MathUtils.clamp((wall - depth) / lean, 0, 1), 0];
 }
 

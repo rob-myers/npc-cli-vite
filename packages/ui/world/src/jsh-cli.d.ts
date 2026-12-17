@@ -530,6 +530,8 @@ declare namespace JshCli {
     windows: number;
     /** Metres from its start to where a hull window first lets it out of the ship, which stops it not */
     out: null | number;
+    /** Metres from its start to the first window it passed, which stops it not */
+    window: null | number;
     /** Asked for by the rays overlay */
     debug?: RaycastDebug;
   };

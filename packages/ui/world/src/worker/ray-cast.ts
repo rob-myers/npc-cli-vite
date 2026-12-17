@@ -116,6 +116,8 @@ function raycast({ src, dst, grKey, debug }: WW.GetRaycasts["casts"][number]): J
   let hitDoor: null | Geomorph.GmDoorKey = null;
   /** Where along it a hull window first lets it out of the ship */
   let out: null | number = null;
+  /** Where along it the first window is */
+  let firstWindow: null | number = null;
   let windows = 0;
   const passed: Geomorph.GmDoorKey[] = [];
   const rooms: Geomorph.GmRoomKey[] = [grKey];
@@ -131,6 +133,7 @@ function raycast({ src, dst, grKey, debug }: WW.GetRaycasts["casts"][number]): J
     }
     if (o.kind === "window") {
       windows++;
+      firstWindow ??= lambda;
       if (statics.windows[o.id].grKeys.includes(null)) out ??= lambda;
       const next = nextRoom(statics.windows[o.id].grKeys, rooms);
       if (next !== null) rooms.push(next);
@@ -182,6 +185,7 @@ function raycast({ src, dst, grKey, debug }: WW.GetRaycasts["casts"][number]): J
     rooms,
     windows,
     out: out === null || out > stop ? null : out * length,
+    window: firstWindow === null ? null : firstWindow * length,
     shields: shieldsPassed(src, dst, stop),
     obstacles: obstacles.sort((a, b) => a.dist - b.dist),
     decor: decor.sort((a, b) => a.dist - b.dist),
