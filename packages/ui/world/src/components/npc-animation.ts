@@ -1529,6 +1529,7 @@ export class NpcAnimation {
     tickFall(this);
     tickSettle(this);
     centreHeld(this);
+    this.putBackArm(this.clutch?.side ?? "left", this.clutch); // first, as it writes last
     undoFlinch(this);
     undoWounded(this); // after the flinch's, as it writes before
     undoSlump(this);
@@ -1542,8 +1543,7 @@ export class NpcAnimation {
     putBack(this.blade.stomach);
     putBack(this.square?.stomach ?? null); // after the blade's, as it writes before
     this.putBackArm("left", this.support);
-    this.putBackArm(this.clutch?.side ?? "left", this.clutch);
-    this.putBackArm("right", this.recoil); // after the clutch's, as it writes after
+    this.putBackArm("right", this.recoil);
     undoOverBody(this.overBody);
     this.tickLieLook(delta);
     this.tickSquare(delta);
