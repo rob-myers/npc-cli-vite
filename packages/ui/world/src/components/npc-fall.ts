@@ -229,15 +229,19 @@ export const mirrorOf = new Map(Object.entries(mirroredClips).map(([to, from]) =
 /** Clips a shot's fall is fitted to, and their mirrors, which a fall plays either at random */
 export const fittedDieClips = new Set(Object.values(deathConfig.die).flatMap((key) => [key, mirrorOf.get(key) ?? key]));
 
-/** Each limp death by the clip whose path it falls along — see `deathConfig.limp` */
-const limpOf = new Map(Object.entries(deathConfig.limp).map(([from, to]) => [to, from as AnimationClipKey]));
+/** Each limp or robot death by the clip whose path it falls along — see `deathConfig.limp`, `deathConfig.robotDie` */
+const pathOf = new Map(
+  [deathConfig.limp, deathConfig.robotDie].flatMap((swaps) =>
+    Object.entries(swaps).map(([from, to]) => [to as AnimationClipKey, from as AnimationClipKey]),
+  ),
+);
 
 /** Clips they fall dead by, those played by hand included */
 export const dieClips = new Set([
   ...fittedDieClips,
   deathConfig.sitDie,
   mirrorOf.get(deathConfig.sitDie) ?? deathConfig.sitDie,
-  ...(Object.values(deathConfig.limp) as AnimationClipKey[]),
+  ...pathOf.keys(),
   ...(Object.keys(deathConfig.byHand) as AnimationClipKey[]).flatMap((key) => [key, mirrorOf.get(key) ?? key]),
 ]);
 
@@ -483,7 +487,7 @@ export function rootAt(clip: THREE.AnimationClip, secs: number, out: THREE.Vecto
 
 /** Which way a die clip falls, mirrored or not */
 function sideOf(key: AnimationClipKey): FallSide {
-  const fell = limpOf.get(key) ?? key;
+  const fell = pathOf.get(key) ?? key;
   return fell === deathConfig.die.back || fell === mirrorOf.get(deathConfig.die.back) ? "back" : "forward";
 }
 

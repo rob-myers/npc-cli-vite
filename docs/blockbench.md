@@ -123,6 +123,13 @@ Each starts from `sit`'s first frame. The World glides them off the seat as each
 - `sit_spring_off`: 0.4s to `crouch_half`'s first frame. A lean and a low lunge off the seat, the knees out. Shot off it (jsh `trauma`).
 - `sit_die_back`: 0.83s to `die_back`'s last frame, a death, quick as a real fall. A jolt back, then over backwards off the seat, the legs rising, landing on the back. Seats have no backs, only tops, so nothing is passed through. Its mirror is made at load. Its posture is `stand` too.
 
+## Robots
+
+A robot's death and get-up, each mirrored at load. Their keys are linear, so the joints read as locked.
+
+- `robot_die_back`, `robot_die_forward`: 1.625s from `breathe`'s first frame to `die_back`'s or `die_forward`'s last. A jolt, the joints locking with a tremble, then a stiff topple pivoting at the heels (forward, after one stiff step), a clank with a rebound, one twitch, and slack.
+- `robot_get_up_back`, `robot_get_up_forward`: 2.5s from that death's last frame to `breathe`'s first. Still, two boot jolts, the body locked straight, then a rigid swing up about the heels, overshooting a little, and a look either way.
+
 ## Mirrored clips
 
 Some clips are made at load by mirroring another, so they are in neither the `.bbmodel` nor the glTF. `mirroredClips` in `const.npc.ts` lists each by the clip it mirrors, and `NPCs` builds them with `mirrorClip` (`service/clips.ts`).

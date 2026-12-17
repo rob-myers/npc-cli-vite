@@ -73,7 +73,15 @@ import { centreHeld, tickHeld } from "./npc-pair";
 import { pushSlump, type Slump, tickSlump, undoSlump } from "./npc-slump";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
 import { type Palm, tickPalm } from "./npc-touch-face";
-import { limpScale, newWoundPose, tickWounded, undoWounded, type WoundPose, woundCrouches } from "./npc-wounded";
+import {
+  limpScale,
+  newWoundPose,
+  robotic,
+  tickWounded,
+  undoWounded,
+  type WoundPose,
+  woundCrouches,
+} from "./npc-wounded";
 
 const emptyMixer = new THREE.AnimationMixer({} as THREE.Object3D);
 /** Stands in until the gltf loads, and for a clip it lacks */
@@ -1033,6 +1041,7 @@ export class NpcAnimation {
       [key, turn, slide] = fitDeath(this, key, impact?.dir);
       if (Math.random() < 0.5) key = mirrorOf.get(key) ?? key; // either way round
       if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
+      else if (robotic(this.npc)) key = deathConfig.robotDie[key] ?? key;
     } else if (key === deathConfig.sitDie) {
       if (Math.random() < 0.5) key = mirrorOf.get(key) ?? key; // either way round
       const spot = seatFallSpot(this); // slid back as they fall, landing on the navmesh
