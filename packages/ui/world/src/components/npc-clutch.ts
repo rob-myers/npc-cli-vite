@@ -73,7 +73,10 @@ export function tickClutch(c: Clutch, anim: NpcAnimation, delta: number) {
     /** On its side towards the hand, in its front half */
     const onSide = tmpOut.set(side + own * off, y, THREE.MathUtils.clamp(p.z, min.z + palm, (min.z + max.z) / 2));
     // the side is taken when nearer the wound, unless the hand would fold up under the shoulder
-    c.face ??= Math.abs(p.x - side) < Math.abs(p.z - min.z) && onSide.distanceTo(near) >= sideMin ? "side" : "front";
+    /** The head, or a torso wound in its front half: reaching back for the torso's flank wings the elbow up */
+    const ahead = bone.name === "head" || p.z <= (min.z + max.z) / 2;
+    c.face ??=
+      ahead && Math.abs(p.x - side) < Math.abs(p.z - min.z) && onSide.distanceTo(near) >= sideMin ? "side" : "front";
     if (c.face === "side") p.copy(onSide);
     else p.set(THREE.MathUtils.clamp(p.x, min.x + palm, max.x - palm), y, min.z - off);
     at.copy(bone.localToWorld(p));
