@@ -113,8 +113,9 @@ export function tickFall(anim: NpcAnimation) {
     f.landed = true;
     anim.w.events.next({ key: "npc-fell", npcKey: npc.key });
   }
-  const by = f.rising === undefined ? deathConfig.fitBy : 1;
-  const u = Math.min(1, hurt.secs / (npc.clips[hurt.key].duration * by));
+  const secs = npc.clips[hurt.key].duration * (f.rising === undefined ? deathConfig.fitBy : 1);
+  /** Done at once for a clip not loaded, whose stand-in lasts no time */
+  const u = secs > 0 ? Math.min(1, hurt.secs / secs) : 1;
   const slide = u * u * (3 - 2 * u);
   npc.rotation.y = f.ry + slide * f.turn;
   if (f.fromY) npc.position.y = f.fromY * (1 - slide);
