@@ -813,10 +813,23 @@ export const deathConfig = {
     chest: 0.35,
     head: 0.1,
     hips: 0.08,
+    pelvis: 0,
+    /** Pushed back past `backCos`, e.g. shot from the front, they slouch back instead: the pelvis tipped back, the head dropped forwards. The hips stay put, as the thighs hang from the root */
+    backCos: -0.3,
+    back: { pelvis: -0.6, stomach: 0.1, chest: 0.15, head: 0.45, hips: 0, side: 0.1, headSide: 0.15 },
+    /** Slouched back, pushed against the wall behind: metres their back leans behind their hips, its half-depth, and the most they slide */
+    wall: { lean: 0.18, depth: 0.12, pushMax: 0.4 },
+    /** Seconds the shot slams them back, and radians their thighs and shins lift as it does, clearing the seat's front.
+     * Slumped, the share of that lift left as their legs go limp, and radians their knees fall apart */
+    kick: { secs: 0.15, thighs: -0.6, shins: -0.4, settle: 0.5, splay: 0.25 },
     /** Leaning the way the shot pushed them: the chest so far, the head further. Square on, at random up to `sideRandom` */
     side: 0.3,
-    headSide: 0.35,
+    headSide: 0.5,
     sideRandom: 0.4,
+    /** The least share of that lean, so a body never slumps symmetric */
+    sideMin: 0.6,
+    /** The share each death's amounts vary by, at random (`w.gameTime.random`, so `lockstep` repeats it) */
+    vary: 0.25,
   },
 };
 
