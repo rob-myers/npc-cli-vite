@@ -64,6 +64,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       keyedStep: new Map(),
       litRooms: new Map(),
       movesBegun: new WeakMap(),
+      moving: new Set(),
       pendingMoves: new WeakMap(),
       pausedMoves: new Map(),
       timers: new Set(),
@@ -779,6 +780,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
           case "removed-npcs": {
             for (const npcKey of e.npcKeys) {
+              state.moving.delete(npcKey);
               const gmRoomId = w.npc.npcToRoom.get(npcKey);
               if (gmRoomId !== undefined) {
                 w.npc.npcToRoom.delete(npcKey);
@@ -1019,7 +1021,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-overlap":
             state.shuffleClear(e.npcKey, e.otherKey);
             break;
+          case "stopped-moving":
+            state.moving.delete(e.npcKey);
+            break;
           case "started-moving": {
+            state.moving.add(e.npcKey);
             const nearbyGdKeys = state.npcToDoors[e.npcKey]?.nearby ?? noDoors;
             const npcIntention = nearbyGdKeys.size > 0 ? npc.getCornersPath() : null;
             for (const gdKey of nearbyGdKeys) {
@@ -1073,7 +1079,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "speech":
           case "speech-heard":
           case "speech-repeat":
-          case "stopped-moving":
           case "talk-ask":
           case "talk-bye":
           case "talk-choose":
@@ -2230,6 +2235,8 @@ export type State = {
    * Not `last.dst`, which `moveOntoDoable` points back at the doable whilst it walks them beside it
    */
   movesBegun: WeakMap<Npc, number>;
+  /** Those moving, by npcKey, as `started-moving` and `stopped-moving` go out: so none need look through every npc */
+  moving: Set<string>;
   /**
    * Each npc's count of unsettled `move`s. A move onto a doable counts its walk up to it too.
    * A move outlasts `isMoving()`, e.g. through a fade or a look.

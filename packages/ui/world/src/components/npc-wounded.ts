@@ -13,8 +13,10 @@ export const newWoundPose = () => ({
   bones: [] as TurnedBone[],
   /** How far the wound's side bears their weight as they walk — see `limpOf` */
   limp: 0,
-  /** How much of the sideways curl there is room for, eased — see `besideOf` */
-  room: 1,
+  /** How bent they are, eased: `1` as the wound has them, `0` straightened for someone near — see `rollOf` */
+  bent: 1,
+  /** Game seconds until which they stay straight, e.g. a walker coming — see `straighten` */
+  straightUntil: 0,
   /** The wound's side's arm, lowered at the shoulder this tick */
   shoulder: newMovedBone(),
   /** A wounded arm, held across their belly — see `cradle` */
@@ -36,7 +38,7 @@ type Cradle = ReturnType<typeof newCradle>;
 /** Hangs the head and heaves the chest, after the mixer and the head's look. Eases out once healed, dead or down */
 export function tickWounded(anim: NpcAnimation, delta: number) {
   let p = (anim.woundPose ??= newWoundPose());
-  if (p.cradle === undefined) p = anim.woundPose = { ...newWoundPose(), ...p }; // made before a hot reload
+  if (p.bent === undefined) p = anim.woundPose = { ...newWoundPose(), ...p }; // made before a hot reload
   const on = anim.wounded && anim.dead !== true && anim.fall == null;
   if (on) recrouch(anim);
   p.level = THREE.MathUtils.clamp(p.level + (on ? delta : -delta) / woundConfig.easeSecs, 0, 1);
@@ -44,7 +46,7 @@ export function tickWounded(anim: NpcAnimation, delta: number) {
   breathe(p, delta);
   // worked out every other tick, the last turns kept in between: a breath is slow enough not to show it
   if ((p.odd = p.odd !== true)) return reapply(p);
-  poseWounded(anim, p, anim.npc.group, delta);
+  poseWounded(anim, p, anim.npc.group, 2 * delta); // the time since it last posed
   anim.w.r3f?.invalidate();
 }
 
@@ -58,7 +60,7 @@ function breathe(p: WoundPose, delta: number) {
 
 /** The head hung, the torso hunched and curled towards the wound as they breathe, the shoulder on its side slumped */
 function poseWounded(anim: NpcAnimation, p: WoundPose, group: THREE.Object3D, delta: number) {
-  const { droop, hunch, heave, bob, fold, shoulderDrop, stomachShare: share } = woundConfig;
+  const { droop, heave, bob, shoulderDrop, stomachShare: share } = woundConfig;
   /** `1` breathing in, `0` out */
   const breath = 0.5 - 0.5 * Math.cos(p.phase);
   const level = p.level * p.level * (3 - 2 * p.level);
@@ -67,9 +69,8 @@ function poseWounded(anim: NpcAnimation, p: WoundPose, group: THREE.Object3D, de
   /** `-1` the wound on their left, `1` their right, `0` their middle */
   const side = sideOf(anim, right);
   p.limp = anim.moving ? limpOf(anim, side) : 0;
-  // forwards is positive: the chest straightens as they breathe in, the head bobbing
-  const chest = level * (hunch + fold * Math.abs(side) - heave * breath);
   const roll = rollOf(anim, p, right, side, level, delta);
+  const chest = level * (chestOf(p.bent, side) - heave * breath);
   // the stomach first, its share, then the chest the rest over it: the torso curves, rather than bending at one seam
   turnBone(p.bones, group.getObjectByName("stomach"), right, chest * share, ahead, roll * share);
   turnBone(p.bones, group.getObjectByName("chest"), right, chest * (1 - share), ahead, roll * (1 - share));
@@ -109,14 +110,34 @@ function recrouch(anim: NpcAnimation) {
   if ((anim.moving || anim.pose === anim.restKey) && anim.w.npc.npcToDoable[anim.npc.key] == null) anim.setCrouch(1);
 }
 
+/**
+ * Radians the chest turns forwards: hunched, and folded over the wound's `side`. Straightened (`bent` `0`), some hunch
+ * is kept, so they still read as wounded, and it turns back against a crouch's own lean
+ */
+function chestOf(bent: number, side: number) {
+  const { hunch, fold, straightBack, straightKeeps } = woundConfig;
+  const hunched = hunch * (straightKeeps + (1 - straightKeeps) * bent);
+  return hunched + fold * Math.abs(side) * bent - straightBack * (1 - bent);
+}
+
 /** How far they lean towards the wound's `side`: its curl, and the limp's lean whilst that foot is down. Eased out beside someone */
 function rollOf(anim: NpcAnimation, p: WoundPose, right: THREE.Vector3, side: number, level: number, delta: number) {
-  const { curl, limpLean, easeSecs } = woundConfig;
+  const { curl, limpLean, easeSecs, straightenSecs } = woundConfig;
   const lean = Math.max(0, p.limp) * limpLean * Math.sign(side);
-  // sat or lain beside someone, e.g. on a sofa, they curl only forwards: sideways they would lean into them
-  const room = anim.posture === "stand" || besideOf(anim, right, side) === false ? 1 : 0;
-  p.room += (room - p.room) * (1 - Math.exp(-delta / easeSecs));
-  return level * p.room * (curl * side + lean);
+  // someone beside them on the wound's side, before them, or coming: they straighten, not leaning into them
+  const near = anim.w.gameTime.now() < p.straightUntil || anim.w.npc.whoStandsInBox(anim.npc, "passer") !== undefined;
+  const bent = near || besideOf(anim, right, side) ? 0 : 1;
+  /** Straightened at once, else a walker meets their head first. Curled again slowly */
+  const secs = bent < p.bent ? straightenSecs : easeSecs;
+  p.bent += (bent - p.bent) * (1 - Math.exp(-delta / secs));
+  return level * p.bent * (curl * side + lean);
+}
+
+/** Whilst wounded, they stay straight for `secs` of game time, e.g. a walker coming at them */
+export function straighten(npc: NpcAnimation["npc"], secs: number) {
+  const p = npc.anim.woundPose;
+  if (npc.anim.wounded && p !== undefined)
+    p.straightUntil = Math.max(p.straightUntil ?? 0, npc.w.gameTime.now() + secs);
 }
 
 /** Puts back what it last wrote, unless something has written over it since */
@@ -197,15 +218,26 @@ function limpOf(anim: NpcAnimation, side: number) {
   return THREE.MathUtils.clamp(down, -1, 1) * (leg ? 1 : woundConfig.armLimp);
 }
 
-/** Whether another npc in their room is within `besideMetres` on the wound's side */
+/** Whether another npc in their room is within `besideMetres` on the wound's side, now or `besideLeadSecs` on */
 function besideOf(anim: NpcAnimation, right: THREE.Vector3, side: number) {
   const room = side === 0 ? undefined : anim.w.npc.npcToRoom.get(anim.npc.key);
   if (room === undefined) return false;
-  const { x, z } = anim.npc.position;
-  return anim.w.npc.near.inRooms([room], anim.npc.key, tmpNear).some((other) => {
-    const [dx, dz] = [other.position.x - x, other.position.z - z];
-    return Math.hypot(dx, dz) < woundConfig.besideMetres && (dx * right.x + dz * right.z) * side > 0;
-  });
+  const { besideMetres: m, besideLeadSecs: t } = woundConfig;
+  const { position: at, agent } = anim.npc;
+  const [ux, , uz] = agent?.velocity ?? still;
+  tmpRooms[0] = room;
+  for (const other of anim.w.npc.near.inRooms(tmpRooms, anim.npc.key, tmpNear)) {
+    const [vx, , vz] = other.agent?.velocity ?? still;
+    const dx = other.position.x - at.x;
+    const dz = other.position.z - at.z;
+    if (onSide(dx, dz, right, side, m) || onSide(dx + (vx - ux) * t, dz + (vz - uz) * t, right, side, m)) return true;
+  }
+  return false;
+}
+
+/** Whether `(x, z)` off them is within `m` metres, on the wound's side */
+function onSide(x: number, z: number, right: THREE.Vector3, side: number, m: number) {
+  return x * x + z * z < m * m && (x * right.x + z * right.z) * side > 0;
 }
 
 /** How far to one side of their middle the wound is, from `-1` (left) to `1` (right) */
@@ -253,6 +285,8 @@ export type TurnedBone = {
   turn: THREE.Quaternion;
 };
 
+const still = [0, 0, 0];
+const tmpRooms: { gmId: number; roomId: number }[] = [];
 const tmpAhead = new THREE.Vector3();
 const tmpAt = new THREE.Vector3();
 const tmpBy = new THREE.Vector3();

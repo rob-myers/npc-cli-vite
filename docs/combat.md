@@ -323,7 +323,11 @@ A `wounded` hit flinches and staggers as a `hit` does, then lasts (`anim.setWoun
 - A hand stays on the wound, on the move too (`npc-clutch.ts`).
 - Their head hangs and their chest heaves as they breathe, panting at first and settling over `settleSecs` (`npc-wounded.ts`, `woundConfig`). Written after the mixer and the head's look, so a look still turns the head, lower.
 - A wounded arm, if free, is cradled: its hand held forward over the belly, its elbow out, for the other hand to clutch (`cradle`, `woundConfig.cradle`). Hanging, the curl towards the wound swung it into their legs. It is put back each tick even once eased out, so it never sticks.
-- Lopsided, so it reads as a wound rather than fatigue: the chest curls towards the wound's side and folds over it (`curl`, `fold`), and that side's arm drops at the shoulder (`shoulderDrop`), by how far off their middle it is (`curlFrom`). Sat or lain with someone within `besideMetres` on the wound's side, e.g. beside them on a sofa, they curl forwards alone, eased. Standing, a full curl moves the head about 0.29m sideways, and crowd radii let middles be 0.4m apart, so it can touch someone close on that side. Rare enough to leave.
+- Lopsided, so it reads as a wound rather than fatigue: the chest curls towards the wound's side and folds over it (`curl`, `fold`), and that side's arm drops at the shoulder (`shoulderDrop`), by how far off their middle it is (`curlFrom`). A full curl moves the head about 0.29m sideways.
+- **Straightening.** They straighten for someone near: out of the sideways curl and most of the hunch, keeping `straightKeeps` of it and their head hung so they still read as wounded, and back `straightBack` against a crouch's own lean (`woundPose.bent`, `rollOf`). In `straightenSecs` (0.15s), curling again over `easeSecs`. Someone near is:
+  - within `besideMetres` (0.8m) on the wound's side, now or `besideLeadSecs` (0.5s) on by their velocity, stood, sat or lain;
+  - in their `passer` box, before them (jsh `dodgem`);
+  - a walker jsh `sidestep` sees on course for them, or one in a sighting of jsh `separate`, each calling `straighten` (`@npc-cli/ui__world/actions`) early enough.
 - It is saved with the map (`PersistedNpc.wounded`: the bone, where on it, its way). `npc.revive()` heals them.
 
 ## Deciding outcomes

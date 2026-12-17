@@ -649,7 +649,13 @@ export const woundConfig = {
   curlFrom: 0.15,
   /** The stomach's share of the chest's turn, so the torso curves and its two boxes stay together */
   stomachShare: 0.5,
-  /** Sat or lain, metres within which someone on the wound's side stops the sideways curl, e.g. beside them on a sofa */
+  /** Straightened for someone near: radians back the torso turns against a crouch's own lean, and the share of the hunch kept */
+  straightBack: 0.15,
+  straightKeeps: 0.5,
+  /** Seconds the sideways curl takes to straighten for someone beside them, and seconds ahead a walker counts */
+  straightenSecs: 0.15,
+  besideLeadSecs: 0.5,
+  /** Metres within which someone on the wound's side stops the sideways curl, e.g. beside them on a sofa */
   besideMetres: 0.8,
   /** Breaths a second: panting just after, settling over `settleSecs` */
   breathHz: 0.5,

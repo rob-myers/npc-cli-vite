@@ -28,6 +28,8 @@ Not yet: a victim unaware of their attacker, e.g. coming from behind, should kee
 
 Each npc goes through the stages in turn, and their outcome is tallied for `sidestep status` (`ComingOutcome`): the test they failed, e.g. `failed-box`, else `passed-coming`.
 
+A wounded npc the walker is on course for, due within `anticipateSecs`, straightens for them (`straighten`, `docs/combat.md`, Wounded), whether or not they are free to make way: until `straightenSecs` (0.5s) past the walker's arrival.
+
 ![coming's stages](sidestep/coming-stages.svg)
 
 1. **due:** their next look has come. A walker with no one near looks once a second, not every tick.

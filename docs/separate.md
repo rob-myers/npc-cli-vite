@@ -15,7 +15,7 @@ The diagrams are in `docs/separate/`. `diagrams.py` there regenerates them, writ
 
 ## Walkers
 
-A walker is an npc with an agent, moving (`isMoving()`) and with corners left. It looks at them every `lookEverySecs` (0.1s) of game time, so not whilst paused.
+A walker is an npc with an agent, moving (`isMoving()`) and with corners left. Each look takes them from those the World says are moving (`w.e.moving`, kept as `started-moving` and `stopped-moving` go out), never every npc. It looks at them every `lookEverySecs` (0.1s) of game time, so not whilst paused.
 
 `--debug` draws every tick all the same, from where the npcs are now, so its lines never jump with the looks. A head-on's ring is a prediction, not where anyone stands, so it eases to each new one (`meetEaseSecs`).
 
@@ -91,6 +91,9 @@ A sighting is counted once from when it is first seen until it is gone. Seen aga
 A head-on seen only a little ahead was seen late, e.g. one walker turning a corner into the other.
 
 ## Responses
+
+Whatever the response, a wounded walker in any sighting straightens (`straighten`, `docs/combat.md`, Wounded), renewed each look, so they never lean into the other.
+
 
 Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debug.tsx`, shown by `separate` or `separate on`, `addAvoidance`), sets how it responds to each kind of sighting, and the limits it watches by. A choice applies at once, and is saved at `/shared/separate`, so a re-run or a reload keeps it (`settingsOf`). jsh sets the same, e.g. `separate on head-on:yield who:key within:1.5 step:near back:home range:3`, refusing a key it lacks (`setSettings`). A head-on's response starts at `yield`, and too close's at `none`. The pane also counts each kind seen and acted on.
 

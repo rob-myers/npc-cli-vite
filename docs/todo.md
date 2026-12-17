@@ -75,12 +75,16 @@
 - can we absorb shuffle into move?
 - tethered mode click-to-shoot command
 - partial drop shadows on chair
+- when close enough to chair not to walk don't bother turning
+  - also when arrive from side
+- robots don't breathe, have own idle/walk/run
+- drop "prev pick" toast
 
 - ✅ phaser -> phaser, pistol, shotgun, smg, rifle
   - remove phaser attachments
   - everything needs ammo
   - no charge up for pistol
-- 🚧 improve hitting animations i.e. can we eliminate "generic part"
+- ✅ improve hitting animations i.e. can we eliminate "generic part"
 
 After vid:
 

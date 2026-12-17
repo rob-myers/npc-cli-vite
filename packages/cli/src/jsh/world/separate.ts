@@ -1,4 +1,5 @@
 import type { Polyline } from "@npc-cli/ui__world";
+import { straighten } from "@npc-cli/ui__world/actions";
 import { agentConfig } from "@npc-cli/ui__world/const.npc";
 import { listOf } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
@@ -122,8 +123,10 @@ async function* watchDebug(api: JshCli.RunArg["api"], w: JshCli.WorldState, s: S
 function look(w: JshCli.WorldState, s: Separate) {
   const now = w.gameTime.now();
   if (now >= s.nextLook) {
-    const walkers = Object.values(w.n).filter(isWalker);
+    const walkers = walkersOf(w);
     s.now = [...headOns(w, walkers), ...tooClose(walkers), ...jams(walkers), ...busySpots(walkers)];
+    // a wounded walker in a sighting straightens, so not leaning into the other
+    for (const x of s.now) for (const npc of x.npcs) straighten(npc, 2 * separateConfig.lookEverySecs);
     note(s);
     act(w, s, now, walkers);
     // idle, it looks again next tick, so its looks keep time with the first walk, e.g. in a `lockstep` replay
@@ -131,6 +134,16 @@ function look(w: JshCli.WorldState, s: Separate) {
     s.nextLook = idle ? now : now + separateConfig.lookEverySecs;
   }
   if (s.debug) draw(w, s, now);
+}
+
+/** Those moving (`w.e.moving`), walking by intent */
+function walkersOf(w: JshCli.WorldState) {
+  const walkers: JshCli.Npc[] = [];
+  for (const npcKey of w.e.moving) {
+    const npc = w.n[npcKey];
+    if (npc !== undefined && isWalker(npc)) walkers.push(npc);
+  }
+  return walkers;
 }
 
 /** Walking by intent: a shove's stumbler is not */

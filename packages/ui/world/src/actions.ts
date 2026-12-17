@@ -16,3 +16,4 @@ export { exitPortal, haulIn, portalEdge } from "./components/npc-portal";
 export { approach, canBeShoved, glide, lineClear, shoveNow, stumbleOff, unpin } from "./components/npc-shove";
 export { springOff, standUp } from "./components/npc-spring-up";
 export { touchFaceNow, walkBeside } from "./components/npc-touch-face";
+export { straighten } from "./components/npc-wounded";
