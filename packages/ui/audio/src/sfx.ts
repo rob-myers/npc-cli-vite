@@ -6,6 +6,7 @@ import { gain, panner } from "./nodes";
 import { painSfx, painVoice } from "./pain";
 import { arcVoice, chargeVoice, phaserSfx } from "./phaser";
 import { postureSfx } from "./posture";
+import { robotSfx, servoVoice } from "./robot";
 import type { SampleBank } from "./samples";
 import {
   clawVoice,
@@ -33,6 +34,7 @@ export const sfxKeys = [
   ...(["fall", "tread"] as const),
   ...(["fallIn"] as const),
   ...(["gasp", "breath"] as const),
+  ...(["robotHit", "robotSpark", "robotDown"] as const),
 ];
 export type SfxKey = (typeof sfxKeys)[number];
 
@@ -83,14 +85,15 @@ const sfx: Record<SfxKey, SfxBuilder> = {
   ...bodySfx,
   ...scpSfx,
   ...painSfx,
+  ...robotSfx,
 };
 
 /** The bus an effect plays through: the World's own sounds through `world`, the phaser's through `fx` */
 export const sfxBus = (key: SfxKey) => (key in phaserSfx ? "fx" : "world");
 
 /** A sound held whilst something lasts, as a phaser charging or a door moving: `level` from `0` to `1` */
-/** `pick` is which of a bank's samples, else one at random */
-export type HoldParams = { level: number; pan: number; gain: number; voice?: DoorVoice; pick?: number };
+/** `pick` is which of a bank's samples, else one at random. `kind` is fixed once first held, e.g. a voice's traits */
+export type HoldParams = { level: number; pan: number; gain: number; voice?: DoorVoice; pick?: number; kind?: string };
 export type HeldVoice = { set(params: HoldParams, at: number): void; stop(at: number): void };
 
 export const holdKeys = [
@@ -112,6 +115,7 @@ export const holdKeys = [
   "haul",
   "portal",
   "pain",
+  "servo",
 ] as const;
 export type HoldKey = (typeof holdKeys)[number];
 
@@ -144,6 +148,7 @@ export const holds: Record<
   haul: haulVoice,
   portal: portalVoice,
   pain: painVoice,
+  servo: servoVoice,
 };
 
 /** The bus a held voice plays through */

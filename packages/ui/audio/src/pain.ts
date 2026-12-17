@@ -1,22 +1,25 @@
+import { filter } from "./nodes";
 import { type Sample, voiceOf } from "./scp";
 import type { HeldVoice, HoldParams, SfxBuilder } from "./sfx";
 import { layer } from "./synth";
 
 /**
  * A wounded npc near the player breathing raggedly, quicker as `level` rises, e.g. just wounded or moving.
- * The first breath as soon as the breaths load. `pick` `1` is a woman's voice, else a man's
+ * The first breath as soon as the breaths load. `pick` `1` is a woman's voice, else a man's. `kind` gives its traits
  */
 export function painVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams, sample: Sample): HeldVoice {
   const v = voiceOf(ctx, dest);
   const bank = params.pick === 1 ? "breathF" : "breathM";
+  const { scared } = traitsOf(params.kind);
+  const out = throughVisor(ctx, v.out, params.kind);
   let [level, timer] = [params.level, 0];
   const breathe = () => {
     const buffer = sample(bank);
     if (buffer === null) return void (timer = window.setTimeout(breathe, 100)); // soon, once loaded
-    const rate = 0.92 + Math.random() * 0.16;
-    layer(ctx, buffer, ctx.currentTime, v.out, pain.breath * (0.7 + Math.random() * 0.3), rate);
+    const rate = (0.92 + Math.random() * 0.16) * (scared ? pain.scaredPitch : 1);
+    layer(ctx, buffer, ctx.currentTime, out, pain.breath * (0.7 + Math.random() * 0.3), rate);
     // ragged: each breath's wait its own, never less than the breath itself
-    const hz = pain.breathHz[0] + (pain.breathHz[1] - pain.breathHz[0]) * level;
+    const hz = (pain.breathHz[0] + (pain.breathHz[1] - pain.breathHz[0]) * level) * (scared ? pain.scaredHz : 1);
     const secs = Math.max(buffer.duration / rate, (0.75 + Math.random() * 0.5) / hz);
     timer = window.setTimeout(breathe, secs * 1000);
   };
@@ -33,15 +36,35 @@ export function painVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams
   };
 }
 
-/** A gasp as a wound lands, and a breath of a wounded npc's, a woman's if `kind` is `female` */
+/** A gasp as a wound lands, and a breath of a wounded npc's, by `kind`'s traits. Scared, the gasp catches twice */
 export const painSfx = {
   gasp(c, out) {
-    layer(c.ctx, c.sample(c.kind === "female" ? "gaspF" : "gaspM"), c.at, out, pain.gasp, c.pitch);
+    const { female, scared } = traitsOf(c.kind);
+    const [to, bank] = [throughVisor(c.ctx, out, c.kind), female ? "gaspF" : "gaspM"] as const;
+    const pitch = c.pitch * (scared ? pain.scaredPitch : 1);
+    layer(c.ctx, c.sample(bank), c.at, to, pain.gasp * (scared ? pain.scaredGasp : 1), pitch);
+    if (scared) layer(c.ctx, c.sample(bank), c.at + pain.againSecs, to, pain.gasp * 0.7, pitch * 1.05);
   },
   breath(c, out) {
-    layer(c.ctx, c.sample(c.kind === "female" ? "breathF" : "breathM"), c.at, out, pain.breath, c.pitch);
+    const bank = traitsOf(c.kind).female ? "breathF" : "breathM";
+    layer(c.ctx, c.sample(bank), c.at, throughVisor(c.ctx, out, c.kind), pain.breath, c.pitch);
   },
 } satisfies Record<string, SfxBuilder>;
+
+/** A wounded voice's traits, by the words in `kind`: `female`, `muffled` (in a helmet) and `scared` */
+function traitsOf(kind = "") {
+  const words = kind.split(" ");
+  return { female: words.includes("female"), muffled: words.includes("muffled"), scared: words.includes("scared") };
+}
+
+/** `out`, else muffled by a visor first: dull, with a hollow ring */
+function throughVisor(ctx: AudioContext, out: AudioNode, kind?: string) {
+  if (traitsOf(kind).muffled === false) return out;
+  const [visor, ring] = [filter(ctx, "lowpass", pain.visorHz, 1.4), filter(ctx, "peaking", pain.ringHz, 4)];
+  ring.gain.value = pain.ringDb;
+  visor.connect(ring).connect(out);
+  return visor;
+}
 
 /** Levels, and breaths a second from settled (`level` `0`) to just wounded or moving (`1`) */
 const pain = {
@@ -49,4 +72,13 @@ const pain = {
   breath: 0.8,
   gasp: 0.5,
   breathHz: [0.4, 0.85] as const,
+  /** A visor's cut-off and the hollow ring inside it (Hz), and how much the ring rings (dB) */
+  visorHz: 1100,
+  ringHz: 650,
+  ringDb: 6,
+  /** Scared: pitched up, breathing quicker, the gasp louder and caught again after `againSecs` */
+  scaredPitch: 1.08,
+  scaredHz: 1.6,
+  scaredGasp: 1.3,
+  againSecs: 0.32,
 };

@@ -202,6 +202,7 @@ After vid:
     - after `gen-clip-keys`, which writes into the gltf
   - prod loads the glb; dev can load either, to test the glb
   - pre-commit hook runs (b) too, if quick enough
+- robot clips: idle, walk and run, stiff and mechanical (`clips` meta on robot skins)
 
 ## Blog
 

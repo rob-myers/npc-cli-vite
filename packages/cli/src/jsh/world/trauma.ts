@@ -1,6 +1,7 @@
 import { listOf } from "@npc-cli/util/legacy/generic";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
+import { headSkinsOf, isCyborg, isHelmet, isRobot, isScp, prefixOf } from "./lib/skins";
 import { powerOption } from "./power";
 import { heading, table } from "./sidestep-lookout";
 
@@ -104,23 +105,7 @@ function whereOf(w: JshCli.WorldState, npc: JshCli.Npc, part: null | string, ene
   return headSkinsOf(npc).some((skinKey) => stopsShot(w, skinKey, energy)) ? "helmet" : "head";
 }
 
-/** The skins their head and its overlay show, after any remap */
-function headSkinsOf(npc: JshCli.Npc) {
-  return (["base", "overlay"] as const).map(
-    (layer) =>
-      npc.skinPatches.findLast((p) => p.part === "all" || (p.part === "head" && p.layer === layer))?.skinKey ??
-      npc.skinKey ??
-      "",
-  );
-}
-
-/** A human with any robot part remapped onto them */
-const isCyborg = (w: JshCli.WorldState, npc: JshCli.Npc) => npc.skinPatches.some((p) => isRobot(w, p.skinKey));
-const isHelmet = (w: JshCli.WorldState, skinKey: string) => w.npc.getSkinMeta(skinKey).helmet === true;
-const isRobot = (w: JshCli.WorldState, skinKey: string) => prefixOf(w, skinKey) === "robot";
-const isScp = (w: JshCli.WorldState, skinKey: string) => skinKey.startsWith("scp-") || prefixOf(w, skinKey) === "scp";
 const isSoldier = (w: JshCli.WorldState, skinKey: string) => settings.soldiers.includes(prefixOf(w, skinKey));
-const prefixOf = (w: JshCli.WorldState, skinKey: string) => String(w.npc.getSkinMeta(skinKey).prefix ?? "");
 /** Whether skin `skinKey`'s helmet stops the shot: a robot's stops no energy */
 const stopsShot = (w: JshCli.WorldState, skinKey: string, energy: boolean) =>
   isHelmet(w, skinKey) && !(energy && isRobot(w, skinKey));

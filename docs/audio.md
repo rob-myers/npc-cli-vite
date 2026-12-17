@@ -175,14 +175,32 @@ On the `world` bus (`body.ts`), from samples other sounds use too.
 | --- | --- | --- |
 | `fall` | `npc-fell`: falling dead, their hips near the floor (`deathConfig.fellHipsY`, in `tickFall`) | their body slapping the deck (`book`, low), its plating under them (`armour`, lower), then their limbs: one of four ways it lands (`falls`). Then their head's knock, an arm flopping down, and half the time their gear's click, each a little early or late |
 | `tread` | `corpse-stepped`: a foot planted on a corpse (`npc-over-body`'s jolt) | a muffled thud, softer, and a rustle |
-| `gasp` | `npc-shot` with outcome `wounded` | a recorded gasp in their voice, by their skin's `voice` meta: `gaspF` if `female`, else `gaspM` (`pain.ts`). Lazy banks, so a page's first gasp is silent whilst they load |
+| `gasp` | `npc-shot` with outcome `wounded` | a recorded gasp in their voice, by their skin's `voice` meta: `gaspF` if `female`, else `gaspM` (`pain.ts`). Muffled in a helmet, scared if an academic (see below). Lazy banks, so a page's first gasp is silent whilst they load |
 
 A wounded npc within `woundHearMetres` (6m) of the player, the player too, breathes raggedly: the held voice `pain`
 (`syncWounded` in jsh `sounds`, `painVoice`). Breaths alone, no voice (`breathM`, `breathF` by their skin's `voice`
 meta), each its own length, rate and wait, quicker just after the wound, settling over `woundSettleSecs`, and whilst
 they move. The first comes as soon as the breaths load. Healed, dead or paused, it fades.
 
+Their gasp and breaths have traits, given as words in `kind` (`painKindOf` in jsh `sounds`, `traitsOf`), by who they are (`jsh/world/lib/skins.ts`, shared with `trauma`):
+
+- `female`: by their skin's `voice` meta.
+- `muffled`: their head or its overlay, after any remap, shows a helmet. Behind a visor: low-passed, with a hollow ring (`throughVisor`).
+- `scared`: an academic, by skin `prefix` (`postdoc`, `ra`). Pitched up, breathing quicker, the gasp louder and caught again.
+
+An SCP never gasps or breathes raggedly.
+
 One killed with walls all round collapses where they stand, with no fall, so no `fall` is heard.
+
+A robot (skin `prefix=robot`) never gasps or breathes (`robot.ts`, synthesised over the `clunk`, `armour`, `zap` and `click` samples):
+
+| key | when | sound |
+| --- | --- | --- |
+| `robotHit` | `npc-shot` with outcome `hit`, `wounded` or `kill` | a clank of its plating, a short square buzz and a crackle |
+| `robotSpark` | `npc-sparked`: a wounded robot's twitch throwing sparks | a crackle and a hiss |
+| `robotDown` | `npc-shot` with outcome `kill` | a relay's click, then a sawtooth and its fourth harmonic falling from 420Hz to 45Hz over 1.3s |
+
+Wounded and near, its servos whine instead of the breathing: the held voice `servo` (`servoVoice`), a band-passed sawtooth heard only whilst it moves, faltering every 0.5 to 1.6s, cut out and pitched up for a moment.
 
 ## SCP sounds
 

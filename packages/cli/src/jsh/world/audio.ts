@@ -17,6 +17,7 @@ import {
 } from "@npc-cli/ui__audio/engine";
 import { gunConfig, gunLooks } from "@npc-cli/ui__world/const.env";
 import { Task } from "@npc-cli/util";
+import { isAcademic, isHelmeted, isRobot, isScp } from "./lib/skins";
 
 type Foot = {
   side: Side;
@@ -321,7 +322,7 @@ function syncScp(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
   getAudio().hold(voice.key, npc.key, { level, ...at, pick: voice.pick });
 }
 
-/** A wounded npc near the player, the player too, breathing raggedly: quicker just after the wound, and moving */
+/** A wounded npc near the player, the player too, breathing raggedly: quicker just after the wound, and moving. A robot's servos whine as it moves */
 function syncWounded(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
   const { wounded, dead, woundPose } = npc.anim;
   if (wounded !== true || dead === true) return;
@@ -330,9 +331,12 @@ function syncWounded(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) 
   if (near === 0) return;
   const at = heardAt(w, npc.position);
   at.gain *= near * near;
+  const kind = painKindOf(w, npc);
+  if (kind === "robot") return void getAudio().hold("servo", npc.key, { level: npc.isMoving() ? 1 : 0, ...at });
+  if (kind === null) return;
   const fresh = Math.exp(-(woundPose?.since ?? 0) / hearConfig.woundSettleSecs);
   const level = Math.max(fresh, npc.isMoving() ? hearConfig.woundMoving : 0);
-  getAudio().hold("pain", npc.key, { level, ...at, pick: voiceOfNpc(w, npc.key) === "female" ? 1 : 0 });
+  getAudio().hold("pain", npc.key, { level, ...at, pick: kind.startsWith("female") ? 1 : 0, kind });
 }
 
 /** Each SCP's held voice by its clip set, else its skin, which of it, and whether it carries — see `syncScp` */
@@ -538,7 +542,7 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
     case "gun-reload":
       heard(e.npcKey) && playAt(w, "reload", e.npcKey, { amount: e.done ? 1 : 0, kind: ammoKindOf(w, e.npcKey) });
       break;
-    case "npc-shot":
+    case "npc-shot": {
       // a static shot passes through as a ghost's does, and sounds the same
       heard(e.by, e.npcKey) &&
         playAt(
@@ -547,9 +551,17 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
           e.npcKey,
           { look: w.guns?.lookOf(e.by) }, // a firearm's round strikes as one
         );
-      // the dead make no sound
-      if (e.outcome === "wounded" && w.n[e.npcKey]?.anim.dead !== true && heard(e.npcKey))
-        playAt(w, "gasp", e.npcKey, { kind: voiceOfNpc(w, e.npcKey) });
+      if (heard(e.npcKey) === false || w.n[e.npcKey] === undefined) break;
+      const kind = painKindOf(w, w.n[e.npcKey]);
+      if (kind === "robot") {
+        if (e.outcome === "hit" || e.outcome === "wounded" || e.outcome === "kill") playAt(w, "robotHit", e.npcKey);
+        if (e.outcome === "kill") playAt(w, "robotDown", e.npcKey);
+      } else if (kind !== null && e.outcome === "wounded" && w.n[e.npcKey].anim.dead !== true)
+        playAt(w, "gasp", e.npcKey, { kind }); // the dead make no sound
+      break;
+    }
+    case "npc-sparked":
+      heard(e.npcKey) && playAt(w, "robotSpark", e.npcKey);
       break;
     case "gun-struck":
       // a charge soaked up, or a round chipping it
@@ -594,10 +606,16 @@ function playAtDoor(w: JshCli.WorldState, key: SfxKey, gdKey: Geomorph.GmDoorKey
   if (door !== undefined) getAudio().sfx(key, { ...heardAt(w, centreOf(door)), voice: voiceOf(door), amount });
 }
 
-/** Their voice, by their skin's `voice` meta: `female`, else `male` */
-function voiceOfNpc(w: JshCli.WorldState, npcKey: string) {
-  const skinKey = w.n[npcKey]?.skinKey;
-  return skinKey != null && w.npc.getSkinMeta(skinKey).voice === "female" ? "female" : "male";
+/**
+ * How they sound wounded: `robot`, `null` for an SCP (no gasp), else their voice's traits as words, e.g.
+ * `female muffled scared`, by their skin's `voice` meta, a helmet and being an academic
+ */
+function painKindOf(w: JshCli.WorldState, npc: JshCli.Npc) {
+  const skinKey = npc.skinKey ?? "";
+  if (isRobot(w, skinKey)) return "robot";
+  if (isScp(w, skinKey)) return null;
+  const voice = w.npc.getSkinMeta(skinKey).voice === "female" ? "female" : "male";
+  return [voice, isHelmeted(w, npc) && "muffled", isAcademic(w, skinKey) && "scared"].filter(Boolean).join(" ");
 }
 
 /** Their gun's ammo kind, which its reload and empty click sound by */

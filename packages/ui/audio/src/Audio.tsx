@@ -181,7 +181,7 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
                   ? 1
                   : 0;
           const pick = key === "haul" ? (t < haulGripSecs ? 0 : 1) : "pick" in demo ? demo.pick : undefined;
-          audio.hold(key, "desk", { level, pan: 0, gain: 1, pick });
+          audio.hold(key, "desk", { level, pan: 0, gain: 1, pick, kind: "kind" in demo ? demo.kind : undefined });
           requestAnimationFrame(hold);
         };
         hold();
@@ -857,6 +857,9 @@ const sfxLabels: Record<SfxKey, string> = {
   fallIn: "fall in",
   gasp: "gasp",
   breath: "breath",
+  robotHit: "robot hit",
+  robotSpark: "spark",
+  robotDown: "power down",
 };
 /** The guns the fx strip may sound as. Audio never imports the World, so each one's look and ammo are copied here */
 const deskGuns = ["phaser", "pistol", "smg", "shotgun", "rifle", "lightning"] as const;
@@ -898,11 +901,23 @@ const scpDemos = [
   { key: "portal", label: "portal", secs: 3, title: "a portal opening, open a while, then shutting" },
   { key: "pain", label: "wounded", secs: 10, title: "a wounded man breathing near, shift moving", pick: 0 },
   { key: "pain", label: "wounded f", secs: 10, title: "a wounded woman breathing near, shift moving", pick: 1 },
+  {
+    key: "pain",
+    label: "helmet",
+    secs: 10,
+    title: "a wounded man in a helmet, shift moving",
+    pick: 0,
+    kind: "muffled",
+  },
+  { key: "pain", label: "scared", secs: 10, title: "a wounded academic, shift moving", pick: 0, kind: "scared" },
+  { key: "servo", label: "robot", secs: 6, title: "a wounded robot's servos near, shift moving" },
 ] as const;
 /** A voice's gasps at random, then each gasp and breath file, e.g. `breath-f-1` */
 const clips = [
   "man",
   "woman",
+  "man helmet",
+  "man scared",
   ...[...sampleFiles.gaspM, ...sampleFiles.gaspF, ...sampleFiles.breathM, ...sampleFiles.breathF].map((path) =>
     path.slice(path.lastIndexOf("/") + 1),
   ),
@@ -910,7 +925,11 @@ const clips = [
 /** What a choice plays: a gasp or a breath, its voice, and a file's index in its bank */
 const clipOf = (clip: string) => ({
   key: clip.startsWith("breath-") ? ("breath" as const) : ("gasp" as const),
-  kind: clip === "woman" || clip.includes("-f-") ? "female" : "male",
+  kind: [
+    clip === "woman" || clip.includes("-f-") ? "female" : "male",
+    ...(clip.includes("helmet") ? ["muffled"] : []),
+    ...(clip.includes("scared") ? ["scared"] : []),
+  ].join(" "),
   pick: clip.includes("-") ? Number(clip.slice(clip.lastIndexOf("-") + 1)) : undefined,
 });
 type ScpDemo = (typeof scpDemos)[number];
