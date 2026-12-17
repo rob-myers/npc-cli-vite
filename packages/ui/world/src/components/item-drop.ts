@@ -34,7 +34,8 @@ export function takeItem(w: UseStateRef<WorldState>, npcKey: string, decorKey: s
 function cannotTake(w: UseStateRef<WorldState>, npcKey: string, def: Geomorph.DecorDef, swap?: Geomorph.DecorDef) {
   const kind = def.meta?.item as ItemKind;
   const refuse = (why: string) => (npcKey === w.player.key && w.hud?.say(why), true);
-  if (w.e.hasRoomFor(npcKey, kind) === false && swap === undefined) return refuse("inventory full");
+  if (w.e.hasRoomFor(npcKey, kind) === false && swap === undefined)
+    return refuse(isGunKind(kind) && w.e.hasItem(npcKey, kind) ? `already have a ${kind}` : "inventory full");
   const ammo = kind === "ammo" ? ammoOf(def.meta?.ammo) : null;
   if (ammo !== null && roomForAmmo(w, npcKey, ammo) === 0) return refuse(`can carry no more ${ammo}`);
   return false;
@@ -59,13 +60,16 @@ function take(
   const count = Number(def.meta?.count) || 0;
   /** Ammo they had no room for, left in the case */
   const rest = ammo === null ? 0 : count - addAmmo(w, npcKey, ammo, count);
-  if (ammo === null) had.items.push(structuredClone(def));
+  /** Its key, unless one they carry has it: a key on the map is unique only there */
+  let key = def.key;
+  for (let i = 1; had.items.some((item) => item.key === key && item !== swap); i++) key = `${kind}-${i}`;
+  if (ammo === null) had.items.push({ ...structuredClone(def), key });
   w.decor.remove(def.key);
   if (rest > 0) w.decor.create({ ...def, meta: { ...def.meta, count: rest } });
   const drawn = swap !== undefined && w.guns?.holds(npcKey) === true;
   if (swap !== undefined) {
     had.items.splice(had.items.indexOf(swap), 1);
-    had.hand = def.key;
+    had.hand = key;
     w.decor.create(swappedAt(w, swap, def, at));
   }
   w.e.onCarriedChange(npcKey);

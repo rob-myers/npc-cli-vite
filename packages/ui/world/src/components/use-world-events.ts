@@ -333,7 +333,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       hasRoomFor(npcKey, kind) {
         const items = state.carried[npcKey]?.items ?? [];
         if (kind === "ammo") return true; // spare, apart from items
-        if (isGunKind(kind)) return state.gunsOf(npcKey).length < (w.n?.[npcKey]?.maxWeapons ?? 1);
+        if (isGunKind(kind)) {
+          const guns = state.gunsOf(npcKey); // under their limit, and never two of a kind
+          return guns.length < (w.n?.[npcKey]?.maxWeapons ?? 1) && guns.every((def) => def.meta?.item !== kind);
+        }
         return items.filter((def) => isGunKind(def.meta?.item) === false).length < inventoryConfig.maxCarried;
       },
       isPsiRaised(npcKey = w.player.key) {
@@ -1760,7 +1763,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         void w.player.restoreFromSpawnPoint().then((ok) => ok || w.player.spawnSomewhere());
       },
       swapsFor(npcKey, kind) {
-        return isGunKind(kind) && state.hasRoomFor(npcKey, kind) === false ? state.gunOf(npcKey) : undefined;
+        const gun = isGunKind(kind) && state.hasRoomFor(npcKey, kind) === false ? state.gunOf(npcKey) : undefined;
+        // never for a second of a kind
+        return state.gunsOf(npcKey).some((def) => def !== gun && def.meta?.item === kind) ? undefined : gun;
       },
       syncDoorsState() {
         for (const gdKey of Object.keys(state.doorOpen) as Geomorph.GmDoorKey[]) {
