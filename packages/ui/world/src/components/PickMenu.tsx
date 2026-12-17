@@ -443,6 +443,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
 /** `touch` renders their menu again, the change announced or not, e.g. a gift */
 function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; touch(): void }) {
   const w = useContext(WorldContext);
+  const { press, held } = useHeld(touch);
   const npc = w.n?.[npcKey];
   if (npc === undefined) return null;
   const isPlayer = npcKey === w.player?.key;
@@ -460,6 +461,12 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
   const hasGun = w.e.gunOf(npcKey) !== undefined;
   const { dead, wounded } = npc.anim;
   const strafes = isPlayer ? w.player.strafe : npc.anim.strafe.always;
+  /** Dead, stood up at once where they lie */
+  const standAtOnce = () => {
+    const near = w.npc.getClosestPoly(npc.point, 0.5);
+    const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
+    void w.npc.spawn({ npcKey, at }).catch(() => {});
+  };
   const actions: Badge[] = [
     {
       label: "stand",
@@ -473,13 +480,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
       title: dead ? "they get up, held they stand at once" : "healed",
       disabled: !dead && !wounded,
       toggle: () => npc.revive(),
-      onLong: dead
-        ? () => {
-            const near = w.npc.getClosestPoly(npc.point, 0.5);
-            const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
-            void w.npc.spawn({ npcKey, at }).catch(() => {}); // stood where they lie
-          }
-        : undefined,
+      onLong: dead ? standAtOnce : undefined,
     },
   ];
   const badges: Badge[] = [
@@ -540,12 +541,13 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
           }}
         />
         <NpcActions menuKey={menuKey} actions={actions} badges={badges} touch={touch} />
-        <Tip content="revive" side="left">
+        <Tip content={dead ? "revive, held: at once" : "revive"} side="left">
           <Button
             aria-label="revive"
             disabled={!dead && !wounded}
             className={cn(actionClass, iconActionClass)}
-            onClick={() => (npc.revive(), touch())}
+            {...held(dead ? standAtOnce : undefined)}
+            onClick={() => press.long || (npc.revive(), touch())}
           >
             <HeartIcon className="size-4" />
           </Button>
@@ -617,19 +619,7 @@ function NpcActions({
 }) {
   const w = useContext(WorldContext);
   const [open, setOpen] = useState(false);
-  const press = useRef({ timer: 0, long: false }).current;
-  const release = () => window.clearTimeout(press.timer);
-  /** Held `longPressMs`, `onLong` in place of a click */
-  const held = (onLong?: () => void) =>
-    onLong && {
-      onPointerDown: () => {
-        press.long = false;
-        press.timer = window.setTimeout(() => ((press.long = true), onLong(), touch()), longPressMs);
-      },
-      onPointerUp: release,
-      onPointerLeave: release,
-      onPointerCancel: release,
-    };
+  const { press, held } = useHeld(touch);
   const item = ({ label, title, on, disabled, hidden, toggle, onLong }: Badge) =>
     hidden !== true && (
       <Tip key={label} content={title} side="right">
@@ -682,6 +672,23 @@ function NpcActions({
       </BaseMenu.Portal>
     </BaseMenu.Root>
   );
+}
+
+/** A press held `longPressMs` runs `onLong` in place of a click, which checks `press.long` */
+function useHeld(touch: () => void) {
+  const press = useRef({ timer: 0, long: false }).current;
+  const release = () => window.clearTimeout(press.timer);
+  const held = (onLong?: () => void) =>
+    onLong && {
+      onPointerDown: () => {
+        press.long = false;
+        press.timer = window.setTimeout(() => ((press.long = true), onLong(), touch()), longPressMs);
+      },
+      onPointerUp: release,
+      onPointerLeave: release,
+      onPointerCancel: release,
+    };
+  return { press, held };
 }
 
 /** Static decor shows what it is. Runtime decor may also be shown or hidden, or deleted */
