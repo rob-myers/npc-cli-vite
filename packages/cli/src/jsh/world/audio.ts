@@ -81,7 +81,7 @@ function footfallOf(npc: JshCli.Npc, side: Side): Footfall {
   if (npc.anim.crouched) return { side, run: false, level: stepLevels.crouched };
   if (npc.isMoving() === false) return { side, run: false, level: stepLevels.turning };
   if (npc.anim.fast) return { side, run: true, level: stepLevels.running };
-  return { side, run: false, level: npc.anim.strafe ? stepLevels.strafing : stepLevels.walking };
+  return { side, run: false, level: npc.anim.strafe.on ? stepLevels.strafing : stepLevels.walking };
 }
 
 /** Each gait's step level, out of the steps' fader */

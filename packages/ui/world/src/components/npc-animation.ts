@@ -114,7 +114,7 @@ export class NpcAnimation {
   }
   /** Half crouched they may run straight ahead: not strafing, sneaking or shuffling. Fully crouched, never */
   get halfRuns() {
-    return this.crouchLevel === 1 && this.strafe === false && this.sneak === false && this.shuffling === false;
+    return this.crouchLevel === 1 && this.strafe.on === false && this.sneak === false && this.shuffling === false;
   }
   /**
    * A wall close ahead (`ahead` square on, which a run's lean would reach), the room to it, and the clip their right arm
@@ -128,16 +128,21 @@ export class NpcAnimation {
   };
   /** The move's INTENT: they back away, facing whence they go — see `w.e.move` */
   backwards = false;
-  /** The move's INTENT: they keep their facing, the gait blended by heading — see `syncStrafe` */
-  strafe = false;
-  /** The move left `strafe` to `face.aim`, so it follows the aim mid-move — see `setStrafe` */
-  strafeFollowsAim = false;
-  /** Is `walk` on show as the four directional gaits — see `setPose` */
-  strafing = false;
-  /** Strafing, the top speed this heading allows walking and running — see `syncStrafe` */
-  strafeTop = { walk: strafeSpeed.walk, run: strafeSpeed.run_ahead };
-  /** Strafing, `walkNear` for this heading — see `syncStrafe` */
-  strafeWalkNear: number = npcConfig.dist.walkNear;
+  /** Strafing: they keep their facing, the gait blended by heading — see `syncStrafe` */
+  strafe = {
+    /** The move's own say, else `null`: then `always` or an aim decides, mid-move too */
+    asked: null as null | boolean,
+    /** Their own wish, kept across moves, e.g. the npc menu's badge */
+    always: false,
+    /** The move's INTENT: `asked`, else `always` or an aim — see `setStrafe` */
+    on: false,
+    /** `walk` is on show as the four directional gaits — see `setPose` */
+    shown: false,
+    /** The top speed this heading allows walking and running */
+    top: { walk: strafeSpeed.walk, run: strafeSpeed.run_ahead },
+    /** `walkNear` for this heading */
+    walkNear: npcConfig.dist.walkNear as number,
+  };
   /** Seconds the gait on show has been on, against `agentConfig.gait.minSecs` */
   gaitSecs = 0;
   /** true iff moving via agent in navmesh */
@@ -755,7 +760,7 @@ export class NpcAnimation {
   maxSpeedFor() {
     const { maxSpeed } = agentConfig;
     if (this.dragged === true) return dragConfig.speed;
-    if (this.strafe === true && this.crouched === false)
+    if (this.strafe.on === true && this.crouched === false)
       return this.pace * (this.fast === true ? strafeSpeed.run_ahead : strafeSpeed.walk);
     if (this.backwards === true && this.crouched === false) return this.pace * maxSpeed.backwards;
     return this.pace * (this.fast === true ? this.runSpeed() : this.walkSpeed());
@@ -783,7 +788,9 @@ export class NpcAnimation {
 
   /** Whether a wall square ahead has them walk: within `walkNear`, strafing its share by heading */
   wallStops() {
-    return this.wall.near === "ahead" && this.wall.room < (this.strafe ? this.strafeWalkNear : npcConfig.dist.walkNear);
+    return (
+      this.wall.near === "ahead" && this.wall.room < (this.strafe.on ? this.strafe.walkNear : npcConfig.dist.walkNear)
+    );
   }
 
   /** As the pose left the arm, before `held` reached with it, unless its clip has written it since */
@@ -1129,10 +1136,10 @@ export class NpcAnimation {
       return;
     }
 
-    const shown = this.strafe === true ? (strafeSets.find((keys) => keys[0] === next) ?? [next]) : [next];
+    const shown = this.strafe.on === true ? (strafeSets.find((keys) => keys[0] === next) ?? [next]) : [next];
     /** Strafing from one set to another, e.g. walk to run: each gait takes its counterpart's weight */
     const from =
-      this.strafing === true && shown.length > 1 ? strafeSets.find((keys) => keys[0] === this.pose) : undefined;
+      this.strafe.shown === true && shown.length > 1 ? strafeSets.find((keys) => keys[0] === this.pose) : undefined;
     const weightOf = (i: number) =>
       from === undefined ? (i === 0 ? 1 : 0) : (this.mixer.existingAction(this.npc.clips[from[i]])?.weight ?? 0);
     const { clips } = this.npc;
@@ -1154,7 +1161,7 @@ export class NpcAnimation {
       other.weight = weightOf(i + 1);
       if (kept === false && fade > 0) other.fadeIn(fade); // else `syncStrafe` eases them in from nought
     }
-    this.strafing = shown.length > 1;
+    this.strafe.shown = shown.length > 1;
     // walk <-> run: the phase carries over, else the feet pop
     const prev = this.mixer.existingAction(clips[this.pose]);
     if (kept === false && prev !== null && isGait(this.pose) && isGait(next)) {
@@ -1226,9 +1233,9 @@ export class NpcAnimation {
     return headY / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
   }
 
-  /** Start or stop strafing mid-move, as `face.aim` comes or goes: stopping eases out in `syncStrafe` */
-  setStrafe(strafe: boolean) {
-    this.strafe = strafe;
+  /** Start or stop strafing mid-move, as `face.aim` or `strafe.always` changes: stopping eases out in `syncStrafe` */
+  setStrafe(on: boolean) {
+    this.strafe.on = on;
     this.backwards = false;
     if (this.npc.agent !== null) this.npc.agent.maxSpeed = this.maxSpeedFor();
     this.showGait();
@@ -1326,7 +1333,7 @@ export class NpcAnimation {
         ? "collapsed_drag"
         : this.backwards === true
           ? back
-          : ahead === "run_ahead" && this.strafe === false
+          : ahead === "run_ahead" && this.strafe.on === false
             ? "run"
             : ahead;
     // a look or a spawn in between puts idle on, and it must be shown again or they slide
@@ -1334,19 +1341,19 @@ export class NpcAnimation {
       this.backwards === true || this.crouched || this.dragged
         ? this.pose === clipKey || (this.pose === "crouch_half_run" && clipKey === "crouch_half_stride")
         : isGait(this.pose);
-    if (this.moving === true && shown === true && (this.strafe === false || this.strafing === true)) return;
+    if (this.moving === true && shown === true && (this.strafe.on === false || this.strafe.shown === true)) return;
     this.moving = true;
     this.stopSecs = 0; // walking on, e.g. as a stop eased out
     this.moveClip = this.npc.clips[clipKey];
     this.gaitSecs = 0;
-    this.setPose(clipKey, { force: this.strafing !== this.strafe });
+    this.setPose(clipKey, { force: this.strafe.shown !== this.strafe.on });
   }
 
   startIdle({ force = false } = {}) {
     this.endFast();
     this.npc.resolve.move("idle");
     this.npc.endVia();
-    if (this.shuffling === true) [this.shuffling, this.strafe] = [false, false];
+    if (this.shuffling === true) [this.shuffling, this.strafe.on] = [false, false];
 
     const skip = !this.arrive && !force;
     this.arrive = true;
@@ -1418,8 +1425,8 @@ export class NpcAnimation {
       agent.walking = true;
     }
     this.npc.last.moveTime = this.w.gameTime.now();
-    [this.arrive, this.backwards, this.strafe, this.strafing] = [true, false, true, false];
-    this.strafeFollowsAim = false; // else, not aiming, it is let go as a walk
+    [this.arrive, this.backwards, this.strafe.on, this.strafe.shown] = [true, false, true, false];
+    this.strafe.asked = true; // else, not aiming, it is let go as a walk
     this.shuffling = true;
     this.moving = true;
     const { clips, position, rotation } = this.npc;
@@ -1466,13 +1473,13 @@ export class NpcAnimation {
     const shown = half ? this.pose === key : isGait(this.pose);
     if (this.gaitSecs < minSecs || shown === false) return;
     // strafing or crouched, a walk tops out lower than `maxSpeed.walk`: the thresholds scale with it
-    const scale = (this.strafe === true ? this.strafeTop.walk : this.walkSpeed()) / agentConfig.maxSpeed.walk;
+    const scale = (this.strafe.on === true ? this.strafe.top.walk : this.walkSpeed()) / agentConfig.maxSpeed.walk;
     const next = fast && (running ? this.speed >= walkBelow * scale : this.speed > runAbove * scale);
     if (next === running) return;
     this.gaitSecs = 0;
     const [walk, run] = half
       ? ([this.gaitKeys[0], "crouch_half_run"] as const)
-      : (["walk", this.strafe ? "run_ahead" : "run"] as const);
+      : (["walk", this.strafe.on ? "run_ahead" : "run"] as const);
     this.moveClip = this.npc.clips[next ? run : walk];
     this.setPose(clipKeyOf(this.moveClip));
   }
@@ -1480,7 +1487,7 @@ export class NpcAnimation {
   /** Mid-move, the agent's top speed follows a change of intent. Not whilst pinned (`0`), nor strafing (`syncStrafe`'s) */
   syncMaxSpeed() {
     const { agent } = this.npc;
-    if (agent !== null && this.moving === true && this.strafe === false && agent.maxSpeed > 0)
+    if (agent !== null && this.moving === true && this.strafe.on === false && agent.maxSpeed > 0)
       agent.maxSpeed = this.maxSpeedFor();
   }
 
@@ -1491,7 +1498,7 @@ export class NpcAnimation {
     const actions = keys.map((key) => this.mixer.clipAction(clips[key]));
     const [vx, , vz] = agent?.velocity ?? [0, 0, 0];
     const ease = 1 - Math.exp(-delta / strafeEaseSecs); // alike for all four, so they still sum to 1
-    if (this.strafe === false) {
+    if (this.strafe.on === false) {
       // let go mid-move: all to `walk`, which then shows alone
       actions.forEach((action, i) => void (action.weight += ((i === 0 ? 1 : 0) - action.weight) * ease));
     } else if (Math.hypot(vx, vz) >= 0.05) {
@@ -1501,12 +1508,12 @@ export class NpcAnimation {
     }
     const blend = (byKey: Partial<Record<GaitKey, number>>, set: readonly GaitKey[] = keys) =>
       actions.reduce((sum, action, i) => sum + action.weight * (byKey[set[i]] ?? 0), 0);
-    const { strafeTop } = this;
+    const strafeTop = this.strafe.top;
     strafeTop.walk = blend(strafeSpeed, strafeClipKeys);
     strafeTop.run = blend(strafeSpeed, runStrafeClipKeys);
-    this.strafeWalkNear = blend(npcConfig.dist.strafeWalkNear, runStrafeClipKeys);
+    this.strafe.walkNear = blend(npcConfig.dist.strafeWalkNear, runStrafeClipKeys);
     // as fast as that way allows, running whilst `fast`
-    if (agent !== null && this.strafe === true)
+    if (agent !== null && this.strafe.on === true)
       agent.maxSpeed = this.shuffling
         ? this.shuffleSpeed()
         : this.fast === true
@@ -1524,7 +1531,7 @@ export class NpcAnimation {
       const offset = i === 2 ? 0.5 : 0;
       action.time = ((phase + offset) % 1) * action.getClip().duration;
     });
-    if (this.moving === true && this.strafe === false && walk.weight > 0.99) {
+    if (this.moving === true && this.strafe.on === false && walk.weight > 0.99) {
       const key = keys[0] === "run_ahead" ? "run" : keys[0]; // its arms swing again
       this.moveClip = clips[key];
       this.setPose(key, { force: true });
@@ -1595,9 +1602,10 @@ export class NpcAnimation {
       face.target = this.bearingOf(aim.at);
       face.rate = aim.rate;
     }
-    const aiming = aim !== null;
-    if (this.moving === true && this.strafeFollowsAim === true && aiming !== this.strafe) {
-      this.setStrafe(aiming); // e.g. armed mid-move
+    const { strafe } = this;
+    const strafes = strafe.always || aim !== null;
+    if (this.moving === true && strafe.asked === null && strafes !== strafe.on) {
+      this.setStrafe(strafes); // e.g. armed mid-move
     }
 
     if (f.delta !== 0) {
@@ -1623,17 +1631,17 @@ export class NpcAnimation {
       } else if (isCrouchGait(key)) {
         // a cycle a stride, at their speed: a strafe divides by the blend's in `syncStrafe`
         const pace = Math.max(this.speed, crouchPaceMin);
-        action.timeScale = this.strafing === true ? pace : pace / gaitStride[key];
+        action.timeScale = this.strafe.shown === true ? pace : pace / gaitStride[key];
       } else if (key === "collapsed_drag") {
         action.timeScale = Math.max(this.speed, crouchPaceMin) / dragConfig.stride;
       } else {
         const pace = Math.max(0.25 / npcScale, this.speed, 0.5);
         // a straight run a cycle a stride: a strafe divides by the blend's in `syncStrafe`
         action.timeScale =
-          key === "run" && this.strafing === false ? (pace * this.moveClip.duration) / gaitStride.run : pace;
+          key === "run" && this.strafe.shown === false ? (pace * this.moveClip.duration) / gaitStride.run : pace;
       }
       if (this.wounded) action.timeScale *= limpScale(this);
-      if (this.strafing === true) this.syncStrafe(delta);
+      if (this.strafe.shown === true) this.syncStrafe(delta);
     }
 
     if (face.turn !== null) {

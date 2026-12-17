@@ -447,7 +447,7 @@ export default function NPCs() {
           // creeping — a stuck npc's velocity swings about, and turning to face each swing looks
           // like a jerk
           npc.anim.face.rate =
-            speed > 0.05 && npc.anim.strafe !== true ? Math.min(1, speed / agentConfig.maxSpeed.walk) : 0; // strafing holds it
+            speed > 0.05 && npc.anim.strafe.on !== true ? Math.min(1, speed / agentConfig.maxSpeed.walk) : 0; // strafing holds it
           const [dvx, , dvz] = agent.desiredVelocity;
           // pushed back against their way, e.g. by a walker met head-on, they keep their facing
           if (speed > 0.05 && vx * dvx + vz * dvz >= 0) {
@@ -477,9 +477,9 @@ export default function NPCs() {
             const t =
               npc.anim.arrive === true && npc.via == null ? (targetDist - walkIn.to) / (walkIn.from - walkIn.to) : 1;
             // strafing, as fast as this heading allows
-            const strafing = npc.anim.strafing === true;
-            const walk = strafing ? npc.anim.strafeTop.walk : npc.anim.walkSpeed();
-            const run = strafing ? npc.anim.strafeTop.run : npc.anim.runSpeed();
+            const strafing = npc.anim.strafe.shown === true;
+            const walk = strafing ? npc.anim.strafe.top.walk : npc.anim.walkSpeed();
+            const run = strafing ? npc.anim.strafe.top.run : npc.anim.runSpeed();
             agent.maxSpeed = walk + (run - walk) * Math.max(0, Math.min(1, t));
           }
 
@@ -943,7 +943,7 @@ export default function NPCs() {
         }
       },
       async turnBeforeMoving(npc, always = false) {
-        if (npc.isMoving() === true || npc.anim.strafe === true) {
+        if (npc.isMoving() === true || npc.anim.strafe.on === true) {
           return; // mid-path a turn reads as steering; strafing keeps their facing
         }
 

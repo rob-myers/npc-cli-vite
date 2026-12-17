@@ -13,6 +13,7 @@ import BreathControls from "./BreathControls";
 import type { AnimationClipKey } from "./NPCs";
 import { standUp } from "./npc-spring-up";
 import SkinParts from "./SkinParts";
+import type { State as WorldState } from "./World";
 import { WorldContext } from "./world-context";
 
 /**
@@ -458,6 +459,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
   };
   const hasGun = w.e.gunOf(npcKey) !== undefined;
   const { dead, wounded } = npc.anim;
+  const strafes = isPlayer ? w.player.strafe : npc.anim.strafe.always;
   const actions: Badge[] = [
     {
       label: "stand",
@@ -496,6 +498,12 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
       title: npc.anim.hurry ? "walk" : "run",
       on: npc.anim.hurry,
       toggle: () => npc.anim.setHurry(!npc.anim.hurry),
+    },
+    {
+      label: "strafe",
+      title: strafes ? "face their way as they move" : "keep their facing as they move",
+      on: strafes,
+      toggle: () => (isPlayer ? w.player.toggleStrafe() : void (npc.anim.strafe.always = !strafes)),
     },
     {
       label: "breath",
@@ -598,6 +606,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
 /** One-off actions, then badges that toggle, the popup kept open for them */
 function NpcActions({ actions, badges, touch }: { actions: Badge[]; badges: Badge[]; touch(): void }) {
   const w = useContext(WorldContext);
+  const [open, setOpen] = useState(false);
   const press = useRef({ timer: 0, long: false }).current;
   const release = () => window.clearTimeout(press.timer);
   /** Held `longPressMs`, `onLong` in place of a click */
@@ -637,7 +646,14 @@ function NpcActions({ actions, badges, touch }: { actions: Badge[]; badges: Badg
       </Tip>
     );
   return (
-    <BaseMenu.Root modal={false}>
+    <BaseMenu.Root
+      modal={false}
+      open={open}
+      onOpenChange={(next, { reason, event }) => {
+        const toWorld = (reason === "outside-press" || reason === "focus-out") && isWorldEvent(w, event);
+        if (next === true || toWorld === false) setOpen(next);
+      }}
+    >
       <BaseMenu.Trigger
         className={cn(actionClass, "flex shrink-0 items-center gap-1 border border-white/20 opacity-100")}
       >
@@ -717,6 +733,12 @@ function DoorRows({ gdKey, touch }: { gdKey: Geomorph.GmDoorKey; touch(): void }
       ))}
     </div>
   );
+}
+
+/** Whether `event` presses the World, or moves focus to it */
+function isWorldEvent(w: WorldState, event: Event) {
+  const target = event instanceof FocusEvent ? event.relatedTarget : event.target;
+  return target instanceof Node && w.view.canvas?.closest("[tabindex]")?.contains(target) === true;
 }
 
 /** A menu's button, out of the tab order: the menu takes the focus */

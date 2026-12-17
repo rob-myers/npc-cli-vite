@@ -1506,7 +1506,7 @@ export default function Guns() {
           if (face.aim !== null && face.aim === arm.ownAim) face.aim = arm.ownAim = null;
         } else if (face.aim === null || face.aim === arm.ownAim) {
           /** On a move told not to strafe, whose forward gait a held aim would slide */
-          const forwardOnly = npc.isMoving() && anim.strafe !== true && anim.strafeFollowsAim !== true;
+          const forwardOnly = npc.isMoving() && anim.strafe.on !== true && anim.strafe.asked !== null;
           if (lockAt !== null) arm.lockAim.at = bearingPast(npc, lockAt, arm.muzzleRight);
           face.aim = arm.ownAim = lockAt !== null ? arm.lockAim : held && forwardOnly === false ? heldAim : null;
         }

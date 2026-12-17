@@ -49,10 +49,10 @@ export async function setOff(
   if (strafe !== true && anim.face.aim?.untilRest === true) anim.face.aim = null;
   // collapsed, they scoot back-first and turn as they go. Else aiming, they strafe unless told not to
   const { dragged } = anim;
-  anim.strafe = dragged === false && (strafe ?? Boolean(anim.face.aim));
-  anim.strafeFollowsAim = dragged === false && strafe === undefined; // so an npc armed mid-move strafes at once
+  anim.strafe.asked = dragged ? false : (strafe ?? null);
+  anim.strafe.on = anim.strafe.asked ?? (anim.strafe.always || anim.face.aim !== null);
   anim.backwards =
-    dragged || (anim.strafe === false && (backwards ?? (backstep === true && isBackStep(npc, to, w.npc.config))));
+    dragged || (anim.strafe.on === false && (backwards ?? (backstep === true && isBackStep(npc, to, w.npc.config))));
   // `fast` holds for this move alone: a plain move, or coming to rest, gives back their own pace
   if (fast !== undefined) [anim.wasHurry, anim.hurry] = [anim.wasHurry ?? anim.hurry, fast];
   else anim.endFast();

@@ -219,7 +219,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (moving === false || shuffling === true) return npc.lookY;
         const [vx, , vz] = npc.agent?.desiredVelocity ?? [0, 0, 0];
         // where a walk is turning them, so the look need not wait for the turn. Else their body's facing
-        return strafe || backwards || Math.hypot(vx, vz) < farHeadingSpeed ? npc.rotation.y : Math.atan2(-vx, -vz);
+        return strafe.on || backwards || Math.hypot(vx, vz) < farHeadingSpeed ? npc.rotation.y : Math.atan2(-vx, -vz);
       },
       farReach() {
         const { far } = state.look;

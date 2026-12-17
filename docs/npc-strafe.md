@@ -6,11 +6,12 @@ separate, simpler rule, covered at the end.
 
 ## Turning it on
 
-`w.e.move({ ..., strafe })` in `use-world-events.ts` sets the move's intent on `npc.anim`:
+`w.e.move({ ..., strafe })` in `use-world-events.ts` sets the move's intent on `npc.anim.strafe`:
 
-- `strafe` defaults to whether they aim: `strafe ?? Boolean(npc.anim.face.aim)`.
-- **Left to that default, it follows the aim mid-move** (`strafeFollowsAim`): `NpcAnimation.tick`
-  calls `setStrafe` as `face.aim` comes or goes, so an npc armed whilst moving strafes at once and a
+- `asked` is the move's `strafe`, else `null`. `on` is `asked`, else `always` or an aim:
+  `asked ?? (always || face.aim !== null)`.
+- **Left to that default (`asked` `null`), it follows mid-move**: `NpcAnimation.tick`
+  calls `setStrafe` as `face.aim` or `always` changes, so an npc armed whilst moving strafes at once and a
   disarmed one lets go. A move told `strafe` either way keeps it. Letting go restores the move's own
   `fast` (`hurry`), so they run again.
 - Strafing rules out `backwards` and `fast`: one gait blend, never running.
@@ -40,6 +41,7 @@ turning to it is the usual exponential ease.
 - **The player strafing** (a double tap of Shift toggles it) gets an aim at `rate` `0` (`keepAim`, set and cleared each tick by
   `w.player.aimAtPointer`), so WASD strafes, armed or not, at a walk. Only whilst standing, and only
   where there is no aim already. `r`, a tap's look and a lock-on take over from it.
+- **Any npc may strafe always** (`anim.strafe.always`, the **strafe** badge in their menu's actions): a move left to its default keeps their facing, as aiming does. The player's badge toggles `w.player.strafe` instead.
 
 Not to be confused with `NpcAnimation.aimAt`, which aims the crowd at a move's target.
 

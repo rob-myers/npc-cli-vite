@@ -641,7 +641,7 @@ export class Npc {
   }
 
   isStrafing() {
-    return this.anim.strafe;
+    return this.anim.strafe.on;
   }
 
   /**
@@ -685,7 +685,7 @@ export class Npc {
       this.skinnedMesh.rotation.y = target;
       return;
     }
-    if (this.anim.strafe === true && this.isMoving() === true) {
+    if (this.anim.strafe.on === true && this.isMoving() === true) {
       this.anim.face.aim = { at: target, rate, untilRest: true }; // on the move: eased round, the move kept
       return;
     }
