@@ -89,6 +89,9 @@ export function tickClutch(c: Clutch, anim: NpcAnimation, delta: number) {
     const away = tmpAway.subVectors(axis, shoulder).setY(0).normalize();
     out.addScaledVector(away, -Math.max(0, out.dot(away)));
     out.addScaledVector(front, lean - Math.min(0, out.dot(front))).normalize();
+    /** Upwards across the limb: on one lying level, e.g. a cradled forearm, the hand goes over it, not through */
+    const along = tmpAlong.set(0, 1, 0).transformDirection(bone.matrixWorld);
+    out.addScaledVector(tmpUp.set(0, 1, 0).addScaledVector(along, -along.y), clutchConfig.over).normalize();
     at.copy(axis).addScaledVector(out, radius + palm);
     // a limb: never too far past their middle, nor inside the torso
     const chest = upper.bone.parent;
@@ -113,7 +116,7 @@ export function tickClutch(c: Clutch, anim: NpcAnimation, delta: number) {
   const want = on && shoulder.distanceTo(at) <= reach * armLength;
   c.weight = THREE.MathUtils.clamp(c.weight + (want ? delta : -delta) / clutchConfig.easeSecs, 0, 1);
   if (c.weight === 0) return;
-  const bend = elbowWay(anim, shoulder, at);
+  const bend = elbowWay(anim, shoulder, at, armBones.has(bone.name) ? clutchConfig.armSpread : 0);
   c.base[0].copy(upper.bone.quaternion);
   c.base[1].copy(fore.bone.quaternion);
   anim.reachTo(c.side, at, c.weight * c.weight * (3 - 2 * c.weight), bend);
@@ -166,14 +169,16 @@ type Solved = { base: THREE.Quaternion[]; rel: THREE.Matrix4; out: THREE.Quatern
 
 /** Within these the last solve is reused: radians the arm's pose may differ by, and any element of the wound's matrix */
 const [reuseRad, reuseOff] = [0.005, 0.001];
+const tmpAlong = new THREE.Vector3();
 const tmpInverse = new THREE.Matrix4();
+const tmpUp = new THREE.Vector3();
 const tmpRel = new THREE.Matrix4();
 
 /**
  * Which way the elbow goes from `shoulder`: in front of the chest as far as the hand crosses their middle.
  * A hand on its own side has it out beside them instead
  */
-function elbowWay(anim: NpcAnimation, shoulder: THREE.Vector3, hand: THREE.Vector3) {
+function elbowWay(anim: NpcAnimation, shoulder: THREE.Vector3, hand: THREE.Vector3, spread: number) {
   const { elbow } = clutchConfig;
   const found = bodyPart(anim.npc, "chest");
   const bend = tmpBend;
@@ -187,7 +192,7 @@ function elbowWay(anim: NpcAnimation, shoulder: THREE.Vector3, hand: THREE.Vecto
   /** `0` with the hand at the shoulder or lower, `1` well above it, e.g. at the head */
   const raised = THREE.MathUtils.clamp((to.y - from.y) / raisedBy, 0, 1);
   bend.lerpVectors(from, to, 0.5).setY((from.y + to.y) / 2 - elbow);
-  bend.x = own * Math.max(own * bend.x, (box.max.x + elbow) * (1 - crosses));
+  bend.x = own * Math.max(own * bend.x, (box.max.x + elbow) * (1 - crosses) + spread);
   bend.z = THREE.MathUtils.lerp(to.z, box.min.z - elbow, Math.max(crosses, raised)); // their front is -z
   return bone.localToWorld(bend).sub(shoulder);
 }
@@ -224,6 +229,7 @@ type Wound = { bone: THREE.Object3D; local: THREE.Vector3; dir: THREE.Vector3 };
 
 /** A wound on these is clutched by the right hand, any other by the left */
 const leftArmBones = new Set(["leftarm", "leftforearm"]);
+const armBones = new Set([...leftArmBones, "rightarm", "rightforearm"]);
 /** A clutch keeps out of these bones' boxes */
 const torsoParts = ["chest", "stomach", "hips"];
 /** A wound on these is held on its front, or its side towards the hand */

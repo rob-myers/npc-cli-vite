@@ -610,10 +610,14 @@ export const clutchConfig = {
   palmHead: 0.03,
   /** Metres the hand may cross past their middle, e.g. onto the other arm */
   cross: 0.25,
+  /** How far over a level limb the hand goes, e.g. a cradled forearm, against `out` */
+  over: 1.5,
   /** Metres from the shoulder a hand on its own side must be, else it takes the front: nearer, the arm folds up */
   sideMin: 0.25,
   /** Metres the elbow keeps off the chest: out past its side, or in front, and down from the reach */
   elbow: 0.1,
+  /** Metres out from their middle the elbow keeps, its hand on the other arm, e.g. a cradled one */
+  armSpread: 0.15,
   easeSecs: 0.5,
   lingerSecs: 1.5,
 } as const;
@@ -632,6 +636,8 @@ export const woundConfig = {
   fold: 0.12,
   /** Metres the wound's side's arm drops at the shoulder */
   shoulderDrop: 0.05,
+  /** A wounded arm held forward over the belly: its hand's metres in from their middle on its side, and in front, and its elbow's out past it */
+  cradle: { inset: 0.05, ahead: 0.25, elbowOut: 0.1 },
   /** Walking, the gait runs this much faster whilst the wound's side's foot is down, and they lean over it */
   limp: 0.5,
   limpLean: 0.12,

@@ -322,6 +322,7 @@ A `wounded` hit flinches and staggers as a `hit` does, then lasts (`anim.setWoun
 - They limp: whilst the wound's side's foot bears their weight the gait runs faster (`limp`), so they step off it quickly, leaning over it (`limpLean`). A leg wound limps on its own side, fully, any other on its side by `armLimp` (`limpScale`).
 - A hand stays on the wound, on the move too (`npc-clutch.ts`).
 - Their head hangs and their chest heaves as they breathe, panting at first and settling over `settleSecs` (`npc-wounded.ts`, `woundConfig`). Written after the mixer and the head's look, so a look still turns the head, lower.
+- A wounded arm, if free, is cradled: its hand held forward over the belly, its elbow out, for the other hand to clutch (`cradle`, `woundConfig.cradle`). Hanging, the curl towards the wound swung it into their legs. It is put back each tick even once eased out, so it never sticks.
 - Lopsided, so it reads as a wound rather than fatigue: the chest curls towards the wound's side and folds over it (`curl`, `fold`), and that side's arm drops at the shoulder (`shoulderDrop`), by how far off their middle it is (`curlFrom`). Sat or lain with someone within `besideMetres` on the wound's side, e.g. beside them on a sofa, they curl forwards alone, eased. Standing, a full curl moves the head about 0.29m sideways, and crowd radii let middles be 0.4m apart, so it can touch someone close on that side. Rare enough to leave.
 - It is saved with the map (`PersistedNpc.wounded`: the bone, where on it, its way). `npc.revive()` heals them.
 
@@ -470,7 +471,7 @@ A hit reacts to its point and its way (`w.npc.hit`'s `impact`, from `strike`).
 - **A hand on the wound** (`npc-clutch.ts`, `clutchConfig`). The left hand, or the right for a left-arm wound, reaches for where it landed, held in that bone's frame (`clutch.wound`), by `reachTo`.
   - On the head or torso (`coreParts`) it goes on the front, or the front half of the side towards the hand, whichever is nearer the wound, never the back. A side point within `sideMin` of the shoulder takes the front instead, else the arm folds up. So does a torso wound in its back half: reaching back for the flank wings the elbow up. So a shot in the back is held on the front, and one behind the head at the temple.
   - The face is chosen once a wound (`clutch.face`), else it could flip mid-reach as they move.
-  - On a limb, the palm goes on the side of the bone it reaches without crossing the body, leaning to the front.
+  - On a limb, the palm goes on the side of the bone it reaches without crossing the body, leaning to the front, and over a limb lying level (`over`), e.g. a cradled forearm, so the forearms never cut through each other. Holding the other arm, its elbow stays `armSpread` out from their middle.
   - The palm rests `palm` off the surface, the hand's half-thickness, as the forearm lies along it. On the head, met end-on, `palmHead`.
   - It runs last each tick, after the flinch and the stance, so the hand meets the wound where they leave it.
   - It crosses their middle by `cross` at most. A point across the torso, up to just over its top, goes onto the front of the chest's or stomach's box (`bodyPart`). So a wound on the other arm is clutched on the chest beside it.

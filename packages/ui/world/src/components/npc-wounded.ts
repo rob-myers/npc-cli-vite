@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { woundConfig } from "../const.npc";
-import type { NpcAnimation } from "./npc-animation";
+import { bodyPart } from "../service/gun-beam";
+import type { NpcAnimation, Side } from "./npc-animation";
 
 /** Whilst wounded, the head hangs and the chest heaves: eased in by `level`, breathing at `phase` */
 export const newWoundPose = () => ({
@@ -16,16 +17,26 @@ export const newWoundPose = () => ({
   room: 1,
   /** The wound's side's arm, lowered at the shoulder this tick */
   shoulder: newMovedBone(),
+  /** A wounded arm, held across their belly — see `cradle` */
+  cradle: newCradle(),
   /** Whether this tick only `reapply`s the last */
   odd: false,
 });
 
 export type WoundPose = ReturnType<typeof newWoundPose>;
 
+/** A wounded arm's two bones as the mixer left them, and as it left them, put back by `putBackArm` */
+function newCradle() {
+  const q = () => [new THREE.Quaternion(), new THREE.Quaternion()];
+  return { side: null as null | Side, written: false, bones: [] as THREE.Object3D[], base: q(), wrote: q() };
+}
+
+type Cradle = ReturnType<typeof newCradle>;
+
 /** Hangs the head and heaves the chest, after the mixer and the head's look. Eases out once healed, dead or down */
 export function tickWounded(anim: NpcAnimation, delta: number) {
   let p = (anim.woundPose ??= newWoundPose());
-  if (p.shoulder === undefined) p = anim.woundPose = { ...newWoundPose(), ...p }; // made before a hot reload
+  if (p.cradle === undefined) p = anim.woundPose = { ...newWoundPose(), ...p }; // made before a hot reload
   const on = anim.wounded && anim.dead !== true && anim.fall == null;
   if (on) recrouch(anim);
   p.level = THREE.MathUtils.clamp(p.level + (on ? delta : -delta) / woundConfig.easeSecs, 0, 1);
@@ -66,6 +77,30 @@ function poseWounded(anim: NpcAnimation, p: WoundPose, group: THREE.Object3D, de
   const arm = side === 0 ? undefined : group.getObjectByName(side > 0 ? "rightarm" : "leftarm");
   if (arm !== undefined) moveBone(p.shoulder, arm, tmpBy.set(0, -level * shoulderDrop * Math.abs(side), 0));
   else p.shoulder.last = null;
+  cradle(anim, p.cradle, level);
+}
+
+/** A wounded arm's hand drawn across their belly, for the other hand to clutch it there. Else it hangs into their legs */
+function cradle(anim: NpcAnimation, c: Cradle, level: number) {
+  const name = anim.clutch.wound?.bone.name ?? "";
+  const side: null | Side = /^left(fore)?arm$/.test(name) ? "left" : /^right(fore)?arm$/.test(name) ? "right" : null;
+  const [upper, fore] = side === null || anim.upperOf(side).key !== null ? [] : anim.upperOf(side).bones;
+  const belly = bodyPart(anim.npc, "stomach");
+  if (side === null || upper === undefined || fore === undefined || belly === null) return void (c.side = null);
+  const { min, max } = belly.box;
+  upper.bone.updateWorldMatrix(true, true);
+  const shoulder = tmpAt.setFromMatrixPosition(upper.bone.matrixWorld);
+  const own = Math.sign(belly.bone.worldToLocal(tmpFoot.copy(shoulder)).x) || 1;
+  const { inset, ahead, elbowOut } = woundConfig.cradle;
+  const hand = belly.bone.localToWorld(tmpHand.set(own * inset, max.y, min.z - ahead));
+  /** The elbow out and a little forward, clear of the hip and a raised thigh */
+  const elbow = belly.bone.localToWorld(tmpFoot.set(own * (max.x + elbowOut), min.y, min.z)).sub(shoulder);
+  c.base[0].copy(upper.bone.quaternion);
+  c.base[1].copy(fore.bone.quaternion);
+  anim.reachTo(side, hand, level, elbow);
+  c.wrote[0].copy(upper.bone.quaternion);
+  c.wrote[1].copy(fore.bone.quaternion);
+  [c.side, c.bones, c.written] = [side, [upper.bone, fore.bone], true];
 }
 
 /** Stood again, e.g. off a seat, once at rest or walking: back into their crouch */
@@ -87,6 +122,7 @@ function rollOf(anim: NpcAnimation, p: WoundPose, right: THREE.Vector3, side: nu
 /** Puts back what it last wrote, unless something has written over it since */
 export function undoWounded(anim: NpcAnimation) {
   const p = anim.woundPose;
+  if (p?.cradle?.side != null) anim.putBackArm(p.cradle.side, p.cradle); // even once eased out, else it sticks
   if (p === undefined || p.level === 0) return;
   for (const { bone, before, written } of p.bones) if (bone.quaternion.equals(written)) bone.quaternion.copy(before);
   if (p.shoulder !== undefined) unmoveBone(p.shoulder);
@@ -120,6 +156,11 @@ function reapply(p: WoundPose) {
     b.before.copy(b.bone.quaternion);
     b.written.copy(b.bone.quaternion.premultiply(b.turn));
   }
+  const c = p.cradle;
+  if (c.side !== null)
+    c.bones.forEach(
+      (bone, i) => (c.base[i].copy(bone.quaternion), bone.quaternion.copy(c.wrote[i]), (c.written = true)),
+    );
   const { shoulder } = p;
   if (shoulder.last == null || shoulder.by === undefined) return;
   shoulder.from.copy(shoulder.last.position);
@@ -216,6 +257,7 @@ const tmpAhead = new THREE.Vector3();
 const tmpAt = new THREE.Vector3();
 const tmpBy = new THREE.Vector3();
 const tmpFoot = new THREE.Vector3();
+const tmpHand = new THREE.Vector3();
 const tmpNear: NpcAnimation["npc"][] = [];
 const tmpInverse = new THREE.Quaternion();
 const tmpParentQuat = new THREE.Quaternion();
