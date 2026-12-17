@@ -162,6 +162,7 @@ drop item:phaser rob
 take item:smg-1 kate  # one lying on the map: walked up to and picked up
 take item:rifle kate  # the nearest rifle lying within 1.5m
 give shotgun to:rob   # held holstered if they have room, else in place of the one in hand
+give rifle to:rob with:scope   # a scoped rifle; without with:scope, unscoped, even one they carry
 wield rob 2           # their second gun drawn, as key 2 does, also `wield rob shotgun`
 give laser to:rob     # a fitting for their gun
 give phaser to:kate,rob   # several, also to:"kate rob" or to:$( echo medic-{0..5} )

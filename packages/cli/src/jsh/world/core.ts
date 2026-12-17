@@ -402,7 +402,8 @@ export async function* fx({ args, w }: JshCli.RunArg) {
 
 /**
  * `psi`, items out of nothing, or a `laser` sight for their gun. A gun takes the place of the one they carry.
- * `beam` and `color` restyle their phaser, and `--plain` restores its own look. See `docs/inventory.md`
+ * `beam` and `color` restyle their phaser, and `--plain` restores its own look. A rifle has a scope `with:scope`, else none.
+ * See `docs/inventory.md`
  * ```sh
  * give rob items:psi
  * give rob items:"psi phaser"
@@ -412,6 +413,7 @@ export async function* fx({ args, w }: JshCli.RunArg) {
  * give phaser to:$( echo medic-{0..5} )
  * give phaser to:kate beam:lightning color:#4cf
  * give smg to:kate
+ * give rifle to:rob with:scope
  * give ammo:9mm count:16 to:kate
  * give ammo:shotgun to:kate
  * give laser to:kate
@@ -433,6 +435,9 @@ export function give(
   const ammo = opts.ammo === undefined ? null : ammoOf(opts.ammo);
   if (opts.ammo !== undefined && ammo === null)
     throw Error(`ammo: expected one of ${ammoKinds.join(", ")}, or a gun, e.g. smg`);
+  const fittings = listOf(opts.with);
+  for (const fitting of fittings) if (fitting !== "scope") throw Error(`with: expected scope, not ${fitting}`);
+  if (fittings.length > 0 && !items.includes("rifle")) throw Error("with:scope fits a rifle");
   for (const npcKey of npcKeys) {
     if (ammo !== null) w.guns.addAmmo(npcKey, ammo, Number(opts.count ?? 10));
     for (const name of items) {
@@ -448,7 +453,16 @@ export function give(
     if (opts["--plain"] === true || restyled) needGun(w, npcKey);
     if (opts["--plain"] === true) w.guns.setLook(npcKey, null);
     if (restyled) w.guns.setLook(npcKey, look);
+    if (items.includes("rifle")) fitScope(w, npcKey, fittings.includes("scope"));
   }
+}
+
+/** Their rifle has a scope, or not */
+function fitScope(w: JshCli.WorldState, npcKey: string, scope: boolean) {
+  const rifle = w.e.gunsOf(npcKey).find((def) => def.meta?.item === "rifle");
+  if (rifle === undefined) return;
+  rifle.meta = { ...rifle.meta, scope: scope || undefined };
+  w.e.onCarriedChange(npcKey);
 }
 
 type CarryOpts = {
@@ -460,6 +474,8 @@ type CarryOpts = {
   /** Spare rounds of this kind, or a gun's that takes it, `count` of them */
   ammo?: string | number;
   count?: number;
+  /** Fittings, e.g. `scope` on a rifle */
+  with?: string | string[];
 };
 
 /** An ammo kind by its name, or a gun's that takes it. `ammo:.45` is read as a number */
