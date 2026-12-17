@@ -1888,6 +1888,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       async takeHit(npcKey, part, impact) {
         const npc = w.n[npcKey];
         if (npc === undefined || npc.anim.staggering === true) return; // killed already
+        // as it is now: the shooter may reuse its vectors before the awaits below end
+        impact = impact && { ...impact, at: impact.at.clone(), from: impact.from.clone() };
         if (w.guns?.riseOnHit === true && impact !== undefined) impact = await springOff(w, npc, impact);
         if (w.n[npcKey] !== npc) return; // removed as they sprang off their seat
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
