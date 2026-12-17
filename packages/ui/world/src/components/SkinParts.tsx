@@ -22,7 +22,9 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
   const w = useContext(WorldContext);
   const [hover, setHover] = useState<Hover>(null);
   const [error, setError] = useState<null | string>(null);
-  const [open, toggleOpen] = useKeptToggle("skin-parts-open");
+  /** Folded whenever their menu opens */
+  const [open, setOpen] = useState(false);
+  const toggleOpen = () => setOpen(!open);
   /** Every part, else the head and face alone, for every npc and World */
   const [all, toggleAll] = useKeptToggle("skin-parts-all");
   const view = all ? views.all : views.head;

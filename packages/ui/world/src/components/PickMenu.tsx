@@ -1,6 +1,7 @@
+import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { Picker } from "@npc-cli/util/picker";
-import { PushPinIcon, TargetIcon, TrashIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, PushPinIcon, TrashIcon } from "@phosphor-icons/react";
 import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import { doorHeight } from "../const.env";
@@ -341,6 +342,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
   const pinned = entry.dragged !== null;
   const pivot = (el: HTMLElement | null) => void (entry.pivotEl = el);
   const endDrag = () => void (entry.drag = null);
+  const grKey = npcMenu ? w.npc.npcToRoom.get(target.npcKey)?.grKey : undefined;
   const close = (
     <Tip content="close">
       <Button ref={npcMenu ? undefined : pivot} className={cancelClass} onClick={() => state.close(menuKey)}>
@@ -406,7 +408,11 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
       >
         <div className="flex items-center gap-1 self-stretch">
           {!npcMenu && close}
-          <ScrollLabel ref={npcMenu ? pivot : undefined} text={labelOf(target)} />
+          <Tip content={grKey && `room ${grKey}`} side="right">
+            <span className="flex min-w-0">
+              <ScrollLabel ref={npcMenu ? pivot : undefined} text={labelOf(target)} />
+            </span>
+          </Tip>
           <span className="flex-1" />
           <Tip content={collapsed ? "expand" : "collapse"}>
             <Button className={actionClass} onClick={() => state.setCollapsed(menuKey)}>
@@ -437,34 +443,86 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
   const w = useContext(WorldContext);
   const npc = w.n?.[npcKey];
   if (npc === undefined) return null;
-  const grKey = w.npc.npcToRoom.get(npcKey)?.grKey;
-  const act = (fn: () => void) => () => (fn(), touch());
+  const isPlayer = npcKey === w.player?.key;
   /** `psi`, else their gun: on, the kind they carry, and off, a phaser to give */
-  const itemToggle = (item: "psi" | "gun", className?: string) => {
+  const itemBadge = (item: "psi" | "gun"): Badge => {
     const name = item === "psi" ? item : ((w.e.gunOf(npcKey)?.meta?.item as undefined | GunKind) ?? "phaser");
     const had = w.e.hasItem(npcKey, name);
-    return (
-      <Tip content={`${had ? "take away" : "give"} ${name}`}>
-        <Toggle
-          on={had}
-          className={className}
-          onClick={act(() => (had ? w.e.revokeItem(npcKey, name) : w.e.giveItem(npcKey, name)))}
-        >
-          {name}
-        </Toggle>
-      </Tip>
-    );
+    return {
+      label: name,
+      title: `${had ? "take away" : "give"} ${name}`,
+      on: had,
+      toggle: () => (had ? w.e.revokeItem(npcKey, name) : w.e.giveItem(npcKey, name)),
+    };
   };
   const hasGun = w.e.gunOf(npcKey) !== undefined;
+  const { dead, wounded } = npc.anim;
+  const actions: Badge[] = [
+    {
+      label: "stand",
+      title: "back on their feet, breathing",
+      disabled: npc.anim.hurt === null && npc.anim.pose === defaultIdleAnimationClipKey,
+      toggle: () => npc.anim.showClip(defaultIdleAnimationClipKey),
+    },
+    {
+      label: "revive",
+      title: dead ? "they get up, held they stand at once" : "healed",
+      disabled: !dead && !wounded,
+      toggle: () => npc.revive(),
+      onLong: dead
+        ? () => {
+            const near = w.npc.getClosestPoly(npc.point, 0.5);
+            const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
+            void w.npc.spawn({ npcKey, at }).catch(() => {}); // stood where they lie
+          }
+        : undefined,
+    },
+  ];
+  const badges: Badge[] = [
+    itemBadge("psi"),
+    itemBadge("gun"),
+    {
+      label: "sight",
+      title: "their gun's laser dot",
+      on: hasGun && w.npcFocus.lasers.has(npcKey),
+      disabled: !hasGun,
+      hidden: isPlayer,
+      toggle: () => w.npcFocus.setLaser(npcKey),
+    },
+    {
+      label: "hurry",
+      title: npc.anim.hurry ? "walk" : "run",
+      on: npc.anim.hurry,
+      toggle: () => npc.anim.setHurry(!npc.anim.hurry),
+    },
+    {
+      label: "breath",
+      title: `${npc.anim.breath.on ? "stop" : "start"} breathing`,
+      on: npc.anim.breath.on,
+      toggle: () => npc.anim.setBreathing(!npc.anim.breath.on),
+    },
+    {
+      label: "dead",
+      title: dead ? "revive" : "kill: they fall dead",
+      on: dead,
+      toggle: () => (dead ? npc.revive() : void npc.kill()),
+    },
+    { label: "lit", on: npc.lit, hidden: isPlayer, toggle: () => w.e.setNpcLit(npc) },
+    // the speech menu's added items e.g. picked
+    ...w.speech.menuItems.map((item) => ({
+      label: item.text,
+      on: item.on?.(npcKey) ?? false,
+      toggle: () => item.action(npcKey),
+    })),
+  ];
   const fxKind = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
   /** The clip their pose plays, e.g. `brain_dead_breathe` for `breathe` */
   const played = npc.clips[npc.anim.pose]?.name ?? npc.anim.pose;
 
   return (
     <>
-      {/* one row that never wraps: where they are, their pose, and standing them at rest */}
+      {/* one row that never wraps: their pose, and what to do to them */}
       <div className="flex max-w-56 items-center gap-1">
-        {grKey !== undefined && <Info label="room">{grKey}</Info>}
         <Picker
           value={npc.anim.pose}
           options={sortedClipKeys(npc.clips)}
@@ -477,72 +535,7 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
             touch();
           }}
         />
-        <Tip content="stand: back on their feet, breathing">
-          <Toggle
-            className="shrink-0"
-            disabled={npc.anim.hurt === null && npc.anim.pose === defaultIdleAnimationClipKey}
-            onClick={act(() => npc.anim.showClip(defaultIdleAnimationClipKey))}
-          >
-            stand
-          </Toggle>
-        </Tip>
-      </div>
-      {/* one wrapping row: what they have, and what they are doing, lit if so */}
-      <div className="flex max-w-56 flex-wrap items-center gap-1">
-        {itemToggle("psi")}
-        {npcKey === w.player?.key ? (
-          itemToggle("gun")
-        ) : (
-          // sight is the phaser's laser dot, so joined to it
-          <span className="flex">
-            {itemToggle("gun", "rounded-r-none")}
-            <Tip content="sight: their gun's laser dot">
-              <Toggle
-                on={hasGun && w.npcFocus.lasers.has(npcKey)}
-                disabled={hasGun === false}
-                className="flex items-center rounded-l-none border-l border-white/20"
-                onClick={act(() => w.npcFocus.setLaser(npcKey))}
-              >
-                <TargetIcon className="size-3" weight="bold" aria-label="sight" />
-              </Toggle>
-            </Tip>
-          </span>
-        )}
-        <Tip content={npc.anim.hurry ? "unhurry: walk" : "hurry: run"}>
-          <Toggle on={npc.anim.hurry} onClick={act(() => npc.anim.setHurry(!npc.anim.hurry))}>
-            hurry
-          </Toggle>
-        </Tip>
-        <Tip content={`${npc.anim.breath.on ? "stop" : "start"} breathing`}>
-          <Toggle on={npc.anim.breath.on} onClick={act(() => npc.anim.setBreathing(!npc.anim.breath.on))}>
-            breath
-          </Toggle>
-        </Tip>
-        <Tip content={npc.anim.dead ? "revive: they get up, held they stand at once" : "kill: they fall dead"}>
-          <Toggle
-            on={npc.anim.dead}
-            onClick={act(() => (npc.anim.dead ? npc.revive() : void npc.kill()))}
-            onLong={act(() => {
-              if (npc.anim.dead !== true) return;
-              const near = w.npc.getClosestPoly(npc.point, 0.5);
-              const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
-              void w.npc.spawn({ npcKey, at }).catch(() => {}); // stood where they lie, at once
-            })}
-          >
-            dead
-          </Toggle>
-        </Tip>
-        {npcKey !== w.player?.key && (
-          <Toggle on={npc.lit} onClick={act(() => w.e.setNpcLit(npc))}>
-            lit
-          </Toggle>
-        )}
-        {/* the speech menu's added items e.g. picked */}
-        {w.speech.menuItems.map((item) => (
-          <Toggle key={item.key} on={item.on?.(npcKey)} onClick={act(() => item.action(npcKey))}>
-            {item.text}
-          </Toggle>
-        ))}
+        <NpcActions actions={actions} badges={badges} touch={touch} />
       </div>
       {/* one row: their skin, their effect, and removing them */}
       <div className="flex max-w-56 items-center gap-1">
@@ -583,6 +576,68 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
       <SkinParts npc={npc} onChange={touch} />
       {npcKey === w.player?.key && <BreathControls w={w} />}
     </>
+  );
+}
+
+/** One-off actions, then badges that toggle, the popup kept open for them */
+function NpcActions({ actions, badges, touch }: { actions: Badge[]; badges: Badge[]; touch(): void }) {
+  const w = useContext(WorldContext);
+  const press = useRef({ timer: 0, long: false }).current;
+  const release = () => window.clearTimeout(press.timer);
+  /** Held `longPressMs`, `onLong` in place of a click */
+  const held = (onLong?: () => void) =>
+    onLong && {
+      onPointerDown: () => {
+        press.long = false;
+        press.timer = window.setTimeout(() => ((press.long = true), onLong(), touch()), longPressMs);
+      },
+      onPointerUp: release,
+      onPointerLeave: release,
+      onPointerCancel: release,
+    };
+  const item = ({ label, title, on, disabled, hidden, toggle, onLong }: Badge) =>
+    hidden !== true && (
+      <Tip key={label} content={title} side="right">
+        {on === undefined ? (
+          <BaseMenu.Item
+            className={menuItemClass}
+            disabled={disabled}
+            {...held(onLong)}
+            onClick={() => press.long || (toggle(), touch())}
+          >
+            {label}
+          </BaseMenu.Item>
+        ) : (
+          <BaseMenu.CheckboxItem
+            className={cn(menuItemClass, "text-white/50 data-checked:text-amber-200")}
+            checked={on}
+            disabled={disabled}
+            closeOnClick={false}
+            onCheckedChange={() => (toggle(), touch())}
+          >
+            {label}
+          </BaseMenu.CheckboxItem>
+        )}
+      </Tip>
+    );
+  return (
+    <BaseMenu.Root modal={false}>
+      <BaseMenu.Trigger
+        className={cn(actionClass, "flex shrink-0 items-center gap-1 border border-white/20 opacity-100")}
+      >
+        actions
+        <CaretDownIcon className="size-3 text-white/50" />
+      </BaseMenu.Trigger>
+      <BaseMenu.Portal container={w.rootEl}>
+        <BaseMenu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
+          <BaseMenu.Popup className="pointer-events-auto select-none rounded border border-white/20 bg-black/80 py-1 font-mono text-[11px] text-white shadow-lg outline-none">
+            {actions.map(item)}
+            <BaseMenu.Separator className="my-1 border-t border-white/20" />
+            {badges.map(item)}
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
   );
 }
 
@@ -653,44 +708,10 @@ function Button(props: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: React.R
   return <button type="button" tabIndex={-1} {...props} />;
 }
 
-/** A menu's button: amber whilst `on`, dim whilst off, plain if neither. Held `longPressMs`, `onLong` in place of a click */
-function Toggle({
-  on,
-  className,
-  onClick,
-  onLong,
-  onPointerDown,
-  ...props
-}: {
-  on?: boolean;
-  className?: string;
-  disabled?: boolean;
-  title?: string;
-  onClick(): void;
-  onLong?(): void;
-  /** A tooltip's, as `Tip` renders this as its trigger: run before ours */
-  onPointerDown?: React.PointerEventHandler<HTMLButtonElement>;
-  children: ReactNode;
-}) {
-  const press = useRef({ timer: 0, long: false }).current;
-  const release = () => window.clearTimeout(press.timer);
-  const held =
-    onLong === undefined
-      ? { onPointerDown }
-      : {
-          onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
-            onPointerDown?.(e);
-            press.long = false;
-            press.timer = window.setTimeout(() => ((press.long = true), onLong()), longPressMs);
-          },
-          onPointerUp: release,
-          onPointerLeave: release,
-          onPointerCancel: release,
-        };
+/** A menu's button: amber whilst `on`, dim whilst off, plain if neither */
+function Toggle({ on, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { on?: boolean }) {
   return (
     <Button
-      onClick={() => press.long === false && onClick()}
-      {...held}
       className={cn(
         actionClass,
         "opacity-100 disabled:cursor-default disabled:opacity-40",
@@ -979,5 +1000,20 @@ function sortedClipKeys(clips: Record<AnimationClipKey, unknown>) {
 }
 const sortedClipKeysCache = new WeakMap<object, AnimationClipKey[]>();
 
-/** Milliseconds a `Toggle` is held for its `onLong` */
+/** An action, or a badge if `on` is given */
+type Badge = {
+  label: string;
+  title?: string;
+  on?: boolean;
+  disabled?: boolean;
+  hidden?: boolean;
+  toggle(): void;
+  onLong?(): void;
+};
+
+/** Milliseconds an action is held for its `onLong` */
 const longPressMs = 500;
+
+const menuItemClass = tw(
+  "flex cursor-pointer items-center px-3 py-1 outline-none data-highlighted:bg-white/10 data-disabled:cursor-default data-disabled:opacity-40",
+);
