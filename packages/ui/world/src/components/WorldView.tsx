@@ -139,6 +139,7 @@ export function WorldView(props: React.PropsWithChildren) {
       lookAtAnimId: 0,
       lookingAt: false,
       lastPointer: {
+        downId: -1,
         epochMs: 0,
         longPressTimer: 0,
         longPress: false,
@@ -1098,9 +1099,14 @@ export function WorldView(props: React.PropsWithChildren) {
         state.keysDown.delete(e.key.toLowerCase());
         if (state.wasdHeading !== null) w.r3f?.invalidate(); // a frame, for the compass to drop a held heading
       },
+      onPointerCancel(e) {
+        state.lastPointer.downId = -1;
+        state.onPointerLeave(e);
+      },
       onPointerDown(e) {
         const last = state.lastPointer;
         clearTimeout(last.longPressTimer);
+        last.downId = e.pointerId;
         last.down.copy(getRelativePointer(e));
         last.epochMs = Date.now();
         last.longPress = false;
@@ -1134,6 +1140,10 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       async onPointerUp(e) {
         const last = state.lastPointer;
+        if (e.pointerId !== last.downId) {
+          return; // pressed elsewhere, e.g. a tty selection ending over the World
+        }
+        last.downId = -1;
         clearTimeout(last.longPressTimer);
         last.longPressTimer = 0;
         state.canvas.style.cursor = "";
@@ -1854,7 +1864,7 @@ export function WorldView(props: React.PropsWithChildren) {
         frameloop={state.syncRenderMode()}
         gl={state.createRenderer}
         onCreated={state.onCreated}
-        onPointerCancel={state.onPointerLeave}
+        onPointerCancel={state.onPointerCancel}
         onPointerDown={state.onPointerDown}
         onPointerLeave={state.onPointerLeave}
         onPointerMove={state.onPointerMove}
@@ -2055,6 +2065,8 @@ export type State = {
   /** What `persistCamera` last stored, so a frame that moved nothing stores nothing */
   persistedCamera: null | PersistedCamera;
   lastPointer: {
+    /** The pointer pressed on the World, else `-1`: a release of any other is ignored */
+    downId: number;
     epochMs: number;
     longPress: boolean;
     longPressTimer: number;
@@ -2187,6 +2199,7 @@ export type State = {
   /** A teleport of the player, e.g. `fadeSpawn`: the frontier is read afresh, and a follow pans there */
   onPlayerRespawn(): void;
   onResize(): void;
+  onPointerCancel(e: React.PointerEvent<HTMLDivElement>): void;
   onPointerDown(e: React.PointerEvent<HTMLDivElement>): void;
   onPointerLeave(e: React.PointerEvent<HTMLDivElement>): void;
   onPointerMove(e: React.PointerEvent<HTMLDivElement>): void;
