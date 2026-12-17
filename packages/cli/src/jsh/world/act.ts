@@ -1,3 +1,4 @@
+import { standUp } from "@npc-cli/ui__world/actions";
 import { type GraphEntry, GraphEntrySchema, type GraphNode } from "@npc-cli/ui__world/scenario.schema";
 import { spotKeyRe } from "@npc-cli/ui__world/spot.schema";
 import { Task } from "@npc-cli/util";
@@ -38,6 +39,7 @@ import * as scp106 from "./scp/scp-106";
  * act unlink portal-{0..1}
  * act kill vic clip:die_side
  * act revive vic
+ * act stand kate
  * act scp-017 attack:kate
  * act d-0 attack:kate
  * act scp-049 attack:kate
@@ -298,6 +300,10 @@ const verbs: Record<string, Verb> = {
   /** Dead or unconscious, they get up */
   async revive(ctx) {
     ctx.ct.w.npc.get(ctx.npcKey).revive();
+  },
+  /** Sat, they spring up off the seat, else get up as a fade does. Lain, they get up */
+  async stand(ctx) {
+    await standUp(ctx.ct.w, ctx.ct.w.npc.get(ctx.npcKey));
   },
   /**
    * `at:<npcKey>`: an SCP's own attack. The mask's wearer passes it on, else it goes by their skin.

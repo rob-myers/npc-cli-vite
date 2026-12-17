@@ -11,6 +11,7 @@ import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScre
 import { slotOf } from "../service/room-slots";
 import BreathControls from "./BreathControls";
 import type { AnimationClipKey } from "./NPCs";
+import { standUp } from "./npc-spring-up";
 import SkinParts from "./SkinParts";
 import { WorldContext } from "./world-context";
 
@@ -460,9 +461,10 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
   const actions: Badge[] = [
     {
       label: "stand",
-      title: "back on their feet, breathing",
-      disabled: npc.anim.hurt === null && npc.anim.pose === defaultIdleAnimationClipKey,
-      toggle: () => npc.anim.showClip(defaultIdleAnimationClipKey),
+      title: "sat, they spring up. Lain, they get up. Else back on their feet, breathing",
+      disabled:
+        npc.anim.hurt === null && npc.anim.pose === defaultIdleAnimationClipKey && w.npc.npcToDoable[npcKey] == null,
+      toggle: () => void standUp(w, npc).catch(() => {}),
     },
     {
       label: "revive",

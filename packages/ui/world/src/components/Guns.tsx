@@ -143,6 +143,7 @@ export default function Guns() {
       drawAfterDown: new Map(),
       swapping: new Set(),
       decide: null,
+      riseOnHit: false,
       pale: false,
       tickedSecs: w.gameTime.now(),
 
@@ -1952,6 +1953,8 @@ export type State = GunUniforms & {
   looks: Map<string, Partial<GunLook>>;
   /** Overrides each npc's outcome as a shot meets them, e.g. set from jsh. `undefined` leaves it to the debug badge */
   decide: null | ShotDecide;
+  /** Sat and hit, they spring off their seat first, e.g. set by jsh `trauma` — see `npc-spring-up` */
+  riseOnHit: boolean;
   /** Their shot's outcome on `on`, met by `ray`: `decide`'s, else the debug badge's. Decided once per npc a shot (`arm.met`) */
   outcomeFor(npc: Npc, on: Npc, ray: ShotRay, part: null | string): JshCli.ShotOutcome;
   /** Over a pale deck, where beams are laid over it rather than added: see `syncTheme` */

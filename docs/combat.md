@@ -372,7 +372,8 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
   | soldier | kill | hit |
   | civilian | kill | wounded |
 
-- **Getting up**: sat or lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
+- **Springing off**: sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`), turning at most `springConfig.offTurn` (0.6 rad) the way it pushed them. The hit lands as they come off it (`w.guns.riseOnHit`, `springOff` in `npc-spring-up.ts`). Others nearby are ignored: the crowd gives way. Hit from the front (pushed back past `frontCos`), or the player, they stay sat.
+- **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
 - Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
 
 ```sh

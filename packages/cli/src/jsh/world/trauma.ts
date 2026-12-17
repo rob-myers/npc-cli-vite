@@ -28,6 +28,7 @@ export async function* trauma(ct: JshCli.RunArg) {
 /** Decides each shot, and listens for those to get up */
 function start(w: JshCli.WorldState) {
   if (tally.since === 0) tally.since = w.gameTime.now(); // counted from its first start
+  w.guns.riseOnHit = settings.getUp; // sat, they spring off as it lands
   w.guns.decide = function traumaDecide({ npcKey, part }) {
     const who = whoOf(w, npcKey);
     const outcome = settings.rules[who][part === "head" ? "head" : "body"];
@@ -38,10 +39,10 @@ function start(w: JshCli.WorldState) {
   w.e.addKeyedListener(traumaKey, (e, w) => {
     if (e.key !== "npc-shot" || settings.getUp === false || survives.includes(e.outcome) === false) return;
     const npc = w.n[e.npcKey];
-    if (npc === undefined || e.npcKey === w.player.key || npc.anim.posture === "stand") return;
-    // a moment after the shot, if still alive and still down
+    // the lain alone: the sat spring off or stay (`riseOnHit`)
+    if (npc === undefined || e.npcKey === w.player.key || npc.anim.posture !== "lie") return;
     w.e.after(getUpSecs, () => {
-      if (npc.anim.dead === true || npc.anim.posture === "stand" || w.n[npc.key] !== npc) return;
+      if (npc.anim.dead === true || npc.anim.posture !== "lie" || w.n[npc.key] !== npc) return;
       tally.gotUp++;
       void w.e.getUp(npc.key).catch(() => {});
     });
@@ -53,6 +54,7 @@ function start(w: JshCli.WorldState) {
 function stop(w: JshCli.WorldState) {
   w.e.keyedListener.delete(traumaKey);
   if (w.guns.decide?.name === "traumaDecide") w.guns.decide = null;
+  w.guns.riseOnHit = false;
   w.hud?.update();
 }
 

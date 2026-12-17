@@ -38,6 +38,7 @@ import * as npcMorph from "./npc-morph";
 import * as npcPortal from "./npc-portal";
 import * as npcReach from "./npc-reach";
 import * as npcShove from "./npc-shove";
+import { springOff } from "./npc-spring-up";
 import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
@@ -1881,6 +1882,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       async takeHit(npcKey, part, impact) {
         const npc = w.n[npcKey];
         if (npc === undefined || npc.anim.staggering === true) return; // killed already
+        if (w.guns?.riseOnHit === true && impact !== undefined) impact = await springOff(w, npc, impact);
+        if (w.n[npcKey] !== npc) return; // removed as they sprang off their seat
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
         // put down stood on a corpse, they are knocked off it — see `knockOff`
         if (impact?.outcome === "down" && part !== null && npcShove.knockOff(w, npc, part, dir)) return;

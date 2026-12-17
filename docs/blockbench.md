@@ -115,6 +115,13 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 
 `sit_toilet_upright` is `sit_toilet` with its back straight and head level, hands on the thighs: the same legs, seat and breath. jsh `dodgem` plays it whilst someone stands close before them (`docs/dodgem.md`).
 
+## Springing off a seat
+
+Both start from `sit`'s first frame. The World glides them off the seat as each plays (`npc-spring-up.ts`), so the feet stay roughly planted. Their posture is `stand` (`postureOf`).
+
+- `sit_spring_up`: 0.45s to `breathe`'s first frame. A lean and push off the seat, the feet drawn under, then the hips rising over them. Getting up (jsh `act stand`).
+- `sit_spring_off`: 0.4s to `crouch_half`'s first frame. A lean and a low lunge off the seat, the knees out. Shot off it (jsh `trauma`).
+
 ## Mirrored clips
 
 Some clips are made at load by mirroring another, so they are in neither the `.bbmodel` nor the glTF. `mirroredClips` in `const.npc.ts` lists each by the clip it mirrors, and `NPCs` builds them with `mirrorClip` (`service/clips.ts`).

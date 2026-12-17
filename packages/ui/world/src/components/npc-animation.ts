@@ -2139,7 +2139,7 @@ function isStride(key: AnimationClipKey) {
 
 /** Whether a clip has them sat, lain or stood: `sit` and `lie`, and the hurt clips and fidgets of each */
 export function postureOf(key: AnimationClipKey) {
-  return key === "sit" || (key.startsWith("sit_") && key !== "sit_reach")
+  return key === "sit" || (key.startsWith("sit_") && key !== "sit_reach" && !key.startsWith("sit_spring_"))
     ? "sit"
     : key === "lie" || key.startsWith("lie_")
       ? "lie"
@@ -2186,6 +2186,8 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_yank",
   "attack_yank_low",
   "attack_yank_up",
+  "sit_spring_off",
+  "sit_spring_up",
   "attack_pulled_off_victim",
   "attack_pulled_off_right_victim",
   "attack_pulled_off_high_victim",

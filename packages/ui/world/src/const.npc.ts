@@ -387,6 +387,8 @@ export const fromAnimationClipKey = {
   sit_reach: true,
   sit_rub_chin: true,
   sit_shrug: true,
+  sit_spring_off: true,
+  sit_spring_up: true,
   sit_toilet: true,
   sit_toilet_upright: true,
   strafe_left: true,
@@ -1254,6 +1256,8 @@ export const fadeSecs: Record<
   sit_reach: {},
   sit_rub_chin: {},
   sit_shrug: {},
+  sit_spring_off: { crouch_half: 0.1 },
+  sit_spring_up: { breathe: 0.1 },
   sit_toilet: {},
   sit_toilet_upright: {},
   strafe_left: {},
@@ -1470,6 +1474,12 @@ export const strafeEaseSecs = 0.25;
 
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
+
+/**
+ * Off a seat: seconds a spring fades in, the most metres it goes, and radians a spring off turns at most.
+ * Shot sat, pushed back past `frontCos` they stay sat — see `npc-spring-up`
+ */
+export const springConfig = { fadeSecs: 0.08, maxBy: 0.6, offTurn: 0.6, frontCos: -0.3 };
 
 /** A leaning skin's lean back (`tickLean`): the share of it whilst walking or running free. Attacking or holding someone, all of it */
 export const uprightConfig = {
