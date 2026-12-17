@@ -1059,6 +1059,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-posed":
           case "corpse-stepped":
           case "npc-fell":
+          case "npc-sparked":
           case "npc-hit":
           case "npc-hurt":
           case "npc-shot":

@@ -218,6 +218,11 @@ declare namespace JshCli {
         outcome: ShotOutcome;
       } & Shot)
     | {
+        /** A wounded robot sparked at the wound — see `npc-wounded` */
+        key: "npc-sparked";
+        npcKey: string;
+      }
+    | {
         /** Falling dead, their body hit the floor — see `tickFall` */
         key: "npc-fell";
         npcKey: string;

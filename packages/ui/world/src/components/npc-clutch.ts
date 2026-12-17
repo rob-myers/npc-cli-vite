@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import { clutchConfig } from "../const.npc";
 import { bodyPart } from "../service/gun-beam";
 import type { HitImpact, NpcAnimation, Side } from "./npc-animation";
+import { robotic } from "./npc-wounded";
 
 /**
  * Whilst hurt, a hand on their `wound`, eased by `weight`. `base` is the pose's arm, `wrote` ours.
@@ -45,7 +46,8 @@ export function tickClutch(c: Clutch, anim: NpcAnimation, delta: number) {
     anim.fall == null &&
     (anim.moving === false || anim.wounded) &&
     (anim.hurt !== null || key === null) &&
-    c.linger > 0;
+    c.linger > 0 &&
+    robotic(anim.npc) === false;
   if (on === false && c.weight === 0) return;
   const [upper, fore] = bones;
   if (upper === undefined || fore === undefined) return void (c.weight = 0);

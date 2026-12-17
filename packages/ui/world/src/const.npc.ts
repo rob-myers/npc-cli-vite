@@ -664,6 +664,31 @@ export const woundConfig = {
   breathHz: 0.5,
   pantHz: 1.1,
   settleSecs: 6,
+  /** A robot's wound: no breath or curl, a limp arm, twitches and sparks */
+  robot: {
+    hunch: 0.15,
+    /** Radians the wound's side tilts them, stiffly */
+    tilt: 0.12,
+    /** Radians the head is stuck drooping, and cocked to the wound's side */
+    droop: 0.25,
+    cock: 0.35,
+    /** Metres the wound's side's shoulder sags */
+    shoulderDrop: 0.06,
+    /** Share of the way the wound's side's arm hangs straight down */
+    hang: 0.85,
+    /** Radians the limp arm hangs out from their side, clear of the legs */
+    spread: 0.22,
+    /** Game seconds between twitches, drawn between the two */
+    twitchEvery: [1.5, 4],
+    /** Seconds a twitch takes to die away, and its shakes a second */
+    twitchSecs: 0.18,
+    twitchHz: 9,
+    /** Radians a twitch jerks the limp arm, or the head */
+    armTwitch: 0.2,
+    headTwitch: 0.12,
+    /** Share of twitches which spark */
+    sparkShare: 0.6,
+  },
 } as const;
 
 type ClipKey = keyof typeof fromAnimationClipKey;
@@ -1089,6 +1114,8 @@ export const armourConfig = {
   ricochet: { speed: 9, length: 0.45, width: 0.03, life: 0.25, white: 0.6 },
   /** Sparks round it: how many, radians off it at most, metres a second, metres long and wide, seconds */
   sparks: { count: 10, spread: 0.9, speed: [1.5, 3.5] as [number, number], length: 0.05, width: 0.012, life: 0.35 },
+  /** A wounded robot's sparks: fewer, with no ricochet */
+  spark: { count: 5, spread: 0.7 },
   /** How fast a streak slows, and how bright it is */
   drag: 6,
   bright: 0.9,

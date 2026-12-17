@@ -6,6 +6,7 @@ import { bodyOf } from "../service/corpse-body";
 import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
 import { unpin } from "./npc-shove";
+import { robotic } from "./npc-wounded";
 import type { State as WorldState } from "./World";
 
 /**
@@ -52,7 +53,7 @@ export async function springOff(w: UseStateRef<WorldState>, npc: Npc, impact: Im
     if (at == null || npc.distanceTo(at) > springConfig.maxBy || seatOf(w, npc) !== doable) return impact;
     const moved = await spring(w, npc, at, "sit_spring_off", springConfig.offTurn, { x: away.x, y: away.z });
     if (moved === null) return impact;
-    if (impact.outcome === "wounded") npc.anim.setCrouch(1);
+    if (impact.outcome === "wounded" && robotic(npc) === false) npc.anim.setCrouch(1);
     else npc.anim.startIdle({ force: true });
     return { ...impact, at: impact.at.clone().add(moved), from: impact.from.clone().add(moved) };
   } finally {

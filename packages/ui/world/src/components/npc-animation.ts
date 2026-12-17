@@ -73,7 +73,7 @@ import { centreHeld, tickHeld } from "./npc-pair";
 import { pushSlump, type Slump, tickSlump, undoSlump } from "./npc-slump";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
 import { type Palm, tickPalm } from "./npc-touch-face";
-import { limpScale, newWoundPose, tickWounded, undoWounded, type WoundPose } from "./npc-wounded";
+import { limpScale, newWoundPose, tickWounded, undoWounded, type WoundPose, woundCrouches } from "./npc-wounded";
 
 const emptyMixer = new THREE.AnimationMixer({} as THREE.Object3D);
 /** Stands in until the gltf loads, and for a clip it lacks */
@@ -918,7 +918,7 @@ export class NpcAnimation {
    * `snap`: at once, e.g. as restored
    */
   setCrouch(level: CrouchLevel, snap = false) {
-    if (level === 0 && this.wounded) level = 1; // they stay crouched
+    if (level === 0 && woundCrouches(this)) level = 1; // they stay crouched
     if (level === this.crouchLevel) return;
     if (level > 0 && (this.posture !== "stand" || this.w.npc.npcToDoable[this.npc.key] != null)) return;
     this.idleClip = this.npc.clips[crouchIdleKeys[level]];
@@ -935,7 +935,8 @@ export class NpcAnimation {
     else if ("at" in impact) takeClutch(this.clutch, this, impact);
     else restoreWound(this.clutch, this, impact);
     if (impact !== null) (this.woundPose ??= newWoundPose()).since = 0; // panting afresh
-    if (this.wounded || this.crouchLevel === 1) this.setCrouch(this.wounded ? 1 : 0);
+    const crouch = woundCrouches(this);
+    if (crouch || this.crouchLevel === 1) this.setCrouch(crouch ? 1 : 0);
     this.syncMaxSpeed();
   }
 

@@ -23,6 +23,8 @@ export const newWoundPose = () => ({
   cradle: newCradle(),
   /** Whether this tick only `reapply`s the last */
   odd: false,
+  /** A wounded robot's last twitch: when, of what, which way, and when the next is due */
+  twitch: { at: -Infinity, part: "head" as "arm" | "head", sign: 1, next: 0 },
 });
 
 export type WoundPose = ReturnType<typeof newWoundPose>;
@@ -40,13 +42,14 @@ export function tickWounded(anim: NpcAnimation, delta: number) {
   let p = (anim.woundPose ??= newWoundPose());
   if (p.bent === undefined) p = anim.woundPose = { ...newWoundPose(), ...p }; // made before a hot reload
   const on = anim.wounded && anim.dead !== true && anim.fall == null;
-  if (on) recrouch(anim);
+  const robot = robotic(anim.npc);
+  if (on && robot === false) recrouch(anim);
   p.level = THREE.MathUtils.clamp(p.level + (on ? delta : -delta) / woundConfig.easeSecs, 0, 1);
   if (p.level === 0 || anim.npc.group === null) return;
-  breathe(p, delta);
+  if (robot === false) breathe(p, delta);
   // worked out every other tick, the last turns kept in between: a breath is slow enough not to show it
   if ((p.odd = p.odd !== true)) return reapply(p);
-  poseWounded(anim, p, anim.npc.group, 2 * delta); // the time since it last posed
+  poseWounded(anim, p, anim.npc.group, 2 * delta, robot); // the time since it last posed
   anim.w.r3f?.invalidate();
 }
 
@@ -59,8 +62,9 @@ function breathe(p: WoundPose, delta: number) {
 }
 
 /** The head hung, the torso hunched and curled towards the wound as they breathe, the shoulder on its side slumped */
-function poseWounded(anim: NpcAnimation, p: WoundPose, group: THREE.Object3D, delta: number) {
+function poseWounded(anim: NpcAnimation, p: WoundPose, group: THREE.Object3D, delta: number, robot: boolean) {
   const { droop, heave, bob, shoulderDrop, stomachShare: share } = woundConfig;
+  for (const b of p.bones) b.on = false;
   /** `1` breathing in, `0` out */
   const breath = 0.5 - 0.5 * Math.cos(p.phase);
   const level = p.level * p.level * (3 - 2 * p.level);
@@ -69,6 +73,7 @@ function poseWounded(anim: NpcAnimation, p: WoundPose, group: THREE.Object3D, de
   /** `-1` the wound on their left, `1` their right, `0` their middle */
   const side = sideOf(anim, right);
   p.limp = anim.moving ? limpOf(anim, side) : 0;
+  if (robot) return poseRobot(anim, p, group, level, right, ahead, side);
   const roll = rollOf(anim, p, right, side, level, delta);
   const chest = level * (chestOf(p.bent, side) - heave * breath);
   // the stomach first, its share, then the chest the rest over it: the torso curves, rather than bending at one seam
@@ -79,6 +84,77 @@ function poseWounded(anim: NpcAnimation, p: WoundPose, group: THREE.Object3D, de
   if (arm !== undefined) moveBone(p.shoulder, arm, tmpBy.set(0, -level * shoulderDrop * Math.abs(side), 0));
   else p.shoulder.last = null;
   cradle(anim, p.cradle, level);
+}
+
+/** Stiff and tilted to the wound's side, its arm hanging limp. Now and then the arm or the head twitches, and the wound sparks */
+function poseRobot(
+  anim: NpcAnimation,
+  p: WoundPose,
+  group: THREE.Object3D,
+  level: number,
+  right: THREE.Vector3,
+  ahead: THREE.Vector3,
+  side: number,
+) {
+  const { hunch, tilt, droop, cock, shoulderDrop, hang, spread, armTwitch, headTwitch } = woundConfig.robot;
+  const s = Math.sign(side);
+  const limb = s === 0 ? null : anim.upperOf(s > 0 ? "right" : "left");
+  const [upper, fore] = limb === null || limb.key !== null ? [] : limb.bones;
+  const jerk = level * twitchOf(anim, p, upper !== undefined);
+  const head = p.twitch.part === "head" ? jerk * headTwitch : 0;
+  turnBone(p.bones, group.getObjectByName("chest"), right, level * hunch, ahead, level * tilt * s);
+  turnBone(p.bones, group.getObjectByName("head"), right, level * droop + head, ahead, level * cock * s + head);
+  p.cradle.side = null;
+  const shoulder = limb?.bones[0]?.bone;
+  if (shoulder !== undefined) moveBone(p.shoulder, shoulder, tmpBy.set(0, -level * shoulderDrop, 0));
+  else p.shoulder.last = null;
+  if (upper === undefined || fore === undefined) return;
+  const swing = p.twitch.part === "arm" ? jerk * armTwitch : 0;
+  // a hanging limb turned about `ahead` swings opposite to the torso, so out from their side is `-s`
+  const limp = hangOf(upper.bone, level * hang).premultiply(tmpRoll.setFromAxisAngle(right, -swing));
+  turnBoneBy(p.bones, upper.bone, limp.premultiply(tmpOut.setFromAxisAngle(ahead, -level * spread * s)));
+  turnBoneBy(p.bones, fore.bone, hangOf(fore.bone, level * hang));
+}
+
+/** The world turn taking `share` of the way from `bone`'s hang to straight down */
+function hangOf(bone: THREE.Object3D, share: number) {
+  const dir = tmpAt.set(0, -1, 0).applyQuaternion(bone.getWorldQuaternion(tmpParentQuat));
+  return tmpQuat.setFromUnitVectors(dir, down).slerp(unturned, 1 - share);
+}
+
+/** A robot's last twitch, `±1` as kicked, shaking out over `twitchSecs`. Kicks the next when due, sparking some */
+function twitchOf(anim: NpcAnimation, p: WoundPose, armFree: boolean) {
+  const t = (p.twitch ??= newWoundPose().twitch); // made before a hot reload
+  const { twitchEvery, twitchSecs, twitchHz, sparkShare } = woundConfig.robot;
+  const { gameTime } = anim.w;
+  const now = gameTime.now();
+  if (now >= t.next) {
+    t.at = now;
+    t.next = now + THREE.MathUtils.lerp(twitchEvery[0], twitchEvery[1], gameTime.random());
+    t.part = armFree && gameTime.random() < 0.5 ? "arm" : "head";
+    t.sign = gameTime.random() < 0.5 ? -1 : 1;
+    if (gameTime.random() < sparkShare) spark(anim);
+  }
+  const age = now - t.at;
+  return t.sign * Math.exp(-age / twitchSecs) * Math.cos(2 * Math.PI * twitchHz * age);
+}
+
+/** Sparks thrown from the wound, unless hidden. Heard either way */
+function spark(anim: NpcAnimation) {
+  const { wound } = anim.clutch;
+  if (wound === null) return;
+  if (anim.npc.hidden === false) anim.w.npcArmour?.spark(anim.npc, wound.bone.localToWorld(tmpHand.copy(wound.local)));
+  anim.w.events.next({ key: "npc-sparked", npcKey: anim.npc.key });
+}
+
+/** Whether their wound half crouches them: a robot's never does */
+export function woundCrouches(anim: NpcAnimation) {
+  return anim.wounded && robotic(anim.npc) === false;
+}
+
+/** Whether they are a robot, by their own skin's `prefix`, whatever is remapped onto it */
+export function robotic(npc: NpcAnimation["npc"]) {
+  return npc.w.npc.getSkinMeta(npc.skinKey ?? "").prefix === "robot";
 }
 
 /** A wounded arm's hand drawn across their belly, for the other hand to clutch it there. Else it hangs into their legs */
@@ -145,7 +221,8 @@ export function undoWounded(anim: NpcAnimation) {
   const p = anim.woundPose;
   if (p?.cradle?.side != null) anim.putBackArm(p.cradle.side, p.cradle); // even once eased out, else it sticks
   if (p === undefined || p.level === 0) return;
-  for (const { bone, before, written } of p.bones) if (bone.quaternion.equals(written)) bone.quaternion.copy(before);
+  for (const { bone, before, written, on } of p.bones)
+    if (on !== false && bone.quaternion.equals(written)) bone.quaternion.copy(before);
   if (p.shoulder !== undefined) unmoveBone(p.shoulder);
 }
 
@@ -173,7 +250,7 @@ export function moveBone(slot: ReturnType<typeof newMovedBone>, bone: THREE.Obje
 /** The last tick's turns and shoulder drop again, each in its bone's own frame */
 function reapply(p: WoundPose) {
   for (const b of p.bones) {
-    if (b.turn === undefined) continue; // from before a hot reload
+    if (b.turn === undefined || b.on === false) continue; // from before a hot reload, or not turned last
     b.before.copy(b.bone.quaternion);
     b.written.copy(b.bone.quaternion.premultiply(b.turn));
   }
@@ -264,6 +341,11 @@ export function turnBone(
   if (bone === undefined) return;
   const world = tmpQuat.setFromAxisAngle(right, -rad);
   if (ahead !== undefined && roll !== 0) world.premultiply(tmpRoll.setFromAxisAngle(ahead, roll));
+  turnBoneBy(bones, bone, world);
+}
+
+/** Turns `bone` by `world`, a turn in world terms, noted in `bones` to put back. Overwrites `world` */
+function turnBoneBy(bones: TurnedBone[], bone: THREE.Object3D, world: THREE.Quaternion) {
   const parent = bone.parent?.getWorldQuaternion(tmpParentQuat) ?? tmpParentQuat.identity();
   /** The world turn in its parent's frame */
   const local = world.premultiply(tmpInverse.copy(parent).invert()).multiply(parent);
@@ -273,6 +355,7 @@ export function turnBone(
     bones.push((b = { bone, before, written, turn }));
   }
   (b.turn ??= new THREE.Quaternion()).copy(local); // from before a hot reload
+  b.on = true;
   b.before.copy(bone.quaternion);
   b.written.copy(bone.quaternion.premultiply(local));
 }
@@ -283,8 +366,11 @@ export type TurnedBone = {
   before: THREE.Quaternion;
   written: THREE.Quaternion;
   turn: THREE.Quaternion;
+  /** Whether the last pose turned it */
+  on?: boolean;
 };
 
+const down = new THREE.Vector3(0, -1, 0);
 const still = [0, 0, 0];
 const tmpRooms: { gmId: number; roomId: number }[] = [];
 const tmpAhead = new THREE.Vector3();
@@ -297,4 +383,6 @@ const tmpInverse = new THREE.Quaternion();
 const tmpParentQuat = new THREE.Quaternion();
 const tmpQuat = new THREE.Quaternion();
 const tmpRight = new THREE.Vector3();
+const tmpOut = new THREE.Quaternion();
 const tmpRoll = new THREE.Quaternion();
+const unturned = new THREE.Quaternion();
