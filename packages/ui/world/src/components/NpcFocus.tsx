@@ -237,7 +237,10 @@ export default function NpcFocus() {
         for (const npc of near) if (w.npcGhost?.ghosts.has(npc.key) !== true) near[kept++] = npc;
         near.length = kept;
         entry.met ??= { part: "", local: new THREE.Vector3(), point: new THREE.Vector3(), dist: 0 };
-        const met = npcOnRay(aimToRay(aim, tmpRay), near, entry.by, hitBones, entry.met);
+        // from where its line starts: a barrel already in someone still targets them
+        const ray = aimToRay(aim, tmpRay);
+        ray.origin.addScaledVector(ray.direction, -(aim.back ?? 0));
+        const met = npcOnRay(ray, near, entry.by, hitBones, entry.met);
         const { point } = entry.met;
         // short of what stopped the cast, or against it
         const short = Math.hypot(point.x - aim.from.x, point.z - aim.from.y) <= end.dist + npcFocusConfig.againstM;

@@ -497,6 +497,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 
 **The phaser.** Whilst the player's phaser is raised it targets (`w.npcFocus.target`, on its `guns` event). So does one with a laser.
 
+- **Whom it meets** (`syncTarget`): the nearest npc in those rooms its aim's ray meets, from where the gun's line starts behind the muzzle (`aim.back`), so a barrel already in someone still targets them.
 - **The cast.** A cast runs along its aim, returning where a shot at no one would land, and the rooms it passes through.
   - Every aim due one is cast in a single worker request (`syncEnds`, over `w.guns.endsAlong` and `w.e.raycasts`).
   - One batch runs at a time, and again only once the muzzle has moved `castMovedM` (1mm), the aim turned or tilted `castTurnedRad`, or a door or shield changed (`recast`).

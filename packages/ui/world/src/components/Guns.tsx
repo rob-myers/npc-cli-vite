@@ -175,7 +175,14 @@ export default function Guns() {
         const from = hip && tip !== null ? { x: tip.x, y: tip.z } : { x, y: z };
         const rc = anim.recoil; // none on an npc from before hmr
         // undefined in an entry from before hmr
-        return { from, bearing: bearing + (rc?.yaw ?? 0), y, pitch: (hip ? 0 : (arm.pitch ?? 0)) + (rc?.pitch ?? 0) };
+        const back = hip ? 0 : Math.hypot(x - ax, z - az);
+        return {
+          from,
+          bearing: bearing + (rc?.yaw ?? 0),
+          y,
+          pitch: (hip ? 0 : (arm.pitch ?? 0)) + (rc?.pitch ?? 0),
+          back,
+        };
       },
       aimRay(npcKey, out) {
         const aim = state.aimOf(npcKey);
