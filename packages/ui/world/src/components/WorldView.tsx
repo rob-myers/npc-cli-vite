@@ -356,11 +356,6 @@ export function WorldView(props: React.PropsWithChildren) {
             throw new ExhaustiveError(pick);
         }
       },
-      ignoresPick(picked) {
-        const last = state.lastPointer;
-        const context = last.rightPress || (w.touchDevice && last.longPress);
-        return picked.type === "npc" && w.n[picked.npcKey]?.anim.dead === true && !context;
-      },
       getRaycastIntersection(e, picked) {
         let mesh: THREE.Mesh;
 
@@ -1289,7 +1284,7 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       async pickObject(e) {
         const found = await (state.lastPointer.pick ?? state.pickAt(e.nativeEvent));
-        if (found === null || state.ignoresPick(found.picked)) return;
+        if (found === null) return;
         const { picked, intersection } = found;
         const { distance, point } = intersection;
         state.pickedAt = point;
@@ -2205,8 +2200,6 @@ export type State = {
   onPointerMove(e: React.PointerEvent<HTMLDivElement>): void;
   onPointerUp(e: React.PointerEvent<HTMLDivElement>): void;
   getPickedFromPixel(rgba: THREE.TypedArray | [number, number, number, number]): Picked | null;
-  /** Whether the last press ignores `picked`: the dead are picked for their menu alone */
-  ignoresPick(picked: Picked): boolean;
   /** Where on the frame a pointer landed, `null` if off it, see `warpExtraFxUv` */
   computePixelUv: (e: PointerEvent) => null | { u: number; v: number };
   /** Renders the pick pass for the pixel at `uv`, resolving to its rgba */
