@@ -17,6 +17,7 @@ export * as pred from "./world/pred.ts";
 export * as separate from "./world/separate.ts";
 export * as sidestep from "./world/sidestep.ts";
 export * as spot from "./world/spot.ts";
+export * as trauma from "./world/trauma.ts";
 
 import { pausablePtag } from "../shell/pause-group";
 import { worldPtag } from "./world/ptag.const";

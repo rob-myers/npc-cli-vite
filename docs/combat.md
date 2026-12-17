@@ -359,6 +359,30 @@ w.guns.decide = null; // stop deciding
 - It shows on the phaser slot whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World).
 - A click cycles it through `hit`, `wounded`, `down`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
 
+## Trauma
+
+jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot hurts whom: it sets `w.guns.decide` from a rule table, who by where.
+
+- **Who**: an SCP by its skin (`scp-*`, or prefix `scp`), a soldier by their skin's `prefix` (`soldiers`, by default `mtf` and `chaos`), else a civilian.
+- **Where**: `head`, else `body`.
+
+  | who | head | body |
+  | --- | --- | --- |
+  | scp | hit | hit |
+  | soldier | kill | hit |
+  | civilian | kill | wounded |
+
+- **Getting up**: sat or lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
+- Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
+
+```sh
+trauma                     # on, as trauma on
+trauma soldier.head:hit soldiers:mtf,chaos,guard getUp:false
+trauma log                 # its rules, and what it decided since the last reset
+trauma reset
+trauma off                 # the debug badge decides again
+```
+
 ## How a shot ends
 
 The beam strikes `fadeSecs / lockRate` after it locks on. jsh `sounds` plays `gun-fired` and `npc-shot`: see `docs/audio.md`.

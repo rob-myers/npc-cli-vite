@@ -73,12 +73,14 @@
 - ✅ support `act scp-035 attack:kate` e.g. via scrubbed face after
 - saw wasd avoidance oscillation against follower
 - can we absorb shuffle into move?
+- tethered mode click-to-shoot command
+- partial drop shadows on chair
 
-- phaser -> phaser, pistol, shotgun, smg, rifle
+- ✅ phaser -> phaser, pistol, shotgun, smg, rifle
   - remove phaser attachments
   - everything needs ammo
   - no charge up for pistol
-- improve hitting animations i.e. can we eliminate "generic part"
+- 🚧 improve hitting animations i.e. can we eliminate "generic part"
 
 After vid:
 
