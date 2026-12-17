@@ -387,6 +387,8 @@ export const fromAnimationClipKey = {
   sit_reach: true,
   sit_rub_chin: true,
   sit_shrug: true,
+  sit_die_back: true,
+  sit_die_back_mirror: true,
   sit_spring_off: true,
   sit_spring_up: true,
   sit_toilet: true,
@@ -418,6 +420,7 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   die_forward_mirror: "die_forward",
   die_side_mirror: "die_side",
   drop_left: "drop",
+  sit_die_back_mirror: "sit_die_back",
   get_up_back_mirror: "get_up_back",
   get_up_forward_mirror: "get_up_forward",
   get_up_side_mirror: "get_up_side",
@@ -738,6 +741,10 @@ export const hitConfig = {
 export const deathConfig = {
   /** Killed stood, they fall dead the way the shot pushes, held on its last frame: shot from the front, `back` */
   die: { back: "die_back", forward: "die_forward" } satisfies Record<string, ClipKey>,
+  /** Killed sat and pushed back with room, they topple back off the seat, landing as `die_back` */
+  sitDie: "sit_die_back" as ClipKey,
+  /** Metres behind the seat the navmesh is looked for, nearest first: past a deep sofa, they are knocked back over it */
+  sitFallBack: [0.45, 0.65, 0.85],
   /** Clip set of one who has lost control of their body, e.g. `brain_dead_breathe`, `brain_dead_walk`. Shoved over, they fall limp */
   limpSet: "brain_dead",
   /** Their share of every gait's speed whilst wearing `limpSet`: sleepy */
@@ -763,6 +770,8 @@ export const deathConfig = {
   getUp: {
     die_back: "get_up_back",
     die_back_mirror: "get_up_back_mirror",
+    sit_die_back: "get_up_back",
+    sit_die_back_mirror: "get_up_back_mirror",
     die_brain_dead: "get_up_back",
     die_brain_dead_mirror: "get_up_back_mirror",
     die_forward: "get_up_forward",
@@ -1268,6 +1277,8 @@ export const fadeSecs: Record<
   sit_reach: {},
   sit_rub_chin: {},
   sit_shrug: {},
+  sit_die_back: {},
+  sit_die_back_mirror: {},
   sit_spring_off: { crouch_half: 0.1 },
   sit_spring_up: { breathe: 0.1 },
   sit_toilet: {},

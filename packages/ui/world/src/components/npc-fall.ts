@@ -87,7 +87,8 @@ export function startFall(anim: NpcAnimation, turn: number, slide: null | Geom.V
   anim.w.npc.removeAgents([npc], { keepPhysics: true });
   const start = new THREE.Vector2(npc.position.x, npc.position.z);
   const from = hipsOffset(anim, hips, new THREE.Vector2());
-  anim.fall = { start, from, shift, hips, ry, turn, wrote: new THREE.Vector3(Number.NaN) };
+  const fromY = npc.position.y; // off a seat, eased down to the floor
+  anim.fall = { start, from, shift, hips, ry, turn, wrote: new THREE.Vector3(Number.NaN), fromY };
 }
 
 /**
@@ -116,6 +117,7 @@ export function tickFall(anim: NpcAnimation) {
   const u = Math.min(1, hurt.secs / (npc.clips[hurt.key].duration * by));
   const slide = u * u * (3 - 2 * u);
   npc.rotation.y = f.ry + slide * f.turn;
+  if (f.fromY) npc.position.y = f.fromY * (1 - slide);
   const [x, z] = [f.start.x + travel.x + slide * f.shift.x, f.start.y + travel.y + slide * f.shift.y];
   f.wrote.copy(carry(anim, root, root.parent, travel, x, z));
 }
@@ -233,6 +235,8 @@ const limpOf = new Map(Object.entries(deathConfig.limp).map(([from, to]) => [to,
 /** Clips they fall dead by, those played by hand included */
 export const dieClips = new Set([
   ...fittedDieClips,
+  deathConfig.sitDie,
+  mirrorOf.get(deathConfig.sitDie) ?? deathConfig.sitDie,
   ...(Object.values(deathConfig.limp) as AnimationClipKey[]),
   ...(Object.keys(deathConfig.byHand) as AnimationClipKey[]).flatMap((key) => [key, mirrorOf.get(key) ?? key]),
 ]);
@@ -345,6 +349,24 @@ export function fallsBackFrom(anim: NpcAnimation, ry: number, from = anim.npc.po
     const at = { x: near.position[0], y: near.position[2] };
     return roomToLie(anim, ry, at, near.nodeRef).lengthSq() === 0;
   });
+}
+
+/**
+ * Sat, where they topple back off their seat from: the navmesh just behind it, if they have room to fall back from
+ * there as `fallsBackFrom` asks. Else `null`. Their fall slides them there, so they land on the navmesh
+ */
+export function seatFallSpot(anim: NpcAnimation): null | Geom.VectJson {
+  const { npc } = anim;
+  const [ry, { x, y }] = [npc.rotation.y, npc.point];
+  for (const back of deathConfig.sitFallBack) {
+    const near = anim.w.npc.getClosestPoly({ x: x + Math.sin(ry) * back, y: y + Math.cos(ry) * back }, 0.1);
+    if (near.success === false) continue;
+    const at = { x: near.position[0], y: near.position[2] };
+    // behind them, not the floor before the seat
+    if ((at.x - x) * Math.sin(ry) + (at.y - y) * Math.cos(ry) < back / 2) continue;
+    return fallsBackFrom(anim, ry, at) ? at : null;
+  }
+  return null;
 }
 
 /** Where they stagger to and fall there, as `staggerSpot`, already known to have no room to fall here */
