@@ -1,7 +1,7 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { Picker } from "@npc-cli/util/picker";
-import { CaretDownIcon, PushPinIcon, TrashIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, HeartIcon, PushPinIcon, SkullIcon, TrashIcon } from "@phosphor-icons/react";
 import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import { doorHeight } from "../const.env";
@@ -503,12 +503,6 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
       on: npc.anim.breath.on,
       toggle: () => npc.anim.setBreathing(!npc.anim.breath.on),
     },
-    {
-      label: "dead",
-      title: dead ? "revive" : "kill: they fall dead",
-      on: dead,
-      toggle: () => (dead ? npc.revive() : void npc.kill()),
-    },
     { label: "lit", on: npc.lit, hidden: isPlayer, toggle: () => w.e.setNpcLit(npc) },
     // the speech menu's added items e.g. picked
     ...w.speech.menuItems.map((item) => ({
@@ -538,6 +532,26 @@ function NpcRows({ npcKey, touch }: { npcKey: string; touch(): void }) {
           }}
         />
         <NpcActions actions={actions} badges={badges} touch={touch} />
+        <Tip content="revive" side="left">
+          <Button
+            aria-label="revive"
+            disabled={!dead && !wounded}
+            className={cn(actionClass, iconActionClass)}
+            onClick={() => (npc.revive(), touch())}
+          >
+            <HeartIcon className="size-4" />
+          </Button>
+        </Tip>
+        <Tip content="kill" side="left">
+          <Button
+            aria-label="kill"
+            disabled={dead}
+            className={cn(actionClass, iconActionClass)}
+            onClick={() => (void npc.kill(), touch())}
+          >
+            <SkullIcon className="size-4" weight="duotone" />
+          </Button>
+        </Tip>
       </div>
       {/* one row: their skin, their effect, and removing them */}
       <div className="flex max-w-56 items-center gap-1">
@@ -1015,6 +1029,11 @@ type Badge = {
 
 /** Milliseconds an action is held for its `onLong` */
 const longPressMs = 500;
+
+/** An icon button, as tall as the trash can */
+const iconActionClass = tw(
+  "flex shrink-0 items-center border border-white/20 px-2 py-[3px] opacity-100 disabled:cursor-default disabled:opacity-40",
+);
 
 const menuItemClass = tw(
   "flex cursor-pointer items-center px-3 py-1 outline-none data-highlighted:bg-white/10 data-disabled:cursor-default data-disabled:opacity-40",
