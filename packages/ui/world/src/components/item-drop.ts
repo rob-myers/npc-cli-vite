@@ -4,6 +4,7 @@ import { geomService } from "@npc-cli/util/geom-service";
 import { decorCuboidHeight, type ItemKind, inventoryConfig, sguToWorldScale } from "../const.env";
 import { isGunKind } from "../service/gun-model";
 import { addAmmo, ammoOf, roomForAmmo } from "./gun-ammo";
+import { onTopAt, type Surface, type SurfaceEdge, surfacesIn } from "./surfaces";
 import type { State as WorldState } from "./World";
 
 /**
@@ -155,67 +156,80 @@ export function dropItem(
 export function getDropSpot(w: UseStateRef<WorldState>, npcKey: string, def: Geomorph.DecorDef): null | DropSpot {
   const [npc, room] = [w.n?.[npcKey], w.npc.npcToRoom.get(npcKey)];
   if (npc === undefined || room === undefined) return null;
-  const { reach, surface, sitReach } = inventoryConfig;
-  const { x: px, y: py } = npc.point;
-  /** Half its footprint: along the edge it is laid by, and in from it */
-  const [halfW, halfH] = halfSizeOf(w.sheets, def);
-  const inset = halfH + surface.margin;
-  const items = Object.values(w.decor.runtime.byKey).filter((d) => d.meta.item !== undefined);
-  const tables = [...(w.decor.byRoom[room.gmId]?.[room.roomId] ?? [])]
-    .filter((d) => d.meta.surface === true && d.meta.refinedOutline !== undefined)
-    .map((d) => ({ outline: d.meta.refinedOutline as Geom.VectJson[], y3d: Number(d.meta.y) || 0 }));
+  const items = itemsNear(w, npc.point);
+  const onTop = surfaceSpot(w, npc, room, def, items);
+  return onTop ?? (w.npc.npcToDoable[npcKey] == null ? floorSpot(w, npc, def, items) : null);
+}
 
+/** The spot on a `meta.surface` top in reach nearest where it is wanted, wholly on that top, on no other item */
+function surfaceSpot(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  room: { gmId: number; roomId: number },
+  def: Geomorph.DecorDef,
+  items: Rect[],
+): null | DropSpot {
+  const { reach, surface, sitReach } = inventoryConfig;
+  const [halfW, halfH] = halfSizeOf(w.sheets, def);
   const sat = npc.anim.pose === "sit";
   /** No further than it could be taken back from */
   const within = sat ? reach.seated : reach.raised;
-  const ry = npc.rotation.y;
-  /** The nearest to this wins: them — or sat, where their hand comes down, further onto the table */
+  const [{ x: px, y: py }, ry] = [npc.point, npc.rotation.y];
+  /** Them, or sat, where their hand comes down, further onto the table */
   const goal = sat ? { x: px - Math.sin(ry) * sitReach.at, y: py - Math.cos(ry) * sitReach.at } : npc.point;
   /** How far in from an edge is tried: sat, as far as that hand */
-  const deepest = sat ? sitReach.at : 0;
+  const shallow = halfH + surface.margin;
+  const deepest = shallow + (sat ? sitReach.at : 0);
   let [best, bestDist] = [null as null | DropSpot, Number.POSITIVE_INFINITY];
-  for (const { outline, y3d } of tables) {
-    /** Tables are often several obstacles abutting, as one top: it may lie across them */
-    const onTop = (p: Geom.VectJson) =>
-      tables.some((t) => t.y3d === y3d && geomService.outlineProperlyContains(t.outline, p));
-    const edges = outline.map((a, i) => [a, outline[(i + 1) % outline.length]]);
-    /** Which way round it runs: its inside is to that side of every edge, concave or not */
-    const side = Math.sign(edges.reduce((sum, [a, b]) => sum + a.x * b.y - b.x * a.y, 0)) || 1;
-    for (const [a, b] of edges) {
-      const near = geomService.getClosestOnSeg(npc.point, a, b);
-      const length = Math.hypot(b.x - a.x, b.y - a.y);
-      if (near.dst > within || length === 0) continue;
-      const [tx, ty] = [(b.x - a.x) / length, (b.y - a.y) / length];
-      const [nx, ny] = [-ty * side, tx * side]; // inwards
-      // slid along the edge: the nearest place that is all on a table, and on no other item
-      for (let deep = inset; deep <= inset + deepest; deep += 2 * surface.step)
-        for (let along = -surface.span; along <= surface.span; along += surface.step) {
-          const [x, y] = [near.x + tx * along + nx * deep, near.y + ty * along + ny * deep];
+  for (const top of surfacesIn(w, room))
+    for (const edge of top.edges) {
+      const near = geomService.getClosestOnSeg(npc.point, edge.a, edge.b);
+      if (near.dst > within) continue;
+      const { along, inward } = edge;
+      // slid along the edge, and in from it
+      for (let deep = shallow; deep <= deepest; deep += 2 * surface.step)
+        for (let by = -surface.span; by <= surface.span; by += surface.step) {
+          const x = near.x + along.x * by + inward.x * deep;
+          const y = near.y + along.y * by + inward.y * deep;
           const dist = Math.hypot(x - goal.x, y - goal.y);
           if (dist >= bestDist || Math.hypot(x - px, y - py) > within) continue;
-          const corners = [-halfW, halfW].flatMap((u) =>
-            [-halfH, halfH].map((v) => ({ x: x + u * tx + v * nx, y: y + u * ty + v * ny })),
-          );
-          const box = Rect.fromPoints(...corners).inset(0.01); // they may touch
-          if (corners.every(onTop) === false || items.some((d) => d.bounds.intersects(box))) continue;
+          if (fitsOn(top, edge, x, y, halfW, halfH, items) === false) continue;
           // squared up to the edge, its image the right way up for whoever stands there: turned, never mirrored
-          [best, bestDist] = [{ x, y, y3d, linear: [-tx * side, -ty * side, -nx, -ny] }, dist];
+          [best, bestDist] = [{ x, y, y3d: top.y3d, linear: [-along.x, -along.y, -inward.x, -inward.y] }, dist];
         }
     }
+  return best;
+}
+
+/** Whether an item `halfW` by `halfH` at `x, y`, squared up to `edge`, is wholly on `top`'s level and on no other item */
+function fitsOn(top: Surface, edge: SurfaceEdge, x: number, y: number, halfW: number, halfH: number, items: Rect[]) {
+  const { along, inward } = edge;
+  for (let i = 0; i < 4; i++) {
+    const u = i & 1 ? halfW : -halfW;
+    const v = i & 2 ? halfH : -halfH;
+    tmpCorner.x = x + u * along.x + v * inward.x;
+    tmpCorner.y = y + u * along.y + v * inward.y;
+    if (onTopAt(top, tmpCorner) === false) return false;
   }
-  return best ?? (w.npc.npcToDoable[npcKey] == null ? floorSpot(w, npc, def, items) : null);
+  /** Its bounds, less a little, as items may touch */
+  const width = 2 * (Math.abs(halfW * along.x) + Math.abs(halfH * inward.x)) - 0.02;
+  const height = 2 * (Math.abs(halfW * along.y) + Math.abs(halfH * inward.y)) - 0.02;
+  return items.every((bounds) => bounds.intersectsCentered(x, y, width, height) === false);
+}
+
+/** The bounds of items on the map within `itemsWithin` of `p` */
+function itemsNear(w: UseStateRef<WorldState>, p: Geom.VectJson): Rect[] {
+  const near: Rect[] = [];
+  for (const d of Object.values(w.decor.runtime.byKey))
+    if (d.meta.item !== undefined && d.bounds.intersectsCentered(p.x, p.y, 2 * itemsWithin)) near.push(d.bounds);
+  return near;
 }
 
 /**
  * The floor nearest ahead of them in their room, on the navmesh, clear of their body and of other items: tried round them, then further.
  * A quad lies square to them, its image the right way up for them
  */
-function floorSpot(
-  w: UseStateRef<WorldState>,
-  npc: NonNullable<WorldState["n"]>[string],
-  def: Geomorph.DecorDef,
-  items: { bounds: Rect }[],
-): null | DropSpot {
+function floorSpot(w: UseStateRef<WorldState>, npc: Npc, def: Geomorph.DecorDef, items: Rect[]): null | DropSpot {
   const [halfW, halfH] = halfSizeOf(w.sheets, def);
   const near = Math.max(inventoryConfig.standOff, npc.agentRadius + halfH + floorGap);
   const { x: px, y: py } = npc.point;
@@ -237,7 +251,7 @@ function floorSpot(
 function floorFits(
   w: UseStateRef<WorldState>,
   room: undefined | Geomorph.GmRoomKey,
-  items: { bounds: Rect }[],
+  items: Rect[],
   x: number,
   y: number,
   [halfW, halfH]: number[],
@@ -251,7 +265,7 @@ function floorFits(
   const corners = [-halfW, halfW].flatMap((u) =>
     [-halfH, halfH].map((v) => ({ x: x + u * tx + v * nx, y: y + u * ty + v * ny })),
   );
-  if (items.some((d) => d.bounds.intersects(Rect.fromPoints(...corners).inset(0.01)))) return null;
+  if (items.some((bounds) => bounds.intersects(Rect.fromPoints(...corners).inset(0.01)))) return null;
   return { x, y, y3d: 0, linear: [-tx, -ty, -nx, -ny] };
 }
 
@@ -265,7 +279,7 @@ function getSpotNear(
   const [npc, room] = [w.n?.[npcKey], w.npc.npcToRoom.get(npcKey)?.grKey];
   if (npc === undefined || room === undefined) return null;
   const half = halfSizeOf(w.sheets, def);
-  const items = Object.values(w.decor.runtime.byKey).filter((d) => d.meta.item !== undefined);
+  const items = itemsNear(w, at);
   for (const dist of nearSteps)
     for (const turn of dist === 0 ? [0] : floorTurns) {
       const [x, y] = [at.x + Math.cos(turn) * dist, at.y + Math.sin(turn) * dist];
@@ -284,6 +298,9 @@ function byRightHand(w: UseStateRef<WorldState>, npcKey: string, spot: DropSpot)
   const at = { ...spot, x: spot.x - dy * by, y: spot.y + dx * by };
   return w.findRoomContaining(at, true)?.grKey === room ? at : spot;
 }
+
+/** Metres from them other items are looked for: beyond what any spot tried could meet */
+const itemsWithin = 2;
 
 /** Metres from a point a spot near it is tried, outwards */
 const nearSteps = [0, 0.15, 0.3, 0.45, 0.6];
@@ -313,6 +330,10 @@ function halfSizeOf(sheets: WorldState["sheets"], def: Geomorph.DecorDef) {
   const scale = (sguToWorldScale / 2) * (def.type === "point" ? (def.scale ?? 1) : 1);
   return [entry?.originalWidth ?? 0, entry?.originalHeight ?? 0].map((x) => x * scale);
 }
+
+const tmpCorner = { x: 0, y: 0 };
+
+type Npc = NonNullable<WorldState["n"]>[string];
 
 /** Where an item is put down: its middle, how high what it stands on is, and how a quad is turned */
 export type DropSpot = Geom.VectJson & { y3d: number; linear?: [number, number, number, number] };
