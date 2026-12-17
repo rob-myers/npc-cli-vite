@@ -10,7 +10,8 @@ import { heading, table } from "./sidestep-lookout";
  * trauma off
  * trauma log
  * trauma reset
- * trauma soldier.head:hit
+ * trauma soldier.head:hit civilian.helmet:hit
+ * trauma energy:phaser,lightning
  * ```
  * see `docs/combat.md`.
  */
@@ -29,9 +30,11 @@ export async function* trauma(ct: JshCli.RunArg) {
 function start(w: JshCli.WorldState) {
   if (tally.since === 0) tally.since = w.gameTime.now(); // counted from its first start
   w.guns.riseOnHit = settings.getUp; // sat, they spring off as it lands
-  w.guns.decide = function traumaDecide({ npcKey, part }) {
-    const who = whoOf(w, npcKey);
-    const outcome = settings.rules[who][part === "head" ? "head" : "body"];
+  w.guns.decide = function traumaDecide({ npcKey, part, kind }) {
+    const npc = w.n[npcKey];
+    if (npc === undefined) return undefined;
+    const who = whoOf(w, npc);
+    const outcome = outcomeOf(w, npc, who, part, settings.energy.includes(kind));
     const key = `${who} ${outcome}`;
     tally.counts.set(key, (tally.counts.get(key) ?? 0) + 1);
     return outcome;
@@ -61,10 +64,17 @@ function stop(w: JshCli.WorldState) {
 /** Tables its rules, and what it decided since the last reset */
 function* log(w: JshCli.WorldState): Generator<string> {
   const on = w.e.keyedListener.has(traumaKey);
-  yield `${heading("rules")} ${ansi.Grey}${on ? "on" : "off"}, soldiers ${settings.soldiers.join(", ")}, getUp ${settings.getUp}${ansi.Reset}`;
+  const { soldiers, energy, getUp } = settings;
+  yield `${heading("rules")} ${ansi.Grey}${on ? "on" : "off"}, soldiers ${soldiers}, energy ${energy}, getUp ${getUp}${ansi.Reset}`;
+  const rowOf = (who: Who, label: string = who) => [label, ...wheres.map((where) => settings.rules[who][where])];
   yield* table(
-    ["who", "head", "body"],
-    whos.map((who) => [who, settings.rules[who].head, settings.rules[who].body]),
+    ["who", ...wheres],
+    // a robot's rules are for energy guns alone: any other shot is armour
+    whos.flatMap((who) =>
+      who === "robot"
+        ? [rowOf(who, "robot (energy)"), ["robot (kinetic)", ...wheres.map(() => "armour")]]
+        : [rowOf(who)],
+    ),
   );
   const secs = (w.gameTime.now() - tally.since).toFixed(1);
   yield `${heading("decided")} ${ansi.Grey}over ${secs}s of game time, since the last reset${ansi.Reset}`;
@@ -75,13 +85,45 @@ function* log(w: JshCli.WorldState): Generator<string> {
   yield `${heading("got up")} ${tally.gotUp}`;
 }
 
-/** An SCP by its skin, a soldier by their skin's `prefix`, else a civilian */
-function whoOf(w: JshCli.WorldState, npcKey: string): Who {
-  const skinKey = w.n[npcKey]?.skinKey ?? "";
-  const prefix = String(w.npc.getSkinMeta(skinKey).prefix ?? "");
-  if (skinKey.startsWith("scp-") || prefix === "scp") return "scp";
-  return settings.soldiers.includes(prefix) ? "soldier" : "civilian";
+/** Their rule's outcome. A robot shrugs off all but energy */
+function outcomeOf(w: JshCli.WorldState, npc: JshCli.Npc, who: Who, part: null | string, energy: boolean) {
+  return who === "robot" && !energy ? "armour" : settings.rules[who][whereOf(w, npc, part, energy)];
 }
+
+/** By their own skin, so an android is a robot. A cyborg is a soldier */
+function whoOf(w: JshCli.WorldState, npc: JshCli.Npc): Who {
+  const skinKey = npc.skinKey ?? "";
+  if (isScp(w, skinKey)) return "scp";
+  if (isRobot(w, skinKey)) return "robot";
+  return isSoldier(w, skinKey) || isCyborg(w, npc) ? "soldier" : "civilian";
+}
+
+/** A headshot on a helmet that stops this gun, else on their head */
+function whereOf(w: JshCli.WorldState, npc: JshCli.Npc, part: null | string, energy: boolean): Where {
+  if (part !== "head") return "body";
+  return headSkinsOf(npc).some((skinKey) => stopsShot(w, skinKey, energy)) ? "helmet" : "head";
+}
+
+/** The skins their head and its overlay show, after any remap */
+function headSkinsOf(npc: JshCli.Npc) {
+  return (["base", "overlay"] as const).map(
+    (layer) =>
+      npc.skinPatches.findLast((p) => p.part === "all" || (p.part === "head" && p.layer === layer))?.skinKey ??
+      npc.skinKey ??
+      "",
+  );
+}
+
+/** A human with any robot part remapped onto them */
+const isCyborg = (w: JshCli.WorldState, npc: JshCli.Npc) => npc.skinPatches.some((p) => isRobot(w, p.skinKey));
+const isHelmet = (w: JshCli.WorldState, skinKey: string) => w.npc.getSkinMeta(skinKey).helmet === true;
+const isRobot = (w: JshCli.WorldState, skinKey: string) => prefixOf(w, skinKey) === "robot";
+const isScp = (w: JshCli.WorldState, skinKey: string) => skinKey.startsWith("scp-") || prefixOf(w, skinKey) === "scp";
+const isSoldier = (w: JshCli.WorldState, skinKey: string) => settings.soldiers.includes(prefixOf(w, skinKey));
+const prefixOf = (w: JshCli.WorldState, skinKey: string) => String(w.npc.getSkinMeta(skinKey).prefix ?? "");
+/** Whether skin `skinKey`'s helmet stops the shot: a robot's stops no energy */
+const stopsShot = (w: JshCli.WorldState, skinKey: string, energy: boolean) =>
+  isHelmet(w, skinKey) && !(energy && isRobot(w, skinKey));
 
 /** Its settings at `/shared/trauma`, so a hot reload or a page reload keeps them: else the defaults */
 function settingsOf(): TraumaSettings {
@@ -91,43 +133,54 @@ function settingsOf(): TraumaSettings {
       whos.map((who) => [who, { ...defaults.rules[who], ...saved?.rules?.[who] }]),
     ) as TraumaSettings["rules"],
     soldiers: saved?.soldiers ?? [...defaults.soldiers],
+    energy: saved?.energy ?? [...defaults.energy],
     getUp: saved?.getUp ?? defaults.getUp,
   };
   sharedFolder.trauma = out;
   return out;
 }
 
-/** Sets settings from jsh's `key:value`s, e.g. `soldier.head:hit soldiers:mtf,chaos getUp:false`. Only its own keys */
+/** Sets settings from jsh's `key:value`s, e.g. `soldier.head:hit soldiers:mtf,chaos energy:phaser getUp:false`. Only its own keys */
 function setSettings(picks: Record<string, unknown>) {
   for (const [key, value] of Object.entries(picks)) {
     const [who, where] = key.split(".") as [Who, Where];
     if (whos.includes(who) && wheres.includes(where) && outcomes.includes(value as never))
       settings.rules[who][where] = value as JshCli.ShotOutcome;
     else if (key === "soldiers") settings.soldiers = listOf(value);
+    else if (key === "energy") settings.energy = listOf(value);
     else if (key === "getUp" && typeof value === "boolean") settings.getUp = value;
     else {
       const rules = whos.flatMap((who) => wheres.map((where) => `${who}.${where}:{${outcomes}}`));
-      throw Error(`unknown setting: ${key}:${value}. Takes ${[...rules, "soldiers:", "getUp:"].join(" ")}`);
+      throw Error(`unknown setting: ${key}:${value}. Takes ${[...rules, "soldiers:", "energy:", "getUp:"].join(" ")}`);
     }
   }
 }
 
 type Who = (typeof whos)[number];
 type Where = (typeof wheres)[number];
-type TraumaSettings = { rules: Record<Who, Record<Where, JshCli.ShotOutcome>>; soldiers: string[]; getUp: boolean };
+type TraumaSettings = {
+  rules: Record<Who, Record<Where, JshCli.ShotOutcome>>;
+  soldiers: string[];
+  /** Gun kinds a robot does not shrug off, nor a robot's helmet */
+  energy: string[];
+  getUp: boolean;
+};
 
-const whos = ["scp", "soldier", "civilian"] as const;
-const wheres = ["head", "body"] as const;
+const whos = ["scp", "soldier", "civilian", "robot"] as const;
+const wheres = ["head", "helmet", "body"] as const;
 const outcomes: JshCli.ShotOutcome[] = ["hit", "wounded", "down", "ghost", "static", "armour", "kill"];
 /** Outcomes that leave them alive and themselves, so up they get */
 const survives: JshCli.ShotOutcome[] = ["hit", "wounded", "armour"];
 const defaults: TraumaSettings = {
   rules: {
-    scp: { head: "hit", body: "hit" },
-    soldier: { head: "kill", body: "hit" },
-    civilian: { head: "kill", body: "wounded" },
+    scp: { head: "hit", helmet: "armour", body: "hit" },
+    soldier: { head: "kill", helmet: "armour", body: "hit" },
+    civilian: { head: "kill", helmet: "armour", body: "wounded" },
+    /** Energy alone: else `armour` */
+    robot: { head: "kill", helmet: "kill", body: "wounded" },
   },
   soldiers: ["mtf", "chaos"],
+  energy: ["phaser", "lightning"],
   getUp: true,
 };
 /** Game seconds after a shot that someone sat or lain gets up */

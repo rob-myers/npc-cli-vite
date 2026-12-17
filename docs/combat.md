@@ -364,14 +364,21 @@ w.guns.decide = null; // stop deciding
 
 jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot hurts whom: it sets `w.guns.decide` from a rule table, who by where.
 
-- **Who**: an SCP by its skin (`scp-*`, or prefix `scp`), a soldier by their skin's `prefix` (`soldiers`, by default `mtf` and `chaos`), else a civilian.
-- **Where**: `head`, else `body`.
+- **Who**, by their own skin:
+  - An SCP (`scp-*`, or prefix `scp`).
+  - A robot (prefix `robot`), whatever is remapped onto it, so an android is one.
+  - A soldier by their skin's `prefix` (`soldiers`, by default `mtf` and `chaos`), or a human with any part remapped from a robot (a cyborg).
+  - Else a civilian.
+- **Where**: `head`, `helmet` (a headshot on a helmet that stops the gun), else `body`. A helmet is a skin with meta `helmet` showing as their head or its overlay, after any remap (`skin kate head:mtf-0`).
+- **Energy guns** (`energy`, by default `phaser` and `lightning`): a robot shrugs off every other shot as `armour`, and a robot's helmet stops none of them.
 
-  | who | head | body |
-  | --- | --- | --- |
-  | scp | hit | hit |
-  | soldier | kill | hit |
-  | civilian | kill | wounded |
+  | who | head | helmet | body |
+  | --- | --- | --- | --- |
+  | scp | hit | armour | hit |
+  | soldier | kill | armour | hit |
+  | civilian | kill | armour | wounded |
+  | robot (energy) | kill | kill | wounded |
+  | robot (kinetic) | armour | armour | armour |
 
 - **Springing off**: sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`), turning at most `springConfig.offTurn` (0.6 rad) the way it pushed them. The hit lands as they come off it (`w.guns.riseOnHit`, `springOff` in `npc-spring-up.ts`). Others nearby are ignored: the crowd gives way. Hit from the front (pushed back past `frontCos`), or the player, they stay sat.
 - **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
@@ -380,6 +387,7 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
 ```sh
 trauma                     # on, as trauma on
 trauma soldier.head:hit soldiers:mtf,chaos,guard getUp:false
+trauma civilian.helmet:hit energy:phaser
 trauma log                 # its rules, and what it decided since the last reset
 trauma reset
 trauma off                 # the debug badge decides again

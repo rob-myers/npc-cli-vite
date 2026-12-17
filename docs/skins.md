@@ -157,6 +157,7 @@ In skin pixels, as `[x, y]` of a face's top-left corner. Multiply by 4 in the sv
 - The eyes are found in the png, in the face front, as whites with pupils beside them — see `docs/skin-slices.md`.
 - The eye slices are drawn from the RENDERED face. So leave the eye row alone, and the skin texel beside each eye.
 - A face that should never blink, e.g. a masked one, takes `noEyes` in its meta.
+- A head or head overlay that is a helmet takes `helmet`, e.g. `mtf-0`, `chaos-*`, `hazmat-0`, `robot-*`. jsh `trauma` reads it from whichever skin their head shows after a remap (`docs/combat.md`, Trauma).
 - Check `meta.eyes` in `manifest.json` once the dev server has rebuilt it.
 - It reads the svg's embedded image, as drawn, else the png. So an eye moved in the svg needs no change to the png (`d-2`).
 - A white is grey and not dark (`tune` in `skin-eyes.ts`): chroma under 12, luminance at least 60. A warm white is missed, and grey hair that bright on a face row is taken for whites.
