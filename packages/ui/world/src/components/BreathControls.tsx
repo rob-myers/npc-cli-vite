@@ -22,7 +22,7 @@ export default function BreathControls({ w }: { w: WorldState }) {
       <div className="flex items-center gap-2">
         <button
           type="button"
-          className="flex flex-1 cursor-pointer items-center gap-2 text-left text-white/50 hover:text-white"
+          className="flex cursor-pointer items-center gap-2 text-left text-white/50 hover:text-white"
           onClick={() => {
             tryLocalStorageSet(openStorageKey, String(!open));
             setOpen(!open);

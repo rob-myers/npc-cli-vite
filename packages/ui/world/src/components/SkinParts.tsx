@@ -57,7 +57,7 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
         <button
           type="button"
           className={cn(
-            "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left hover:text-white",
+            "flex cursor-pointer items-center gap-2 text-left hover:text-white",
             npc.skinRemap === "" && npc.clipsFrom === null ? "text-white/50" : "text-sky-300",
           )}
           onClick={() => (toggleOpen(), onChange())}
