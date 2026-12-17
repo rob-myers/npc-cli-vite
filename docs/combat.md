@@ -329,6 +329,7 @@ A `wounded` hit flinches and staggers as a `hit` does, then lasts (`anim.setWoun
   - in their `passer` box, before them (jsh `dodgem`);
   - a walker jsh `sidestep` sees on course for them, or one in a sighting of jsh `separate`, each calling `straighten` (`@npc-cli/ui__world/actions`) early enough.
 - It is saved with the map (`PersistedNpc.wounded`: the bone, where on it, its way). `npc.revive()` heals them.
+- **A robot** (skin `prefix=robot`, `robotic`) is wounded as a machine (`woundConfig.robot`, `poseRobot`). It never crouches, clutches, cradles or breathes. It stands stiff, tilted to the wound, its head stuck drooping and cocked. That side's shoulder sags and its arm hangs limp, out from its side so it clears the body. Every 1.5 to 4s of game time the arm or the head twitches (`w.gameTime.random()`, so `lockstep` repeats it), and some twitches throw sparks from the wound (`w.npcArmour.spark`, `npc-sparked`).
 
 ## Deciding outcomes
 
