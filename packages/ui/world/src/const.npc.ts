@@ -293,6 +293,7 @@ export const fromAnimationClipKey = {
   die_forward_tucked_mirror: true,
   die_side_tucked: true,
   die_side_tucked_mirror: true,
+  die_collapse: true,
   drop: true,
   drop_left: true,
   duck: true,
@@ -808,6 +809,8 @@ export const deathConfig = {
   } as Partial<Record<ClipKey, ClipKey>>,
   /** Killed stood with no room to fall back or forward, they fall on a side where one has room, before staggering */
   sideDie: "die_side" as ClipKey,
+  /** Killed with no fall that fits, they collapse where they stand by this: as `hitConfig.sink`, the head lolled */
+  sinkDie: "die_collapse" as ClipKey,
   /** Each fitted fall's twin with its arms drawn in, a narrower body: tried where the fall's own does not fit */
   tucked: {
     die_back: "die_back_tucked",
@@ -1275,6 +1278,7 @@ export const fadeSecs: Record<
   die_forward_tucked_mirror: {},
   die_side_tucked: {},
   die_side_tucked_mirror: {},
+  die_collapse: {},
   drop: {},
   drop_left: {},
   duck: {},

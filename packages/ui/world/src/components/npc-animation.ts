@@ -1044,6 +1044,7 @@ export class NpcAnimation {
     if (key !== null && fittedDieClips.has(key)) {
       [key, turn, slide, under] = fitDeath(this, key, impact?.dir);
       fitted = true;
+      if (kill && key === hitConfig.sink) key = deathConfig.sinkDie;
       if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
       else if (robotic(this.npc)) key = deathConfig.robotDie[key] ?? key;
     } else if (key === deathConfig.sitDie) {
@@ -2203,6 +2204,7 @@ const onceClips = new Set<AnimationClipKey>([
   "scp_017_lie",
   ...Object.values(hitConfig.clips).flatMap((byRegion) => Object.values(byRegion).filter((key) => !isPacified(key))),
   hitConfig.sink,
+  deathConfig.sinkDie,
   ...dieClips,
   ...riseClips,
   "attack_engulf",
