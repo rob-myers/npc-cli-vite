@@ -312,9 +312,15 @@ function autoExitsOf(w: JshCli.WorldState): Sidestep["autoExit"] {
   return autoExit;
 }
 
-/** Whether `npc` is still about, `moveId` still their last move, and free to walk off: not hurt nor at a doable */
+/** Whether `npc` is still about, `moveId` still their last move, and free to walk off: not mid-move, hurt nor at a doable */
 function stayedPut(w: JshCli.WorldState, npc: JshCli.Npc, moveId: undefined | number) {
-  return w.n[npc.key] === npc && w.e.movesBegun.get(npc) === moveId && !npc.anim.hurt && !w.npc.npcToDoable[npc.key];
+  return (
+    w.n[npc.key] === npc &&
+    w.e.movesBegun.get(npc) === moveId &&
+    !w.e.hasPendingMove(npc) && // e.g. looking at a doable before fading onto it
+    !npc.anim.hurt &&
+    !w.npc.npcToDoable[npc.key]
+  );
 }
 
 /** What the watcher keeps, by npcKey */

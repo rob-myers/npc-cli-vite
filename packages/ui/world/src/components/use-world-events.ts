@@ -402,7 +402,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
 
           // doable overrides navigable
           if (doResult.type !== "none") {
-            return state.moveOntoDoable(npc, dst, doResult, fades, opts);
+            return await state.moveOntoDoable(npc, dst, doResult, fades, opts); // pending till on it
           }
           if (result.success === false) {
             throw Error("not navigable");
