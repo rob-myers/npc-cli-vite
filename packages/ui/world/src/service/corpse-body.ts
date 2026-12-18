@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import type { Npc } from "../components/npc";
 import { corpseConfig } from "../const.npc";
-import { bodyPart } from "./gun-beam";
+import { meshPart } from "./gun-beam";
 import { corpseColliderKey } from "./physics-bijection";
 
 /**
@@ -24,12 +24,16 @@ export type CorpsePart = { hull: THREE.Vector2[]; top: number; box: THREE.Box2 }
 
 /** Where `npc`'s body lies, fitted round their parts as posed, e.g. a corpse's. `null` if none is found */
 export function bodyOf(npc: Npc): null | CorpseBody {
-  const [x, z, ry] = [npc.position.x, npc.position.z, npc.rotation.y];
+  npc.group?.updateWorldMatrix(true, true);
+  return bodyOfMesh(npc.skinnedMesh, npc.position.x, npc.position.z, npc.rotation.y);
+}
+
+/** As `bodyOf`, round any copy of the rig as posed, from `x, z` facing `ry`, its world matrices up to date */
+export function bodyOfMesh(mesh: THREE.SkinnedMesh, x: number, z: number, ry: number): null | CorpseBody {
   const [points, parts] = [[] as THREE.Vector2[], [] as CorpsePart[]];
   let head: null | CorpsePart = null;
-  npc.group?.updateWorldMatrix(true, true);
   for (const name of corpseParts) {
-    const found = bodyPart(npc, name);
+    const found = meshPart(mesh, name);
     if (found === null) continue;
     const { min, max } = found.box;
     const [corners, part] = [[] as THREE.Vector2[], { hull: [] as THREE.Vector2[], top: 0, box: new THREE.Box2() }];

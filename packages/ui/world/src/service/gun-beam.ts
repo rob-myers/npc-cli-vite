@@ -148,8 +148,13 @@ export function targetPoint(npc: Npc, to: null | BeamTarget, out: THREE.Vector3)
 
 /** `part`'s bone on `npc`, and the box round what it moves most, in its own frame. `null` for none such */
 export function bodyPart(npc: Npc, part: null | string) {
-  const bone = part === null ? undefined : npc.skinnedMesh.skeleton.getBoneByName(part);
-  const box = bone === undefined ? undefined : partBoxes(npc.skinnedMesh).get(bone.name);
+  return meshPart(npc.skinnedMesh, part);
+}
+
+/** As `bodyPart`, on any copy of the rig, e.g. one posed to measure a clip */
+export function meshPart(mesh: THREE.SkinnedMesh, part: null | string) {
+  const bone = part === null ? undefined : mesh.skeleton.getBoneByName(part);
+  const box = bone === undefined ? undefined : partBoxes(mesh).get(bone.name);
   return bone === undefined || box === undefined ? null : { bone, box };
 }
 
