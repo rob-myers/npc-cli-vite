@@ -19,6 +19,12 @@ export type CorpseBody = {
   parts: CorpsePart[];
 };
 
+/**
+ * Where a fall's body lies as it ends, along their side then ahead from where they stood, and their head's path down:
+ * each point with its height. Scaled by the npc's size — see `footprintsOf`
+ */
+export type Footprint = { hull: THREE.Vector2[]; heads: { x: number; y: number; h: number }[] };
+
 /** One part of a corpse's footprint, e.g. a shin, its height, and the box round it: a point outside skips its hull */
 export type CorpsePart = { hull: THREE.Vector2[]; top: number; box: THREE.Box2 };
 
@@ -159,6 +165,39 @@ export const corpseParts = [
   ...["leftarm", "rightarm", "leftforearm", "rightforearm"],
   ...["leftthigh", "rightthigh", "leftshin", "rightshin"],
 ];
+
+/**
+ * Convex `hull` with at most `n` points, never smaller: each step drops the edge whose neighbours, extended to meet,
+ * add the least area
+ */
+export function simplifyHull(hull: THREE.Vector2[], n: number) {
+  const out = hull.map((v) => v.clone());
+  while (out.length > n) {
+    const m = out.length;
+    let [best, area, meet] = [-1, Number.POSITIVE_INFINITY, null as null | THREE.Vector2];
+    for (let i = 0; i < m; i++) {
+      const [a, b, c, d] = [out[(i + m - 1) % m], out[i], out[(i + 1) % m], out[(i + 2) % m]];
+      const p = lineMeet(a, b, d, c);
+      if (p === null || p.clone().sub(b).dot(b.clone().sub(a)) < 0 || p.clone().sub(c).dot(c.clone().sub(d)) < 0)
+        continue;
+      const added = Math.abs((c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x)) / 2;
+      if (added < area) [best, area, meet] = [i, added, p];
+    }
+    if (meet === null) break;
+    out[best] = meet;
+    out.splice((best + 1) % m, 1);
+  }
+  return out;
+}
+
+/** Where the line through `a, b` meets the one through `c, d`, else `null` if parallel */
+function lineMeet(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, d: THREE.Vector2) {
+  const [rx, ry, sx, sy] = [b.x - a.x, b.y - a.y, d.x - c.x, d.y - c.y];
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
+  return new THREE.Vector2(a.x + t * rx, a.y + t * ry);
+}
 
 /** The anticlockwise convex hull of `points` (Andrew's monotone chain) */
 function convexHull(points: THREE.Vector2[]) {

@@ -30,6 +30,7 @@ import {
   type BreathTune,
   closestPolyByAccuracy,
   crowdConfig,
+  deathConfig,
   defaultBreathTune,
   defaultFadeSecs,
   defaultIdleAnimationClipKey,
@@ -46,7 +47,7 @@ import {
 } from "../const.npc";
 import type { ShapedBody } from "../service/body-shape";
 import { mirrorClip } from "../service/clips";
-import { corpseCollider } from "../service/corpse-body";
+import { bodyOfMesh, corpseCollider, type Footprint, simplifyHull, toBody } from "../service/corpse-body";
 import {
   addBodyPartAttr,
   addEmptyBillboardOffset,
@@ -83,6 +84,7 @@ export default function NPCs() {
     (): State => ({
       clips: mapValues(fromAnimationClipKey, () => emptyAnimationClip),
       headYByPose: mapValues(fromAnimationClipKey, () => 0),
+      footprints: {},
       shapeCache: new Map(),
       drawnSheets: new WeakMap(),
       shapedBy: new Map(),
@@ -1106,6 +1108,7 @@ export default function NPCs() {
     const pairedClips = keys(clips).map((clipName) => [state.clips[clipName], clips[clipName]] as const);
     Object.assign(state.clips, clips);
     state.headYByPose = headYByPoseOf(queryData.gltf.scene, clips);
+    state.footprints = footprintsOf(queryData.gltf.scene, clips);
 
     const staleClips = pairedClips.flatMap(([oldClip, clip]) =>
       oldClip === clip || oldClip === undefined ? [] : [oldClip],
@@ -1162,6 +1165,8 @@ export type State = {
   clips: Record<AnimationClipKey, THREE.AnimationClip>;
   /** Metres of the head bone's pivot above an npc's feet, per pose at its start — see `Psi` */
   headYByPose: Record<AnimationClipKey, number>;
+  /** Per fall clip, where its body lies and its head's path down, from the npc's feet as they faced — see `bodyFits` */
+  footprints: Partial<Record<AnimationClipKey, Footprint>>;
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
   shapeCache: Map<string, ShapedBody>;
   /** By npc key, the skin meta they were last reshaped by in `devHotReload`: an edited one reshapes its wearers alone */
@@ -1449,6 +1454,42 @@ function headYByPoseOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, TH
     mixer.update(0);
     return (head?.getWorldPosition(tmpVector3).y ?? 0) * npcScale;
   });
+}
+
+/** Pose a spare copy in each fall clip, and fit a body round it at points through it, as a corpse's — once per model */
+function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THREE.AnimationClip>) {
+  const model = SkeletonUtils.clone(scene);
+  model.scale.setScalar(npcScale);
+  let mesh = null as null | THREE.SkinnedMesh;
+  model.traverse((o) => void (mesh ??= (o as THREE.SkinnedMesh).isSkinnedMesh ? (o as THREE.SkinnedMesh) : null));
+  if (mesh === null) return {};
+  const mixer = new THREE.AnimationMixer(model);
+  const bases: AnimationClipKey[] = [deathConfig.die.back, deathConfig.die.forward, deathConfig.sitDie];
+  const mirrors = entries(mirroredClips).flatMap(([key, from]) => (from && bases.includes(from) ? [key] : []));
+  const head = model.getObjectByName("head");
+  const footprints: Partial<Record<AnimationClipKey, Footprint>> = {};
+  for (const key of [...bases, ...mirrors]) {
+    const clip = clips[key];
+    if (clip === undefined || clip === emptyAnimationClip || head === undefined) continue;
+    mixer.stopAllAction();
+    const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1).play();
+    action.clampWhenFinished = true;
+    const poseAt = (u: number) => {
+      action.time = u * clip.duration;
+      mixer.update(0);
+      model.updateWorldMatrix(true, true);
+    };
+    const heads = deathConfig.footprint.headAt.map((u) => {
+      poseAt(u);
+      const at = head.getWorldPosition(tmpVector3);
+      const { x, y } = toBody(at.x, at.z, 0, new THREE.Vector2());
+      return { x, y, h: at.y };
+    });
+    poseAt(1);
+    const body = bodyOfMesh(mesh as THREE.SkinnedMesh, 0, 0, 0);
+    if (body !== null) footprints[key] = { hull: simplifyHull(body.hull, deathConfig.footprint.points), heads };
+  }
+  return footprints;
 }
 
 const tmpVector3 = new THREE.Vector3();
