@@ -967,10 +967,14 @@ export class NpcAnimation {
     this.syncMaxSpeed();
   }
 
+  /** Ends any pain, put-down, fall or death. With none, their pose is left be, e.g. a gait mid-move */
+  endHurt() {
+    if (this.hurt !== null || this.fall != null || this.dead === true) this.setHurt(null);
+  }
+
   /** A clip chosen by hand, ending pain, a stoop or a crouch. `duck` stoops over their pose, as a pose it would loop */
   showClip(clip: AnimationClipKey) {
-    // only to end one, else it would set their rest pose first: a get-up's handover to it is no fade
-    if (this.hurt !== null || this.fall != null || this.dead === true) this.setHurt(null);
+    this.endHurt(); // a get-up's handover to their rest pose is no fade
     if (this.fall?.rising !== undefined) return void (this.fall.rising.next = clip); // shown once up
     this.setDuck(clip === "duck");
     this.setCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);

@@ -13,10 +13,13 @@ import type { State as WorldState } from "./World";
 
 /**
  * They stand: sat, springing up into a clear spot just ahead (`sit_spring_up`), else as `w.e.getUp` fades them off it.
- * Neither sat nor lain, back on their feet, breathing
+ * Neither sat nor lain, back on their feet, breathing, or walking on if moving
  */
 export async function standUp(w: UseStateRef<WorldState>, npc: Npc) {
-  if (typeof w.npc.npcToDoable[npc.key] !== "string") return npc.anim.showClip(defaultIdleAnimationClipKey);
+  if (typeof w.npc.npcToDoable[npc.key] !== "string")
+    return npc.isMoving() && npc.anim.hurt === null
+      ? standOnTheMove(npc)
+      : npc.anim.showClip(defaultIdleAnimationClipKey);
   const doable = seatOf(w, npc);
   const room = w.npc.npcToRoom.get(npc.key);
   const f = facingOf(npc);
@@ -32,6 +35,13 @@ export async function standUp(w: UseStateRef<WorldState>, npc: Npc) {
     }
   }
   await w.e.getUp(npc.key);
+}
+
+/** Moving, they stand upright and walk or run on: never slid along in a pose */
+function standOnTheMove(npc: Npc) {
+  npc.anim.setDuck(false);
+  npc.anim.setCrouch(0);
+  npc.anim.showGait();
 }
 
 /** Shot sat, they come off their seat: knocked back if killed, else sprung off if `w.guns.riseOnHit`. A corpse only jolts */

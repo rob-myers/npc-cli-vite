@@ -663,7 +663,7 @@ export class Npc {
   /** Back to life: fallen, they get up first (`deathConfig.getUp`), else they are let go at once */
   revive() {
     this.anim.setWounded(null); // healed too
-    this.anim.setHurt(null);
+    this.anim.endHurt();
   }
 
   /**

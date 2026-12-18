@@ -479,7 +479,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
   const actions: Badge[] = [
     {
       label: "stand",
-      title: "sat, they spring up. Lain, they get up. Else back on their feet, breathing",
+      title: "sat, they spring up. Lain, they get up. Moving, upright. Else back on their feet, breathing",
       disabled:
         npc.anim.hurt === null && npc.anim.pose === defaultIdleAnimationClipKey && w.npc.npcToDoable[npcKey] == null,
       toggle: () => void standUp(w, npc).catch(() => {}),
