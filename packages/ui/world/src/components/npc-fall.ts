@@ -137,7 +137,8 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted, seat
   const from = hipsOffset(anim, hips, new THREE.Vector2());
   const fromY = npc.position.y; // off a seat, eased down to the floor
   /** Off a seat, they tip before they leave it */
-  const begin = seated === null || anim.hurt === null ? 0 : npc.clips[anim.hurt.key].duration * seated.from;
+  const duration = anim.hurt === null ? 0 : npc.clips[anim.hurt.key].duration;
+  const begin = seated === null ? 0 : duration * seated.from;
   anim.fall = {
     start,
     from,
@@ -149,6 +150,7 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted, seat
     fromY,
     begin,
     over: seated?.over,
+    drop: seated?.drop === undefined ? undefined : duration * seated.drop,
   };
   markDoorways(anim, landingBody(anim)); // so no door shuts on them as they fall
 }
@@ -210,9 +212,11 @@ export function tickFall(anim: NpcAnimation) {
   /** Off a seat, they turn from the shot as they tip, done as their delayed slide is */
   const turned = f.over === undefined || secs === 0 ? slide : THREE.MathUtils.smoothstep(hurt.secs, 0, begin + secs);
   npc.rotation.y = f.ry + turned * f.turn;
+  /** Back off a seat, they drop from its height once slid off it, so their legs clear it. Else as they slide */
+  const drop =
+    f.drop === undefined || secs === 0 ? slide : THREE.MathUtils.smoothstep(hurt.secs, f.drop, f.drop + secs);
   // never below the floor, nor above the seat
-  if (f.fromY)
-    npc.position.y = Math.max(f.fromY * (1 - slide), Math.min(f.fromY, floorLift(anim, hurt.key, hurt.secs)));
+  if (f.fromY) npc.position.y = Math.max(f.fromY * (1 - drop), Math.min(f.fromY, floorLift(anim, hurt.key, hurt.secs)));
   const [x, z] = [f.start.x + travel.x + slide * f.shift.x, f.start.y + travel.y + slide * f.shift.y];
   f.wrote.copy(carry(anim, root, root.parent, travel, x, z));
 }
@@ -874,7 +878,7 @@ export type Fall = {
   /** Where they stagger to first, with no room to fall where they stand */
   stagger: null | Geom.VectJson;
   /** Off a seat, how far in its slide begins and the share it eases in over — see `deathConfig.sitSlide` */
-  seated: null | { from: number; over: number };
+  seated: null | { from: number; over: number; drop?: number };
 };
 /** A fall that fits: its clip, the turn it takes, and whether straight along the shot */
 type Fit = [AnimationClipKey, number, boolean];

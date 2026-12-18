@@ -814,8 +814,8 @@ export const deathConfig = {
   /** Metres a fall off a seat lands clear of it: they slide past its edge as they topple */
   sitClear: 0.02,
   /** Of a fall off a seat, how far in its slide begins and the share it eases in over: they tip before they leave it.
-   * Back over the seat, sooner and quicker, and `further` metres on, clear of its back */
-  sitSlide: { from: 0.3, over: 0.4, back: { from: 0.1, over: 0.3, further: 0.2 } },
+   * Back over the seat, sooner and quicker, and `further` metres on, clear of its back. They drop from its height at `drop`, once slid off, so their legs clear it */
+  sitSlide: { from: 0.3, over: 0.4, back: { from: 0.1, over: 0.3, further: 0.2, drop: 0.4 } },
   /** Radians at most toppling back off a seat turns along the shot */
   sitShotTurn: 0.8,
   /** Clip set of one who has lost control of their body, e.g. `brain_dead_breathe`, `brain_dead_walk`. Shoved over, they fall limp */

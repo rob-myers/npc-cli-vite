@@ -277,6 +277,8 @@ export class NpcAnimation {
     begin?: number;
     /** Of its clip, the share its slide and turn ease in over, else `deathConfig.fitBy` */
     over?: number;
+    /** Seconds into its clip they drop from a seat's height, else as the slide begins — see `deathConfig.sitSlide` */
+    drop?: number;
   };
   /** Risen, the hold on their root, fading with the rise's clip — see `tickSettle` */
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
