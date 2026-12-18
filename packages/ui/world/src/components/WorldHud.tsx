@@ -23,7 +23,7 @@ import "./world-hud.css";
 import { deltaAngle } from "maath/misc";
 import { AnimatePresence, type MotionValue, motion, useDragControls, useMotionValue } from "motion/react";
 import { memo, useContext, useEffect, useReducer, useRef, useState } from "react";
-import { type AmmoKind, ammoCarry, type ItemKind } from "../const.env";
+import { type AmmoKind, ammoCarry, type ItemKind, shotOutcomes } from "../const.env";
 import { type GunIconKey, gunIconConfig, gunIcons, gunStowedIcons } from "../service/gun-icon";
 import { beamStyles, defaultLook, type GunLook } from "../service/gun-look";
 import { type GunKind, gunColors, isGunKind } from "../service/gun-model";
@@ -466,7 +466,7 @@ export default function WorldHud() {
         )}
         onClick={(e) => {
           e.stopPropagation();
-          const forceShot = cycle(shotCycle, w.debug.forceShot);
+          const forceShot = cycle(shotOutcomes, w.debug.forceShot);
           w.debug.set({ forceShot });
           store.patch({ forceShot });
           state.update();
@@ -1861,7 +1861,6 @@ export type HudOption = { label: string; title: string; on: boolean; toggle(): v
 export type HudToastButton = { icon: keyof typeof toastIcons; title: string; active?: boolean; run(): void };
 
 /** How every shot ends, cycled by the phaser's debug badge */
-const shotCycle: JshCli.ShotOutcome[] = ["hit", "wounded", "down", "ghost", "static", "armour", "kill"];
 /** A debug badge on the bar: the shot's, or a mounted item's error */
 const debugBadgeClass = tw(
   "cursor-pointer rounded border border-amber-300/50 bg-neutral-900 px-1 text-[0.6rem] text-amber-200 opacity-100!",

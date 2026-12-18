@@ -1,3 +1,4 @@
+import { shotOutcomes } from "@npc-cli/ui__world/const.env";
 import { listOf } from "@npc-cli/util/legacy/generic";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
@@ -13,6 +14,7 @@ import { heading, table } from "./sidestep-lookout";
  * trauma reset
  * trauma soldier.head:hit civilian.helmet:hit
  * trauma energy:phaser,lightning
+ * trauma rise:3
  * ```
  * see `docs/combat.md`.
  */
@@ -31,6 +33,7 @@ export async function* trauma(ct: JshCli.RunArg) {
 function start(w: JshCli.WorldState) {
   if (tally.since === 0) tally.since = w.gameTime.now(); // counted from its first start
   w.guns.riseOnHit = settings.getUp; // sat, they spring off as it lands
+  w.guns.deckedSecs = settings.rise;
   w.guns.decide = function traumaDecide({ npcKey, part, kind }) {
     const npc = w.n[npcKey];
     if (npc === undefined) return undefined;
@@ -65,8 +68,8 @@ function stop(w: JshCli.WorldState) {
 /** Tables its rules, and what it decided since the last reset */
 function* log(w: JshCli.WorldState): Generator<string> {
   const on = w.e.keyedListener.has(traumaKey);
-  const { soldiers, energy, getUp } = settings;
-  yield `${heading("rules")} ${ansi.Grey}${on ? "on" : "off"}, soldiers ${soldiers}, energy ${energy}, getUp ${getUp}${ansi.Reset}`;
+  const { soldiers, energy, getUp, rise } = settings;
+  yield `${heading("rules")} ${ansi.Grey}${on ? "on" : "off"}, soldiers ${soldiers}, energy ${energy}, getUp ${getUp}, rise ${rise}s${ansi.Reset}`;
   const rowOf = (who: Who, label: string = who) => [label, ...wheres.map((where) => settings.rules[who][where])];
   yield* table(
     ["who", ...wheres],
@@ -120,23 +123,27 @@ function settingsOf(): TraumaSettings {
     soldiers: saved?.soldiers ?? [...defaults.soldiers],
     energy: saved?.energy ?? [...defaults.energy],
     getUp: saved?.getUp ?? defaults.getUp,
+    rise: saved?.rise ?? defaults.rise,
   };
   sharedFolder.trauma = out;
   return out;
 }
 
-/** Sets settings from jsh's `key:value`s, e.g. `soldier.head:hit soldiers:mtf,chaos energy:phaser getUp:false`. Only its own keys */
+/** Sets settings from jsh's `key:value`s, e.g. `soldier.head:hit soldiers:mtf,chaos energy:phaser getUp:false rise:3`. Only its own keys */
 function setSettings(picks: Record<string, unknown>) {
   for (const [key, value] of Object.entries(picks)) {
     const [who, where] = key.split(".") as [Who, Where];
-    if (whos.includes(who) && wheres.includes(where) && outcomes.includes(value as never))
+    if (whos.includes(who) && wheres.includes(where) && shotOutcomes.includes(value as never))
       settings.rules[who][where] = value as JshCli.ShotOutcome;
     else if (key === "soldiers") settings.soldiers = listOf(value);
     else if (key === "energy") settings.energy = listOf(value);
     else if (key === "getUp" && typeof value === "boolean") settings.getUp = value;
+    else if (key === "rise" && typeof value === "number" && value >= 0) settings.rise = value;
     else {
-      const rules = whos.flatMap((who) => wheres.map((where) => `${who}.${where}:{${outcomes}}`));
-      throw Error(`unknown setting: ${key}:${value}. Takes ${[...rules, "soldiers:", "energy:", "getUp:"].join(" ")}`);
+      const rules = whos.flatMap((who) => wheres.map((where) => `${who}.${where}:{${shotOutcomes}}`));
+      throw Error(
+        `unknown setting: ${key}:${value}. Takes ${[...rules, "soldiers:", "energy:", "getUp:", "rise:"].join(" ")}`,
+      );
     }
   }
 }
@@ -149,17 +156,18 @@ type TraumaSettings = {
   /** Gun kinds a robot does not shrug off, nor a robot's helmet */
   energy: string[];
   getUp: boolean;
+  /** Game seconds the decked lie before getting up */
+  rise: number;
 };
 
 const whos = ["scp", "soldier", "civilian", "robot"] as const;
 const wheres = ["head", "helmet", "body"] as const;
-const outcomes: JshCli.ShotOutcome[] = ["hit", "wounded", "down", "ghost", "static", "armour", "kill"];
 /** Outcomes that leave them alive and themselves, so up they get */
 const survives: JshCli.ShotOutcome[] = ["hit", "wounded", "armour"];
 const defaults: TraumaSettings = {
   rules: {
     scp: { head: "hit", helmet: "armour", body: "hit" },
-    soldier: { head: "kill", helmet: "armour", body: "hit" },
+    soldier: { head: "kill", helmet: "decked", body: "hit" },
     civilian: { head: "kill", helmet: "armour", body: "wounded" },
     /** Energy alone: else `armour` */
     robot: { head: "kill", helmet: "kill", body: "wounded" },
@@ -167,6 +175,7 @@ const defaults: TraumaSettings = {
   soldiers: ["mtf", "chaos"],
   energy: ["phaser", "lightning"],
   getUp: true,
+  rise: 3,
 };
 /** Game seconds after a shot that someone sat or lain gets up */
 const getUpSecs = 0.5;

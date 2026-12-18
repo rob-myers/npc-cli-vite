@@ -53,6 +53,7 @@ import {
   dieClips,
   type Fall,
   fallOf,
+  fells,
   finishRise,
   fitDeath,
   highEnough,
@@ -572,7 +573,7 @@ export class NpcAnimation {
     /** Held down already, e.g. collapsed: they stay so, rather than sink again */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
     const sink = outcome === "down" && posture === "stand" && region === "torso" && held === false;
-    if (outcome === "kill") return this.deathOf(part, dir).key;
+    if (fells(outcome)) return this.deathOf(part, dir).key;
     if (sink) return hitConfig.sink;
     return (hitConfig.next[hitConfig.clips[posture][region]] ?? null) as null | AnimationClipKey; // no pain clip first
   }
@@ -1058,11 +1059,13 @@ export class NpcAnimation {
       return void (this.attack.downed = null);
     if (key === null) this.attack.downed = null;
     const kill = impact?.outcome === "kill";
+    /** Knocked over, as a kill does: killed, decked or out cold */
+    const fell = fells(impact?.outcome);
     /** As the shot worked it out, else fitted here */
     const fall = impact?.death !== undefined ? impact.death.fall : fallOf(this, key, impact?.dir, impact?.flinched);
     if (fall !== null) {
       key = fall.key;
-      if (kill && key === hitConfig.sink) key = deathConfig.sinkDie;
+      if (fell && key === hitConfig.sink) key = deathConfig.sinkDie;
       if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
     }
     if (fall?.seated != null) {
@@ -1070,7 +1073,7 @@ export class NpcAnimation {
       this.idleClip = this.npc.clips[defaultIdleAnimationClipKey]; // got up, they stand
     }
     // a robot falls and lies dead by its own clips
-    if (kill && key !== null && robotic(this.npc)) key = deathConfig.robotDie[key] ?? deathConfig.robotDead[key] ?? key;
+    if (fell && key !== null && robotic(this.npc)) key = deathConfig.robotDie[key] ?? deathConfig.robotDead[key] ?? key;
     /** The looped clip they are in, e.g. pacified or collapsed: a pain clip goes back to it */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false ? this.hurt.key : null;
     const pacified = held !== null && isPacified(held);
@@ -1091,6 +1094,14 @@ export class NpcAnimation {
     this.hurt = key === null ? null : { key, secs: 0, next, rate };
     if (key !== null) {
       this.dead = kill;
+      // decked or out cold, held down: the decked get up after `w.guns.deckedSecs` — see `tickDowned`
+      if (fell && !kill) {
+        const decked = impact?.outcome === "decked";
+        this.attack.downed = {
+          until: decked ? this.w.gameTime.now() + this.w.guns.deckedSecs : Number.POSITIVE_INFINITY,
+        };
+        if (!decked) this.setEyes("shut");
+      }
       // dead in a seat, as the shot pushed them
       if (kill && impact !== undefined && postureOf(clipKeyOf(this.idleClip)) === "sit") pushSlump(this, impact.dir);
       this.settle = null;
@@ -2477,7 +2488,7 @@ export type HitImpact = {
 };
 
 /** A shot that hits: they recover, are put down, or die */
-export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "wounded" | "down" | "kill">;
+export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "wounded" | "down" | "decked" | "koed" | "kill">;
 
 /** A bone, the pose's rotation of it, ours as last written, and where a swap set out from — see `tickUpper` */
 type UpperBone = { bone: THREE.Object3D; base: THREE.Quaternion; written: THREE.Quaternion; from: THREE.Quaternion };

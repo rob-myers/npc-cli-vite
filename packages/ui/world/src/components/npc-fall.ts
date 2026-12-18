@@ -327,6 +327,11 @@ export function pushedBack(dir: undefined | THREE.Vector3, ry: number) {
   return dir === undefined || dir.x * Math.sin(ry) + dir.z * Math.cos(ry) > 0;
 }
 
+/** Whether a shot's `outcome` knocks them over, as a kill does: killed, decked, or out cold */
+export function fells(outcome?: JshCli.ShotOutcome): outcome is "kill" | "decked" | "koed" {
+  return outcome === "kill" || outcome === "decked" || outcome === "koed";
+}
+
 /** Sat, the one way a shot along `dir` topples them off their seat, facing `ry`: the most of its push. Unshot, back */
 export function seatPushOf(dir: undefined | THREE.Vector3, ry: number): "back" | "forward" | "side" {
   if (dir === undefined) return "back";

@@ -32,7 +32,7 @@ import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcAttack from "./npc-attack";
 import { saveWound } from "./npc-clutch";
-import { withDeath } from "./npc-fall";
+import { fells, withDeath } from "./npc-fall";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcMorph from "./npc-morph";
@@ -1910,7 +1910,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
         // put down stood on a corpse, they are knocked off it — see `knockOff`
         if (impact?.outcome === "down" && part !== null && npcShove.knockOff(w, npc, part, dir)) return;
-        const hit = impact?.outcome === "kill" ? await withDeath(npc.anim, part, impact) : impact;
+        const hit = fells(impact?.outcome) ? await withDeath(npc.anim, part, impact) : impact;
         if (hit === null) return; // removed as they staggered
         w.npc.hit(npcKey, part, hit);
         // off a seat, it already knocked them back

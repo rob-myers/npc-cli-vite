@@ -111,6 +111,7 @@ import { getWorldStore } from "../service/storage";
 import { addAmmo, canReload, dropAmmo, type GunRounds, loadFromSpare, roundsOf, spendRound } from "./gun-ammo";
 import type { Npc } from "./npc";
 import { clipKeyOf } from "./npc-animation";
+import { fells } from "./npc-fall";
 import { staggerFromShot } from "./npc-shove";
 import { WorldContext } from "./world-context";
 
@@ -144,6 +145,7 @@ export default function Guns() {
       swapping: new Set(),
       decide: null,
       riseOnHit: false,
+      deckedSecs: 3,
       pale: false,
       tickedSecs: w.gameTime.now(),
 
@@ -1122,7 +1124,7 @@ export default function Guns() {
         w.r3f?.invalidate();
       },
       land(npc, dst, part, outcome, at, from) {
-        const hits = outcome === "hit" || outcome === "wounded" || outcome === "down" || outcome === "kill";
+        const hits = outcome === "hit" || outcome === "wounded" || outcome === "down" || fells(outcome);
         const push = gunForce[state.lookOf(npc.key).kind].stagger;
         if (hits) void w.e.takeHit(dst.key, part, { at, from, outcome, push, by: npc.key });
         // armour blunts it: half the stagger
@@ -1987,6 +1989,8 @@ export type State = GunUniforms & {
   decide: null | ShotDecide;
   /** Sat and hit, they spring off their seat first, e.g. set by jsh `trauma` — see `npc-spring-up` */
   riseOnHit: boolean;
+  /** Game seconds the decked lie before getting up, e.g. set by jsh `trauma` */
+  deckedSecs: number;
   /** Their shot's outcome on `on`, met by `ray`: `decide`'s, else the debug badge's. Decided once per npc a shot (`arm.met`) */
   outcomeFor(npc: Npc, on: Npc, ray: ShotRay, part: null | string): JshCli.ShotOutcome;
   /** Over a pale deck, where beams are laid over it rather than added: see `syncTheme` */

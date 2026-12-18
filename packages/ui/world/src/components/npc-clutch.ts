@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import { clutchConfig } from "../const.npc";
 import { bodyPart } from "../service/gun-beam";
 import type { HitImpact, NpcAnimation, Side } from "./npc-animation";
+import { fells } from "./npc-fall";
 import { robotic } from "./npc-wounded";
 
 /**
@@ -25,9 +26,9 @@ export const newClutch = () => ({
 
 export type Clutch = ReturnType<typeof newClutch>;
 
-/** The wound a hand goes to: none for a kill. The left hand, unless it is on the left arm */
+/** The wound a hand goes to: none if knocked over. The left hand, unless it is on the left arm */
 export function takeClutch(clutch: Clutch, anim: NpcAnimation, impact?: HitImpact) {
-  clutch.wound = impact === undefined || impact.outcome === "kill" ? null : woundOf(anim, impact);
+  clutch.wound = impact === undefined || fells(impact.outcome) ? null : woundOf(anim, impact);
   clutch.face = null;
   clutch.solved = null;
   clutch.side = leftArmBones.has(clutch.wound?.bone.name ?? "") ? "right" : "left";

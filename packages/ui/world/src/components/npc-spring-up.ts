@@ -5,7 +5,7 @@ import { defaultIdleAnimationClipKey, hitFlinchConfig, killFlinchConfig, springC
 import { bodyOf } from "../service/corpse-body";
 import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
-import { fallAt, seatPushOf } from "./npc-fall";
+import { fallAt, fells, seatPushOf } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import { unpin } from "./npc-shove";
 import { robotic } from "./npc-wounded";
@@ -37,7 +37,7 @@ export async function standUp(w: UseStateRef<WorldState>, npc: Npc) {
 /** Shot sat, they come off their seat: knocked back if killed, else sprung off if `w.guns.riseOnHit`. A corpse only jolts */
 export async function shotOffSeat(w: UseStateRef<WorldState>, npc: Npc, part: null | string, impact?: Impact) {
   if (impact === undefined || npc.anim.dead === true) return impact;
-  if (impact.outcome === "kill") return knockBack(w, npc, part, impact);
+  if (fells(impact.outcome)) return knockBack(w, npc, part, impact);
   return w.guns?.riseOnHit === true ? springOff(w, npc, part, impact) : impact;
 }
 
@@ -105,9 +105,9 @@ async function springHit(
     const at = landing !== null && knocked ? onToWall(w, npc, landing, way, by) : landing;
     if (at === null || (at.x - npc.position.x) * way.x + (at.y - npc.position.z) * way.y <= 0) return null;
     const dir = new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
-    const fall = knocked && impact.outcome === "kill" ? fallAt(npc.anim, at, dir) : undefined;
+    const fall = knocked && fells(impact.outcome) ? fallAt(npc.anim, at, dir) : undefined;
     if (fall === null) return null; // they die sat
-    flinch(npc.anim, part, impact.at, dir, impact.outcome === "kill" ? killFlinchConfig : hitFlinchConfig); // as the shot lands
+    flinch(npc.anim, part, impact.at, dir, fells(impact.outcome) ? killFlinchConfig : hitFlinchConfig); // as the shot lands
     // knocked back hurt, they look it: hunched, a hand to the wound
     if (knocked && part !== null && impact.outcome !== "hit")
       npc.anim.setWounded({ part, at: impact.at.clone(), dir, outcome: "wounded" });

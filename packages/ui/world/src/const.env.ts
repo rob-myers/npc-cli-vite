@@ -442,3 +442,16 @@ export const doorConfig = {
   /** A door's switches, by its lock, and whether it is held */
   tint: { locked: "#f44", unlocked: "#4b4", held: "#6af", heldLocked: "#a4f" },
 } as const;
+
+/** Every outcome a shot may have, in the debug badge's order */
+export const shotOutcomes: JshCli.ShotOutcome[] = [
+  "hit",
+  "wounded",
+  "down",
+  "decked",
+  "koed",
+  "ghost",
+  "static",
+  "armour",
+  "kill",
+];

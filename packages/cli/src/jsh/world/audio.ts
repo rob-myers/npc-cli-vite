@@ -554,7 +554,7 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
       if (heard(e.npcKey) === false || w.n[e.npcKey] === undefined) break;
       const kind = painKindOf(w, w.n[e.npcKey]);
       if (kind === "robot") {
-        if (e.outcome === "hit" || e.outcome === "wounded" || e.outcome === "kill") playAt(w, "robotHit", e.npcKey);
+        if (e.outcome !== "armour" && e.outcome !== "ghost" && e.outcome !== "static") playAt(w, "robotHit", e.npcKey);
         if (e.outcome === "kill") playAt(w, "robotDown", e.npcKey);
       } else if (kind !== null && e.outcome === "wounded" && w.n[e.npcKey].anim.dead !== true)
         playAt(w, "gasp", e.npcKey, { kind }); // the dead make no sound

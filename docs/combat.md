@@ -310,6 +310,8 @@ turn eases too (`headTurn`), so it glides.
 | `hit` | lands on the part | see [What a hit does](#what-a-hit-does): they recover after |
 | `wounded` | lands on the part | a hit that leaves them wounded: see [Wounded](#wounded) |
 | `down` | lands on the part | a hit that puts them down, collapsed or pacified |
+| `decked` | lands on the part | knocked over as a kill, alive, up after `rise`: see [Trauma](#trauma) |
+| `koed` | lands on the part | knocked over as a kill, alive, out cold until revived |
 | `ghost` | passes through them, once they are a stipple | see [Ghost](#ghost) |
 | `static` | passes through them, once they are a dot screen | as a ghost: see [Ghost](#ghost) |
 | `armour` | lands where aimed, as a hit does | see [Armour](#armour) |
@@ -364,7 +366,7 @@ w.guns.decide = null; // stop deciding
 **The debug badge** (`w.debug.forceShot`) decides whatever `decide` leaves.
 
 - It shows on the phaser slot whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World).
-- A click cycles it through `hit`, `wounded`, `down`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
+- A click cycles it through `hit`, `wounded`, `down`, `decked`, `koed`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
 
 ## Trauma
 
@@ -381,19 +383,21 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
   | who | head | helmet | body |
   | --- | --- | --- | --- |
   | scp | hit | armour | hit |
-  | soldier | kill | armour | hit |
+  | soldier | kill | decked | hit |
   | civilian | kill | armour | wounded |
   | robot (energy) | kill | kill | wounded |
   | robot (kinetic) | armour | armour | armour |
 
 - **Springing off**: sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`), turning at most `springConfig.offTurn` (0.6 rad) the way it pushed them. Hit from the front (pushed back past `frontCos`), they are knocked back off it into a crouch instead, without turning (`sit_knock_back`), a hit then rising. The hit lands as they come off it (`w.guns.riseOnHit`, `springOff` in `npc-spring-up.ts`), and the wounded crouch after. Others nearby are ignored: the crowd gives way. With nowhere to land, or the player, they stay sat.
 - **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
+- **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked get up after `rise` game seconds (by default 3, `w.guns.deckedSecs`). The koed lie with their eyes shut until revived. A kill whilst down leaves them dead where they lie (`hitDowned`).
 - Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
 
 ```sh
 trauma                     # on, as trauma on
 trauma soldier.head:hit soldiers:mtf,chaos,guard getUp:false
 trauma civilian.helmet:hit energy:phaser
+trauma rise:5               # the decked lie 5s before getting up
 trauma log                 # its rules, and what it decided since the last reset
 trauma reset
 trauma off                 # the debug badge decides again
