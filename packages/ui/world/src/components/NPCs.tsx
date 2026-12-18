@@ -1464,12 +1464,13 @@ function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THR
   model.traverse((o) => void (mesh ??= (o as THREE.SkinnedMesh).isSkinnedMesh ? (o as THREE.SkinnedMesh) : null));
   if (mesh === null) return {};
   const mixer = new THREE.AnimationMixer(model);
-  const bases: AnimationClipKey[] = [
+  const falls: AnimationClipKey[] = [
     deathConfig.die.back,
     deathConfig.die.forward,
     deathConfig.sideDie,
     deathConfig.sitDie,
   ];
+  const bases = [...falls, ...falls.flatMap((key) => deathConfig.tucked[key] ?? [])];
   const mirrors = entries(mirroredClips).flatMap(([key, from]) => (from && bases.includes(from) ? [key] : []));
   const head = model.getObjectByName("head");
   const footprints: Partial<Record<AnimationClipKey, Footprint>> = {};

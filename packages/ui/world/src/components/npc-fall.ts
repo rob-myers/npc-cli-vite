@@ -247,9 +247,9 @@ export const mirrorOf = new Map(Object.entries(mirroredClips).map(([to, from]) =
 /** Clips a shot's fall is fitted to, and their mirrors, which a fall plays either at random */
 export const fittedDieClips = new Set(Object.values(deathConfig.die).flatMap((key) => [key, mirrorOf.get(key) ?? key]));
 
-/** Each limp or robot death by the clip whose path it falls along — see `deathConfig.limp`, `deathConfig.robotDie` */
+/** Each limp, robot or tucked death by the clip whose path it falls along — see `deathConfig.limp`, `robotDie`, `tucked` */
 const pathOf = new Map(
-  [deathConfig.limp, deathConfig.robotDie].flatMap((swaps) =>
+  [deathConfig.limp, deathConfig.robotDie, deathConfig.tucked].flatMap((swaps) =>
     Object.entries(swaps).map(([from, to]) => [to as AnimationClipKey, from as AnimationClipKey]),
   ),
 );
@@ -315,7 +315,7 @@ function handFit(
   const both =
     mirrored === undefined ? (Math.random() < 0.5 ? [base, mirror] : [mirror, base]) : [mirrored ? mirror : base];
   for (const turn of turnsFrom(0))
-    for (const clip of both) {
+    for (const clip of withTucked(both)) {
       const way = fallWay(sideOf(clip), anim.npc.rotation.y + turn + liesOf(clip));
       if (dir !== undefined && way.x * dir.x + way.y * dir.z < 0) continue; // never back towards the shooter
       if (fallFits(anim, blockers, clip, turn, at, nodeRef, others, length)) return [clip, turn, false] as Fit;
@@ -340,6 +340,11 @@ function reachOf(anim: NpcAnimation, clip: AnimationClipKey) {
 function turnsFrom(from: number) {
   const turns = deathConfig.fitTurns.map((turn) => from + turn);
   return from === 0 ? turns : [from, 0, ...turns.slice(1)];
+}
+
+/** `clips`, then each one's twin with its arms drawn in — see `deathConfig.tucked` */
+function withTucked(clips: AnimationClipKey[]) {
+  return [...clips, ...clips.flatMap((clip) => deathConfig.tucked[clip] ?? [])];
 }
 
 /** A death played by hand, by its clip, the one whose path it falls along, or the one it mirrors — see `deathConfig.byHand` */
@@ -381,7 +386,7 @@ function fitFall(
     const both = [deathConfig.die[way], mirrorOf.get(deathConfig.die[way]) ?? deathConfig.die[way]];
     if (Math.random() < 0.5) both.reverse(); // either way round
     for (const turn of turnsFrom(along))
-      for (const clip of both) {
+      for (const clip of withTucked(both)) {
         const straight = under && way === side && turn === along; // along the shot
         if (fallFits(anim, blockers, clip, turn, at, nodeRef, others, undefined, straight))
           return [clip, turn, straight] as Fit;
