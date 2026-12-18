@@ -6,7 +6,7 @@ import { getWorldStore } from "../service/storage";
 import type { Polyline } from "./Debug";
 import { nearBlockers } from "./lie-floor";
 import type { AnimationClipKey } from "./NPCs";
-import { bodyBlocker, fitDeath } from "./npc-fall";
+import { bodyBlocker, type Fall } from "./npc-fall";
 import { WorldContext } from "./world-context";
 
 /**
@@ -22,8 +22,7 @@ export function Falls() {
       shown: getWorldStore(w.key).read().fallsShown ?? false,
 
       fit(npcKey, dir) {
-        const npc = w.n[npcKey];
-        return fitDeath(npc.anim, npc.anim.hitClipFor("head", "kill", dir) ?? "die_back", dir);
+        return w.n[npcKey].anim.deathOf("head", dir).fall;
       },
       why(npcKey, clip, turn, under = false, from) {
         const { anim } = w.n[npcKey];
@@ -103,8 +102,8 @@ export type State = {
   drawn: string[];
   /** Whether it is on, saved */
   shown: boolean;
-  /** DEV: the fall `npcKey` would take, shot dead along `dir`, as `fitDeath` gives it */
-  fit(npcKey: string, dir: THREE.Vector3): ReturnType<typeof fitDeath>;
+  /** DEV: the fall `npcKey` would take, shot dead in the head along `dir`, as `deathOf` gives it */
+  fit(npcKey: string, dir: THREE.Vector3): null | Fall;
   /** DEV: what blocks `clip`'s body, falling where `npcKey` stands turned `turn`, else `null` */
   why(npcKey: string, clip: AnimationClipKey, turn: number, under?: boolean, from?: Geom.VectJson): null | string;
   /** Draws each lying body's hull, or clears them whilst off */

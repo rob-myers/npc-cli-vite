@@ -26,6 +26,7 @@ import {
   lieAim,
   lieHeadMaxRad,
   lieRoll,
+  mirroredClips,
   npcConfig,
   npcMaterialConfig,
   npcScale,
@@ -49,18 +50,17 @@ import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from
 import { restoreDead } from "./npc-death";
 import {
   dieClips,
+  type Fall,
+  fallOf,
   finishRise,
-  fitByHand,
   fitDeath,
-  fittedDieClips,
   highEnough,
   inTheWay,
   mirrorOf,
   pushedBack,
   rebindFall,
   riseClips,
-  seatFallSpot,
-  staggerSpot,
+  seatTopple,
   startFall,
   startRise,
   tickFall,
@@ -239,7 +239,7 @@ export class NpcAnimation {
   };
   /** Killed: held still once their pain clip ends, until released — see `holdStill` */
   dead = false;
-  /** Killed with no room to fall, they stagger to where there is first — see `staggerSpot` */
+  /** Killed with no room to fall, they stagger to where there is first — see `fitDeath` */
   staggering = false;
   /** Their part in an attack: a shove's stumble or fall, or a statue's held pose — see `npc-attack` */
   attack = newAttack();
@@ -265,6 +265,8 @@ export class NpcAnimation {
     body?: null | CorpseBody;
     /** Getting up: their get-up clip, their root held back as it lay, and a clip asked for meanwhile — see `startRise` */
     rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey; sitUp?: boolean };
+    /** Seconds into its clip the fall began, e.g. from a crouch */
+    begin?: number;
   };
   /** Risen, the hold on their root, fading with the rise's clip — see `tickSettle` */
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
@@ -558,14 +560,26 @@ export class NpcAnimation {
     /** Held down already, e.g. collapsed: they stay so, rather than sink again */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
     const sink = outcome === "down" && posture === "stand" && region === "torso" && held === false;
-    if (outcome === "kill" && posture === "stand")
-      return deathConfig.die[pushedBack(dir, this.npc.rotation.y) ? "back" : "forward"];
-    // sat and pushed back with room, off the seat onto their back. Else sat or lain, wherever it lands
-    if (outcome === "kill" && posture === "sit" && pushedBack(dir, this.npc.rotation.y) && seatFallSpot(this) !== null)
-      return deathConfig.sitDie;
-    if (outcome === "kill") return deathConfig.dead[posture] ?? null;
+    if (outcome === "kill") return this.deathOf(part, dir).key;
     if (sink) return hitConfig.sink;
     return (hitConfig.next[hitConfig.clips[posture][region]] ?? null) as null | AnimationClipKey; // no pain clip first
+  }
+
+  /**
+   * A kill on `part` along `dir`: its clip, and its fall fitted to the floor. Sat with no topple off the seat, they slump.
+   * A corpse only jolts. If `under`, e.g. knocked off a seat, a fall may lie under chairs and tables
+   */
+  deathOf(part: null | string, dir?: THREE.Vector3, under = false): Death {
+    if (this.dead === true) return { key: this.hurt?.key ?? null, fall: null };
+    if (hitConfig.region[part ?? ""] === undefined || this.npc.ignoreHits.has("kill")) return { key: null, fall: null };
+    const posture = postureOf(clipKeyOf(this.idleClip));
+    if (posture === "stand") {
+      const key = deathConfig.die[pushedBack(dir, this.npc.rotation.y) ? "back" : "forward"];
+      const fall = fitDeath(this, key, dir, under);
+      return { key: fall.key, fall };
+    }
+    const fall = posture === "sit" ? seatTopple(this, dir) : null;
+    return { key: fall?.key ?? deathConfig.dead[posture] ?? null, fall };
   }
 
   /** Off the floor: their corpse's collider gone, the rise's hold let go, back in the crowd on the nearest poly if any */
@@ -890,11 +904,6 @@ export class NpcAnimation {
     restoreDead(this, clip ?? deathConfig.dead[postureOf(clipKeyOf(this.idleClip))] ?? fallen);
   }
 
-  /** Where they stagger to, killed by `clip` with no room to fall here — see `npc-fall` */
-  staggerSpot(clip: null | AnimationClipKey, dir?: THREE.Vector3) {
-    return staggerSpot(this, clip, dir);
-  }
-
   /** Roll one lain onto `to`, a lie clip */
   rollOnto(to: AnimationClipKey) {
     const from = clipKeyOf(this.idleClip);
@@ -1021,7 +1030,7 @@ export class NpcAnimation {
     const dead = this.dead === true;
     /** A clip asked for whilst they got up, shown once up */
     let asked: undefined | AnimationClipKey;
-    if (impact !== undefined)
+    if (impact !== undefined && impact.flinched !== true)
       flinch(
         this,
         impact.part,
@@ -1035,25 +1044,18 @@ export class NpcAnimation {
       return void (this.attack.downed = null);
     if (key === null) this.attack.downed = null;
     const kill = impact?.outcome === "kill";
-    /** Radians they turn as they fall dead, to fit — see `fitDeath` */
-    let [turn, slide] = [0, null as null | Geom.VectJson];
-    /** Falling straight off a seat, their body may lie under chairs and tables */
-    let under = false;
-    /** Fitted to the floor, its slide included — see `fitDeath` */
-    let fitted = false;
-    if (key !== null && fittedDieClips.has(key)) {
-      [key, turn, slide, under] = fitDeath(this, key, impact?.dir);
-      fitted = true;
+    /** As the shot worked it out, else fitted here */
+    const fall = impact?.death !== undefined ? impact.death.fall : fallOf(this, key, impact?.dir, impact?.flinched);
+    if (fall !== null) {
+      key = fall.key;
       if (kill && key === hitConfig.sink) key = deathConfig.sinkDie;
       if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
       else if (robotic(this.npc)) key = deathConfig.robotDie[key] ?? key;
-    } else if (key === deathConfig.sitDie) {
-      if (Math.random() < 0.5) key = mirrorOf.get(key) ?? key; // either way round
-      const spot = seatFallSpot(this); // slid back as they fall, landing on the navmesh
-      if (spot !== null) slide = { x: spot.x - this.npc.point.x, y: spot.y - this.npc.point.y };
+    }
+    if (fall?.seated === true) {
       this.w.npc.setNpcDo(this.npc.key, null); // off the seat, so it is free
       this.idleClip = this.npc.clips[defaultIdleAnimationClipKey]; // got up, they stand
-    } else if (key !== null && dieClips.has(key)) [key, turn] = fitByHand(this, key);
+    }
     /** The looped clip they are in, e.g. pacified or collapsed: a pain clip goes back to it */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false ? this.hurt.key : null;
     const pacified = held !== null && isPacified(held);
@@ -1077,7 +1079,7 @@ export class NpcAnimation {
       if (kill && impact !== undefined) pushSlump(this, impact.dir); // dead in a seat, as the shot pushed them
       this.settle = null;
       takeClutch(this.clutch, this, impact);
-      if (dieClips.has(key)) startFall(this, turn, slide, under, fitted);
+      if (fall !== null && dieClips.has(key)) startFall(this, fall);
     } else if (dead || this.eyes.look === "scared" || this.fall != null) {
       this.dead = false;
       this.setEyes("open");
@@ -1089,7 +1091,19 @@ export class NpcAnimation {
     const fade = key !== null ? hitConfig[onceClips.has(key) ? "fadeInSecs" : "holdFadeSecs"] : snap ? 0 : undefined;
     // a clip asked for as they got up blends in from the get-up below: its handover to their rest pose is no fade
     if (asked === undefined) this.setPose(this.restKey, { force: key !== null, fade });
-    if (key !== null) this.mixer.existingAction(this.npc.clips[key])?.setEffectiveTimeScale(rate);
+    const action = key !== null ? this.mixer.existingAction(this.npc.clips[key]) : null;
+    action?.setEffectiveTimeScale(rate);
+    const { hurt } = this;
+    /** Knocked off a seat, crouched, seconds into the death it falls from as low */
+    const crouched =
+      impact?.flinched === true && hurt !== null
+        ? deathConfig.fromCrouch[mirroredClips[hurt.key] ?? hurt.key]
+        : undefined;
+    if (crouched !== undefined && action !== null && hurt !== null && this.fall != null) {
+      action.time = crouched;
+      hurt.secs = crouched;
+      this.fall.begin = crouched;
+    }
     // killed straight into a looped pose, e.g. sat, with no clip to end first: held still at once
     if (kill && key !== null && onceClips.has(key) === false) this.holdStill();
     if (key === hitConfig.sink) this.setEyes("scared"); // until released
@@ -2176,7 +2190,7 @@ function isStride(key: AnimationClipKey) {
 
 /** Whether a clip has them sat, lain or stood: `sit` and `lie`, and the hurt clips and fidgets of each */
 export function postureOf(key: AnimationClipKey) {
-  return key === "sit" || (key.startsWith("sit_") && key !== "sit_reach" && !/^sit_(spring|die)_/.test(key))
+  return key === "sit" || (key.startsWith("sit_") && key !== "sit_reach" && !/^sit_(spring|die|knock)_/.test(key))
     ? "sit"
     : key === "lie" || key.startsWith("lie_")
       ? "lie"
@@ -2226,6 +2240,7 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_yank_up",
   "sit_spring_off",
   "sit_spring_up",
+  "sit_knock_back",
   "attack_pulled_off_victim",
   "attack_pulled_off_right_victim",
   "attack_pulled_off_high_victim",
@@ -2427,11 +2442,18 @@ function setSitArmVia([arm, forearm]: UpperBone[], [toArm, toForearm]: THREE.Qua
   toForearm.copy(toArm).invert().multiply(arm.base).multiply(forearm.base);
 }
 /** A phaser hit: the part met, where and which way, and its outcome */
+/** A kill's clip and its fall, if it falls — see `NpcAnimation.deathOf` */
+export type Death = { key: null | AnimationClipKey; fall: null | Fall };
+
 export type HitImpact = {
   part: string;
   at: THREE.Vector3;
   dir: THREE.Vector3;
   outcome: HitOutcome;
+  /** Already flinched, e.g. as they sprang off a seat */
+  flinched?: boolean;
+  /** A kill's clip and fall, worked out once for the shot — see `deathOf` */
+  death?: Death;
   /** Falls limp, e.g. shoved whilst `brain_dead` — see `deathConfig.limp` */
   limp?: boolean;
 };

@@ -1,10 +1,12 @@
 import type { UseStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
-import { defaultIdleAnimationClipKey, springConfig } from "../const.npc";
+import { defaultIdleAnimationClipKey, hitFlinchConfig, killFlinchConfig, springConfig } from "../const.npc";
 import { bodyOf } from "../service/corpse-body";
 import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
+import { fallAt, pushedBack } from "./npc-fall";
+import { flinch } from "./npc-flinch";
 import { unpin } from "./npc-shove";
 import { robotic } from "./npc-wounded";
 import type { State as WorldState } from "./World";
@@ -32,33 +34,109 @@ export async function standUp(w: UseStateRef<WorldState>, npc: Npc) {
   await w.e.getUp(npc.key);
 }
 
+/** Shot sat, they come off their seat: knocked back if killed, else sprung off if `w.guns.riseOnHit`. A corpse only jolts */
+export async function shotOffSeat(w: UseStateRef<WorldState>, npc: Npc, part: null | string, impact?: Impact) {
+  if (impact === undefined || npc.anim.dead === true) return impact;
+  if (impact.outcome === "kill") return knockBack(w, npc, part, impact);
+  return w.guns?.riseOnHit === true ? springOff(w, npc, part, impact) : impact;
+}
+
 /**
- * Sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`).
- * The hit lands as they come off it, `impact` moved with them. From the front, or the player, they stay sat
+ * Sat and hit or wounded, they spring off their seat: from behind or a side away from the shot, staying low
+ * (`sit_spring_off`), from the front knocked back off it (`sit_knock_back`). The hit lands as they come off it
  */
-export async function springOff(w: UseStateRef<WorldState>, npc: Npc, impact: Impact): Promise<Impact> {
+export async function springOff(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  part: null | string,
+  impact: Impact,
+): Promise<Impact> {
   const doable = seatOf(w, npc);
   if (doable === null || npc.key === w.player.key || (impact.outcome !== "hit" && impact.outcome !== "wounded"))
     return impact;
   const away = new THREE.Vector3().subVectors(impact.at, impact.from).setY(0).normalize();
   const f = facingOf(npc);
-  if (away.x * f.x + away.z * f.y < springConfig.frontCos) return impact; // pushed into the seat
-  npc.anim.staggering = true; // a second shot meanwhile is lost
+  const moved =
+    away.x * f.x + away.z * f.y < springConfig.frontCos // pushed into the seat
+      ? await springHit(w, npc, doable, part, impact, { x: -f.x, y: -f.y }, "sit_knock_back", 0, true)
+      : await springHit(w, npc, doable, part, impact, { x: away.x, y: away.z }, "sit_spring_off", springConfig.offTurn);
+  if (moved === null) return impact;
+  if (impact.outcome === "wounded" && robotic(npc) === false) npc.anim.setCrouch(1);
+  else npc.anim.startIdle({ force: true });
+  return moved;
+}
+
+/**
+ * Killed sat and pushed back with no room to topple off the seat, they are knocked back off it into a crouch
+ * (`sit_knock_back`), so the kill fells them from it. `impact` moved with them, its death worked out
+ */
+async function knockBack(w: UseStateRef<WorldState>, npc: Npc, part: null | string, impact: Impact): Promise<Impact> {
+  const doable = seatOf(w, npc);
+  if (doable === null) return impact;
+  const dir = new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
+  if (!pushedBack(dir, npc.rotation.y)) return impact;
+  const death = npc.anim.deathOf(part, dir);
+  if (death.fall !== null) return { ...impact, death }; // toppled back off it
+  const f = facingOf(npc);
+  const moved = await springHit(w, npc, doable, part, impact, { x: -f.x, y: -f.y }, "sit_knock_back", 0, true);
+  return moved ?? { ...impact, death }; // crouched as it leaves them, the death takes over
+}
+
+/**
+ * Shot sat in `part`, they flinch and spring off `doable` by `clip` to land along unit `way`, turning at most `maxTurn`
+ * towards it, a second shot meanwhile lost. Stood after, `impact` moved with them, else `null`. Knocked back, on to a wall
+ */
+async function springHit(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  doable: string,
+  part: null | string,
+  impact: Impact,
+  way: Geom.VectJson,
+  clip: AnimationClipKey,
+  maxTurn: number,
+  knocked = false,
+): Promise<null | Impact> {
+  npc.anim.staggering = true;
   try {
-    const room = w.npc.npcToRoom.get(npc.key);
-    const toward = { x: npc.position.x + away.x, y: npc.position.z + away.z };
-    /** Others are ignored: the crowd gives way */
-    const exclude = [npc.key, ...(room === undefined ? [] : w.npc.near.inRooms([room]).map((o) => o.key))];
-    const at = await w.e.besideDoable(npc.point, toward, room?.grKey, doable, bodyOf(npc), exclude);
-    if (at == null || npc.distanceTo(at) > springConfig.maxBy || seatOf(w, npc) !== doable) return impact;
-    const moved = await spring(w, npc, at, "sit_spring_off", springConfig.offTurn, { x: away.x, y: away.z });
-    if (moved === null) return impact;
-    if (impact.outcome === "wounded" && robotic(npc) === false) npc.anim.setCrouch(1);
-    else npc.anim.startIdle({ force: true });
-    return { ...impact, at: impact.at.clone().add(moved), from: impact.from.clone().add(moved) };
+    const by = knocked ? springConfig.knockBy : springConfig.maxBy;
+    const toward = { x: npc.position.x + way.x * by, y: npc.position.z + way.y * by };
+    const landing = await landingOf(w, npc, doable, toward, by);
+    const at = landing !== null && knocked ? onToWall(w, npc, landing, way, by) : landing;
+    if (at === null || (at.x - npc.position.x) * way.x + (at.y - npc.position.z) * way.y <= 0) return null;
+    const dir = new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
+    const fall = knocked && impact.outcome === "kill" ? fallAt(npc.anim, at, dir) : undefined;
+    if (fall === null) return null; // they die sat
+    flinch(npc.anim, part, impact.at, dir, impact.outcome === "kill" ? killFlinchConfig : hitFlinchConfig); // as the shot lands
+    // knocked back hurt, they look it: hunched, a hand to the wound
+    if (knocked && part !== null && impact.outcome !== "hit")
+      npc.anim.setWounded({ part, at: impact.at.clone(), dir, outcome: "wounded" });
+    const moved = await spring(w, npc, at, clip, maxTurn, way);
+    if (moved === null) return null;
+    npc.anim.idleClip = npc.clips[defaultIdleAnimationClipKey]; // stood, so what follows finds them stood
+    const death = fall && { key: fall.key, fall };
+    return { ...impact, at: impact.at.clone().add(moved), from: impact.from.clone().add(moved), flinched: true, death };
   } finally {
     npc.anim.staggering = false;
   }
+}
+
+/** Where they land springing off `doable` towards `toward`: beside it within `by` metres, the crowd ignored. Else `null` */
+async function landingOf(w: UseStateRef<WorldState>, npc: Npc, doable: string, toward: Geom.VectJson, by: number) {
+  const room = w.npc.npcToRoom.get(npc.key);
+  /** Others are ignored: the crowd gives way */
+  const exclude = [npc.key, ...(room === undefined ? [] : w.npc.near.inRooms([room]).map((o) => o.key))];
+  const at = await w.e.besideDoable(npc.point, toward, room?.grKey, doable, bodyOf(npc), exclude);
+  return at == null || npc.distanceTo(at) > by || seatOf(w, npc) !== doable ? null : at;
+}
+
+/** `at`, else the floor's end along unit `way` from it, if within `by` of `npc`: on to a wall */
+function onToWall(w: UseStateRef<WorldState>, npc: Npc, at: Geom.VectJson, way: Geom.VectJson, by: number) {
+  const near = w.npc.getClosestPoly(at, 0.1);
+  const left = by - npc.distanceTo(at);
+  if (near.success === false || left <= 0) return at;
+  const room = npc.roomAhead(at, near.nodeRef, left, way, way, npc.openDoorsFilter).room;
+  return room < left ? { x: at.x + way.x * room, y: at.y + way.y * room } : at;
 }
 
 /** Their seat, if sat on one and free to leave it */

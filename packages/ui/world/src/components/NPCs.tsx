@@ -66,7 +66,7 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { clipKeyOf, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { clipKeyOf, type Death, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
 import { flinch } from "./npc-flinch";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
@@ -316,12 +316,18 @@ export default function NPCs() {
       hit(npcKey, part, impact) {
         const npc = state.npc[npcKey];
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
-        const clip = npc?.anim.hitClipFor(part, impact?.outcome, dir) ?? null;
         if (npc === undefined || part === null) return;
+        // a kill's clip as the shot worked it out — see `withDeath`
+        const clip = impact?.death !== undefined ? impact.death.key : npc.anim.hitClipFor(part, impact?.outcome, dir);
         if (clip !== null) {
           npc.rejectAll(new Error("hit")); // a move's own catch idles them, onto the clip
-          npc.anim.setHurt(clip, impact && dir && { part, at: impact.at.clone(), dir, outcome: impact.outcome });
-        } else if (impact !== undefined && dir !== undefined && npc.ignoreHits.has(impact.outcome) === false) {
+          npc.anim.setHurt(clip, impact && dir && { ...impact, part, at: impact.at.clone(), dir });
+        } else if (
+          impact !== undefined &&
+          dir !== undefined &&
+          impact.flinched !== true &&
+          !npc.ignoreHits.has(impact.outcome)
+        ) {
           flinch(npc.anim, part, impact.at, dir, hitFlinchConfig); // a hit plays no clip
         }
         if (impact?.outcome === "wounded" && dir !== undefined && npc.anim.dead !== true)
@@ -1344,6 +1350,10 @@ export type State = {
       /** Metres a `hit` staggers them back, by whom */
       push?: number;
       by?: string;
+      /** Already flinched, e.g. as they sprang off a seat */
+      flinched?: boolean;
+      /** A kill's clip and fall, worked out once for the shot — see `withDeath` */
+      death?: Death;
     },
   ): void;
   /** The skin of that key, else the first whose key begins with it, else `defaultSkinKey` */

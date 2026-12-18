@@ -406,6 +406,7 @@ export const fromAnimationClipKey = {
   sit_die_back_mirror: true,
   sit_spring_off: true,
   sit_spring_up: true,
+  sit_knock_back: true,
   sit_toilet: true,
   sit_toilet_upright: true,
   strafe_left: true,
@@ -807,6 +808,15 @@ export const deathConfig = {
     die_forward: "robot_die_forward",
     die_forward_mirror: "robot_die_forward_mirror",
   } as Partial<Record<ClipKey, ClipKey>>,
+  /** Seconds into each death they start falling from a half crouch, e.g. knocked off a seat: where its hips are as low */
+  fromCrouch: {
+    die_back: 0.48,
+    die_forward: 0.6,
+    die_side: 0.29,
+    die_back_tucked: 0.48,
+    die_forward_tucked: 0.6,
+    die_side_tucked: 0.29,
+  } as Partial<Record<ClipKey, number>>,
   /** Killed stood with no room to fall back or forward, they fall on a side where one has room, before staggering */
   sideDie: "die_side" as ClipKey,
   /** Killed with no fall that fits, they collapse where they stand by this: as `hitConfig.sink`, the head lolled */
@@ -1393,6 +1403,7 @@ export const fadeSecs: Record<
   sit_die_back_mirror: {},
   sit_spring_off: { crouch_half: 0.1 },
   sit_spring_up: { breathe: 0.1 },
+  sit_knock_back: { breathe: 0.3, crouch_half: 0.1, crouch_cover: 0.3 },
   sit_toilet: {},
   sit_toilet_upright: {},
   strafe_left: {},
@@ -1612,9 +1623,16 @@ export const duckConfig = { fadeSecs: 0.25 };
 
 /**
  * Off a seat: seconds a spring fades in, the most metres it goes, and radians a spring off turns at most.
- * Shot sat, pushed back past `frontCos` they stay sat — see `npc-spring-up`
+ * Shot sat, pushed back past `frontCos` they are knocked back off it instead — see `npc-spring-up`
  */
-export const springConfig = { fadeSecs: 0.08, maxBy: 0.6, offTurn: 0.6, frontCos: -0.3 };
+export const springConfig = {
+  fadeSecs: 0.08,
+  maxBy: 0.6,
+  offTurn: 0.6,
+  frontCos: -0.3,
+  /** Knocked back off a seat, the most metres they go, so as far as a wall */
+  knockBy: 1,
+};
 
 /** A leaning skin's lean back (`tickLean`): the share of it whilst walking or running free. Attacking or holding someone, all of it */
 export const uprightConfig = {

@@ -32,13 +32,14 @@ import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcAttack from "./npc-attack";
 import { saveWound } from "./npc-clutch";
+import { withDeath } from "./npc-fall";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcMorph from "./npc-morph";
 import * as npcPortal from "./npc-portal";
 import * as npcReach from "./npc-reach";
 import * as npcShove from "./npc-shove";
-import { springOff } from "./npc-spring-up";
+import { shotOffSeat } from "./npc-spring-up";
 import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
@@ -1890,28 +1891,16 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (npc === undefined || npc.anim.staggering === true) return; // killed already
         // as it is now: the shooter may reuse its vectors before the awaits below end
         impact = impact && { ...impact, at: impact.at.clone(), from: impact.from.clone() };
-        if (w.guns?.riseOnHit === true && impact !== undefined) impact = await springOff(w, npc, impact);
+        impact = await shotOffSeat(w, npc, part, impact);
         if (w.n[npcKey] !== npc) return; // removed as they sprang off their seat
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
         // put down stood on a corpse, they are knocked off it — see `knockOff`
         if (impact?.outcome === "down" && part !== null && npcShove.knockOff(w, npc, part, dir)) return;
-        const clip = impact?.outcome === "kill" ? npc.anim.hitClipFor(part, impact.outcome, dir) : null;
-        const to = npc.anim.staggerSpot(clip, dir)?.at;
-        const from = npc.position.clone();
-        const ry = npc.rotation.y;
-        /** Ahead of them, the fall slides them there instead, hidden by its stumble — see `anim.fitDeath` */
-        const behind = to !== undefined && (to.x - from.x) * -Math.sin(ry) + (to.y - from.z) * -Math.cos(ry) < 0;
-        let hit = impact;
-        if (to !== undefined && behind && impact !== undefined) {
-          npc.anim.staggering = true;
-          await state.move({ npcKey, to, backwards: true }).catch(() => {}); // stopped short, they fall where they are
-          npc.anim.staggering = false;
-          if (w.n[npcKey] !== npc) return; // removed meanwhile
-          const moved = npc.position.clone().sub(from);
-          hit = { ...impact, at: impact.at.clone().add(moved), from: impact.from.clone().add(moved) };
-        }
+        const hit = impact?.outcome === "kill" ? await withDeath(npc.anim, part, impact) : impact;
+        if (hit === null) return; // removed as they staggered
         w.npc.hit(npcKey, part, hit);
-        if ((hit?.outcome === "hit" || hit?.outcome === "wounded") && dir !== undefined && hit.push !== undefined)
+        // off a seat, it already knocked them back
+        if ((hit?.outcome === "hit" || hit?.outcome === "wounded") && dir && hit.push && hit.flinched !== true)
           void npcShove.staggerFromShot(w, npc, dir, hit.push, hit.by ?? npcKey);
         state.makeWayFor(npc);
       },
@@ -2197,7 +2186,7 @@ export type State = {
   restoreAccess(saved: Pick<persisted.PersistedNpc, "key" | "access">): void;
   /** Gives or takes a door's key — the one way to write `npcToAccess`, so the bar hears */
   setAccess(npcKey: string, gdKey: Geomorph.GmDoorKey, held: boolean): void;
-  /** A phaser's hit. Killed stood with no room to fall, they stagger to where there is, then fall — see `anim.staggerSpot` */
+  /** A phaser's hit. Killed stood with no room to fall, they stagger to where there is, then fall — see `withDeath` */
   takeHit(...args: Parameters<import("./NPCs").State["hit"]>): Promise<void>;
   /** Starts taking a runtime decor with `meta.item` off the map — `false` if it is no item, in another room, or they have no room */
   takeItem(npcKey: string, decorKey: string): boolean;
