@@ -49,6 +49,7 @@ import { type Grasp, hitDowned, newAttack, tickDowned, tickGrasp, tickStatueHold
 import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
 import { restoreDead } from "./npc-death";
 import {
+  deadPoseOf,
   dieClips,
   type Fall,
   fallOf,
@@ -588,7 +589,7 @@ export class NpcAnimation {
       return { key: fall.key, fall };
     }
     const fall = posture === "sit" ? seatTopple(this, dir) : null;
-    return { key: fall?.key ?? deathConfig.dead[posture] ?? null, fall };
+    return { key: fall?.key ?? deadPoseOf(this, posture) ?? null, fall };
   }
 
   /** Off the floor: their corpse's collider gone, the rise's hold let go, back in the crowd on the nearest poly if any */
@@ -912,7 +913,7 @@ export class NpcAnimation {
     if (this.stance.held === true) letGo(this.stance); // a hold from standing would sink them through the floor
     const fall = deathConfig.die[Math.random() < 0.5 ? "back" : "forward"];
     const fallen = Math.random() < 0.5 ? (mirrorOf.get(fall) ?? fall) : fall;
-    restoreDead(this, clip ?? deathConfig.dead[postureOf(clipKeyOf(this.idleClip))] ?? fallen);
+    restoreDead(this, clip ?? deadPoseOf(this, postureOf(clipKeyOf(this.idleClip))) ?? fallen);
   }
 
   /** Roll one lain onto `to`, a lie clip */
@@ -1061,12 +1062,13 @@ export class NpcAnimation {
       key = fall.key;
       if (kill && key === hitConfig.sink) key = deathConfig.sinkDie;
       if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
-      else if (robotic(this.npc)) key = deathConfig.robotDie[key] ?? key;
     }
     if (fall?.seated != null) {
       this.w.npc.setNpcDo(this.npc.key, null); // off the seat, so it is free
       this.idleClip = this.npc.clips[defaultIdleAnimationClipKey]; // got up, they stand
     }
+    // a robot falls and lies dead by its own clips
+    if (kill && key !== null && robotic(this.npc)) key = deathConfig.robotDie[key] ?? deathConfig.robotDead[key] ?? key;
     /** The looped clip they are in, e.g. pacified or collapsed: a pain clip goes back to it */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false ? this.hurt.key : null;
     const pacified = held !== null && isPacified(held);
@@ -1079,7 +1081,7 @@ export class NpcAnimation {
     const next = kill
       ? key !== null && dieClips.has(key)
         ? null // held lying where it lands
-        : (deathConfig.dead[postureOf(clipKeyOf(this.idleClip))] ?? null)
+        : (deadPoseOf(this, postureOf(clipKeyOf(this.idleClip))) ?? null)
       : key !== null && down && pacified === false
         ? (hitConfig.next[key] ?? held)
         : held;
@@ -2201,7 +2203,9 @@ function isStride(key: AnimationClipKey) {
 }
 
 /** Whether a clip has them sat, lain or stood: `sit` and `lie`, and the hurt clips and fidgets of each */
-export function postureOf(key: AnimationClipKey) {
+export function postureOf(robotKey: AnimationClipKey) {
+  /** A robot's own clips stand, sit or lie as their human twins */
+  const key = robotKey.replace(/^robot_/, "");
   return key === "sit" || (key.startsWith("sit_") && key !== "sit_reach" && !/^sit_(spring|die|knock)_/.test(key))
     ? "sit"
     : key === "lie" || key.startsWith("lie_")

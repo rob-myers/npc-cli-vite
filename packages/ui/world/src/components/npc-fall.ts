@@ -7,6 +7,7 @@ import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
 import { type BodyHull, markDoorways, removeCorpseCollider } from "./npc-over-body";
+import { robotic } from "./npc-wounded";
 
 /**
  * A fall that fits, else one after a stagger to where it does. Else one over the living alone, who make way.
@@ -600,6 +601,12 @@ export function seatTopple(anim: NpcAnimation, dir?: THREE.Vector3): null | Fall
   if (dir === undefined) return null; // unshot, they were pushed back
   const fall = push === "forward" ? seatForwardSpot(anim, blockers, dir) : seatSideSpot(anim, blockers, dir);
   return fall && fallBy(fall.clip, fall.turn, { slide: fall.slide, seated: sitSlide });
+}
+
+/** The dead pose for `anim`'s npc in `posture`, a robot's its own — see `deathConfig.robotDead` */
+export function deadPoseOf(anim: NpcAnimation, posture: string) {
+  const pose = deathConfig.dead[posture];
+  return pose !== undefined && robotic(anim.npc) ? (deathConfig.robotDead[pose] ?? pose) : pose;
 }
 
 /**
