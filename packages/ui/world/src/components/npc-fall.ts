@@ -127,6 +127,11 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted, seat
   const shift = fitted ? new THREE.Vector2() : roomToLie(anim, ry + turn + lies, at, nodeRef, under);
   if (slide !== null) shift.add(slide);
   Object.assign(anim.face, { rate: 0, turn: null, aim: null }); // they turn by `turn` alone
+  // off the navmesh, e.g. sat on a sofa, they have no body: one now, so door sensors see them fall
+  if (npc.agentId === null && anim.w.client !== true) {
+    const npcs = [{ npcKey: npc.key, position: npc.position.clone() }];
+    anim.w.physics.worker.postMessage({ type: "add-physics-npcs", npcs } satisfies WW.MsgToWorker);
+  }
   anim.w.npc.removeAgents([npc], { keepPhysics: true });
   const start = new THREE.Vector2(npc.position.x, npc.position.z);
   const from = hipsOffset(anim, hips, new THREE.Vector2());
@@ -148,10 +153,16 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted, seat
   markDoorways(anim, landingBody(anim)); // so no door shuts on them as they fall
 }
 
+/** `key`'s body as measured at load, else that of the clip whose path it falls along, e.g. a robot's — see `footprintsOf` */
+function footprintOf(anim: NpcAnimation, key: AnimationClipKey) {
+  const { footprints } = anim.w.npc;
+  return footprints[key] ?? footprints[pathOf.get(key) ?? key];
+}
+
 /** Where their body will lie, as fitted, measured at load — see `footprintsOf` */
 function landingBody(anim: NpcAnimation): null | BodyHull {
   const { fall: f, hurt, npc } = anim;
-  const footprint = f == null || hurt === null ? undefined : anim.w.npc.footprints[hurt.key];
+  const footprint = f == null || hurt === null ? undefined : footprintOf(anim, hurt.key);
   if (f == null || footprint === undefined) return null;
   const hull = footprint.hull.map(({ x, y }) => ({ x: x * npc.widthScale, y: y * npc.widthScale }));
   return { x: f.start.x + f.shift.x, z: f.start.y + f.shift.y, ry: f.ry + f.turn, hull };
@@ -174,8 +185,8 @@ export function tickFall(anim: NpcAnimation) {
   const travel = hipsOffset(anim, f.hips, tmpFallTravel);
   f.from ??= travel.clone(); // getting up, as they lay
   travel.sub(f.from);
-  // their hips, as `hipsOffset` left them
-  if (f.landed !== true && tmpFallAt.y - npc.position.y < (byHandOf(hurt.key)?.fellHipsY ?? deathConfig.fellHipsY)) {
+  // their hips, as `hipsOffset` left them, over the floor: off a seat, their root starts high
+  if (f.landed !== true && tmpFallAt.y < (byHandOf(hurt.key)?.fellHipsY ?? deathConfig.fellHipsY)) {
     f.landed = true;
     anim.w.events.next({ key: "npc-fell", npcKey: npc.key });
   }
@@ -424,7 +435,7 @@ function handFit(
 
 /** Metres `clip`'s body reaches along the way it lies, as measured at load. `null` if unmeasured */
 function reachOf(anim: NpcAnimation, clip: AnimationClipKey) {
-  const body = anim.w.npc.footprints[clip];
+  const body = footprintOf(anim, clip);
   if (body === undefined) return null;
   const [lies, sign] = [liesOf(clip), sideOf(clip) === "back" ? -1 : 1];
   /** The way it lies in the body's frame: along their side, then ahead */
@@ -527,7 +538,7 @@ function fallRoomBack(
   const { npc } = anim;
   const way = fallWay("back", ry);
   let room = deathConfig.lieLength.back;
-  if (nodeRef !== null) room = lieRoom(anim, at, nodeRef, room, way, npc.openDoorsFilter, under);
+  if (nodeRef !== null) room = lieRoom(anim, at, nodeRef, room, way, npc.queryFilter, under);
   for (const other of anim.w.npc.near.inReach(npc.key, 0)) {
     if (!everyone && !other.isStatue && !other.hardPinned) continue;
     const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];
@@ -715,7 +726,7 @@ export function bodyBlocker(
   from: Geom.VectJson,
   under: boolean,
 ) {
-  const footprint = anim.w.npc.footprints[clip];
+  const footprint = footprintOf(anim, clip);
   if (footprint === undefined) return null;
   const { widthScale: across, heightScale: up } = anim.npc;
   const [c, s] = [Math.cos(ry), Math.sin(ry)];
@@ -741,7 +752,7 @@ function offSeat(anim: NpcAnimation, clip: AnimationClipKey, ry: number, way: Ge
 
 /** Metres `clip`'s lying body, facing `ry`, reaches behind where it lands, against world `way` */
 function reachBack(anim: NpcAnimation, clip: AnimationClipKey, ry: number, way: Geom.VectJson) {
-  const footprint = anim.w.npc.footprints[clip];
+  const footprint = footprintOf(anim, clip);
   if (footprint === undefined) return 0;
   const [c, s, across] = [Math.cos(ry), Math.sin(ry), anim.npc.widthScale];
   const along = ({ x, y }: Geom.VectJson) => across * ((x * c - y * s) * way.x - (x * s + y * c) * way.y);
@@ -781,7 +792,7 @@ function roomToLie(
   const side = { x: Math.cos(ry), y: -Math.sin(ry) };
   const roomOn = (sign: number) => {
     const way = { x: sign * side.x, y: sign * side.y };
-    return lieRoom(anim, at, nodeRef, half, way, npc.openDoorsFilter, under);
+    return lieRoom(anim, at, nodeRef, half, way, npc.queryFilter, under);
   };
   /** Metres along `side`: away from whichever side is short, never past the other */
   const shift = Math.max(0, half - roomOn(-1)) - Math.max(0, half - roomOn(1));

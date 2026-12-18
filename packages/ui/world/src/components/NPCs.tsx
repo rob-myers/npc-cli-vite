@@ -407,7 +407,7 @@ export default function NPCs() {
 
           if (npc.agentId === null) {
             // a corpse's physics body goes where it lies, so a doorway it lies in is not clear, and stays open
-            if (npc.anim.fall != null) state.pushBody(npc);
+            if (npc.anim.fall != null) state.pushBody(npc, fallLead(npc));
             continue;
           }
 
@@ -1467,6 +1467,14 @@ function headYByPoseOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, TH
 }
 
 /** Pose a spare copy in each fall clip, and fit a body round it at points through it, as a corpse's — once per model */
+/** Falling, where their head is over the floor: it reaches a door first, so its sensor opens in time. Landed, `undefined` */
+function fallLead(npc: Npc): undefined | Geom.VectJson {
+  const head = npc.anim.upperHead.entry?.bone;
+  if (npc.anim.fall?.landed === true || head === undefined) return undefined;
+  const e = head.matrixWorld.elements;
+  return { x: e[12], y: e[14] };
+}
+
 function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THREE.AnimationClip>) {
   const model = SkeletonUtils.clone(scene);
   model.scale.setScalar(npcScale);

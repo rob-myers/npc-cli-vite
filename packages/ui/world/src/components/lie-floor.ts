@@ -43,7 +43,7 @@ function reachable(
 ) {
   if (hit === null || hit.type === "window") return false;
   if (hit.type === "room" && hit.roomId === room.roomId) return true;
-  const isOpen = (doorId: number) => anim.w.door.byKey[`g${room.gmId}d${doorId}`]?.open === true;
+  const isOpen = (doorId: number) => doorPassable(anim, `g${room.gmId}d${doorId}`);
   const { doors } = anim.w.gms[room.gmId];
   if (hit.type === "door") return isOpen(hit.doorId) && doors[hit.doorId].roomIds.includes(room.roomId);
   return doors.some(
@@ -140,12 +140,18 @@ export function nearBlockers(anim: NpcAnimation): Blockers {
   const box = new Rect(c.x - nearBy, c.y - nearBy, 2 * nearBy, 2 * nearBy);
   const { segs, obstacles } = blockersOf(anim, gmId);
   const shut = gm.doors.flatMap(({ seg }, doorId) =>
-    w.door.byKey[`g${gmId}d${doorId}`]?.open === true
+    doorPassable(anim, `g${gmId}d${doorId}`)
       ? []
       : [{ seg, rect: Rect.fromPoints(...seg), kind: `shut door g${gmId}d${doorId}` }],
   );
   const within = <T extends { rect: Rect }>(list: T[]) => list.filter(({ rect }) => rect.intersects(box));
   return { room, segs: within([...segs, ...shut]), obstacles: within(obstacles) };
+}
+
+/** Whether a body may lie through door `gdKey`: open, else not held and theirs to open, which their fall does — see `markDoorways` */
+export function doorPassable(anim: NpcAnimation, gdKey: Geomorph.GmDoorKey) {
+  const door = anim.w.door.byKey[gdKey];
+  return door !== undefined && (door.open || (door.held === false && anim.w.e.npcCanAccess(anim.npc.key, gdKey)));
 }
 
 /** What a lying body may not cross in `gmId`, in its own frame: its walls and windows, and its obstacles */

@@ -718,8 +718,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (!door) return; // onchange map
 
         const path = e.type === "nearby" ? npc.getCornersPath() : null;
+        /** Falling, their body is to lie across it — see `markDoorways` */
+        const lying = state.npcToDoors[e.npcKey]?.lying.has(e.meta.gdKey) === true;
         // nearby with no path, e.g. just spawned, only an auto door opens for them
-        if (e.type === "inside" || (e.type === "nearby" && (path !== null || door.auto === true))) {
+        if (e.type === "inside" || (e.type === "nearby" && (path !== null || door.auto === true || lying))) {
           state.toggleDoor(e.meta.gdKey, {
             open: true,
             npcKey: e.npcKey,

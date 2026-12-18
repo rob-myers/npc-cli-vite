@@ -358,18 +358,23 @@ const around = [
 const xAxis = new THREE.Vector3(1, 0, 0);
 
 /**
- * Marks the doorways `body` lies across, so none shuts on them: their room's doors, and those doors' partners.
- * Without a body, unmarks them — see `toggleDoor`
+ * Marks the doorways `body` lies across, so none shuts on them and their sensors open those shut: their room's doors,
+ * and those doors' partners. Without a body, unmarks them — see `toggleDoor`
  */
 export function markDoorways(anim: NpcAnimation, body: null | BodyHull) {
   const { npc, w } = anim;
   const { doorToNpcs, npcToDoors } = w.e;
-  for (const gdKey of npcToDoors[npc.key]?.lying ?? []) doorToNpcs[gdKey]?.lying.delete(npc.key);
+  const was = [...(npcToDoors[npc.key]?.lying ?? [])];
+  for (const gdKey of was) doorToNpcs[gdKey]?.lying.delete(npc.key);
   npcToDoors[npc.key]?.lying.clear();
   for (const gdKey of body === null ? [] : doorwaysUnder(w, npc.key, body)) {
     (doorToNpcs[gdKey] ??= { inside: new Set(), nearby: new Set(), lying: new Set() }).lying.add(npc.key);
     (npcToDoors[npc.key] ??= { inside: null, nearby: new Set(), lying: new Set() }).lying.add(gdKey);
+    // its sensor has them already, else it opens as they reach it — see `onEnterCollider`
+    if (npcToDoors[npc.key]?.nearby.has(gdKey)) w.e.toggleDoor(gdKey, { open: true, npcKey: npc.key });
   }
+  // a door they no longer hold open may shut, its close refused meanwhile
+  for (const gdKey of was) if (npcToDoors[npc.key]?.lying.has(gdKey) !== true) w.e.tryCloseDoor(gdKey);
 }
 
 /** The doors of `npcKey`'s room whose doorway `body` lies across, and their partners */
