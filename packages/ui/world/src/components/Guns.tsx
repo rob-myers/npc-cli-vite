@@ -377,6 +377,7 @@ export default function Guns() {
             hand: null,
             hitAt: null,
             holdUntil: 0,
+            heldBy: "",
             idleBefore: null,
             key: npcKey,
             look: { ...defaultLook },
@@ -710,6 +711,17 @@ export default function Guns() {
         w.debug.set({ hudDebugShown });
         getWorldStore(w.key).patch({ hudDebugShown });
         w.hud?.update();
+      },
+      blockedBy(npcKey) {
+        return state.isDrawnIn(npcKey) ? (state.arms.get(npcKey)?.heldBy ?? null) : null;
+      },
+      tooSteep(npcKey, targetKey, part) {
+        const [npc, target] = [w.n?.[npcKey], w.n?.[targetKey]];
+        if (npc === undefined || target === undefined || npc.anim.posture !== "stand") return false;
+        const at = bodyPartPoint(target, part, tmpSteep);
+        const reach = wieldConfig.gun.ahead + wieldConfig.crouchLean[npc.anim.crouchLevel];
+        const across = Math.max(0.01, Math.hypot(at.x - npc.position.x, at.z - npc.position.z) - reach);
+        return Math.abs(Math.atan2(at.y - gunY(npc), across)) > wieldConfig.pitchMaxRad;
       },
       whyNoShot(npcKey) {
         if (state.isDrawnIn(npcKey)) return "blocked";
@@ -1468,6 +1480,19 @@ export default function Guns() {
         // lain, only by a cast as they lie now: a roll leaves the last one stale
         if (blocked === true && (lain === false || isCastCurrent(arm, npc, target) === true)) {
           arm.holdUntil = secs + wieldConfig.holdSecs;
+          arm.heldBy = arm.npcHit
+            ? "someone in the way"
+            : arm.armHit === true
+              ? arm.reach.wallHit
+                ? "a wall"
+                : "an obstacle"
+              : arm.shielded
+                ? "a shield"
+                : blind
+                  ? "the target out of sight"
+                  : arm.drawnIn === true
+                    ? "a draw-in by hand"
+                    : "too steep an aim";
           // someone close or a wall draws it in as far as the room needs, whatever else does: one clip serves
           arm.drawsIn = arm.npcHit || arm.reach.wallHit;
         }
@@ -2002,6 +2027,10 @@ export type State = GunUniforms & {
   setInfiniteAmmo(on: boolean): void;
   /** Why no shot would leave their gun: drawn in, reloading or empty. `null` if it would */
   whyNoShot(npcKey: string): null | "blocked" | "reloading" | "empty";
+  /** Whether stood, from their muzzle at full aim, `targetKey`'s `part` is past the gun's tilt — see `wieldConfig.pitchMaxRad` */
+  tooSteep(npcKey: string, targetKey: string, part: string): boolean;
+  /** What keeps their gun drawn in, e.g. "someone in the way", else `null` */
+  blockedBy(npcKey: string): null | string;
   /** Spends a round, as a shot leaves: `false` if empty or reloading, when it emits `gun-empty` */
   spend(npcKey: string): boolean;
   tickedSecs: number;
@@ -2373,6 +2402,7 @@ function put(data: Float32Array, i: number, a: number, b: number, c: number, d: 
   data[at + 3] = d;
 }
 const tmpTip = new THREE.Vector3();
+const tmpSteep = new THREE.Vector3();
 const tmpMuzzle = new THREE.Vector3();
 const tmpPart = new THREE.Vector3();
 const tmpBody = new THREE.Vector3();

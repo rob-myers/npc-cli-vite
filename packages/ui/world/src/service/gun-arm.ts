@@ -61,6 +61,8 @@ export type ArmEntry = {
   hitAt: null | THREE.Vector3;
   /** World seconds they stay drawn in until */
   holdUntil: number;
+  /** What last drew it in, e.g. "a wall" — see `blockedBy` */
+  heldBy: string;
   /** The stance they stood in before ours */
   idleBefore: null | AnimationClipKey;
   /** npcKey */

@@ -159,7 +159,8 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 ![what draws an arm in, from above](combat/what-meets.svg)
 
 - **No shot leaves a drawn-in arm** (`isDrawnIn`): `fireAlong`, `arm` at a target and `npcFocus.fire` refuse, so jsh
-  `fire` fails `cannot fire`. The player is told "phaser blocked". At the hip it may.
+  `fire` fails `cannot fire: blocked by …`, naming what drew it in (`w.guns.blockedBy`). The player is told "gun blocked
+  by …". At the hip it may.
 - **Their left arm** is drawn in too, hanging as in `phaser_aim_avoid`, else a run's guard puts that fist into the
   wall. Not whilst it has psi or a reach, nor whilst tucked.
 - **Raised by a wall** (`armHit`), or lowered stood still, the arm goes by way of `sitArmVia`, as sat at a table
@@ -538,7 +539,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 - **Anyone may target**, through jsh: `aim rob` raises it and targets, `fire rob` fires (aiming first if need be; `burst:N` shots `everySecs` apart, by default 3 for an automatic and 7 for a continuous gun), `lower rob` and `stow rob` put it down or away. Each takes several npcs. An npc's ends when fired or lowered.
 - **Decor** stops a shot, as an obstacle does: a quad, bar a switch or a keycard, e.g. a screen or a box on a table (`stopsShots`). Its box is the cuboid drawn. A shot ending on one reports `what: "decor"` and its `decorKey`, in `gun-struck` too. So a box between hides whoever is behind it from a phaser's target.
 - **Aiming at a part.** jsh `aim at:rob kate part:leftarm` targets, and keeps kate aimed at the middle of that part (`w.guns.aimAt`). `at:` a point turns her to it once instead.
-  - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (25°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it.
+  - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (25°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it. jsh `aim` and `fire` refuse such a part at once, "too steep … step back" (`w.guns.tooSteep`).
   - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. Out of sight, it lets go and draws in, her facing held, until they are seen again (`docs/perception.md`, Trackers in sight). It pauses with the World. `pose kate as:aim at:rob` and `fire` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
   - `aim at:rob kate with:hand` points instead, as she walks too, drawn in by a neighbour or a wall.
   - Her left hand steadies it, as anyone's does stood or half crouched. Drawn in, it keeps hold, its elbow led forward and down (`supportConfig.elbow`) so the arm crosses in front of her chest.

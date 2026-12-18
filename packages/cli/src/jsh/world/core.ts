@@ -74,6 +74,8 @@ async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: stri
   w.npcFocus.target(npcKey);
   if (w.npcFocus.guns.has(npcKey) === false) throw Error(`${npcKey}: cannot aim`);
   if (opts.tilt !== undefined) w.guns.tilt(npcKey, tiltOf(opts.tilt));
+  if (typeof at === "string" && w.guns.tooSteep(npcKey, w.npc.get(at).key, opts.part ?? "chest"))
+    throw Error(`${npcKey}: too steep to aim at ${at}'s ${opts.part ?? "chest"}: step back`);
   if (typeof at === "string")
     return aimAtPart({ api, w }, npcKey, {
       npcKey: w.npc.get(at).key,
@@ -351,7 +353,8 @@ export async function fire(
             throw api.getKillError();
           if (w.npcFocus.fire(npcKey) === true) continue;
           const why = w.guns.whyNoShot(npcKey);
-          throw Error(`${npcKey}: cannot fire${why === null ? "" : `: ${why}`}`);
+          const by = why === "blocked" ? w.guns.blockedBy(npcKey) : null;
+          throw Error(`${npcKey}: cannot fire${why === null ? "" : `: ${why}`}${by === null ? "" : ` by ${by}`}`);
         }
       }),
     );

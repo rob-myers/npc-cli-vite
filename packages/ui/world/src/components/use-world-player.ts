@@ -658,7 +658,11 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       },
       sayNoShot() {
         const why = w.guns?.whyNoShot(state.key) ?? null;
-        if (why !== null) w.hud?.say(why === "blocked" ? "gun blocked" : why === "empty" ? "empty: n to reload" : why);
+        const by = why === "blocked" ? w.guns?.blockedBy(state.key) : null;
+        if (why !== null)
+          w.hud?.say(
+            why === "blocked" ? `gun blocked${by ? ` by ${by}` : ""}` : why === "empty" ? "empty: n to reload" : why,
+          );
         return why;
       },
       stopLooking() {
