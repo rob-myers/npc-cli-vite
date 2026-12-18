@@ -317,6 +317,21 @@ turn eases too (`headTurn`), so it glides.
 | `armour` | lands where aimed, as a hit does | see [Armour](#armour) |
 | `kill` | lands on the part | a hit that leaves them dead: see [Kill](#kill) |
 
+### Condition
+
+Every npc has a condition, `npc.anim.condition` (`NpcCondition`). It is read off their state, never stored:
+
+| condition | when |
+| --- | --- |
+| `dead` | killed (`anim.dead`) |
+| `decked` | knocked down alive, up at `attack.downed.until`: a `decked` shot, or a shove `down` |
+| `koed` | knocked down alive, out cold until revived (`attack.downed.until` is infinite) |
+| `pacified` | put down, alive, in a looped clip until released (`anim.putDown`), e.g. `pacified`, or `collapsed` by hand |
+| `wounded` | wounded (`anim.wounded`) |
+| `normal` | none of these |
+
+Their menu (`PickMenu`) shows it beside their key unless `normal`. Its revive is offered for any other condition: it gets up the dead and the downed, releases the pacified and heals the wounded (`npc.revive`).
+
 ### Wounded
 
 A `wounded` hit flinches and staggers as a `hit` does, then lasts (`anim.setWounded`, `anim.wounded`).

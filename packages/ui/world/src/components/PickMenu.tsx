@@ -345,6 +345,8 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
   const pivot = (el: HTMLElement | null) => void (entry.pivotEl = el);
   const endDrag = () => void (entry.drag = null);
   const grKey = npcMenu ? w.npc.npcToRoom.get(target.npcKey)?.grKey : undefined;
+  /** An npc's condition, shown whole beside their key unless `normal` */
+  const condition = npcMenu ? w.n?.[target.npcKey]?.anim.condition : undefined;
   const close = (
     <Tip content="close">
       <Button ref={npcMenu ? undefined : pivot} className={cancelClass} onClick={() => state.close(menuKey)}>
@@ -415,6 +417,11 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
               <ScrollLabel ref={npcMenu ? pivot : undefined} text={labelOf(target)} />
             </span>
           </Tip>
+          {condition !== undefined && condition !== "normal" && (
+            <span className="shrink-0 whitespace-nowrap rounded bg-black/60 px-1.5 py-0.5 text-white/70 italic">
+              {condition}
+            </span>
+          )}
           <span className="flex-1" />
           <Tip content={collapsed ? "expand" : "collapse"}>
             <Button className={actionClass} onClick={() => state.setCollapsed(menuKey)}>
@@ -459,7 +466,9 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
     };
   };
   const hasGun = w.e.gunOf(npcKey) !== undefined;
-  const { dead, wounded } = npc.anim;
+  const { dead } = npc.anim;
+  /** Revive undoes any other condition */
+  const normal = npc.anim.condition === "normal";
   const strafes = isPlayer ? w.player.strafe : npc.anim.strafe.always;
   /** Dead, stood up at once where they lie */
   const standAtOnce = () => {
@@ -478,7 +487,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
     {
       label: "revive",
       title: dead ? "they get up, held they stand at once" : "healed",
-      disabled: !dead && !wounded,
+      disabled: normal,
       toggle: () => npc.revive(),
       onLong: dead ? standAtOnce : undefined,
     },
@@ -544,7 +553,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
         <Tip content={dead ? "revive, held: at once" : "revive"} side="left">
           <Button
             aria-label="revive"
-            disabled={!dead && !wounded}
+            disabled={normal}
             className={cn(actionClass, iconActionClass)}
             {...held(dead ? standAtOnce : undefined)}
             onClick={() => press.long || (npc.revive(), touch())}

@@ -353,6 +353,15 @@ export class NpcAnimation {
     return key === "crouch_cover" ? 2 : key === "crouch_half" ? 1 : 0;
   }
 
+  /** How they are, from their pose: shot down or hurt, else `normal` */
+  get condition(): NpcCondition {
+    if (this.dead === true) return "dead";
+    const { downed } = this.attack;
+    if (downed !== null) return downed.until < Number.POSITIVE_INFINITY ? "decked" : "koed";
+    if (this.putDown) return "pacified";
+    return this.wounded ? "wounded" : "normal";
+  }
+
   /** Crouched at all, half or full */
   get crouched() {
     return this.crouchLevel > 0;
@@ -2474,6 +2483,9 @@ export type HitImpact = {
 
 /** A shot that hits: they recover, are put down, or die */
 export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "wounded" | "pacified" | "decked" | "koed" | "kill">;
+
+/** How an npc is: shot down or hurt, else `normal` — see `anim.condition` */
+export type NpcCondition = "dead" | "decked" | "koed" | "normal" | "pacified" | "wounded";
 
 /** A bone, the pose's rotation of it, ours as last written, and where a swap set out from — see `tickUpper` */
 type UpperBone = { bone: THREE.Object3D; base: THREE.Quaternion; written: THREE.Quaternion; from: THREE.Quaternion };
