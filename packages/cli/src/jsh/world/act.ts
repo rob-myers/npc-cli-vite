@@ -530,93 +530,81 @@ async function walkPatrol(
   const advance = (g: Guard) => void (g.next = (g.next + 1) % pts.length);
   const face = (g: Guard, angle: number) => w.n[g.key]?.look({ at: along(w.n[g.key].point, angle) }).catch(noop);
 
-  const distracted = new Set<string>();
-  const sub = w.events.subscribe({
-    next(e) {
-      if (e.key === "psi-action" && e.action === "distract") distracted.add(e.npcKey);
-    },
-  });
   for (const g of guards) walk(g, w.gameTime.now());
-  try {
-    while (true) {
-      await waitSecs(ctx, guardTickSecs);
-      const now = w.gameTime.now();
-      for (const g of guards) {
-        if (w.n[g.key] === undefined) throw Error(`${g.key}: gone`);
-        const done = distracted.delete(g.key);
-        const { stop, uTurn } = route[g.next];
-        const look = (stop.lookDeg * Math.PI) / 180;
-        switch (g.phase) {
-          case "walk": {
-            const move = g.move as GuardMove;
+  while (true) {
+    await waitSecs(ctx, guardTickSecs);
+    const now = w.gameTime.now();
+    for (const g of guards) {
+      if (w.n[g.key] === undefined) throw Error(`${g.key}: gone`);
+      const { stop, uTurn } = route[g.next];
+      const look = (stop.lookDeg * Math.PI) / 180;
+      switch (g.phase) {
+        case "walk": {
+          const move = g.move as GuardMove;
+          const npc = w.npc.get(g.key);
+          if (move.result === undefined) {
+            if (now - move.at < stall.secs) break;
+            if (npc.distanceTo(move.from) < stall.dist) npc.rejectAll(Error("blocked"));
+            [move.from, move.at] = [{ ...npc.point }, now];
+          } else if (move.result === "paused" || move.result === "again") {
+            walk(g, now);
+          } else if (move.result instanceof Error) {
+            throw move.result;
+          } else if (move.result === false) {
+            ct.api.writeInfo(`${g.key}: blocked from point ${g.next}`);
+            advance(g);
+            walk(g, now);
+          } else {
+            [g.phase, g.since] = ["stop", now];
+            face(g, g.heading);
+          }
+          break;
+        }
+        case "stop":
+          if (now - g.since >= stop.secs) {
+            if (uTurn) advance(g), walk(g, now);
+            else ([g.phase, g.since] = ["left", now]), face(g, g.heading + look);
+          }
+          break;
+        case "left":
+          if (now - g.since >= stop.lookSecs) ([g.phase, g.since] = ["right", now]), face(g, g.heading - look);
+          break;
+        case "right":
+          if (now - g.since >= stop.lookSecs) advance(g), walk(g, now);
+          break;
+        case "halt": {
+          const seenAt = g.sightings.get(g.seen as string) ?? -Infinity;
+          if (now - seenAt > guardLoseSecs) {
             const npc = w.npc.get(g.key);
-            if (move.result === undefined) {
-              if (now - move.at < stall.secs) break;
-              if (npc.distanceTo(move.from) < stall.dist) npc.rejectAll(Error("blocked"));
-              [move.from, move.at] = [{ ...npc.point }, now];
-            } else if (move.result === "paused" || move.result === "again") {
-              walk(g, now);
-            } else if (move.result instanceof Error) {
-              throw move.result;
-            } else if (move.result === false) {
-              ct.api.writeInfo(`${g.key}: blocked from point ${g.next}`);
-              advance(g);
-              walk(g, now);
-            } else {
-              [g.phase, g.since] = ["stop", now];
-              face(g, g.heading);
-            }
-            break;
+            g.next = pts.reduce((best, p, i) => (npc.distanceTo(p) < npc.distanceTo(pts[best]) ? i : best), 0);
+            g.seen = null;
+            walk(g, now);
           }
-          case "stop":
-            if (done || now - g.since >= stop.secs) {
-              if (uTurn) advance(g), walk(g, now);
-              else ([g.phase, g.since] = ["left", now]), face(g, g.heading + look);
-            }
-            break;
-          case "left":
-            if (done || now - g.since >= stop.lookSecs)
-              ([g.phase, g.since] = ["right", now]), face(g, g.heading - look);
-            break;
-          case "right":
-            if (done || now - g.since >= stop.lookSecs) advance(g), walk(g, now);
-            break;
-          case "halt": {
-            const seenAt = g.sightings.get(g.seen as string) ?? -Infinity;
-            if (now - seenAt > guardLoseSecs) {
-              const npc = w.npc.get(g.key);
-              g.next = pts.reduce((best, p, i) => (npc.distanceTo(p) < npc.distanceTo(pts[best]) ? i : best), 0);
-              g.seen = null;
-              walk(g, now);
-            }
-            break;
-          }
+          break;
         }
-      }
-
-      const keys = guards.map((g) => g.key);
-      const watched = (patrol.watch.length > 0 ? patrol.watch : [w.player.key]).filter(
-        (key): key is string => key !== undefined && w.n[key] !== undefined && keys.includes(key) === false,
-      );
-      if (watched.length === 0) continue;
-      const pairs = keys.flatMap((a) => watched.map((b): [string, string] => [a, b]));
-      for (const [key, seen] of await settled(ctx, perceive(ct, pairs, false))) {
-        const g = guards[keys.indexOf(key)];
-        const fresh = now - (g.sightings.get(seen) ?? -Infinity) > guardLoseSecs;
-        g.sightings.set(seen, now);
-        if (fresh) w.events.next({ key: "guard-spotted", npcKey: key, seen, graph: patrol.key || null });
-        if (patrol.say === "") continue;
-        if (g.phase !== "halt") {
-          [g.phase, g.since, g.seen] = ["halt", now, seen];
-          g.move = null;
-          w.npc.get(key).rejectAll(Error("halt"));
-          w.speech.say(key, patrol.say, guardSaySecs);
-        }
-        if (g.seen === seen) w.n[key]?.look({ at: seen }).catch(noop);
       }
     }
-  } finally {
-    sub.unsubscribe();
+
+    const keys = guards.map((g) => g.key);
+    const watched = (patrol.watch.length > 0 ? patrol.watch : [w.player.key]).filter(
+      (key): key is string => key !== undefined && w.n[key] !== undefined && keys.includes(key) === false,
+    );
+    if (watched.length === 0) continue;
+    const pairs = keys.flatMap((a) => watched.map((b): [string, string] => [a, b]));
+    for (const [key, seen] of await settled(ctx, perceive(ct, pairs, false))) {
+      const g = guards[keys.indexOf(key)];
+      const fresh = now - (g.sightings.get(seen) ?? -Infinity) > guardLoseSecs;
+      g.sightings.set(seen, now);
+      if (fresh) w.events.next({ key: "guard-spotted", npcKey: key, seen, graph: patrol.key || null });
+      if (patrol.say === "") continue;
+      if (g.phase !== "halt") {
+        [g.phase, g.since, g.seen] = ["halt", now, seen];
+        g.move = null;
+        w.npc.get(key).rejectAll(Error("halt"));
+        w.speech.say(key, patrol.say, guardSaySecs);
+      }
+      if (g.seen === seen) w.n[key]?.look({ at: seen }).catch(noop);
+    }
   }
 }
 

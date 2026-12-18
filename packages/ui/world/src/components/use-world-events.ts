@@ -1090,7 +1090,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "exited-portal":
           case "gun-stowed":
           case "gun-reload":
-          case "psi-action":
           case "sidestep":
           case "speech":
           case "speech-heard":
@@ -1600,7 +1599,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         for (const npcKey of npcKeys) {
           const anim = w.n?.[npcKey]?.anim;
           if (anim === undefined || active === state.isPsiRaised(npcKey)) continue;
-          if (active === false) w.npcFocus?.unfocus(npcKey);
           anim.setBreathing(active);
           anim.setUpper(active ? "psi" : null, { side: "left", past: true, onHead: true });
         }

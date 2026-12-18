@@ -190,13 +190,6 @@ declare namespace JshCli {
         }[];
       }
     | {
-        /** `by`'s psi acted on them, a placeholder */
-        key: "psi-action";
-        by: string;
-        npcKey: string;
-        action: string;
-      }
-    | {
         /** A shot at no one ended: on a wall, door, obstacle or shield, else `alongMax` metres out */
         key: "gun-struck";
         by: string;

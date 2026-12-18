@@ -1731,6 +1731,3 @@ export const shoveConfig = {
 
 /** The frame a statue holds of an attacker's clip, never seen to move — see `npc.isStatue` */
 export const statueFrames: Partial<Record<ClipKey, number>> = { attack_shove: shoveConfig.hitSecs };
-
-/** What psi may do to whom it focuses on: placeholders */
-export const psiActions = ["distract", "rush", "tired", "toilet"] as const;

@@ -52,6 +52,13 @@
   - scp-610 (flesh): an infecting grab or spray
   - scp-682 (reptile): already has shove, add a bite or maul
 
+- controls rethink:
+  - caps lock for tethered mode
+  - r would become reload
+  - q is psi and also max-look
+  - space is fire
+  - point-n-shoot command, something like:
+    - `pick meta.npc as:'meta.npcKey meta.part' | aim $( playerKey )`
 - lockstep should support player better
 - ❌ drop fast strafe?
 - go through console warns
@@ -79,6 +86,7 @@
   - also when arrive from side
 - robots don't breathe, have own idle/walk/run
 - drop "prev pick" toast
+- improve scp-017 sit animation i.e. sink into chair
 
 - ✅ phaser -> phaser, pistol, shotgun, smg, rifle
   - remove phaser attachments

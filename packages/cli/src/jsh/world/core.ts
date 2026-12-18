@@ -15,7 +15,6 @@ import {
   type PoseEntry,
   type PoseKey,
   poseConfig,
-  psiActions,
   skinPartGroups,
   skinParts,
 } from "@npc-cli/ui__world/const.npc";
@@ -651,8 +650,6 @@ function onInventoryEvent(e: JshCli.Event, w: JshCli.WorldState) {
       // the arm that holds it lowers it, its target forgotten — elsewhere on themselves, nothing
       const rightArm = meta.bodyPart === "rightarm" || meta.bodyPart === "rightforearm";
       if (rightArm === true && w.guns?.isArmed(playerKey) === true) w.guns.disarm(playerKey);
-    } else if (psiOn === true && w.npcFocus.psis.get(playerKey)?.npcKey !== meta.npcKey) {
-      w.npcFocus.focus(playerKey, meta.npcKey, true); // psi's actions on them, Cancel under the press
     }
   }
 }
@@ -1834,51 +1831,22 @@ const postures = ["stand", "sit", "lie"] as const;
 const [wallPollSecs, wallMovedM, wallTurnedRad] = [0.1, 0.02, 0.02];
 
 /**
- * Psi on, or `off`: their hand goes to their temple. The player's, unless npcs are named. See `w.e.setPsi`.
- * `on` focuses it on someone, raising it if need be, and `act` acts on them. See `docs/psi.md`.
+ * Psi on, or `off`: their hand goes to their temple. The player's, unless npcs are named. See `w.e.setPsi`, `docs/psi.md`.
  * It is theirs, not a process's, so like `aim` it returns at once
  * ```sh
  * psi
  * psi off
  * psi npc-0 npc-1
  * psi off npc-0
- * psi on:kate
- * psi rob on:kate
- * psi rob act:distract
- * psi rob --cancel
  * ```
  */
 export function psi({ api, args, w }: JshCli.RunArg) {
   api.setPausable("world", false); // switches it whilst paused
-  if (args.some((arg) => arg.includes(":") || arg.startsWith("--"))) {
-    return psiFocus(w, api.jsArg(args, { npc: "npcKey", "--cancel": "cancel" }));
-  }
   const on = args[0] !== "off";
   const npcKeys = on === true ? args : args.slice(1);
   if (npcKeys.length === 0) return w.player.psi(on);
   w.e.setPsi(on, ...npcKeys.map((npcKey) => w.npc.get(npcKey).key));
 }
-
-/** `psi`'s focus on someone, and its actions on them */
-function psiFocus(w: JshCli.WorldState, opts: PsiOpts) {
-  const { key: by } = w.npc.get(opts.npcKey ?? (getFirstUnknownNaked(opts) as undefined | string) ?? w.player.key);
-  if (opts.cancel === true) return void w.npcFocus.unfocus(by);
-  if (opts.on !== undefined) {
-    const { key } = w.npc.get(opts.on);
-    if (w.e.isPsiRaised(by) === false) by === w.player.key ? w.player.psi(true) : w.e.setPsi(true, by);
-    if (w.e.isPsiRaised(by) === false) throw Error(`${by}: psi not raised`);
-    w.npcFocus.focus(by, key);
-  }
-  if (opts.act !== undefined) {
-    if ((psiActions as readonly string[]).includes(opts.act) === false) {
-      throw Error(`act: expected one of ${psiActions.join(", ")}`);
-    }
-    if (w.npcFocus.psis.has(by) === false) throw Error(`${by}: no psi focus: psi ${by} on:{npcKey}`);
-    w.npcFocus.act(by, opts.act);
-  }
-}
-
-type PsiOpts = { npcKey?: string; on?: string; act?: string; cancel?: boolean };
 
 /**
  * Test if ray hits walls or closed doors.

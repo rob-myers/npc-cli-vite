@@ -236,7 +236,6 @@ Holding, raising and aiming it, crouching, what draws it in, and shooting are in
 - **On an item**, the player walks up to it, stopping `standOff` short, or as near as the navmesh allows, e.g.
   beside its table. They take it if then within `inventoryConfig.reach`: tight for one on the floor, looser for one
   whose top (`y3d`) is higher. Sat or lain in reach, they take it from there. A newer press abandons it.
-- **On another npc**, with psi raised, it focuses psi on them, offering its actions (see `docs/psi.md`).
 - **On the player's own right arm**, a raised phaser is lowered, its target forgotten. A press elsewhere on them does
   nothing.
 - **On the player's own LEFT arm**, psi is lowered, phaser drawn or not.

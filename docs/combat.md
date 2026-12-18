@@ -559,8 +559,6 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - `fire at:rob kate` aims so, then fires once raised. Drawn in, e.g. by a neighbour, it refuses.
 - **A laser** gives an npc the player's laser dot (`showsDot`): a target icon in their menu (`PickMenu`, joined to "phaser") or "sight" in their speech menu, disabled without a phaser. Or jsh `give laser to:kate` (`take laser from:kate`). Theirs then targets whilst raised, and stays after firing, as the player's does (`w.npcFocus.setLaser`, `lasers`). It is not saved.
 
-**Psi** focuses on someone to act on them: see `docs/psi.md`.
-
 ## Beam looks
 
 A gun's look is its kind, and its beam's style and colour (`GunLook`, `service/gun-look.ts`).
