@@ -2279,10 +2279,11 @@ function bodyMeetsGun(other: Npc, holder: Npc, lines: Seg[], leadSecs: number, c
 
 /**
  * Their body as a holder's gun meets it, led `leadSecs` relative to them: `at(f)` is its shoulders' line (else its
- * middle) a fraction `f` along, `r` how far round it a gun must keep, `steps` along the lead. `null` dead, lain or out of reach
+ * middle) a fraction `f` along, `r` how far round it a gun must keep, `steps` along the lead. `null` lain or out of reach
  */
 function bodyLed(other: Npc, holder: Npc, leadSecs: number, close = false) {
-  if (other.anim.dead === true || other.anim.posture === "lie") return null; // lain, or a corpse: below the arm
+  // lain, or a corpse not sat up: below the arm
+  if (other.anim.posture === "lie" || (other.anim.dead === true && other.anim.posture !== "sit")) return null;
   const [vx, , vz] = other.agent?.velocity ?? still;
   const [hx, , hz] = holder.agent?.velocity ?? still;
   const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];
@@ -2292,8 +2293,8 @@ function bodyLed(other: Npc, holder: Npc, leadSecs: number, close = false) {
   // out of reach anywhere on their path, whichever way the gun points: their bones go unread
   const far = 2 * reach + npcDims.agentRadius + 2 * armWidth + run;
   if (Math.abs(x - holder.position.x) > far || Math.abs(z - holder.position.z) > far) return null;
-  /** Still and stood: their shoulders' line with its depth, not a body as wide whichever way they face */
-  const s = close || standsStill(other) ? shouldersOf(other) : null;
+  /** Still and stood, or dead in a seat: their shoulders' line with its depth, not a body as wide whichever way they face */
+  const s = close || standsStill(other) || other.anim.dead === true ? shouldersOf(other) : null;
   const [ax, az, bx, bz] = s ?? [x, z, x, z];
   return {
     at: (f: number): Seg => {
