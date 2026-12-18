@@ -1087,7 +1087,8 @@ export class NpcAnimation {
     this.hurt = key === null ? null : { key, secs: 0, next, rate };
     if (key !== null) {
       this.dead = kill;
-      if (kill && impact !== undefined) pushSlump(this, impact.dir); // dead in a seat, as the shot pushed them
+      // dead in a seat, as the shot pushed them
+      if (kill && impact !== undefined && postureOf(clipKeyOf(this.idleClip)) === "sit") pushSlump(this, impact.dir);
       this.settle = null;
       takeClutch(this.clutch, this, impact);
       if (fall !== null && dieClips.has(key)) startFall(this, fall);

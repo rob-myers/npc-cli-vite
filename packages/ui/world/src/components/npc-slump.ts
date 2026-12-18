@@ -1,18 +1,20 @@
+import { Rect } from "@npc-cli/util/geom";
 import * as THREE from "three/webgpu";
 import { deathConfig } from "../const.npc";
 import type { NpcAnimation } from "./npc-animation";
+import { seatPushOf } from "./npc-fall";
 import { moveBone, newMovedBone, type TurnedBone, turnBone, unmoveBone } from "./npc-wounded";
 
 /**
- * Dead in a seat, once the killing jolt has been held they slump, eased in by `level`: forwards, else back if pushed back.
- * `right` is how far to their right they lean, `since` the seconds since the jolt
+ * Dead in a seat, once the killing jolt has been held they slump, eased in by `level`: the way the shot pushed them, else
+ * back. `right` is the side they lean to, `1` their right, `0` neither, `since` the seconds since the jolt
  */
 export const newSlump = () => ({
   level: 0,
-  right: 0,
+  right: 1,
   since: Number.POSITIVE_INFINITY,
-  /** Slumped back into the seat, pushed back, else forwards */
-  back: false,
+  /** Slumped forwards, to a side, or back into the seat */
+  way: "back" as "back" | "forward" | "side",
   /** Slumped back, metres to the wall behind the seat, once cast: `null` for none near */
   wall: null as null | number,
   /** Slumped back, metres of seat behind them, once cast */
@@ -28,19 +30,27 @@ export const newSlump = () => ({
 
 export type Slump = ReturnType<typeof newSlump>;
 
-/** Killed by a shot along `dir`: they will lean the way it pushed them, square on to one side at random */
+/** Killed by a shot along `dir`: they will slump the way it pushed them, if no one is close that way, else back */
 export function pushSlump(anim: NpcAnimation, dir: THREE.Vector3) {
   const s = (anim.slump ??= newSlump());
   const ry = anim.npc.rotation.y;
-  const random = (anim.w.gameTime.random() * 2 - 1) * deathConfig.slump.sideRandom;
-  const right = THREE.MathUtils.clamp(dir.x * Math.cos(ry) - dir.z * Math.sin(ry) + random, -1, 1);
-  s.right = Math.sign(right || random || 1) * Math.max(deathConfig.slump.sideMin, Math.abs(right));
-  s.back = -dir.x * Math.sin(ry) - dir.z * Math.cos(ry) < deathConfig.slump.backCos * dir.length();
+  const push = seatPushOf(dir, ry);
+  const [rx, rz] = [Math.cos(ry), -Math.sin(ry)];
+  const close = closeBy(anim);
+  /** The sides with room to lean to: `1` their right, `-1` their left */
+  const sides = [1, -1].filter((k) => roomTowards(close, k * rx, k * rz));
+  const pushed = dir.x * rx + dir.z * rz > 0 ? 1 : -1;
+  if (push === "side" && sides.includes(pushed)) [s.way, s.right] = ["side", pushed];
+  else {
+    s.way = push === "forward" && roomTowards(close, -Math.sin(ry), -Math.cos(ry)) ? "forward" : "back";
+    // a little to a side with room, at random, so a body never slumps symmetric. Neither, upright
+    s.right = sides.length === 2 ? (anim.w.gameTime.random() < 0.5 ? 1 : -1) : (sides[0] ?? 0);
+  }
   s.since = 0;
   s.wall = null;
   s.seat = 0;
   s.varied = s.varied.map(() => 1 + deathConfig.slump.vary * (anim.w.gameTime.random() * 2 - 1));
-  if (s.back === false) return;
+  if (s.way !== "back") return;
   // the wall or window behind them, found as the jolt is held, before they slump
   const { x, y } = anim.npc.point;
   const to = { x: x + Math.sin(ry) * 1.5, y: y + Math.cos(ry) * 1.5 };
@@ -54,20 +64,39 @@ export function pushSlump(anim: NpcAnimation, dir: THREE.Vector3) {
     .catch(() => {});
 }
 
-/** Slumps them, after the mixer: forwards, or back against what is behind, leaning to one side. Eases out once revived or out of it */
+/** Where those sat or stood are, and doables bar their own, e.g. the seat beside them, within `slump.room`: from them */
+function closeBy(anim: NpcAnimation): Geom.VectJson[] {
+  const { npc, w } = anim;
+  const { x, z } = npc.position;
+  const own = w.npc.npcToDoable[npc.key];
+  const seats = w.decor
+    .queryRect(Rect.fromPoints(npc.point).outset(deathConfig.slump.room))
+    .flatMap((d) => (d.type === "point" && typeof d.meta.do === "string" && d.key !== own ? [{ x: d.x, y: d.y }] : []));
+  const people = w.npc.near
+    .inReach(npc.key, 0)
+    .flatMap((o) => (o.anim.posture === "lie" || o.anim.fall != null ? [] : [{ x: o.position.x, y: o.position.z }])); // lain: below them
+  return [...seats, ...people]
+    .map((p) => ({ x: p.x - x, y: p.y - z }))
+    .filter((p) => Math.hypot(p.x, p.y) < deathConfig.slump.room);
+}
+
+/** Whether none of `close` is within 45° of the floor's way `x, z`. A seat may be sat on later */
+function roomTowards(close: Geom.VectJson[], x: number, z: number) {
+  return close.every((p) => p.x * x + p.y * z < Math.hypot(p.x, p.y) * Math.SQRT1_2);
+}
+
+/** Slumps them, after the mixer: forwards, to a side, or back against what is behind. Eases out once revived or out of it */
 export function tickSlump(anim: NpcAnimation, delta: number) {
   let s = (anim.slump ??= newSlump());
-  if (s.varied === undefined) s = anim.slump = { ...newSlump(), ...s }; // made before a hot reload
+  if (s.way === undefined) s = anim.slump = { ...newSlump(), ...s }; // made before a hot reload
   const { holdSecs, easeSecs } = deathConfig.slump;
-  /** Slouched back, a little to one side alone: beside someone, e.g. on a sofa, they would meet */
-  const { pelvis, stomach, chest, head, hips, side, headSide } =
-    s.back === true ? deathConfig.slump.back : deathConfig.slump;
+  const { pelvis, stomach, chest, head, hips, side, headSide } = deathConfig.slump[s.way];
   const dead = anim.dead === true && anim.posture === "sit";
   if (dead) s.since += delta;
   // the jolt held first, by the flinch — see `npc-flinch`
   const on = dead && s.since >= holdSecs;
   s.level = THREE.MathUtils.clamp(s.level + (on ? delta : -delta) / easeSecs, 0, 1);
-  const kicked = dead && s.back === true;
+  const kicked = dead && s.way === "back";
   s.kick = THREE.MathUtils.clamp(s.kick + delta / (kicked ? deathConfig.slump.kick.secs : -easeSecs), 0, 1);
   const group = anim.npc.group;
   if ((s.level === 0 && s.kick === 0) || group === null) return;
@@ -79,7 +108,7 @@ export function tickSlump(anim: NpcAnimation, delta: number) {
   const hipBone = group.getObjectByName("hips");
   if (hipBone !== undefined) moveBone(s.hips, hipBone, tmpBy.copy(ahead).multiplyScalar(-level * hips));
   /** Slouched back, the pelvis tips back and the back rounds over it: as far as the wall behind lets them */
-  const [share, push] = s.back === true ? againstWall(s.wall, s.seat ?? 0) : [1, 0];
+  const [share, push] = s.way === "back" ? againstWall(s.wall, s.seat ?? 0) : [1, 0];
   if (pelvis !== 0) turnBone(s.bones, group.getObjectByName("hips"), right, level * share * back * pelvis);
   if (push > 0) {
     // slammed back against the wall at once, their legs coming up off the seat's front

@@ -913,32 +913,26 @@ export const deathConfig = {
   dead: { sit: "sit_pacified", lie: "lie_pacified" } as Partial<Record<string, ClipKey>>,
   deadSecs: 0,
   /**
-   * Dead in a seat, the killing jolt held `holdSecs`, they slump forwards over it (radians), their hips back into it
-   * (metres), over `easeSecs` — see `npc-slump`
+   * Dead in a seat, the killing jolt held `holdSecs`, they slump in it, head hung (radians), their hips back into it
+   * (metres), over `easeSecs`. Upright, so they never reach out over the floor — see `npc-slump`
    */
   slump: {
     holdSecs: 0.6,
     easeSecs: 0.8,
-    stomach: 0.35,
-    chest: 0.35,
-    head: 0.1,
-    hips: 0.08,
-    pelvis: 0,
-    /** Pushed back past `backCos`, e.g. shot from the front, they slouch back instead: the pelvis tipped back, the head dropped forwards. The hips stay put, as the thighs hang from the root */
-    backCos: -0.3,
+    /** Slumped forwards: radians each bone bends, metres the hips slide back into the seat, and radians of lean to a side */
+    forward: { pelvis: 0, stomach: 0.1, chest: 0.12, head: 0.5, hips: 0.08, side: 0.04, headSide: 0.2 },
+    /** Slumped to a side: leaning that way, the head further, barely bent forwards, so it never reaches ahead */
+    side: { pelvis: 0, stomach: 0, chest: 0.03, head: 0.15, hips: 0.08, side: 0.3, headSide: 0.5 },
+    /** Slouched back, the fallback: the pelvis tipped back, the head dropped forwards. The hips stay put, as the thighs hang from the root */
     back: { pelvis: -0.6, stomach: 0.1, chest: 0.15, head: 0.45, hips: 0, side: 0.1, headSide: 0.15 },
+    /** Metres someone sat or stood, or another seat, may be within 45° of the way they would slump: nearer, they slouch back */
+    room: 0.8,
     /** Slouched back, pushed against the wall behind: metres their back leans behind their hips, its half-depth, and the most they slide.
      * They slide no further than the seat goes behind them, less `onSeat` */
     wall: { lean: 0.18, depth: 0.12, pushMax: 0.4, onSeat: 0.1 },
     /** Seconds the shot slams them back, and radians their thighs and shins lift as it does, clearing the seat's front.
      * Slumped, the share of that lift left as their legs go limp, and radians their knees fall apart */
     kick: { secs: 0.15, thighs: -0.6, shins: -0.4, settle: 0.5, splay: 0.25 },
-    /** Leaning the way the shot pushed them: the chest so far, the head further. Square on, at random up to `sideRandom` */
-    side: 0.3,
-    headSide: 0.5,
-    sideRandom: 0.4,
-    /** The least share of that lean, so a body never slumps symmetric */
-    sideMin: 0.6,
     /** The share each death's amounts vary by, at random (`w.gameTime.random`, so `lockstep` repeats it) */
     vary: 0.25,
   },
