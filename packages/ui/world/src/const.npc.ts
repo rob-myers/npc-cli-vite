@@ -797,6 +797,8 @@ export const deathConfig = {
     die_forward: "robot_die_forward",
     die_forward_mirror: "robot_die_forward_mirror",
   } as Partial<Record<ClipKey, ClipKey>>,
+  /** Killed stood with no room to fall back or forward, they fall on a side where one has room, before staggering */
+  sideDie: "die_side" as ClipKey,
   /** Deaths played by hand, never fitted to a shot: the way each falls (its mirror the other), and its hips' height as it lands */
   byHand: { die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
@@ -837,8 +839,10 @@ export const deathConfig = {
   riseBack: 0.4,
   /** Metres either side a fall keeps clear of others and corpses: less than `lieWidth`, so bodies may overlap a little */
   othersWidth: 0.25,
-  /** Metres of clear floor a fall dead needs along its way: behind them falling back, ahead falling forward */
-  lieLength: { back: 1.25, forward: 1.8 },
+  /** Of a shot's push, how far to a side it must be for a side fall to go that way alone: else either way */
+  sidePush: 0.5,
+  /** Metres of clear floor a fall dead needs along its way: behind them falling back, ahead falling forward, beside them on a side */
+  lieLength: { back: 1.25, forward: 1.8, side: 1 },
   /** Radians a fall dead may turn to fit, tried in this order, before falling the other way */
   fitTurns: [0, 0.5, -0.5, 1, -1, 1.5, -1.5],
   /** Radians a fall dead turns off the shot's line at most, either way, at random but mostly little: so the dead do not lie aligned */

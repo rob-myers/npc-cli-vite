@@ -29,7 +29,9 @@ export function fitDeath(
   if (spot !== null) return [spot.fit[0], spot.fit[1], { x: spot.at.x - point.x, y: spot.at.y - point.y }, false];
   const last =
     fitFall(anim, blockers, key, off, point, nodeRef, "dead") ??
-    fitFall(anim, blockers, key, off, point, nodeRef, "none");
+    sideFit(anim, blockers, off, "dead") ??
+    fitFall(anim, blockers, key, off, point, nodeRef, "none") ??
+    sideFit(anim, blockers, off, "none");
   return last !== null ? [last[0], last[1], null, false] : [hitConfig.sink, 0, null, false];
 }
 
@@ -261,9 +263,25 @@ export const dieClips = new Set([
   ...(Object.keys(deathConfig.byHand) as AnimationClipKey[]).flatMap((key) => [key, mirrorOf.get(key) ?? key]),
 ]);
 
-/** Falling by `key` where they stand, the fall that fits clear of everyone: back or forward along `dir` */
+/**
+ * Falling by `key` where they stand, the fall that fits clear of everyone: back or forward along `dir`, else on a side,
+ * the one `dir` pushes them to, either if pushed straight
+ */
 function fitHere(anim: NpcAnimation, blockers: Blockers, key: AnimationClipKey, dir?: THREE.Vector3, under = false) {
-  return fitFall(anim, blockers, key, dir, undefined, undefined, undefined, under);
+  return (
+    fitFall(anim, blockers, key, dir, undefined, undefined, undefined, under) ?? sideFit(anim, blockers, dir, "all")
+  );
+}
+
+/** A fall on a side clear of `others`: the one `dir` pushes them to, either if pushed straight. Else `null` */
+function sideFit(anim: NpcAnimation, blockers: Blockers, dir: undefined | THREE.Vector3, others: Others) {
+  const ry = anim.npc.rotation.y;
+  /** How far to their right the shot pushes them, of its push along the floor */
+  const right = dir === undefined ? 0 : (dir.x * Math.cos(ry) - dir.z * Math.sin(ry)) / (Math.hypot(dir.x, dir.z) || 1);
+  /** Pushed to their right, the side death's mirror alone, which falls that way */
+  const mirrored = Math.abs(right) < deathConfig.sidePush ? undefined : right > 0;
+  const { sideDie, lieLength } = deathConfig;
+  return handFit(anim, blockers, sideDie, others, lieLength.side, mirrored, undefined, undefined, dir);
 }
 
 /** A death played by hand where it fits, `key` or its mirror, and the radians they turn as they fall */
@@ -276,15 +294,31 @@ export function fitByHand(anim: NpcAnimation, key: AnimationClipKey): [Animation
   return [(mirroredClips[key] ?? key) as AnimationClipKey, 0];
 }
 
-/** A death played by hand, `key` or its mirror at random, where it fits clear of `others`. Else `null` */
-function handFit(anim: NpcAnimation, blockers: Blockers, key: AnimationClipKey, others: Others) {
+/**
+ * A death played by hand, `key` or its mirror, where it fits in `length` clear of `others`. Else `null`.
+ * The mirror alone if `mirrored`, `key` alone if `false`, e.g. the side a shot pushes them to. Else either, at random.
+ * Shot along `dir`, never lying back towards the shooter
+ */
+function handFit(
+  anim: NpcAnimation,
+  blockers: Blockers,
+  key: AnimationClipKey,
+  others: Others,
+  length?: number,
+  mirrored?: boolean,
+  at = anim.npc.point,
+  nodeRef = anim.npc.nodeRef,
+  dir?: THREE.Vector3,
+) {
   const base = (mirroredClips[key] ?? key) as AnimationClipKey;
-  const both = [base, mirrorOf.get(base) ?? base];
-  if (Math.random() < 0.5) both.reverse(); // either way round
-  const { point, nodeRef } = anim.npc;
+  const mirror = mirrorOf.get(base) ?? base;
+  const both =
+    mirrored === undefined ? (Math.random() < 0.5 ? [base, mirror] : [mirror, base]) : [mirrored ? mirror : base];
   for (const turn of turnsFrom(0))
     for (const clip of both) {
-      if (fallFits(anim, blockers, clip, turn, point, nodeRef, others)) return [clip, turn, false] as Fit;
+      const way = fallWay(sideOf(clip), anim.npc.rotation.y + turn + liesOf(clip));
+      if (dir !== undefined && way.x * dir.x + way.y * dir.z < 0) continue; // never back towards the shooter
+      if (fallFits(anim, blockers, clip, turn, at, nodeRef, others, length)) return [clip, turn, false] as Fit;
     }
   return null;
 }
