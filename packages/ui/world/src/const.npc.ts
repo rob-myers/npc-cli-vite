@@ -778,12 +778,9 @@ export const hitConfig = {
       leg_right: "lie_pain_low",
     },
   } satisfies Record<string, Record<HitRegion, ClipKey>>,
-  /** Looped until released: every other clip above plays once */
-  pacified: ["pacified", "sit_pacified", "lie_pacified"] as ClipKey[],
-  /**
-   * What a put-down goes into, looped until released, by the pain clip that once led there: a head shot pacifies,
-   * and a body shot collapses one stood. Any other plays nothing: they flinch
-   */
+  /** Pacified, by posture, looped until released: every clip above plays once */
+  pacified: { stand: "pacified", sit: "sit_pacified", lie: "lie_pacified" } as Record<string, ClipKey>,
+  /** What a pain clip played by hand goes into, looped until released */
   next: {
     collapse: "collapsed",
     pain_head: "pacified",
@@ -791,10 +788,8 @@ export const hitConfig = {
     sit_pain_head: "sit_pacified",
     lie_pain_head: "lie_pacified",
   } as Partial<Record<ClipKey, ClipKey>>,
-  /** Put down stood, a torso hit sinks them where they stand into `collapsed` */
+  /** Sinking where they stand into `collapsed`, e.g. played by hand */
   sink: "collapse" as ClipKey,
-  /** The floor `sink` takes up, along their facing from `back` behind to `ahead`, `half` either side: kept clear of corpses */
-  sinkFoot: { back: 0.25, ahead: 0.65, half: 0.3 },
   /** Seconds a hurt clip fades in over, so its first jolt reads */
   fadeInSecs: 0.08,
   /** Seconds a held one, e.g. `pacified`, fades in over: no pain clip leads into it */
@@ -867,15 +862,6 @@ export const deathConfig = {
   byHand: { die_side: { way: "left", fellHipsY: 0.3 }, sit_die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
   >,
-  /** Seconds into each get-up they sit, hips on the floor: one come round goes no further, into `collapsed` */
-  sitUpSecs: {
-    get_up_back: 0.95,
-    get_up_back_mirror: 0.95,
-    get_up_forward: 1.2,
-    get_up_forward_mirror: 1.2,
-  } as Partial<Record<ClipKey, number>>,
-  /** Seconds they blend from sitting up into `collapsed` */
-  sitUpFadeSecs: 0.5,
   /** Revived, they get up by these, by the clip they fell by: one with none is let go at once */
   getUp: {
     die_back: "get_up_back",
@@ -1741,8 +1727,6 @@ export const shoveConfig = {
   downSecs: 3,
   /** How far through its stumble a shove `down` or `kill` falls, still moving */
   fallAt: 0.5,
-  /** Metres one knocked off a corpse may go before falling, the least that clears it first — see `knockOff` */
-  clearBy: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
 } as const;
 
 /** The frame a statue holds of an attacker's clip, never seen to move — see `npc.isStatue` */

@@ -309,7 +309,7 @@ turn eases too (`headTurn`), so it glides.
 | --- | --- | --- |
 | `hit` | lands on the part | see [What a hit does](#what-a-hit-does): they recover after |
 | `wounded` | lands on the part | a hit that leaves them wounded: see [Wounded](#wounded) |
-| `pacified` | lands on the part | a hit that subdues them, collapsed or pacified |
+| `pacified` | lands on the part | a hit that subdues them, pacified by their posture, until released |
 | `decked` | lands on the part | knocked over as a kill, alive, up after `rise`: see [Trauma](#trauma) |
 | `koed` | lands on the part | knocked over as a kill, alive, out cold until revived |
 | `ghost` | passes through them, once they are a stipple | see [Ghost](#ghost) |
@@ -461,17 +461,9 @@ Once the beam reaches them and no shield or obstacle stops it, `w.npc.hit` react
 
 **Obstacles.** The beam's cast runs from the muzzle at full aim to the part (`arm.sight`). Each tick it stops where it first meets one: at its side, or down through its top or up through its underside (`acrossStop`). Nothing within `partDepth` of the part's middle stops it, e.g. a thigh on its seat. Stopped, it never lands.
 
-No pain clip plays: a `pacified` goes straight into what it puts them in (`hitClipFor`, by `hitConfig.next`), fading in over `holdFadeSecs`. The part locked on to and whether they stand, sit or lie decide which:
+No pain clip plays: a `pacified` goes straight into its posture's pacified clip, wherever it lands (`hitClipFor`, `hitConfig.pacified`), fading in over `holdFadeSecs`. Stood `pacified`, sat `sit_pacified`, lain `lie_pacified`, dazed with their eyes `half` open.
 
-| part | put down |
-| --- | --- |
-| head | `pacified` (or `{sit,lie}_pacified`) loops |
-| body, stood | `collapse` (`hitConfig.sink`), then `collapsed` loops: sat on the floor, slumped, breathing hard |
-| body sat or lain, or a limb | nothing: they flinch, as a `hit` |
-
-- `collapse` (1.65s) is a stunned sway, then the left knee gives and they sink where they stand. It ends on `collapsed`'s first frame, so goes straight on. Their eyes are `scared` from then until released.
-- Put down stood where a corpse lies, so `collapse` would sit them on it (`sinkClear`, `hitConfig.sinkFoot`), they are knocked off it as a shove `down` would along the shot (`knockOff`): they stumble, fall over as the dead do, alive, and lie out cold `downSecs` (3s), eyes shut. Then they get up only as far as sitting (`deathConfig.sitUpSecs`) and sink into `collapsed` (`anim.sitUp`).
-- A clip played once, e.g. `collapse`, fades in over `hitConfig.fadeInSecs`, so its first jolt reads.
+- A clip played once, e.g. `collapse` by hand, fades in over `hitConfig.fadeInSecs`, so its first jolt reads.
 - Put down, their gun is put away at once, raised or not, sat too (`w.guns.onHurt`, `anim.putDown`). Released, it is drawn again, raised if it was (`drawAfterDown`).
 - Pacified or collapsed lasts until released: `pose npc-0 as:breathe`, or `as:sit` / `as:lie`.
 - Whilst hurt (`anim.hurt`) they can do nothing. A move under way is stopped (it rejects with `hit`), and `move`, `look` and arming are refused.

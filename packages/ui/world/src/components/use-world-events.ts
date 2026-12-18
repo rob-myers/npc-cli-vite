@@ -1908,8 +1908,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         impact = await shotOffSeat(w, npc, part, impact);
         if (w.n[npcKey] !== npc) return; // removed as they sprang off their seat
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
-        // put down stood on a corpse, they are knocked off it — see `knockOff`
-        if (impact?.outcome === "pacified" && part !== null && npcShove.knockOff(w, npc, part, dir)) return;
         const hit = fells(impact?.outcome) ? await withDeath(npc.anim, part, impact) : impact;
         if (hit === null) return; // removed as they staggered
         w.npc.hit(npcKey, part, hit);

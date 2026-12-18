@@ -273,7 +273,7 @@ export class NpcAnimation {
     /** Lying still, where their body lies, for others to step over — see `npc-over-body` */
     body?: null | CorpseBody;
     /** Getting up: their get-up clip, their root held back as it lay, and a clip asked for meanwhile — see `startRise` */
-    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey; sitUp?: boolean };
+    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey };
     /** Seconds into its clip the fall began, e.g. from a crouch */
     begin?: number;
     /** Of its clip, the share its slide and turn ease in over, else `deathConfig.fitBy` */
@@ -570,12 +570,8 @@ export class NpcAnimation {
     if (this.npc.ignoreHits.has(outcome ?? "hit")) return null;
     if (outcome === undefined || outcome === "hit" || outcome === "wounded") return null; // it only flinches
     const posture = postureOf(clipKeyOf(this.idleClip));
-    /** Held down already, e.g. collapsed: they stay so, rather than sink again */
-    const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
-    const sink = outcome === "pacified" && posture === "stand" && region === "torso" && held === false;
-    if (fells(outcome)) return this.deathOf(part, dir).key;
-    if (sink) return hitConfig.sink;
-    return (hitConfig.next[hitConfig.clips[posture][region]] ?? null) as null | AnimationClipKey; // no pain clip first
+    if (outcome === "pacified") return hitConfig.pacified[posture] as AnimationClipKey;
+    return this.deathOf(part, dir).key;
   }
 
   /**
@@ -603,16 +599,6 @@ export class NpcAnimation {
     this.fall = null;
     const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
     if (near.success === true) this.w.npc.placeNpcAt(this.npc, near);
-  }
-
-  /** Come round from a fall, e.g. put down on a corpse: risen as far as sitting, they sink into `collapsed` there */
-  sitUp() {
-    this.leaveFall(false);
-    const key = (hitConfig.next[hitConfig.sink] ?? hitConfig.sink) as AnimationClipKey;
-    this.hurt = { key, secs: 0, next: null };
-    this.setPose(key, { force: true, fade: deathConfig.sitUpFadeSecs });
-    this.setEyes("scared"); // until released, as a sink is
-    this.w.events.next({ key: "npc-hurt", npcKey: this.npc.key, clip: key, dead: false });
   }
 
   /** Hit whilst collapsed: a stood pain clip would stand them, so they stay down, jolted. Killed, they stop there */
@@ -1102,12 +1088,13 @@ export class NpcAnimation {
         };
         if (!decked) this.setEyes("shut");
       }
+      if (!kill && key === hitConfig.pacified.lie) this.setEyes("half"); // dazed
       // dead in a seat, as the shot pushed them
       if (kill && impact !== undefined && postureOf(clipKeyOf(this.idleClip)) === "sit") pushSlump(this, impact.dir);
       this.settle = null;
       takeClutch(this.clutch, this, impact);
       if (fall !== null && dieClips.has(key)) startFall(this, fall);
-    } else if (dead || this.eyes.look === "scared" || this.fall != null) {
+    } else if (dead || this.eyes.look === "scared" || this.eyes.look === "half" || this.fall != null) {
       this.dead = false;
       this.setEyes("open");
       if (this.fall != null) {
@@ -1924,8 +1911,6 @@ export class NpcAnimation {
     const { duration } = this.npc.clips[hurt.key];
     if (this.dead === true && hurt.secs >= duration) return; // held on its last frame
     hurt.secs += delta * (hurt.rate ?? 1);
-    if (this.fall?.rising?.sitUp === true && hurt.secs >= (deathConfig.sitUpSecs[hurt.key] ?? duration))
-      return this.sitUp();
     if (hurt.secs < duration && !highEnough(this)) return; // e.g. a crouch asked for blends in early
     if (hurt.next === null) return this.dead === true ? this.holdStill() : this.setHurt(null);
     this.hurt = { key: hurt.next, secs: 0, next: null };
@@ -2238,7 +2223,7 @@ function clampArc(off: number, from: number, to: number) {
   return Math.abs(deltaAngle(off, from)) <= Math.abs(deltaAngle(off, to)) ? from : to;
 }
 
-const isPacified = (key: AnimationClipKey) => hitConfig.pacified.includes(key);
+const isPacified = (key: AnimationClipKey) => Object.values(hitConfig.pacified).includes(key);
 /** A head shot's clips: one on someone already pacified is not felt */
 const headClips = new Set<AnimationClipKey>(Object.values(hitConfig.clips).map((byRegion) => byRegion.head));
 
