@@ -274,6 +274,8 @@ export class NpcAnimation {
     rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey; sitUp?: boolean };
     /** Seconds into its clip the fall began, e.g. from a crouch */
     begin?: number;
+    /** Of its clip, the share its slide and turn ease in over, else `deathConfig.fitBy` */
+    over?: number;
   };
   /** Risen, the hold on their root, fading with the rise's clip — see `tickSettle` */
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
@@ -1061,7 +1063,7 @@ export class NpcAnimation {
       if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
       else if (robotic(this.npc)) key = deathConfig.robotDie[key] ?? key;
     }
-    if (fall?.seated === true) {
+    if (fall?.seated != null) {
       this.w.npc.setNpcDo(this.npc.key, null); // off the seat, so it is free
       this.idleClip = this.npc.clips[defaultIdleAnimationClipKey]; // got up, they stand
     }

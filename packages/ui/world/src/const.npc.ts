@@ -404,6 +404,10 @@ export const fromAnimationClipKey = {
   sit_shrug: true,
   sit_die_back: true,
   sit_die_back_mirror: true,
+  sit_die_forward: true,
+  sit_die_forward_mirror: true,
+  sit_die_side: true,
+  sit_die_side_mirror: true,
   sit_spring_off: true,
   sit_spring_up: true,
   sit_knock_back: true,
@@ -440,6 +444,8 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   die_side_tucked_mirror: "die_side_tucked",
   drop_left: "drop",
   sit_die_back_mirror: "sit_die_back",
+  sit_die_forward_mirror: "sit_die_forward",
+  sit_die_side_mirror: "sit_die_side",
   robot_die_back_mirror: "robot_die_back",
   robot_die_forward_mirror: "robot_die_forward",
   robot_get_up_back_mirror: "robot_get_up_back",
@@ -791,8 +797,17 @@ export const deathConfig = {
   die: { back: "die_back", forward: "die_forward" } satisfies Record<string, ClipKey>,
   /** Killed sat and pushed back with room, they topple back off the seat, landing as `die_back` */
   sitDie: "sit_die_back" as ClipKey,
-  /** Metres behind the seat the navmesh is looked for, nearest first: past a deep sofa, they are knocked back over it */
-  sitFallBack: [0.45, 0.65, 0.85],
+  /** Killed sat and pushed forward with room, they pitch forward off the seat, landing as `die_forward` */
+  sitDieForward: "sit_die_forward" as ClipKey,
+  /** Killed sat and pushed to a side with room, they topple off the seat that way, landing as `die_side` */
+  sitDieSide: "sit_die_side" as ClipKey,
+  /** Metres a fall off a seat lands clear of it: they slide past its edge as they topple */
+  sitClear: 0.02,
+  /** Of a fall off a seat, how far in its slide begins and the share it eases in over: they tip before they leave it.
+   * Back over the seat, sooner and quicker, and `further` metres on, clear of its back */
+  sitSlide: { from: 0.3, over: 0.4, back: { from: 0.1, over: 0.3, further: 0.2 } },
+  /** Radians at most toppling back off a seat turns along the shot */
+  sitShotTurn: 0.8,
   /** Clip set of one who has lost control of their body, e.g. `brain_dead_breathe`, `brain_dead_walk`. Shoved over, they fall limp */
   limpSet: "brain_dead",
   /** Their share of every gait's speed whilst wearing `limpSet`: sleepy */
@@ -831,7 +846,7 @@ export const deathConfig = {
     die_side_mirror: "die_side_tucked_mirror",
   } as Partial<Record<ClipKey, ClipKey>>,
   /** Deaths played by hand, never fitted to a shot: the way each falls (its mirror the other), and its hips' height as it lands */
-  byHand: { die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
+  byHand: { die_side: { way: "left", fellHipsY: 0.3 }, sit_die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
   >,
   /** Seconds into each get-up they sit, hips on the floor: one come round goes no further, into `collapsed` */
@@ -849,6 +864,10 @@ export const deathConfig = {
     die_back_mirror: "get_up_back_mirror",
     sit_die_back: "get_up_back",
     sit_die_back_mirror: "get_up_back_mirror",
+    sit_die_forward: "get_up_forward",
+    sit_die_forward_mirror: "get_up_forward_mirror",
+    sit_die_side: "get_up_side",
+    sit_die_side_mirror: "get_up_side_mirror",
     die_brain_dead: "get_up_back",
     die_brain_dead_mirror: "get_up_back_mirror",
     die_forward: "get_up_forward",
@@ -1401,6 +1420,10 @@ export const fadeSecs: Record<
   sit_shrug: {},
   sit_die_back: {},
   sit_die_back_mirror: {},
+  sit_die_forward: {},
+  sit_die_forward_mirror: {},
+  sit_die_side: {},
+  sit_die_side_mirror: {},
   sit_spring_off: { crouch_half: 0.1 },
   sit_spring_up: { breathe: 0.1 },
   sit_knock_back: { breathe: 0.3, crouch_half: 0.1, crouch_cover: 0.3 },

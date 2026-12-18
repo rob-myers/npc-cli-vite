@@ -1,4 +1,5 @@
 import { Mat, type Poly, Rect } from "@npc-cli/util/geom";
+import { geomService } from "@npc-cli/util/geom-service";
 import type { QueryFilter } from "navcat";
 import type { NpcAnimation } from "./npc-animation";
 
@@ -69,6 +70,23 @@ export function hullBlocker(anim: NpcAnimation, blockers: Blockers, hull: Geom.V
   const [sx, sy] = local.reduce(([x, y], p) => [x + p.x, y + p.y], [0, 0]);
   const mid = anim.w.gmsData.hitAt(gm, { x: sx / local.length, y: sy / local.length });
   return reachable(anim, room, mid) ? null : `middle off floor (${mid?.type ?? "wall"})`;
+}
+
+/** Metres from where `anim`'s npc sits along world `way` to the edge of the obstacle they sit on, else 0 */
+export function seatEdge(anim: NpcAnimation, way: Geom.VectJson) {
+  const { w, npc } = anim;
+  const meta = w.decor.byKey[w.npc.npcToDoable[npc.key] ?? ""]?.meta;
+  if (typeof meta?.obstacleId !== "number" || typeof meta.gmId !== "number") return 0;
+  const gm = w.gms[meta.gmId];
+  const ps = slabsOf(gm)[meta.obstacleId]?.poly.outline ?? [];
+  // cast across the seat, in its geomorph's frame, to its furthest edge
+  const p = gm.inverseMatrix.transformPoint({ x: npc.point.x, y: npc.point.y });
+  const q = gm.inverseMatrix.transformPoint({
+    x: npc.point.x + way.x * seatAcross,
+    y: npc.point.y + way.y * seatAcross,
+  });
+  const crossed = ps.map((u, i) => geomService.getLineSegsIntersection(p, q, u, ps[(i + 1) % ps.length], true) ?? 0);
+  return seatAcross * Math.max(0, ...crossed);
 }
 
 /** Whether a fall's head points (world `x, y`, height `h`) never pass down through a nearby chair or table's top */
@@ -159,6 +177,8 @@ function slabsOf(gm: Geomorph.LayoutInstance) {
   return slabs;
 }
 
+/** Metres across a seat its far edge is looked for */
+const seatAcross = 3;
 /** Metres between the points tried past the navmesh's edge */
 const lieStep = 0.1;
 /** Metres a body under a chair or table keeps below its top */

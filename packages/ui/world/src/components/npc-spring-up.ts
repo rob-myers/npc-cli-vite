@@ -5,7 +5,7 @@ import { defaultIdleAnimationClipKey, hitFlinchConfig, killFlinchConfig, springC
 import { bodyOf } from "../service/corpse-body";
 import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
-import { fallAt, pushedBack } from "./npc-fall";
+import { fallAt, seatPushOf } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import { unpin } from "./npc-shove";
 import { robotic } from "./npc-wounded";
@@ -74,7 +74,7 @@ async function knockBack(w: UseStateRef<WorldState>, npc: Npc, part: null | stri
   const doable = seatOf(w, npc);
   if (doable === null) return impact;
   const dir = new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
-  if (!pushedBack(dir, npc.rotation.y)) return impact;
+  if (seatPushOf(dir, npc.rotation.y) !== "back") return impact;
   const death = npc.anim.deathOf(part, dir);
   if (death.fall !== null) return { ...impact, death }; // toppled back off it
   const f = facingOf(npc);

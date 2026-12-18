@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
 import { deathConfig, hitConfig, mirroredClips } from "../const.npc";
 import { bodyCrosses } from "../service/corpse-body";
-import { type Blockers, headsClear, hullBlocker, lieRoom, nearBlockers } from "./lie-floor";
+import { type Blockers, headsClear, hullBlocker, lieRoom, nearBlockers, seatEdge } from "./lie-floor";
 import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
@@ -52,7 +52,7 @@ function asFall([key, turn, under]: Fit): Fall {
 
 /** A fall by `key` turning `turn`, with no slide, stagger or seat unless `more` says */
 function fallBy(key: AnimationClipKey, turn: number, more: Partial<Fall> = {}): Fall {
-  return { key, turn, slide: null, under: false, fitted: false, stagger: null, seated: false, ...more };
+  return { key, turn, slide: null, under: false, fitted: false, stagger: null, seated: null, ...more };
 }
 
 /**
@@ -112,7 +112,7 @@ function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, leng
 }
 
 /** Falling, they leave the crowd: the clip carries them, and the npc goes with their hips — see `tickFall` */
-export function startFall(anim: NpcAnimation, { turn, slide, under, fitted }: Fall) {
+export function startFall(anim: NpcAnimation, { turn, slide, under, fitted, seated }: Fall) {
   const { npc } = anim;
   const hips = npc.group?.getObjectByName("hips");
   if (hips === undefined) return;
@@ -130,7 +130,20 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted }: Fa
   const start = new THREE.Vector2(npc.position.x, npc.position.z);
   const from = hipsOffset(anim, hips, new THREE.Vector2());
   const fromY = npc.position.y; // off a seat, eased down to the floor
-  anim.fall = { start, from, shift, hips, ry, turn, wrote: new THREE.Vector3(Number.NaN), fromY };
+  /** Off a seat, they tip before they leave it */
+  const begin = seated === null || anim.hurt === null ? 0 : npc.clips[anim.hurt.key].duration * seated.from;
+  anim.fall = {
+    start,
+    from,
+    shift,
+    hips,
+    ry,
+    turn,
+    wrote: new THREE.Vector3(Number.NaN),
+    fromY,
+    begin,
+    over: seated?.over,
+  };
   markDoorways(anim, landingBody(anim)); // so no door shuts on them as they fall
 }
 
@@ -165,11 +178,13 @@ export function tickFall(anim: NpcAnimation) {
     f.landed = true;
     anim.w.events.next({ key: "npc-fell", npcKey: npc.key });
   }
-  const secs = npc.clips[hurt.key].duration * (f.rising === undefined ? deathConfig.fitBy : 1);
+  const secs = npc.clips[hurt.key].duration * (f.rising === undefined ? (f.over ?? deathConfig.fitBy) : 1);
+  const begin = f.begin ?? 0;
   /** Done at once for a clip not loaded, whose stand-in lasts no time */
-  const u = secs > 0 ? THREE.MathUtils.clamp((hurt.secs - (f.begin ?? 0)) / secs, 0, 1) : 1;
-  const slide = u * u * (3 - 2 * u);
-  npc.rotation.y = f.ry + slide * f.turn;
+  const slide = secs > 0 ? THREE.MathUtils.smoothstep(hurt.secs, begin, begin + secs) : 1;
+  /** Off a seat, they turn from the shot as they tip, done as their delayed slide is */
+  const turned = f.over === undefined || secs === 0 ? slide : THREE.MathUtils.smoothstep(hurt.secs, 0, begin + secs);
+  npc.rotation.y = f.ry + turned * f.turn;
   if (f.fromY) npc.position.y = f.fromY * (1 - slide);
   const [x, z] = [f.start.x + travel.x + slide * f.shift.x, f.start.y + travel.y + slide * f.shift.y];
   f.wrote.copy(carry(anim, root, root.parent, travel, x, z));
@@ -269,6 +284,14 @@ export function pushedBack(dir: undefined | THREE.Vector3, ry: number) {
   return dir === undefined || dir.x * Math.sin(ry) + dir.z * Math.cos(ry) > 0;
 }
 
+/** Sat, the one way a shot along `dir` topples them off their seat, facing `ry`: the most of its push. Unshot, back */
+export function seatPushOf(dir: undefined | THREE.Vector3, ry: number): "back" | "forward" | "side" {
+  if (dir === undefined) return "back";
+  const ahead = -(dir.x * Math.sin(ry) + dir.z * Math.cos(ry));
+  const right = dir.x * Math.cos(ry) - dir.z * Math.sin(ry);
+  return Math.abs(right) > Math.abs(ahead) ? "side" : ahead > 0 ? "forward" : "back";
+}
+
 /** Their hips across the floor from where the npc stands */
 export function hipsOffset(anim: NpcAnimation, hips: THREE.Object3D, out: THREE.Vector2) {
   hips.updateWorldMatrix(true, false);
@@ -294,12 +317,14 @@ export const dieClips = new Set([
   ...fittedDieClips,
   deathConfig.sitDie,
   mirrorOf.get(deathConfig.sitDie) ?? deathConfig.sitDie,
+  deathConfig.sitDieForward,
+  mirrorOf.get(deathConfig.sitDieForward) ?? deathConfig.sitDieForward,
   ...pathOf.keys(),
   ...(Object.keys(deathConfig.byHand) as AnimationClipKey[]).flatMap((key) => [key, mirrorOf.get(key) ?? key]),
 ]);
 
-/** Clips toppling off a seat — see `seatTopple` */
-const seatDies = new Set([deathConfig.sitDie]);
+/** Clips toppling off a seat, by the way it pushes them — see `seatTopple` */
+const seatDies = new Set([deathConfig.sitDie, deathConfig.sitDieForward, deathConfig.sitDieSide]);
 
 /**
  * Falling by `key` where they stand, the fall that fits clear of everyone: back or forward along `dir`, else on a side,
@@ -517,33 +542,83 @@ function fallsBackFrom(anim: NpcAnimation, blockers: Blockers, ry: number, from 
   return bodyFits(anim, blockers, deathConfig.die.back, ry, { x: point.x + slide.x, y: point.y + slide.y }, under);
 }
 
-/** Sat, their topple back off the seat, pushed back by a shot along `dir`, if it has room. Else `null` */
-export function seatTopple(anim: NpcAnimation, dir?: THREE.Vector3): null | Fall {
-  const { npc } = anim;
-  const at = pushedBack(dir, npc.rotation.y) ? seatFallSpot(anim) : null;
-  if (at === null) return null;
-  const { sitDie } = deathConfig;
-  const key = Math.random() < 0.5 ? (mirrorOf.get(sitDie) ?? sitDie) : sitDie; // either way round
-  const slide = { x: at.x - npc.point.x, y: at.y - npc.point.y }; // landing on the navmesh
-  return fallBy(key, 0, { slide, seated: true });
+/** Sat and pushed forward along `dir`, the clip they pitch off their seat by, turned along it within `sitShotTurn` */
+function seatForwardSpot(anim: NpcAnimation, blockers: Blockers, dir: THREE.Vector3) {
+  const ry = anim.npc.rotation.y;
+  const { sitShotTurn, sitDieForward } = deathConfig;
+  const along = THREE.MathUtils.clamp(alongShot("forward", dir, ry), -sitShotTurn, sitShotTurn);
+  for (const turn of [along, 0])
+    for (const clip of [sitDieForward, mirrorOf.get(sitDieForward) ?? sitDieForward]) {
+      const slide = slideOff(anim, blockers, clip, ry + turn, fallWay("forward", ry + turn));
+      if (slide !== null) return { clip, turn, slide };
+    }
+  return null;
+}
+
+/** Sat and pushed to a side along `dir`, the clip they topple off their seat by, never back towards the shooter */
+function seatSideSpot(anim: NpcAnimation, blockers: Blockers, dir: THREE.Vector3) {
+  const ry = anim.npc.rotation.y;
+  const { sitDieSide } = deathConfig;
+  /** Pushed to their right, the mirror */
+  const right = dir.x * Math.cos(ry) - dir.z * Math.sin(ry) > 0;
+  const clip = right ? (mirrorOf.get(sitDieSide) ?? sitDieSide) : sitDieSide;
+  for (const turn of [0, 0.4, -0.4]) {
+    const way = fallWay("forward", ry + turn + liesOf(clip));
+    if (way.x * dir.x + way.y * dir.z <= 0) continue;
+    const slide = slideOff(anim, blockers, clip, ry + turn, way);
+    if (slide !== null) return { clip, turn, slide };
+  }
+  return null;
 }
 
 /**
- * Sat, where they topple back off their seat from: the navmesh just behind it, if they have room to fall back from
- * there as `fallsBackFrom` asks. Else `null`. Their fall slides them there, so they land on the navmesh
+ * The slide along world `way` that takes `clip`'s body, facing `ry`, just clear of their seat: the body fitted there,
+ * and no one in the strip it slides through. Else `null`
  */
-function seatFallSpot(anim: NpcAnimation): null | Geom.VectJson {
+function slideOff(anim: NpcAnimation, blockers: Blockers, clip: AnimationClipKey, ry: number, way: Geom.VectJson) {
+  const { point } = anim.npc;
+  const by = offSeat(anim, clip, ry, way);
+  const slide = { x: way.x * by, y: way.y * by };
+  if (!bodyFits(anim, blockers, clip, ry, { x: point.x + slide.x, y: point.y + slide.y }, false)) return null;
+  const length = by + (reachOf(anim, clip) ?? deathConfig.lieLength.forward);
+  return stripClear(anim, point, way, length, deathConfig.othersWidth) ? slide : null;
+}
+
+/** Sat, their topple off the seat the one way a shot along `dir` pushes them, if it has room. Else `null` */
+export function seatTopple(anim: NpcAnimation, dir?: THREE.Vector3): null | Fall {
   const { npc } = anim;
-  const [ry, { x, y }] = [npc.rotation.y, npc.point];
-  for (const back of deathConfig.sitFallBack) {
-    const near = anim.w.npc.getClosestPoly({ x: x + Math.sin(ry) * back, y: y + Math.cos(ry) * back }, 0.1);
-    if (near.success === false) continue;
-    const at = { x: near.position[0], y: near.position[2] };
-    // behind them, not the floor before the seat
-    if ((at.x - x) * Math.sin(ry) + (at.y - y) * Math.cos(ry) < back / 2) continue;
-    return fallsBackFrom(anim, nearBlockers(anim), ry, at) ? at : null;
+  const { sitDie, sitSlide } = deathConfig;
+  const push = seatPushOf(dir, npc.rotation.y);
+  const blockers = nearBlockers(anim);
+  if (push === "back") {
+    const fall = seatFallSpot(anim, blockers, dir);
+    if (fall === null) return null;
+    const key = Math.random() < 0.5 ? (mirrorOf.get(sitDie) ?? sitDie) : sitDie; // either way round
+    const slide = { x: fall.at.x - npc.point.x, y: fall.at.y - npc.point.y };
+    return fallBy(key, fall.turn, { slide, under: true, seated: sitSlide.back });
   }
-  return null;
+  if (dir === undefined) return null; // unshot, they were pushed back
+  const fall = push === "forward" ? seatForwardSpot(anim, blockers, dir) : seatSideSpot(anim, blockers, dir);
+  return fall && fallBy(fall.clip, fall.turn, { slide: fall.slide, seated: sitSlide });
+}
+
+/**
+ * Sat, where they topple back off their seat from, along the shot `dir` within `sitShotTurn`, and the radians they turn:
+ * the navmesh past the seat's back, under chairs and tables. Else `null`
+ */
+function seatFallSpot(anim: NpcAnimation, blockers: Blockers, dir?: THREE.Vector3) {
+  const { npc } = anim;
+  const { sitShotTurn } = deathConfig;
+  const turn =
+    dir === undefined ? 0 : THREE.MathUtils.clamp(alongShot("back", dir, npc.rotation.y), -sitShotTurn, sitShotTurn);
+  const [ry, { x, y }] = [npc.rotation.y + turn, npc.point];
+  const way = fallWay("back", ry);
+  const by = offSeat(anim, deathConfig.sitDie, ry, way) + deathConfig.sitSlide.back.further;
+  const near = anim.w.npc.getClosestPoly({ x: x + way.x * by, y: y + way.y * by }, 0.1);
+  if (near.success === false) return null;
+  const at = { x: near.position[0], y: near.position[2] };
+  if ((at.x - x) * way.x + (at.y - y) * way.y < by / 2) return null; // behind them, not the floor before the seat
+  return fallsBackFrom(anim, blockers, ry, at, true) ? { at, turn } : null; // slid there as they fall
 }
 
 /**
@@ -638,6 +713,20 @@ export function bodyBlocker(
   )
     ? null
     : "head through";
+}
+
+/** Metres a fall off their seat by `clip`, facing `ry`, slides along world `way`, so its body lands clear of the seat */
+function offSeat(anim: NpcAnimation, clip: AnimationClipKey, ry: number, way: Geom.VectJson) {
+  return seatEdge(anim, way) + reachBack(anim, clip, ry, way) + deathConfig.sitClear;
+}
+
+/** Metres `clip`'s lying body, facing `ry`, reaches behind where it lands, against world `way` */
+function reachBack(anim: NpcAnimation, clip: AnimationClipKey, ry: number, way: Geom.VectJson) {
+  const footprint = anim.w.npc.footprints[clip];
+  if (footprint === undefined) return 0;
+  const [c, s, across] = [Math.cos(ry), Math.sin(ry), anim.npc.widthScale];
+  const along = ({ x, y }: Geom.VectJson) => across * ((x * c - y * s) * way.x - (x * s + y * c) * way.y);
+  return Math.max(0, -Math.min(...footprint.hull.map(along)));
 }
 
 /** Whether no corpse in their room, nor anyone if `living`, is in the strip `length` along `way` from `at`, `half` either side */
@@ -739,8 +828,8 @@ export type Fall = {
   fitted: boolean;
   /** Where they stagger to first, with no room to fall where they stand */
   stagger: null | Geom.VectJson;
-  /** Off a seat */
-  seated: boolean;
+  /** Off a seat, how far in its slide begins and the share it eases in over — see `deathConfig.sitSlide` */
+  seated: null | { from: number; over: number };
 };
 /** A fall that fits: its clip, the turn it takes, and whether straight along the shot */
 type Fit = [AnimationClipKey, number, boolean];

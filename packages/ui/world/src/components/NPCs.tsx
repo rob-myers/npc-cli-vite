@@ -1479,6 +1479,8 @@ function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THR
     deathConfig.die.forward,
     deathConfig.sideDie,
     deathConfig.sitDie,
+    deathConfig.sitDieForward,
+    deathConfig.sitDieSide,
   ];
   const bases = [...falls, ...falls.flatMap((key) => deathConfig.tucked[key] ?? [])];
   const mirrors = entries(mirroredClips).flatMap(([key, from]) => (from && bases.includes(from) ? [key] : []));
