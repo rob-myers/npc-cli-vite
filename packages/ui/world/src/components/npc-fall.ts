@@ -169,6 +169,19 @@ function landingBody(anim: NpcAnimation): null | BodyHull {
 }
 
 /**
+ * Metres their root must stand above the floor `secs` into `key`, so their body never dips below where it rests at its end.
+ * Measured at load — see `footprintsOf`
+ */
+function floorLift(anim: NpcAnimation, key: AnimationClipKey, secs: number) {
+  const lifts = footprintOf(anim, key)?.lifts;
+  const { duration } = anim.npc.clips[key];
+  if (lifts === undefined || duration === 0) return 0;
+  const at = THREE.MathUtils.clamp(secs / duration, 0, 1) * (lifts.length - 1);
+  const i = Math.floor(at);
+  return THREE.MathUtils.lerp(lifts[i], lifts[Math.min(i + 1, lifts.length - 1)], at - i) * anim.npc.heightScale;
+}
+
+/**
  * Falling or getting up, the npc moves as far as the clip has carried their hips, plus the slide eased in.
  * Their root goes back as far, so they look the same, and their shadow and corpse are where their body is.
  * Getting up, their root is held back as it lay too, so their body never jumps — see `startRise`
@@ -197,7 +210,9 @@ export function tickFall(anim: NpcAnimation) {
   /** Off a seat, they turn from the shot as they tip, done as their delayed slide is */
   const turned = f.over === undefined || secs === 0 ? slide : THREE.MathUtils.smoothstep(hurt.secs, 0, begin + secs);
   npc.rotation.y = f.ry + turned * f.turn;
-  if (f.fromY) npc.position.y = f.fromY * (1 - slide);
+  // never below the floor, nor above the seat
+  if (f.fromY)
+    npc.position.y = Math.max(f.fromY * (1 - slide), Math.min(f.fromY, floorLift(anim, hurt.key, hurt.secs)));
   const [x, z] = [f.start.x + travel.x + slide * f.shift.x, f.start.y + travel.y + slide * f.shift.y];
   f.wrote.copy(carry(anim, root, root.parent, travel, x, z));
 }

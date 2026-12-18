@@ -47,7 +47,7 @@ import {
 } from "../const.npc";
 import type { ShapedBody } from "../service/body-shape";
 import { mirrorClip } from "../service/clips";
-import { bodyOfMesh, corpseCollider, type Footprint, simplifyHull, toBody } from "../service/corpse-body";
+import { bodyOfMesh, corpseCollider, type Footprint, lowestOfMesh, simplifyHull, toBody } from "../service/corpse-body";
 import {
   addBodyPartAttr,
   addEmptyBillboardOffset,
@@ -1511,9 +1511,16 @@ function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THR
       const { x, y } = toBody(at.x, at.z, 0, new THREE.Vector2());
       return { x, y, h: at.y };
     });
+    const { lifts: count } = deathConfig.footprint;
+    const lows = Array.from({ length: count }, (_, i) => {
+      poseAt(i / (count - 1));
+      return lowestOfMesh(mesh as THREE.SkinnedMesh);
+    });
+    /** How far below where it comes to rest the body reaches, each time */
+    const lifts = lows.map((low) => Math.max(0, lows[count - 1] - low));
     poseAt(1);
     const body = bodyOfMesh(mesh as THREE.SkinnedMesh, 0, 0, 0);
-    if (body !== null) footprints[key] = { hull: simplifyHull(body.hull, deathConfig.footprint.points), heads };
+    if (body !== null) footprints[key] = { hull: simplifyHull(body.hull, deathConfig.footprint.points), heads, lifts };
   }
   return footprints;
 }

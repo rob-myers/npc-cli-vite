@@ -23,7 +23,7 @@ export type CorpseBody = {
  * Where a fall's body lies as it ends, along their side then ahead from where they stood, and their head's path down:
  * each point with its height. Scaled by the npc's size — see `footprintsOf`
  */
-export type Footprint = { hull: THREE.Vector2[]; heads: { x: number; y: number; h: number }[] };
+export type Footprint = { hull: THREE.Vector2[]; heads: { x: number; y: number; h: number }[]; lifts: number[] };
 
 /** One part of a corpse's footprint, e.g. a shin, its height, and the box round it: a point outside skips its hull */
 export type CorpsePart = { hull: THREE.Vector2[]; top: number; box: THREE.Box2 };
@@ -32,6 +32,21 @@ export type CorpsePart = { hull: THREE.Vector2[]; top: number; box: THREE.Box2 }
 export function bodyOf(npc: Npc): null | CorpseBody {
   npc.group?.updateWorldMatrix(true, true);
   return bodyOfMesh(npc.skinnedMesh, npc.position.x, npc.position.z, npc.rotation.y);
+}
+
+/** Metres the lowest corner of `mesh`'s parts is above its root, as posed, its world matrices up to date. A big head's goes unread */
+export function lowestOfMesh(mesh: THREE.SkinnedMesh) {
+  let low = Number.POSITIVE_INFINITY;
+  for (const name of corpseParts) {
+    const found = name === "head" ? null : meshPart(mesh, name);
+    if (found === null) continue;
+    const { min, max } = found.box;
+    const e = found.bone.matrixWorld.elements;
+    // a corner's height is linear in it: each axis takes whichever end is lower
+    const y = e[13] + Math.min(e[1] * min.x, e[1] * max.x) + Math.min(e[5] * min.y, e[5] * max.y);
+    low = Math.min(low, y + Math.min(e[9] * min.z, e[9] * max.z));
+  }
+  return low;
 }
 
 /** As `bodyOf`, round any copy of the rig as posed, from `x, z` facing `ry`, its world matrices up to date */
