@@ -407,6 +407,7 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
 - **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
 - **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked get up after `rise` game seconds (by default 3, `w.guns.deckedSecs`). The koed lie with their eyes shut until revived. A kill whilst down leaves them dead where they lie (`hitDowned`).
 - Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
+- Whilst on, the **trauma** tab of SkipNet's **protocols** window edits them (`trauma-debug.tsx`): each rule's outcome, the soldier prefixes, the energy guns, getting up and the decked's `rise`. A change applies at once.
 
 ```sh
 trauma                     # on, as trauma on

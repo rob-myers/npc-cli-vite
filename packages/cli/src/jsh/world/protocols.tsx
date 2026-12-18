@@ -3,7 +3,7 @@ import { type ComponentType, createElement, useState, useSyncExternalStore } fro
 
 /**
  * Shows `part`, one command's pane, in the World's **protocols** SkipNet window, mounting it if need be.
- * Each command adds its own whilst on, e.g. jsh `sidestep`, `separate`
+ * Each command adds its own whilst on, e.g. jsh `sidestep`, `trauma`
  */
 export function addProtocol(w: JshCli.WorldState, part: ProtocolPart) {
   const store = storeOf(w);
@@ -84,7 +84,7 @@ type Store = {
 const byWorld = new WeakMap<JshCli.WorldState, Store>();
 /** The SkipNet item's key, as an article's `<Item itemKey="protocols" />` takes it */
 const protocolsKey = "protocols";
-const order = ["sidestep", "separate"] as const;
+const order = ["sidestep", "separate", "dodgem", "trauma"] as const;
 /** The tab last chosen, kept across remounts */
 let lastTab: string = order[0];
 

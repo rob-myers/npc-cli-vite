@@ -1,8 +1,11 @@
 import { heedConfig, poseConfig } from "@npc-cli/ui__world/const.npc";
 import { listOf } from "@npc-cli/util/legacy/generic";
+import { createElement } from "react";
 import { sharedFolder } from "../../shell/session";
+import { DodgemDebug } from "./dodgem-debug";
 import { powerOption } from "./power";
 import { dodgemRules, tracked } from "./pred";
+import { addProtocol, removeProtocol } from "./protocols";
 import { liveFn } from "./shared.service";
 
 /**
@@ -26,10 +29,9 @@ export async function* dodgem(ct: JshCli.RunArg) {
   if (opts.off === true) return off(w);
   if (opts.list === true) return yield* listed(w);
   if (opts.heed === true) {
-    const rules = dodgemRules.get();
-    if (opts.reset === true) rules.clear();
-    for (const npcKey of listOf(opts.enable)) rules.set(w.npc.get(npcKey).key, true);
-    for (const npcKey of listOf(opts.disable)) rules.set(w.npc.get(npcKey).key, false);
+    if (opts.reset === true) dodgemRules.get().clear();
+    for (const npcKey of listOf(opts.enable)) setHeed(w.npc.get(npcKey).key, true);
+    for (const npcKey of listOf(opts.disable)) setHeed(w.npc.get(npcKey).key, false);
     heeding.clear();
     return;
   }
@@ -37,6 +39,17 @@ export async function* dodgem(ct: JshCli.RunArg) {
   w.e.keyedStep.set(dodgemKey, live.step);
   placeFrontSensors(w);
   w.e.addKeyedListener(dodgemKey, live.listener);
+  addProtocol(w, {
+    key: "dodgem",
+    title: "dodgem: who heeds those close ahead, and who has which box",
+    Component: () =>
+      createElement(DodgemDebug, {
+        w,
+        heeders: () => heedRows(w),
+        setHeed,
+        boxes: () => [...listed(w)],
+      }),
+  });
   w.hud?.update();
 }
 
@@ -170,7 +183,27 @@ function off(w: JshCli.WorldState) {
   w.npc.boxes.clear();
   w.physics.boxHits.clear(); // the worker is sent no box, so says nothing more
   heeding.clear();
+  removeProtocol(w, "dodgem");
   w.hud?.update();
+}
+
+/** Who heeds, or has a setting of their own, for its pane */
+function heedRows(w: JshCli.WorldState) {
+  const rules = dodgemRules.get();
+  const keys = new Set([w.player?.key, ...rules.keys()].filter((k): k is string => k !== undefined));
+  return [...keys].map((npcKey) => ({
+    npcKey,
+    heeds: rules.get(npcKey) ?? npcKey === w.player?.key,
+    own: rules.has(npcKey),
+    spawned: npcKey in w.n,
+  }));
+}
+
+/** Whether `npcKey` heeds those close ahead, else `null` for the default */
+function setHeed(npcKey: string, heeds: null | boolean) {
+  if (heeds === null) dodgemRules.get().delete(npcKey);
+  else dodgemRules.get().set(npcKey, heeds);
+  heeding.delete(npcKey);
 }
 
 /** Each npc with a box, its kinds, and any heed override */

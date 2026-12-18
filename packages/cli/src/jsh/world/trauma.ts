@@ -1,10 +1,13 @@
 import { shotOutcomes } from "@npc-cli/ui__world/const.env";
 import { listOf } from "@npc-cli/util/legacy/generic";
+import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
 import { headSkinsOf, isCyborg, isHelmet, isRobot, isScp, prefixOf } from "./lib/skins";
 import { powerOption } from "./power";
+import { addProtocol, removeProtocol } from "./protocols";
 import { heading, table } from "./sidestep-lookout";
+import { TraumaDebug, type TraumaSettings, type TraumaWhere as Where, type TraumaWho as Who } from "./trauma-debug";
 
 /**
  * How a shot hurts whom: sets `w.guns.decide` from a rule table, who by where, and gets up anyone sat or lain it leaves alive.
@@ -32,8 +35,7 @@ export async function* trauma(ct: JshCli.RunArg) {
 /** Decides each shot, and listens for those to get up */
 function start(w: JshCli.WorldState) {
   if (tally.since === 0) tally.since = w.gameTime.now(); // counted from its first start
-  w.guns.riseOnHit = settings.getUp; // sat, they spring off as it lands
-  w.guns.deckedSecs = settings.rise;
+  apply(w);
   w.guns.decide = function traumaDecide({ npcKey, part, kind }) {
     const npc = w.n[npcKey];
     if (npc === undefined) return undefined;
@@ -54,7 +56,19 @@ function start(w: JshCli.WorldState) {
       void w.e.getUp(npc.key).catch(() => {});
     });
   });
+  addProtocol(w, {
+    key: "trauma",
+    title: "trauma: how a shot hurts whom",
+    Component: () =>
+      createElement(TraumaDebug, { w, s: settings, whos, wheres, outcomes: shotOutcomes, apply: () => apply(w) }),
+  });
   w.hud?.update();
+}
+
+/** Puts its settings into the World */
+function apply(w: JshCli.WorldState) {
+  w.guns.riseOnHit = settings.getUp; // sat, they spring off as it lands
+  w.guns.deckedSecs = settings.rise;
 }
 
 /** The debug badge decides again. Its decider is known by name, which survives a hot reload */
@@ -62,6 +76,7 @@ function stop(w: JshCli.WorldState) {
   w.e.keyedListener.delete(traumaKey);
   if (w.guns.decide?.name === "traumaDecide") w.guns.decide = null;
   w.guns.riseOnHit = false;
+  removeProtocol(w, "trauma");
   w.hud?.update();
 }
 
@@ -152,20 +167,8 @@ function setSettings(picks: Record<string, unknown>) {
   }
 }
 
-type Who = (typeof whos)[number];
-type Where = (typeof wheres)[number];
-type TraumaSettings = {
-  rules: Record<Who, Record<Where, JshCli.ShotOutcome>>;
-  soldiers: string[];
-  /** Gun kinds a robot does not shrug off, nor a robot's helmet */
-  energy: string[];
-  getUp: boolean;
-  /** Game seconds the decked lie before getting up */
-  rise: number;
-};
-
-const whos = ["scp", "soldier", "civilian", "robot"] as const;
-const wheres = ["head", "helmet", "body"] as const;
+const whos: readonly Who[] = ["scp", "soldier", "civilian", "robot"];
+const wheres: readonly Where[] = ["head", "helmet", "body"];
 /** Outcomes that leave them alive and themselves, so up they get */
 const survives: JshCli.ShotOutcome[] = ["hit", "wounded", "armour"];
 const defaults: TraumaSettings = {
