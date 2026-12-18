@@ -8,6 +8,7 @@ import { defaultPlayerKey, frontierConfig, gunConfig, spawnRoomLabels } from "..
 import { spanBlocksStood } from "../service/spot-sight";
 import { drawnStateOf, getWorldMapStore, getWorldStore } from "../service/storage";
 import { isDoorAreaId, largestNavPolyCentre } from "../worker/nav-util";
+import type { Npc } from "./npc";
 import type { State as WorldState } from "./World";
 
 /**
@@ -124,6 +125,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           return void npc.anim.lookLain(tmpLook);
         }
         if (posture === "sit") {
+          if (w.guns?.isArmed(state.key) === true) clampBeside(npc, w.npc.near.inReach(npc.key, 0), tmpLook);
           w.guns?.pointAt(state.key, tmpLook); // armed, the arm goes with them
           // sat they do not turn round: their head, and a little of their torso
           return void npc.anim.turnTo(tmpLook);
@@ -758,6 +760,8 @@ const lookMarkerDeadMetres = 0.05;
 const lookFarMetres = 500;
 /** How far off their facing one sat may look, over a shoulder */
 const sitLookMaxRad = (2 * Math.PI) / 3;
+/** Sat and armed, how far they may turn towards a corpse sat beside them, within `besideMetres` */
+const [sitBesideRad, besideMetres] = [Math.PI / 3, 0.9];
 /** The furthest a far look casts */
 const farLookMetres = 40;
 /** How far a max look swings before it casts again. Moving, it never does */
@@ -971,3 +975,25 @@ function finiteOrNull(n: null | number) {
 
 /** The keys picking a weapon slot, by `code`: `1` to `9` */
 const gunSlotCodes = new Set(Array.from({ length: 9 }, (_, i) => `Digit${i + 1}`));
+
+/** Sat and armed beside a corpse sat up, `at` brought round to within `sitBesideRad` of their facing that way */
+function clampBeside(npc: Npc, others: Npc[], at: Geom.VectJson) {
+  const { position: p, rotation } = npc;
+  const ry = rotation.y;
+  const [rx, rz] = [Math.cos(ry), -Math.sin(ry)];
+  /** Radians they may turn to their right (negative) and left */
+  let [lo, hi] = [-Math.PI, Math.PI];
+  for (const other of others) {
+    if (other.anim.dead !== true || other.anim.posture !== "sit") continue;
+    const [dx, dz] = [other.position.x - p.x, other.position.z - p.z];
+    const [across, along] = [dx * rx + dz * rz, -dx * Math.sin(ry) - dz * Math.cos(ry)];
+    if (Math.hypot(dx, dz) > besideMetres || Math.abs(along) > Math.abs(across)) continue; // not beside them
+    if (across > 0) lo = -sitBesideRad;
+    else hi = sitBesideRad;
+  }
+  const off = deltaAngle(ry, npc.anim.bearingOf(at));
+  const turn = THREE.MathUtils.clamp(off, lo, hi);
+  if (turn === off) return;
+  const reach = Math.hypot(at.x - p.x, at.y - p.z);
+  [at.x, at.y] = [p.x - Math.sin(ry + turn) * reach, p.z - Math.cos(ry + turn) * reach];
+}
