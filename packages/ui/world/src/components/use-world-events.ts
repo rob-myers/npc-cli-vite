@@ -2090,9 +2090,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       walkersIn(grKey) {
         const room = w.gmRoomGraph.getNode(grKey);
         if (room?.type !== "room") return new Set();
-        /** Those on its floor, or at a doable tagged `as-walker`, e.g. a shower. Others at a doable are held still */
+        /** The living on its floor, or at a doable tagged `as-walker`, e.g. a shower. Others at a doable are held still */
         const walkers = new Set(
-          w.npc.near.inRooms([room]).flatMap(({ key }) => {
+          w.npc.near.inRooms([room]).flatMap(({ key, anim }) => {
+            if (anim.dead) return [];
             const decorKey = w.npc.npcToDoable[key];
             return decorKey == null || w.decor.byKey[decorKey]?.meta["as-walker"] === true ? [key] : [];
           }),
