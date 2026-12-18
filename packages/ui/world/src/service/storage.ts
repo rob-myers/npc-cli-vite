@@ -215,6 +215,8 @@ export type WorldMapState = {
   doorLocks: null | string[];
   /** The `gdKey`s of the held doors. `null` means never saved */
   doorHolds: null | string[];
+  /** The `gdKey`s of the held doors held open. `null` means never saved */
+  doorsHeldOpen: null | string[];
   /** By `gdKey`, each door's `auto` and `proximity` where they differ from the map's. `null` means never saved */
   doorFlags: null | Record<string, DoorFlags>;
   /** Runtime decor defs, replayed via `w.decor.create` on restore. `null` means never saved */
@@ -227,6 +229,7 @@ const defaultWorldMapState: WorldMapState = {
   npcs: null,
   doorLocks: null,
   doorHolds: null,
+  doorsHeldOpen: null,
   doorFlags: null,
   decor: null,
   seeded: null,
