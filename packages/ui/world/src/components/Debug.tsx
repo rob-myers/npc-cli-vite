@@ -69,6 +69,7 @@ export function Debug() {
       hudDebugShown: getWorldStore(w.key).read().hudDebugShown,
       hudLayout: getWorldStore(w.key).read().hudLayout,
       forceShot: shotOutcomes.find((outcome) => outcome === getWorldStore(w.key).read().forceShot) ?? "hit",
+      shotAuto: getWorldStore(w.key).read().shotAuto ?? false,
 
       physicsLines: new THREE.BufferGeometry(),
       physicsColliders: [] as (WW.PhysicDebugItem & { parsedKey: WW.PhysicsParsedBodyKey })[],
@@ -616,6 +617,8 @@ export type State = {
   hudLayout: import("../service/storage").HudLayout;
   /** How every phaser shot at someone ends: set by the hud's debug badge */
   forceShot: JshCli.ShotOutcome;
+  /** Whether `w.guns.decide`, e.g. jsh `trauma`, decides shots whilst the badge is shown: its **auto** button */
+  shotAuto: boolean;
   physicsLines: THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.BufferGeometryEventMap>;
   physicsColliders: (WW.PhysicDebugItem & {
     parsedKey: WW.PhysicsParsedBodyKey;

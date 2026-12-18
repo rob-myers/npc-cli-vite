@@ -454,28 +454,52 @@ export default function WorldHud() {
   /** By slot, what a right-click on it offers */
   const menus: Record<number, undefined | SlotMenuItem[]> = {};
 
-  /** Debug: how every shot ends, cycled by a press. Over the phaser's slot in a bar, below it in a column, where slots stack tight */
+  /**
+   * Debug: how every shot ends, cycled by a press, beside **auto**, which leaves it to `w.guns.decide`, e.g. jsh `trauma`.
+   * Over the phaser's slot in a bar, below it in a column, where slots stack tight
+   */
+  /** Sets and saves the debug badge's choice */
+  const setShot = (e: React.MouseEvent, shot: Partial<Pick<typeof w.debug, "forceShot" | "shotAuto">>) => {
+    e.stopPropagation();
+    w.debug.set(shot);
+    store.patch(shot);
+    state.update();
+    w.view.focus();
+  };
   const forceShot = w.debug?.hudDebugShown.includes("phaser") === true && (
-    <Tip content="debug: how every shot ends" side={tipSide}>
-      <button
-        type="button"
-        tabIndex={-1}
-        className={cn(
-          debugBadgeClass,
-          column ? "pointer-events-auto -mt-2 mb-1 self-center" : "absolute bottom-0.5 left-1/2 -translate-x-1/2",
-        )}
-        onClick={(e) => {
-          e.stopPropagation();
-          const forceShot = cycle(shotOutcomes, w.debug.forceShot);
-          w.debug.set({ forceShot });
-          store.patch({ forceShot });
-          state.update();
-          w.view.focus();
-        }}
-      >
-        {w.debug.forceShot}
-      </button>
-    </Tip>
+    <div
+      className={cn(
+        "flex",
+        column ? "pointer-events-auto -mt-2 mb-1 self-center" : "absolute bottom-0.5 left-1/2 -translate-x-1/2",
+      )}
+    >
+      <Tip content="debug: how every shot ends" side={tipSide}>
+        <button
+          type="button"
+          tabIndex={-1}
+          className={cn(debugBadgeClass, "rounded-r-none", w.debug.shotAuto && "text-neutral-500")}
+          onClick={(e) =>
+            // on auto, a press takes over again at what it showed
+            setShot(e, {
+              forceShot: w.debug.shotAuto ? w.debug.forceShot : cycle(shotOutcomes, w.debug.forceShot),
+              shotAuto: false,
+            })
+          }
+        >
+          {w.debug.forceShot}
+        </button>
+      </Tip>
+      <Tip content="auto: jsh trauma decides each shot" side={tipSide}>
+        <button
+          type="button"
+          tabIndex={-1}
+          className={cn(debugBadgeClass, "rounded-l-none border-l-0", !w.debug.shotAuto && "text-neutral-500")}
+          onClick={(e) => setShot(e, { shotAuto: !w.debug.shotAuto })}
+        >
+          auto
+        </button>
+      </Tip>
+    </div>
   );
   const slot = (index: number, opts: SlotOpts, children: React.ReactNode) => {
     menus[index] = opts.menu;

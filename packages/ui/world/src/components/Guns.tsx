@@ -1151,9 +1151,11 @@ export default function Guns() {
         const arm = state.arms.get(npc.key);
         const known = arm?.met?.get(on.key)?.outcome;
         if (known !== undefined) return known;
-        let decided: undefined | JshCli.ShotOutcome;
+        /** Shown and not on auto, the debug badge overrides `decide` */
+        const forced = w.debug?.hudDebugShown.includes("phaser") === true && w.debug.shotAuto !== true;
+        let decided = forced ? w.debug.forceShot : undefined;
         try {
-          decided = state.decide?.({ by: npc.key, npcKey: on.key, ray, part, kind: arm?.look?.kind ?? "phaser" });
+          decided ??= state.decide?.({ by: npc.key, npcKey: on.key, ray, part, kind: arm?.look?.kind ?? "phaser" });
         } catch (e) {
           console.warn("w.guns.decide threw", e);
         }

@@ -90,6 +90,8 @@ export type WorldSettings = {
   hudLayout: HudLayout;
   /** How every phaser shot at someone ends, from the hud's debug badge — see `Debug`'s `forceShot` */
   forceShot: JshCli.ShotOutcome;
+  /** Whether `w.guns.decide`, e.g. jsh `trauma`, decides shots in place of the debug badge — see `Debug`'s `shotAuto` */
+  shotAuto: boolean;
   /** Game time per real second, `0` to `2` — see `GameTime.setScale` */
   timeScale: number;
   /** Whether the menu shows its time scale slider, else only its number */
@@ -151,6 +153,7 @@ const defaultWorldSettings: WorldSettings = {
   hudDebugShown: [],
   hudLayout: isTouchDevice() ? "right" : "bar",
   forceShot: "hit",
+  shotAuto: false,
   timeScale: 1,
   timeSliderOpen: false,
   warningsOpen: false,
