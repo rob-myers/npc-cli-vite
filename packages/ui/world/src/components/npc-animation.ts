@@ -1037,9 +1037,13 @@ export class NpcAnimation {
     const kill = impact?.outcome === "kill";
     /** Radians they turn as they fall dead, to fit — see `fitDeath` */
     let [turn, slide] = [0, null as null | Geom.VectJson];
+    /** Falling straight off a seat, their body may lie under chairs and tables */
+    let under = false;
+    /** Fitted to the floor, its slide included — see `fitDeath` */
+    let fitted = false;
     if (key !== null && fittedDieClips.has(key)) {
-      [key, turn, slide] = fitDeath(this, key, impact?.dir);
-      if (Math.random() < 0.5) key = mirrorOf.get(key) ?? key; // either way round
+      [key, turn, slide, under] = fitDeath(this, key, impact?.dir);
+      fitted = true;
       if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
       else if (robotic(this.npc)) key = deathConfig.robotDie[key] ?? key;
     } else if (key === deathConfig.sitDie) {
@@ -1072,7 +1076,7 @@ export class NpcAnimation {
       if (kill && impact !== undefined) pushSlump(this, impact.dir); // dead in a seat, as the shot pushed them
       this.settle = null;
       takeClutch(this.clutch, this, impact);
-      if (dieClips.has(key)) startFall(this, turn, slide);
+      if (dieClips.has(key)) startFall(this, turn, slide, under, fitted);
     } else if (dead || this.eyes.look === "scared" || this.fall != null) {
       this.dead = false;
       this.setEyes("open");
