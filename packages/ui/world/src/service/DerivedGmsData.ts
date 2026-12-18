@@ -197,19 +197,7 @@ export default class DerivedGmsData {
    * Lookup pixel in geomorph room hit canvas.
    */
   findRoomIdContaining(gm: Geomorph.Layout, localPoint: Geom.VectJson, includeDoors = true): null | number {
-    const ct = this.byKey[gm.key].roomHitCt;
-
-    const scale = roomHitTextureScaleDown * worldToCanvas;
-    const { data } = ct.getImageData(
-      // transform to canvas coords
-      (localPoint.x - gm.bounds.x) * scale,
-      (localPoint.y - gm.bounds.y) * scale,
-      1,
-      1,
-      { colorSpace: "srgb" },
-    );
-
-    const decoded = gmHitUtil.decode(data);
+    const decoded = this.hitAt(gm, localPoint);
 
     if (decoded === null) {
       return null;
@@ -232,6 +220,14 @@ export default class DerivedGmsData {
       }
     }
     return null;
+  }
+
+  /** What the room-hit canvas holds at `localPoint`: a room, door or window with its id, else `null`, e.g. a wall */
+  hitAt(gm: Geomorph.Layout, localPoint: Geom.VectJson) {
+    const ct = this.byKey[gm.key].roomHitCt;
+    const scale = roomHitTextureScaleDown * worldToCanvas;
+    const [x, y] = [(localPoint.x - gm.bounds.x) * scale, (localPoint.y - gm.bounds.y) * scale];
+    return gmHitUtil.decode(ct.getImageData(x, y, 1, 1, { colorSpace: "srgb" }).data);
   }
 }
 
