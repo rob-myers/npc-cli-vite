@@ -218,12 +218,24 @@ export function startRise(anim: NpcAnimation) {
   anim.dead = false;
   anim.setEyes("open");
   const start = new THREE.Vector2(npc.position.x, npc.position.z);
-  const near = anim.w.npc.getClosestPoly(npc.point, 0.5);
+  // they ease onto the navmesh as they rise, from however far off it they lie, e.g. under a chair
+  const close = anim.w.npc.getClosestPoly(npc.point, 0.5);
+  const near = close.success ? close : anim.w.npc.getClosestPoly(npc.point, 4);
   const shift = near.success
     ? new THREE.Vector2(near.position[0] - start.x, near.position[2] - start.y)
     : new THREE.Vector2();
   // as `tickFall` left it: the mixer writes the root only once it moves
-  Object.assign(f, { start, from: null, shift, ry: npc.rotation.y, turn: 0, wrote: root.position.clone(), begin: 0 });
+  // on the floor already: a fall off a seat eased down from its height, but getting up starts from the floor
+  Object.assign(f, {
+    start,
+    from: null,
+    shift,
+    ry: npc.rotation.y,
+    turn: 0,
+    wrote: root.position.clone(),
+    fromY: 0,
+    begin: 0,
+  });
   // come round from a fall on a corpse, they rise only as far as sitting — see `anim.sitUp`
   f.rising = { key, hold: end.sub(root.position), sitUp: anim.attack.downed?.sitUp };
   const up = (anim.hurt = { key, secs: 0, next: null, rate: clearing === null ? 1 : 0 });
