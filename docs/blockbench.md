@@ -41,7 +41,7 @@ The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it 
 ## A new clip
 
 1. Make it in Blockbench and export, as above. Name it as the World will, e.g. `talk_left`, without Blockbench's `animation.` prefix.
-2. Add it to `fromAnimationClipKey` in `const.npc.ts`, and to the fade table below it (`{}` for the default fade).
+2. Add it to `fromAnimationClipKey` in `const.npc.ts`, and to the fade table below it (`{}` for the default fade). One played once, e.g. a spring off a seat, also goes in `onceClips` (`npc-animation.ts`), else it loops and its first frame flashes as it ends.
 3. An upper clip over one arm, e.g. `point` or `talk_left`, is posed by jsh `pose rob as:talk_left` once it is in `poseConfig.poses`, with its arm (`side`) and the clip it draws in to near others (`avoid`, else `null`). `sit` and `lie` override both for those postures. Only a right arm's pose aims at whom it is `at`: once by `pose`, followed by `aim … with:hand`. The phaser's own clips are its `aim` entry, read by `Guns` (`aimClips`).
 4. A clip that mirrors another, e.g. a left-handed take, is not made in Blockbench. It goes in `fromAnimationClipKey` and the fade table as usual, and in `mirroredClips` by the clip it mirrors (see Mirrored clips).
 
@@ -115,19 +115,30 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 
 `sit_toilet_upright` is `sit_toilet` with its back straight and head level, hands on the thighs: the same legs, seat and breath. jsh `dodgem` plays it whilst someone stands close before them (`docs/dodgem.md`).
 
+## Tucked falls and the collapse
+
+- `die_back_tucked`, `die_forward_tucked` (1.375s), `die_side_tucked` (1.2s): each fall with its arms drawn in, a narrower body for tight spots (`deathConfig.tucked`). Each ends as its fall does, so it gets up the same way. Mirrored at load.
+- `die_collapse`: 1.65s, killed whilst sinking (`deathConfig.sinkDie`). They fold where they stand, the head lolled.
+
 ## Off a seat
 
 Each starts from `sit`'s first frame. The World glides them off the seat as each plays (`npc-spring-up.ts`), so the feet stay roughly planted. Their posture is `stand` (`postureOf`).
 
 - `sit_spring_up`: 0.45s to `breathe`'s first frame. A lean and push off the seat, the feet drawn under, then the hips rising over them. Getting up (jsh `act stand`).
+- `sit_knock_back`: 0.5s to `crouch_half`'s first frame. Jolted back, the legs lifting, then swinging down under the body as it rises off the back of the seat into a crouch. Carried back without turning (`knockBack`), so killed sat with little room behind they fall from the crouch.
 - `sit_spring_off`: 0.4s to `crouch_half`'s first frame. A lean and a low lunge off the seat, the knees out. Shot off it (jsh `trauma`).
 - `sit_die_back`: 0.83s to `die_back`'s last frame, a death, quick as a real fall. A jolt back, then over backwards off the seat, the legs rising, landing on the back. Seats have no backs, only tops, so nothing is passed through. Its mirror is made at load. Its posture is `stand` too.
+- `sit_die_forward`: 1.375s to `die_forward`'s last frame. Forward off the seat, landing on the front. Its mirror is made at load.
+- A seat topple keeps the body above the floor under the seat: in the clip, 8.2px (a 0.41m seat) below the seated root. Lower, the World cannot keep it out of the floor (`floorLift`). Measure it by the lowest corner of the feet and shins over the clip, as posed in Blockbench.
+- `sit_die_side`: 1.2s to `die_side`'s last frame. Sideways off the seat to their left, landing on the side. Its mirror, to the right, is made at load.
 
 ## Robots
 
 A robot's death and get-up, each mirrored at load. Their keys are linear, so the joints read as locked.
 
 - `robot_die_back`, `robot_die_forward`: 1.625s from `breathe`'s first frame to `die_back`'s or `die_forward`'s last. A jolt, the joints locking with a tremble, then a stiff topple pivoting at the heels (forward, after one stiff step), a clank with a rebound, one twitch, and slack.
+- `robot_sit_die_back` (0.83s), `robot_sit_die_forward` (1.375s), `robot_sit_die_side` (1.2s): the seated topples, stiff, from `sit`'s first frame to the landing of `die_back`, `die_forward` or `die_side`.
+- `robot_sit_pacified`: 3s, held: a robot dead in its seat with no room to topple.
 - `robot_get_up_back`, `robot_get_up_forward`: 2.5s from that death's last frame to `breathe`'s first. Still, two boot jolts, the body locked straight, then a rigid swing up about the heels, overshooting a little, and a look either way.
 
 ## Mirrored clips
