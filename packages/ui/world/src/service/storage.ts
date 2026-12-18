@@ -76,6 +76,8 @@ export type WorldSettings = {
   spotsShown: boolean;
   /** Whether the paths navcat planned are drawn — see `Navpaths` */
   navpathsShown: boolean;
+  /** Whether lying bodies' hulls are drawn — see `Falls` */
+  fallsShown: boolean;
   /** Whether the floor's debug grid is drawn — see `Debug`'s `gridShown` */
   gridShown: boolean;
   /** DEV: lazy clips never load, as before `current-lazy.glb` does — see `NPCs`' `suppressLazyClips` */
@@ -142,6 +144,7 @@ const defaultWorldSettings: WorldSettings = {
   contextMenu: true,
   spotsShown: false,
   navpathsShown: false,
+  fallsShown: false,
   gridShown: false,
   suppressLazyClips: false,
   statsShown: import.meta.env.DEV,
