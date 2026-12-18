@@ -6,7 +6,7 @@ import { type Blockers, headsClear, hullBlocker, lieRoom, nearBlockers } from ".
 import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
-import { removeCorpseCollider } from "./npc-over-body";
+import { type BodyHull, markDoorways, removeCorpseCollider } from "./npc-over-body";
 
 /**
  * A fall that fits, else one after a stagger to where it does. Else one over the living alone, who make way.
@@ -131,6 +131,16 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted }: Fa
   const from = hipsOffset(anim, hips, new THREE.Vector2());
   const fromY = npc.position.y; // off a seat, eased down to the floor
   anim.fall = { start, from, shift, hips, ry, turn, wrote: new THREE.Vector3(Number.NaN), fromY };
+  markDoorways(anim, landingBody(anim)); // so no door shuts on them as they fall
+}
+
+/** Where their body will lie, as fitted, measured at load — see `footprintsOf` */
+function landingBody(anim: NpcAnimation): null | BodyHull {
+  const { fall: f, hurt, npc } = anim;
+  const footprint = f == null || hurt === null ? undefined : anim.w.npc.footprints[hurt.key];
+  if (f == null || footprint === undefined) return null;
+  const hull = footprint.hull.map(({ x, y }) => ({ x: x * npc.widthScale, y: y * npc.widthScale }));
+  return { x: f.start.x + f.shift.x, z: f.start.y + f.shift.y, ry: f.ry + f.turn, hull };
 }
 
 /**

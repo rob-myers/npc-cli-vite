@@ -107,7 +107,13 @@ export function bodyCollider(
 }
 
 /** Whether a corpse's body crosses the strip `length` along `way` from `from`, `half` either side of it */
-export function bodyCrosses(body: CorpseBody, from: Geom.VectJson, way: Geom.VectJson, length: number, half: number) {
+export function bodyCrosses(
+  body: Pick<CorpseBody, "x" | "z" | "ry"> & { hull: Geom.VectJson[] },
+  from: Geom.VectJson,
+  way: Geom.VectJson,
+  length: number,
+  half: number,
+) {
   const [c, s] = [Math.cos(body.ry), Math.sin(body.ry)];
   /** The hull along `way` then across it, from `from` */
   const hull = body.hull.map((v) => {

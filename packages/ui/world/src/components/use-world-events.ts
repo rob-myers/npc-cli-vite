@@ -239,11 +239,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const doors = state.npcToDoors[npcKey];
         if (doors === undefined) return;
         delete state.npcToDoors[npcKey];
-        const gdKeys = new Set(doors.nearby);
+        const gdKeys = new Set([...doors.nearby, ...doors.lying]);
         if (doors.inside !== null) gdKeys.add(doors.inside);
         for (const gdKey of gdKeys) {
           state.doorToNpcs[gdKey]?.nearby.delete(npcKey);
           state.doorToNpcs[gdKey]?.inside.delete(npcKey);
+          state.doorToNpcs[gdKey]?.lying.delete(npcKey);
           if (w.door.byKey[gdKey]?.open === true) state.tryCloseDoor(gdKey);
         }
       },
@@ -933,13 +934,24 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         switch (e.key) {
           case "enter-collider": {
             if (e.type === "nearby") {
-              (state.doorToNpcs[e.meta.gdKey] ??= { inside: new Set(), nearby: new Set() }).nearby.add(npc.key);
-              (state.npcToDoors[e.npcKey] ??= { inside: null, nearby: new Set() }).nearby.add(e.meta.gdKey);
+              (state.doorToNpcs[e.meta.gdKey] ??= {
+                inside: new Set(),
+                nearby: new Set(),
+                lying: new Set(),
+              }).nearby.add(npc.key);
+              (state.npcToDoors[e.npcKey] ??= { inside: null, nearby: new Set(), lying: new Set() }).nearby.add(
+                e.meta.gdKey,
+              );
               if ((npc.heightScale ?? 1) > doorwayDuck.heightScale) state.doorwayWatched.add(npc.key);
             }
             if (e.type === "inside") {
-              (state.doorToNpcs[e.meta.gdKey] ??= { inside: new Set(), nearby: new Set() }).inside.add(npc.key);
-              (state.npcToDoors[e.npcKey] ??= { inside: null, nearby: new Set() }).inside = e.meta.gdKey;
+              (state.doorToNpcs[e.meta.gdKey] ??= {
+                inside: new Set(),
+                nearby: new Set(),
+                lying: new Set(),
+              }).inside.add(npc.key);
+              (state.npcToDoors[e.npcKey] ??= { inside: null, nearby: new Set(), lying: new Set() }).inside =
+                e.meta.gdKey;
               state.trackDoorway(npc.key, e.meta.gdKey);
             }
             // over a corpse, not their own body, or an item on the floor
@@ -1953,6 +1965,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         }
         // clear if closed or no npc "inside" collider
         opts.clear ??= door.open === false || !(state.doorToNpcs[gdKey]?.inside.size > 0);
+        if (door.open === true && state.doorToNpcs[gdKey]?.lying.size > 0) opts.clear = false; // never shut on a fallen body
 
         // patched navcat to use 4 corners to ensure path intersects door
         // 🚧 maybe unnecessary now we use `door.innerSegs`
@@ -2202,12 +2215,22 @@ export type State = {
   setBooted(): void;
   /** Doable to the npc using it or null */
   doorOpen: { [gmDoorKey: Geomorph.GmDoorKey]: boolean | undefined };
-  doorToNpcs: { [gmDoorKey: Geomorph.GmDoorKey]: { nearby: Set<string>; inside: Set<string> } };
+  /** Who is near each door, in its doorway, or lies across it fallen — see `markDoorways` */
+  doorToNpcs: {
+    [gmDoorKey: Geomorph.GmDoorKey]: { nearby: Set<string>; inside: Set<string>; lying: Set<string> };
+  };
   externalNpcs: Set<string>;
   npcToAccess: { [npcKey: string]: { [gdKey: string]: boolean } };
   /** Npcs whose skin's `allAccess` meta opens any door bar a sealed one, e.g. scp-096 */
   npcAllAccess: Set<string>;
-  npcToDoors: { [npcKey: string]: { inside: null | Geomorph.GmDoorKey; nearby: Set<Geomorph.GmDoorKey> } };
+  /** The doors each npc is near, in the doorway of, or lies across fallen — see `markDoorways` */
+  npcToDoors: {
+    [npcKey: string]: {
+      inside: null | Geomorph.GmDoorKey;
+      nearby: Set<Geomorph.GmDoorKey>;
+      lying: Set<Geomorph.GmDoorKey>;
+    };
+  };
   /** Takes them off every door's lists, as their exit colliders would, and lets those doors close */
   forgetNpcAtDoors(npcKey: string): void;
   /** How skin `skinKey` looks, for an npc to `morph` into. No npc need wear it — see `npc-morph` */

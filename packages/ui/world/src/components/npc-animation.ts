@@ -68,7 +68,14 @@ import {
 } from "./npc-fall";
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
 import { newLean, tickLean } from "./npc-lean";
-import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
+import {
+  liftOverBody,
+  markDoorways,
+  newOverBody,
+  removeCorpseCollider,
+  tickOverBody,
+  undoOverBody,
+} from "./npc-over-body";
 import { centreHeld, tickHeld } from "./npc-pair";
 import { pushSlump, type Slump, tickSlump, undoSlump } from "./npc-slump";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
@@ -585,6 +592,7 @@ export class NpcAnimation {
   /** Off the floor: their corpse's collider gone, the rise's hold let go, back in the crowd on the nearest poly if any */
   leaveFall(snap: boolean) {
     removeCorpseCollider(this);
+    markDoorways(this, null);
     finishRise(this, snap);
     this.fall = null;
     const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
@@ -629,6 +637,7 @@ export class NpcAnimation {
       // a rect sensor round their body as it lies
       this.fall.body = bodyOf(this.npc);
       if (this.fall.body !== null) this.w.physics.worker.postMessage(corpseCollider(this.npc.key, this.fall.body));
+      markDoorways(this, this.fall.body); // where it lies, not where it was to
     }
   }
 

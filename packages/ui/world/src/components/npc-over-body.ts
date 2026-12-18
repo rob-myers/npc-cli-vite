@@ -1,6 +1,6 @@
 import * as THREE from "three/webgpu";
 import { corpseConfig, stepFlinchConfig } from "../const.npc";
-import { type CorpseBody, corpseParts, toBody, upRamp } from "../service/corpse-body";
+import { bodyCrosses, type CorpseBody, corpseParts, toBody, upRamp } from "../service/corpse-body";
 import { bodyPart } from "../service/gun-beam";
 import { corpseColliderKey } from "../service/physics-bijection";
 import type { NpcAnimation } from "./npc-animation";
@@ -356,3 +356,38 @@ const around = [
   [0, -corpseConfig.fill],
 ];
 const xAxis = new THREE.Vector3(1, 0, 0);
+
+/**
+ * Marks the doorways `body` lies across, so none shuts on them: their room's doors, and those doors' partners.
+ * Without a body, unmarks them — see `toggleDoor`
+ */
+export function markDoorways(anim: NpcAnimation, body: null | BodyHull) {
+  const { npc, w } = anim;
+  const { doorToNpcs, npcToDoors } = w.e;
+  for (const gdKey of npcToDoors[npc.key]?.lying ?? []) doorToNpcs[gdKey]?.lying.delete(npc.key);
+  npcToDoors[npc.key]?.lying.clear();
+  for (const gdKey of body === null ? [] : doorwaysUnder(w, npc.key, body)) {
+    (doorToNpcs[gdKey] ??= { inside: new Set(), nearby: new Set(), lying: new Set() }).lying.add(npc.key);
+    (npcToDoors[npc.key] ??= { inside: null, nearby: new Set(), lying: new Set() }).lying.add(gdKey);
+  }
+}
+
+/** The doors of `npcKey`'s room whose doorway `body` lies across, and their partners */
+function doorwaysUnder(w: NpcAnimation["w"], npcKey: string, body: BodyHull) {
+  const room = w.npc.npcToRoom.get(npcKey);
+  if (room === undefined) return [];
+  return w.gms[room.gmId].doors.flatMap(({ roomIds }, doorId) => {
+    const door = w.door.byKey[`g${room.gmId}d${doorId}`];
+    if (door === undefined || roomIds.includes(room.roomId) === false) return [];
+    const { src, dst } = door;
+    const length = Math.hypot(dst.x - src.x, dst.y - src.y);
+    const way = { x: (dst.x - src.x) / length, y: (dst.y - src.y) / length };
+    return bodyCrosses(body, src, way, length, doorwayHalf) ? [door.gdKey, ...door.partners] : [];
+  });
+}
+
+/** Metres either side of a door's line a body must keep clear of for it to shut */
+const doorwayHalf = 0.1;
+
+/** A body's hull where it lies — see `CorpseBody` */
+export type BodyHull = Pick<CorpseBody, "x" | "z" | "ry"> & { hull: Geom.VectJson[] };
