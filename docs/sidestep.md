@@ -184,7 +184,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 ## Config and its SkipNet pane
 
-- `sidestep` shows `SidestepDebug` (`sidestep-debug.tsx`) as the **sidestep** tab of SkipNet's **avoidance** window (`addAvoidance`, `docs/skip-net.md`), beside `separate`'s. It is one column, as wide as its widest row, both pickers stretched to it:
+- `sidestep` shows `SidestepDebug` (`sidestep-debug.tsx`) as the **sidestep** tab of SkipNet's **protocols** window (`addProtocol`, `docs/skip-net.md`), beside the others'. It is one column, as wide as its widest row, both pickers stretched to it:
   - a picker of the kind every npc tries next: `aside`, `turn`, `shuffle`, `back`, `wall`, `doorway`, `stand`;
   - a number field for each of that kind's tuning, e.g. `wall`'s `reach`. Its keys stay out of the World, and Enter gives the World the keys back;
   - a picker of that kind's `else` (`orElse`), then the else kind's own fields. `stand` has none;

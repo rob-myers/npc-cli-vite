@@ -5,10 +5,10 @@ import { listOf, warn } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
-import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
+import { addProtocol, removeProtocol } from "./protocols";
 import { bendVia, cornerPast, lengthOf, radiusOf } from "./redirect";
 import {
   type SidestepBack,
@@ -85,7 +85,7 @@ export async function* sidestep(ct: JshCli.RunArg) {
 function off(w: JshCli.WorldState) {
   w.e.keyedListener.delete("sidestep");
   w.e.keyedTick.delete("sidestep");
-  removeAvoidance(w, "sidestep");
+  removeProtocol(w, "sidestep");
   watcher = null;
   w.npc.fold = true;
   endDebug?.();
@@ -198,7 +198,7 @@ function watchWalkers(w: JshCli.WorldState) {
     },
     remove: (npcKey) => void sidestepRules.get().delete(npcKey),
   };
-  addAvoidance(w, {
+  addProtocol(w, {
     key: "sidestep",
     title: "sidestep: how idle npcs make way for walkers, and walkers bend round them",
     Component: () =>

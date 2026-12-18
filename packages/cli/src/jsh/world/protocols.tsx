@@ -2,21 +2,21 @@ import { cn, tw } from "@npc-cli/util";
 import { type ComponentType, createElement, useState, useSyncExternalStore } from "react";
 
 /**
- * Shows `part`, one command's pane, in the World's **avoidance** SkipNet window, mounting it if need be.
+ * Shows `part`, one command's pane, in the World's **protocols** SkipNet window, mounting it if need be.
  * Each command adds its own whilst on, e.g. jsh `sidestep`, `separate`
  */
-export function addAvoidance(w: JshCli.WorldState, part: AvoidancePart) {
+export function addProtocol(w: JshCli.WorldState, part: ProtocolPart) {
   const store = storeOf(w);
   store.set(order.flatMap((key) => (key === part.key ? [part] : store.parts.filter((x) => x.key === key))));
   // its Component is the same each time, so the window stays mounted: only its tabs change
-  w.skipNet?.add({ key: avoidanceKey, title: "avoidance", Component: store.Component });
+  w.skipNet?.add({ key: protocolsKey, title: "protocols", Component: store.Component });
 }
 
-/** Takes `key`'s pane out of the avoidance window, removing the window once none is left */
-export function removeAvoidance(w: JshCli.WorldState, key: AvoidancePart["key"]) {
+/** Takes `key`'s pane out of the window, removing the window once none is left */
+export function removeProtocol(w: JshCli.WorldState, key: ProtocolPart["key"]) {
   const store = storeOf(w);
   store.set(store.parts.filter((x) => x.key !== key));
-  if (store.parts.length === 0) w.skipNet?.remove(avoidanceKey);
+  if (store.parts.length === 0) w.skipNet?.remove(protocolsKey);
 }
 
 /** The World's panes shown, which its window subscribes to */
@@ -34,14 +34,14 @@ function storeOf(w: JshCli.WorldState) {
       listeners.add(fn);
       return () => void listeners.delete(fn);
     },
-    Component: () => createElement(AvoidancePane, { store: s }),
+    Component: () => createElement(ProtocolsPane, { store: s }),
   };
   byWorld.set(w, (store = s));
   return store;
 }
 
 /** A tab per command on, each showing its own pane */
-function AvoidancePane({ store }: { store: Store }) {
+function ProtocolsPane({ store }: { store: Store }) {
   const parts = useSyncExternalStore(store.subscribe, () => store.parts);
   const [tab, setTab] = useState(lastTab);
   const part = parts.find((x) => x.key === tab) ?? parts[0];
@@ -68,23 +68,23 @@ function AvoidancePane({ store }: { store: Store }) {
   );
 }
 
-/** One command's pane in the avoidance window */
-export type AvoidancePart = { key: "sidestep" | "separate"; title: string; Component: ComponentType };
+/** One command's pane in the window */
+export type ProtocolPart = { key: (typeof order)[number]; title: string; Component: ComponentType };
 
 /** A World's panes shown, replaced as a whole on each change, so a snapshot is stable */
 type Store = {
-  parts: AvoidancePart[];
-  set(parts: AvoidancePart[]): void;
+  parts: ProtocolPart[];
+  set(parts: ProtocolPart[]): void;
   subscribe(onChange: () => void): () => void;
-  /** The avoidance item's, one per World */
+  /** The item's, one per World */
   Component: ComponentType;
 };
 
 /** By World, the panes shown, so each command adds or removes its own */
 const byWorld = new WeakMap<JshCli.WorldState, Store>();
-/** The SkipNet item's key, as an article's `<Item itemKey="avoidance" />` takes it */
-const avoidanceKey = "avoidance";
-const order: AvoidancePart["key"][] = ["sidestep", "separate"];
+/** The SkipNet item's key, as an article's `<Item itemKey="protocols" />` takes it */
+const protocolsKey = "protocols";
+const order = ["sidestep", "separate"] as const;
 /** The tab last chosen, kept across remounts */
 let lastTab: string = order[0];
 

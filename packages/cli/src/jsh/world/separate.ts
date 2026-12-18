@@ -5,9 +5,9 @@ import { listOf } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
-import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
+import { addProtocol, removeProtocol } from "./protocols";
 import { bendVia, cornerPast, lengthOf, radiusOf, unit } from "./redirect";
 import {
   type HeadOnAct,
@@ -76,7 +76,7 @@ function start(w: JshCli.WorldState) {
   });
   // a respawn starts afresh, e.g. each `lockstep` run
   w.e.addKeyedListener(separateKey, (e) => e.key === "spawned" && forget(w, s, e.npcKey));
-  addAvoidance(w, {
+  addProtocol(w, {
     key: "separate",
     title: "separate: how walkers respond to head-ons and followers too close",
     Component: () =>
@@ -761,7 +761,7 @@ const lifted =
 function stop(w: JshCli.WorldState) {
   w.e.keyedTick.delete(separateKey);
   w.e.keyedListener.delete(separateKey);
-  removeAvoidance(w, "separate");
+  removeProtocol(w, "separate");
   endDebug?.();
   // everyone, as a hot reload loses whom it slowed
   for (const { agent } of Object.values(w.n)) if (agent !== null) agent.speedScale = 1;

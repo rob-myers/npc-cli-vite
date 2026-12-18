@@ -95,7 +95,7 @@ A head-on seen only a little ahead was seen late, e.g. one walker turning a corn
 Whatever the response, a wounded walker in any sighting straightens (`straighten`, `docs/combat.md`, Wounded), renewed each look, so they never lean into the other.
 
 
-Its pane, the **separate** tab of SkipNet's **avoidance** window (`separate-debug.tsx`, shown by `separate` or `separate on`, `addAvoidance`), sets how it responds to each kind of sighting, and the limits it watches by. A choice applies at once, and is saved at `/shared/separate`, so a re-run or a reload keeps it (`settingsOf`). jsh sets the same, e.g. `separate on head-on:yield who:key within:1.5 step:near back:home range:3`, refusing a key it lacks (`setSettings`). A head-on's response starts at `yield`, and too close's at `none`. The pane also counts each kind seen and acted on.
+Its pane, the **separate** tab of SkipNet's **protocols** window (`separate-debug.tsx`, shown by `separate` or `separate on`, `addProtocol`), sets how it responds to each kind of sighting, and the limits it watches by. A choice applies at once, and is saved at `/shared/separate`, so a re-run or a reload keeps it (`settingsOf`). jsh sets the same, e.g. `separate on head-on:yield who:key within:1.5 step:near back:home range:3`, refusing a key it lacks (`setSettings`). A head-on's response starts at `yield`, and too close's at `none`. The pane also counts each kind seen and acted on.
 
 ![a head-on: how separate responds](separate/headon-response.svg)
 
