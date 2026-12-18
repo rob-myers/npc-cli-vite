@@ -309,7 +309,7 @@ turn eases too (`headTurn`), so it glides.
 | --- | --- | --- |
 | `hit` | lands on the part | see [What a hit does](#what-a-hit-does): they recover after |
 | `wounded` | lands on the part | a hit that leaves them wounded: see [Wounded](#wounded) |
-| `down` | lands on the part | a hit that puts them down, collapsed or pacified |
+| `pacified` | lands on the part | a hit that subdues them, collapsed or pacified |
 | `decked` | lands on the part | knocked over as a kill, alive, up after `rise`: see [Trauma](#trauma) |
 | `koed` | lands on the part | knocked over as a kill, alive, out cold until revived |
 | `ghost` | passes through them, once they are a stipple | see [Ghost](#ghost) |
@@ -366,7 +366,7 @@ w.guns.decide = null; // stop deciding
 **The debug badge** (`w.debug.forceShot`) decides whatever `decide` leaves.
 
 - It shows on the phaser slot whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World).
-- A click cycles it through `hit`, `wounded`, `down`, `decked`, `koed`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
+- A click cycles it through `hit`, `wounded`, `pacified`, `decked`, `koed`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
 
 ## Trauma
 
@@ -461,7 +461,7 @@ Once the beam reaches them and no shield or obstacle stops it, `w.npc.hit` react
 
 **Obstacles.** The beam's cast runs from the muzzle at full aim to the part (`arm.sight`). Each tick it stops where it first meets one: at its side, or down through its top or up through its underside (`acrossStop`). Nothing within `partDepth` of the part's middle stops it, e.g. a thigh on its seat. Stopped, it never lands.
 
-No pain clip plays: a `down` goes straight into what it puts them in (`hitClipFor`, by `hitConfig.next`), fading in over `holdFadeSecs`. The part locked on to and whether they stand, sit or lie decide which:
+No pain clip plays: a `pacified` goes straight into what it puts them in (`hitClipFor`, by `hitConfig.next`), fading in over `holdFadeSecs`. The part locked on to and whether they stand, sit or lie decide which:
 
 | part | put down |
 | --- | --- |
@@ -476,7 +476,7 @@ No pain clip plays: a `down` goes straight into what it puts them in (`hitClipFo
 - Pacified or collapsed lasts until released: `pose npc-0 as:breathe`, or `as:sit` / `as:lie`.
 - Whilst hurt (`anim.hurt`) they can do nothing. A move under way is stopped (it rejects with `hit`), and `move`, `look` and arming are refused.
 - A shove (`w.e.move`'s `shove`, e.g. jsh `sidestep`) still moves one pacified, or one collapsed. Collapsed, they scoot back-first in `collapsed_drag` (`anim.dragged`), at `dragConfig.speed`, turning as they go.
-- A `down` on someone already pacified or collapsed leaves them as they were.
+- A `pacified` on someone already pacified or collapsed leaves them as they were.
   - On one collapsed, a stood clip never plays (`hitDown`), a head shot's included: they stay down, jolted, a hand on the new wound.
   - A head shot on someone pacified has no effect, nor does the label, or no part.
 

@@ -1124,7 +1124,7 @@ export default function Guns() {
         w.r3f?.invalidate();
       },
       land(npc, dst, part, outcome, at, from) {
-        const hits = outcome === "hit" || outcome === "wounded" || outcome === "down" || fells(outcome);
+        const hits = outcome === "hit" || outcome === "wounded" || outcome === "pacified" || fells(outcome);
         const push = gunForce[state.lookOf(npc.key).kind].stagger;
         if (hits) void w.e.takeHit(dst.key, part, { at, from, outcome, push, by: npc.key });
         // armour blunts it: half the stagger

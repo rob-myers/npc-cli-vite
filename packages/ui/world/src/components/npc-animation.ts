@@ -572,7 +572,7 @@ export class NpcAnimation {
     const posture = postureOf(clipKeyOf(this.idleClip));
     /** Held down already, e.g. collapsed: they stay so, rather than sink again */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
-    const sink = outcome === "down" && posture === "stand" && region === "torso" && held === false;
+    const sink = outcome === "pacified" && posture === "stand" && region === "torso" && held === false;
     if (fells(outcome)) return this.deathOf(part, dir).key;
     if (sink) return hitConfig.sink;
     return (hitConfig.next[hitConfig.clips[posture][region]] ?? null) as null | AnimationClipKey; // no pain clip first
@@ -1081,7 +1081,7 @@ export class NpcAnimation {
     if (key !== null && held === "collapsed" && postureOf(key) === "stand") return this.hitDown(impact);
     const changed = key !== (this.hurt?.key ?? null);
     /** Put down: collapsed or pacified after, as `hitConfig.next`. Else they recover. A clip set by hand always is */
-    const down = impact === undefined || impact.outcome === "down";
+    const down = impact === undefined || impact.outcome === "pacified";
     /** What follows the clip: killed, the dead pose. One pacified stays so, whatever else hits them */
     const next = kill
       ? key !== null && dieClips.has(key)
@@ -2488,7 +2488,7 @@ export type HitImpact = {
 };
 
 /** A shot that hits: they recover, are put down, or die */
-export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "wounded" | "down" | "decked" | "koed" | "kill">;
+export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "wounded" | "pacified" | "decked" | "koed" | "kill">;
 
 /** A bone, the pose's rotation of it, ours as last written, and where a swap set out from — see `tickUpper` */
 type UpperBone = { bone: THREE.Object3D; base: THREE.Quaternion; written: THREE.Quaternion; from: THREE.Quaternion };

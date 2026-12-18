@@ -447,7 +447,7 @@ export const doorConfig = {
 export const shotOutcomes: JshCli.ShotOutcome[] = [
   "hit",
   "wounded",
-  "down",
+  "pacified",
   "decked",
   "koed",
   "ghost",

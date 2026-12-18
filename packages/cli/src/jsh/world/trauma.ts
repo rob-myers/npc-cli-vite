@@ -108,6 +108,9 @@ function whereOf(w: JshCli.WorldState, npc: JshCli.Npc, part: null | string, ene
   return headSkinsOf(npc).some((skinKey) => stopsShot(w, skinKey, energy)) ? "helmet" : "head";
 }
 
+/** `rules`' entries whose outcome is still one */
+const validOf = (rules?: Partial<Record<Where, string>>) =>
+  Object.fromEntries(Object.entries(rules ?? {}).filter(([, outcome]) => shotOutcomes.includes(outcome as never)));
 const isSoldier = (w: JshCli.WorldState, skinKey: string) => settings.soldiers.includes(prefixOf(w, skinKey));
 /** Whether skin `skinKey`'s helmet stops the shot: a robot's stops no energy */
 const stopsShot = (w: JshCli.WorldState, skinKey: string, energy: boolean) =>
@@ -118,7 +121,8 @@ function settingsOf(): TraumaSettings {
   const saved = sharedFolder.trauma as undefined | Partial<TraumaSettings>;
   const out: TraumaSettings = {
     rules: Object.fromEntries(
-      whos.map((who) => [who, { ...defaults.rules[who], ...saved?.rules?.[who] }]),
+      // a saved outcome since renamed or dropped reverts to its default
+      whos.map((who) => [who, { ...defaults.rules[who], ...validOf(saved?.rules?.[who]) }]),
     ) as TraumaSettings["rules"],
     soldiers: saved?.soldiers ?? [...defaults.soldiers],
     energy: saved?.energy ?? [...defaults.energy],

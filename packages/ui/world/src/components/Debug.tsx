@@ -7,7 +7,7 @@ import { createNavMeshHelper, type DebugObject as NavMeshHelperObject } from "na
 import { useContext, useEffect, useMemo } from "react";
 import { attribute, float, select, smoothstep, texture, uv, vec2 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import { sguToWorldScale } from "../const.env";
+import { sguToWorldScale, shotOutcomes } from "../const.env";
 import { createFloorGrid } from "../service/floor-grid";
 import { createArrowGeo, createXzQuad, embedXZMat4 } from "../service/geometry";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
@@ -68,7 +68,7 @@ export function Debug() {
       contextMenu: getWorldStore(w.key).read().contextMenu,
       hudDebugShown: getWorldStore(w.key).read().hudDebugShown,
       hudLayout: getWorldStore(w.key).read().hudLayout,
-      forceShot: getWorldStore(w.key).read().forceShot ?? "hit",
+      forceShot: shotOutcomes.find((outcome) => outcome === getWorldStore(w.key).read().forceShot) ?? "hit",
 
       physicsLines: new THREE.BufferGeometry(),
       physicsColliders: [] as (WW.PhysicDebugItem & { parsedKey: WW.PhysicsParsedBodyKey })[],

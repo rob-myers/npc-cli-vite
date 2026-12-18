@@ -475,7 +475,7 @@ async function knockDown(
  * they stumble, fall over out cold, then sit up into `collapsed`. `false` if they are not, e.g. not on one
  */
 export function knockOff(w: UseStateRef<WorldState>, npc: Npc, part: string, dir?: THREE.Vector3) {
-  const clip = npc.anim.hitClipFor(part, "down", dir);
+  const clip = npc.anim.hitClipFor(part, "pacified", dir);
   if (dir === undefined || clip !== hitConfig.sink || sinkClear(npc.anim, npc.point) || !canBeShoved(npc)) return false;
   const len = Math.hypot(dir.x, dir.z) || 1;
   const push = { x: dir.x / len, y: dir.z / len };
