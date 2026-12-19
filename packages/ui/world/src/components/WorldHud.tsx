@@ -455,7 +455,7 @@ export default function WorldHud() {
   const menus: Record<number, undefined | SlotMenuItem[]> = {};
 
   /**
-   * Debug: how every shot ends, cycled by a press, beside **auto**, which leaves it to `w.guns.decide`, e.g. jsh `trauma`.
+   * Debug: how every shot ends, cycled by a press (back with Shift), beside **auto**, which leaves it to `w.guns.decide`, e.g. jsh `trauma`.
    * Over the phaser's slot in a bar, below it in a column, where slots stack tight
    */
   /** Sets and saves the debug badge's choice */
@@ -473,7 +473,7 @@ export default function WorldHud() {
         column ? "pointer-events-auto -mt-2 mb-1 self-center" : "absolute bottom-0.5 left-1/2 -translate-x-1/2",
       )}
     >
-      <Tip content="debug: how every shot ends" side={tipSide}>
+      <Tip content="debug: how every shot ends. Shift goes back" side={tipSide}>
         <button
           type="button"
           tabIndex={-1}
@@ -481,7 +481,7 @@ export default function WorldHud() {
           onClick={(e) =>
             // on auto, a press takes over again at what it showed
             setShot(e, {
-              forceShot: w.debug.shotAuto ? w.debug.forceShot : cycle(shotOutcomes, w.debug.forceShot),
+              forceShot: w.debug.shotAuto ? w.debug.forceShot : cycle(shotOutcomes, w.debug.forceShot, e.shiftKey),
               shotAuto: false,
             })
           }
@@ -1854,9 +1854,10 @@ function withCode(text: string) {
   );
 }
 
-/** The next of `list` after `value`, else its first */
-function cycle<T>(list: readonly T[], value: T): T {
-  return list[(list.indexOf(value) + 1) % list.length];
+/** The next of `list` after `value`, or with `back` the one before, else its first */
+function cycle<T>(list: readonly T[], value: T, back = false): T {
+  const i = list.indexOf(value);
+  return list[i === -1 ? 0 : (i + (back ? list.length - 1 : 1)) % list.length];
 }
 
 const debugColors = [defaultLook.color, "#4cf", "lime", "magenta", "gold", "white"];
