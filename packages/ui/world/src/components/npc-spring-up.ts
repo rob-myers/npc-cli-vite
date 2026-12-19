@@ -118,8 +118,8 @@ async function springHit(
     const fall = knocked && fells(impact.outcome) ? fallAt(npc.anim, at, dir) : undefined;
     if (fall === null) return null; // they die sat
     flinch(npc.anim, part, impact.at, dir, fells(impact.outcome) ? killFlinchConfig : hitFlinchConfig); // as the shot lands
-    // knocked back hurt, they look it: hunched, a hand to the wound
-    if (knocked && part !== null && impact.outcome !== "hit")
+    // knocked back killed, they look hurt as they go: hunched, a hand to the wound
+    if (knocked && part !== null && impact.outcome === "kill")
       npc.anim.setWounded({ part, at: impact.at.clone(), dir, outcome: "wounded" });
     const moved = await spring(w, npc, at, clip, maxTurn, way);
     if (moved === null) return null;
