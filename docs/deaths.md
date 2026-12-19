@@ -153,7 +153,7 @@ A fall must fit (`fitDeath`).
 - **Making way.** Whoever living stands where a body will lie steps out of its strip, quickly, to the nearer side
   (`anim.inTheWay`, `w.e.makeWayFor`), far enough that it passes beside them, the player too. Those by the same doors count
   (`atDoors`), so a body falling across a doorway clears whoever stands beyond it.
-  One who cannot move, e.g. hard pinned or hurt, stays put.
+  One who cannot move, e.g. hard pinned or hurt, stays put. One sat or lain at a doable is never in the way, so stays put too.
 
 ## Walking over a corpse
 

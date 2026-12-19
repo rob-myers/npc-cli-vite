@@ -103,6 +103,8 @@ function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, leng
   // and those by the doors they are by, so a body falling across a doorway clears whoever stands beyond it
   return near.atDoors(anim.npc.key, near.inReach(anim.npc.key, 0)).flatMap((other) => {
     if (other.anim.dead === true || other.anim.fall != null) return [];
+    const atDoable = typeof anim.w.npc.npcToDoable[other.key] === "string";
+    if (atDoable && other.anim.posture !== "stand") return []; // sat or lain, never in a body's way on the floor
     const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];
     const along = dx * way.x + dz * way.y;
     const across = dx * way.y - dz * way.x;
