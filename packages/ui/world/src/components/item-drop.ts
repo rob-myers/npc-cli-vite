@@ -94,6 +94,35 @@ function swappedAt(
 }
 
 /**
+ * Given a gun with no room for it, their gun in hand, `gun`, is put down at their feet at once, else with nowhere to
+ * put it taken away. Whether it was drawn and raised, so the new one takes its place as it was — see `drawInPlace`
+ */
+export function dropForSwap(w: UseStateRef<WorldState>, npcKey: string, gun: Geomorph.DecorDef) {
+  const npc = w.n?.[npcKey];
+  const was = { stowed: w.guns?.isStowed(npcKey) !== false, raised: w.guns?.isArmed(npcKey) === true };
+  w.guns?.disarm(npcKey);
+  if (npc === undefined || dropItem(w, npcKey, gun.key, { ...npc.point }) === false) {
+    const items = w.e.carried[npcKey]?.items ?? [];
+    items.splice(items.indexOf(gun), 1);
+  }
+  return was;
+}
+
+/** Their gun `decorKey` in hand in place of one put down for it, drawn and raised as that was — see `dropForSwap` */
+export function drawInPlace(
+  w: UseStateRef<WorldState>,
+  npcKey: string,
+  decorKey: string,
+  was: ReturnType<typeof dropForSwap>,
+) {
+  w.e.setHand(npcKey, decorKey);
+  if (was.stowed || w.guns === undefined) return;
+  const raise = was.raised ? () => w.guns.arm(npcKey) : undefined;
+  if (w.guns.isStowed(npcKey)) w.guns.unstow(npcKey, raise);
+  else raise?.(); // in hand already, lowered
+}
+
+/**
  * Starts putting an item of theirs (by its key, or the first of a kind) down, or revokes `psi`. `false` with nowhere it fits.
  * Given `at`, it is let go of at once, on the floor nearest there, a gun lying `at.lie`
  */

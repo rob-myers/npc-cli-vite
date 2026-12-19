@@ -447,7 +447,6 @@ export function give(
       if (name === "laser") w.npcFocus.setLaser(npcKey, true);
       else if (isGunKind(name) && w.e.hasItem(npcKey, name))
         continue; // theirs is kept, maybe restyled
-      else if (isGunKind(name) && swapGun(w, npcKey, name)) continue;
       else if (name !== "psi" && inventoryConfig.kinds.includes(name as ItemKind) === false)
         throw Error(`unknown item: ${name}`);
       else if (w.e.giveItem(npcKey, name as ItemKind) === false) throw Error(`${npcKey} has no room for ${name}`);
@@ -489,20 +488,6 @@ function ammoOf(name: string | number): null | AmmoKind {
 /** Throws unless they carry a gun */
 function needGun(w: JshCli.WorldState, npcKey: string) {
   if (w.e.gunOf(npcKey) === undefined) throw Error(`${npcKey} carries no gun: give phaser to:${npcKey}`);
-}
-
-/** With no room for another, the gun in hand is taken away outright for one of `kind`. `false` if there is room, or none */
-function swapGun(w: JshCli.WorldState, npcKey: string, kind: ItemKind) {
-  const had = w.e.gunOf(npcKey);
-  if (had === undefined || w.e.hasRoomFor(npcKey, kind)) return false;
-  const [stowed, raised] = [w.guns.isStowed(npcKey), w.guns.isArmed(npcKey)];
-  const items = w.e.carried[npcKey]?.items ?? [];
-  items.splice(items.indexOf(had), 1);
-  w.guns.disarm(npcKey);
-  if (w.e.giveItem(npcKey, kind) === false) throw Error(`${npcKey} has no room for ${kind}`);
-  w.e.setHand(npcKey, items[items.length - 1].key); // in hand in its place
-  if (stowed === false) w.guns.unstow(npcKey, raised ? () => w.guns.arm(npcKey) : undefined); // raised, as it was
-  return true;
 }
 
 /** Whom and what: `to:` or `from:` lists npcs, as does any word naming one. Any other word is an item */

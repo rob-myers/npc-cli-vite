@@ -296,14 +296,18 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         await state.stepOff(npc, aheadOf(npc, 1)).finally(() => state.countPendingMoves(npc, -1));
       },
       giveItem(npcKey, name, extra) {
-        const had = (state.carried[npcKey] ??= { items: [] });
         if (name === "psi") {
-          had.psi = true;
+          (state.carried[npcKey] ??= { items: [] }).psi = true;
         } else {
-          if (state.hasRoomFor(npcKey, name) === false) return false;
+          /** No room for this gun, a new kind: the one in hand is put down for it */
+          const swap = isGunKind(name) && !state.hasItem(npcKey, name) ? state.swapsFor(npcKey, name) : undefined;
+          if (swap === undefined && state.hasRoomFor(npcKey, name) === false) return false;
+          const was = swap === undefined ? null : itemDrop.dropForSwap(w, npcKey, swap);
+          const had = (state.carried[npcKey] ??= { items: [] }); // after the drop, which may have cleared it
           let key = `${name}-0`;
           for (let i = 1; had.items.some((def) => def.key === key); i++) key = `${name}-${i}`;
           had.items.push(persisted.createItemDef(name, key, extra));
+          if (was !== null) itemDrop.drawInPlace(w, npcKey, key, was);
         }
         state.onCarriedChange(npcKey);
         return true;
