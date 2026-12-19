@@ -330,7 +330,7 @@ Every npc has a condition, `npc.anim.condition` (`NpcCondition`). It is read off
 | `wounded` | wounded (`anim.wounded`) |
 | `normal` | none of these |
 
-Their menu (`PickMenu`) shows it beside their key unless `normal`. Its revive is offered for any other condition: it gets up the dead and the downed, releases the pacified and heals the wounded (`npc.revive`).
+Anyone not dead may be koed: decked, a ko keeps them down until revived (`hitDowned`). Sat with no room to topple, or lain, the decked and koed go limp where they are, held still and slumped in a seat (`holdPose`, `tickSlump`). The decked wake there after `rise`. Their menu (`PickMenu`) shows it beside their key unless `normal`. Its revive is offered for any other condition: it gets up the dead and the downed, releases the pacified and heals the wounded (`npc.revive`).
 
 ### Wounded
 

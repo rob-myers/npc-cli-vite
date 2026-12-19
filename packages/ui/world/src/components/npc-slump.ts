@@ -91,7 +91,8 @@ export function tickSlump(anim: NpcAnimation, delta: number) {
   if (s.way === undefined) s = anim.slump = { ...newSlump(), ...s }; // made before a hot reload
   const { holdSecs, easeSecs } = deathConfig.slump;
   const { pelvis, stomach, chest, head, hips, side, headSide } = deathConfig.slump[s.way];
-  const dead = anim.dead === true && anim.posture === "sit";
+  /** Dead, or knocked out alive, in a seat */
+  const dead = (anim.dead === true || anim.attack.downed !== null) && anim.posture === "sit";
   if (dead) s.since += delta;
   // the jolt held first, by the flinch — see `npc-flinch`
   const on = dead && s.since >= holdSecs;

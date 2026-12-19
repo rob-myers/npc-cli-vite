@@ -1042,6 +1042,8 @@ export class NpcAnimation {
    */
   setHurt(key: null | AnimationClipKey, impact?: HitImpact, { snap = false } = {}) {
     const dead = this.dead === true;
+    /** Knocked down alive, until now */
+    const wasDowned = this.attack.downed !== null;
     /** A clip asked for whilst they got up, shown once up */
     let asked: undefined | AnimationClipKey;
     if (impact !== undefined && impact.flinched !== true)
@@ -1076,7 +1078,7 @@ export class NpcAnimation {
     /** The looped clip they are in, e.g. pacified or collapsed: a pain clip goes back to it */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false ? this.hurt.key : null;
     const pacified = held !== null && isPacified(held);
-    if (key !== null && kill === false && pacified && (isPacified(key) || headClips.has(key))) return;
+    if (key !== null && fell === false && pacified && (isPacified(key) || headClips.has(key))) return;
     if (key !== null && held === "collapsed" && postureOf(key) === "stand") return this.hitDown(impact);
     const changed = key !== (this.hurt?.key ?? null);
     /** Put down: collapsed or pacified after, as `hitConfig.next`. Else they recover. A clip set by hand always is */
@@ -1101,13 +1103,13 @@ export class NpcAnimation {
         };
         if (!decked) this.setEyes("shut");
       }
-      if (!kill && key === hitConfig.pacified.lie) this.setEyes("half"); // dazed
-      // dead in a seat, as the shot pushed them
-      if (kill && impact !== undefined && postureOf(clipKeyOf(this.idleClip)) === "sit") pushSlump(this, impact.dir);
+      if (!fell && key === hitConfig.pacified.lie) this.setEyes("half"); // dazed
+      // dead or out cold in a seat, as the shot pushed them
+      if (fell && impact !== undefined && postureOf(clipKeyOf(this.idleClip)) === "sit") pushSlump(this, impact.dir);
       this.settle = null;
       takeClutch(this.clutch, this, impact);
       if (fall !== null && dieClips.has(key)) startFall(this, fall);
-    } else if (dead || this.eyes.look === "scared" || this.eyes.look === "half" || this.fall != null) {
+    } else if (dead || wasDowned || this.eyes.look === "scared" || this.eyes.look === "half" || this.fall != null) {
       this.dead = false;
       this.setEyes("open");
       if (this.fall != null) {
@@ -1131,8 +1133,9 @@ export class NpcAnimation {
       hurt.secs = crouched;
       this.fall.begin = crouched;
     }
-    // killed straight into a looped pose, e.g. sat, with no clip to end first: held still at once
+    // killed or knocked out straight into a looped pose, e.g. sat, with no clip to end first: held still at once
     if (kill && key !== null && onceClips.has(key) === false) this.holdStill();
+    else if (fell && key !== null && onceClips.has(key) === false) this.holdPose();
     if (key === hitConfig.sink) this.setEyes("scared"); // until released
     this.w.r3f?.invalidate();
     if (changed) this.w.events.next({ key: "npc-hurt", npcKey: this.npc.key, clip: key, dead: this.dead });
@@ -1919,8 +1922,9 @@ export class NpcAnimation {
 
   tickHurt(delta: number) {
     const { hurt } = this;
-    if (hurt === null || onceClips.has(hurt.key) === false) return;
-    if (this.attack.downed !== null) return tickDowned(this, delta);
+    if (hurt === null) return;
+    if (this.attack.downed !== null) return tickDowned(this, delta); // e.g. out cold in a seat, till they wake
+    if (onceClips.has(hurt.key) === false) return;
     const { duration } = this.npc.clips[hurt.key];
     if (this.dead === true && hurt.secs >= duration) return; // held on its last frame
     hurt.secs += delta * (hurt.rate ?? 1);

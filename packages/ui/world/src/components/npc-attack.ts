@@ -618,16 +618,32 @@ async function standFrom(w: UseStateRef<WorldState>, victim: Npc, onStand?: (at:
   }
 }
 
-/** Hit whilst knocked down: a kill leaves them dead where they lie, else it only jolts them. Sat, they slump */
+/**
+ * Shot whilst knocked down: killed, they die where they lie. Koed, they stay down until revived.
+ * Any other shot only jolts them, as `setHurt` flinches them first
+ */
 export function hitDowned(anim: NpcAnimation, impact?: HitImpact) {
-  const { hurt } = anim;
-  if (impact?.outcome !== "kill" || hurt === null) return;
+  if (anim.hurt === null || anim.attack.downed === null) return;
+  if (impact?.outcome === "koed") koDowned(anim);
+  else if (impact?.outcome === "kill") killDowned(anim, impact.dir);
+}
+
+/** Out cold until revived, e.g. decked then koed */
+function koDowned(anim: NpcAnimation) {
+  anim.attack.downed = { until: Number.POSITIVE_INFINITY };
+  anim.setEyes("shut");
+  anim.w.events.next({ key: "npc-hurt", npcKey: anim.npc.key, clip: anim.hurt?.key ?? null, dead: false });
+}
+
+/** Dead where they lie, held still, sat slumping along the shot. A fall under way holds them as it ends */
+function killDowned(anim: NpcAnimation, dir: THREE.Vector3) {
+  const { hurt, fall } = anim;
   anim.attack.downed = null;
   anim.dead = true;
-  // a fall under way holds them as it ends
-  if (anim.fall == null || hurt.secs >= anim.npc.clips[hurt.key].duration) anim.holdStill();
-  if (anim.fall == null && anim.posture === "sit") pushSlump(anim, impact.dir);
-  anim.w.events.next({ key: "npc-hurt", npcKey: anim.npc.key, clip: hurt.key, dead: true });
+  const falling = fall != null && hurt !== null && hurt.secs < anim.npc.clips[hurt.key].duration;
+  if (!falling) anim.holdStill();
+  if (fall == null && anim.posture === "sit") pushSlump(anim, dir);
+  anim.w.events.next({ key: "npc-hurt", npcKey: anim.npc.key, clip: hurt?.key ?? null, dead: true });
 }
 
 /** Knocked down: the fall plays out and is held, alive, until `downed.until` passes. Then they get up */
