@@ -330,7 +330,7 @@ Every npc has a condition, `npc.anim.condition` (`NpcCondition`). It is read off
 | `wounded` | wounded (`anim.wounded`) |
 | `normal` | none of these |
 
-Anyone not dead may be koed: decked, a ko keeps them down until revived (`hitDowned`). Sat with no room to topple, or lain, the decked and koed go limp where they are, held still and slumped in a seat (`holdPose`, `tickSlump`). The decked wake there after `rise`. Their menu (`PickMenu`) shows it beside their key unless `normal`. Its revive is offered for any other condition: it gets up the dead and the downed, releases the pacified and heals the wounded (`npc.revive`).
+Anyone not dead may be koed: decked, a ko keeps them down until revived (`hitDowned`). Sat with no room to topple, or lain, the decked and koed go limp where they are, held still and slumped in a seat (`holdPose`, `tickSlump`). The decked come round there too. Their menu (`PickMenu`) shows it beside their key unless `normal`. Its revive is offered for any other condition: it gets up the dead and the downed, releases the pacified and heals the wounded (`npc.revive`).
 
 ### Wounded
 
@@ -405,7 +405,7 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
 
 - **Springing off**: sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`), turning at most `springConfig.offTurn` (0.6 rad) the way it pushed them. Hit from the front (pushed back past `frontCos`), they are knocked back off it into a crouch instead, without turning (`sit_knock_back`), a hit then rising. The hit lands as they come off it (`w.guns.riseOnHit`, `springOff` in `npc-spring-up.ts`), and the wounded crouch after. Others nearby are ignored: the crowd gives way. With nowhere to land, or the player, they stay sat.
 - **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
-- **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked get up after `rise` game seconds (by default 3, `w.guns.deckedSecs`). The koed lie with their eyes shut until revived. A kill whilst down leaves them dead where they lie (`hitDowned`).
+- **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked come round `rise` game seconds after they land (by default 3, `w.guns.deckedSecs`, `landDowned`): their eyes flutter half open, then open, then they get up (`comeRound`, `deathConfig.wake`). A shove `down` comes round likewise. Both lie with their eyes shut, the koed until revived. A kill whilst down leaves them dead where they lie (`hitDowned`).
 - Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
 - Whilst on, the **trauma** tab of SkipNet's **protocols** window edits them (`trauma-debug.tsx`): each rule's outcome, the soldier prefixes, the energy guns, getting up and the decked's `rise`. A change applies at once.
 

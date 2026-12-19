@@ -862,6 +862,8 @@ export const deathConfig = {
   byHand: { die_side: { way: "left", fellHipsY: 0.3 }, sit_die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
   >,
+  /** Decked, they come round over `secs`: eyes fluttering half open (`blinks`), open at `openSecs`, then up */
+  wake: { secs: 2.4, openSecs: 1.6, blinks: 3 },
   /** Revived, they get up by these, by the clip they fell by: one with none is let go at once */
   getUp: {
     die_back: "get_up_back",

@@ -441,15 +441,9 @@ function roomToStumble(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson,
 
 /**
  * `npc` is knocked over by a push along `dir`: the death fall's fit and clip, alive unless `kill`.
- * Alive, they get up after `downSecs`, done once up (see `npc-attack`). Killed, done once landed
+ * Alive, they come round `downSecs` after landing, done once up (see `tickDowned`). Killed, done once landed
  */
-async function knockDown(
-  w: UseStateRef<WorldState>,
-  npc: Npc,
-  dir: Geom.VectJson,
-  kill: boolean,
-  limp: boolean,
-) {
+async function knockDown(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson, kill: boolean, limp: boolean) {
   if (npc.anim.hurt !== null || npc.anim.dead) return; // e.g. shot mid-stumble
   npc.rejectAll(Error("shoved"));
   // a door they may open is opened first, so the fall fits through it
@@ -461,7 +455,7 @@ async function knockDown(
   const at = npc.position.clone().setY(npc.position.y + 1.1);
   if (w.guns?.isArmed(npc.key)) w.guns.disarm(npc.key); // as a shot down does
   npc.anim.setHurt(clip, { part: "chest", at, dir: push, outcome: kill ? "kill" : "hit", limp });
-  if (!kill) npc.anim.attack.downed = { until: w.gameTime.now() + shoveConfig.downSecs };
+  if (!kill) npc.anim.attack.downed = { until: Number.POSITIVE_INFINITY, rise: shoveConfig.downSecs };
   w.e.makeWayFor(npc);
   // its effect is over once they are back up, or killed, once landed
   if (kill) while (npc.anim.dead && npc.anim.fall?.landed !== true) await w.npc.nextTick();

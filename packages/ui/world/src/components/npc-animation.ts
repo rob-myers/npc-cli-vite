@@ -45,7 +45,7 @@ import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body"
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { type Grasp, hitDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
+import { type Grasp, hitDowned, landDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
 import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
 import { restoreDead } from "./npc-death";
 import {
@@ -357,7 +357,7 @@ export class NpcAnimation {
   get condition(): NpcCondition {
     if (this.dead === true) return "dead";
     const { downed } = this.attack;
-    if (downed !== null) return downed.until < Number.POSITIVE_INFINITY ? "decked" : "koed";
+    if (downed !== null) return downed.rise !== undefined ? "decked" : "koed";
     if (this.putDown) return "pacified";
     return this.wounded ? "wounded" : "normal";
   }
@@ -1095,13 +1095,11 @@ export class NpcAnimation {
     this.hurt = key === null ? null : { key, secs: 0, next, rate };
     if (key !== null) {
       this.dead = kill;
-      // decked or out cold, held down: the decked get up after `w.guns.deckedSecs` — see `tickDowned`
+      // decked or out cold, held down: the decked come round `w.guns.deckedSecs` after landing — see `tickDowned`
       if (fell && !kill) {
-        const decked = impact?.outcome === "decked";
-        this.attack.downed = {
-          until: decked ? this.w.gameTime.now() + this.w.guns.deckedSecs : Number.POSITIVE_INFINITY,
-        };
-        if (!decked) this.setEyes("shut");
+        const rise = impact?.outcome === "decked" ? this.w.guns.deckedSecs : undefined;
+        this.attack.downed = { until: Number.POSITIVE_INFINITY, rise };
+        this.setEyes("shut"); // out cold, till they come round or are revived
       }
       if (!fell && key === hitConfig.pacified.lie) this.setEyes("half"); // dazed
       // dead or out cold in a seat, as the shot pushed them
@@ -1135,7 +1133,10 @@ export class NpcAnimation {
     }
     // killed or knocked out straight into a looped pose, e.g. sat, with no clip to end first: held still at once
     if (kill && key !== null && onceClips.has(key) === false) this.holdStill();
-    else if (fell && key !== null && onceClips.has(key) === false) this.holdPose();
+    else if (fell && hurt !== null && onceClips.has(hurt.key) === false) {
+      hurt.secs = this.npc.clips[hurt.key].duration; // nothing to play out
+      landDowned(this);
+    }
     if (key === hitConfig.sink) this.setEyes("scared"); // until released
     this.w.r3f?.invalidate();
     if (changed) this.w.events.next({ key: "npc-hurt", npcKey: this.npc.key, clip: key, dead: this.dead });
