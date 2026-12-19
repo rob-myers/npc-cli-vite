@@ -12,8 +12,7 @@ The code is `components/npc-shove.ts`, the per-npc state and its per-frame work 
 act scp-682 push:d-0          # done as the hands land, `shove:` its old name
 act scp-682 push:d-0 wait     # done once its effect is over
 act scp-682 push:d-0 by:2     # stronger: stumbles up to 2m
-act scp-682 push:d-0 down     # knocked over, alive
-act scp-682 push:d-0 kill     # knocked over, dead
+act scp-682 deck:d-0          # knocked over, alive: decked
 ```
 
 1. **Clips.** It waits for the lazy clips (`w.npc.untilLazyClips`), loading them if need be. Suppressed, it fails `lazy clips suppressed`.
@@ -176,7 +175,7 @@ What the engulf does that other attacks may reuse.
 
 ## Knocked down
 
-With `down` they stumble back as from a plain shove, then fall `fallAt` of the way through it, still moving. They fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie `downSecs` (3s), eyes open, then get up (`attack.downed`, `tickDowned`). With `kill` they never get up: dead once they land, and the shove's effect is over. Shoved whilst wearing the `brain_dead` clips, e.g. the mask's old host, they fall limp, by `die_brain_dead` along `die_back`'s path (`deathConfig.limp`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
+Decked (`deck:`, `w.e.shove`'s `deck`), they stumble back as from a plain shove, then fall `fallAt` of the way through it, still moving. They fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie decked, eyes shut, and come round as a decked shot does (`attack.downed`, `tickDowned`). An SCP's shove may kill instead (`w.e.shove`'s `kill`, jsh `push:` never does): they never get up, dead once they land, and the shove's effect is over. Shoved whilst wearing the `brain_dead` clips, e.g. the mask's old host, they fall limp, by `die_brain_dead` along `die_back`'s path (`deathConfig.limp`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
 
 ## Pairing
 

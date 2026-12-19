@@ -422,11 +422,11 @@ declare namespace JshCli {
   /** An item mounted from outside the World, e.g. by jsh, which a SkipNet pane shows */
   type SkipNetItem = { key: string; title: string; Component: import("react").ComponentType };
 
-  /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `down` is knocked over. `wait` for its effect to end — see `w.e.shove` */
+  /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `deck` is knocked over alive. `wait` for its effect to end — see `w.e.shove` */
   type ShoveOpts = {
     npcKey: string;
     at: string;
-    down?: boolean;
+    deck?: boolean;
     kill?: boolean;
     wait?: boolean;
     by?: number;

@@ -49,10 +49,9 @@ import * as scp106 from "./scp/scp-106";
  * act mtf-0 mimic:mtf-2
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 push:d-0
- * act scp-682 push:d-0 down
- * act scp-682 push:d-0 kill
  * act scp-682 push:d-0 wait
  * act scp-682 push:d-0 by:2
+ * act scp-682 deck:d-0
  * act scp-106 pull:kate
  * act scp-106 pull:kate smooth
  * act rob touch:kate
@@ -121,14 +120,15 @@ function verbOf(word: string) {
   return verbAliases[word] ?? word;
 }
 
-/** `act <npc> <verb>:<value>`: the args each verb takes `value` as */
 /** Old names of verbs, still taken */
 const verbAliases: Record<string, string> = { oust: "pull", shove: "push" };
 
+/** `act <npc> <verb>:<value>`: the args each verb takes `value` as */
 const shorthands: Record<string, (value: string) => string[]> = {
   attack: (value) => [`at:${value}`],
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
+  deck: (value) => [`at:${value}`],
   enter: (value) => [`at:${value}`],
   exit: (value) => [`at:${value}`],
   face: (value) => [value],
@@ -346,18 +346,13 @@ const verbs: Record<string, Verb> = {
     if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
     await resumable(ctx, (signal) => w.e.pull({ npcKey: ctx.npcKey, at, by, smooth, signal }));
   },
-  /**
-   * `at:<npcKey> [by:<m>] [down] [kill] [wait]`: walks up and pushes `at` away, `by` metres (1), else `down` knocks them over, `kill` dead.
-   * Ends as it lands, else `wait` for its effect
-   */
+  /** `at:<npcKey> [by:<m>] [wait]`: walks up and pushes `at` away, `by` metres (1). Ends as it lands, else `wait` for its effect */
   async push(ctx, opts) {
-    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
-    const by = opts.by === undefined ? undefined : Number(opts.by);
-    if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
-    const { w } = ctx.ct;
-    const at = w.npc.get(opts.at).key;
-    const [down, kill, wait] = [opts.down === true, opts.kill === true, opts.wait === true];
-    await resumable(ctx, (signal) => w.e.shove({ npcKey: ctx.npcKey, at, by, down, kill, wait, signal }));
+    await shoveAt(ctx, opts, false);
+  },
+  /** `at:<npcKey> [by:<m>] [wait]`: as `push`, but knocks `at` over alive, decked */
+  async deck(ctx, opts) {
+    await shoveAt(ctx, opts, true);
   },
   /** `at:<npcKey>`: walks up to `at`, or beside them sat or lying, and lays a palm on their face, harmlessly. scp-049's touch is its attack */
   async touch(ctx, opts, args) {
@@ -689,6 +684,17 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
   "scp-096": scp096.maul,
   "scp-106": scp106.pocketAttack,
 };
+
+/** `push` or `deck`: walks up and shoves `opts.at` away, with `deck` knocking them over alive */
+async function shoveAt(ctx: Ctx, opts: Opts, deck: boolean) {
+  if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+  const by = opts.by === undefined ? undefined : Number(opts.by);
+  if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
+  const { w } = ctx.ct;
+  const at = w.npc.get(opts.at).key;
+  const wait = opts.wait === true;
+  await resumable(ctx, (signal) => w.e.shove({ npcKey: ctx.npcKey, at, by, deck, wait, signal }));
+}
 
 /** Seconds the mask's old host stands brain dead before its new host shoves them dead */
 const maskSlackSecs = 2.3;

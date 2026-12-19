@@ -225,8 +225,8 @@ the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the 
 
 ## Knocked down
 
-A shove with `down` (`docs/scp-attacks.md`) falls as a death does, by the same fit and clips, but alive: eyes open,
-breathing (`attack.downed`). They lie `shoveConfig.downSecs`, then get up as above (`tickDowned`). Killed whilst down,
+A deck (jsh `act rob deck:kate`, `docs/scp-attacks.md`) falls as a death does, by the same fit and clips, but alive: eyes shut,
+breathing (`attack.downed`). They come round as a decked shot does, then get up as above (`tickDowned`). Killed whilst down,
 they stay dead where they lie (`hitDowned`). Any other hit only jolts them. A reload stands them up.
 
 ## Spawned dead

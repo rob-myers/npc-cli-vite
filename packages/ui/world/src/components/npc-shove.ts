@@ -13,7 +13,7 @@ import { fallIn, portalEdge } from "./npc-portal";
 import type { State as WorldState } from "./World";
 
 /**
- * `npcKey` walks into reach of `at` and shoves them. They stumble away, or with `down` are knocked over, alive, or with `kill` dead.
+ * `npcKey` walks into reach of `at` and shoves them. They stumble away, or with `deck` are knocked over, alive, or with `kill` dead.
  * Done once the shove lands, else with `wait` once its effect is over. A statue warps in holding its frame till then.
  * Once `signal` aborts before the shove lands, e.g. its jsh paused, they stop and let go
  */
@@ -22,7 +22,7 @@ export async function shove(
   {
     npcKey,
     at,
-    down = false,
+    deck = false,
     kill = false,
     wait = false,
     by: far = shoveConfig.stumbleBy,
@@ -37,7 +37,7 @@ export async function shove(
   if (!canBeShoved(victim)) throw Error("not shovable");
 
   // mid-attack from here, so its victim makes way for no one
-  const opts = { npcKey, at, down, kill, wait, by: far, into };
+  const opts = { npcKey, at, deck, kill, wait, by: far, into };
   await whileActing(by.anim, shoveNow(w, by, victim, opts, signal), victim);
 }
 
@@ -49,7 +49,7 @@ export async function shoveNow(
   {
     npcKey,
     at,
-    down,
+    deck,
     kill,
     wait,
     by: far,
@@ -90,7 +90,7 @@ export async function shoveNow(
   if (edge !== null) far = (edge.x - victim.point.x) * dir.x + (edge.y - victim.point.y) * dir.y;
   /** Slack, they fall limp */
   const limp = victim.clipsFrom === deathConfig.limpSet;
-  const falls = down || kill;
+  const falls = deck || kill;
   pushFlinch(victim, dir);
   const effect = victim.isStatue
     ? stumble(w, victim, dir, { by: shoveConfig.statueBy, byKey: npcKey }) // it never falls
@@ -441,7 +441,7 @@ function roomToStumble(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson,
 
 /**
  * `npc` is knocked over by a push along `dir`: the death fall's fit and clip, alive unless `kill`.
- * Alive, they come round `downSecs` after landing, done once up (see `tickDowned`). Killed, done once landed
+ * Alive, decked, they come round `w.guns.deckedSecs` after landing, done once up (see `tickDowned`). Killed, done once landed
  */
 async function knockDown(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson, kill: boolean, limp: boolean) {
   if (npc.anim.hurt !== null || npc.anim.dead) return; // e.g. shot mid-stumble
@@ -455,7 +455,10 @@ async function knockDown(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJso
   const at = npc.position.clone().setY(npc.position.y + 1.1);
   if (w.guns?.isArmed(npc.key)) w.guns.disarm(npc.key); // as a shot down does
   npc.anim.setHurt(clip, { part: "chest", at, dir: push, outcome: kill ? "kill" : "hit", limp });
-  if (!kill) npc.anim.attack.downed = { until: Number.POSITIVE_INFINITY, rise: shoveConfig.downSecs };
+  if (!kill) {
+    npc.anim.attack.downed = { until: Number.POSITIVE_INFINITY, rise: w.guns.deckedSecs };
+    npc.anim.setEyes("shut"); // decked, as a shot decks them
+  }
   w.e.makeWayFor(npc);
   // its effect is over once they are back up, or killed, once landed
   if (kill) while (npc.anim.dead && npc.anim.fall?.landed !== true) await w.npc.nextTick();

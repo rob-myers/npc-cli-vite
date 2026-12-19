@@ -1725,9 +1725,7 @@ export const shoveConfig = {
   contactGap: 0.05,
   /** Metres whom the shoved meet stumble on, as the bodies meet: further only to make `leastBy` */
   knockOnBy: 0.4,
-  /** Seconds a shove `down` leaves them on the floor, on game time */
-  downSecs: 3,
-  /** How far through its stumble a shove `down` or `kill` falls, still moving */
+  /** How far through its stumble a deck or a `kill` falls, still moving */
   fallAt: 0.5,
 } as const;
 
