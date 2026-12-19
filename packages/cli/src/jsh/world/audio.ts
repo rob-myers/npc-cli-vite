@@ -556,8 +556,20 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
       if (kind === "robot") {
         if (e.outcome !== "armour" && e.outcome !== "ghost" && e.outcome !== "static") playAt(w, "robotHit", e.npcKey);
         if (e.outcome === "kill") playAt(w, "robotDown", e.npcKey);
-      } else if (kind !== null && e.outcome === "wounded" && w.n[e.npcKey].anim.dead !== true)
-        playAt(w, "gasp", e.npcKey, { kind }); // the dead make no sound
+      } else if (kind !== null && w.n[e.npcKey].anim.dead !== true) {
+        const voice = reactionOf(e.outcome, kind); // the dead make no sound
+        if (voice !== null) playAt(w, voice, e.npcKey, { kind });
+      }
+      break;
+    }
+    case "npc-woke": {
+      const kind = heard(e.npcKey) && w.n[e.npcKey] !== undefined ? painKindOf(w, w.n[e.npcKey]) : null;
+      if (kind !== null && kind !== "robot") playAt(w, "wake", e.npcKey, { kind }); // groggy
+      break;
+    }
+    case "npc-shoved": {
+      const kind = e.down && heard(e.npcKey) && w.n[e.npcKey] !== undefined ? painKindOf(w, w.n[e.npcKey]) : null;
+      if (kind !== null && kind !== "robot") playAt(w, "grunt", e.npcKey, { kind }); // knocked over
       break;
     }
     case "npc-sparked":
@@ -618,6 +630,12 @@ function painKindOf(w: JshCli.WorldState, npc: JshCli.Npc) {
   return [voice, isHelmeted(w, npc) && "muffled", isAcademic(w, skinKey) && "scared"].filter(Boolean).join(" ");
 }
 
+/** A voice's reaction to a shot's `outcome`: scared, a pacified one gasps. `null` for none */
+function reactionOf(outcome: JshCli.ShotOutcome, kind: string): null | SfxKey {
+  if (outcome === "pacified") return kind.includes("scared") ? "gasp" : "groan";
+  return reactions[outcome] ?? null;
+}
+
 /** Their gun's ammo kind, which its reload and empty click sound by */
 function ammoKindOf(w: JshCli.WorldState, npcKey: string) {
   return w.guns?.roundsOf(npcKey)?.ammo;
@@ -641,6 +659,13 @@ function humWhilst(w: JshCli.WorldState, npcKey: string) {
 
 /** By hold id, the release of a continuous gun's hum, put off by each shot */
 const hums = new Map<string, () => void>();
+/** A shot's outcome's voice: a gasp as a wound lands, a grunt knocked down, cut off killed, fading out cold */
+const reactions: Partial<Record<JshCli.ShotOutcome, SfxKey>> = {
+  wounded: "gasp",
+  decked: "grunt",
+  koed: "gruntFade",
+  kill: "gruntCut",
+};
 /** Game seconds a continuous gun's hum outlasts its last shot */
 const humSecs = 0.25;
 

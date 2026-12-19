@@ -496,7 +496,7 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
               </div>
               <div className={pickRowClass}>
                 <Picker
-                  title="a gasp as a wound lands, a voice's at random, else a gasp or breath file"
+                  title="a gasp as a wound lands, a voice's at random, else a gasp, breath, grunt, groan or waking file"
                   value={state.clip}
                   options={clips}
                   className={pickerClass}
@@ -857,6 +857,11 @@ const sfxLabels: Record<SfxKey, string> = {
   fallIn: "fall in",
   gasp: "gasp",
   breath: "breath",
+  grunt: "grunt",
+  gruntFade: "knocked out",
+  gruntCut: "dying",
+  groan: "groan",
+  wake: "coming round",
   robotHit: "robot hit",
   robotSpark: "spark",
   robotDown: "power down",
@@ -912,19 +917,30 @@ const scpDemos = [
   { key: "pain", label: "scared", secs: 10, title: "a wounded academic, shift moving", pick: 0, kind: "scared" },
   { key: "servo", label: "robot", secs: 6, title: "a wounded robot's servos near, shift moving" },
 ] as const;
-/** A voice's gasps at random, then each gasp and breath file, e.g. `breath-f-1` */
+/** A voice's gasps at random, then each gasp, breath, grunt, groan and waking file, e.g. `breath-f-1` */
 const clips = [
   "man",
   "woman",
   "man helmet",
   "man scared",
-  ...[...sampleFiles.gaspM, ...sampleFiles.gaspF, ...sampleFiles.breathM, ...sampleFiles.breathF].map((path) =>
-    path.slice(path.lastIndexOf("/") + 1),
-  ),
+  ...[
+    ...sampleFiles.gaspM,
+    ...sampleFiles.gaspF,
+    ...sampleFiles.breathM,
+    ...sampleFiles.breathF,
+    ...sampleFiles.gruntM,
+    ...sampleFiles.gruntF,
+    ...sampleFiles.groanM,
+    ...sampleFiles.groanF,
+    ...sampleFiles.wakeM,
+    ...sampleFiles.wakeF,
+  ].map((path) => path.slice(path.lastIndexOf("/") + 1)),
 ] as const;
-/** What a choice plays: a gasp or a breath, its voice, and a file's index in its bank */
+/** The sound a file plays by, by its name's start */
+const clipKeys = { "breath-": "breath", "grunt-": "grunt", "groan-": "groan", "wake-": "wake" } as const;
+/** What a choice plays: a gasp, breath, grunt, groan or waking, its voice, and a file's index in its bank */
 const clipOf = (clip: string) => ({
-  key: clip.startsWith("breath-") ? ("breath" as const) : ("gasp" as const),
+  key: Object.entries(clipKeys).find(([start]) => clip.startsWith(start))?.[1] ?? ("gasp" as const),
   kind: [
     clip === "woman" || clip.includes("-f-") ? "female" : "male",
     ...(clip.includes("helmet") ? ["muffled"] : []),

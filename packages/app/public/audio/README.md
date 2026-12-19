@@ -103,3 +103,41 @@ ragged breathing.
   4.85, 10.80 and 12.95 s.
 - `breath-f-4..6`: "woman heavily breathing in pain" by Barboo, https://freesound.org/s/845822/, at 0.30, 7.30 and
   15.00 s.
+
+Grunts and groans, from Freesound (CC0), via each sound's high-quality mp3 preview. Cut as the gasps, from 5 ms before
+the onset (found at -40 dB), trailing silence dropped, mono at 48 kHz, a 3 ms fade in, a peak at -3 dB, 128 kbps mp3.
+Grunts are at most 0.7 s with a 40 ms fade out, groans at most 2 s with a 0.5 s fade out.
+
+- `grunt-m-0`: "Voice_AdultMale_PainGrunts_09.wav" by MrFossy, https://freesound.org/s/547209/.
+- `grunt-m-1`: "GRUNT 2.wav" by vmgraw, https://freesound.org/s/257709/.
+- `grunt-m-2`: "GRUNT 1.wav" by vmgraw, https://freesound.org/s/257710/.
+- `grunt-m-3`: "human grunts 3" by Halgrimm, https://freesound.org/s/218895/.
+- `grunt-m-4`: "Short Male Pain Sounds (kinda silly)" by unfa, https://freesound.org/s/588557/, at 0.72 s.
+- `grunt-m-5`: "GROANING.wav" by vmgraw, https://freesound.org/s/257706/, at most 2 s with a 0.5 s fade out.
+- `grunt-f-0`: "grunt.wav" by Reitanna, https://freesound.org/s/242623/.
+- `grunt-f-1`: "grunt2.wav" by Reitanna, https://freesound.org/s/242622/.
+- `grunt-f-2`: "GruntF.ogg" by egomassive, https://freesound.org/s/536750/.
+- `grunt-f-3`: "female_hurt.wav" by thatbennyguy, https://freesound.org/s/203976/.
+- `grunt-f-4`: "cute impact.wav" by Reitanna, https://freesound.org/s/344033/.
+- `groan-m-0`: "groan by adam.wav" by seachangeau, https://freesound.org/s/387153/.
+- `groan-m-1`: "Groan_male_normalised.wav" by deleted_user_2104797, https://freesound.org/s/171758/.
+- `groan-m-2..3`: "Pain part 1: groan, torture, suffering, despair, man, male" by kentspublicdomain,
+  https://freesound.org/s/344682/, at 1.23 and 2.69 s.
+- `groan-f-0..1`: "Anguish groans_female.wav" by dmoran87, https://freesound.org/s/128772/, at 0 and 4.09 s.
+- `groan-f-2`: "Woman moaning.wav" by Vidrik, https://freesound.org/s/384214/, at 3.00 s.
+- `groan-f-3`: "Zisa, Pain to Death, Groan Long, Whisper, Hoarse, Bizarre_1.wav" by hisoul,
+  https://freesound.org/s/520274/.
+
+Waking sounds, a groggy npc coming round, from Freesound (CC0), cut as the groans, at most 2.5 s:
+
+- `wake-m-0`: "Man waking up from sleep" by khenshom, https://freesound.org/s/500801/, at 3.75 s.
+- `wake-m-1`: "wake-up-after-party-hard_1.wav" by Mickael_Leroi, https://freesound.org/s/402165/, at 3.35 s.
+- `wake-m-2`: "Male Yawn Yawning Stretch Stretching Lifting Grunt" by benniknop, https://freesound.org/s/317845/, at
+  0.30 s, at most 2 s.
+- `wake-m-3`: "Sigh - man - voice - breath in nose - breath out mouth.wav" by ValentinPetiteau,
+  https://freesound.org/s/569568/, at 1.85 s.
+- `wake-m-4`: "male long sigh- close" by morganveilleux, https://freesound.org/s/389998/.
+- `wake-f-0`: "Girl sighs" by BlueSiren, https://freesound.org/s/377736/.
+- `wake-f-1`: "Sigh_3_Female" by Drkvixn91, https://freesound.org/s/318089/.
+- `wake-f-2`: "yawning" by Danieka, https://freesound.org/s/221519/, at 0.65 s.
+- `wake-f-3`: "female sigh [edit]" by AbrahamMast, https://freesound.org/s/501339/.

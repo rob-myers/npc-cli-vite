@@ -234,6 +234,11 @@ declare namespace JshCli {
         dead: boolean;
       }
     | {
+        /** Knocked down alive, they come round: eyes fluttering open, then up — see `tickDowned` */
+        key: "npc-woke";
+        npcKey: string;
+      }
+    | {
         /** Shoved by `by`: they stumble `way`, or with `down` are knocked over — see `docs/scp-attacks.md` */
         key: "npc-shoved";
         npcKey: string;

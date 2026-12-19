@@ -175,20 +175,25 @@ On the `world` bus (`body.ts`), from samples other sounds use too.
 | --- | --- | --- |
 | `fall` | `npc-fell`: falling dead, their hips near the floor (`deathConfig.fellHipsY`, in `tickFall`) | their body slapping the deck (`book`, low), its plating under them (`armour`, lower), then their limbs: one of four ways it lands (`falls`). Then their head's knock, an arm flopping down, and half the time their gear's click, each a little early or late |
 | `tread` | `corpse-stepped`: a foot planted on a corpse (`npc-over-body`'s jolt) | a muffled thud, softer, and a rustle |
-| `gasp` | `npc-shot` with outcome `wounded` | a recorded gasp in their voice, by their skin's `voice` meta: `gaspF` if `female`, else `gaspM` (`pain.ts`). Muffled in a helmet, scared if an academic (see below). Lazy banks, so a page's first gasp is silent whilst they load |
+| `gasp` | `npc-shot` with outcome `wounded`, or `pacified` if scared | a recorded gasp in their voice, by their skin's `voice` meta: `gaspF` if `female`, else `gaspM` (`pain.ts`). Muffled in a helmet, scared if an academic (see below). Lazy banks, so a page's first gasp is silent whilst they load |
+| `grunt` | `npc-shot` with outcome `decked`, or `npc-shoved` knocking them over, e.g. jsh `act rob deck:kate` | a winded grunt in their voice (`gruntM`, `gruntF`), as the gasp |
+| `gruntFade` | `npc-shot` with outcome `koed` | the grunt fading as they go out (`pain.fade`) |
+| `gruntCut` | `npc-shot` with outcome `kill` | the grunt cut off short (`pain.cut`) |
+| `groan` | `npc-shot` with outcome `pacified` | a low groan in their voice (`groanM`, `groanF`), as the gasp |
+| `wake` | `npc-woke`: the decked coming round | groggy, a sigh or a yawn in their voice (`wakeM`, `wakeF`), as the gasp |
 
 A wounded npc within `woundHearMetres` (6m) of the player, the player too, breathes raggedly: the held voice `pain`
 (`syncWounded` in jsh `sounds`, `painVoice`). Breaths alone, no voice (`breathM`, `breathF` by their skin's `voice`
 meta), each its own length, rate and wait, quicker just after the wound, settling over `woundSettleSecs`, and whilst
 they move. The first comes as soon as the breaths load. Healed, dead or paused, it fades.
 
-Their gasp and breaths have traits, given as words in `kind` (`painKindOf` in jsh `sounds`, `traitsOf`), by who they are (`jsh/world/lib/skins.ts`, shared with `trauma`):
+Their gasp, grunts, groan, waking and breaths have traits, given as words in `kind` (`painKindOf` in jsh `sounds`, `traitsOf`), by who they are (`jsh/world/lib/skins.ts`, shared with `trauma`):
 
 - `female`: by their skin's `voice` meta.
 - `muffled`: their head or its overlay, after any remap, shows a helmet. Behind a visor: low-passed, with a hollow ring (`throughVisor`).
 - `scared`: an academic, by skin `prefix` (`postdoc`, `ra`). Pitched up, breathing quicker, the gasp louder and caught again.
 
-An SCP never gasps or breathes raggedly.
+An SCP never gasps, grunts, groans or breathes raggedly. The dead make no sound when shot (`reactionOf` in jsh `sounds`).
 
 One killed with walls all round collapses where they stand, with no fall, so no `fall` is heard.
 
@@ -284,7 +289,7 @@ master. The fx strip's **gun** picker sets which gun its buttons sound as, its l
 Shift on **fire** fires a tap, uncharged. The world strip, grouped as **doors**, **body** and **voices**, moves a
 door of each voice as the World does, then stops it open, shift for shut, and plays each other sound. Its voices are
 pickers, each with a play button: what psi sings, an SCP (shift as if moving), and a gasp, a voice's at random or a
-file by name (`pick` in `SfxOpts`).
+gasp, breath, grunt, groan or waking file by name (`pick` in `SfxOpts`).
 
 - **Changes.** A fader calls `set`. Every change, from jsh too, is saved into the pane's `meta.config`, and
   pushed back into the engine on mount. A saved config the schema cannot read is dropped.

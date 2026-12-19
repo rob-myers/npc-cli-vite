@@ -33,7 +33,7 @@ export const sfxKeys = [
   ...(["sit", "lie", "stand", "put", "take"] as const),
   ...(["fall", "tread"] as const),
   ...(["fallIn"] as const),
-  ...(["gasp", "breath"] as const),
+  ...(["gasp", "breath", "grunt", "gruntFade", "gruntCut", "groan", "wake"] as const),
   ...(["robotHit", "robotSpark", "robotDown"] as const),
 ];
 export type SfxKey = (typeof sfxKeys)[number];

@@ -1,6 +1,6 @@
-import { filter } from "./nodes";
+import { filter, gain } from "./nodes";
 import { type Sample, voiceOf } from "./scp";
-import type { HeldVoice, HoldParams, SfxBuilder } from "./sfx";
+import type { HeldVoice, HoldParams, SfxBuilder, SfxContext } from "./sfx";
 import { layer } from "./synth";
 
 /**
@@ -49,7 +49,50 @@ export const painSfx = {
     const bank = traitsOf(c.kind).female ? "breathF" : "breathM";
     layer(c.ctx, c.sample(bank), c.at, throughVisor(c.ctx, out, c.kind), pain.breath, c.pitch);
   },
+  /** Winded by a blow, e.g. decked */
+  grunt(c, out) {
+    voiced(c, out, "grunt", pain.grunt);
+  },
+  /** Knocked out: a grunt fading as they go */
+  gruntFade(c, out) {
+    voiced(c, out, "grunt", pain.grunt, pain.fade);
+  },
+  /** Killed: a grunt cut off short */
+  gruntCut(c, out) {
+    voiced(c, out, "grunt", pain.grunt, pain.cut);
+  },
+  /** A low groan, e.g. pacified */
+  groan(c, out) {
+    voiced(c, out, "groan", pain.groan);
+  },
+  /** Groggy, coming round: a sigh or a yawn */
+  wake(c, out) {
+    voiced(c, out, "wake", pain.wake);
+  },
 } satisfies Record<string, SfxBuilder>;
+
+/** One of `bank`'s voices, by `c.kind`'s traits. Faded out between `fade`'s shares of it, if given */
+function voiced(
+  c: SfxContext,
+  out: AudioNode,
+  bank: "grunt" | "groan" | "wake",
+  level: number,
+  fade?: readonly [number, number],
+) {
+  const { female, scared } = traitsOf(c.kind);
+  const buffer = c.sample(`${bank}${female ? "F" : "M"}`);
+  if (buffer === null) return;
+  const rate = c.pitch * (scared ? pain.scaredPitch : 1);
+  let to = throughVisor(c.ctx, out, c.kind);
+  if (fade !== undefined) {
+    const [secs, fader] = [buffer.duration / rate, gain(c.ctx, 1)];
+    fader.gain.setValueAtTime(1, c.at + fade[0] * secs);
+    fader.gain.linearRampToValueAtTime(0, c.at + fade[1] * secs);
+    fader.connect(to);
+    to = fader;
+  }
+  layer(c.ctx, buffer, c.at, to, level, rate);
+}
 
 /** A wounded voice's traits, by the words in `kind`: `female`, `muffled` (in a helmet) and `scared` */
 function traitsOf(kind = "") {
@@ -71,6 +114,12 @@ const pain = {
   level: 0.6,
   breath: 0.8,
   gasp: 0.5,
+  grunt: 0.6,
+  groan: 0.5,
+  wake: 0.5,
+  /** Knocked out, a grunt fades from this share of it to its end. Killed, it is cut off between these */
+  fade: [0.2, 1] as const,
+  cut: [0.3, 0.38] as const,
   breathHz: [0.4, 0.85] as const,
   /** A visor's cut-off and the hollow ring inside it (Hz), and how much the ring rings (dB) */
   visorHz: 1100,

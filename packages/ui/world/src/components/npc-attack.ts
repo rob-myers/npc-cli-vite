@@ -674,6 +674,7 @@ function comeRound(anim: NpcAnimation, secs: number) {
   if (anim.eyes.look === look) return;
   anim.setEyes(look);
   anim.blink(look === "half" ? wake.blinks : 1);
+  if (look === "half") anim.w.events.next({ key: "npc-woke", npcKey: anim.npc.key });
 }
 
 /**
