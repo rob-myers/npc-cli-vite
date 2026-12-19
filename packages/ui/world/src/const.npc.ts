@@ -311,6 +311,7 @@ export const fromAnimationClipKey = {
   lie_pain_high: true,
   lie_pain_low: true,
   lie_right: true,
+  lie_scoot_back: true,
   lie_stretch: true,
   pacified: true,
   pain_arm_left: true,
@@ -864,6 +865,22 @@ export const deathConfig = {
   >,
   /** Decked, they come round over `secs`: eyes fluttering half open (`blinks`), open at `openSecs`, then up */
   wake: { secs: 2.4, openSecs: 1.6, blinks: 3 },
+  /**
+   * Getting up, a head whose path (sampled `headAt`) crosses a chair or table top slides them along their body, nearest first,
+   * in `step`s up to `most`. Moved over `from` metres, they scoot there first, lying: `clip` loops, each cycle's first `push`
+   * of it moving them `reach` metres, backwards feet first. It fades in and out over `fadeSecs`
+   */
+  riseScoot: {
+    from: 0.1,
+    clip: "lie_scoot_back" as ClipKey,
+    reach: 0.25,
+    push: 0.6,
+    fadeSecs: 0.3,
+    step: 0.05,
+    most: 1,
+    /** Up to 0.6: after that, their head is above any top */
+    headAt: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+  },
   /** Revived, they get up by these, by the clip they fell by: one with none is let go at once */
   getUp: {
     die_back: "get_up_back",
@@ -913,6 +930,8 @@ export const deathConfig = {
     /** Metres from the head bone's pivot, by the neck, along the head to the middle of its top */
     crown: 0.2,
   },
+  /** Metres a shot felling them stood carries their fall back along it: at `least`, else its gun's push (`gunForce.stagger`) by `scale`. Short of room, these `shares` of it */
+  fellPush: { least: 0.35, scale: 1.5, shares: [1, 0.6, 0.3] },
   /** Metres beyond their feet that getting up off their back stands them: anyone there is moved aside too */
   riseBack: 0.4,
   /** Metres either side a fall keeps clear of others and corpses: less than `lieWidth`, so bodies may overlap a little */
@@ -1337,6 +1356,7 @@ export const fadeSecs: Record<
   lie: { lie_left: 0.5, lie_right: 0.5 },
   lie_left: { lie: 0.5, lie_right: 0.6 },
   lie_pacified: {},
+  lie_scoot_back: {},
   lie_pain_head: {},
   lie_pain_high: { lie_pacified: pacifyFadeSecs },
   lie_pain_low: { lie_pacified: pacifyFadeSecs },

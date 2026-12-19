@@ -10,14 +10,23 @@ import { type BodyHull, markDoorways, removeCorpseCollider } from "./npc-over-bo
 import { robotic } from "./npc-wounded";
 
 /**
- * A fall that fits, else one after a stagger to where it does. Else one over the living alone, who make way.
- * Else one onto whoever is there. Walls all round have them collapse. If `under`, it may lie under chairs and tables
+ * A fall carried back up to `push` metres along `dir` that fits, else one where they stand, else one after a stagger to
+ * where it does. Else one over the living alone, who make way. Else one onto whoever is there. Walls all round have them
+ * collapse. If `under`, it may lie under chairs and tables
  */
-export function fitDeath(anim: NpcAnimation, key: AnimationClipKey, dir?: THREE.Vector3, under = false): Fall {
+export function fitDeath(
+  anim: NpcAnimation,
+  key: AnimationClipKey,
+  dir?: THREE.Vector3,
+  under = false,
+  push = 0,
+): Fall {
   const { point, nodeRef } = anim.npc;
   const blockers = nearBlockers(anim);
   /** The shot's way, turned at random, mostly a little: so the fallen do not lie aligned */
   const off = dir?.clone().applyAxisAngle(upAxis, deathConfig.fallJitter * THREE.MathUtils.randFloatSpread(2) ** 3);
+  const pushed = push > 0 && dir !== undefined ? fitPushed(anim, blockers, key, off, under, dir, push) : null;
+  if (pushed !== null) return pushed;
   const clear = fitHere(anim, blockers, key, off, under);
   if (clear !== null) return asFall(clear);
   const spot = staggerTo(anim, blockers, key, off);
@@ -63,7 +72,8 @@ function fallBy(key: AnimationClipKey, turn: number, more: Partial<Fall> = {}): 
 export async function withDeath(anim: NpcAnimation, part: null | string, impact: Impact): Promise<null | Impact> {
   const { npc, w } = anim;
   const dir = new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
-  const death = impact.death ?? anim.deathOf(part, dir, impact.flinched);
+  const push = fellPushOf(impact);
+  const death = impact.death ?? anim.deathOf(part, dir, impact.flinched, push);
   const to = death.fall?.stagger ?? null;
   const [from, ry] = [npc.position.clone(), npc.rotation.y];
   // ahead of them, the fall slides them there instead, hidden by its stumble
@@ -74,7 +84,43 @@ export async function withDeath(anim: NpcAnimation, part: null | string, impact:
   if (w.n[npc.key] !== npc) return null;
   const moved = npc.position.clone().sub(from);
   const [at, shotFrom] = [impact.at.clone().add(moved), impact.from.clone().add(moved)];
-  return { ...impact, at, from: shotFrom, death: anim.deathOf(part, dir, impact.flinched) };
+  return { ...impact, at, from: shotFrom, death: anim.deathOf(part, dir, impact.flinched, push) };
+}
+
+/** Metres a felling shot carries their fall back, by its gun's push — see `deathConfig.fellPush` */
+function fellPushOf(impact: Impact) {
+  const { least, scale } = deathConfig.fellPush;
+  return impact.push === undefined ? 0 : Math.max(least, impact.push * scale);
+}
+
+/**
+ * A fall carried back along `dir`, as the shot's momentum would: the furthest of `push`, then less, whose way is clear
+ * and whose fall fits there, as a slide eased in as they fall. Else `null`
+ */
+function fitPushed(
+  anim: NpcAnimation,
+  blockers: Blockers,
+  key: AnimationClipKey,
+  off: undefined | THREE.Vector3,
+  under: boolean,
+  dir: THREE.Vector3,
+  push: number,
+): null | Fall {
+  const { npc } = anim;
+  const len = Math.hypot(dir.x, dir.z);
+  if (npc.nodeRef === null || len === 0) return null;
+  const way = { x: dir.x / len, y: dir.z / len };
+  const room = npc.roomAhead(npc.point, npc.nodeRef, push, way, way, npc.openDoorsFilter).room;
+  for (const share of deathConfig.fellPush.shares) {
+    const by = Math.min(room, push * share);
+    if (by < 0.1) return null;
+    if (!stripClear(anim, npc.point, way, by, deathConfig.lieWidth / 2)) continue; // never through anyone
+    const at = { x: npc.point.x + way.x * by, y: npc.point.y + way.y * by };
+    const near = anim.w.npc.getClosestPoly(at, 0.1);
+    const fit = near.success ? fitHere(anim, blockers, key, off, under, at, near.nodeRef) : null;
+    if (fit !== null) return { ...asFall(fit), slide: { x: way.x * by, y: way.y * by } };
+  }
+  return null;
 }
 
 /**
@@ -198,7 +244,12 @@ export function tickFall(anim: NpcAnimation) {
   if (f.rising === undefined ? dieClips.has(hurt.key) === false : hurt.key !== f.rising.key) return;
   const root = f.hips.parent;
   if (root?.parent == null) return;
-  if (root.position.equals(f.wrote)) return; // held at its end, the mixer leaves the root where this put it
+  if (root.position.equals(f.wrote)) {
+    if (f.scoot === undefined || hurt.secs > 0) return; // held at its end, the mixer leaves the root where this put it
+    // scooting, as the mixer last wrote it: an unmoved bone is not written again
+    const clip = npc.clips[anim.pose];
+    rootAt(clip, anim.mixer.existingAction(clip)?.time ?? 0, root.position);
+  }
   if (f.rising !== undefined) root.position.sub(f.rising.hold);
   const travel = hipsOffset(anim, f.hips, tmpFallTravel);
   f.from ??= travel.clone(); // getting up, as they lay
@@ -210,8 +261,15 @@ export function tickFall(anim: NpcAnimation) {
   }
   const secs = npc.clips[hurt.key].duration * (f.rising === undefined ? (f.over ?? deathConfig.fitBy) : 1);
   const begin = f.begin ?? 0;
-  /** Done at once for a clip not loaded, whose stand-in lasts no time */
-  const slide = secs > 0 ? THREE.MathUtils.smoothstep(hurt.secs, begin, begin + secs) : 1;
+  const { scoot } = f;
+  const now = anim.w.gameTime.now();
+  /** Done at once for a clip not loaded, whose stand-in lasts no time. Getting up off the navmesh, before they rise */
+  const slide =
+    scoot !== undefined
+      ? scootShare(anim, scoot, now)
+      : secs > 0
+        ? THREE.MathUtils.smoothstep(hurt.secs, begin, begin + secs)
+        : 1;
   /** Off a seat, they turn from the shot as they tip, done as their delayed slide is */
   const turned = f.over === undefined || secs === 0 ? slide : THREE.MathUtils.smoothstep(hurt.secs, 0, begin + secs);
   npc.rotation.y = f.ry + turned * f.turn;
@@ -236,7 +294,7 @@ export function rebindFall(anim: NpcAnimation) {
 
 /**
  * Up from a fall, by its `deathConfig.getUp` clip: their fall goes on, rising, from where they lie.
- * They slide onto the navmesh as they rise. `false` if their fall has none, so they are let go at once
+ * They slide onto the navmesh as they rise, else first if far off it, e.g. under a table. `false` if their fall has none
  */
 export function startRise(anim: NpcAnimation) {
   const { fall: f, hurt, npc } = anim;
@@ -252,11 +310,15 @@ export function startRise(anim: NpcAnimation) {
   anim.setEyes("open");
   const start = new THREE.Vector2(npc.position.x, npc.position.z);
   // they ease onto the navmesh as they rise, from however far off it they lie, e.g. under a chair
-  const close = anim.w.npc.getClosestPoly(npc.point, 0.5);
-  const near = close.success ? close : anim.w.npc.getClosestPoly(npc.point, 4);
+  const from = riseFrom(anim, key, f.hips);
+  const close = anim.w.npc.getClosestPoly(from, 0.5);
+  const near = close.success ? close : anim.w.npc.getClosestPoly(from, 4);
   const shift = near.success
     ? new THREE.Vector2(near.position[0] - start.x, near.position[2] - start.y)
     : new THREE.Vector2();
+  const { riseScoot } = deathConfig;
+  /** Moved far, they scoot there lying first, so they never rise through what is over them */
+  const scoot = shift.length() > riseScoot.from ? scootOf(anim, shift, feetWay(anim, f.hips)) : undefined;
   // as `tickFall` left it: the mixer writes the root only once it moves
   // on the floor already: a fall off a seat eased down from its height, but getting up starts from the floor
   Object.assign(f, {
@@ -268,16 +330,106 @@ export function startRise(anim: NpcAnimation) {
     wrote: root.position.clone(),
     fromY: 0,
     begin: 0,
+    scoot,
   });
-  f.rising = { key, hold: end.sub(root.position) };
-  const up = (anim.hurt = { key, secs: 0, next: null, rate: clearing === null ? 1 : 0 });
-  anim.setPose(key, { force: true, fade: hitConfig.fadeInSecs });
-  const action = anim.mixer.existingAction(npc.clips[key]);
-  action?.setEffectiveTimeScale(up.rate);
-  void clearing?.then(() => anim.hurt === up && action?.setEffectiveTimeScale((up.rate = 1))); // unless hit meanwhile
+  f.rising = { key, hold: end.sub(root.position), pinned: pinWhilstRising(anim) };
+  /** What the get-up waits for on its first frame: whoever was over them gone, and their scoot done */
+  const waits: Promise<void>[] = clearing === null ? [] : [clearing];
+  const up = (anim.hurt = { key, secs: 0, next: null, rate: waits.length === 0 && scoot === undefined ? 1 : 0 });
+  /** The get-up shown, at its rate so far */
+  const show = (fade: number) => {
+    anim.setPose(key, { force: true, fade });
+    anim.mixer.existingAction(npc.clips[key])?.setEffectiveTimeScale(up.rate);
+  };
+  if (scoot === undefined) show(hitConfig.fadeInSecs);
+  else {
+    anim.setPose(riseScoot.clip, { force: true, fade: riseScoot.fadeSecs });
+    anim.mixer.existingAction(npc.clips[riseScoot.clip])?.setEffectiveTimeScale(scoot.back ? -1 : 1);
+    const scooted = new Promise<void>((done) => {
+      anim.w.e.after(scoot.secs, () => {
+        if (anim.hurt === up) show(riseScoot.fadeSecs); // the get-up takes over, unless hit meanwhile
+        done();
+      });
+    });
+    waits.push(scooted);
+  }
+  if (waits.length > 0)
+    void Promise.all(waits).then(
+      () => anim.hurt === up && anim.mixer.existingAction(npc.clips[key])?.setEffectiveTimeScale((up.rate = 1)),
+    );
   anim.w.r3f?.invalidate();
   anim.w.events.next({ key: "npc-hurt", npcKey: npc.key, clip: key, dead: false });
   return true;
+}
+
+/**
+ * Where to get up from by `key`: where they lie, else slid along their body, nearest first, till its head's path up never
+ * crosses a chair or table top, on the navmesh — see `deathConfig.riseScoot`
+ */
+function riseFrom(anim: NpcAnimation, key: AnimationClipKey, hips: THREE.Object3D): Geom.VectJson {
+  const { npc } = anim;
+  const heads = anim.w.npc.riseHeads[key];
+  if (heads === undefined) return npc.point;
+  const feet = feetWay(anim, hips);
+  const blockers = nearBlockers(anim);
+  /** Their hips `by` metres towards their feet, if its head's path up is clear there */
+  const clearAt = (by: number) => {
+    const at = { x: npc.point.x + feet.x * by, y: npc.point.y + feet.y * by };
+    const path = headsAt(anim, heads, npc.rotation.y, () => at);
+    return headsClear(anim, blockers, path) && (by === 0 || anim.w.npc.getClosestPoly(at, 0.1).success) ? at : null;
+  };
+  const { step, most } = deathConfig.riseScoot;
+  for (let by = 0; by <= most; by += step) {
+    const at = clearAt(by) ?? (by > 0 ? clearAt(-by) : null);
+    if (at !== null) return at;
+  }
+  return npc.point; // nowhere clear: as before
+}
+
+/**
+ * Back in the crowd as they get up, hard pinned where the rise carries them, so walkers keep off: e.g. the player.
+ * Whether pinned, so `leaveFall` lets go
+ */
+function pinWhilstRising(anim: NpcAnimation) {
+  const { npc, w } = anim;
+  const near = w.npc.getClosestPoly(npc.point, 0.5);
+  if (near.success === false || w.client === true) return false;
+  const [x, z] = [npc.position.x, npc.position.z];
+  w.npc.placeNpcAt(npc, near);
+  npc.setHardPin(true);
+  [npc.position.x, npc.position.z] = [x, z]; // as they lie, e.g. off the navmesh: each tick moves their agent here
+  return true;
+}
+
+/** Lying, the unit way along the floor from their head to their hips: towards their feet */
+function feetWay(anim: NpcAnimation, hips: THREE.Object3D): Geom.VectJson {
+  const head = anim.npc.group?.getObjectByName("head");
+  if (head === undefined) return { x: 0, y: 0 };
+  const [h, p] = [head.getWorldPosition(tmpRiseFrom), hips.getWorldPosition(tmpRiseTo)];
+  const len = Math.hypot(p.x - h.x, p.z - h.z) || 1;
+  return { x: (p.x - h.x) / len, y: (p.z - h.z) / len };
+}
+
+/** Their scoot by `shift` lying: as many cycles of `riseScoot.clip` as it needs, feet first if along `feet`, ending on a push */
+function scootOf(anim: NpcAnimation, shift: THREE.Vector2, feet: Geom.VectJson) {
+  const { clip, reach, push } = deathConfig.riseScoot;
+  const period = anim.npc.clips[clip].duration;
+  const cycles = Math.max(1, Math.ceil(shift.length() / reach));
+  const back = shift.x * feet.x + shift.y * feet.y > 0;
+  /** Backwards each push ends its cycle, else it ends `push` in */
+  const secs = (back ? cycles : cycles - 1 + push) * period;
+  return { at: anim.w.gameTime.now(), secs, cycles, back };
+}
+
+/** Of their scoot, the share moved by game time `now`: only during each cycle's push, as their limbs carry them */
+function scootShare(anim: NpcAnimation, scoot: NonNullable<NonNullable<NpcAnimation["fall"]>["scoot"]>, now: number) {
+  const { clip, push } = deathConfig.riseScoot;
+  const elapsed = now - scoot.at;
+  if (elapsed >= scoot.secs) return 1;
+  const t = elapsed / anim.npc.clips[clip].duration;
+  const [done, u] = [Math.floor(t), t - Math.floor(t)];
+  const pushed = scoot.back ? THREE.MathUtils.smoothstep(u, 1 - push, 1) : THREE.MathUtils.smoothstep(u, 0, push);
+  return Math.min(1, (done + pushed) / scoot.cycles);
 }
 
 /**

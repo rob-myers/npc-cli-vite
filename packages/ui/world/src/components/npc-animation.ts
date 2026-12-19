@@ -276,13 +276,15 @@ export class NpcAnimation {
     /** Where their body will lie, worked out as they set off — see `landingBody` */
     lands?: null | BodyHull;
     /** Getting up: their get-up clip, their root held back as it lay, and a clip asked for meanwhile — see `startRise` */
-    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey };
+    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey; pinned?: boolean };
     /** Seconds into its clip the fall began, e.g. from a crouch */
     begin?: number;
     /** Of its clip, the share its slide and turn ease in over, else `deathConfig.fitBy` */
     over?: number;
     /** Seconds into its clip they drop from a seat's height, else as the slide begins — see `deathConfig.sitSlide` */
     drop?: number;
+    /** Getting up, they scoot first, lying: from `at` in game seconds over `cycles` of its clip, `back` feet first — see `startRise` */
+    scoot?: { at: number; secs: number; cycles: number; back: boolean };
   };
   /** Risen, the hold on their root, fading with the rise's clip — see `tickSettle` */
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
@@ -590,13 +592,13 @@ export class NpcAnimation {
    * A kill on `part` along `dir`: its clip, and its fall fitted to the floor. Sat with no topple off the seat, they slump.
    * A corpse only jolts. If `under`, e.g. knocked off a seat, a fall may lie under chairs and tables
    */
-  deathOf(part: null | string, dir?: THREE.Vector3, under = false): Death {
+  deathOf(part: null | string, dir?: THREE.Vector3, under = false, push = 0): Death {
     if (this.dead === true) return { key: this.hurt?.key ?? null, fall: null };
     if (hitConfig.region[part ?? ""] === undefined || this.npc.ignoreHits.has("kill")) return { key: null, fall: null };
     const posture = postureOf(clipKeyOf(this.idleClip));
     if (posture === "stand") {
       const key = deathConfig.die[pushedBack(dir, this.npc.rotation.y) ? "back" : "forward"];
-      const fall = fitDeath(this, key, dir, under);
+      const fall = fitDeath(this, key, dir, under, push);
       return { key: fall.key, fall };
     }
     const fall = posture === "sit" ? seatTopple(this, dir) : null;
@@ -608,9 +610,11 @@ export class NpcAnimation {
     removeCorpseCollider(this);
     markDoorways(this, null);
     finishRise(this, snap);
+    const pinned = this.fall?.rising?.pinned === true;
     this.fall = null;
     const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
     if (near.success === true) this.w.npc.placeNpcAt(this.npc, near);
+    if (pinned) this.npc.setHardPin(false); // held only whilst they got up
   }
 
   /** Hit whilst collapsed: a stood pain clip would stand them, so they stay down, jolted. Killed, they stop there */

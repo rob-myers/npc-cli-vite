@@ -60,6 +60,9 @@ flowchart TD
 ```
 
 - **Fits** means the fall's footprint lies clear of walls, windows, shut doors they may not open (`doorPassable`) and obstacles, its middle on floor, its head never through a chair or table (`bodyFits`, `headsClear`). The head is its crown, `footprint.crown` up the head from its bone, sampled every tenth of the fall's second half, before which it is above any top (`footprint.headAt`, measured at load). It may not reach into a top, `headRadius` round it, as thick as its `meta.h` says, nor pass from above one to below. A topple back off a seat is checked by its own clip, slid as it plays (`seatHeadsClear`). Off a seat, its own seat counts too.
+- **Carried back.** Shot stood, the shot's momentum carries the fall back along it first: `fellPush.least`, else its gun's
+  push (`gunForce.stagger`) times `scale`, e.g. 0.35m for a phaser, 1.2m for a shotgun. Its way must be clear of walls and
+  people and the fall fit there, else less (`shares`), else none (`fitPushed`). It is the fall's slide, eased in as they fall.
 - **Clear of everyone** is tried first, then of the dead alone (the living make way, `makeWayFor`), then of no one.
 - **Turns** tried for a stood fall: along the shot, then their own facing, then `fitTurns` about the shot. Never back towards the shooter.
 - **A stagger** goes only where a fall fits. Behind them they stumble there first; ahead, the fall slides them there under its stumble.
@@ -207,6 +210,13 @@ the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the 
 - Whoever stands over them stumbles off first (`w.e.makeWayFor`, by the shove's `stumbleOff`), the player too. Their
   get-up waits on its first frame till all are off (`hurt.rate` 0). Whoever cannot be shoved, e.g. sat, stays put.
   Getting up off their back, they stand up to 0.4m beyond their feet (`riseBack`), so anyone standing there is moved aside too.
+- Their get-up's head path crossing a chair or table top (`riseHeads`, measured at load as falls' are), they move along
+  their body, nearest first either way, to where it does not, on the navmesh (`riseFrom`). Moved over `riseScoot.from`,
+  they scoot there lying first, by `lie_scoot_back`: their body moves only as each cycle's push does, feet first the clip
+  backwards (`scootOf`, `scootShare`, `deathConfig.riseScoot`). Meanwhile the get-up waits on its first frame (`fall.scoot`),
+  then fades in. Nearer, they ease onto the navmesh as they rise.
+- Getting up, they are back in the crowd at once, hard pinned where the rise carries them, so walkers keep off, the player
+  too (`pinWhilstRising`). Stood, the pin goes (`leaveFall`).
 - The rise starts with the root as `tickFall` left it (`fall.wrote`). The mixer only writes a bone that changes, and
   the get-up's first frame is the fall's last, so the root is held back only once it moves.
 - They are eased onto the navmesh as they rise (the fall's `shift`, to the nearest poly as they start), so the crowd

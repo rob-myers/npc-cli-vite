@@ -85,6 +85,7 @@ export default function NPCs() {
       clips: mapValues(fromAnimationClipKey, () => emptyAnimationClip),
       headYByPose: mapValues(fromAnimationClipKey, () => 0),
       footprints: {},
+      riseHeads: {},
       shapeCache: new Map(),
       drawnSheets: new WeakMap(),
       shapedBy: new Map(),
@@ -1114,7 +1115,7 @@ export default function NPCs() {
     const pairedClips = keys(clips).map((clipName) => [state.clips[clipName], clips[clipName]] as const);
     Object.assign(state.clips, clips);
     state.headYByPose = headYByPoseOf(queryData.gltf.scene, clips);
-    state.footprints = footprintsOf(queryData.gltf.scene, clips);
+    Object.assign(state, footprintsOf(queryData.gltf.scene, clips));
 
     const staleClips = pairedClips.flatMap(([oldClip, clip]) =>
       oldClip === clip || oldClip === undefined ? [] : [oldClip],
@@ -1173,6 +1174,8 @@ export type State = {
   headYByPose: Record<AnimationClipKey, number>;
   /** Per fall clip, where its body lies and its head's path down, from the npc's feet as they faced — see `bodyFits` */
   footprints: Partial<Record<AnimationClipKey, Footprint>>;
+  /** Per get-up clip, its head's path up, from their hips as they lay, in their frame — see `riseFrom` */
+  riseHeads: Partial<Record<AnimationClipKey, Footprint["heads"]>>;
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
   shapeCache: Map<string, ShapedBody>;
   /** By npc key, the skin meta they were last reshaped by in `devHotReload`: an edited one reshapes its wearers alone */
@@ -1515,7 +1518,28 @@ function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THR
     const body = bodyOfMesh(mesh as THREE.SkinnedMesh, 0, 0, 0);
     if (body !== null) footprints[key] = { hull: simplifyHull(body.hull, deathConfig.footprint.points), heads, lifts };
   }
-  return footprints;
+  const riseHeads: Partial<Record<AnimationClipKey, Footprint["heads"]>> = {};
+  const hips = model.getObjectByName("hips");
+  const rises = new Set(Object.values(deathConfig.getUp) as AnimationClipKey[]);
+  for (const key of rises) {
+    if (mirroredClips[key] !== undefined) continue; // its original's, flipped, below
+    const clip = clips[key];
+    if (clip === undefined || clip === emptyAnimationClip || head === undefined || hips === undefined) continue;
+    const poseAt = poserOf(mixer, model, clip);
+    poseAt(0);
+    const lay = hips.getWorldPosition(new THREE.Vector3());
+    riseHeads[key] = deathConfig.riseScoot.headAt.map((u) => {
+      poseAt(u);
+      const at = crownOf(head, tmpVector3);
+      const { x, y } = toBody(at.x - lay.x, at.z - lay.z, 0, new THREE.Vector2());
+      return { x, y, h: at.y };
+    });
+  }
+  for (const key of rises) {
+    const heads = riseHeads[mirroredClips[key] as AnimationClipKey];
+    if (heads !== undefined) riseHeads[key] = heads.map((v) => ({ ...v, x: -v.x })); // across their middle
+  }
+  return { footprints, riseHeads };
 }
 
 /** Poses `model` at a share `u` of `clip`, played once by `mixer` */
