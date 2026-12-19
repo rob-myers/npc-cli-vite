@@ -251,6 +251,8 @@ export class NpcAnimation {
   dead = false;
   /** Killed with no room to fall, they stagger to where there is first — see `fitDeath` */
   staggering = false;
+  /** A shot's fall worked out but not begun, where it will lie, so others shot with them keep clear — see `withDeath` */
+  landing = null as null | BodyHull;
   /** Their part in an attack: a shove's stumble or fall, or a statue's held pose — see `npc-attack` */
   attack = newAttack();
   /** Lying still by no fall, e.g. shoved into a portal: their body, for others to step over — see `npc-over-body` */
@@ -618,6 +620,7 @@ export class NpcAnimation {
     finishRise(this, snap);
     const pinned = this.fall?.rising?.pinned === true;
     this.fall = null;
+    this.landing = null;
     const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
     if (near.success === true) this.w.npc.placeNpcAt(this.npc, near);
     if (pinned) this.npc.setHardPin(false); // held only whilst they got up

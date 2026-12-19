@@ -151,6 +151,8 @@ A fall must fit (`fitDeath`).
   a side. Else clear of walls alone, onto whoever is there.
 - **Walls all round.** They collapse where they stand (`hitConfig.sink`), held on its last frame. They then have no
   corpse body to step over.
+- **Shot together.** A shot's fall is reserved where it will lie as soon as it is worked out (`anim.landing`), before
+  it begins. So others felled by the same shot, e.g. a shotgun's spread, fall clear of it.
 - **Seen.** The **falls** overlay (World menu, debug, **overlay**) draws each lying body's hull, and a fall's three
   fitted bodies dashed, each at its height. `w.debug.falls.fit(npcKey, dir)` gives the fall a shot would take.
 - **Making way.** Whoever living stands where a body will lie steps out of its strip, quickly, to the nearer side

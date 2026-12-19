@@ -74,6 +74,7 @@ export async function withDeath(anim: NpcAnimation, part: null | string, impact:
   const dir = new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
   const push = fellPushOf(impact);
   const death = impact.death ?? anim.deathOf(part, dir, impact.flinched, push);
+  anim.landing = plannedBody(anim, death.fall); // others shot with them fall clear of it
   const to = death.fall?.stagger ?? null;
   const [from, ry] = [npc.position.clone(), npc.rotation.y];
   // ahead of them, the fall slides them there instead, hidden by its stumble
@@ -84,7 +85,9 @@ export async function withDeath(anim: NpcAnimation, part: null | string, impact:
   if (w.n[npc.key] !== npc) return null;
   const moved = npc.position.clone().sub(from);
   const [at, shotFrom] = [impact.at.clone().add(moved), impact.from.clone().add(moved)];
-  return { ...impact, at, from: shotFrom, death: anim.deathOf(part, dir, impact.flinched, push) };
+  const after = anim.deathOf(part, dir, impact.flinched, push);
+  anim.landing = plannedBody(anim, after.fall);
+  return { ...impact, at, from: shotFrom, death: after };
 }
 
 /** Metres a felling shot carries their fall back, by its gun's push — see `deathConfig.fellPush` */
@@ -201,6 +204,7 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted, seat
     drop: seated?.drop === undefined ? undefined : duration * seated.drop,
   };
   anim.fall.lands = landingBody(anim);
+  anim.landing = null;
   markDoorways(anim, anim.fall.lands); // so no door shuts on them as they fall
 }
 
@@ -212,11 +216,30 @@ function footprintOf(anim: NpcAnimation, key: AnimationClipKey) {
 
 /** Where their body will lie, as fitted, measured at load — see `footprintsOf` */
 function landingBody(anim: NpcAnimation): null | BodyHull {
-  const { fall: f, hurt, npc } = anim;
-  const footprint = f == null || hurt === null ? undefined : footprintOf(anim, hurt.key);
-  if (f == null || footprint === undefined) return null;
-  const hull = footprint.hull.map(({ x, y }) => ({ x: x * npc.widthScale, y: y * npc.widthScale }));
-  return { x: f.start.x + f.shift.x, z: f.start.y + f.shift.y, ry: f.ry + f.turn, hull };
+  const { fall: f, hurt } = anim;
+  if (f == null || hurt === null) return null;
+  return bodyAt(anim, hurt.key, f.start.x + f.shift.x, f.start.y + f.shift.y, f.ry + f.turn);
+}
+
+/** Where `fall` will lie from where they stand, before it begins — see `anim.landing` */
+function plannedBody(anim: NpcAnimation, fall: null | Fall): null | BodyHull {
+  if (fall === null) return null;
+  const { position, rotation } = anim.npc;
+  const [x, z] = [position.x + (fall.slide?.x ?? 0), position.z + (fall.slide?.y ?? 0)];
+  return bodyAt(anim, fall.key, x, z, rotation.y + fall.turn);
+}
+
+/** `key`'s lying body at `(x, z)`, facing `ry`. `null` if unmeasured */
+function bodyAt(anim: NpcAnimation, key: AnimationClipKey, x: number, z: number, ry: number): null | BodyHull {
+  const footprint = footprintOf(anim, key);
+  if (footprint === undefined) return null;
+  const across = anim.npc.widthScale;
+  return { x, z, ry, hull: footprint.hull.map((v) => ({ x: v.x * across, y: v.y * across })) };
+}
+
+/** Where they lie or will: lying, falling, else a shot's fall not yet begun */
+function bodyOfFall(anim: NpcAnimation) {
+  return anim.fall?.body ?? anim.fall?.lands ?? anim.landing;
 }
 
 /**
@@ -409,7 +432,7 @@ function standsApart(anim: NpcAnimation, stand: Geom.VectJson) {
     const rising = other.anim.fall?.rising;
     if (rising?.stand !== undefined)
       return Math.hypot(rising.stand.x - stand.x, rising.stand.y - stand.y) >= r + other.agentRadius;
-    const body = other.anim.fall?.body ?? other.anim.fall?.lands;
+    const body = bodyOfFall(other.anim);
     return body == null || bodyCrosses(body, { x: stand.x - r, y: stand.y }, { x: 1, y: 0 }, 2 * r, r) === false;
   });
 }
@@ -1000,8 +1023,7 @@ function stripClear(
   living = true,
 ) {
   return anim.w.npc.near.inReach(anim.npc.key, 0).every((other) => {
-    /** Lying, else still falling, where they will lie */
-    const body = other.anim.fall?.body ?? other.anim.fall?.lands;
+    const body = bodyOfFall(other.anim);
     if (body != null) return bodyCrosses(body, at, way, length, half) === false;
     if (living === false) return true;
     const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];
