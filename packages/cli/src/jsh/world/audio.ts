@@ -8,9 +8,11 @@ import {
   isDoorVoice,
   isSfxKey,
   isStepSet,
+  type SampleBank,
   type SfxKey,
   type SfxOpts,
   type Side,
+  sampleFiles,
   sfxKeys,
   stepSets,
   warmAudio,
@@ -18,6 +20,7 @@ import {
 import { gunConfig, gunLooks } from "@npc-cli/ui__world/const.env";
 import { Task } from "@npc-cli/util";
 import { isAcademic, isHelmeted, isRobot, isScp } from "./lib/skins";
+import { heading, table } from "./sidestep-lookout";
 
 type Foot = {
   side: Side;
@@ -159,10 +162,12 @@ export function doorvoice({ args, w }: JshCli.RunArg) {
  * ```sh
  * sounds
  * sounds set:tile3
+ * sounds info
  * sounds off
  * ```
  */
 export function sounds({ api, args, w }: JshCli.RunArg) {
+  if (args[0] === "info") return [...soundsInfo()].join("\n");
   const opts: { set?: unknown } = api.jsArg(args.filter((arg) => arg.includes(":")));
   if (opts.set !== undefined) {
     if (!isStepSet(opts.set)) throw Error(`expected one of ${stepSets.join(", ")}: ${opts.set}`);
@@ -636,6 +641,18 @@ function reactionOf(outcome: JshCli.ShotOutcome, kind: string): null | SfxKey {
   return reactions[outcome] ?? null;
 }
 
+/** Each situation `sounds` plays a sound in, by group: the sound, and its sample banks with their clips, else `synth` */
+function* soundsInfo() {
+  for (const [group, rows] of Object.entries(soundRows)) {
+    yield heading(group);
+    const samples = (banks: SampleBank[]) => banks.map((bank) => `${bank} ${sampleFiles[bank].length}`).join(", ");
+    yield* table(
+      ["when", "sound", "samples"],
+      rows.map(([when, sound, banks]) => [when, sound, samples(banks) || "synth"]),
+    );
+  }
+}
+
 /** Their gun's ammo kind, which its reload and empty click sound by */
 function ammoKindOf(w: JshCli.WorldState, npcKey: string) {
   return w.guns?.roundsOf(npcKey)?.ammo;
@@ -659,6 +676,65 @@ function humWhilst(w: JshCli.WorldState, npcKey: string) {
 
 /** By hold id, the release of a continuous gun's hum, put off by each shot */
 const hums = new Map<string, () => void>();
+/** What `sounds info` tables, by group: when, the sound (held ones marked), and its banks. Keep in step with `docs/audio.md` */
+const soundRows: Record<string, [string, string, SampleBank[]][]> = {
+  steps: [["a footfall: the player's, or an npc's near them", "step", ["tile", "tile3", "tile4"]]],
+  guns: [
+    ["raised", "raise", ["cloth", "grip", "click"]],
+    ["lowered", "lower", ["click", "cloth", "grip"]],
+    ["stowed, drawn", "holster, draw", ["grip", "click"]],
+    ["fired: a cell gun, a firearm", "fire", ["zap", "shotPistol", "shotSmg", "shotShotgun", "shotRifle"]],
+    ["a continuous gun firing", "arc (held)", ["zap", "shock", "static", "cloth"]],
+    ["empty", "empty", ["click"]],
+    ["reloading", "reload", ["click", "cloth", "clunk"]],
+  ],
+  shots: [
+    ["hitting someone", "hit", ["shock"]],
+    ["glancing off armour", "armour", ["armour"]],
+    ["passing through a ghost", "ghost", ["static"]],
+    ["striking a wall, door, obstacle or decor", "struck", []],
+  ],
+  voices: [
+    ["shot: wounded, or pacified if scared", "gasp", ["gaspM", "gaspF"]],
+    ["shot: pacified", "groan", ["groanM", "groanF"]],
+    ["shot: decked, or knocked over by a shove", "grunt", ["gruntM", "gruntF"]],
+    ["shot: koed", "gruntFade", ["gruntM", "gruntF"]],
+    ["shot: killed", "gruntCut", ["gruntM", "gruntF"]],
+    ["the decked coming round", "wake", ["wakeM", "wakeF"]],
+    ["wounded, near the player", "pain (held)", ["breathM", "breathF"]],
+  ],
+  robots: [
+    ["shot: hit, wounded or killed", "robotHit", ["armour", "clunk", "zap"]],
+    ["a wounded robot twitching", "robotSpark", []],
+    ["shot: killed", "robotDown", ["click"]],
+    ["a wounded robot moving", "servo (held)", []],
+  ],
+  body: [
+    ["sitting, lying, standing up", "sit, lie, stand", ["cloth"]],
+    ["putting an item down", "put", ["armour", "book", "click", "thud"]],
+    ["taking an item", "take", ["book", "click", "cloth", "grip"]],
+    ["falling dead", "fall", ["book", "armour", "click", "cloth", "thud"]],
+    ["a foot on a corpse", "tread", ["thud", "cloth"]],
+  ],
+  doors: [
+    ["moving", "door (held)", []],
+    ["opened, shut", "opened, closed", ["clunk"]],
+    ["locked, unlocked", "lock, unlock", ["lock"]],
+    ["held, let go", "hold, unhold", ["click"]],
+    ["refusing someone", "denied", []],
+  ],
+  scps: [
+    ["scp-017 near, engulfing", "shadow, engulf (held)", []],
+    ["scp-035's host near", "decay (held)", []],
+    ["scp-049 near", "doctor (held)", ["ponder"]],
+    ["a 049-2 near, clawing", "ghoul, claw (held)", ["scream", "tear"]],
+    ["scp-096 calm, raging, mauling", "sobs, wail, maul (held)", ["sob", "scream", "tear"]],
+    ["scp-106 slashing, hauling", "slash, haul (held)", ["tear"]],
+    ["a portal open", "portal (held)", []],
+    ["psi raised", "chant (held)", ["psi"]],
+  ],
+};
+
 /** A shot's outcome's voice: a gasp as a wound lands, a grunt knocked down, cut off killed, fading out cold */
 const reactions: Partial<Record<JshCli.ShotOutcome, SfxKey>> = {
   wounded: "gasp",

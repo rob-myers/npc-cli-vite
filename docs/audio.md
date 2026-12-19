@@ -304,6 +304,7 @@ gasp, breath, grunt, groan or waking file by name (`pick` in `SfxOpts`).
 ```sh
 sounds                   # footsteps and phaser sounds, in the default profile (idempotent)
 sounds set:tile3         # which footsteps, as the desk's buttons choose
+sounds info              # each situation, its sound and the samples behind it (`soundRows`)
 sounds off
 sfx fire                 # any of sfxKeys
 sfx fire amount:0.2      # a shot charged a fifth

@@ -40,6 +40,7 @@ import {
 
 export { chantOf, isPsiVoice, type PsiVoice, psiVoices } from "./choir";
 export { type DoorVoice, doorVoices, isDoorVoice } from "./doors";
+export { type SampleBank, sampleFiles } from "./samples";
 export { type HoldKey, type HoldParams, holdKeys, isSfxKey, type SfxKey, sfxBus, sfxKeys } from "./sfx";
 export {
   type AudioConfig,
