@@ -59,7 +59,7 @@ flowchart TD
   beside -->|no| slouch
 ```
 
-- **Fits** means the fall's footprint lies clear of walls, windows, shut doors they may not open (`doorPassable`) and obstacles, its middle on floor, its head never down through a chair or table (`bodyFits`). Off a seat, its own seat counts too.
+- **Fits** means the fall's footprint lies clear of walls, windows, shut doors they may not open (`doorPassable`) and obstacles, its middle on floor, its head never through a chair or table (`bodyFits`, `headsClear`). The head is its crown, `footprint.crown` up the head from its bone, sampled every tenth of the fall's second half, before which it is above any top (`footprint.headAt`, measured at load). It may not reach into a top, `headRadius` round it, as thick as its `meta.h` says, nor pass from above one to below. A topple back off a seat is checked by its own clip, slid as it plays (`seatHeadsClear`). Off a seat, its own seat counts too.
 - **Clear of everyone** is tried first, then of the dead alone (the living make way, `makeWayFor`), then of no one.
 - **Turns** tried for a stood fall: along the shot, then their own facing, then `fitTurns` about the shot. Never back towards the shooter.
 - **A stagger** goes only where a fall fits. Behind them they stumble there first; ahead, the fall slides them there under its stumble.

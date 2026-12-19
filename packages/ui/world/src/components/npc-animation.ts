@@ -71,6 +71,7 @@ import {
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
 import { newLean, tickLean } from "./npc-lean";
 import {
+  type BodyHull,
   liftOverBody,
   markDoorways,
   newOverBody,
@@ -272,6 +273,8 @@ export class NpcAnimation {
     landed?: boolean;
     /** Lying still, where their body lies, for others to step over — see `npc-over-body` */
     body?: null | CorpseBody;
+    /** Where their body will lie, worked out as they set off — see `landingBody` */
+    lands?: null | BodyHull;
     /** Getting up: their get-up clip, their root held back as it lay, and a clip asked for meanwhile — see `startRise` */
     rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey };
     /** Seconds into its clip the fall began, e.g. from a crouch */

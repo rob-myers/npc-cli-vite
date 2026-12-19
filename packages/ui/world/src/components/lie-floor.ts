@@ -89,7 +89,10 @@ export function seatEdge(anim: NpcAnimation, way: Geom.VectJson) {
   return seatAcross * Math.max(0, ...crossed);
 }
 
-/** Whether a fall's head points (world `x, y`, height `h`) never pass down through a nearby chair or table's top */
+/**
+ * Whether a head's path (world `x, y`, height `h`), falling or getting up, never passes through a nearby chair or table's top:
+ * never into its thickness, nor from above it to below
+ */
 export function headsClear(anim: NpcAnimation, blockers: Blockers, heads: { x: number; y: number; h: number }[]) {
   const { room, obstacles } = blockers;
   if (room === null) return false;
@@ -98,7 +101,8 @@ export function headsClear(anim: NpcAnimation, blockers: Blockers, heads: { x: n
   return obstacles.every((s) => {
     if (!s.over) return true;
     const over = local.filter((p) => s.rect.contains(p) && s.poly.contains(p));
-    return !over.some(({ h }) => h >= s.top) || !over.some(({ h }) => h < s.top - underGap);
+    const into = over.some(({ h }) => h + headRadius > s.top - s.thick && h - headRadius < s.top);
+    return !into && (!over.some(({ h }) => h >= s.top) || !over.some(({ h }) => h < s.top - s.thick));
   });
 }
 
@@ -170,13 +174,14 @@ function blockersOf(anim: NpcAnimation, gmId: number) {
   return found;
 }
 
-/** Each obstacle of `gm` in its own frame, its top, and whether one may lie under it, e.g. a chair or table */
+/** Each obstacle of `gm` in its own frame, its top and that top's thickness, and whether one may lie under it, e.g. a chair or table */
 function slabsOf(gm: Geomorph.LayoutInstance) {
   let slabs = slabsByGm.get(gm);
   if (slabs === undefined) {
     slabs = gm.obstacles.map(({ origPoly, transform, height, meta }) => {
       const poly = origPoly.clone().applyMatrix(new Mat(transform));
-      return { poly, rect: poly.rect, top: height, over: meta.chair === true || meta.table === true };
+      const thick = typeof meta.h === "number" ? meta.h : underGap;
+      return { poly, rect: poly.rect, top: height, thick, over: meta.chair === true || meta.table === true };
     });
     slabsByGm.set(gm, slabs);
   }
@@ -187,8 +192,10 @@ function slabsOf(gm: Geomorph.LayoutInstance) {
 const seatAcross = 3;
 /** Metres between the points tried past the navmesh's edge */
 const lieStep = 0.1;
-/** Metres a body under a chair or table keeps below its top */
+/** Metres a body under a chair or table keeps below its top, and a top's thickness unless its `meta.h` says */
 const underGap = 0.05;
+/** Metres round a head's middle, which may not reach into a chair or table's top */
+const headRadius = 0.1;
 /** Metres round where they stand that a fall, its leeway or a stagger may reach */
 const nearBy = 3.5;
 const blockersByGm = new WeakMap<Geomorph.LayoutInstance, Omit<Blockers, "room">>();
@@ -199,4 +206,7 @@ export type Blockers = {
   segs: { seg: [Geom.VectJson, Geom.VectJson]; rect: Rect; kind: string }[];
   obstacles: ReturnType<typeof slabsOf>;
 };
-const slabsByGm = new WeakMap<Geomorph.LayoutInstance, { poly: Poly; rect: Rect; top: number; over: boolean }[]>();
+const slabsByGm = new WeakMap<
+  Geomorph.LayoutInstance,
+  { poly: Poly; rect: Rect; top: number; thick: number; over: boolean }[]
+>();

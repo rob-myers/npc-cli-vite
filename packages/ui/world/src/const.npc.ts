@@ -905,7 +905,14 @@ export const deathConfig = {
    * A fall's body as it ends, outlined in at most `points`, and where its head is at `headAt` of its clip — see `bodyFits`.
    * How far below its rest it reaches too, at `lifts` times evenly through it, so a fall off a seat never dips below the floor
    */
-  footprint: { points: 8, headAt: [0.25, 0.5, 0.75, 1], lifts: 16 },
+  footprint: {
+    points: 8,
+    /** From halfway: before that, every fall's head is above any top */
+    headAt: [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+    lifts: 16,
+    /** Metres from the head bone's pivot, by the neck, along the head to the middle of its top */
+    crown: 0.2,
+  },
   /** Metres beyond their feet that getting up off their back stands them: anyone there is moved aside too */
   riseBack: 0.4,
   /** Metres either side a fall keeps clear of others and corpses: less than `lieWidth`, so bodies may overlap a little */

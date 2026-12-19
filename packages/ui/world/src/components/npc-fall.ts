@@ -154,7 +154,8 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted, seat
     over: seated?.over,
     drop: seated?.drop === undefined ? undefined : duration * seated.drop,
   };
-  markDoorways(anim, landingBody(anim)); // so no door shuts on them as they fall
+  anim.fall.lands = landingBody(anim);
+  markDoorways(anim, anim.fall.lands); // so no door shuts on them as they fall
 }
 
 /** `key`'s body as measured at load, else that of the clip whose path it falls along, e.g. a robot's — see `footprintsOf` */
@@ -642,13 +643,47 @@ export function seatTopple(anim: NpcAnimation, dir?: THREE.Vector3): null | Fall
   if (push === "back") {
     const fall = seatFallSpot(anim, blockers, dir);
     if (fall === null) return null;
-    const key = Math.random() < 0.5 ? (mirrorOf.get(sitDie) ?? sitDie) : sitDie; // either way round
+    const both = [sitDie, mirrorOf.get(sitDie) ?? sitDie];
+    if (Math.random() < 0.5) both.reverse(); // either way round
+    const key = both.find((clip) => seatHeadsClear(anim, blockers, clip, npc.rotation.y + fall.turn, fall.at));
+    if (key === undefined) return null; // its head would pass through a chair or table
     const slide = { x: fall.at.x - npc.point.x, y: fall.at.y - npc.point.y };
     return fallBy(key, fall.turn, { slide, under: true, seated: sitSlide.back });
   }
   if (dir === undefined) return null; // unshot, they were pushed back
   const fall = push === "forward" ? seatForwardSpot(anim, blockers, dir) : seatSideSpot(anim, blockers, dir);
   return fall && fallBy(fall.clip, fall.turn, { slide: fall.slide, seated: sitSlide });
+}
+
+/**
+ * Whether `clip`'s head, toppling back off their seat facing `ry` and slid to `at` as `sitSlide.back` eases it,
+ * never passes through a chair or table top — see `headsClear`
+ */
+function seatHeadsClear(anim: NpcAnimation, blockers: Blockers, clip: AnimationClipKey, ry: number, at: Geom.VectJson) {
+  const heads = footprintOf(anim, clip)?.heads;
+  if (heads === undefined) return true;
+  const { point } = anim.npc;
+  const { from, over } = deathConfig.sitSlide.back;
+  const path = headsAt(anim, heads, ry, (i) => {
+    const slid = THREE.MathUtils.smoothstep(deathConfig.footprint.headAt[i], from, from + over);
+    return { x: point.x + slid * (at.x - point.x), y: point.y + slid * (at.y - point.y) };
+  });
+  return headsClear(anim, blockers, path);
+}
+
+/** A head's path `heads`, measured in their frame, in the world at their size: its `i`th from `at(i)`, as they face `ry` */
+function headsAt(
+  anim: NpcAnimation,
+  heads: { x: number; y: number; h: number }[],
+  ry: number,
+  at: (i: number) => Geom.VectJson,
+) {
+  const { widthScale: across, heightScale: up } = anim.npc;
+  const [c, s] = [Math.cos(ry), Math.sin(ry)];
+  return heads.map((v, i) => {
+    const from = at(i);
+    return { x: from.x + across * (v.x * c - v.y * s), y: from.y - across * (v.x * s + v.y * c), h: v.h * up };
+  });
 }
 
 /** The dead pose for `anim`'s npc in `posture`, a robot's its own — see `deathConfig.robotDead` */
@@ -746,7 +781,7 @@ export function bodyBlocker(
 ) {
   const footprint = footprintOf(anim, clip);
   if (footprint === undefined) return null;
-  const { widthScale: across, heightScale: up } = anim.npc;
+  const { widthScale: across } = anim.npc;
   const [c, s] = [Math.cos(ry), Math.sin(ry)];
   const place = (v: Geom.VectJson) => ({
     x: from.x + across * (v.x * c - v.y * s),
@@ -754,13 +789,8 @@ export function bodyBlocker(
   });
   const blocker = hullBlocker(anim, blockers, footprint.hull.map(place), under);
   if (blocker !== null) return blocker;
-  return headsClear(
-    anim,
-    blockers,
-    footprint.heads.map((head) => ({ ...place(head), h: head.h * up })),
-  )
-    ? null
-    : "head through";
+  const heads = headsAt(anim, footprint.heads, ry, () => from);
+  return headsClear(anim, blockers, heads) ? null : "head through";
 }
 
 /** Metres a fall off their seat by `clip`, facing `ry`, slides along world `way`, so its body lands clear of the seat */
@@ -777,7 +807,10 @@ function reachBack(anim: NpcAnimation, clip: AnimationClipKey, ry: number, way: 
   return Math.max(0, -Math.min(...footprint.hull.map(along)));
 }
 
-/** Whether no corpse in their room, nor anyone if `living`, is in the strip `length` along `way` from `at`, `half` either side */
+/**
+ * Whether no corpse in their room, nor anyone if `living`, is in the strip `length` along `way` from `at`, `half` either side.
+ * One still falling counts where they will lie
+ */
 function stripClear(
   anim: NpcAnimation,
   at: Geom.VectJson,
@@ -787,7 +820,8 @@ function stripClear(
   living = true,
 ) {
   return anim.w.npc.near.inReach(anim.npc.key, 0).every((other) => {
-    const body = other.anim.fall?.body;
+    /** Lying, else still falling, where they will lie */
+    const body = other.anim.fall?.body ?? other.anim.fall?.lands;
     if (body != null) return bodyCrosses(body, at, way, length, half) === false;
     if (living === false) return true;
     const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];

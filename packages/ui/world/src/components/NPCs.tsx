@@ -1497,17 +1497,10 @@ function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THR
   for (const key of [...bases, ...mirrors]) {
     const clip = clips[key];
     if (clip === undefined || clip === emptyAnimationClip || head === undefined) continue;
-    mixer.stopAllAction();
-    const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1).play();
-    action.clampWhenFinished = true;
-    const poseAt = (u: number) => {
-      action.time = u * clip.duration;
-      mixer.update(0);
-      model.updateWorldMatrix(true, true);
-    };
+    const poseAt = poserOf(mixer, model, clip);
     const heads = deathConfig.footprint.headAt.map((u) => {
       poseAt(u);
-      const at = head.getWorldPosition(tmpVector3);
+      const at = crownOf(head, tmpVector3);
       const { x, y } = toBody(at.x, at.z, 0, new THREE.Vector2());
       return { x, y, h: at.y };
     });
@@ -1525,7 +1518,27 @@ function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THR
   return footprints;
 }
 
+/** Poses `model` at a share `u` of `clip`, played once by `mixer` */
+function poserOf(mixer: THREE.AnimationMixer, model: THREE.Object3D, clip: THREE.AnimationClip) {
+  mixer.stopAllAction();
+  const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1).play();
+  action.clampWhenFinished = true;
+  return (u: number) => {
+    action.time = u * clip.duration;
+    mixer.update(0);
+    model.updateWorldMatrix(true, true);
+  };
+}
+
+/** The top of `head`, which meets a chair or table first: `footprint.crown` metres along its up from the bone's pivot */
+function crownOf(head: THREE.Object3D, out: THREE.Vector3) {
+  const up = tmpUp.set(0, 1, 0).applyQuaternion(head.getWorldQuaternion(tmpCrownQuat));
+  return head.getWorldPosition(out).addScaledVector(up, deathConfig.footprint.crown);
+}
+
 const tmpVector3 = new THREE.Vector3();
+const tmpUp = new THREE.Vector3();
+const tmpCrownQuat = new THREE.Quaternion();
 
 /**
  * Has the gait finished fading in? Arriving before then would cut it off, looking jerky. Walk and
