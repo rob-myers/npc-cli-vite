@@ -925,6 +925,8 @@ const collapsedKeys = new Set<string>();
 const npcEvents = new Set<string>([
   "carried",
   "enter-room",
+  "npc-hit",
+  "npc-hurt",
   "npc-posed",
   "npc-toggled",
 ] satisfies JshCli.Event["key"][]);

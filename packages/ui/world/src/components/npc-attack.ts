@@ -9,6 +9,7 @@ import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { HitImpact, NpcAnimation } from "./npc-animation";
 import { approach, canBeShoved, glide, stumble, stumbleWay, unpin } from "./npc-shove";
+import { pushSlump } from "./npc-slump";
 import type { State as WorldState } from "./World";
 
 /** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
@@ -617,13 +618,15 @@ async function standFrom(w: UseStateRef<WorldState>, victim: Npc, onStand?: (at:
   }
 }
 
-/** Hit whilst knocked down: a kill leaves them dead where they lie, else it only jolts them */
+/** Hit whilst knocked down: a kill leaves them dead where they lie, else it only jolts them. Sat, they slump */
 export function hitDowned(anim: NpcAnimation, impact?: HitImpact) {
   const { hurt } = anim;
   if (impact?.outcome !== "kill" || hurt === null) return;
   anim.attack.downed = null;
   anim.dead = true;
-  if (hurt.secs >= anim.npc.clips[hurt.key].duration) anim.holdStill(); // else as the fall ends
+  // a fall under way holds them as it ends
+  if (anim.fall == null || hurt.secs >= anim.npc.clips[hurt.key].duration) anim.holdStill();
+  if (anim.fall == null && anim.posture === "sit") pushSlump(anim, impact.dir);
   anim.w.events.next({ key: "npc-hurt", npcKey: anim.npc.key, clip: hurt.key, dead: true });
 }
 
