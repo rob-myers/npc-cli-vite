@@ -1,11 +1,17 @@
 import type { UseStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
-import { defaultIdleAnimationClipKey, hitFlinchConfig, killFlinchConfig, springConfig } from "../const.npc";
+import {
+  deathConfig,
+  defaultIdleAnimationClipKey,
+  hitFlinchConfig,
+  killFlinchConfig,
+  springConfig,
+} from "../const.npc";
 import { bodyOf } from "../service/corpse-body";
 import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
-import { fallAt, fells, seatPushOf } from "./npc-fall";
+import { fallAt, fells, liesOf, seatPushOf } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import { unpin } from "./npc-shove";
 import { robotic } from "./npc-wounded";
@@ -88,7 +94,9 @@ async function knockBack(w: UseStateRef<WorldState>, npc: Npc, part: null | stri
   const death = npc.anim.deathOf(part, dir);
   if (death.fall !== null) return { ...impact, death }; // toppled back off it
   const f = facingOf(npc);
-  const moved = await springHit(w, npc, doable, part, impact, { x: -f.x, y: -f.y }, "sit_knock_back", 0, true);
+  /** Along the shot, as a topple back off the seat goes */
+  const way = turnedTowards({ x: -f.x, y: -f.y }, dir, deathConfig.sitShotTurn);
+  const moved = await springHit(w, npc, doable, part, impact, way, "sit_knock_back", 0, true);
   return moved ?? { ...impact, death }; // crouched as it leaves them, the death takes over
 }
 
@@ -112,10 +120,16 @@ async function springHit(
     const by = knocked ? springConfig.knockBy : springConfig.maxBy;
     const toward = { x: npc.position.x + way.x * by, y: npc.position.z + way.y * by };
     const landing = await landingOf(w, npc, doable, toward, by);
-    const at = landing !== null && knocked ? onToWall(w, npc, landing, way, by) : landing;
+    let at = landing !== null && knocked ? onToWall(w, npc, landing, way, by) : landing;
     if (at === null || (at.x - npc.position.x) * way.x + (at.y - npc.position.z) * way.y <= 0) return null;
     const dir = new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
-    const fall = knocked && fells(impact.outcome) ? fallAt(npc.anim, at, dir) : undefined;
+    const falls = knocked && fells(impact.outcome);
+    let fall = falls ? fallAt(npc.anim, at, dir) : undefined;
+    // against a wall they may only fall on a side, where short of it they would fall back
+    if (falls && landing !== null && at !== landing && (fall == null || liesOf(fall.key) !== 0)) {
+      const short = fallAt(npc.anim, landing, dir);
+      if (short !== null && liesOf(short.key) === 0) [at, fall] = [landing, short];
+    }
     if (fall === null) return null; // they die sat
     flinch(npc.anim, part, impact.at, dir, fells(impact.outcome) ? killFlinchConfig : hitFlinchConfig); // as the shot lands
     // knocked back killed, they look hurt as they go: hunched, a hand to the wound
@@ -129,6 +143,13 @@ async function springHit(
   } finally {
     npc.anim.staggering = false;
   }
+}
+
+/** Unit `from` turned towards the floor's way along `dir`, by at most `most` radians */
+function turnedTowards(from: Geom.VectJson, dir: THREE.Vector3, most: number): Geom.VectJson {
+  const off = Math.atan2(from.x * dir.z - from.y * dir.x, from.x * dir.x + from.y * dir.z);
+  const angle = Math.atan2(from.y, from.x) + THREE.MathUtils.clamp(off, -most, most);
+  return { x: Math.cos(angle), y: Math.sin(angle) };
 }
 
 /** Where they land springing off `doable` towards `toward`: beside it within `by` metres, the crowd ignored. Else `null` */
