@@ -86,6 +86,7 @@ export default function NPCs() {
       headYByPose: mapValues(fromAnimationClipKey, () => 0),
       footprints: {},
       riseHeads: {},
+      riseStands: {},
       shapeCache: new Map(),
       drawnSheets: new WeakMap(),
       shapedBy: new Map(),
@@ -1176,6 +1177,8 @@ export type State = {
   footprints: Partial<Record<AnimationClipKey, Footprint>>;
   /** Per get-up clip, its head's path up, from their hips as they lay, in their frame — see `riseFrom` */
   riseHeads: Partial<Record<AnimationClipKey, Footprint["heads"]>>;
+  /** Per get-up clip, where it stands them, from their hips as they lay, in their frame — see `riseFrom` */
+  riseStands: Partial<Record<AnimationClipKey, Geom.VectJson>>;
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
   shapeCache: Map<string, ShapedBody>;
   /** By npc key, the skin meta they were last reshaped by in `devHotReload`: an edited one reshapes its wearers alone */
@@ -1519,6 +1522,7 @@ function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THR
     if (body !== null) footprints[key] = { hull: simplifyHull(body.hull, deathConfig.footprint.points), heads, lifts };
   }
   const riseHeads: Partial<Record<AnimationClipKey, Footprint["heads"]>> = {};
+  const riseStands: Partial<Record<AnimationClipKey, Geom.VectJson>> = {};
   const hips = model.getObjectByName("hips");
   const rises = new Set(Object.values(deathConfig.getUp) as AnimationClipKey[]);
   for (const key of rises) {
@@ -1534,12 +1538,18 @@ function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THR
       const { x, y } = toBody(at.x - lay.x, at.z - lay.z, 0, new THREE.Vector2());
       return { x, y, h: at.y };
     });
+    poseAt(1);
+    const end = hips.getWorldPosition(tmpVector3);
+    const { x, y } = toBody(end.x - lay.x, end.z - lay.z, 0, new THREE.Vector2());
+    riseStands[key] = { x, y };
   }
   for (const key of rises) {
-    const heads = riseHeads[mirroredClips[key] as AnimationClipKey];
+    const from = mirroredClips[key] as AnimationClipKey;
+    const [heads, stand] = [riseHeads[from], riseStands[from]];
     if (heads !== undefined) riseHeads[key] = heads.map((v) => ({ ...v, x: -v.x })); // across their middle
+    if (stand !== undefined) riseStands[key] = { ...stand, x: -stand.x };
   }
-  return { footprints, riseHeads };
+  return { footprints, riseHeads, riseStands };
 }
 
 /** Poses `model` at a share `u` of `clip`, played once by `mixer` */

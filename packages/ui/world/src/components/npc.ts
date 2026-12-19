@@ -499,6 +499,8 @@ export class Npc {
         this.w.rings.showSpawnRing(this.key, ringAt, ringHeight);
         await this.fadeOut(speed);
       }
+      // hurt meanwhile, e.g. decked as they faded: spawning them would stand them up
+      if (this.anim.hurt !== null || this.anim.dead === true) throw Error("hurt");
 
       await this.w.npc.spawn({
         npcKey: this.key,

@@ -310,7 +310,7 @@ export function startRise(anim: NpcAnimation) {
   anim.setEyes("open");
   const start = new THREE.Vector2(npc.position.x, npc.position.z);
   // they ease onto the navmesh as they rise, from however far off it they lie, e.g. under a chair
-  const from = riseFrom(anim, key, f.hips);
+  const { at: from, stand } = riseFrom(anim, key, f.hips);
   const close = anim.w.npc.getClosestPoly(from, 0.5);
   const near = close.success ? close : anim.w.npc.getClosestPoly(from, 4);
   const shift = near.success
@@ -332,7 +332,7 @@ export function startRise(anim: NpcAnimation) {
     begin: 0,
     scoot,
   });
-  f.rising = { key, hold: end.sub(root.position), pinned: pinWhilstRising(anim) };
+  f.rising = { key, hold: end.sub(root.position), pinned: pinWhilstRising(anim), stand };
   /** What the get-up waits for on its first frame: whoever was over them gone, and their scoot done */
   const waits: Promise<void>[] = clearing === null ? [] : [clearing];
   const up = (anim.hurt = { key, secs: 0, next: null, rate: waits.length === 0 && scoot === undefined ? 1 : 0 });
@@ -363,27 +363,55 @@ export function startRise(anim: NpcAnimation) {
 }
 
 /**
- * Where to get up from by `key`: where they lie, else slid along their body, nearest first, till its head's path up never
- * crosses a chair or table top, on the navmesh — see `deathConfig.riseScoot`
+ * Where to get up from by `key`, and where it stands them: where they lie, else slid along their body, nearest first, till
+ * its head's path up never crosses a chair or table top, and it stands them clear of others getting up, on the navmesh.
+ * Never slid through another's body — see `deathConfig.riseScoot`
  */
-function riseFrom(anim: NpcAnimation, key: AnimationClipKey, hips: THREE.Object3D): Geom.VectJson {
+function riseFrom(anim: NpcAnimation, key: AnimationClipKey, hips: THREE.Object3D) {
   const { npc } = anim;
-  const heads = anim.w.npc.riseHeads[key];
-  if (heads === undefined) return npc.point;
+  const [heads, lift] = [anim.w.npc.riseHeads[key], anim.w.npc.riseStands[key]];
+  const lifts = lift === undefined ? undefined : [{ ...lift, h: 0 }];
+  /** Where getting up from `at` stands them */
+  const standOf = (at: Geom.VectJson) =>
+    lifts === undefined ? undefined : headsAt(anim, lifts, npc.rotation.y, () => at)[0];
+  if (heads === undefined) return { at: npc.point, stand: standOf(npc.point) };
   const feet = feetWay(anim, hips);
   const blockers = nearBlockers(anim);
-  /** Their hips `by` metres towards their feet, if its head's path up is clear there */
+  /** Their hips `by` metres towards their feet, if its head's path up is clear there, and where it stands them */
   const clearAt = (by: number) => {
     const at = { x: npc.point.x + feet.x * by, y: npc.point.y + feet.y * by };
+    const stand = standOf(at);
+    if (stand !== undefined && standsApart(anim, stand) === false) return null;
+    const way = by > 0 ? feet : { x: -feet.x, y: -feet.y };
+    const swept = Math.abs(by) + deathConfig.lieLength.back / 2; // their body slides along its own line
+    if (by !== 0 && stripClear(anim, npc.point, way, swept, deathConfig.lieWidth / 2, false) === false) return null; // never through a body
     const path = headsAt(anim, heads, npc.rotation.y, () => at);
-    return headsClear(anim, blockers, path) && (by === 0 || anim.w.npc.getClosestPoly(at, 0.1).success) ? at : null;
+    return headsClear(anim, blockers, path) && (by === 0 || anim.w.npc.getClosestPoly(at, 0.1).success)
+      ? { at, stand }
+      : null;
   };
   const { step, most } = deathConfig.riseScoot;
   for (let by = 0; by <= most; by += step) {
-    const at = clearAt(by) ?? (by > 0 ? clearAt(-by) : null);
-    if (at !== null) return at;
+    const found = clearAt(by) ?? (by > 0 ? clearAt(-by) : null);
+    if (found !== null) return found;
   }
-  return npc.point; // nowhere clear: as before
+  return { at: npc.point, stand: standOf(npc.point) }; // nowhere clear: as before
+}
+
+/**
+ * Whether standing at `stand` keeps clear of others on the floor: a crowd radius each from where another getting up will
+ * stand, and off any body still lying, which would lift them onto it. So the crowd never shoves them apart once up.
+ * The stood are moved off already — see `makeWayFor`
+ */
+function standsApart(anim: NpcAnimation, stand: Geom.VectJson) {
+  const r = anim.npc.agentRadius;
+  return anim.w.npc.near.inReach(anim.npc.key, 0).every((other) => {
+    const rising = other.anim.fall?.rising;
+    if (rising?.stand !== undefined)
+      return Math.hypot(rising.stand.x - stand.x, rising.stand.y - stand.y) >= r + other.agentRadius;
+    const body = other.anim.fall?.body ?? other.anim.fall?.lands;
+    return body == null || bodyCrosses(body, { x: stand.x - r, y: stand.y }, { x: 1, y: 0 }, 2 * r, r) === false;
+  });
 }
 
 /**

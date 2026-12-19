@@ -276,7 +276,13 @@ export class NpcAnimation {
     /** Where their body will lie, worked out as they set off — see `landingBody` */
     lands?: null | BodyHull;
     /** Getting up: their get-up clip, their root held back as it lay, and a clip asked for meanwhile — see `startRise` */
-    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey; pinned?: boolean };
+    rising?: {
+      key: AnimationClipKey;
+      hold: THREE.Vector3;
+      next?: AnimationClipKey;
+      pinned?: boolean;
+      stand?: Geom.VectJson;
+    };
     /** Seconds into its clip the fall began, e.g. from a crouch */
     begin?: number;
     /** Of its clip, the share its slide and turn ease in over, else `deathConfig.fitBy` */
