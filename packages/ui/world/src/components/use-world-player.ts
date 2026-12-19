@@ -31,6 +31,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       look: { base: finiteOrNull(getWorldStore(w.key).read().lookBase), steer: null, far: null },
       lookMarked: true,
       lookCodes: new Set(),
+      lookLetGo: { turn: undefined, ms: -Infinity },
       cancelLook: () => {},
       doingUntil: 0,
       gaze: false,
@@ -402,9 +403,13 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       },
       onKeyUp(e) {
         if (state.lookCodes.delete(e.code) === true) {
-          // those still held, else the last look, held `lookHoldMs` from letting go
-          if (state.lookCodes.size > 0) state.lookByKeys();
-          else if (state.lookAt?.turn !== undefined) state.lookAlong(state.lookAt.turn);
+          const { lookAt, lookLetGo: letGo } = state;
+          // two let go together keep their diagonal
+          const turn = e.timeStamp - letGo.ms < lookLetGoMs ? letGo.turn : lookAt?.turn;
+          if (state.lookCodes.size > 0) {
+            state.lookLetGo = { turn: lookAt?.turn, ms: e.timeStamp };
+            state.lookByKeys();
+          } else if (turn !== undefined) state.lookAlong(turn); // held `lookHoldMs`
         }
         if (e.code === "KeyM") return state.releaseTrigger();
         if (e.code === "Space") state.setFarLook(false);
@@ -750,6 +755,8 @@ const lookTurnByCode: Partial<Record<string, number>> = {
 };
 /** Metres off the point a look key looks at: any beyond `lookDeadMetres` */
 const lookAlongMetres = 2;
+/** Two look keys let go within this keep their diagonal */
+const lookLetGoMs = 150;
 /** Game seconds from `npc-pre-do` after which they are taken to have given up, should `npc-do` never come */
 const doingMaxSecs = 3;
 /** Game seconds gaze mode waits after they are done with what it yielded to */
@@ -867,6 +874,8 @@ export type State = {
   lookMarked: boolean;
   /** The look keys held (`lookTurnByCode`), latest last, so two at once look diagonally */
   lookCodes: Set<string>;
+  /** The look when a look key was let go with another still held */
+  lookLetGo: { turn: undefined | number; ms: number };
   /** Looks as the held look keys head, renewed whilst any is held */
   lookByKeys(): void;
   /** Looks along bearing `turn` for `lookHoldMs`, as a tap's look but with no cross. Kept whilst they walk */
