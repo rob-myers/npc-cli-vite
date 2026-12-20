@@ -295,11 +295,30 @@ turn eases too (`headTurn`), so it glides.
 
 ## Shooting
 
-![a shot: fire, lock on, strike, and where each npc met is given an outcome](combat/shot-flow.svg)
+![a shot: fire, launch, strike, then what it meets lands as its front passes](combat/shot-flow.svg)
 
 1. **Fire.** The player's `m`, jsh `fire rob`, or `w.guns.fireAlong`. It emits `gun-fired` (`by`).
-2. **Lock on.** Once the raised phaser's muzzle is on target, the beam locks on (`w.guns.shoot`). Each npc it will meet is given an **outcome** here or as it lands.
-3. **Strike.** A frame or two later the beam arrives (`strike`). Each npc met emits `npc-shot` (`by`, `npcKey`, `part`, `outcome`) and the outcome takes effect.
+2. **Launch.** Once the raised gun's muzzle is on target, the beam locks on and a flight leaves the muzzle (`launch`). A shot at someone is given its **outcome** here (`shoot`). Its rooms, doors and the wall beyond come from the red dot's cast if current (`NpcTarget.along`), else from a cast of its own from the muzzle (`castThrough`).
+3. **Strike.** Its casts back, each hit and impact is queued at its distance along the line (`strike`, `landAt`).
+4. **Fly.** Its front moves on at its gun's speed (`fly`). Each queued hit lands as the front passes it: each npc met emits `npc-shot` (`by`, `npcKey`, `part`, `outcome`) and the outcome takes effect. Past them all, they let go (`letGoAfter`).
+
+### Targeted or not
+
+![targeted, untargeted, and the phaser's tests on arrival, from above](combat/targeted-vs-not.svg)
+
+Whether the red dot pulses on someone as they fire decides the shot.
+
+| | targeted: the dot on someone | untargeted: the dot on a wall, floor or decor |
+| --- | --- | --- |
+| aimed at | a person and body part (`NpcTarget`, held in the bone's frame) | a point along the aim (`FreeShot`) |
+| decided as it fires | that person's outcome | nothing |
+| where it lands | on their part as the front arrives, wherever they are | at the point its cast found |
+| who else may be hit | whoever is beyond, past a ghost or static outcome; a shotgun's side rays | a shotgun's side rays, or a bounce off a reflecting shield |
+| its line | from the muzzle, fixed once it leaves | the same |
+| what lies beyond | the red dot's cast, else its own from the muzzle (`castThrough`) | the red dot's cast |
+
+- **The phaser is avoidable**, either way (`gunConfig[kind].avoidable`): no hit is decided ahead. Whoever could reach its line in time is tested as the front reaches them, its target too, so they may dodge it and someone stepping in takes it. Its doors are tested as it gets to them (see A shot travels, under Beam looks).
+- **The lightning gun is held**, not fired once: its beam runs from the live muzzle to the live end, the red dot's length.
 
 **Outcomes are yours to decide**: set `w.guns.decide` (see [Deciding outcomes](#deciding-outcomes)). Left unset, the debug badge decides, `hit` by default.
 
@@ -425,7 +444,7 @@ The beam strikes `fadeSecs / lockRate` after it locks on. jsh `sounds` plays `gu
 
 - **Raised and on target first.** No shot locks on until the muzzle's line passes within `lockRad` of the lock point (`onLine`): only then does `wieldBeam` show the beam and set `beam.next`. The lock is far quicker than the arm, so else a shot would land unseen from a lowered phaser, or off the barrel whilst they still turn. The beam waits too, as the arm follows it: shown early, it would swing round ahead of their turn.
 - **Missing them.** A shot whose line, from the muzzle through the dot, meets no part of them has no outcome and sends no `npc-shot`. It passes there, e.g. they moved since it was aimed.
-- **Passing them** (a ghost or static, or a miss), it runs on to the wall beyond: one raycast from the target along the shot, found by `wallBeyond` within `passMax` metres. Until that returns it runs `passStub` past them. It meets the floor first if it is heading down.
+- **Passing them** (a ghost or static, or a miss), it runs on to the wall beyond, within `passMax` metres of them (`shotPast`): the red dot's cast, else its own. Until that returns it runs `passStub` past them. It meets the floor first if it is heading down. It sparks on what stops it, and meeting nothing it runs out (`pastHit`).
 - **Whom it meets beyond** (`passOn`): those within reach of its target, in turn along its line, short of that wall, by the box test targeting makes (`npcOnRay`).
   - Each is given an outcome (`ray: "beyond"`). One already a ghost passes it on, kept as they are (`passesThrough`, `service/gun-beam.ts`).
   - The first that is not a ghost stops it, and is landed on (`shot.beyond`).
@@ -518,7 +537,8 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 - **Whom it meets** (`syncTarget`): the nearest npc in those rooms its aim's ray meets, from where the gun's line starts behind the muzzle (`aim.back`), so a barrel already in someone still targets them.
 - **The cast.** A cast runs along its aim, returning where a shot at no one would land, and the rooms it passes through.
   - Every aim due one is cast in a single worker request (`syncEnds`, over `w.guns.endsAlong` and `w.e.raycasts`).
-  - One batch runs at a time, and again only once the muzzle has moved `castMovedM` (1mm), the aim turned or tilted `castTurnedRad`, or a door or shield changed (`recast`).
+  - One batch runs at a time, and again only once the muzzle has moved `castMovedM` (1mm), the aim turned or tilted `castTurnedRad`, or a shield changed (`recast`).
+  - Its doors are tested where its line crosses each, as they move, with no cast (`doorsMoved`, over `shot-doors.ts`). The one it ends at, open there, is cast through. One it passed through, shut there, ends it there, and the rooms beyond are dropped (`endAtDoor`).
   - So a still aim casts no more, and a frame is asked for only when its end changes: the World may rest.
 - **An arm's own casts,** its reach ahead (a wall draws it in) and its sight of whom it is locked on, are queued by every arm each tick and sent as one worker request (`queueCasts`, `flushCasts` in `Guns.recast`). A cast that cannot be sent, e.g. off the map, reads as blocked. A shotgun's spread is cast only as it fires (`fireSpread`), and the shot waits for it (`shotWaits`, `castAlong`).
 - **Rays per raised arm.** Each batch is cast only once the last is stale: moved 5cm (`recastMoved`), turned 0.05 rad (`recastTurned`), or a new target or door. At most every `sampleSecs` (0.1s), so a still aim casts none.
@@ -574,13 +594,19 @@ A gun's look is its kind, and its beam's style and colour (`GunLook`, `service/g
 - A beam is drawn as one or more segments (`beamSegments`), an instance of the beam mesh apiece. Each carries its style, a seed, and whether its end's ball is lit (`beamLook`).
 - A segment is a ribbon facing the camera: a solid core with a halo to its edges, its core at least `minCorePx` across (`beamShaderConfig`).
 - Styles (`beamStyles`, `beamLook.x`):
-  - `plain`: bands drifting towards the target, solid near it.
+  - `plain`: a pulse, brightest at its head (`pulseBack`).
   - `lightning`: jagged, pinned at both ends, redrawn `jagHz` times a game second.
   - `tesla`: lightning with two thinner forks arcing from the muzzle to either side (`teslaForks`).
   - `static`: straight, its width and brightness flickering along it.
   - `bolts`: dashes racing to the target.
-  - `tracer`: a firearm's, thin and faint, a bright dash racing out as the shot locks on, its ball small (`tracerWidth`, `tracerDash`).
-- A kind's style and colour are its own unless its item's meta says otherwise (`gunLooks[kind].style`, `.color`): `tracer` in warm yellow-white for firearms, `plain` orange for the phaser, `lightning` pale blue.
+  - `tracer`: a firearm's, a bright dash at its head, the shot's front, a faint trail behind, its ball small (`tracerWidth`, `gunLooks[kind].dash`). Fading, its tail sweeps from the gun first (`tailRate`).
+- A kind's style and colour are its own unless its item's meta says otherwise (`gunLooks[kind].style`, `.color`): `tracer` in greys for firearms, `plain` orange for the phaser, `lightning` pale blue. Its trace's width is `gunLooks[kind].width`.
+- **A shot travels.** As it locks on, a flight leaves the muzzle (`arm.flight`, `launch`), its front moving at `gunLooks[kind].speed` metres a game second (`fly`). Whom it hits is decided as it fires. Each hit, ring and wall impact lands as the front passes it (`landAt`). Past them all, they let go (`letGoAfter`).
+  - It is drawn from where it left to where it struck, fixed whatever the shooter does, clipped to its front and to `gunLooks[kind].trail` metres behind it, its back end fading in (`backSoft`).
+  - Firing again mid-flight lands what the last shot has yet to, at once.
+  - Every shot's line is cast from the muzzle: its rooms, its doors, and the wall beyond. A shot at someone reuses the red dot's cast along this aim (`NpcTarget.along`), else casts its own (`castThrough` in `shoot`). The cast gives where each room begins (`roomsFrom`, from the worker's `raycast`). Each beam segment fades by them, in sight mode with the rooms: its start's room up to where the first gives way, then its end's (`Flight.rooms`, `roomsOn`). Without them, its shooter's and its target's.
+  - An avoidable gun's (`gunConfig[kind].avoidable`, the phaser alone) runs on past its target to the wall beyond. Whoever could be in its way as the front passes them, at `avoidSpeed` and within `avoidReach`, is tested then, its target too (`strikeTested`, `meetTested`): one box test each. So its target may dodge it, and someone walking into it takes it. A ghost or static outcome lets it on. Anyone else stops it there. Its line is cast from the muzzle, keeping the doors along it (`ShotDoors`): one it passed through, shut by the time the front gets there, stops it there (`doorShut`, as the ray cast's `inGap`). The door it stopped at, open by then, has it cast on from the doorway, they keeping hold of their target meanwhile (`extendShot`, `flight.hold`).
+  - The lightning gun's beam is held: from the live muzzle to the live target, with no trail. Each repeated shot keeps the length the last reached.
 
 ## Gun kinds
 
@@ -591,7 +617,7 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
 | `phaser` | blocky, a lit strip down its side | 1 | one ray |
 | `pistol` | a slide over the frame | 1 | one ray |
 | `smg` | its long mag forward of the grip | 2 | `bolts`. Held, its fire repeats every `everySecs` (0.125 game seconds) (`startAutofire`, `use-world-player.ts`) |
-| `shotgun` | sawn off: a fat barrel over a wooden pump | 2 | 5 rays fanned out 2° apart, ±4° in all. The middle one is the shot. The others go on, each to its own wall (`castSpread`, in `recast`, `arm.spread`), or the floor if pitched down |
+| `shotgun` | sawn off: a fat barrel over a wooden pump | 2 | 5 rays fanned out about 4° apart, ±8.6° in all (`shotgunRays.angles`). The middle one is the shot. The others go on, each to its own wall (`castSpread`, in `recast`, `arm.spread`), or the floor if pitched down |
 | `rifle` | a bullpup: the mag behind the grip, a carry handle, a scope if `meta.scope` | 2 | one ray |
 | `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`. Continuous: held, it fires every `everySecs` (0.15), each shot spending that many of its 10 seconds and re-aimed, so the beam follows whom it touches. It crackles whilst firing (the `arc` voice, `humWhilst` in jsh `sounds`). An npc's burst keeps its target throughout, as an automatic's does. The bar shows seconds, e.g. `7.4s` |
 
@@ -624,15 +650,17 @@ A shield with `meta.reflect` bounces a shot off it once (`bounce`, `castLegs`).
 
 ## Impacts
 
-Where a shot lands, a ring widens and fades in its beam's colour, a flash at its centre at first (`impactNodes`, `impactShaderConfig`).
+Where a shot lands, sparks fly out every way and fade, in its beam's colour (`impactNodes`, `impactShaderConfig`).
 
-- **One depth-tested mesh**, so a body in front hides a burst. An impact is drawn `forward` (0.2m) towards the camera along the view ray, which leaves it where it was on screen: a ring on someone is never hidden by them.
-- **A muzzle flash** shares the mesh: a star facing the camera at the muzzle as a firearm's shot leaves, a white-hot core and spikes, gone in `muzzleSecs` (`muzzleFlash`, sized by `gunLooks[kind].flash`, none for the phaser or lightning gun). Its colour channel's fourth value is `1`.
+- **One depth-tested mesh**, so a body in front hides a burst. An impact is drawn `forward` (0.2m) towards the camera along the view ray, which leaves it where it was on screen: sparks on someone are never hidden by them.
+- **A muzzle flash** shares the mesh: a star facing the camera at the muzzle as a firearm's shot leaves, a white-hot core and spikes, gone in `muzzleSecs` (`muzzleFlash`, sized by `gunLooks[kind].flash`, none for the phaser or lightning gun). Its shape is its kind's (`flashShapes`), stretched along the barrel: the pistol's star, the smg's turned at random each shot, the shotgun's wide fan, the rifle's long cone. All share `muzzleColor`. Its colour channel's fourth value is its shape.
 
 - They land on someone hit (not a ghost), on a wall or door in the way, and at a free shot's end (`gun-struck`).
-- A ring lies across the shot's way, turned mostly to the camera (`faceCamera`), so it is never seen edge on. One on someone is larger.
+- Up to `sparks` (7), each a ray out from where it landed, on its own share of the turn, faster or slower, some not thrown (`sparkSkip`). Each impact is its own by a seed from where it is: its turn, size and life (`varySize`, `varyLife`). Shotgun and rifle sparks are thicker (`gunLooks[kind].spark`). One on someone is larger.
+- Only where a shot meets something. One running out into the open, e.g. through a hull window, leaves none (`ShotAlong.hit`, `pastHit`, the phaser's `bare`).
 - `w.guns.landed` holds them by game time, pruned in `onTick` and sent only as one lands or fades (`writeImpacts`). They age on game time, so a pause holds them.
-- Each takes the room slot of whom it landed on, else the shooter's, and fades with it.
+- Each takes the room slot of whom it landed on, else of the room it is in along its shot's cast (`Flight.rooms`), else where it is (`roomSlotAt`), and fades with it.
+- One landed on a door, where the shot knew it (the door its cast stopped at, an avoidable shot's doors), goes as that door starts to open (`dropImpacts`, on `door-opening`): else its sparks hang in the doorway.
 
 ## Rays debug
 
@@ -655,7 +683,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/service/gun-icon.ts` | the hud's icons, projected from the gun's boxes as it loads. `gen-gun-icon --png` draws them to a file |
 | `ui/world/src/service/gun-model.shader.ts` | the guns, one instance per gun shown, shaped from a table of boxes |
 | `ui/world/src/service/gun-beam.shader.ts` | the beam and its ball, one instance per beam segment shown |
-| `ui/world/src/service/gun-impact.shader.ts` | rings where shots land, one instance per impact still fading |
+| `ui/world/src/service/gun-impact.shader.ts` | sparks where shots land, one instance per impact still fading |
 | `ui/world/src/service/gun.shader.ts` | what the gun and beam share: the beam's colour, `seenBy` |
 | `ui/world/src/components/NPCs.tsx` | `w.npc.hit`, `lowerNearWalls`, `lowerFor` |
 | `ui/world/src/components/npc.ts` | `muzzleAvoid`, `setAvoidClip` |
