@@ -36,13 +36,14 @@ async function engulfNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Np
   const still = () =>
     seat === null ? canBeShoved(victim) : w.npc.npcToDoable[victim.key] === seat && canBeEngulfed(w, victim);
   await reach(w, by, victim, seat);
+  if (by.isMoving()) by.anim.startIdle({ force: true });
+  await by.look({ at: victim.key }); // faces them before it leaps
   if (!still()) throw Error("not engulfable"); // e.g. hit meanwhile
 
   /** Their half: stood, the clip's own, else their posture's pain */
   const theirs = seat === null ? victimKeyOf(clip) : (`${victim.anim.posture}_pain_high` as JshCli.AnimationClipKey);
   /** Its pose once in their seat or bed: relaxed, sat or lying as they were */
   const relaxed = victim.anim.posture as JshCli.AnimationClipKey;
-  if (by.isMoving()) by.anim.startIdle({ force: true });
   by.anim.stopSecs = 0;
   w.npc.removeAgents([by], { keepPhysics: true }); // out of the crowd, so it never pushes them, nor needs them pinned
   by.anim.setPose(clip, { force: true });

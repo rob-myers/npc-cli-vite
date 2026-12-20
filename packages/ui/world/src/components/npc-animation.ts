@@ -2264,6 +2264,7 @@ const headClips = new Set<AnimationClipKey>(Object.values(hitConfig.clips).map((
 /** Hit clips played once, then left */
 const onceClips = new Set<AnimationClipKey>([
   "scp_017_lie",
+  "scp_017_sit",
   ...Object.values(hitConfig.clips).flatMap((byRegion) => Object.values(byRegion).filter((key) => !isPacified(key))),
   hitConfig.sink,
   deathConfig.sinkDie,
