@@ -17,8 +17,6 @@ export function createGunUniforms() {
     phase: uniform(0),
     /** From `theme.npcs.fxStrength` */
     gain: uniform(1),
-    /** The beam's alpha on the way: more over a pale deck — see `Guns.syncTheme` */
-    faint: uniform(gunLook.faint as number),
   };
 }
 
@@ -34,7 +32,4 @@ export const gunLook = {
   color: gunColors.beam,
   /** Over a pale deck: the lightness `color`'s hue is drawn at, fully saturated */
   paleLightness: 0.4,
-  /** The beam's alpha on the way, over a dark deck and a pale one */
-  faint: 0.45,
-  paleFaint: 0.6,
 } as const;

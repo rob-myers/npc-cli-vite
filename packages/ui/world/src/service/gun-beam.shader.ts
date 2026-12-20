@@ -34,12 +34,12 @@ export type BeamResources = ReturnType<typeof createBeamResources>;
 /** One instance per beam segment shown, from its start to its end, with its ball there */
 export function createBeamResources() {
   const { sides, segments } = beamShaderConfig;
-  /** Its start and eased shown, its end and eased locked */
+  /** Its start and eased shown, its end and eased locked: `2` for a tracer fading, held at its end */
   const srcData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
   const dstData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
   /** Each end's npc's room slot, then whether they are lit — they fade with it as the npcs do */
   const roomData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
-  /** Its style's index in `beamStyles`, its seed, unused, and `1` if its end is lit */
+  /** Its style's index in `beamStyles`, its seed, metres of a tracer's dash, and `1` if its end is lit */
   const lookData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
   /** Its colour, and its width's scale */
   const colorData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
@@ -81,11 +81,12 @@ export function createBeamResources() {
 type F = THREE.Node<"float">;
 
 /** The beam's nodes, else with `tip` its end's ball */
-export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, tip: boolean) {
+export function beamNodes({ phase, gain }: GunUniforms, view: GunView, tip: boolean) {
   const cfg = beamShaderConfig;
   const src = attribute<"vec4">("beamSrc", "vec4");
   const dst = attribute<"vec4">("beamDst", "vec4");
-  const [shown, locked] = [src.w, dst.w];
+  const [shown, locked] = [src.w, dst.w.min(1)];
+  const fading = dst.w.greaterThan(1.5).select(1, 0) as F;
   const look = attribute<"vec4">("beamLook", "vec4");
   const tint = attribute<"vec4">("beamColor", "vec4");
   const t = tip ? float(1) : (positionLocal.y.add(0.5) as F);
@@ -109,6 +110,7 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
     const r = locked
       .mul(cfg.tipRadius)
       .mul(look.w)
+      .mul(tint.w)
       .mul(mix(float(1), float(cfg.tracerTip), tracing));
     p = dst.xyz.add(across.add(normalize(d).mul(positionLocal.y)).mul(r).mul(shown)) as THREE.Node<"vec3">;
   } else {
@@ -140,7 +142,9 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
     const [a0, a1] = [clip(c as THREE.Node<"vec3">), clip(c.add(side) as THREE.Node<"vec3">)];
     const pxPerMetre = a1.xy.div(a1.w).sub(a0.xy.div(a0.w)).mul(screenSize).mul(0.5).length();
     /** Its core's half-width: scaled by style, never under `minCorePx` across */
-    const core = max(tint.w.mul(cfg.radius).mul(crackle).mul(thin), float(cfg.minCorePx / 2).div(pxPerMetre.max(1e-3)));
+    /** Never under `minCorePx` across, scaled too */
+    const least = tint.w.mul(cfg.minCorePx / 2).div(pxPerMetre.max(1e-3));
+    const core = max(tint.w.mul(cfg.radius).mul(crackle).mul(thin), least);
     const across = positionLocal.x.mul(2).mul(core).mul(cfg.span);
     p = c.add(side.mul(jag.add(across)).mul(shown)) as THREE.Node<"vec3">;
   }
@@ -163,6 +167,12 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
   /** `-1` to `1` across the ribbon */
   const vAcross = varyingAs<"float">(positionLocal.x.mul(2), name("Across"));
   const vSeed = varyingAs<"float">(look.y, name("Seed"));
+  /** Fading, how far along a tracer's tail has gone: from the gun first */
+  const vTail = varyingAs<"float">(
+    shown.oneMinus().mul(cfg.tailRate).mul(fading).mul(tracing).sub(fading.mul(tracing).oneMinus()) as F,
+    name("Tail"),
+  );
+  const vDash = varyingAs<"float">(look.z.max(0.05), name("Dash"));
   /** Its style, one-hot: jagged, crackling, bolted, tracing */
   const vStyle = varyingAs<"vec4">(vec4(jagged, crackling, bolted, tracing), name("Style"));
   /** Its length in metres */
@@ -177,11 +187,8 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
   );
 
   const colorNode = Fn(() => {
-    const flow = smoothstep(0.6, 1, fract(along.mul(cfg.bands).sub(phase)))
-      .mul(0.5)
-      .add(0.5); // pulses towards the target
-    /** Faint and pulsing on the way, solid as it nears the part */
-    const plain = mix(flow.mul(faint), float(cfg.solid), smoothstep(0, cfg.nearMetres, toEnd).oneMinus());
+    /** A pulse, brightest at its head */
+    const plain = mix(float(cfg.pulseBack), float(1), along).mul(cfg.solid);
     const crackleA = plain.mul(
       hash(floor(toEnd.mul(12)).add(tickOf(cfg.staticHz).mul(37)).add(vSeed))
         .mul(0.9)
@@ -197,8 +204,8 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
     // a tracer: its dash's head is as far along as the shot has locked on, a faint trail behind, none ahead
     const headToEnd = vLocked.oneMinus().mul(vLen);
     const behind = toEnd.sub(headToEnd);
-    const dashA = smoothstep(-0.01, 0.01, behind).mul(smoothstep(cfg.tracerDash, cfg.tracerDash * 0.6, behind));
-    const trailA = smoothstep(0, cfg.tracerDash, behind)
+    const dashA = smoothstep(-0.01, 0.01, behind).mul(smoothstep(vDash, vDash.mul(0.6), behind));
+    const trailA = smoothstep(0, vDash, behind)
       .mul(cfg.tracerTrail)
       .mul(toEnd.div(vLen.max(1e-3)).oneMinus());
     const tracerA = max(dashA.mul(cfg.solid), trailA);
@@ -216,7 +223,8 @@ export function beamNodes({ phase, gain, faint }: GunUniforms, view: GunView, ti
     // a tracer's dash is bright as it races out, before the shot has locked on
     const body = tip ? float(cfg.solid) : styled.mul(mix(vLocked, float(1), vStyle.w)).mul(profile);
     const bright = body.mul(gain).min(1);
-    const a = view.objectPick.notEqual(0).select(0, vShown.mul(vSeen).mul(bright).mul(view.foldNode));
+    const front = smoothstep(vTail, vTail.add(cfg.tailSoft), along);
+    const a = view.objectPick.notEqual(0).select(0, vShown.mul(vSeen).mul(bright).mul(front).mul(view.foldNode));
     Discard(a.lessThan(1 / 512));
     return vec4(vColor, a);
   })();
@@ -233,11 +241,9 @@ export const beamShaderConfig = {
   halo: 0.35,
   /** Pixels across its core at least, however far */
   minCorePx: 2,
-  /** The beam's alpha within `nearMetres` of the body part */
+  /** The beam's alpha at its head, and the share of it at its back */
   solid: 0.9,
-  nearMetres: 0.25,
-  /** Pulses along the beam, drifting towards the target a band per second */
-  bands: 4,
+  pulseBack: 0.55,
   /** Lightning: redrawn `jagHz` times a second, kinked at `jagKnots` along it, aside by `jagPerMetre` of its length up to `jagMax` */
   jagHz: 16,
   jagKnots: 16,
@@ -251,11 +257,13 @@ export const beamShaderConfig = {
   speed: 20,
   dash: 0.35,
   boltBase: 0.12,
-  /** Tracer: its width and ball as multiples, metres of its bright dash, and its faint trail's alpha */
+  /** Tracer: its width and ball as multiples, and its faint trail's alpha. Its dash is per gun (`gunLooks`) */
   tracerWidth: 0.45,
   tracerTip: 0.35,
-  tracerDash: 0.6,
   tracerTrail: 0.18,
+  /** Tracer fading: how fast its tail sweeps from the gun, done by this share of the fade, and how soft its edge */
+  tailRate: 1.6,
+  tailSoft: 0.15,
   /** The ball's sides, and the ribbon's lengthways segments: a multiple of `jagKnots` */
   sides: 6,
   segments: 48,

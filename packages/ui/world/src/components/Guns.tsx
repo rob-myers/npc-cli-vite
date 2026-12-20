@@ -20,7 +20,7 @@ import { deathConfig, lieAim, npcScale, poseConfig, upperFadeSecs } from "../con
 import { aimToRay, alongAim } from "../service/aim-target";
 import { boxBody } from "../service/corpse-body";
 import { eased } from "../service/fade";
-import { createGunUniforms, type GunUniforms, gunLook } from "../service/gun.shader";
+import { createGunUniforms, type GunUniforms } from "../service/gun.shader";
 import {
   type ArmEntry,
   type ArmReach,
@@ -750,7 +750,6 @@ export default function Guns() {
         state.pale = pale; // each beam's colour follows, see `beamRgb`
         state.gun.paleLift.value = pale ? gunColors.paleLift : 1;
         state.gain.value = pale ? 1 : theme.npcs.fxStrength;
-        state.faint.value = pale ? gunLook.paleFaint : gunLook.faint;
         const blending = pale ? THREE.NormalBlending : THREE.AdditiveBlending;
         state.flashes.color.value.copy(beamRgb(flashConfig.color, pale));
         for (const mat of [...state.beams.mats, state.impacts.mat, state.flashes.mat]) {
@@ -909,15 +908,18 @@ export default function Guns() {
           const style = beamStyles.indexOf(look.style);
           const from = hand.localToWorld(tmpMuzzle.fromArray(muzzleOf(look.kind)));
           const legs = beamSegments(look, from, end, arm.spreadHit ?? arm.spread ?? null, free?.leg);
+          const { width, dash } = gunLooks[look.kind];
+          /** A tracer stays where it got to as it fades, never drawn back into the gun: `2` says so */
+          const reached = look.style === "tracer" && beam.locked.target === 0 ? 2 : locked;
           for (const seg of legs) {
             if (drawn === room) break;
             const k = j + drawn;
             put(beams.srcData, k, seg.from.x, seg.from.y, seg.from.z, shown);
-            put(beams.dstData, k, seg.to.x, seg.to.y, seg.to.z, locked);
+            put(beams.dstData, k, seg.to.x, seg.to.y, seg.to.z, reached);
             put(beams.roomData, k, npc.roomSlot.value, roomSlot.value, npc.npcLit.value, npcLit.value);
             // seeded per gun, so no two guns' lightning matches
-            put(beams.lookData, k, style, 16 * i + drawn++, 0, seg.ball ? 1 : 0);
-            put(beams.colorData, k, rgb.r, rgb.g, rgb.b, seg.width);
+            put(beams.lookData, k, style, 16 * i + drawn++, dash, seg.ball ? 1 : 0);
+            put(beams.colorData, k, rgb.r, rgb.g, rgb.b, seg.width * width);
           }
         }
 
