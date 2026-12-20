@@ -11,7 +11,15 @@ import type { NpcAnimation, UpperAim } from "../components/npc-animation";
 import { hitConfig, npcScale, type PoseEntry, poseConfig } from "../const.npc";
 import { aimToRay } from "./aim-target";
 import { eased } from "./fade";
-import { type Beam, type BeamTarget, bodyPartPoint, type Leg, type NpcTarget, targetPoint } from "./gun-beam";
+import {
+  type Beam,
+  type BeamTarget,
+  bodyPartPoint,
+  type Leg,
+  type NpcTarget,
+  type ShotDoors,
+  targetPoint,
+} from "./gun-beam";
 import type { GunLook, SpreadRay } from "./gun-look";
 import { kindReach, kindWidth, muzzleOf } from "./gun-model";
 
@@ -157,6 +165,8 @@ export type ArmShot = {
   beyond: null | (NpcTarget & { part: string; outcome: JshCli.ShotOutcome })[];
   /** A shotgun's spread still being cast as it fires: it waits for it */
   spreading: boolean;
+  /** An avoidable shot's doors along its line, from its muzzle — see `strikeTested` */
+  doors?: null | ShotDoors;
 };
 
 /**
@@ -170,6 +180,8 @@ export type Flight = {
   dist: number;
   speed: number;
   landings: { dist: number; land: () => void }[];
+  /** Cast on past a door that opened as it got there: they keep hold of their target meanwhile — see `extendShot` */
+  hold?: boolean;
 };
 
 /** Metres of a stood npc's gun in their aim's frame: ahead to the elbow and muzzle, and to their right */
@@ -530,6 +542,9 @@ export const wieldConfig = {
   /** Metres a miss looks along for a wall, and runs on past them until it finds one */
   passMax: 12,
   passStub: 1,
+  /** An avoidable shot: metres a second anyone may move into its way, and metres round their middle their parts reach */
+  avoidSpeed: 4,
+  avoidReach: 0.5,
   /** Seconds a shot lasts, before they let go of their target */
   fireSecs: 1.5,
   /** Metres a shot at no one reaches at most: a geomorph's width (1200 sgu) */

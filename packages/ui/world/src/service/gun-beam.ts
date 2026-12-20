@@ -31,7 +31,12 @@ export type FreeShot = {
   /** Where it bounced on to, and whom it met there: they take its hit, unless another ray did */
   leg?: null | THREE.Vector3;
   legHit?: null | RayMeet;
+  /** An avoidable shot's doors along its line — see `ShotDoors` */
+  doors?: null | ShotDoors;
 };
+
+/** The doors along a shot's line as cast: those it passed through, and the one it stopped at, if any */
+export type ShotDoors = { passed: Geomorph.GmDoorKey[]; stop: null | Geomorph.GmDoorKey };
 
 /** What a shot at no one ended on. `nothing` is `alongMax` metres out */
 export type StruckKind = "wall" | "door" | "obstacle" | "decor" | "shield" | "floor" | "ceiling" | "nothing";

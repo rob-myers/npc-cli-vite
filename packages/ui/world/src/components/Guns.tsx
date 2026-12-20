@@ -84,6 +84,7 @@ import {
   passesThrough,
   raysMeet,
   reflect,
+  type ShotDoors,
   type StruckKind,
   targetPoint,
 } from "../service/gun-beam";
@@ -124,6 +125,7 @@ import type { Npc } from "./npc";
 import { clipKeyOf } from "./npc-animation";
 import { fells } from "./npc-fall";
 import { staggerFromShot } from "./npc-shove";
+import { crossingOf, doorShut } from "./shot-doors";
 import { WorldContext } from "./world-context";
 
 /**
@@ -266,6 +268,7 @@ export default function Guns() {
           what: end.what,
           decorKey: end.decorKey,
           reflect: end.reflect,
+          doors: end.doors,
         });
         void state.bounce(npc, arm, shot);
         w.r3f?.invalidate();
@@ -335,7 +338,9 @@ export default function Guns() {
             [what, decorKey] = ["shield", null];
           }
           const reflect = stopped?.reflect ?? null;
-          return { at, what, decorKey, dist: Math.hypot(at.x - from.x, at.z - from.y), rooms: result.rooms, reflect };
+          const doors = { passed: result.doors, stop: what === "door" ? result.hitDoor : null };
+          const dist2 = Math.hypot(at.x - from.x, at.z - from.y);
+          return { at, what, decorKey, dist: dist2, rooms: result.rooms, reflect, doors };
         };
         return results.map((result, i) => {
           const aim = aims[i];
@@ -428,6 +433,7 @@ export default function Guns() {
           decorKey: cast?.decorKey ?? null,
           casting: false,
           reflect: cast?.reflect ?? null,
+          doors: cast?.doors ?? null,
         };
         arm.target = shot;
         const npc = w.n[npcKey];
@@ -997,10 +1003,13 @@ export default function Guns() {
             });
             arm.hitAt = (arm.hitAt ?? new THREE.Vector3()).copy(at); // fades where it ended
             const tip = tipOf(npc, arm, tmpTip);
-            const [hit, src] = [at.clone(), (tip ?? npc.position).clone()];
-            state.landAt(arm, state.flownTo(arm, hit), () => state.impact(npc, hit, src, null));
-            // its own line met no one: a shotgun's other rays may, else what it reflects on to
-            if (tip !== null) state.spreadOn(npc, arm, tip, at);
+            if (gunConfig[arm.look.kind].avoidable) state.strikeTested(npc, arm, at.clone(), null, to.doors);
+            else {
+              const [hit, src] = [at.clone(), (tip ?? npc.position).clone()];
+              state.landAt(arm, state.flownTo(arm, hit), () => state.impact(npc, hit, src, null));
+              // its own line met no one: a shotgun's other rays may, else what it reflects on to
+              if (tip !== null) state.spreadOn(npc, arm, tip, at);
+            }
             state.strikeLeg(npc, to);
           }
           return void state.letGoAfter(arm);
@@ -1014,6 +1023,10 @@ export default function Guns() {
         const tip = tipOf(npc, arm, tmpTip);
         // as drawn: it lands on the wall or door in the way
         const across = tip === null ? null : acrossStop(arm, tip, end, tmpAcross);
+        if (gunConfig[arm.look.kind].avoidable) {
+          state.strikeTested(npc, arm, (across ?? end).clone(), dst, arm.shot?.to === to ? arm.shot.doors : null);
+          return void state.letGoAfter(arm);
+        }
         if (tip !== null && across !== null) {
           const [hit, src] = [across.clone(), tip.clone()];
           return void state.landAt(arm, state.flownTo(arm, hit), () => state.impact(npc, hit, src, null));
@@ -1037,6 +1050,83 @@ export default function Guns() {
           if (on !== undefined) landOn(on, next, next.outcome, targetPoint(on, next, tmpPart));
         }
         state.letGoAfter(arm);
+      },
+      strikeTested(npc, arm, far, own, doors, beyond = 0) {
+        const f = arm.flight;
+        if (f == null) return;
+        f.end = far;
+        const ray = new THREE.Ray(f.from.clone(), new THREE.Vector3().subVectors(far, f.from).normalize());
+        const length = f.from.distanceTo(far);
+        const { x: dx, z: dz } = ray.direction;
+        const flat = Math.hypot(dx, dz) || 1;
+        const { avoidSpeed, avoidReach } = wieldConfig;
+        // whoever could be in its way as the front passes them is tested then, the target too
+        for (const on of w.npc.near.inReach(npc.key)) {
+          if (on.key === npc.key) continue;
+          const [rx, rz] = [on.position.x - f.from.x, on.position.z - f.from.z];
+          /** Metres along the ray to them, and on the ground to either side */
+          const along = (rx * dx + rz * dz) / (flat * flat);
+          const aside = Math.abs(rx * dz - rz * dx) / flat;
+          if (along < Math.max(-avoidReach, beyond) || along > length + avoidReach) continue;
+          if (aside > avoidReach + (avoidSpeed * Math.max(0, along - f.dist)) / f.speed) continue;
+          state.landAt(arm, Math.max(0, along - avoidReach), () => state.meetTested(npc, arm, on, ray, on === own));
+        }
+        // a door it passed through, shut by the time the front gets there, stops it there
+        for (const gdKey of doors?.passed ?? []) {
+          const cross = crossingOf(w, gdKey, ray);
+          if (cross === null || cross.dist <= beyond || cross.dist >= length) continue;
+          state.landAt(arm, cross.dist, () => {
+            if (doorShut(w, gdKey, cross.at) === false) return;
+            state.impact(npc, cross.at, f.from, null);
+            state.stopShot(arm, cross.at, cross.dist);
+          });
+        }
+        // the door it stops at, open by then, lets it on
+        const stop = doors?.stop ?? null;
+        state.landAt(arm, length, () => {
+          if (f.end !== far) return; // stopped short
+          if (stop !== null && doorShut(w, stop, far) === false) return void state.extendShot(npc, arm, far);
+          state.impact(npc, far, f.from, null);
+        });
+      },
+      stopShot(arm, at, dist) {
+        const f = arm.flight;
+        if (f == null) return;
+        f.end = at;
+        f.landings = f.landings.filter((l) => l.dist <= dist);
+        state.letGoAfter(arm);
+      },
+      extendShot(npc, arm, at) {
+        const f = arm.flight;
+        if (f == null) return;
+        f.hold = true;
+        const way3 = new THREE.Vector3().subVectors(at, f.from).normalize();
+        const flat = Math.hypot(way3.x, way3.z) || 1;
+        const way = { x: way3.x / flat, y: way3.z / flat };
+        const src = { x: at.x + way.x * 0.05, y: at.z + way.y * 0.05 }; // just through the doorway
+        void castThrough(w, src, way, wieldConfig.passMax).then((cast) => {
+          if (arm.flight !== f) return;
+          f.hold = false;
+          if (cast !== null) {
+            const ground = Math.hypot(cast.past.x - f.from.x, cast.past.y - f.from.z);
+            const far = f.from.clone().addScaledVector(way3, ground / flat);
+            state.strikeTested(npc, arm, far, null, cast.doors, f.from.distanceTo(at));
+          }
+          state.letGoAfter(arm);
+        });
+      },
+      meetTested(npc, arm, on, ray, own) {
+        const f = arm.flight;
+        if (f == null || f.end === null) return;
+        const hit = partOnRay(on, ray, hitBones);
+        if (hit === null || hit.dist > ray.origin.distanceTo(f.end)) return; // dodged, or past where it stops
+        const [at, part, dist] = [hit.point.clone(), hit.part, hit.dist]; // shared, so copied
+        const outcome = state.outcomeFor(npc, on, own ? "own" : "beyond", part);
+        const passes = passesThrough(outcome) ? outcome : null;
+        if (passes !== null) w.npcGhost?.ghost(on, passes);
+        state.landRay(npc, on, part, outcome, at, ray.origin);
+        if (passes !== null) return;
+        state.stopShot(arm, at, dist); // drawn to them, nothing beyond lands
       },
       strikeLeg(npc, shot) {
         const { leg } = shot;
@@ -1141,7 +1231,7 @@ export default function Guns() {
         const { flight, target } = arm;
         const last = Math.max(0, ...(flight?.landings.map((l) => l.dist) ?? []));
         state.landAt(arm, last, () => {
-          if (arm.target !== target) return; // fired again meanwhile
+          if (arm.target !== target || arm.flight?.hold === true) return; // fired again, or cast on meanwhile
           arm.target = arm.firedSecs = null;
           w.hud?.update();
         });
@@ -1323,18 +1413,27 @@ export default function Guns() {
         state.kick(npc, arm);
         w.events.next({ key: "gun-fired", by: npc.key });
         if (dst === undefined) return;
+        /** Whom it meets is tested as it arrives, on through them to the wall beyond: else worked out now */
+        const tested = gunConfig[arm.look.kind].avoidable;
         // a ghost's passes through them, as one aimed beside them passes
         const passes = passesThrough(shot.outcome) ? shot.outcome : null;
-        if (clear === false && passes !== null) w.npcGhost?.ghost(dst, passes);
-        if (clear === false && passes === null) return;
+        if (!tested && clear === false && passes !== null) w.npcGhost?.ghost(dst, passes);
+        if (!tested && clear === false && passes === null) return;
         const through = targetPoint(dst, to, new THREE.Vector3());
         shot.through = through;
         const length = Math.hypot(through.x - npc.position.x, through.z - npc.position.z) || 1;
         const dir = { x: (through.x - npc.position.x) / length, y: (through.z - npc.position.z) / length };
-        void wallBeyond(w, dst.point, dir).then((past) => {
-          shot.past = past;
-          state.passOn(npc, arm, shot);
-        });
+        // tested, it is cast from the muzzle, for every door along its line — see `strikeTested`
+        if (tested)
+          void castThrough(w, muzzleAt(npc, arm), dir, length + wieldConfig.passMax).then((cast) => {
+            [shot.past, shot.doors, shot.beyond] = [cast?.past ?? null, cast?.doors ?? null, []];
+            w.r3f?.invalidate();
+          });
+        else
+          void wallBeyond(w, dst.point, dir).then((past) => {
+            shot.past = past;
+            state.passOn(npc, arm, shot);
+          });
       },
       repoll() {
         for (const arm of state.arms.values()) arm.npcPolledSecs = -Infinity;
@@ -2066,6 +2165,24 @@ export type State = GunUniforms & {
     y: number,
     to: THREE.Vector3,
   ): null | { at: THREE.Vector3; reflect: null | { a: Geom.VectJson; b: Geom.VectJson } };
+  /**
+   * An avoidable shot's strike, on to `far`: whoever could be in its way as the front passes them, `own` its target, is
+   * tested then (`meetTested`), else it lands at `far`. Its `doors` are tested as it gets to each. Past `beyond`, extended
+   */
+  strikeTested(
+    npc: Npc,
+    arm: ArmEntry,
+    far: THREE.Vector3,
+    own: null | Npc,
+    doors: undefined | null | ShotDoors,
+    beyond?: number,
+  ): void;
+  /** Their avoidable shot stops `at`, `dist` metres on: drawn to there, nothing beyond lands */
+  stopShot(arm: ArmEntry, at: THREE.Vector3, dist: number): void;
+  /** Their avoidable shot's line, stopped `at` a door now open, cast on from there, holding their target till it is */
+  extendShot(npc: Npc, arm: ArmEntry, at: THREE.Vector3): void;
+  /** Whether `on` is on an avoidable shot's `ray` as its front reaches them: hit, it stops there, unless it passes them */
+  meetTested(npc: Npc, arm: ArmEntry, on: Npc, ray: THREE.Ray, own: boolean): void;
   /** Their shot's front `delta` game seconds on, landing what it has passed */
   fly(arm: ArmEntry, delta: number): void;
   /** Metres their shot's front goes from where it left to `at`, via `via` if it bounced there */
@@ -2367,6 +2484,8 @@ type AlongEnd = {
   rooms: Geomorph.GmRoomKey[];
   /** The reflecting shield it ended on, to bounce off */
   reflect: null | { a: Geom.VectJson; b: Geom.VectJson };
+  /** The doors along it — see `strikeTested` */
+  doors?: ShotDoors;
 };
 
 /** A muzzle flash as a shot left: its barrel's `way`, and its gun's look */
@@ -2422,6 +2541,15 @@ function solidStop(result: JshCli.RaycastResult, y: number, pitch: number, dist:
 }
 
 /** Where a ray from `from` along `dir` meets a wall, within `passMax` metres. `null` where it cannot be cast */
+/** Where a ray from `from` along `dir` meets a wall within `run` metres, and its doors. `null` if it cannot be cast */
+function castThrough(w: import("./World").State, from: Geom.VectJson, dir: Geom.VectJson, run: number) {
+  const to = { x: from.x + dir.x * run, y: from.y + dir.y * run };
+  return w.e.raycast(from, to, { offMap: true, key: "through" }).then(
+    (result) => ({ past: result.hit ?? to, doors: { passed: result.doors, stop: result.hitDoor } }),
+    () => null,
+  );
+}
+
 function wallBeyond(w: import("./World").State, from: Geom.VectJson, dir: Geom.VectJson) {
   const to = { x: from.x + dir.x * wieldConfig.passMax, y: from.y + dir.y * wieldConfig.passMax };
   return w.e.raycast(from, to, { offMap: true, key: "beyond" }).then(
