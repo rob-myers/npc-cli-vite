@@ -37,7 +37,7 @@ export function createBeamResources() {
   /** Its start and eased shown, its end and eased locked: `2` for a tracer fading, held at its end */
   const srcData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
   const dstData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
-  /** Each end's npc's room slot, then whether they are lit — they fade with it as the npcs do */
+  /** The room slot at its start and end, the share along it the first gives way, and whether either end's npc is lit */
   const roomData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
   /** Its style's index in `beamStyles`, its seed, metres of a tracer's dash, and `1` if its end is lit */
   const lookData = new Float32Array(MAX_BEAM_SEGMENTS * 4);
@@ -141,8 +141,7 @@ export function beamNodes({ phase, gain }: GunUniforms, view: GunView, tip: bool
     const clip = (q: THREE.Node<"vec3">) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(q, 1)));
     const [a0, a1] = [clip(c as THREE.Node<"vec3">), clip(c.add(side) as THREE.Node<"vec3">)];
     const pxPerMetre = a1.xy.div(a1.w).sub(a0.xy.div(a0.w)).mul(screenSize).mul(0.5).length();
-    /** Its core's half-width: scaled by style, never under `minCorePx` across */
-    /** Never under `minCorePx` across, scaled too */
+    /** Its core's half-width: scaled by style, never under `minCorePx` across, scaled too */
     const least = tint.w.mul(cfg.minCorePx / 2).div(pxPerMetre.max(1e-3));
     const core = max(tint.w.mul(cfg.radius).mul(crackle).mul(thin), least);
     const across = positionLocal.x.mul(2).mul(core).mul(cfg.span);
@@ -153,9 +152,9 @@ export function beamNodes({ phase, gain }: GunUniforms, view: GunView, tip: bool
   const rooms = attribute<"vec4">("beamRooms", "vec4");
   const seen = seenBy(view);
   const name = (key: string) => (tip ? `vBall${key}` : `vBeam${key}`);
-  /** As their npcs are: the ball the target, the beam each end nearer it */
+  /** As the rooms along it are: the ball its end's */
   const vSeen = varyingAs<"float">(
-    tip ? seen(rooms.y, rooms.w) : mix(seen(rooms.x, rooms.z), seen(rooms.y, rooms.w), t.mul(locked)),
+    tip ? seen(rooms.y, rooms.w) : t.lessThan(rooms.z).select(seen(rooms.x, rooms.w), seen(rooms.y, rooms.w)),
     name("Seen"),
   );
   const vShown = varyingAs<"float">(shown, name("Shown"));

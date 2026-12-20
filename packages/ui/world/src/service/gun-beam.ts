@@ -13,7 +13,12 @@ export type NpcTarget = {
   part: null | string;
   /** Where on the part it lands, in its bone's frame so it moves with them: else the part's middle */
   local?: null | THREE.Vector3;
+  /** The red dot's cast along its line, if current: so a shot casts no more — see `shoot` */
+  along?: ShotAlong;
 };
+
+/** A shot's line cast on past its target: where it ends on the ground, whether something stops it there, its doors and rooms */
+export type ShotAlong = { past: Geom.VectJson; hit: boolean; doors: ShotDoors; rooms: ShotRooms };
 
 /** A shot at no one, along the aim: `at` and `what` once its cast is back */
 export type FreeShot = {
@@ -33,10 +38,15 @@ export type FreeShot = {
   legHit?: null | RayMeet;
   /** An avoidable shot's doors along its line — see `ShotDoors` */
   doors?: null | ShotDoors;
+  /** The rooms along its line, by which it fades — see `Flight.rooms` */
+  rooms?: null | ShotRooms;
 };
 
 /** The doors along a shot's line as cast: those it passed through, and the one it stopped at, if any */
 export type ShotDoors = { passed: Geomorph.GmDoorKey[]; stop: null | Geomorph.GmDoorKey };
+
+/** The rooms along a shot's line as cast, and metres on the ground from where it was cast to where each begins */
+export type ShotRooms = { grKeys: Geomorph.GmRoomKey[]; from: number[] };
 
 /** What a shot at no one ended on. `nothing` is `alongMax` metres out */
 export type StruckKind = "wall" | "door" | "obstacle" | "decor" | "shield" | "floor" | "ceiling" | "nothing";

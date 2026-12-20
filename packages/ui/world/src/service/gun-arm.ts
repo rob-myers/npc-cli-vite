@@ -18,6 +18,7 @@ import {
   type Leg,
   type NpcTarget,
   type ShotDoors,
+  type ShotRooms,
   targetPoint,
 } from "./gun-beam";
 import type { GunLook, SpreadRay } from "./gun-look";
@@ -161,12 +162,16 @@ export type ArmShot = {
   /** Its line meeting no part of them, where it passes. It runs on to `past`, the wall beyond on the ground, once that is found */
   through: null | THREE.Vector3;
   past: null | Geom.VectJson;
+  /** Whether something stops it at `past`: else it runs out, with no impact */
+  pastHit?: boolean;
   /** Passing them, whom it meets beyond in turn, each with its outcome: ghosts, then whom it lands on. `null` until found */
   beyond: null | (NpcTarget & { part: string; outcome: JshCli.ShotOutcome })[];
   /** A shotgun's spread still being cast as it fires: it waits for it */
   spreading: boolean;
   /** An avoidable shot's doors along its line, from its muzzle — see `strikeTested` */
   doors?: null | ShotDoors;
+  /** The rooms along its line, from its muzzle — see `Flight.rooms` */
+  rooms?: null | ShotRooms;
 };
 
 /**
@@ -182,6 +187,8 @@ export type Flight = {
   landings: { dist: number; land: () => void }[];
   /** Cast on past a door that opened as it got there: they keep hold of their target meanwhile — see `extendShot` */
   hold?: boolean;
+  /** The rooms along it, by slot, and metres along it to where each begins: it fades with each — see `roomsOn` */
+  rooms?: null | { slot: number; from: number }[];
 };
 
 /** Metres of a stood npc's gun in their aim's frame: ahead to the elbow and muzzle, and to their right */

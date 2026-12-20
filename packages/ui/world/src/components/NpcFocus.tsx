@@ -58,8 +58,19 @@ export default function NpcFocus() {
           const current = end != null && aim !== null && entry.ending !== true && isCastStale(entry, aim) === false;
           return w.guns.fireAlong(by, current ? end : undefined);
         }
-        // where its dot is, held on the part it meets
-        w.guns.arm(by, { at: target.key, part: met.part, local: met.local.clone() }); // left raised after
+        // where its dot is, held on the part it meets, on past them as its dot's cast found, if along this aim
+        const { end } = entry;
+        const current = end != null && entry.ending !== true && isCastStale(entry, aim) === false;
+        const along =
+          current && end.doors !== undefined
+            ? {
+                past: { x: end.at.x, y: end.at.z },
+                hit: end.what !== "nothing",
+                doors: end.doors,
+                rooms: { grKeys: end.rooms, from: end.roomsFrom ?? [0] },
+              }
+            : undefined;
+        w.guns.arm(by, { at: target.key, part: met.part, local: met.local.clone(), along }); // left raised after
         return true;
       },
       isAiming(npcKey) {
@@ -337,7 +348,11 @@ function endAtDoor(
     reflect: null,
     dist: Math.hypot(at.x - aim.from.x, at.z - aim.from.y),
     doors: { passed, stop: gdKey },
-    ...(upTo > 0 && { rooms: end.rooms.slice(0, upTo), roomIds: end.roomIds.slice(0, upTo) }),
+    ...(upTo > 0 && {
+      rooms: end.rooms.slice(0, upTo),
+      roomIds: end.roomIds.slice(0, upTo),
+      roomsFrom: end.roomsFrom?.slice(0, upTo),
+    }),
   });
   entry.castSeen = w.door.seenChanges;
   w.r3f?.invalidate();
@@ -390,6 +405,8 @@ export type GunEntry = {
     dist: number;
     rooms: Geomorph.GmRoomKey[];
     roomIds: Geomorph.GmRoomId[];
+    /** Metres on the ground to where each of `rooms` begins */
+    roomsFrom?: number[];
     secs: number;
     /** The reflecting shield it ends on, to bounce off */
     reflect: null | { a: Geom.VectJson; b: Geom.VectJson };
