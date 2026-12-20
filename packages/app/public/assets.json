@@ -175,7 +175,7 @@
     }
   },
   "hash": {
-    "obstacles": 1056210411,
+    "obstacles": 1650521464,
     "layout": {
       "g-101--multipurpose": 854822107,
       "g-102--research-deck": -1769704437,
@@ -183,7 +183,7 @@
       "g-301--bridge": 737390174,
       "g-301--playground": 475032440,
       "g-302--xboat-repair-bay": 778502604,
-      "g-303--passenger-deck": -2009205706
+      "g-303--passenger-deck": -1742650557
     }
   }
 }

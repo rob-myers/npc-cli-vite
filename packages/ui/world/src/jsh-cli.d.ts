@@ -8,6 +8,8 @@ declare namespace JshCli {
         kind: string;
         taken: boolean;
         floor: boolean;
+        /** An ammo case's ammo kind, e.g. `shell` */
+        ammo?: string;
       }
     | { key: "decor-created"; decorKeys: string[] }
     | { key: "decor-removed"; decorKeys: string[] }
@@ -133,23 +135,32 @@ declare namespace JshCli {
         npcKey: string;
       }
     | {
-        /** Their phasers were raised, else lowered */
-        key: "phasers";
+        /** Their guns were raised, else lowered */
+        key: "guns";
         armed: boolean;
         npcKeys: string[];
       }
     | {
         /** Their phaser was put away, else drawn into their hand */
-        key: "phaser-stowed";
+        key: "gun-stowed";
         npcKey: string;
         stowed: boolean;
       }
     | {
         /** A shot left `by`'s phaser: at someone as its beam locks on, else along its aim */
-        key: "phaser-fired";
+        key: "gun-fired";
         by: string;
-        /** How charged it was, `0` to `1`: Space held */
-        charge: number;
+      }
+    | {
+        /** No shot left `by`'s gun: it was empty */
+        key: "gun-empty";
+        by: string;
+      }
+    | {
+        /** A reload of `npcKey`'s gun began, else it is `done` */
+        key: "gun-reload";
+        npcKey: string;
+        done: boolean;
       }
     | {
         /** A guard on a patrol saw someone they watch for — jsh `act patrol` */
@@ -179,18 +190,11 @@ declare namespace JshCli {
         }[];
       }
     | {
-        /** `by`'s psi acted on them, a placeholder */
-        key: "psi-action";
-        by: string;
-        npcKey: string;
-        action: string;
-      }
-    | {
         /** A shot at no one ended: on a wall, door, obstacle or shield, else `alongMax` metres out */
-        key: "phaser-struck";
+        key: "gun-struck";
         by: string;
         at: { x: number; y: number; z: number };
-        what: import("./service/phaser-beam").StruckKind;
+        what: import("./service/gun-beam").StruckKind;
         /** What it struck, if decor */
         decorKey: null | string;
       }
@@ -206,6 +210,11 @@ declare namespace JshCli {
         key: "npc-shot";
         outcome: ShotOutcome;
       } & Shot)
+    | {
+        /** A wounded robot sparked at the wound — see `npc-wounded` */
+        key: "npc-sparked";
+        npcKey: string;
+      }
     | {
         /** Falling dead, their body hit the floor — see `tickFall` */
         key: "npc-fell";
@@ -223,6 +232,11 @@ declare namespace JshCli {
         clip: null | import("./components/NPCs").AnimationClipKey;
         /** Killed: held still once the pain clip ends */
         dead: boolean;
+      }
+    | {
+        /** Knocked down alive, they come round: eyes fluttering open, then up — see `tickDowned` */
+        key: "npc-woke";
+        npcKey: string;
       }
     | {
         /** Shoved by `by`: they stumble `way`, or with `down` are knocked over — see `docs/scp-attacks.md` */
@@ -328,7 +342,7 @@ declare namespace JshCli {
   /** A phaser shot by `by` at `npcKey`'s `part` */
   type Shot = { by: string; npcKey: string; part: null | string };
   /** How a shot at someone ends: one whose line meets no part of them passes, and has none */
-  type ShotOutcome = "hit" | "down" | "ghost" | "static" | "armour" | "kill";
+  type ShotOutcome = "hit" | "wounded" | "pacified" | "decked" | "koed" | "ghost" | "static" | "armour" | "kill";
 
   type ObjectPickKey = import("./service/pick").ObjectPickKey;
   type GroundPoint = import("./service/geometry").GroundPoint;
@@ -413,11 +427,11 @@ declare namespace JshCli {
   /** An item mounted from outside the World, e.g. by jsh, which a SkipNet pane shows */
   type SkipNetItem = { key: string; title: string; Component: import("react").ComponentType };
 
-  /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `down` is knocked over. `wait` for its effect to end — see `w.e.shove` */
+  /** `npcKey` shoves `at`, who stumbles away `by` metres, else with `deck` is knocked over alive. `wait` for its effect to end — see `w.e.shove` */
   type ShoveOpts = {
     npcKey: string;
     at: string;
-    down?: boolean;
+    deck?: boolean;
     kill?: boolean;
     wait?: boolean;
     by?: number;
@@ -510,10 +524,14 @@ declare namespace JshCli {
     decor: { decorKey: string; top: number; bottom: number; dist: number; leave: number }[];
     /** The rooms it passes through, in order: its first, then each beyond a door or window */
     rooms: Geomorph.GmRoomKey[];
+    /** Metres from its start to where each of `rooms` begins */
+    roomsFrom: number[];
     /** How many windows it passed */
     windows: number;
     /** Metres from its start to where a hull window first lets it out of the ship, which stops it not */
     out: null | number;
+    /** Metres from its start to the first window it passed, which stops it not */
+    window: null | number;
     /** Asked for by the rays overlay */
     debug?: RaycastDebug;
   };

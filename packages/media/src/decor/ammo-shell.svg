@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 64" width="9" height="6.4">
+  <g>
+    <title>px-per-tile=768</title>
+    <rect x="2" y="2" width="86" height="60" rx="6" fill="#3a3f2a" stroke="#14170d" stroke-width="3"/>
+    <rect x="9" y="9" width="72" height="46" rx="3" fill="#1a1d14" stroke="#4d5236" stroke-width="2"/>
+    <rect x="17" y="17" width="9" height="22" rx="1.5" fill="#b23a2e" stroke="#4a5361" stroke-width="1.5"/>
+    <rect x="17" y="39" width="9" height="8" rx="1" fill="#c9a227" stroke="#4a5361" stroke-width="1.5"/>
+    <rect x="28.75" y="17" width="9" height="22" rx="1.5" fill="#b23a2e" stroke="#4a5361" stroke-width="1.5"/>
+    <rect x="28.75" y="39" width="9" height="8" rx="1" fill="#c9a227" stroke="#4a5361" stroke-width="1.5"/>
+    <rect x="40.5" y="17" width="9" height="22" rx="1.5" fill="#b23a2e" stroke="#4a5361" stroke-width="1.5"/>
+    <rect x="40.5" y="39" width="9" height="8" rx="1" fill="#c9a227" stroke="#4a5361" stroke-width="1.5"/>
+    <rect x="52.25" y="17" width="9" height="22" rx="1.5" fill="#b23a2e" stroke="#4a5361" stroke-width="1.5"/>
+    <rect x="52.25" y="39" width="9" height="8" rx="1" fill="#c9a227" stroke="#4a5361" stroke-width="1.5"/>
+    <rect x="64" y="17" width="9" height="22" rx="1.5" fill="#b23a2e" stroke="#4a5361" stroke-width="1.5"/>
+    <rect x="64" y="39" width="9" height="8" rx="1" fill="#c9a227" stroke="#4a5361" stroke-width="1.5"/>
+  </g>
+</svg>

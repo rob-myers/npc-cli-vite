@@ -1,12 +1,13 @@
 import type { Polyline } from "@npc-cli/ui__world";
+import { straighten } from "@npc-cli/ui__world/actions";
 import { agentConfig } from "@npc-cli/ui__world/const.npc";
 import { listOf } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
-import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
+import { addProtocol, removeProtocol } from "./protocols";
 import { bendVia, cornerPast, lengthOf, radiusOf, unit } from "./redirect";
 import {
   type HeadOnAct,
@@ -35,13 +36,13 @@ export async function* separate(ct: JshCli.RunArg) {
     stop(w);
     return;
   }
-  if (cmd === "status") return yield* status(w);
-  const opts = api.jsArg(cmd === "on" ? args.slice(1) : args, { "--debug": "debug" }) as Record<string, unknown>;
-  const { debug, ...picks } = opts;
+  if (cmd === "log") return yield* log(w);
+  const rest = cmd === "on" || cmd === "reset" ? args.slice(1) : args;
+  const { debug, ...picks } = api.jsArg(rest, { "--debug": "debug" }) as Record<string, unknown>;
   setSettings(picks);
 
-  // `on` counts afresh, `--debug` keeps one running
-  const s = cmd === "on" || watcher === null ? start(w) : watcher;
+  // `reset` starts afresh, else a running one is kept
+  const s = cmd === "reset" || watcher === null ? start(w) : watcher;
   w.hud?.update();
   if (debug) yield* watchDebug(api, w, s);
 }
@@ -75,7 +76,7 @@ function start(w: JshCli.WorldState) {
   });
   // a respawn starts afresh, e.g. each `lockstep` run
   w.e.addKeyedListener(separateKey, (e) => e.key === "spawned" && forget(w, s, e.npcKey));
-  addAvoidance(w, {
+  addProtocol(w, {
     key: "separate",
     title: "separate: how walkers respond to head-ons and followers too close",
     Component: () =>
@@ -122,8 +123,10 @@ async function* watchDebug(api: JshCli.RunArg["api"], w: JshCli.WorldState, s: S
 function look(w: JshCli.WorldState, s: Separate) {
   const now = w.gameTime.now();
   if (now >= s.nextLook) {
-    const walkers = Object.values(w.n).filter(isWalker);
+    const walkers = walkersOf(w);
     s.now = [...headOns(w, walkers), ...tooClose(walkers), ...jams(walkers), ...busySpots(walkers)];
+    // a wounded walker in a sighting straightens, so not leaning into the other
+    for (const x of s.now) for (const npc of x.npcs) straighten(npc, 2 * separateConfig.lookEverySecs);
     note(s);
     act(w, s, now, walkers);
     // idle, it looks again next tick, so its looks keep time with the first walk, e.g. in a `lockstep` replay
@@ -131,6 +134,16 @@ function look(w: JshCli.WorldState, s: Separate) {
     s.nextLook = idle ? now : now + separateConfig.lookEverySecs;
   }
   if (s.debug) draw(w, s, now);
+}
+
+/** Those moving (`w.e.moving`), walking by intent */
+function walkersOf(w: JshCli.WorldState) {
+  const walkers: JshCli.Npc[] = [];
+  for (const npcKey of w.e.moving) {
+    const npc = w.n[npcKey];
+    if (npc !== undefined && isWalker(npc)) walkers.push(npc);
+  }
+  return walkers;
 }
 
 /** Walking by intent: a shove's stumbler is not */
@@ -748,7 +761,7 @@ const lifted =
 function stop(w: JshCli.WorldState) {
   w.e.keyedTick.delete(separateKey);
   w.e.keyedListener.delete(separateKey);
-  removeAvoidance(w, "separate");
+  removeProtocol(w, "separate");
   endDebug?.();
   // everyone, as a hot reload loses whom it slowed
   for (const { agent } of Object.values(w.n)) if (agent !== null) agent.speedScale = 1;
@@ -773,7 +786,8 @@ function undraw(w: JshCli.WorldState, s: Separate) {
   w.r3f?.invalidate();
 }
 
-function* status(w: JshCli.WorldState): Generator<string> {
+/** Tables what it saw since the last reset, and what it is doing now */
+function* log(w: JshCli.WorldState): Generator<string> {
   if (watcher === null) return yield "separate is off";
   const s = watcher;
   const seen = [...s.seen.values()];
@@ -783,7 +797,7 @@ function* status(w: JshCli.WorldState): Generator<string> {
   const metres = (d: number) => `${d.toFixed(2)}m`;
 
   const over = secs(w.gameTime.now() - s.since);
-  yield `${heading("seen")} ${ansi.Grey}over ${over} of game time, since the last status${ansi.Reset}`;
+  yield `${heading("seen")} ${ansi.Grey}over ${over} of game time, since the last reset${ansi.Reset}`;
   yield heading("head-on");
   yield* table(
     ["pair", "times", "seen ahead"],
@@ -828,11 +842,6 @@ function* status(w: JshCli.WorldState): Generator<string> {
     ["", "count", "mean", "most"],
     [["ticks", ticks, (ms / Math.max(ticks, 1)).toFixed(3), most.toFixed(2)]],
   );
-
-  // the next status counts from here
-  [s.since, s.perf] = [w.gameTime.now(), { ticks: 0, ms: 0, most: 0 }];
-  for (const [key, x] of s.seen) if (x.live === false) s.seen.delete(key);
-  for (const x of s.seen.values()) [x.times, x.secs] = [1, 0];
 }
 
 /** Each pair of walkers, once */
@@ -862,7 +871,7 @@ let endDebug: null | (() => void) = null;
 
 type Separate = {
   debug: boolean;
-  /** When the counts began, in game seconds: `separate on` or the last status */
+  /** When the counts began, in game seconds: its start, or the last `separate reset` */
   since: number;
   /** When walkers are next looked at, in game seconds */
   nextLook: number;

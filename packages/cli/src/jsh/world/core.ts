@@ -1,5 +1,12 @@
 import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both";
-import { type ItemKind, inventoryConfig } from "@npc-cli/ui__world/const.env";
+import {
+  type AmmoKind,
+  ammoAliases,
+  ammoKinds,
+  gunConfig,
+  type ItemKind,
+  inventoryConfig,
+} from "@npc-cli/ui__world/const.env";
 import {
   agentConfig,
   npcConfig,
@@ -8,12 +15,11 @@ import {
   type PoseEntry,
   type PoseKey,
   poseConfig,
-  psiActions,
   skinPartGroups,
   skinParts,
 } from "@npc-cli/ui__world/const.npc";
 import { mapGroupsOf } from "@npc-cli/ui__world/geomorph";
-import { attachmentReach, type GunAttachment, gunAttachments } from "@npc-cli/ui__world/phaser-gun";
+import { type GunKind, isGunKind, kindReach } from "@npc-cli/ui__world/gun-model";
 import { Task } from "@npc-cli/util";
 import { geomService } from "@npc-cli/util/geom-service";
 import { isStringInt, keys, listOf } from "@npc-cli/util/legacy/generic";
@@ -38,8 +44,8 @@ import { inSight } from "./in-sight";
 export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
   opts ??= api.jsArg(args, { npc: "npcKey" });
   if (opts.at === undefined) api.setPausable("world", false); // raises whilst paused
-  if (opts.with !== undefined && opts.with !== "phaser" && opts.with !== "hand")
-    throw Error("with: expected phaser or hand");
+  if (opts.with !== undefined && opts.with !== "gun" && opts.with !== "phaser" && opts.with !== "hand")
+    throw Error("with: expected gun or hand");
   const npcKeys = namedNpcs({ api, args, w }, opts);
   if (opts.with === "hand") {
     if (typeof opts.at !== "string") throw Error("with:hand: expected at:npcKey");
@@ -47,8 +53,7 @@ export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
     return void (await Promise.all(npcKeys.map((key) => poseUpper(api, w, w.npc.get(key), "point", target, true))));
   }
   for (const key of npcKeys)
-    if (w.e.hasItem(key, "phaser") === false)
-      throw Error(`${key} carries no phaser: give phaser to:${key}, or with:hand`);
+    if (w.e.gunOf(key) === undefined) throw Error(`${key} carries no gun: give phaser to:${key}, or with:hand`);
   await Promise.all(npcKeys.map((npcKey) => aimOne({ api, w }, npcKey, opts, true)));
 }
 
@@ -64,10 +69,12 @@ type AimOpts = {
 async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string, opts: AimOpts, track: boolean) {
   const { at } = opts;
   if (at === npcKey) throw Error(`${npcKey}: cannot aim at themself`);
-  const raised = w.phasers.isArmed(npcKey) === false;
+  const raised = w.guns.isArmed(npcKey) === false;
   w.npcFocus.target(npcKey);
-  if (w.npcFocus.phasers.has(npcKey) === false) throw Error(`${npcKey}: cannot aim`);
-  if (opts.tilt !== undefined) w.phasers.tilt(npcKey, tiltOf(opts.tilt));
+  if (w.npcFocus.guns.has(npcKey) === false) throw Error(`${npcKey}: cannot aim`);
+  if (opts.tilt !== undefined) w.guns.tilt(npcKey, tiltOf(opts.tilt));
+  if (typeof at === "string" && w.guns.tooSteep(npcKey, w.npc.get(at).key, opts.part ?? "chest"))
+    throw Error(`${npcKey}: too steep to aim at ${at}'s ${opts.part ?? "chest"}: step back`);
   if (typeof at === "string")
     return aimAtPart({ api, w }, npcKey, {
       npcKey: w.npc.get(at).key,
@@ -247,24 +254,37 @@ function doorRefusal(w: JshCli.WorldState, gdKey: Geomorph.GmDoorKey, act: strin
 }
 
 /**
- * Their items go to their feet, and `psi` is revoked — see `docs/inventory.md`
+ * They put an item down, on a table in reach, else the floor before them, or `psi` is revoked — see `docs/inventory.md`.
+ * Waits until it is down
  * ```sh
- * drop rob items:phaser
- * drop npc:rob items:'["psi","book-1"]'
- * drop npc:rob items:"psi book-1"
+ * drop item:smg-1 kate
+ * drop item:psi rob
  * ```
  */
-export function drop(
-  { api, args, w }: JshCli.RunArg,
-  opts: CarryOpts = api.jsArg(args, { npc: "npcKey" }, { array: { items: true } }),
-) {
+export async function drop({ api, args, w }: JshCli.RunArg, opts: { item?: string } = api.jsArg(args)) {
   api.setPausable("world", false);
-  const { npcKeys, items } = carryOf(w, opts);
-  for (const npcKey of npcKeys)
-    for (const name of items) {
-      if (w.e.dropItem(npcKey, name) === false) throw Error(`${npcKey} has no ${name}, or no surface in reach`);
+  const { item } = opts;
+  const npcKeys = getUnknownNakeds(opts);
+  if (typeof item !== "string" || npcKeys.length === 0 || npcKeys.some((key) => !(key in w.n)))
+    throw Error("expected e.g. drop item:smg-1 kate");
+  await killable(api, async (task) => {
+    for (const npcKey of npcKeys) {
+      if (w.e.dropItem(npcKey, item) === false) throw Error(`${npcKey} has no ${item}, or nowhere to put it`);
+      await task.until(() => w.e.handling.has(npcKey) === false);
     }
-  w.view.forceUpdate();
+  });
+}
+
+/** Runs `steps` as a `Task` a kill cancels, then throws the kill's error */
+async function killable(api: JshCli.RunArg["api"], steps: (task: Task) => Promise<unknown>) {
+  const task = new Task();
+  const handlers = api.handleStatus({ cleanup: () => task.cancel() });
+  try {
+    await task.run(() => steps(task));
+  } finally {
+    handlers.dispose();
+  }
+  if (task.isCancelled === true) throw api.getKillError();
 }
 
 /**
@@ -302,24 +322,48 @@ export async function* events<T extends JshCli.Event = JshCli.Event>(
 }
 
 /**
- * Fires their phaser, raised and targeting first if need be: at whom its line crosses, else along it.
- * `at` aims first, as `aim` does. It stays raised after. See `docs/combat.md`
+ * Fires their gun, raised and targeting first if need be: at whom its line crosses, else along it.
+ * `at` aims first, as `aim` does. It stays raised after. `burst` shots, `everySecs` apart: by default 3 for an
+ * automatic, a second's beam for a continuous gun, else 1. See `docs/combat.md`
  * ```sh
  * fire kate
  * fire at:rob kate
  * fire at:rob kate part:head
+ * fire kate burst:10
  * ```
  */
-export async function fire({ api, args, w }: JshCli.RunArg, opts: AimOpts = api.jsArg(args, { npc: "npcKey" })) {
+export async function fire(
+  { api, args, w }: JshCli.RunArg,
+  opts: AimOpts & { burst?: number } = api.jsArg(args, { npc: "npcKey" }),
+) {
   const npcKeys = namedNpcs({ api, args, w }, opts, true);
-  await Promise.all(
-    npcKeys.map(async (npcKey) => {
-      await aimOne({ api, w }, npcKey, opts, false);
-      await untilRaised({ api, w }, npcKey);
-      if (w.npcFocus.fire(npcKey) === false) throw Error(`${npcKey}: cannot fire`);
-    }),
-  );
+  let stop = () => {};
+  const killed = new Promise<void>((resolve) => void (stop = resolve));
+  const handlers = api.handleStatus({ cleanup: () => stop() });
+  try {
+    await Promise.all(
+      npcKeys.map(async (npcKey) => {
+        await aimOne({ api, w }, npcKey, opts, false);
+        await untilRaised({ api, w }, npcKey);
+        const gun = gunConfig[w.guns.lookOf(npcKey).kind];
+        const shots = Number(opts.burst ?? burstOf[gun.fire] ?? 1);
+        for (let i = 0; i < shots; i++) {
+          if (i > 0 && (await Promise.race([w.e.wait(gun.everySecs).then(() => false), killed.then(() => true)])))
+            throw api.getKillError();
+          if (w.npcFocus.fire(npcKey) === true) continue;
+          const why = w.guns.whyNoShot(npcKey);
+          const by = why === "blocked" ? w.guns.blockedBy(npcKey) : null;
+          throw Error(`${npcKey}: cannot fire${why === null ? "" : `: ${why}`}${by === null ? "" : ` by ${by}`}`);
+        }
+      }),
+    );
+  } finally {
+    handlers.dispose();
+  }
 }
+
+/** Shots a `fire` gives by default, by fire mode: a continuous gun's about a second of beam */
+const burstOf: Partial<Record<"single" | "auto" | "continuous", number>> = { auto: 3, continuous: 7 };
 
 /** Waits until their phaser is all the way up, or drawn in. A kill throws */
 async function untilRaised({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string) {
@@ -327,9 +371,7 @@ async function untilRaised({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey:
   const handlers = api.handleStatus({ cleanup: () => task.cancel() });
   try {
     await task.run(() =>
-      task.until(
-        () => w.phasers.isRaised(npcKey) || w.phasers.isDrawnIn(npcKey) || w.phasers.isArmed(npcKey) === false,
-      ),
+      task.until(() => w.guns.isRaised(npcKey) || w.guns.isDrawnIn(npcKey) || w.guns.isArmed(npcKey) === false),
     );
   } finally {
     handlers.dispose();
@@ -361,8 +403,9 @@ export async function* fx({ args, w }: JshCli.RunArg) {
 }
 
 /**
- * `psi`, items out of nothing, or fittings for their phaser: an attachment, e.g. `shotgun`, or a `laser` sight.
- * `beam` and `color` restyle their phaser, and `--plain` restores its own look. See `docs/inventory.md`
+ * `psi`, items out of nothing, or a `laser` sight for their gun. A gun takes the place of the one they carry.
+ * `beam` and `color` restyle their phaser, and `--plain` restores its own look. A rifle has a scope `with:scope`, else none.
+ * See `docs/inventory.md`
  * ```sh
  * give rob items:psi
  * give rob items:"psi phaser"
@@ -371,7 +414,10 @@ export async function* fx({ args, w }: JshCli.RunArg) {
  * give phaser to:kate,rob
  * give phaser to:$( echo medic-{0..5} )
  * give phaser to:kate beam:lightning color:#4cf
- * give shotgun to:kate
+ * give smg to:kate
+ * give rifle to:rob with:scope
+ * give ammo:9mm count:16 to:kate
+ * give ammo:shotgun to:kate
  * give laser to:kate
  * give phaser to:kate --plain
  * ```
@@ -385,24 +431,39 @@ export function give(
   const look = {
     ...(opts.beam !== undefined && { style: opts.beam }),
     ...(opts.color !== undefined && { color: String(opts.color) }),
-  } as NonNullable<Parameters<typeof w.phasers.setLook>[1]>;
+  } as NonNullable<Parameters<typeof w.guns.setLook>[1]>;
   const restyled = Object.keys(look).length > 0;
 
+  const ammo = opts.ammo === undefined ? null : ammoOf(opts.ammo);
+  if (opts.ammo !== undefined && ammo === null)
+    throw Error(`ammo: expected one of ${ammoKinds.join(", ")}, or a gun, e.g. smg`);
+  const fittings = listOf(opts.with);
+  for (const fitting of fittings) if (fitting !== "scope") throw Error(`with: expected scope, not ${fitting}`);
+  if (fittings.length > 0 && !items.includes("rifle")) throw Error("with:scope fits a rifle");
   for (const npcKey of npcKeys) {
+    if (ammo !== null) w.guns.addAmmo(npcKey, ammo, Number(opts.count ?? 10));
     for (const name of items) {
-      if (name === "laser" || isAttachment(name)) needPhaser(w, npcKey);
+      if (name === "laser") needGun(w, npcKey);
       if (name === "laser") w.npcFocus.setLaser(npcKey, true);
-      else if (isAttachment(name)) w.phasers.setLook(npcKey, { attachment: name });
-      else if (name === "phaser" && w.e.hasItem(npcKey, "phaser"))
+      else if (isGunKind(name) && w.e.hasItem(npcKey, name))
         continue; // theirs is kept, maybe restyled
       else if (name !== "psi" && inventoryConfig.kinds.includes(name as ItemKind) === false)
         throw Error(`unknown item: ${name}`);
       else if (w.e.giveItem(npcKey, name as ItemKind) === false) throw Error(`${npcKey} has no room for ${name}`);
     }
-    if (opts["--plain"] === true || restyled) needPhaser(w, npcKey);
-    if (opts["--plain"] === true) w.phasers.setLook(npcKey, null);
-    if (restyled) w.phasers.setLook(npcKey, look);
+    if (opts["--plain"] === true || restyled) needGun(w, npcKey);
+    if (opts["--plain"] === true) w.guns.setLook(npcKey, null);
+    if (restyled) w.guns.setLook(npcKey, look);
+    if (items.includes("rifle")) fitScope(w, npcKey, fittings.includes("scope"));
   }
+}
+
+/** Their rifle has a scope, or not */
+function fitScope(w: JshCli.WorldState, npcKey: string, scope: boolean) {
+  const rifle = w.e.gunsOf(npcKey).find((def) => def.meta?.item === "rifle");
+  if (rifle === undefined) return;
+  rifle.meta = { ...rifle.meta, scope: scope || undefined };
+  w.e.onCarriedChange(npcKey);
 }
 
 type CarryOpts = {
@@ -411,11 +472,22 @@ type CarryOpts = {
   beam?: string;
   color?: string;
   "--plain"?: boolean;
+  /** Spare rounds of this kind, or a gun's that takes it, `count` of them */
+  ammo?: string | number;
+  count?: number;
+  /** Fittings, e.g. `scope` on a rifle */
+  with?: string | string[];
 };
 
-/** Throws unless they carry a phaser */
-function needPhaser(w: JshCli.WorldState, npcKey: string) {
-  if (w.e.hasItem(npcKey, "phaser") === false) throw Error(`${npcKey} carries no phaser: give phaser to:${npcKey}`);
+/** An ammo kind by its name, or a gun's that takes it. `ammo:.45` is read as a number */
+function ammoOf(name: string | number): null | AmmoKind {
+  const word = typeof name === "number" ? String(name).replace(/^0(?=\.)/, "") : name;
+  return ammoKinds.includes(word as AmmoKind) ? (word as AmmoKind) : (ammoAliases[word as GunKind] ?? null);
+}
+
+/** Throws unless they carry a gun */
+function needGun(w: JshCli.WorldState, npcKey: string) {
+  if (w.e.gunOf(npcKey) === undefined) throw Error(`${npcKey} carries no gun: give phaser to:${npcKey}`);
 }
 
 /** Whom and what: `to:` or `from:` lists npcs, as does any word naming one. Any other word is an item */
@@ -459,14 +531,14 @@ function setAccess({ api, args, w }: Pick<JshCli.RunArg, "api" | "args" | "w">, 
   if (exactly && gdKeys.length > 0) for (const gdKey of w.e.getHeldDoors(key) ?? []) w.e.setAccess(key, gdKey, false);
   for (const gdKey of gdKeys) w.e.setAccess(key, gdKey as Geomorph.GmDoorKey, held);
   if (freqs.length === 0) return;
-  needPhaser(w, key);
+  needGun(w, key);
   const known = new Set(exactly ? [] : w.shields.freqsOf(key));
   for (const freq of freqs) held ? known.add(freq) : known.delete(freq);
   w.shields.tune(key, [...known]);
 }
 
 /**
- * Succeeds if they carry everything named, else fails quietly, for `&&`. A fitting counts: an attachment, or `laser`
+ * Succeeds if they carry everything named, else fails quietly, for `&&`. A fitting counts: a gun kind, or `laser`
  * ```sh
  * has kate phaser && fire at:rob kate
  * has kate psi
@@ -480,19 +552,14 @@ export function has({ api, args, w }: JshCli.RunArg) {
   if (names.every((name) => carries(w, key, name)) === false) throw api.getShError("", 1);
 }
 
-/** Whether they carry `name`: an item, `psi`, or a fitting of their phaser */
+/** Whether they carry `name`: an item, `psi`, or their gun's `laser` sight */
 function carries(w: JshCli.WorldState, npcKey: string, name: string) {
   if (name === "laser") return w.npcFocus.lasers.has(npcKey);
-  if (isAttachment(name)) return w.e.hasItem(npcKey, "phaser") && w.phasers.lookOf(npcKey).attachment === name;
   return w.e.hasItem(npcKey, name as ItemKind);
 }
 
-function isAttachment(name: string): name is GunAttachment {
-  return gunAttachments.includes(name as GunAttachment);
-}
-
 /**
- * Given an npc, what they carry: items, door keys, and their phaser's look, fittings and frequencies.
+ * Given an npc, what they carry: items, door keys, spare ammo, and their gun's look, rounds, laser and frequencies.
  * Bare, what the player's presses do: an item is walked to and taken, whilst their phaser is out an npc
  * is its target, and whilst psi is raised an npc's thought is read. Idempotent, as `predicates` — see `docs/inventory.md`
  * ```sh
@@ -510,18 +577,37 @@ export function inventory({ args, w }: JshCli.RunArg) {
 /** What they carry, as `inventory kate` prints it */
 function carriedBy(w: JshCli.WorldState, npcKey: string) {
   const items = (w.e.carried[npcKey]?.items ?? []).map((def) => def.meta?.item as string);
-  const phaser = w.e.hasItem(npcKey, "phaser") && {
-    ...w.phasers.lookOf(npcKey),
+  const gun = w.e.gunOf(npcKey) !== undefined && {
+    ...w.guns.lookOf(npcKey),
+    carried: w.e.gunsOf(npcKey).map((def) => def.meta?.item as string),
+    max: w.n[npcKey]?.maxWeapons ?? 1,
+    rounds: w.guns.roundsOf(npcKey)?.rounds,
     laser: w.npcFocus.lasers.has(npcKey),
     freqs: [...w.shields.freqsOf(npcKey)],
-    dead: w.shields.phaserOf(npcKey)?.meta?.dead ?? [],
+    dead: w.shields.gunOf(npcKey)?.meta?.dead ?? [],
   };
   return {
     items: w.e.hasItem(npcKey, "psi") ? ["psi", ...items] : items,
     doors: w.e.getHeldDoors(npcKey) ?? [],
-    ...(phaser !== false && { phaser }),
+    ammo: { ...w.e.carried[npcKey]?.ammo },
+    ...(gun !== false && { gun }),
   };
 }
+
+/** The decor key of the nearest item of `kind` on the map, within `takeKindWithin` of them, if any */
+function nearestItem(w: JshCli.WorldState, npcKey: string, kind: string) {
+  const npc = w.npc.get(npcKey);
+  let [best, bestDist] = [null as null | string, takeKindWithin];
+  for (const d of Object.values(w.decor.runtime.byKey)) {
+    if (d.meta.item !== kind) continue;
+    const dist = npc.distanceTo(d.bounds.center);
+    if (dist <= bestDist) [best, bestDist] = [d.key, dist];
+  }
+  return best;
+}
+
+/** Metres within which `take` finds an item by its kind */
+const takeKindWithin = 1.5;
 
 /** Metres past an item's reach it is still taken from: a walk up to it stops a little short */
 const takeSlack = 0.2;
@@ -548,34 +634,50 @@ function onInventoryEvent(e: JshCli.Event, w: JshCli.WorldState) {
     } else if (own === true) {
       // the arm that holds it lowers it, its target forgotten — elsewhere on themselves, nothing
       const rightArm = meta.bodyPart === "rightarm" || meta.bodyPart === "rightforearm";
-      if (rightArm === true && w.phasers?.isArmed(playerKey) === true) w.phasers.disarm(playerKey);
-    } else if (psiOn === true && w.npcFocus.psis.get(playerKey)?.npcKey !== meta.npcKey) {
-      w.npcFocus.focus(playerKey, meta.npcKey, true); // psi's actions on them, Cancel under the press
+      if (rightArm === true && w.guns?.isArmed(playerKey) === true) w.guns.disarm(playerKey);
     }
   }
 }
 
 async function takeOnPress(w: JshCli.WorldState, npcKey: string, decorKey: string, press: number) {
   await null; // out of the dispatch: a move pushes events
+  const why = await walkUpAndTake(w, npcKey, decorKey, new Task(), () => press === takePress);
+  if (why === "nowhere to reach it from") w.n[npcKey]?.anim.shakeHead(); // e.g. far up a bed
+}
+
+/** They walk up to an item on the map and start taking it: why not, else `null`. `still` false gives up */
+async function walkUpAndTake(
+  w: JshCli.WorldState,
+  npcKey: string,
+  decorKey: string,
+  task: Task,
+  still = () => true,
+): Promise<null | string> {
   const decor = w.decor.byKey[decorKey];
-  if (decor === undefined || (decor.type !== "quad" && decor.type !== "point")) return;
+  if (decor === undefined || (decor.type !== "quad" && decor.type !== "point")) return "no such item";
   const at = decor.type === "quad" ? decor.center : { x: decor.x, y: decor.y };
   // no room for it: said now, by `takeItem`, not after a walk over
-  if (w.e.hasRoomFor(npcKey, decor.meta.item) === false) return void w.e.takeItem(npcKey, decorKey);
+  // a gun in hand to swap for it walks up as any other
+  const kind = decor.meta.item;
+  if (w.e.hasRoomFor(npcKey, kind) === false && w.e.swapsFor(npcKey, kind) === undefined) {
+    w.e.takeItem(npcKey, decorKey);
+    return isGunKind(kind) && w.e.hasItem(npcKey, kind) ? `already has a ${kind}` : "no room for it";
+  }
   const reach = takeReach(w, npcKey, decor.meta.y ?? 0);
   const inReach = () => (w.n[npcKey]?.distanceTo(at) ?? Infinity) <= reach + takeSlack;
   const from = w.n[npcKey]?.point;
-  if (from !== undefined) {
-    // in reach and in its room, so never through a wall
-    if (inReach() === true && w.findRoomContaining(from, true)?.grKey === w.findRoomContaining(at, true)?.grKey) {
-      return void w.e.takeItem(npcKey, decorKey);
-    }
+  if (from === undefined) return "not here";
+  // in reach and in its room, so never through a wall
+  if (inReach() === false || w.findRoomContaining(from, true)?.grKey !== w.findRoomContaining(at, true)?.grKey) {
     const spot = findTakeSpot(w, at, from, reach);
-    // no floor of its room in reach e.g. far up a bed: a "no"
-    if (spot === undefined) return void w.n[npcKey]?.anim.shakeHead();
-    await walkToTakeSpot(w, npcKey, spot.p, press);
+    if (spot === undefined) return "nowhere to reach it from";
+    await task.wait(w.e.move({ npcKey, to: spot.p }).catch(() => {}));
+    // another's move may have taken ours over e.g. `pick | move`: wherever that leaves them
+    await task.until(() => still() === false || w.n[npcKey]?.isMoving() !== true);
+    if (still() === false) return "gave up";
+    if (inReach() === false) return "out of reach";
   }
-  if (press === takePress && inReach() === true) w.e.takeItem(npcKey, decorKey);
+  return w.e.takeItem(npcKey, decorKey) ? null : "cannot take it";
 }
 
 /** Metres within which they can take an item `y` up: further for one raised e.g. on a desk, and again sat at it */
@@ -599,13 +701,6 @@ function findTakeSpot(w: JshCli.WorldState, at: Geom.VectJson, from: Geom.VectJs
       if (w.findRoomContaining(p, true)?.grKey === room) return { d, p };
     }
   }
-}
-
-/** Resolves once they have stopped, or a newer press has taken over */
-async function walkToTakeSpot(w: JshCli.WorldState, npcKey: string, to: Geom.VectJson, press: number) {
-  await w.e.move({ npcKey, to }).catch(() => {});
-  // another's move may have taken ours over e.g. `pick | move`: wherever that leaves them
-  while (press === takePress && w.n[npcKey]?.isMoving() === true) await w.npc.nextTick();
 }
 
 /**
@@ -918,7 +1013,7 @@ function marksOf({ api, w }: Pick<JshCli.RunArg, "api" | "w">) {
  */
 export function lower({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
   api.setPausable("world", false);
-  w.phasers.disarm(...namedNpcs({ api, args, w }, opts));
+  w.guns.disarm(...namedNpcs({ api, args, w }, opts));
 }
 
 /**
@@ -1352,7 +1447,7 @@ export async function* pick(ct: JshCli.RunArg) {
 }
 
 /**
- * Aims `npcKey` at a part (`w.phasers.aimAt`) until let go of: once aimed, else by a tilt, a cancel or lowering.
+ * Aims `npcKey` at a part (`w.guns.aimAt`) until let go of: once aimed, else by a tilt, a cancel or lowering.
  * Held, it follows whilst the target is in sight. Out of sight, it lets go and draws in, their facing held.
  * The target dying or going lets go. A kill lets go too, lowering the phaser if `raised` by this aim
  */
@@ -1362,8 +1457,8 @@ async function aimAtPart(
   at: { npcKey: string; part: string; held: boolean; raised: boolean },
 ) {
   const set = () => {
-    w.phasers.aimAt(npcKey, at);
-    return w.phasers.arms.get(npcKey)?.aimAt ?? null;
+    w.guns.aimAt(npcKey, at);
+    return w.guns.arms.get(npcKey)?.aimAt ?? null;
   };
   /** Ours as set, `null` whilst out of sight */
   let aimed = set();
@@ -1372,7 +1467,7 @@ async function aimAtPart(
   const followed = at.held === true ? inSight.follow(w, npcKey, at.npcKey) : null;
   /** Lowered, or aimed elsewhere by another */
   const replaced = () => {
-    const arm = w.phasers.arms.get(npcKey);
+    const arm = w.guns.arms.get(npcKey);
     return arm?.armed !== true || arm.aimAt !== aimed;
   };
   const task = new Task();
@@ -1384,20 +1479,20 @@ async function aimAtPart(
         if (gone() || replaced()) return true;
         const sees = followed === null || followed.sight.sees;
         if (sees === (aimed !== null)) return false; // as it should be
-        if (sees === false) w.phasers.aimAt(npcKey, null);
+        if (sees === false) w.guns.aimAt(npcKey, null);
         aimed = sees ? set() : null;
-        w.phasers.drawIn(npcKey, sees === false);
+        w.guns.drawIn(npcKey, sees === false);
         return false;
       }),
     );
   } finally {
     handlers.dispose();
     followed?.stop();
-    if (aimed === null) w.phasers.drawIn(npcKey, false);
+    if (aimed === null) w.guns.drawIn(npcKey, false);
   }
-  const ours = w.phasers.arms.get(npcKey)?.aimAt === aimed;
-  if (ours && aimed !== null && (task.isCancelled || gone())) w.phasers.aimAt(npcKey, null);
-  if (task.isCancelled && ours && at.raised) w.phasers.disarm(npcKey); // put back as found
+  const ours = w.guns.arms.get(npcKey)?.aimAt === aimed;
+  if (ours && aimed !== null && (task.isCancelled || gone())) w.guns.aimAt(npcKey, null);
+  if (task.isCancelled && ours && at.raised) w.guns.disarm(npcKey); // put back as found
   if (task.isCancelled) throw api.getKillError();
 }
 
@@ -1512,7 +1607,7 @@ const heads = new Map<string, () => void>();
 async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshCli.Npc, as: string, at?: string) {
   if (as === "shake") return npc.anim.shakeHead(); // over any pose
   if (as === "aim") {
-    needPhaser(w, npc.key);
+    needGun(w, npc.key);
     return aimOne({ api, w }, npc.key, { at }, false);
   }
   if (!(as in poseConfig.poses) && as in w.npc.clips) return npc.anim.showClip(as as keyof typeof w.npc.clips);
@@ -1547,7 +1642,7 @@ async function poseUpper(
   /** Tracked, whether they see `target`: out of sight, they point where it was last seen, drawn in */
   const followed = track === true && target !== undefined ? inSight.follow(w, npc.key, target.key) : null;
   /** A gun held up whilst crouched, not raised, gives way */
-  const tucked = upper.key === poseConfig.poses.aim.avoid && w.phasers.isArmed(npc.key) === false;
+  const tucked = upper.key === poseConfig.poses.aim.avoid && w.guns.isArmed(npc.key) === false;
   if (upper.target === 1 && mine() === false && tucked === false)
     throw Error(`${npc.key}: their ${side} arm is taken: ${upper.key}`);
 
@@ -1572,7 +1667,7 @@ async function poseUpper(
         const doors = w.e.npcToDoors[npc.key]; // only a door they are by may be the wall
         if (doors?.inside === e.gdKey || doors?.nearby.has(e.gdKey) === true) wallX = Number.NaN;
       }
-      if (e.key === "phasers" && e.armed === true && e.npcKeys.includes(npc.key)) {
+      if (e.key === "guns" && e.armed === true && e.npcKeys.includes(npc.key)) {
         if (mine()) npc.anim.setUpper(null, { side }); // at once, for theirs to take
         end("replaced");
       }
@@ -1603,11 +1698,8 @@ async function poseUpper(
       // a neighbour or a wall: drawn in, it is never walked through, nor through a wall
       if (avoid !== null) {
         const { x, z } = npc.position;
-        const attachment = w.phasers.arms.get(npc.key)?.look.attachment ?? null;
-        const gun =
-          side === "right" && w.phasers.holds(npc.key)
-            ? poseConfig.gunNear + attachmentReach(attachment) * npcScale
-            : 0;
+        const kind = w.guns.arms.get(npc.key)?.look.kind ?? "phaser";
+        const gun = side === "right" && w.guns.holds(npc.key) ? poseConfig.gunNear + kindReach(kind) * npcScale : 0;
         way.x = fixed === null ? -Math.sin(npc.rotation.y) : fixed.point.x - x;
         way.y = fixed === null ? -Math.cos(npc.rotation.y) : fixed.point.y - z;
         const armRy = Math.atan2(way.x, way.y);
@@ -1724,62 +1816,32 @@ const postures = ["stand", "sit", "lie"] as const;
 const [wallPollSecs, wallMovedM, wallTurnedRad] = [0.1, 0.02, 0.02];
 
 /**
- * Psi on, or `off`: their hand goes to their temple. The player's, unless npcs are named. See `w.e.setPsi`.
- * `on` focuses it on someone, raising it if need be, and `act` acts on them. See `docs/psi.md`.
+ * Psi on, or `off`: their hand goes to their temple. The player's, unless npcs are named. See `w.e.setPsi`, `docs/psi.md`.
  * It is theirs, not a process's, so like `aim` it returns at once
  * ```sh
  * psi
  * psi off
  * psi npc-0 npc-1
  * psi off npc-0
- * psi on:kate
- * psi rob on:kate
- * psi rob act:distract
- * psi rob --cancel
  * ```
  */
 export function psi({ api, args, w }: JshCli.RunArg) {
   api.setPausable("world", false); // switches it whilst paused
-  if (args.some((arg) => arg.includes(":") || arg.startsWith("--"))) {
-    return psiFocus(w, api.jsArg(args, { npc: "npcKey", "--cancel": "cancel" }));
-  }
   const on = args[0] !== "off";
   const npcKeys = on === true ? args : args.slice(1);
   if (npcKeys.length === 0) return w.player.psi(on);
   w.e.setPsi(on, ...npcKeys.map((npcKey) => w.npc.get(npcKey).key));
 }
 
-/** `psi`'s focus on someone, and its actions on them */
-function psiFocus(w: JshCli.WorldState, opts: PsiOpts) {
-  const { key: by } = w.npc.get(opts.npcKey ?? (getFirstUnknownNaked(opts) as undefined | string) ?? w.player.key);
-  if (opts.cancel === true) return void w.npcFocus.unfocus(by);
-  if (opts.on !== undefined) {
-    const { key } = w.npc.get(opts.on);
-    if (w.e.isPsiRaised(by) === false) by === w.player.key ? w.player.psi(true) : w.e.setPsi(true, by);
-    if (w.e.isPsiRaised(by) === false) throw Error(`${by}: psi not raised`);
-    w.npcFocus.focus(by, key);
-  }
-  if (opts.act !== undefined) {
-    if ((psiActions as readonly string[]).includes(opts.act) === false) {
-      throw Error(`act: expected one of ${psiActions.join(", ")}`);
-    }
-    if (w.npcFocus.psis.has(by) === false) throw Error(`${by}: no psi focus: psi ${by} on:{npcKey}`);
-    w.npcFocus.act(by, opts.act);
-  }
-}
-
-type PsiOpts = { npcKey?: string; on?: string; act?: string; cancel?: boolean };
-
 /**
  * Test if ray hits walls or closed doors.
- * - Point via `ray point`
- * - Detail via `ray detail`
  * ```sh
  * ray from:$( pick 1 ) to:$( pick 1 )
+ * ray src:$( pick 1 ) dst:$( pick 1 )
+ * ray ends:$( pick 2 ) as:cast
  * ray from:kate to:will
- * ray point from:kate to:will
- * ray detail from:kate to:will
- * ray detail src:rob dst:$( pick 1 )
+ * ray from:kate to:will as:point
+ * ray from:kate to:will as:detail
  * ```
  */
 export async function ray(
@@ -1787,18 +1849,17 @@ export async function ray(
   opts: {
     src: JshCli.PointAnyFormat | string;
     dst: JshCli.PointAnyFormat | string;
-    /** Output point. */
-    point?: boolean;
-    /** Output detailed result. */
-    detail?: boolean;
+    /** Both at once, e.g. `$( pick 2 )` */
+    ends?: [JshCli.PointAnyFormat | string, JshCli.PointAnyFormat | string];
+    /** Output boolean (default), point or detailed raycast. */
+    as?: "bool" | "cast" | "point";
   } = api.jsArg(args, { from: "src", to: "dst" }),
 ) {
-  const src = typeof opts.src === "string" ? w.e.getPoint(opts.src) : opts.src;
-  const dst = typeof opts.dst === "string" ? w.e.getPoint(opts.dst) : opts.dst;
+  const [src, dst] = (opts.ends ?? [opts.src, opts.dst]).map((p) => (typeof p === "string" ? w.e.getPoint(p) : p));
   const result = await w.e.raycast(src, dst);
-  if (opts.point === true) {
+  if (opts.as === "point") {
     return result.hit;
-  } else if (opts.detail === true) {
+  } else if (opts.as === "cast") {
     return result;
   } else {
     return result.hit === null;
@@ -2135,34 +2196,97 @@ export async function spawn(
  */
 export function stow({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
   api.setPausable("world", false);
-  w.phasers.stow(...namedNpcs({ api, args, w }, opts));
+  w.guns.stow(...namedNpcs({ api, args, w }, opts));
 }
 
 /**
- * The inverse of `give`: `psi`, items taken away outright, not put down, or fittings off their phaser
+ * The inverse of `give`: `psi`, items taken away outright, not put down, or fittings off their phaser.
+ * An item they lack but which lies on the map, by its decor key or the nearest of a kind, they walk up to and pick up
  * ```sh
  * take rob item:phaser
  * take rob items:"psi phaser"
  * take phaser from:rob
  * take phaser from:kate,rob
- * take shotgun from:kate
  * take laser from:kate
+ * take item:smg-1 kate
+ * take item:rifle kate
  * ```
  */
-export function take(
+export async function take(
   { api, args, w }: JshCli.RunArg,
   opts: CarryOpts = api.jsArg(args, { npc: "npcKey", from: "npcKey", item: "items" }, { array: { items: true } }),
 ) {
   api.setPausable("world", false);
   const { npcKeys, items } = carryOf(w, opts);
+  await killable(api, async (task) => {
+    for (const npcKey of npcKeys)
+      for (const name of items) {
+        if (carries(w, npcKey, name) === true) {
+          if (name === "laser") w.npcFocus.setLaser(npcKey, false);
+          else w.e.revokeItem(npcKey, name as ItemKind);
+          continue;
+        }
+        // lying on the map: by its key, else the nearest of that kind
+        const decorKey = typeof w.decor.byKey[name]?.meta.item === "string" ? name : nearestItem(w, npcKey, name);
+        if (decorKey === null) throw Error(`${npcKey} has no ${name}, nor is one within ${takeKindWithin}m`);
+        const why = await walkUpAndTake(w, npcKey, decorKey, task);
+        if (why === null) await task.until(() => w.e.handling.has(npcKey) === false);
+        if (why !== null || decorKey in w.decor.byKey) throw Error(`${npcKey}: ${decorKey}: ${why ?? "not taken"}`);
+      }
+  });
+}
 
-  for (const npcKey of npcKeys)
-    for (const name of items) {
-      if (carries(w, npcKey, name) === false) throw Error(`${npcKey} has no ${name}`);
-      if (name === "laser") w.npcFocus.setLaser(npcKey, false);
-      else if (isAttachment(name)) w.phasers.setLook(npcKey, { attachment: null });
-      else w.e.revokeItem(npcKey, name as ItemKind);
-    }
+/**
+ * Fills their gun from their spares, taking its `reloadSecs`. Fails if it is full or none are spare
+ * ```sh
+ * reload rob
+ * reload kate rob
+ * ```
+ */
+export function reload({ api, args, w }: JshCli.RunArg, opts = api.jsArg(args, { npc: "npcKey" })) {
+  api.setPausable("world", false);
+  for (const npcKey of namedNpcs({ api, args, w }, opts, true)) {
+    if (w.guns.reload(npcKey) === false) throw Error(`${npcKey}: cannot reload`);
+  }
+}
+
+/**
+ * Draws another gun of theirs, by kind or by slot from 1, holstering the one in hand. Raised if it was
+ * ```sh
+ * wield rob smg
+ * wield rob 2
+ * ```
+ */
+export function wield({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
+  api.setPausable("world", false);
+  const words = api.getJsOperands(args, opts).map(String);
+  const { key } = w.npc.get(opts.npcKey ?? words.shift() ?? "");
+  const [which] = words;
+  const guns = w.e.gunsOf(key);
+  const def = isStringInt(which)
+    ? guns[Number(which) - 1]
+    : guns.find((def) => def.key === which || def.meta?.item === which);
+  if (def === undefined) {
+    const kinds = guns.map((def) => def.meta?.item).join(", ") || "none";
+    throw Error(`${key} carries no ${which ?? "gun named"}: ${kinds}`);
+  }
+  w.guns.choose(key, def.key);
+}
+
+/**
+ * Their gun's rounds and spares. `infinite` makes firing spend nothing, as the bar's **ammo** debug, and `finite` ends it
+ * ```sh
+ * ammo rob
+ * ammo infinite
+ * ammo finite
+ * ```
+ */
+export function ammo({ args, w }: JshCli.RunArg): undefined | Record<string, string | number> {
+  if (args[0] === "infinite" || args[0] === "finite") return void w.guns.setInfiniteAmmo(args[0] === "infinite");
+  const npcKey = w.npc.get(args[0] ?? w.player.key).key;
+  const had = w.guns.roundsOf(npcKey);
+  if (had === null) throw Error(`${npcKey} carries no gun`);
+  return had;
 }
 
 /**
@@ -2492,7 +2616,7 @@ function namedNpcs(
   if (named.length === 0) throw Error("expected an npc, e.g. kate");
   return named.map((name) => {
     const { key } = w.npc.get(name);
-    if (phaser === true) needPhaser(w, key);
+    if (phaser === true) needGun(w, key);
     return key;
   });
 }

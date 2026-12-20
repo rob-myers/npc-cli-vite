@@ -100,26 +100,27 @@ Synthesised, over a few recorded layers (`phaser.ts`).
 
 | key | when | sound |
 | --- | --- | --- |
-| `raise` | `phasers` armed | a sleeve's rustle, a leather grip, a click as it settles, a soft knock |
-| `lower` | `phasers` not armed | a click as it is made safe, a rustle, the leather taking it back |
-| `holster` | `phaser-stowed`, stowed | leather taking it, a knock as it seats, the strap's snap |
-| `draw` | `phaser-stowed`, drawn | the strap's snap undone, leather letting it go, a rustle |
-| `charge` (held) | `w.phasers.isCharging` | a low tone throbbing faster as it fills, 3 to 18 times a second, with a swell of air |
-| `charged` | the charge reaching full | a snap of current |
-| `fire` | `phaser-fired` | a recorded zap of electricity (`zap`, six), its body lifted and fizz eased (`zapBody`, `zapSoft`): a tap as recorded, a full charge lower, louder and longer (`zapRate`, `zapSecs`). Its look shapes it: see below |
-| `cool` | a charge cancelled (`isCooling`) | its pulse slowing, sinking and fading, the air falling away |
-| `hit` | `npc-shot` hit, down or kill | a recorded electric hum (`shock`, one): a shot striking someone |
-| `armour` | `npc-shot` armour | a recorded plate pitched down, the charge soaked up (`absorb`), sparks off it, and a low knock |
-| `struck` | `phaser-struck` | the charge soaked up alone (`absorb`): a shot striking a wall, door, obstacle or decor |
-| `ghost` | `npc-shot` ghost | recorded static (`static`) as it passes through them, then the charge soaked up beyond, as `struck` |
+| `raise` | `guns` armed | a sleeve's rustle, a leather grip, a click as it settles, a soft knock |
+| `lower` | `guns` not armed | a click as it is made safe, a rustle, the leather taking it back |
+| `holster` | `gun-stowed`, stowed | leather taking it, a knock as it seats, the strap's snap |
+| `draw` | `gun-stowed`, drawn | the strap's snap undone, leather letting it go, a rustle |
+| `charge` (held) | the desk alone: shots are no longer charged | a low tone throbbing faster as it fills, 3 to 18 times a second, with a swell of air |
+| `arc` (held) | a continuous gun firing (`humWhilst` in jsh `sounds`), let go `humSecs` after its last shot | a sawtooth buzz through a band, stuttering on two unrelated wobbles, a hiss, and sparks looped from a second of scattered clicks, some in runs (`arcVoice`, `sparksOf`) |
+| `charged` | the desk alone | a snap of current |
+| `fire` | `gun-fired` | a recorded zap of electricity (`zap`, six), its body lifted and fizz eased (`zapBody`, `zapSoft`): a tap as recorded, a full charge lower, louder and longer (`zapRate`, `zapSecs`). Its look shapes it: see below |
+| `cool` | the desk alone | its pulse slowing, sinking and fading, the air falling away |
+| `hit` | `npc-shot` hit, down or kill | a recorded electric hum (`shock`, one): a shot striking someone. A firearm's round: a dull smack of low noise, a thump and cloth (`thwack`) |
+| `armour` | `npc-shot` armour | a recorded plate pitched down, the charge soaked up (`absorb`), sparks off it, and a low knock. A round rings off with a falling whine instead of the charge |
+| `struck` | `gun-struck` | the charge soaked up alone (`absorb`): a shot striking a wall, door, obstacle or decor. A round chips it: a crack, a spray of grit, and a ricochet's whine `ricochetChance` (0.3) of the time (`chip`) |
+| `ghost` | `npc-shot` ghost | recorded static (`static`) as it passes through them, then what strikes beyond, as `struck` |
+| `empty` | `gun-empty` | a firearm's dry click, a cell gun's softer tick and a dying blip, by its ammo kind (`ammoEmpty`) |
+| `reload` | `gun-reload` | by its ammo kind (`ammoReload`, `ammo.ts`). Begun: a 9mm or .45 magazine out, three shells pushed in, or a cell unlatched. Done: the magazine seated and the slide racked, the pump worked, or the cell in and charging up. The .45 is pitched lower (`ammoPitch`) |
 
-- `fire` takes the shooter's look (`w.phasers.lookOf`, passed as `look` by jsh `sounds`). Its attachment reshapes the zap (`zapShapes`) and adds a layer (`fireAttachments`), and its beam style another (`fireStyles`):
+- `fire`, `hit`, `armour`, `struck` and `ghost` take the shooter's look (`w.guns.lookOf`, passed as `look` by jsh `sounds`): a firearm's are a round's (`isFirearm`), the rest a charge's. `empty` and `reload` take the gun's ammo kind as `kind`, and `take` and `put` an ammo case's (`item-handled`'s `ammo`): rounds rattling for 9mm and .45, shells clacking, a cell's dull clunk (`ammoHandled`).
+- `fire` takes the shooter's look. A firearm's is a recorded gunshot (`gunshots`, by kind: the `shotPistol`, `shotSmg`, `shotShotgun` and `shotRifle` banks, 42 KB, sourced in `public/audio/README.md`), with a sub thump sliding down under it, the shotgun's deepest. Else a zap, its beam style adding a layer (`fireStyles`):
 
   | look | sound |
   | --- | --- |
-  | `caliber` | parallel rays: a lower zap with one either side, panned apart, warmly overdriven (`warmed`), over a tight punchy thump |
-  | `shotgun` | fat: a lower zap and four side rays in tight unison fanned wide, warmly overdriven (`warmed`), over a sub sliding down and a heavy thump |
-  | `rotator` | a short, higher zap and the barrel's click, so held fire rattles |
   | `lightning` | a sharp snap, then a hissing sizzle crackling all along it |
   | `tesla` | a coil's raspy roar, two arcs overdriven and flickering, a falling zip, and sparks |
   | `static` | a hum and static hiss cutting in and out irregularly, as a bad connection |
@@ -174,8 +175,37 @@ On the `world` bus (`body.ts`), from samples other sounds use too.
 | --- | --- | --- |
 | `fall` | `npc-fell`: falling dead, their hips near the floor (`deathConfig.fellHipsY`, in `tickFall`) | their body slapping the deck (`book`, low), its plating under them (`armour`, lower), then their limbs: one of four ways it lands (`falls`). Then their head's knock, an arm flopping down, and half the time their gear's click, each a little early or late |
 | `tread` | `corpse-stepped`: a foot planted on a corpse (`npc-over-body`'s jolt) | a muffled thud, softer, and a rustle |
+| `gasp` | `npc-shot` with outcome `wounded`, or `pacified` if scared | a recorded gasp in their voice, by their skin's `voice` meta: `gaspF` if `female`, else `gaspM` (`pain.ts`). Muffled in a helmet, scared if an academic (see below). Lazy banks, so a page's first gasp is silent whilst they load |
+| `grunt` | `npc-shot` with outcome `decked`, or `npc-shoved` knocking them over, e.g. jsh `act rob deck:kate` | a winded grunt in their voice (`gruntM`, `gruntF`), as the gasp |
+| `gruntFade` | `npc-shot` with outcome `koed` | the grunt fading as they go out (`pain.fade`) |
+| `gruntCut` | `npc-shot` with outcome `kill` | the grunt cut off short (`pain.cut`) |
+| `groan` | `npc-shot` with outcome `pacified` | a low groan in their voice (`groanM`, `groanF`), as the gasp |
+| `wake` | `npc-woke`: the decked coming round | groggy, a sigh or a yawn in their voice (`wakeM`, `wakeF`), as the gasp |
+
+A wounded npc within `woundHearMetres` (6m) of the player, the player too, breathes raggedly: the held voice `pain`
+(`syncWounded` in jsh `sounds`, `painVoice`). Breaths alone, no voice (`breathM`, `breathF` by their skin's `voice`
+meta), each its own length, rate and wait, quicker just after the wound, settling over `woundSettleSecs`, and whilst
+they move. The first comes as soon as the breaths load. Healed, dead or paused, it fades.
+
+Their gasp, grunts, groan, waking and breaths have traits, given as words in `kind` (`painKindOf` in jsh `sounds`, `traitsOf`), by who they are (`jsh/world/lib/skins.ts`, shared with `trauma`):
+
+- `female`: by their skin's `voice` meta.
+- `muffled`: their head or its overlay, after any remap, shows a helmet. Behind a visor: low-passed, with a hollow ring (`throughVisor`).
+- `scared`: an academic, by skin `prefix` (`postdoc`, `ra`). Pitched up, breathing quicker, the gasp louder and caught again.
+
+An SCP never gasps, grunts, groans or breathes raggedly. The dead make no sound when shot (`reactionOf` in jsh `sounds`).
 
 One killed with walls all round collapses where they stand, with no fall, so no `fall` is heard.
+
+A robot (skin `prefix=robot`) never gasps or breathes (`robot.ts`, synthesised over the `clunk`, `armour`, `zap` and `click` samples):
+
+| key | when | sound |
+| --- | --- | --- |
+| `robotHit` | `npc-shot` with outcome `hit`, `wounded` or `kill` | a clank of its plating, a short square buzz and a crackle |
+| `robotSpark` | `npc-sparked`: a wounded robot's twitch throwing sparks | a crackle and a hiss |
+| `robotDown` | `npc-shot` with outcome `kill` | a relay's click, then a sawtooth and its fourth harmonic falling from 420Hz to 45Hz over 1.3s |
+
+Wounded and near, its servos whine instead of the breathing: the held voice `servo` (`servoVoice`), a band-passed sawtooth heard only whilst it moves, faltering every 0.5 to 1.6s, cut out and pitched up for a moment.
 
 ## SCP sounds
 
@@ -255,9 +285,11 @@ Put down on the floor, it is louder than on a surface.
 ## The desk
 
 The Audio pane, `Audio.tsx`: strips for steps (a button to hear one, shift for running), fx (a button per sound), and
-master. The fx strip's **charge** fills a charge over 1.2 s, holds it, then fires: shift cancels it, and it cools.
-Shift on **fire** fires a tap, uncharged. The world strip moves a door of each voice as the World does, then stops
-it open, shift for shut, and plays each other door sound.
+master. The fx strip's **gun** picker sets which gun its buttons sound as, its look and ammo copied from the World's (`deskLooks`, `deskAmmo`), as audio never imports it. Its **charge** fills a charge over 1.2 s, holds it, then fires: shift cancels it, and it cools.
+Shift on **fire** fires a tap, uncharged. The world strip, grouped as **doors**, **body** and **voices**, moves a
+door of each voice as the World does, then stops it open, shift for shut, and plays each other sound. Its voices are
+pickers, each with a play button: what psi sings, an SCP (shift as if moving), and a gasp, a voice's at random or a
+gasp, breath, grunt, groan or waking file by name (`pick` in `SfxOpts`).
 
 - **Changes.** A fader calls `set`. Every change, from jsh too, is saved into the pane's `meta.config`, and
   pushed back into the engine on mount. A saved config the schema cannot read is dropped.
@@ -272,9 +304,11 @@ it open, shift for shut, and plays each other door sound.
 ```sh
 sounds                   # footsteps and phaser sounds, in the default profile (idempotent)
 sounds set:tile3         # which footsteps, as the desk's buttons choose
+sounds info              # each situation, its sound and the samples behind it (`soundRows`)
 sounds off
 sfx fire                 # any of sfxKeys
 sfx fire amount:0.2      # a shot charged a fifth
+sfx fire gun:shotgun     # as that gun's: its shot, impacts, reload and empty click
 sfx armour rob           # heard where rob is
 doorvoice                # the doors the player hears, and their voices
 doorvoice air            # every door's voice, until a reload
@@ -282,17 +316,17 @@ doorvoice g1d19 glide    # one door's
 doorvoice off            # each door its own again
 ```
 
-- **What `sounds` does.** Each tick it reads the feet and the charge of those `heard`: the player, and the npcs near
-  them as above. It plays a step per footfall, and holds a charge whilst they charge (`syncCharge`).
-  - It listens too: `phasers` plays `raise` or `lower`, `phaser-stowed` `holster` or `draw`, `phaser-fired` plays `fire` by its charge at whoever fired,
-    and `npc-shot` its outcome (`hit`, `ghost`, `armour`) at whoever was shot. `phaser-struck` plays `hit` where a
+- **What `sounds` does.** Each tick it reads the feet of those `heard`: the player, and the npcs near
+  them as above. It plays a step per footfall.
+  - It listens too: `guns` plays `raise` or `lower`, `gun-stowed` `holster` or `draw`, `gun-fired` plays `fire` as a tap (`amount: 0`) at whoever fired,
+    and `npc-shot` its outcome (`hit`, `ghost`, `armour`) at whoever was shot. `gun-struck` plays `hit` where a
     shot at no one struck, as it would striking anyone.
   - It listens to the doors too: see Door sounds.
   - **Who is heard.** A one-shot plays only if one of its npcs is in reach: the player, and npcs in reach of them
     through open doors within `reachMetres` (20 m). A door is heard if it is a door of the player's room, of a room
     beyond its open doors, or of one beyond those (`doorsInReach`). Without a player, all are heard.
   - Its tick keeps the closure of the `sounds` that made it. So after an edit of jsh `audio.ts`, run `sounds` again.
-  - `phaser-fired` is emitted by `w.phasers`: by `shoot` as a beam locks on someone, and by `fireAlong` for a shot at
+  - `gun-fired` is emitted by `w.guns`: by `shoot` as a beam locks on someone, and by `fireAlong` for a shot at
     no one (see `docs/combat.md`).
 - **Where a sound is heard** (`heardAt`). It is panned by where it is across the view, along the camera's right. It
   is quieter the further it is from the view's centre (`heardConfig`).

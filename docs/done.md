@@ -639,7 +639,7 @@
 - ✅ toggle crouch arm height issue
 - ✅ aim tuck can still aim?
 - ✅ account for longer phaser with attachments
-- ✅ check phasers through walls/doors
+- ✅ check guns through walls/doors
 - ✅ head intersect problems
   - scp 1000 vs mtf-0 whilst walking into each other
   - scp 096 vis scp-106 whilst both walking

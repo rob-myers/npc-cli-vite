@@ -3,8 +3,10 @@ import { chantVoice, choirVoice } from "./choir";
 import { type DoorVoice, doorSfx, doorVoice } from "./doors";
 import { itemSfx } from "./items";
 import { gain, panner } from "./nodes";
-import { chargeVoice, phaserSfx } from "./phaser";
+import { painSfx, painVoice } from "./pain";
+import { arcVoice, chargeVoice, phaserSfx } from "./phaser";
 import { postureSfx } from "./posture";
+import { robotSfx, servoVoice } from "./robot";
 import type { SampleBank } from "./samples";
 import {
   clawVoice,
@@ -26,10 +28,13 @@ import { sfxLevel } from "./synth";
 /** The sound effects, synthesised over a few recorded layers — see `docs/audio.md` */
 export const sfxKeys = [
   ...(["raise", "lower", "holster", "draw", "charged", "fire", "cool", "hit", "armour", "struck", "ghost"] as const),
+  ...(["empty", "reload"] as const),
   ...(["opened", "closed", "lock", "unlock", "hold", "unhold", "denied"] as const),
   ...(["sit", "lie", "stand", "put", "take"] as const),
   ...(["fall", "tread"] as const),
   ...(["fallIn"] as const),
+  ...(["gasp", "breath", "grunt", "gruntFade", "gruntCut", "groan", "wake"] as const),
+  ...(["robotHit", "robotSpark", "robotDown"] as const),
 ];
 export type SfxKey = (typeof sfxKeys)[number];
 
@@ -57,9 +62,9 @@ export type SfxContext = {
 
 export type SfxBuilder = (c: SfxContext, out: AudioNode) => void;
 
-/** A phaser's beam style and attachment, as the World names them: plain strings, so audio never imports it */
-export type PhaserSfxLook = { style: string; attachment: null | string };
-export const plainLook: PhaserSfxLook = { style: "plain", attachment: null };
+/** A gun's kind and beam style, as the World names them: plain strings, so audio never imports it */
+export type PhaserSfxLook = { kind: string; style: string };
+export const plainLook: PhaserSfxLook = { kind: "phaser", style: "plain" };
 
 /** Seconds a sound effect is kept for, its room's tail included */
 export const sfxSecs = 2;
@@ -72,18 +77,28 @@ export function playSfx(key: SfxKey, c: SfxContext) {
   window.setTimeout(() => out.disconnect(), (c.at - c.ctx.currentTime + sfxSecs) * 1000);
 }
 
-const sfx: Record<SfxKey, SfxBuilder> = { ...phaserSfx, ...doorSfx, ...postureSfx, ...itemSfx, ...bodySfx, ...scpSfx };
+const sfx: Record<SfxKey, SfxBuilder> = {
+  ...phaserSfx,
+  ...doorSfx,
+  ...postureSfx,
+  ...itemSfx,
+  ...bodySfx,
+  ...scpSfx,
+  ...painSfx,
+  ...robotSfx,
+};
 
 /** The bus an effect plays through: the World's own sounds through `world`, the phaser's through `fx` */
 export const sfxBus = (key: SfxKey) => (key in phaserSfx ? "fx" : "world");
 
 /** A sound held whilst something lasts, as a phaser charging or a door moving: `level` from `0` to `1` */
-/** `pick` is which of a bank's samples, else one at random */
-export type HoldParams = { level: number; pan: number; gain: number; voice?: DoorVoice; pick?: number };
+/** `pick` is which of a bank's samples, else one at random. `kind` is fixed once first held, e.g. a voice's traits */
+export type HoldParams = { level: number; pan: number; gain: number; voice?: DoorVoice; pick?: number; kind?: string };
 export type HeldVoice = { set(params: HoldParams, at: number): void; stop(at: number): void };
 
 export const holdKeys = [
   "charge",
+  "arc",
   "door",
   "choir",
   "chant",
@@ -99,6 +114,8 @@ export const holdKeys = [
   "slash",
   "haul",
   "portal",
+  "pain",
+  "servo",
 ] as const;
 export type HoldKey = (typeof holdKeys)[number];
 
@@ -114,6 +131,7 @@ export const holds: Record<
   ) => HeldVoice
 > = {
   charge: chargeVoice,
+  arc: arcVoice,
   door: doorVoice,
   choir: choirVoice,
   chant: chantVoice,
@@ -129,7 +147,9 @@ export const holds: Record<
   slash: slashVoice,
   haul: haulVoice,
   portal: portalVoice,
+  pain: painVoice,
+  servo: servoVoice,
 };
 
 /** The bus a held voice plays through */
-export const holdBus = (key: HoldKey) => (key === "charge" ? "fx" : "world");
+export const holdBus = (key: HoldKey) => (key === "charge" || key === "arc" ? "fx" : "world");

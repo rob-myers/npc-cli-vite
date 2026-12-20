@@ -46,7 +46,7 @@ async function pocketNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Np
     const opts = {
       npcKey: by.key,
       at: victim.key,
-      down: false,
+      deck: false,
       kill: false,
       wait: false,
       by: 1,

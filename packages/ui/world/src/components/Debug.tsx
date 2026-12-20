@@ -7,7 +7,7 @@ import { createNavMeshHelper, type DebugObject as NavMeshHelperObject } from "na
 import { useContext, useEffect, useMemo } from "react";
 import { attribute, float, select, smoothstep, texture, uv, vec2 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import { sguToWorldScale } from "../const.env";
+import { sguToWorldScale, shotOutcomes } from "../const.env";
 import { createFloorGrid } from "../service/floor-grid";
 import { createArrowGeo, createXzQuad, embedXZMat4 } from "../service/geometry";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
@@ -15,6 +15,7 @@ import { getWorldStore } from "../service/storage";
 import { selectAs } from "../service/tsl";
 import { MemoizedDebugPhysicsColliders } from "./DebugPhysicsColliders";
 import { DecorInspector } from "./DecorInspector";
+import { Falls } from "./Falls";
 import { Navpaths } from "./Navpaths";
 import { boxAheadOutline } from "./npc-geometry";
 import { SpotOverlay } from "./SpotOverlay";
@@ -53,6 +54,7 @@ export function Debug() {
       polylines: new Map(),
       decorShown: getWorldStore(w.key).read().decorShown,
       navpaths: null,
+      falls: null,
       raysShown: getWorldStore(w.key).read().raysShown ?? false,
       doorNormalsShown: false,
       gridShown: getWorldStore(w.key).read().gridShown,
@@ -66,7 +68,8 @@ export function Debug() {
       contextMenu: getWorldStore(w.key).read().contextMenu,
       hudDebugShown: getWorldStore(w.key).read().hudDebugShown,
       hudLayout: getWorldStore(w.key).read().hudLayout,
-      forceShot: getWorldStore(w.key).read().forceShot ?? "hit",
+      forceShot: shotOutcomes.find((outcome) => outcome === getWorldStore(w.key).read().forceShot) ?? "hit",
+      shotAuto: getWorldStore(w.key).read().shotAuto ?? false,
 
       physicsLines: new THREE.BufferGeometry(),
       physicsColliders: [] as (WW.PhysicDebugItem & { parsedKey: WW.PhysicsParsedBodyKey })[],
@@ -472,6 +475,8 @@ export function Debug() {
 
       <Navpaths />
 
+      <Falls />
+
       {state.navMeshShown && state.navMeshHelper && <primitive object={state.navMeshHelper.object} />}
 
       {state.decorShown && <DecorInspector />}
@@ -589,6 +594,8 @@ export type State = {
   decorShown: boolean;
   /** The navpaths overlay, once mounted — see `Navpaths` */
   navpaths: null | import("./Navpaths").State;
+  /** The falls overlay, once mounted — see `Falls` */
+  falls: null | import("./Falls").State;
   /** The rays overlay: each raycast drawn a moment — see `w.e.showRays` */
   raysShown: boolean;
   doorNormalsShown: boolean;
@@ -610,6 +617,8 @@ export type State = {
   hudLayout: import("../service/storage").HudLayout;
   /** How every phaser shot at someone ends: set by the hud's debug badge */
   forceShot: JshCli.ShotOutcome;
+  /** Whether `w.guns.decide`, e.g. jsh `trauma`, decides shots whilst the badge is shown: its **auto** button */
+  shotAuto: boolean;
   physicsLines: THREE.BufferGeometry<THREE.NormalBufferAttributes, THREE.BufferGeometryEventMap>;
   physicsColliders: (WW.PhysicDebugItem & {
     parsedKey: WW.PhysicsParsedBodyKey;

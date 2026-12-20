@@ -46,8 +46,12 @@ export const SkipNetUiMetaSchema = z.object({
   worldKey: z.templateLiteral(["world-", z.number()]).default("world-0"),
   windows: z
     .custom<SkipNetWindow[]>((x) => Array.isArray(x))
-    /** Saved jobs and library windows are dropped: those kinds are gone */
-    .transform((windows) => windows.filter((x) => (x.kind as string) !== "jobs" && (x.kind as string) !== "library"))
+    /** Saved jobs and library windows are dropped: those kinds are gone. The avoidance item was renamed */
+    .transform((windows) =>
+      windows
+        .filter((x) => (x.kind as string) !== "jobs" && (x.kind as string) !== "library")
+        .map((x) => (x.itemKey === "avoidance" ? { ...x, itemKey: "protocols" } : x)),
+    )
     /** The files folder, and its first npc article beside it, or below it when stacked */
     .default((): SkipNetWindow[] => [
       { id: "w1", kind: "folder", x: 0, y: 0, w: 20, h: 12, z: 1 },

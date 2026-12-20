@@ -12,8 +12,7 @@ The code is `components/npc-shove.ts`, the per-npc state and its per-frame work 
 act scp-682 push:d-0          # done as the hands land, `shove:` its old name
 act scp-682 push:d-0 wait     # done once its effect is over
 act scp-682 push:d-0 by:2     # stronger: stumbles up to 2m
-act scp-682 push:d-0 down     # knocked over, alive
-act scp-682 push:d-0 kill     # knocked over, dead
+act scp-682 deck:d-0          # knocked over, alive: decked
 ```
 
 1. **Clips.** It waits for the lazy clips (`w.npc.untilLazyClips`), loading them if need be. Suppressed, it fails `lazy clips suppressed`.
@@ -84,7 +83,7 @@ scp-049 lays a bare hand on its victim's cheek, and they die, then rise a 049-2 
 - **Immune.** A skin whose meta names it in `immune`, e.g. the mtf skins' `immune=scp-049`, fails `immune`.
 - **The touch.** It walks up, glides into the clip's own gap and pins them (`attachPair`), so skin really meets skin. `attack_touch` reaches its right hand round from behind it to their cheek at `touchSecs`, holding it whilst they stiffen and shudder, their knees then softening.
 - **Death.** At `letGoSecs` it lets go and they fall dead, limp (`die_brain_dead`), a drawn phaser lowered.
-- **Rising.** On game time, outliving the act: once landed, or sunk where they stood with no room to fall, and `riseAfterSecs` lain, they morph into a 049-2 over `morphSecs` (`npc-morph.ts`), take its skin, and get up as one, any phaser stowed (`w.phasers.stow`). Which, of `turnInto`, is `w.gameTime.random()`'s, so `lockstep` replays it. It emits `npc-cured`.
+- **Rising.** On game time, outliving the act: once landed, or sunk where they stood with no room to fall, and `riseAfterSecs` lain, they morph into a 049-2 over `morphSecs` (`npc-morph.ts`), take its skin, and get up as one, any phaser stowed (`w.guns.stow`). Which, of `turnInto`, is `w.gameTime.random()`'s, so `lockstep` replays it. It emits `npc-cured`.
 - **Paused or killed** before `touchSecs`, it lets go, no harm done, and `act` begins again once resumed. After, the touch is done: they die and rise all the same.
 - **Sat or lying.** It walks beside their seat or bed, by their head, and lays a palm on their cheek there (`touchFaceNow`, `npc-touch-face.ts`). They clutch their head (`{sit,lie}_pain_head`) and die where they are, then rise a 049-2 and stay put.
 - **Out of reach**, it pulls them up first (see Pulled), steps in as they stand, and touches them standing. That is a top bunk (`pullConfig.highBed`), something low over them, e.g. a top bunk over theirs (`overhangs`), or a cheek past `touchFaceConfig.reach`, e.g. across a double bed. It decides before walking.
@@ -104,7 +103,7 @@ jsh `act rob touch:kate` does the same touch harmlessly (`touchFace`). Stood, it
 act scp-049-2a attack:kate
 ```
 
-A 049-2 lurches up and claws them (`jsh/world/scp/scp-049.ts`, `clawConfig`): it walks within both radii and `reachGap`, turns to them, and glides so `attack_claw`'s hands land on their chest at `hitSecs`. They take a hit there, a flinch and a hand to the wound, and recover. It emits `npc-clawed`. Paused or killed before it lands, it stops.
+A 049-2 lurches up and claws them (`jsh/world/scp/scp-049.ts`, `clawConfig`): it walks within both radii and `reachGap`, turns to them, and glides so `attack_claw`'s hands land on their chest at `hitSecs`. They take a hit there: a flinch alone, no clip. It emits `npc-clawed`. Paused or killed before it lands, it stops.
 
 ## The maul
 
@@ -156,7 +155,7 @@ act scp-106 attack:kate
 scp-106 slashes them, shoves them through a portal it opens, follows, and comes out of another (`jsh/world/scp/scp-106.ts`, `slashConfig`, `scp106Config`).
 
 - **Where.** It aims at the edge of each clear place within `wallReach` of them (`w.portals.placesNear`), wherever anyone stands, at most 60° off square on (`squareCos`). For each, it may stand `reach` from them opposite it, both ends on the navmesh with a clear line (`standFor`). The nearest push wins, then the shortest walk. It looks at `wallsPerTick` walls a tick. None, it only slashes.
-- **Slash.** A slow backhand, `attack_slash`, by `strikeNow` (`npc-attack.ts`), which the claw shares. Its glide ends on that line, facing along it (`glide`'s `along`). They flinch and clutch. It emits `npc-slashed`. As it lands, the portal opens there.
+- **Slash.** A slow backhand, `attack_slash`, by `strikeNow` (`npc-attack.ts`), which the claw shares. Its glide ends on that line, facing along it (`glide`'s `along`). They flinch. It emits `npc-slashed`. As it lands, the portal opens there.
 - **Shove.** Once they recover, they turn to it, and `shoveNow` with `into` glides onto the same line: pushed along its facing to the portal's edge. Still stumbling (`intoFallAt`), they fall backwards through it (`fallIn`, `docs/portals.md`), unless stopped short by `intoSlack`.
 - **Haul.** Once they lie there, it walks in over them past their head, takes their wrists and hauls them backwards into the dark, both fading (`haulIn`). The portal shuts as it hauls them. Both are lost.
 - **Emerge.** After `pocketSecs` it opens another within `emergeReach`, at least `emergeMin` off, walks out and shuts it. The victim stays lost: `act kate exit:portal-3` brings them out.
@@ -176,7 +175,7 @@ What the engulf does that other attacks may reuse.
 
 ## Knocked down
 
-With `down` they stumble back as from a plain shove, then fall `fallAt` of the way through it, still moving. They fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie `downSecs` (3s), eyes open, then get up (`attack.downed`, `tickDowned`). With `kill` they never get up: dead once they land, and the shove's effect is over. Shoved whilst wearing the `brain_dead` clips, e.g. the mask's old host, they fall limp, by `die_brain_dead` along `die_back`'s path (`deathConfig.limp`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
+Decked (`deck:`, `w.e.shove`'s `deck`), they stumble back harder than from a plain shove, `deckBy` (1.6m) unless `by:` says, set off `deckHard` (1.5) times as fast, then fall `fallAt` of the way through it, still moving. They fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie decked, eyes shut, and come round as a decked shot does (`attack.downed`, `tickDowned`). An SCP's shove may kill instead (`w.e.shove`'s `kill`, jsh `push:` never does): they never get up, dead once they land, and the shove's effect is over. Shoved whilst wearing the `brain_dead` clips, e.g. the mask's old host, they fall limp, by `die_brain_dead` along `die_back`'s path (`deathConfig.limp`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
 
 ## Pairing
 

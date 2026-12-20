@@ -711,7 +711,7 @@ function NpcKeyMenu({ npcKey, className }: { npcKey: string; className?: string 
   const npc = w.n[npcKey];
   // `setNpcLit` refuses the player, so the item would silently do nothing for them
   const canLightOrDelete = npc !== undefined && npc.key !== w.player?.key;
-  const hasPhaser = w.e.hasItem(npcKey, "phaser");
+  const hasGun = w.e.gunOf(npcKey) !== undefined;
 
   return (
     <Menu.Root
@@ -773,10 +773,10 @@ function NpcKeyMenu({ npcKey, className }: { npcKey: string; className?: string 
               <Menu.Item
                 className={speechMenuItemClassName}
                 closeOnClick={false}
-                disabled={hasPhaser === false}
+                disabled={hasGun === false}
                 onClick={() => w.npcFocus.setLaser(npcKey)}
               >
-                <MenuToggle on={hasPhaser && w.npcFocus.lasers.has(npcKey)}>sight</MenuToggle>
+                <MenuToggle on={hasGun && w.npcFocus.lasers.has(npcKey)}>sight</MenuToggle>
               </Menu.Item>
             )}
             {canLightOrDelete && (

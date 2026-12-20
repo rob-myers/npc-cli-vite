@@ -22,13 +22,16 @@ import {
   headShakeConfig,
   hitConfig,
   hitFlinchConfig,
+  killFlinchConfig,
   lieAim,
   lieHeadMaxRad,
   lieRoll,
+  mirroredClips,
   npcConfig,
   npcMaterialConfig,
   npcScale,
   poseConfig,
+  recoilConfig,
   sitArmVia,
   sitTurn,
   stanceConfig,
@@ -42,22 +45,24 @@ import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body"
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { type Grasp, hitDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
-import { newClutch, takeClutch, tickClutch } from "./npc-clutch";
+import { type Grasp, hitDowned, landDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
+import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
 import { restoreDead } from "./npc-death";
 import {
+  deadPoseOf,
   dieClips,
+  type Fall,
+  fallOf,
+  fells,
   finishRise,
-  fitByHand,
   fitDeath,
-  fittedDieClips,
   highEnough,
   inTheWay,
   mirrorOf,
   pushedBack,
   rebindFall,
   riseClips,
-  staggerSpot,
+  seatTopple,
   startFall,
   startRise,
   tickFall,
@@ -65,10 +70,28 @@ import {
 } from "./npc-fall";
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
 import { newLean, tickLean } from "./npc-lean";
-import { liftOverBody, newOverBody, removeCorpseCollider, tickOverBody, undoOverBody } from "./npc-over-body";
+import {
+  type BodyHull,
+  liftOverBody,
+  markDoorways,
+  newOverBody,
+  removeCorpseCollider,
+  tickOverBody,
+  undoOverBody,
+} from "./npc-over-body";
 import { centreHeld, tickHeld } from "./npc-pair";
+import { pushSlump, type Slump, tickSlump, undoSlump } from "./npc-slump";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
 import { type Palm, tickPalm } from "./npc-touch-face";
+import {
+  limpScale,
+  newWoundPose,
+  robotic,
+  tickWounded,
+  undoWounded,
+  type WoundPose,
+  woundCrouches,
+} from "./npc-wounded";
 
 const emptyMixer = new THREE.AnimationMixer({} as THREE.Object3D);
 /** Stands in until the gltf loads, and for a clip it lacks */
@@ -109,7 +132,7 @@ export class NpcAnimation {
   }
   /** Half crouched they may run straight ahead: not strafing, sneaking or shuffling. Fully crouched, never */
   get halfRuns() {
-    return this.crouchLevel === 1 && this.strafe === false && this.sneak === false && this.shuffling === false;
+    return this.crouchLevel === 1 && this.strafe.on === false && this.sneak === false && this.shuffling === false;
   }
   /**
    * A wall close ahead (`ahead` square on, which a run's lean would reach), the room to it, and the clip their right arm
@@ -123,16 +146,21 @@ export class NpcAnimation {
   };
   /** The move's INTENT: they back away, facing whence they go — see `w.e.move` */
   backwards = false;
-  /** The move's INTENT: they keep their facing, the gait blended by heading — see `syncStrafe` */
-  strafe = false;
-  /** The move left `strafe` to `face.aim`, so it follows the aim mid-move — see `setStrafe` */
-  strafeFollowsAim = false;
-  /** Is `walk` on show as the four directional gaits — see `setPose` */
-  strafing = false;
-  /** Strafing, the top speed this heading allows walking and running — see `syncStrafe` */
-  strafeTop = { walk: strafeSpeed.walk, run: strafeSpeed.run_ahead };
-  /** Strafing, `walkNear` for this heading — see `syncStrafe` */
-  strafeWalkNear: number = npcConfig.dist.walkNear;
+  /** Strafing: they keep their facing, the gait blended by heading — see `syncStrafe` */
+  strafe = {
+    /** The move's own say, else `null`: then `always` or an aim decides, mid-move too */
+    asked: null as null | boolean,
+    /** Their own wish, kept across moves, e.g. the npc menu's badge */
+    always: false,
+    /** The move's INTENT: `asked`, else `always` or an aim — see `setStrafe` */
+    on: false,
+    /** `walk` is on show as the four directional gaits — see `setPose` */
+    shown: false,
+    /** The top speed this heading allows walking and running */
+    top: { walk: strafeSpeed.walk, run: strafeSpeed.run_ahead },
+    /** `walkNear` for this heading */
+    walkNear: npcConfig.dist.walkNear as number,
+  };
   /** Seconds the gait on show has been on, against `agentConfig.gait.minSecs` */
   gaitSecs = 0;
   /** true iff moving via agent in navmesh */
@@ -178,16 +206,19 @@ export class NpcAnimation {
   /** Moving whilst steadying a gun, the stomach turns back the gait's turn of the chest by `weight` — see `tickSquare` */
   square = { weight: 0, stomach: null as null | UpperBone };
   /**
-   * The left hand on their phaser whilst it charges, eased by `weight`. `base` is the pose's arm before the reach,
+   * The left hand steadying their gun at `grip`, eased by `weight`. `base` is the pose's arm before the reach,
    * `wrote` what it wrote — see `tickSupport`
    */
   support = {
     on: false,
+    grip: supportConfig.grip as readonly number[],
     weight: 0,
     written: false,
     base: [new THREE.Quaternion(), new THREE.Quaternion()],
     wrote: [new THREE.Quaternion(), new THREE.Quaternion()],
   };
+  /** Their gun's kick and shake, which the right arm and the aim take on — see `tickRecoil` */
+  recoil = newRecoil();
   /** Lain, a look whilst no arm aims: the head turns to `at` by `weight`, eased towards `on` — see `lookLain` */
   lieLook = { on: false, weight: 0, at: new THREE.Vector3() };
   /** Their breathing: `amount` eases to `on`, and `phase` is in breaths — see `tickBreath` */
@@ -218,8 +249,10 @@ export class NpcAnimation {
   };
   /** Killed: held still once their pain clip ends, until released — see `holdStill` */
   dead = false;
-  /** Killed with no room to fall, they stagger to where there is first — see `staggerSpot` */
+  /** Killed with no room to fall, they stagger to where there is first — see `fitDeath` */
   staggering = false;
+  /** A shot's fall worked out but not begun, where it will lie, so others shot with them keep clear — see `withDeath` */
+  landing = null as null | BodyHull;
   /** Their part in an attack: a shove's stumble or fall, or a statue's held pose — see `npc-attack` */
   attack = newAttack();
   /** Lying still by no fall, e.g. shoved into a portal: their body, for others to step over — see `npc-over-body` */
@@ -236,17 +269,41 @@ export class NpcAnimation {
     turn: number;
     /** What `tickFall` last wrote to their root */
     wrote: THREE.Vector3;
+    /** Their height as they set off, e.g. a seat's, eased to the floor */
+    fromY?: number;
     /** Whether their body has hit the floor, and `npc-fell` been emitted */
     landed?: boolean;
     /** Lying still, where their body lies, for others to step over — see `npc-over-body` */
     body?: null | CorpseBody;
+    /** Where their body will lie, worked out as they set off — see `landingBody` */
+    lands?: null | BodyHull;
     /** Getting up: their get-up clip, their root held back as it lay, and a clip asked for meanwhile — see `startRise` */
-    rising?: { key: AnimationClipKey; hold: THREE.Vector3; next?: AnimationClipKey; sitUp?: boolean };
+    rising?: {
+      key: AnimationClipKey;
+      hold: THREE.Vector3;
+      next?: AnimationClipKey;
+      pinned?: boolean;
+      stand?: Geom.VectJson;
+    };
+    /** Seconds into its clip the fall began, e.g. from a crouch */
+    begin?: number;
+    /** Of its clip, the share its slide and turn ease in over, else `deathConfig.fitBy` */
+    over?: number;
+    /** Seconds into its clip they drop from a seat's height, else as the slide begins — see `deathConfig.sitSlide` */
+    drop?: number;
+    /** Getting up, they scoot first, lying: from `at` in game seconds over `cycles` of its clip, `back` feet first — see `startRise` */
+    scoot?: { clip: AnimationClipKey; at: number; secs: number; cycles: number; back: boolean };
   };
   /** Risen, the hold on their root, fading with the rise's clip — see `tickSettle` */
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };
   /** Whilst hurt, a hand on their wound — see `npc-clutch` */
   clutch = newClutch();
+  /** Shot and wounded: half crouched, limping, a hand on the wound — see `setWounded` */
+  wounded = false;
+  /** Whilst wounded, the head hangs and the chest heaves — see `npc-wounded` */
+  woundPose?: WoundPose;
+  /** Dead in a seat, they slump forwards — see `npc-slump` */
+  slump?: Slump;
   /** Their hands on another's arm, e.g. pulling them off a bed — see `npc-attack` */
   grasp = null as null | Grasp;
   /** A palm on another's face — see `npc-touch-face` */
@@ -309,9 +366,24 @@ export class NpcAnimation {
     return key === "crouch_cover" ? 2 : key === "crouch_half" ? 1 : 0;
   }
 
+  /** How they are, from their pose: shot down or hurt, else `normal` */
+  get condition(): NpcCondition {
+    if (this.dead === true) return "dead";
+    const { downed } = this.attack;
+    if (downed !== null) return downed.rise !== undefined ? "decked" : "koed";
+    if (this.putDown) return "pacified";
+    return this.wounded ? "wounded" : "normal";
+  }
+
   /** Crouched at all, half or full */
   get crouched() {
     return this.crouchLevel > 0;
+  }
+
+  /** Put down, alive: sinking, or held in a clip until released, e.g. `pacified` or `collapsed` */
+  get putDown() {
+    const key = this.hurt?.key;
+    return key !== undefined && this.dead !== true && (key === hitConfig.sink || onceClips.has(key) === false);
   }
 
   /** Running: the arms swing furthest */
@@ -346,9 +418,9 @@ export class NpcAnimation {
     this.npc = npc;
   }
 
-  /** Swing the right arm at the shoulder, by `weight` of the turn that lines its forearm up on `aim.at` */
-  aimArm(aim: UpperAim, weight: number) {
-    const [entry, forearm] = [this.upper.bones[0], this.upper.bones[1]?.bone];
+  /** Swing an arm, by default the right, at the shoulder, by `weight` of the turn that lines its forearm up on `aim.at` */
+  aimArm(aim: UpperAim, weight: number, u = this.upper) {
+    const [entry, forearm] = [u.bones[0], u.bones[1]?.bone];
     const arm = entry?.bone;
     if (arm?.parent == null || forearm === undefined) return;
     arm.parent.updateWorldMatrix(true, false);
@@ -518,32 +590,40 @@ export class NpcAnimation {
     const region = hitConfig.region[part ?? ""];
     if (region === undefined) return null;
     if (this.npc.ignoreHits.has(outcome ?? "hit")) return null;
+    if (outcome === undefined || outcome === "hit" || outcome === "wounded") return null; // it only flinches
     const posture = postureOf(clipKeyOf(this.idleClip));
-    /** Held down already, e.g. collapsed: they stay so, rather than sink again */
-    const held = this.hurt !== null && onceClips.has(this.hurt.key) === false;
-    const sink = outcome === "down" && posture === "stand" && region === "torso" && held === false;
-    if (outcome === "kill" && posture === "stand")
-      return deathConfig.die[pushedBack(dir, this.npc.rotation.y) ? "back" : "forward"];
-    return sink ? hitConfig.sink : hitConfig.clips[posture][region];
+    if (outcome === "pacified") return hitConfig.pacified[posture] as AnimationClipKey;
+    return this.deathOf(part, dir).key;
+  }
+
+  /**
+   * A kill on `part` along `dir`: its clip, and its fall fitted to the floor. Sat with no topple off the seat, they slump.
+   * A corpse only jolts. If `under`, e.g. knocked off a seat, a fall may lie under chairs and tables
+   */
+  deathOf(part: null | string, dir?: THREE.Vector3, under = false, push = 0): Death {
+    if (this.dead === true) return { key: this.hurt?.key ?? null, fall: null };
+    if (hitConfig.region[part ?? ""] === undefined || this.npc.ignoreHits.has("kill")) return { key: null, fall: null };
+    const posture = postureOf(clipKeyOf(this.idleClip));
+    if (posture === "stand") {
+      const key = deathConfig.die[pushedBack(dir, this.npc.rotation.y) ? "back" : "forward"];
+      const fall = fitDeath(this, key, dir, under, push);
+      return { key: fall.key, fall };
+    }
+    const fall = posture === "sit" ? seatTopple(this, dir) : null;
+    return { key: fall?.key ?? deadPoseOf(this, posture) ?? null, fall };
   }
 
   /** Off the floor: their corpse's collider gone, the rise's hold let go, back in the crowd on the nearest poly if any */
   leaveFall(snap: boolean) {
     removeCorpseCollider(this);
+    markDoorways(this, null);
     finishRise(this, snap);
+    const pinned = this.fall?.rising?.pinned === true;
     this.fall = null;
+    this.landing = null;
     const near = this.w.npc.getClosestPoly(this.npc.position, 0.5);
     if (near.success === true) this.w.npc.placeNpcAt(this.npc, near);
-  }
-
-  /** Come round from a fall, e.g. put down on a corpse: risen as far as sitting, they sink into `collapsed` there */
-  sitUp() {
-    this.leaveFall(false);
-    const key = (hitConfig.next[hitConfig.sink] ?? hitConfig.sink) as AnimationClipKey;
-    this.hurt = { key, secs: 0, next: null };
-    this.setPose(key, { force: true, fade: deathConfig.sitUpFadeSecs });
-    this.setEyes("scared"); // until released, as a sink is
-    this.w.events.next({ key: "npc-hurt", npcKey: this.npc.key, clip: key, dead: false });
+    if (pinned) this.npc.setHardPin(false); // held only whilst they got up
   }
 
   /** Hit whilst collapsed: a stood pain clip would stand them, so they stay down, jolted. Killed, they stop there */
@@ -574,6 +654,7 @@ export class NpcAnimation {
       // a rect sensor round their body as it lies
       this.fall.body = bodyOf(this.npc);
       if (this.fall.body !== null) this.w.physics.worker.postMessage(corpseCollider(this.npc.key, this.fall.body));
+      markDoorways(this, this.fall.body); // where it lies, not where it was to
     }
   }
 
@@ -627,6 +708,14 @@ export class NpcAnimation {
   /** A roll in bed is still fading in */
   isRolling() {
     return this.w.gameTime.now() - this.rolledAt < lieRoll.secs;
+  }
+
+  /** Kicks their gun up by about `kick` radians, and shakes it by `shake` for a while */
+  kickRecoil(kick: number, shake: number) {
+    const rc = (this.recoil ??= newRecoil()); // none on an npc from before a hot reload
+    rc.speed += kick * recoilConfig.rate * Math.E; // peaks at `kick`
+    if (shake > 0) [rc.shake, rc.shakeFor] = [shake, recoilConfig.shakeSecs];
+    this.w.r3f?.invalidate();
   }
 
   /** Their seat is under a table: marked `meta.underTable` */
@@ -719,7 +808,7 @@ export class NpcAnimation {
   maxSpeedFor() {
     const { maxSpeed } = agentConfig;
     if (this.dragged === true) return dragConfig.speed;
-    if (this.strafe === true && this.crouched === false)
+    if (this.strafe.on === true && this.crouched === false)
       return this.pace * (this.fast === true ? strafeSpeed.run_ahead : strafeSpeed.walk);
     if (this.backwards === true && this.crouched === false) return this.pace * maxSpeed.backwards;
     return this.pace * (this.fast === true ? this.runSpeed() : this.walkSpeed());
@@ -747,7 +836,9 @@ export class NpcAnimation {
 
   /** Whether a wall square ahead has them walk: within `walkNear`, strafing its share by heading */
   wallStops() {
-    return this.wall.near === "ahead" && this.wall.room < (this.strafe ? this.strafeWalkNear : npcConfig.dist.walkNear);
+    return (
+      this.wall.near === "ahead" && this.wall.room < (this.strafe.on ? this.strafe.walkNear : npcConfig.dist.walkNear)
+    );
   }
 
   /** As the pose left the arm, before `held` reached with it, unless its clip has written it since */
@@ -836,12 +927,7 @@ export class NpcAnimation {
     if (this.stance.held === true) letGo(this.stance); // a hold from standing would sink them through the floor
     const fall = deathConfig.die[Math.random() < 0.5 ? "back" : "forward"];
     const fallen = Math.random() < 0.5 ? (mirrorOf.get(fall) ?? fall) : fall;
-    restoreDead(this, clip ?? deathConfig.dead[postureOf(clipKeyOf(this.idleClip))] ?? fallen);
-  }
-
-  /** Where they stagger to, killed by `clip` with no room to fall here — see `npc-fall` */
-  staggerSpot(clip: null | AnimationClipKey, dir?: THREE.Vector3) {
-    return staggerSpot(this, clip, dir);
+    restoreDead(this, clip ?? deadPoseOf(this, postureOf(clipKeyOf(this.idleClip))) ?? fallen);
   }
 
   /** Roll one lain onto `to`, a lie clip */
@@ -875,6 +961,7 @@ export class NpcAnimation {
    * `snap`: at once, e.g. as restored
    */
   setCrouch(level: CrouchLevel, snap = false) {
+    if (level === 0 && woundCrouches(this)) level = 1; // they stay crouched
     if (level === this.crouchLevel) return;
     if (level > 0 && (this.posture !== "stand" || this.w.npc.npcToDoable[this.npc.key] != null)) return;
     this.idleClip = this.npc.clips[crouchIdleKeys[level]];
@@ -884,10 +971,26 @@ export class NpcAnimation {
     this.w.events.next({ key: "npc-posed", npcKey: this.npc.key }); // their pose is still the gait
   }
 
+  /** Wounded by `impact`, else healed: half crouched and clutching it, or not */
+  setWounded(impact: null | HitImpact | SavedWound) {
+    this.wounded = impact !== null;
+    if (impact === null) this.clutch.wound = null;
+    else if ("at" in impact) takeClutch(this.clutch, this, impact);
+    else restoreWound(this.clutch, this, impact);
+    if (impact !== null) (this.woundPose ??= newWoundPose()).since = 0; // panting afresh
+    const crouch = woundCrouches(this);
+    if (crouch || this.crouchLevel === 1) this.setCrouch(crouch ? 1 : 0);
+    this.syncMaxSpeed();
+  }
+
+  /** Ends any pain, put-down, fall or death. With none, their pose is left be, e.g. a gait mid-move */
+  endHurt() {
+    if (this.hurt !== null || this.fall != null || this.dead === true) this.setHurt(null);
+  }
+
   /** A clip chosen by hand, ending pain, a stoop or a crouch. `duck` stoops over their pose, as a pose it would loop */
   showClip(clip: AnimationClipKey) {
-    // only to end one, else it would set their rest pose first: a get-up's handover to it is no fade
-    if (this.hurt !== null || this.fall != null || this.dead === true) this.setHurt(null);
+    this.endHurt(); // a get-up's handover to their rest pose is no fade
     if (this.fall?.rising !== undefined) return void (this.fall.rising.next = clip); // shown once up
     this.setDuck(clip === "duck");
     this.setCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
@@ -955,33 +1058,52 @@ export class NpcAnimation {
    */
   setHurt(key: null | AnimationClipKey, impact?: HitImpact, { snap = false } = {}) {
     const dead = this.dead === true;
+    /** Knocked down alive, until now */
+    const wasDowned = this.attack.downed !== null;
     /** A clip asked for whilst they got up, shown once up */
     let asked: undefined | AnimationClipKey;
-    if (impact !== undefined) flinch(this, impact.part, impact.at, impact.dir, dead ? flinchConfig : hitFlinchConfig);
+    if (impact !== undefined && impact.flinched !== true)
+      flinch(
+        this,
+        impact.part,
+        impact.at,
+        impact.dir,
+        dead ? flinchConfig : impact.outcome === "kill" ? killFlinchConfig : hitFlinchConfig,
+      );
     if (key !== null && dead) return; // a corpse only jolts
     if (key !== null && this.attack.downed !== null) return hitDowned(this, impact);
     if (key === null && (dead || this.attack.downed !== null) && !snap && startRise(this) === true)
       return void (this.attack.downed = null);
     if (key === null) this.attack.downed = null;
     const kill = impact?.outcome === "kill";
-    /** Radians they turn as they fall dead, to fit — see `fitDeath` */
-    let [turn, slide] = [0, null as null | Geom.VectJson];
-    if (key !== null && fittedDieClips.has(key)) {
-      [key, turn, slide] = fitDeath(this, key, impact?.dir);
-      if (Math.random() < 0.5) key = mirrorOf.get(key) ?? key; // either way round
+    /** Knocked over, as a kill does: killed, decked or out cold */
+    const fell = fells(impact?.outcome);
+    /** As the shot worked it out, else fitted here */
+    const fall = impact?.death !== undefined ? impact.death.fall : fallOf(this, key, impact?.dir, impact?.flinched);
+    if (fall !== null) {
+      key = fall.key;
+      if (fell && key === hitConfig.sink) key = deathConfig.sinkDie;
       if (impact?.limp === true) key = deathConfig.limp[key] ?? key;
-    } else if (key !== null && dieClips.has(key)) [key, turn] = fitByHand(this, key);
+    }
+    if (fall?.seated != null) {
+      this.w.npc.setNpcDo(this.npc.key, null); // off the seat, so it is free
+      this.idleClip = this.npc.clips[defaultIdleAnimationClipKey]; // got up, they stand
+    }
+    // a robot falls and lies dead by its own clips
+    if (fell && key !== null && robotic(this.npc)) key = deathConfig.robotDie[key] ?? deathConfig.robotDead[key] ?? key;
     /** The looped clip they are in, e.g. pacified or collapsed: a pain clip goes back to it */
     const held = this.hurt !== null && onceClips.has(this.hurt.key) === false ? this.hurt.key : null;
     const pacified = held !== null && isPacified(held);
-    if (key !== null && kill === false && pacified && (isPacified(key) || headClips.has(key))) return;
+    if (key !== null && fell === false && pacified && (isPacified(key) || headClips.has(key))) return;
     if (key !== null && held === "collapsed" && postureOf(key) === "stand") return this.hitDown(impact);
     const changed = key !== (this.hurt?.key ?? null);
     /** Put down: collapsed or pacified after, as `hitConfig.next`. Else they recover. A clip set by hand always is */
-    const down = impact === undefined || impact.outcome === "down";
+    const down = impact === undefined || impact.outcome === "pacified";
     /** What follows the clip: killed, the dead pose. One pacified stays so, whatever else hits them */
     const next = kill
-      ? (deathConfig.dead[postureOf(clipKeyOf(this.idleClip))] ?? null)
+      ? key !== null && dieClips.has(key)
+        ? null // held lying where it lands
+        : (deadPoseOf(this, postureOf(clipKeyOf(this.idleClip))) ?? null)
       : key !== null && down && pacified === false
         ? (hitConfig.next[key] ?? held)
         : held;
@@ -989,10 +1111,19 @@ export class NpcAnimation {
     this.hurt = key === null ? null : { key, secs: 0, next, rate };
     if (key !== null) {
       this.dead = kill;
+      // decked or out cold, held down: the decked come round `w.guns.deckedSecs` after landing — see `tickDowned`
+      if (fell && !kill) {
+        const rise = impact?.outcome === "decked" ? this.w.guns.deckedSecs : undefined;
+        this.attack.downed = { until: Number.POSITIVE_INFINITY, rise };
+        this.setEyes("shut"); // out cold, till they come round or are revived
+      }
+      if (!fell && key === hitConfig.pacified.lie) this.setEyes("half"); // dazed
+      // dead or out cold in a seat, as the shot pushed them
+      if (fell && impact !== undefined && postureOf(clipKeyOf(this.idleClip)) === "sit") pushSlump(this, impact.dir);
       this.settle = null;
       takeClutch(this.clutch, this, impact);
-      if (dieClips.has(key)) startFall(this, turn, slide);
-    } else if (dead || this.eyes.look === "scared" || this.fall != null) {
+      if (fall !== null && dieClips.has(key)) startFall(this, fall);
+    } else if (dead || wasDowned || this.eyes.look === "scared" || this.eyes.look === "half" || this.fall != null) {
       this.dead = false;
       this.setEyes("open");
       if (this.fall != null) {
@@ -1000,10 +1131,28 @@ export class NpcAnimation {
         this.leaveFall(snap);
       }
     }
-    const fade = key !== null ? hitConfig.fadeInSecs : snap ? 0 : undefined;
+    const fade = key !== null ? hitConfig[onceClips.has(key) ? "fadeInSecs" : "holdFadeSecs"] : snap ? 0 : undefined;
     // a clip asked for as they got up blends in from the get-up below: its handover to their rest pose is no fade
     if (asked === undefined) this.setPose(this.restKey, { force: key !== null, fade });
-    if (key !== null) this.mixer.existingAction(this.npc.clips[key])?.setEffectiveTimeScale(rate);
+    const action = key !== null ? this.mixer.existingAction(this.npc.clips[key]) : null;
+    action?.setEffectiveTimeScale(rate);
+    const { hurt } = this;
+    /** Knocked off a seat, crouched, seconds into the death it falls from as low */
+    const crouched =
+      impact?.flinched === true && hurt !== null
+        ? deathConfig.fromCrouch[mirroredClips[hurt.key] ?? hurt.key]
+        : undefined;
+    if (crouched !== undefined && action !== null && hurt !== null && this.fall != null) {
+      action.time = crouched;
+      hurt.secs = crouched;
+      this.fall.begin = crouched;
+    }
+    // killed or knocked out straight into a looped pose, e.g. sat, with no clip to end first: held still at once
+    if (kill && key !== null && onceClips.has(key) === false) this.holdStill();
+    else if (fell && hurt !== null && onceClips.has(hurt.key) === false) {
+      hurt.secs = this.npc.clips[hurt.key].duration; // nothing to play out
+      landDowned(this);
+    }
     if (key === hitConfig.sink) this.setEyes("scared"); // until released
     this.w.r3f?.invalidate();
     if (changed) this.w.events.next({ key: "npc-hurt", npcKey: this.npc.key, clip: key, dead: this.dead });
@@ -1041,7 +1190,7 @@ export class NpcAnimation {
       return;
     }
     /** Without a gun in hand the arm swings on: held still, it reads as carrying one */
-    const want = next !== false && this.posture === "stand" && this.w.phasers?.holds(this.npc.key) === true;
+    const want = next !== false && this.posture === "stand" && this.w.guns?.holds(this.npc.key) === true;
     // let go, or taken over e.g. raised: no longer ours
     if (this.upper.target === 0 || this.upper.key !== this.wall.armIn) this.wall.armIn = null;
     if (want === (this.wall.armIn !== null)) return;
@@ -1063,10 +1212,10 @@ export class NpcAnimation {
       return;
     }
 
-    const shown = this.strafe === true ? (strafeSets.find((keys) => keys[0] === next) ?? [next]) : [next];
+    const shown = this.strafe.on === true ? (strafeSets.find((keys) => keys[0] === next) ?? [next]) : [next];
     /** Strafing from one set to another, e.g. walk to run: each gait takes its counterpart's weight */
     const from =
-      this.strafing === true && shown.length > 1 ? strafeSets.find((keys) => keys[0] === this.pose) : undefined;
+      this.strafe.shown === true && shown.length > 1 ? strafeSets.find((keys) => keys[0] === this.pose) : undefined;
     const weightOf = (i: number) =>
       from === undefined ? (i === 0 ? 1 : 0) : (this.mixer.existingAction(this.npc.clips[from[i]])?.weight ?? 0);
     const { clips } = this.npc;
@@ -1088,7 +1237,7 @@ export class NpcAnimation {
       other.weight = weightOf(i + 1);
       if (kept === false && fade > 0) other.fadeIn(fade); // else `syncStrafe` eases them in from nought
     }
-    this.strafing = shown.length > 1;
+    this.strafe.shown = shown.length > 1;
     // walk <-> run: the phase carries over, else the feet pop
     const prev = this.mixer.existingAction(clips[this.pose]);
     if (kept === false && prev !== null && isGait(this.pose) && isGait(next)) {
@@ -1160,9 +1309,9 @@ export class NpcAnimation {
     return headY / (npcScale * heightScale) + shift - defaultHeadY / npcScale + (headScale - 1) * headHeight;
   }
 
-  /** Start or stop strafing mid-move, as `face.aim` comes or goes: stopping eases out in `syncStrafe` */
-  setStrafe(strafe: boolean) {
-    this.strafe = strafe;
+  /** Start or stop strafing mid-move, as `face.aim` or `strafe.always` changes: stopping eases out in `syncStrafe` */
+  setStrafe(on: boolean) {
+    this.strafe.on = on;
     this.backwards = false;
     if (this.npc.agent !== null) this.npc.agent.maxSpeed = this.maxSpeedFor();
     this.showGait();
@@ -1260,7 +1409,7 @@ export class NpcAnimation {
         ? "collapsed_drag"
         : this.backwards === true
           ? back
-          : ahead === "run_ahead" && this.strafe === false
+          : ahead === "run_ahead" && this.strafe.on === false
             ? "run"
             : ahead;
     // a look or a spawn in between puts idle on, and it must be shown again or they slide
@@ -1268,19 +1417,19 @@ export class NpcAnimation {
       this.backwards === true || this.crouched || this.dragged
         ? this.pose === clipKey || (this.pose === "crouch_half_run" && clipKey === "crouch_half_stride")
         : isGait(this.pose);
-    if (this.moving === true && shown === true && (this.strafe === false || this.strafing === true)) return;
+    if (this.moving === true && shown === true && (this.strafe.on === false || this.strafe.shown === true)) return;
     this.moving = true;
     this.stopSecs = 0; // walking on, e.g. as a stop eased out
     this.moveClip = this.npc.clips[clipKey];
     this.gaitSecs = 0;
-    this.setPose(clipKey, { force: this.strafing !== this.strafe });
+    this.setPose(clipKey, { force: this.strafe.shown !== this.strafe.on });
   }
 
   startIdle({ force = false } = {}) {
     this.endFast();
     this.npc.resolve.move("idle");
     this.npc.endVia();
-    if (this.shuffling === true) [this.shuffling, this.strafe] = [false, false];
+    if (this.shuffling === true) [this.shuffling, this.strafe.on] = [false, false];
 
     const skip = !this.arrive && !force;
     this.arrive = true;
@@ -1352,8 +1501,8 @@ export class NpcAnimation {
       agent.walking = true;
     }
     this.npc.last.moveTime = this.w.gameTime.now();
-    [this.arrive, this.backwards, this.strafe, this.strafing] = [true, false, true, false];
-    this.strafeFollowsAim = false; // else, not aiming, it is let go as a walk
+    [this.arrive, this.backwards, this.strafe.on, this.strafe.shown] = [true, false, true, false];
+    this.strafe.asked = true; // else, not aiming, it is let go as a walk
     this.shuffling = true;
     this.moving = true;
     const { clips, position, rotation } = this.npc;
@@ -1400,13 +1549,13 @@ export class NpcAnimation {
     const shown = half ? this.pose === key : isGait(this.pose);
     if (this.gaitSecs < minSecs || shown === false) return;
     // strafing or crouched, a walk tops out lower than `maxSpeed.walk`: the thresholds scale with it
-    const scale = (this.strafe === true ? this.strafeTop.walk : this.walkSpeed()) / agentConfig.maxSpeed.walk;
+    const scale = (this.strafe.on === true ? this.strafe.top.walk : this.walkSpeed()) / agentConfig.maxSpeed.walk;
     const next = fast && (running ? this.speed >= walkBelow * scale : this.speed > runAbove * scale);
     if (next === running) return;
     this.gaitSecs = 0;
     const [walk, run] = half
       ? ([this.gaitKeys[0], "crouch_half_run"] as const)
-      : (["walk", this.strafe ? "run_ahead" : "run"] as const);
+      : (["walk", this.strafe.on ? "run_ahead" : "run"] as const);
     this.moveClip = this.npc.clips[next ? run : walk];
     this.setPose(clipKeyOf(this.moveClip));
   }
@@ -1414,7 +1563,7 @@ export class NpcAnimation {
   /** Mid-move, the agent's top speed follows a change of intent. Not whilst pinned (`0`), nor strafing (`syncStrafe`'s) */
   syncMaxSpeed() {
     const { agent } = this.npc;
-    if (agent !== null && this.moving === true && this.strafe === false && agent.maxSpeed > 0)
+    if (agent !== null && this.moving === true && this.strafe.on === false && agent.maxSpeed > 0)
       agent.maxSpeed = this.maxSpeedFor();
   }
 
@@ -1425,7 +1574,7 @@ export class NpcAnimation {
     const actions = keys.map((key) => this.mixer.clipAction(clips[key]));
     const [vx, , vz] = agent?.velocity ?? [0, 0, 0];
     const ease = 1 - Math.exp(-delta / strafeEaseSecs); // alike for all four, so they still sum to 1
-    if (this.strafe === false) {
+    if (this.strafe.on === false) {
       // let go mid-move: all to `walk`, which then shows alone
       actions.forEach((action, i) => void (action.weight += ((i === 0 ? 1 : 0) - action.weight) * ease));
     } else if (Math.hypot(vx, vz) >= 0.05) {
@@ -1435,12 +1584,12 @@ export class NpcAnimation {
     }
     const blend = (byKey: Partial<Record<GaitKey, number>>, set: readonly GaitKey[] = keys) =>
       actions.reduce((sum, action, i) => sum + action.weight * (byKey[set[i]] ?? 0), 0);
-    const { strafeTop } = this;
+    const strafeTop = this.strafe.top;
     strafeTop.walk = blend(strafeSpeed, strafeClipKeys);
     strafeTop.run = blend(strafeSpeed, runStrafeClipKeys);
-    this.strafeWalkNear = blend(npcConfig.dist.strafeWalkNear, runStrafeClipKeys);
+    this.strafe.walkNear = blend(npcConfig.dist.strafeWalkNear, runStrafeClipKeys);
     // as fast as that way allows, running whilst `fast`
-    if (agent !== null && this.strafe === true)
+    if (agent !== null && this.strafe.on === true)
       agent.maxSpeed = this.shuffling
         ? this.shuffleSpeed()
         : this.fast === true
@@ -1458,7 +1607,7 @@ export class NpcAnimation {
       const offset = i === 2 ? 0.5 : 0;
       action.time = ((phase + offset) % 1) * action.getClip().duration;
     });
-    if (this.moving === true && this.strafe === false && walk.weight > 0.99) {
+    if (this.moving === true && this.strafe.on === false && walk.weight > 0.99) {
       const key = keys[0] === "run_ahead" ? "run" : keys[0]; // its arms swing again
       this.moveClip = clips[key];
       this.setPose(key, { force: true });
@@ -1477,7 +1626,10 @@ export class NpcAnimation {
     tickFall(this);
     tickSettle(this);
     centreHeld(this);
+    this.putBackArm(this.clutch?.side ?? "left", this.clutch); // first, as it writes last
     undoFlinch(this);
+    undoWounded(this); // after the flinch's, as it writes before
+    undoSlump(this);
     // as the pose and its arms' clips left them, before either reads them again
     if (this.turn.written === true) {
       for (const { bone, base, written } of this.turn.bones)
@@ -1488,7 +1640,7 @@ export class NpcAnimation {
     putBack(this.blade.stomach);
     putBack(this.square?.stomach ?? null); // after the blade's, as it writes before
     this.putBackArm("left", this.support);
-    this.putBackArm(this.clutch?.side ?? "left", this.clutch);
+    this.putBackArm("right", this.recoil);
     undoOverBody(this.overBody);
     this.tickLieLook(delta);
     this.tickSquare(delta);
@@ -1496,6 +1648,8 @@ export class NpcAnimation {
     this.tickBlade(delta);
     this.tickTurn(delta);
     this.tickAimArm();
+    this.tickAimLeftArm();
+    this.tickRecoil(delta);
     /** Their room is dark, so nothing of them is drawn: what is only for show waits — see `docs/frame-cost.md` */
     const shown = this.npc.hidden !== true;
     if (shown) this.tickSupport(delta);
@@ -1507,9 +1661,11 @@ export class NpcAnimation {
     if (stance.held === true && this.npc.group !== null)
       tickStance(stance, this.npc.group, isStill(this.pose), delta, this.npc);
     if (this.overBody !== undefined) tickOverBody(this.overBody, this, delta);
+    if (shown) tickSlump(this, delta);
+    if (shown) tickWounded(this, delta);
     tickFlinch(this, delta); // over what every other wrote
     // last, so the hand meets the wound where the flinch and stance leave it
-    if (this.clutch !== undefined) tickClutch(this.clutch, this, delta);
+    if (shown && this.clutch !== undefined) tickClutch(this.clutch, this, delta); // only for show
     tickGrasp(this, delta);
     tickPalm(this, delta);
 
@@ -1522,9 +1678,10 @@ export class NpcAnimation {
       face.target = this.bearingOf(aim.at);
       face.rate = aim.rate;
     }
-    const aiming = aim !== null;
-    if (this.moving === true && this.strafeFollowsAim === true && aiming !== this.strafe) {
-      this.setStrafe(aiming); // e.g. armed mid-move
+    const { strafe } = this;
+    const strafes = strafe.always || aim !== null;
+    if (this.moving === true && strafe.asked === null && strafes !== strafe.on) {
+      this.setStrafe(strafes); // e.g. armed mid-move
     }
 
     if (f.delta !== 0) {
@@ -1550,16 +1707,17 @@ export class NpcAnimation {
       } else if (isCrouchGait(key)) {
         // a cycle a stride, at their speed: a strafe divides by the blend's in `syncStrafe`
         const pace = Math.max(this.speed, crouchPaceMin);
-        action.timeScale = this.strafing === true ? pace : pace / gaitStride[key];
+        action.timeScale = this.strafe.shown === true ? pace : pace / gaitStride[key];
       } else if (key === "collapsed_drag") {
         action.timeScale = Math.max(this.speed, crouchPaceMin) / dragConfig.stride;
       } else {
         const pace = Math.max(0.25 / npcScale, this.speed, 0.5);
         // a straight run a cycle a stride: a strafe divides by the blend's in `syncStrafe`
         action.timeScale =
-          key === "run" && this.strafing === false ? (pace * this.moveClip.duration) / gaitStride.run : pace;
+          key === "run" && this.strafe.shown === false ? (pace * this.moveClip.duration) / gaitStride.run : pace;
       }
-      if (this.strafing === true) this.syncStrafe(delta);
+      if (this.wounded) action.timeScale *= limpScale(this);
+      if (this.strafe.shown === true) this.syncStrafe(delta);
     }
 
     if (face.turn !== null) {
@@ -1605,7 +1763,13 @@ export class NpcAnimation {
     if (weight > 0) this.aimArm(r.aim, weight);
   }
 
-  /** After the right arm aims: the left hand reaches the phaser's `supportConfig.grip`, by `support.weight` */
+  /** The left arm's aim, e.g. reaching to a low table */
+  tickAimLeftArm() {
+    const { key, aim, eased } = this.upperLeft;
+    if (key !== null && aim !== null && aim.weight * eased > 0) this.aimArm(aim, aim.weight * eased, this.upperLeft);
+  }
+
+  /** After the right arm aims: the left hand reaches the gun's `support.grip`, by `support.weight` */
   tickSupport(delta: number) {
     const s = this.support;
     const on = s.on === true && this.posture !== "lie";
@@ -1617,7 +1781,7 @@ export class NpcAnimation {
     s.base[0].copy(upper.bone.quaternion);
     s.base[1].copy(fore.bone.quaternion);
     gun.updateWorldMatrix(true, false);
-    const at = gun.localToWorld(tmpSupport.fromArray(supportConfig.grip));
+    const at = gun.localToWorld(tmpSupport.fromArray(s.grip ?? supportConfig.grip)); // none from before hmr
     const { ahead, up, out } = supportConfig.elbow;
     const elbow = tmpSupportElbow.set(-out, up, -ahead).applyAxisAngle(yAxis, this.npc.rotation.y);
     const weight = s.weight * s.weight * (3 - 2 * s.weight);
@@ -1775,13 +1939,12 @@ export class NpcAnimation {
 
   tickHurt(delta: number) {
     const { hurt } = this;
-    if (hurt === null || onceClips.has(hurt.key) === false) return;
-    if (this.attack.downed !== null) return tickDowned(this, delta);
+    if (hurt === null) return;
+    if (this.attack.downed !== null) return tickDowned(this, delta); // e.g. out cold in a seat, till they wake
+    if (onceClips.has(hurt.key) === false) return;
     const { duration } = this.npc.clips[hurt.key];
     if (this.dead === true && hurt.secs >= duration) return; // held on its last frame
     hurt.secs += delta * (hurt.rate ?? 1);
-    if (this.fall?.rising?.sitUp === true && hurt.secs >= (deathConfig.sitUpSecs[hurt.key] ?? duration))
-      return this.sitUp();
     if (hurt.secs < duration && !highEnough(this)) return; // e.g. a crouch asked for blends in early
     if (hurt.next === null) return this.dead === true ? this.holdStill() : this.setHurt(null);
     this.hurt = { key: hurt.next, secs: 0, next: null };
@@ -1797,6 +1960,44 @@ export class NpcAnimation {
     if (look.on === false && look.weight === 0) return;
     look.weight = THREE.MathUtils.clamp(look.weight + (look.on ? delta : -delta) / upperFadeSecs, 0, 1);
     if (look.weight > 0 && look.weight < 1) this.w.r3f?.invalidate(); // still on its way
+  }
+
+  /** After the right arm aims, it pitches up by the kick, and shakes: before the left hand reaches the gun */
+  tickRecoil(delta: number) {
+    const rc = this.recoil;
+    if (rc === undefined || (rc.value === 0 && rc.speed === 0 && rc.shakeFor === 0)) return;
+    const { rate, upper: share, fadeSecs, shakeHz } = recoilConfig;
+    // exact for a critically damped spring
+    const [e, lead] = [Math.exp(-rate * delta), (rc.speed + rate * rc.value) * delta];
+    [rc.value, rc.speed] = [(rc.value + lead) * e, (rc.speed - lead * rate) * e];
+    if (Math.abs(rc.value) < 1e-4 && Math.abs(rc.speed) < 1e-3) [rc.value, rc.speed] = [0, 0];
+    rc.shakeFor = Math.max(0, rc.shakeFor - delta);
+    const amp = rc.shake * Math.min(1, rc.shakeFor / fadeSecs);
+    const t = 2 * Math.PI * shakeHz * (rc.secs += delta);
+    [rc.pitch, rc.yaw] = [rc.value + amp * Math.sin(t), 0.7 * amp * Math.sin(1.37 * t + 1)];
+    this.w.r3f?.invalidate();
+
+    const [upper, fore] = this.upper.bones;
+    const parent = upper?.bone.parent;
+    if (parent == null || fore === undefined) return;
+    parent.updateWorldMatrix(true, false);
+    upper.bone.updateWorldMatrix(false, true);
+    const side = tmpRecoilSide.set(0, -1, 0).transformDirection(fore.bone.matrixWorld).cross(yAxis);
+    if (side.lengthSq() < 1e-6) return; // the forearm upright
+    rc.base[0].copy(upper.bone.quaternion);
+    rc.base[1].copy(fore.bone.quaternion);
+    const turn = tmpRecoilTurn.setFromAxisAngle(side.normalize(), rc.pitch);
+    turn.premultiply(tmpRecoilYaw.setFromAxisAngle(yAxis, rc.yaw));
+    /** Each bone's share of the world turn, in its parent's frame */
+    const frame = rotationOf(parent, tmpRecoilFrame);
+    const part = tmpRecoilPart.identity().slerp(turn, share);
+    upper.bone.quaternion.premultiply(tmpRecoilLocal.copy(frame).invert().multiply(part).multiply(frame));
+    frame.multiply(upper.bone.quaternion);
+    part.identity().slerp(turn, 1 - share);
+    fore.bone.quaternion.premultiply(tmpRecoilLocal.copy(frame).invert().multiply(part).multiply(frame));
+    rc.wrote[0].copy(upper.bone.quaternion);
+    rc.wrote[1].copy(fore.bone.quaternion);
+    rc.written = true;
   }
 
   /** Lit more in the player's room, eased in and out as either changes room — see `theme.npcs.sameRoom`. Never the player or the dead */
@@ -2034,8 +2235,10 @@ function isStride(key: AnimationClipKey) {
 }
 
 /** Whether a clip has them sat, lain or stood: `sit` and `lie`, and the hurt clips and fidgets of each */
-export function postureOf(key: AnimationClipKey) {
-  return key === "sit" || (key.startsWith("sit_") && key !== "sit_reach")
+export function postureOf(robotKey: AnimationClipKey) {
+  /** A robot's own clips stand, sit or lie as their human twins */
+  const key = robotKey.replace(/^robot_/, "");
+  return key === "sit" || (key.startsWith("sit_") && key !== "sit_reach" && !/^sit_(spring|die|knock)_/.test(key))
     ? "sit"
     : key === "lie" || key.startsWith("lie_")
       ? "lie"
@@ -2054,7 +2257,7 @@ function clampArc(off: number, from: number, to: number) {
   return Math.abs(deltaAngle(off, from)) <= Math.abs(deltaAngle(off, to)) ? from : to;
 }
 
-const isPacified = (key: AnimationClipKey) => hitConfig.pacified.includes(key);
+const isPacified = (key: AnimationClipKey) => Object.values(hitConfig.pacified).includes(key);
 /** A head shot's clips: one on someone already pacified is not felt */
 const headClips = new Set<AnimationClipKey>(Object.values(hitConfig.clips).map((byRegion) => byRegion.head));
 
@@ -2063,6 +2266,7 @@ const onceClips = new Set<AnimationClipKey>([
   "scp_017_lie",
   ...Object.values(hitConfig.clips).flatMap((byRegion) => Object.values(byRegion).filter((key) => !isPacified(key))),
   hitConfig.sink,
+  deathConfig.sinkDie,
   ...dieClips,
   ...riseClips,
   "attack_engulf",
@@ -2082,6 +2286,9 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_yank",
   "attack_yank_low",
   "attack_yank_up",
+  "sit_spring_off",
+  "sit_spring_up",
+  "sit_knock_back",
   "attack_pulled_off_victim",
   "attack_pulled_off_right_victim",
   "attack_pulled_off_high_victim",
@@ -2283,17 +2490,27 @@ function setSitArmVia([arm, forearm]: UpperBone[], [toArm, toForearm]: THREE.Qua
   toForearm.copy(toArm).invert().multiply(arm.base).multiply(forearm.base);
 }
 /** A phaser hit: the part met, where and which way, and its outcome */
+/** A kill's clip and its fall, if it falls — see `NpcAnimation.deathOf` */
+export type Death = { key: null | AnimationClipKey; fall: null | Fall };
+
 export type HitImpact = {
   part: string;
   at: THREE.Vector3;
   dir: THREE.Vector3;
   outcome: HitOutcome;
+  /** Already flinched, e.g. as they sprang off a seat */
+  flinched?: boolean;
+  /** A kill's clip and fall, worked out once for the shot — see `deathOf` */
+  death?: Death;
   /** Falls limp, e.g. shoved whilst `brain_dead` — see `deathConfig.limp` */
   limp?: boolean;
 };
 
 /** A shot that hits: they recover, are put down, or die */
-export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "down" | "kill">;
+export type HitOutcome = Extract<JshCli.ShotOutcome, "hit" | "wounded" | "pacified" | "decked" | "koed" | "kill">;
+
+/** How an npc is: shot down or hurt, else `normal` — see `anim.condition` */
+export type NpcCondition = "dead" | "decked" | "koed" | "normal" | "pacified" | "wounded";
 
 /** A bone, the pose's rotation of it, ours as last written, and where a swap set out from — see `tickUpper` */
 type UpperBone = { bone: THREE.Object3D; base: THREE.Quaternion; written: THREE.Quaternion; from: THREE.Quaternion };
@@ -2434,6 +2651,26 @@ const tmpToAt = new THREE.Vector3();
 const tmpAlign = new THREE.Quaternion();
 const tmpHeld = { left: new THREE.Vector3(), right: new THREE.Vector3() };
 const tmpSupport = new THREE.Vector3();
+const tmpRecoilSide = new THREE.Vector3();
+const tmpRecoilTurn = new THREE.Quaternion();
+const tmpRecoilYaw = new THREE.Quaternion();
+const tmpRecoilFrame = new THREE.Quaternion();
+const tmpRecoilPart = new THREE.Quaternion();
+const tmpRecoilLocal = new THREE.Quaternion();
+
+/** The forearm's kick `value` and its `speed`, and `pitch` and `yaw` with the shake. `base` and `wrote` as `support`'s */
+const newRecoil = () => ({
+  value: 0,
+  speed: 0,
+  shake: 0,
+  shakeFor: 0,
+  secs: 0,
+  pitch: 0,
+  yaw: 0,
+  written: false,
+  base: [new THREE.Quaternion(), new THREE.Quaternion()],
+  wrote: [new THREE.Quaternion(), new THREE.Quaternion()],
+});
 
 /**
  * The air in their lungs, `0` to `1`, at `phase` of a breath. In by muscle, a smooth rise.

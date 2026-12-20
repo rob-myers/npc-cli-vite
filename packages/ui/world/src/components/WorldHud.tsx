@@ -5,6 +5,10 @@ import { cn, Tip, tw, type UseStateRef, useStateRef } from "@npc-cli/util";
 import { soundMute } from "@npc-cli/util/sound-mute";
 import {
   ArrowUUpLeftIcon,
+  CaretDownIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  CaretUpIcon,
   FingerprintIcon,
   GearSixIcon,
   LockIcon,
@@ -19,10 +23,10 @@ import "./world-hud.css";
 import { deltaAngle } from "maath/misc";
 import { AnimatePresence, type MotionValue, motion, useDragControls, useMotionValue } from "motion/react";
 import { memo, useContext, useEffect, useReducer, useRef, useState } from "react";
-import type { ItemKind } from "../const.env";
-import { gunAttachments, gunColors } from "../service/phaser-gun";
-import { type PhaserIconKey, phaserIconConfig, phaserIcons, phaserStowedIcon } from "../service/phaser-icon";
-import { beamStyles, defaultLook, type PhaserLook } from "../service/phaser-look";
+import { type AmmoKind, ammoCarry, type ItemKind, shotOutcomes } from "../const.env";
+import { type GunIconKey, gunIconConfig, gunIcons, gunStowedIcons } from "../service/gun-icon";
+import { beamStyles, defaultLook, type GunLook } from "../service/gun-look";
+import { type GunKind, gunColors, isGunKind } from "../service/gun-model";
 import { getWorldStore, type HudLayout } from "../service/storage";
 import { WorldContext } from "./world-context";
 
@@ -45,6 +49,7 @@ export default function WorldHud() {
       dragged: false,
       fireHint: null,
       itemsEl: null,
+      itemsWrapEl: null,
       keptEl: null,
       menu: null,
       pressTimer: 0,
@@ -89,7 +94,10 @@ export default function WorldHud() {
         return { top, bottom: Math.max(top, rootH - (state.colEl?.offsetHeight ?? 0) - columnGap) };
       },
       getItems() {
-        return (w.e.carried[w.player.key]?.items ?? []).filter((def) => def.meta?.item !== "phaser");
+        // ammo has slots of its own, a case only passing through as it is put down
+        return (w.e.carried[w.player.key]?.items ?? []).filter(
+          (def) => isGunKind(def.meta?.item) === false && def.meta?.item !== "ammo",
+        );
       },
       focusKept() {
         const button = state.keptEl?.querySelector<HTMLButtonElement>("button:not(:disabled)");
@@ -108,7 +116,7 @@ export default function WorldHud() {
         /** Sat or lain they never strafe, aiming or not */
         const stood = w.player.get()?.posture === "stand";
         const kept: Kept[] = [];
-        const armed = w.phasers?.isArmed(key) === true;
+        const armed = w.guns?.isArmed(key) === true;
         const framed = w.view?.follow === true && w.view.cameraMode === "embodied";
         const doing = w.decor.byKey[w.npc?.npcToDoable[key] ?? ""]?.meta.do;
         if (typeof doing === "string")
@@ -118,7 +126,7 @@ export default function WorldHud() {
             end: () => void w.e.getUp(key).catch((e: Error) => state.say(e.message)),
           });
         // one hud-toast for the look and the raised phaser's aim, so its number eases from one to the other: see `watchLook`
-        if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.phasers?.disarm(key) });
+        if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.guns?.disarm(key) });
         else if (w.player.gaze || framed)
           kept.push({ label: "look", title: "stop looking: r", end: () => w.player.stopLooking() });
         // aiming strafes them anyway: shown only if on before, its "x" greyed. Off, shown whilst latched: see `watchStrafe`
@@ -128,6 +136,7 @@ export default function WorldHud() {
         else if (!armed && stood) kept.push({ label: "strafe", title: "strafing on until the move keys change" });
         if (w.view?.follow === true)
           kept.push({ label: "follow", title: "stop following: v", end: () => w.view.setFollow(false) });
+        if (w.guns?.reloadOf(key) != null) kept.push({ label: "reloading", title: "reloading: n reloads" });
         return kept;
       },
       getLayout() {
@@ -140,21 +149,15 @@ export default function WorldHud() {
       },
       lookMenu() {
         const { key } = w.player;
-        const look = w.phasers?.lookOf(key);
+        const look = w.guns?.lookOf(key);
         if (look === undefined) return [];
-        const set = (partial: null | Partial<PhaserLook>) => {
-          w.phasers.setLook(key, partial);
+        const set = (partial: null | Partial<GunLook>) => {
+          w.guns.setLook(key, partial);
           state.update();
         };
-        const attachment = look.attachment ?? "none";
         return [
           { label: `beam: ${look.style}`, keep: true, run: () => set({ style: cycle(beamStyles, look.style) }) },
           { label: `color: ${look.color}`, keep: true, run: () => set({ color: cycle(debugColors, look.color) }) },
-          {
-            label: `attachment: ${attachment}`,
-            keep: true,
-            run: () => set({ attachment: cycle(debugAttachments, look.attachment) }),
-          },
           { label: "reset look", keep: true, run: () => set(null) },
         ];
       },
@@ -184,15 +187,21 @@ export default function WorldHud() {
         if (e.button !== 2 || !e.currentTarget.contains(target) || target.closest("[data-menu]") !== null) return;
         w.view.forwardPointer(e);
       },
+      pressGun(i) {
+        const { key } = w.player;
+        const def = w.e.gunsOf(key)[i];
+        if (def !== undefined && def.key !== w.e.gunOf(key)?.key) return void w.guns?.choose(key, def.key);
+        // stowed, a press draws it lowered
+        if (w.guns?.isStowed(key) === true) w.guns.unstow(key);
+        else w.player.toggleArm();
+      },
       persistY() {
         store.patch(state.isColumn() ? { hudColumnY: state.y.get() } : { hudY: state.y.get() });
       },
       press(index) {
         if (w.client === true) return;
         if (index === 0) w.player.togglePsi();
-        // stowed, a press draws it lowered
-        else if (index === 1 && w.phasers?.isStowed(w.player.key) === true) w.phasers.unstow(w.player.key);
-        else if (index === 1) w.player.toggleArm();
+        else if (index === 1 || index < 0) state.pressGun(index === 1 ? 0 : -index);
         else if (index > 2) {
           const def = state.getItems()[index - 3];
           if (def === undefined) return;
@@ -201,13 +210,29 @@ export default function WorldHud() {
         state.update();
         w.view.forceUpdate();
       },
+      scrollItems(dir) {
+        const el = state.itemsEl;
+        if (el === null) return;
+        const slotPx = el.firstElementChild?.getBoundingClientRect() ?? { width: 60, height: 60 };
+        if (state.isColumn()) el.scrollBy({ top: dir * slotPx.height, behavior: "smooth" });
+        else el.scrollBy({ left: dir * slotPx.width, behavior: "smooth" });
+      },
+      syncItemsScroll() {
+        const [el, wrap] = [state.itemsEl, state.itemsWrapEl];
+        if (el === null || wrap === null) return;
+        const [at, size, seen] = state.isColumn()
+          ? [el.scrollTop, el.scrollHeight, el.clientHeight]
+          : [el.scrollLeft, el.scrollWidth, el.clientWidth];
+        wrap.toggleAttribute("data-more-start", at > 1);
+        wrap.toggleAttribute("data-more-end", at + seen < size - 1);
+      },
       removeToast(key) {
         if (state.toasts.delete(key)) state.update();
       },
       say(notice) {
         window.clearTimeout(state.noticeTimer);
         state.noticeTimer = window.setTimeout(() => state.set({ notice: null }), noticeMs);
-        state.set({ notice });
+        if (state.notice !== notice) state.set({ notice }); // the same again only stays longer
       },
       syncCompass() {
         const { compassEl: el } = state;
@@ -236,11 +261,11 @@ export default function WorldHud() {
         let lastMs = performance.now();
         return w.e.addFrameCallback(() => {
           const { key, gaze } = w.player;
-          const armed = w.phasers?.isArmed(key) === true;
+          const armed = w.guns?.isArmed(key) === true;
           const framed = w.view.follow === true && w.view.cameraMode === "embodied";
           const reach = framed ? w.player.lookReach() : null;
           const far = framed ? w.player.look.far : null;
-          const blocked = armed ? w.phasers.isDrawnIn(key) === true : gaze && w.player.isGazeYielding();
+          const blocked = armed ? w.guns.isDrawnIn(key) === true : gaze && w.player.isGazeYielding();
           el.classList.toggle("gone", !(armed || gaze || reach !== null));
           el.classList.toggle("blocked", blocked);
           // raised: "aim" whilst Space is held, else "drawn". Lowered: "gaze" following the pointer, else the focal distance
@@ -274,7 +299,7 @@ export default function WorldHud() {
         let shown = false;
         return w.e.addFrameCallback(() => {
           const { strafe, strafeLatch } = w.player;
-          const latched = strafe === false && w.phasers?.isArmed(w.player.key) !== true && !!strafeLatch;
+          const latched = strafe === false && w.guns?.isArmed(w.player.key) !== true && !!strafeLatch;
           shown = strafe || (latched && shown);
           el.classList.toggle("gone", !shown);
           el.classList.toggle("latched", latched && shown);
@@ -361,6 +386,15 @@ export default function WorldHud() {
     };
   }, []);
 
+  // whether items are scrolled out of view: after each render, as what is carried changes, and as the bar resizes
+  useEffect(() => state.syncItemsScroll());
+  useEffect(() => {
+    if (state.itemsEl === null) return;
+    const observer = new ResizeObserver(() => state.syncItemsScroll());
+    observer.observe(state.itemsEl);
+    return () => observer.disconnect();
+  }, []);
+
   /** The column makes way for the menu's as either grows */
   useEffect(() => {
     state.y.set(state.getSavedY());
@@ -374,7 +408,7 @@ export default function WorldHud() {
     return () => observer.disconnect();
   }, [layout]);
 
-  // neither psi nor phasers are mirrored
+  // neither psi nor guns are mirrored
   if (w.client === true)
     return (
       <div
@@ -401,9 +435,16 @@ export default function WorldHud() {
   const heldDoors = w.e.getHeldDoors(playerKey) ?? [];
   const keyCount = heldDoors.length;
   const psiOn = w.e.isPsiRaised();
-  const hasPhaser = w.e.hasItem(playerKey, "phaser");
-  const armed = w.phasers?.isArmed(playerKey) === true;
-  const stowed = w.phasers?.isStowed(playerKey) === true;
+  const gunDef = w.e.gunOf(playerKey);
+  const gunKind = gunDef?.meta?.item as undefined | GunKind;
+  const guns = w.e.gunsOf(playerKey);
+  /** Their slots go weakest first, the one in hand among them */
+  const handIndex = Math.max(0, guns.indexOf(gunDef as Geomorph.DecorDef));
+  /** Their spare ammo by kind, a slot each */
+  const spares = w.e.carried[playerKey]?.ammo ?? {};
+  const hasGun = gunKind !== undefined;
+  const armed = w.guns?.isArmed(playerKey) === true;
+  const stowed = w.guns?.isStowed(playerKey) === true;
   /** None before the canvas: their refs watch it each frame */
   const kept = w.threeReady === true ? state.getKept() : [];
   const toasts = w.threeReady === true ? state.getToasts() : [];
@@ -413,28 +454,52 @@ export default function WorldHud() {
   /** By slot, what a right-click on it offers */
   const menus: Record<number, undefined | SlotMenuItem[]> = {};
 
-  /** Debug: how every shot ends, cycled by a press. Over the phaser's slot in a bar, below it in a column, where slots stack tight */
+  /**
+   * Debug: how every shot ends, cycled by a press (back with Shift), beside **auto**, which leaves it to `w.guns.decide`, e.g. jsh `trauma`.
+   * Over the phaser's slot in a bar, below it in a column, where slots stack tight
+   */
+  /** Sets and saves the debug badge's choice */
+  const setShot = (e: React.MouseEvent, shot: Partial<Pick<typeof w.debug, "forceShot" | "shotAuto">>) => {
+    e.stopPropagation();
+    w.debug.set(shot);
+    store.patch(shot);
+    state.update();
+    w.view.focus();
+  };
   const forceShot = w.debug?.hudDebugShown.includes("phaser") === true && (
-    <Tip content="debug: how every shot ends" side={tipSide}>
-      <button
-        type="button"
-        tabIndex={-1}
-        className={cn(
-          debugBadgeClass,
-          column ? "pointer-events-auto -mt-2 mb-1 self-center" : "absolute bottom-0.5 left-1/2 -translate-x-1/2",
-        )}
-        onClick={(e) => {
-          e.stopPropagation();
-          const forceShot = cycle(shotCycle, w.debug.forceShot);
-          w.debug.set({ forceShot });
-          store.patch({ forceShot });
-          state.update();
-          w.view.focus();
-        }}
-      >
-        {w.debug.forceShot}
-      </button>
-    </Tip>
+    <div
+      className={cn(
+        "flex",
+        column ? "pointer-events-auto -mt-2 mb-1 self-center" : "absolute bottom-0.5 left-1/2 -translate-x-1/2",
+      )}
+    >
+      <Tip content="debug: how every shot ends. Shift goes back" side={tipSide}>
+        <button
+          type="button"
+          tabIndex={-1}
+          className={cn(debugBadgeClass, "rounded-r-none", w.debug.shotAuto && "text-neutral-500")}
+          onClick={(e) =>
+            // on auto, a press takes over again at what it showed
+            setShot(e, {
+              forceShot: w.debug.shotAuto ? w.debug.forceShot : cycle(shotOutcomes, w.debug.forceShot, e.shiftKey),
+              shotAuto: false,
+            })
+          }
+        >
+          {w.debug.forceShot}
+        </button>
+      </Tip>
+      <Tip content="auto: jsh trauma decides each shot" side={tipSide}>
+        <button
+          type="button"
+          tabIndex={-1}
+          className={cn(debugBadgeClass, "rounded-l-none border-l-0", !w.debug.shotAuto && "text-neutral-500")}
+          onClick={(e) => setShot(e, { shotAuto: !w.debug.shotAuto })}
+        >
+          auto
+        </button>
+      </Tip>
+    </div>
   );
   const slot = (index: number, opts: SlotOpts, children: React.ReactNode) => {
     menus[index] = opts.menu;
@@ -452,7 +517,9 @@ export default function WorldHud() {
             slotSizeClass(big, column),
             opts.active === true && opts.plain !== true && "bg-yellow-200/10 ring-1 ring-yellow-200/25",
             opts.had === false && "*:opacity-25",
+            opts.className,
           )}
+          style={opts.style}
           data-menu={opts.menu?.length ? "" : undefined}
           // the canvas keeps the focus: Enter there unpauses, and would press this again too
           onMouseDown={(e) => e.preventDefault()}
@@ -506,6 +573,26 @@ export default function WorldHud() {
           )}
         </div>
       </Tip>
+    );
+  };
+  /** Another gun they carry, holstered: a press draws it in place of the one in hand */
+  const holsteredSlot = (def: Geomorph.DecorDef, i: number) => {
+    const kind = def.meta?.item as GunKind;
+    return slot(
+      gunSlotOf(i),
+      {
+        title: `${kind} (holstered)`,
+        hotkey: `${i + 1}`,
+        had: true,
+        active: false,
+        plain: true,
+        drop: def.key,
+        menu: [
+          { label: "draw", run: () => w.guns?.choose(playerKey, def.key) },
+          { label: "drop", run: () => state.drop(def.key) },
+        ],
+      },
+      <GunIcon armed={false} stowed locked={false} dead={false} kind={kind} />,
     );
   };
 
@@ -637,99 +724,168 @@ export default function WorldHud() {
         onContextMenu={(e) => e.preventDefault()}
       >
         <motion.div className={column ? columnClass : rowClass} {...dragProps}>
-          {/* what they are, then what they carry, scrolled: the buttons after stay in view */}
-          <div
-            ref={(el) => void (state.itemsEl = el)}
-            // in a bar, it narrows first, but never so far that psi and the phaser scroll away
-            className={column ? columnItemsClass : cn(itemsClass, "shrink-[100]", big ? "min-w-27" : "min-w-32")}
-          >
-            <div className={cn("flex shrink-0", column && "flex-col")}>
-              {slot(
-                0,
-                { title: "psi", hotkey: "q", had: w.e.hasItem(playerKey, "psi"), active: psiOn, plain: true },
-                <BrainIcon firing={psiOn} paused={w.disabled} />,
-              )}
-              {slot(
-                1,
-                {
-                  title: dead ? "phaser (deactivated)" : stowed ? "phaser (stowed)" : "phaser",
-                  hotkey: "e",
-                  had: hasPhaser,
-                  active: armed,
-                  plain: true,
-                  drop: hasPhaser ? "phaser" : undefined,
-                  onLong: hasPhaser && !stowed ? () => w.phasers?.stow(playerKey) : undefined,
-                  // dropped without drawing it first, and with the phaser debug its look
-                  menu: hasPhaser
+          {/* what they are, kept in view: psi, the gun and keys */}
+          <div className={cn("pointer-events-none flex shrink-0", column ? "flex-col" : "p-1")}>
+            {slot(
+              0,
+              { title: "psi", hotkey: "q", had: w.e.hasItem(playerKey, "psi"), active: psiOn, plain: true },
+              <BrainIcon firing={psiOn} paused={w.disabled} />,
+            )}
+            {guns.map((def, i) => i < handIndex && holsteredSlot(def, i))}
+            {slot(
+              gunSlotOf(handIndex),
+              {
+                title: `${gunKind ?? "gun"}${dead ? " (deactivated)" : stowed ? " (stowed)" : ""}`,
+                hotkey: guns.length > 1 ? `e, ${handIndex + 1}` : "e",
+                had: true, // empty, its own icon says so
+                active: armed,
+                plain: true,
+                drop: gunDef?.key,
+                onLong: hasGun && !stowed ? () => w.guns?.stow(playerKey) : undefined,
+                // dropped without drawing it first, and with the phaser debug its look
+                menu:
+                  gunKind !== undefined
                     ? [
                         stowed
-                          ? { label: "draw", run: () => w.phasers?.unstow(playerKey) }
-                          : { label: "stow", run: () => w.phasers?.stow(playerKey) },
-                        { label: "drop", run: () => state.drop("phaser") },
+                          ? { label: "draw", run: () => w.guns?.unstow(playerKey) }
+                          : { label: "stow", run: () => w.guns?.stow(playerKey) },
+                        {
+                          label: "reload",
+                          run: () => w.guns?.reload(playerKey) === false && state.say("cannot reload"),
+                        },
+                        { label: "drop", run: () => state.drop(gunDef?.key as string) },
                         ...(w.debug?.hudDebugShown.includes("phaser") === true ? state.lookMenu() : []),
                       ]
                     : undefined,
-                },
-                <>
-                  <PhaserIcon
+              },
+              <>
+                {gunKind === undefined ? (
+                  <NoGunIcon />
+                ) : (
+                  <GunIcon
                     armed={armed}
                     stowed={stowed}
-                    locked={w.phasers?.isLocked(playerKey) === true}
+                    locked={w.guns?.isLocked(playerKey) === true}
                     dead={dead}
-                    attachment={hasPhaser ? (w.phasers?.lookOf(playerKey).attachment ?? null) : null}
+                    kind={gunKind}
                   />
-                  {column === false && forceShot}
-                </>,
-              )}
-              {column === true && forceShot}
-              {slot(
-                2,
-                {
-                  title: "keys",
-                  had: keyCount > 0,
-                  active: false,
-                  plain: true,
-                  menu: heldDoors.map((gdKey) => ({
-                    label: `split ${gdKey}`,
-                    run: () => w.e.unchainKey(playerKey, gdKey),
-                  })),
-                },
-                <>
-                  <ItemIcon kind="keychain" />
-                  {keyCount > 0 && (
-                    <span className="absolute right-1 bottom-3 text-xs font-bold leading-3 p-0.5 rounded bg-on-background text-background">
-                      {keyCount}
-                    </span>
-                  )}
-                </>,
-              )}
-            </div>
-            {state.getItems().map((def, i) =>
-              slot(
-                i + 3,
-                {
-                  title: [def.meta?.label ?? def.meta?.item, def.meta?.door].filter(Boolean).join(" "),
-                  had: true,
-                  active: state.selected === def.key,
-                  drop: def.key,
-                  // a keycard for a door joins the keys
-                  menu: [
-                    ...(def.meta?.door
-                      ? [{ label: "add to keychain", run: () => w.e.chainKey(playerKey, def.key) }]
-                      : []),
-                    { label: "drop", run: () => state.drop(def.key) },
-                  ],
-                },
-                <>
-                  <ItemIcon kind={def.meta?.item} />
-                  {def.meta?.door && (
-                    <span className="absolute right-1 bottom-0.5 text-[10px] leading-3 text-sky-100 [text-shadow:0_0_3px_#000,0_0_3px_#000]">
-                      {def.meta.door}
-                    </span>
-                  )}
-                </>,
-              ),
+                )}
+                {column === false && forceShot}
+              </>,
             )}
+            {guns.map((def, i) => i > handIndex && holsteredSlot(def, i))}
+            {column === true && forceShot}
+            {slot(
+              2,
+              {
+                title: "keys",
+                had: keyCount > 0,
+                active: false,
+                plain: true,
+                menu: heldDoors.map((gdKey) => ({
+                  label: `split ${gdKey}`,
+                  run: () => w.e.unchainKey(playerKey, gdKey),
+                })),
+              },
+              <>
+                <ItemIcon kind="keychain" />
+                {keyCount > 0 && <span className={countBadgeClass}>{keyCount}</span>}
+              </>,
+            )}
+          </div>
+          {/* what they carry, scrolled, faded with a caret at an edge with more beyond: the buttons after stay in view */}
+          <div
+            ref={(el) => void (state.itemsWrapEl = el)}
+            // in a bar, it narrows first, but never past one slot and its padding
+            className={cn(
+              "hud-items-wrap group/items relative flex",
+              column ? "column min-h-0 flex-col" : cn("min-w-0 shrink-[100]", big ? "min-w-14.5" : "min-w-17"),
+            )}
+          >
+            <div
+              ref={(el) => void (state.itemsEl = el)}
+              onScroll={() => state.syncItemsScroll()}
+              className={cn("hud-items", column ? columnItemsClass : cn(itemsClass, "flex-1"))}
+            >
+              {state.getItems().map((def, i) =>
+                slot(
+                  i + 3,
+                  {
+                    title: [def.meta?.label ?? def.meta?.item, def.meta?.door].filter(Boolean).join(" "),
+                    had: true,
+                    active: state.selected === def.key,
+                    drop: def.key,
+                    // a keycard for a door joins the keys
+                    menu: [
+                      ...(def.meta?.door
+                        ? [{ label: "add to keychain", run: () => w.e.chainKey(playerKey, def.key) }]
+                        : []),
+                      { label: "drop", run: () => state.drop(def.key) },
+                    ],
+                  },
+                  <>
+                    <ItemIcon kind={def.meta?.item} />
+                    {def.meta?.door && (
+                      <span className="absolute right-1 bottom-0.5 text-[10px] leading-3 text-sky-100 [text-shadow:0_0_3px_#000,0_0_3px_#000]">
+                        {def.meta.door}
+                      </span>
+                    )}
+                  </>,
+                ),
+              )}
+              {ammoOrder
+                .filter((ammo) => (spares[ammo] ?? 0) > 0)
+                .map((ammo, i, kinds) => {
+                  const count = Math.floor(spares[ammo] ?? 0);
+                  return slot(
+                    3 + state.getItems().length + i,
+                    {
+                      title: `${ammo} ${count}/${ammoCarry[ammo]}`,
+                      had: true,
+                      active: false,
+                      plain: true,
+                      // stacked, each tucked behind the one before: every count stays in view
+                      className: i > 0 ? (column ? "-mt-7" : "-ml-7") : undefined,
+                      style: { zIndex: kinds.length - i },
+                      menu: [
+                        {
+                          label: `drop ${count} ${ammo}`,
+                          run: () => w.guns?.dropAmmo(playerKey, ammo) === false && state.say("cannot drop here"),
+                        },
+                      ],
+                    },
+                    <>
+                      <AmmoIcon ammo={ammo} />
+                      <span className={ammoBadgeClass}>{count}</span>
+                    </>,
+                  );
+                })}
+            </div>
+            {(["start", "end"] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                tabIndex={-1}
+                aria-label={`more items ${side === "start" ? "before" : "after"}`}
+                className={cn(
+                  "pointer-events-auto absolute z-10 hidden cursor-pointer place-items-center rounded-full bg-neutral-900/80 p-0.5 text-yellow-100 ring-1 ring-yellow-200/30",
+                  side === "start" ? "group-data-[more-start]/items:grid" : "group-data-[more-end]/items:grid",
+                  column
+                    ? cn("left-1/2 -translate-x-1/2", side === "start" ? "top-0" : "bottom-0")
+                    : cn("top-1/2 -translate-y-1/2", side === "start" ? "left-0" : "right-0"),
+                )}
+                onMouseDown={(e) => e.preventDefault()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => state.scrollItems(side === "start" ? -1 : 1)}
+              >
+                {(() => {
+                  const Caret = (column ? [CaretUpIcon, CaretDownIcon] : [CaretLeftIcon, CaretRightIcon])[
+                    side === "start" ? 0 : 1
+                  ];
+                  return <Caret className="size-3" weight="bold" />;
+                })()}
+              </button>
+            ))}
           </div>
           {/* desktop's bar sets it in the player's buttons' group, else it stands alone */}
           <PlayerButtons column={column} unframed={!column && !big && !armed}>
@@ -873,8 +1029,8 @@ function PlayerButtons({
 }
 
 /**
- * The fire button, hidden whilst lowered but keeping its place. Held, it charges, and let go, fires. Or `m`.
- * Re-rendered alone as they charge or fire (`w.hud.fireHint`), never the whole bar
+ * The fire button, hidden whilst lowered but keeping its place. A press fires, as `m` does.
+ * Re-rendered alone as they fire (`w.hud.fireHint`), never the whole bar
  */
 const FireHint = memo(function FireHint({ armed, column }: { armed: boolean; column: boolean }) {
   const w = useContext(WorldContext);
@@ -889,7 +1045,6 @@ const FireHint = memo(function FireHint({ armed, column }: { armed: boolean; col
     }),
   );
   w.hud.fireHint = hint;
-  const charging = w.phasers?.isCharging(w.player.key) === true;
   const big = w.touchDevice;
   return (
     // desktop's, a group of its own at a column's foot. Touch's, a big fingerprint, unframed.
@@ -903,35 +1058,30 @@ const FireHint = memo(function FireHint({ armed, column }: { armed: boolean; col
         !armed && "invisible opacity-0",
       )}
     >
-      <Tip content="fire: m, held to charge" side={tipSide}>
+      <Tip content="fire: m" side={tipSide}>
         <div
           role="button"
           onPointerDown={(e) => {
             e.stopPropagation(); // not a press on the World, nor a drag of the bar
             if (!armed) return;
             e.currentTarget.setPointerCapture(e.pointerId);
-            w.player.startCharge();
+            w.player.pullTrigger();
           }}
-          onPointerUp={() => w.player.releaseCharge()}
-          onPointerCancel={() => void w.player.cancelCharge()}
-          className={cn(
+          onPointerUp={() => w.player.releaseTrigger()}
+          onPointerCancel={() => w.player.releaseTrigger()}
+          className={
             big
               ? "grid cursor-pointer touch-none place-items-center rounded-lg bg-black/50 p-1"
-              : cn(playerButtonClass(big), "rounded-md"),
-            charging && "bg-red-950/70 ring-2 ring-red-400 ring-inset",
-          )}
+              : cn(playerButtonClass(big), "rounded-md")
+          }
         >
-          {/* pressed, it charges: throbbing until let go. Fired, it recoils */}
+          {/* fired, it recoils */}
           <motion.span
             key={hint.fireId}
-            className={cn("block", charging ? "text-red-200 drop-shadow-[0_0_6px_rgb(248_113_113)]" : "text-red-400")}
+            className="block text-red-400"
             initial={hint.fireId === 0 ? false : { scale: 1.45 }}
-            animate={charging ? { scale: [1, 1.2, 0.95, 1.15, 1] } : { scale: 1 }}
-            transition={
-              charging
-                ? { duration: 0.3, repeat: Number.POSITIVE_INFINITY, ease: "easeInOut" }
-                : { type: "spring", stiffness: 520, damping: 11 }
-            }
+            animate={{ scale: 1 }}
+            transition={{ type: "spring", stiffness: 520, damping: 11 }}
           >
             {big ? (
               <FingerprintIcon className="size-12" weight="fill" />
@@ -1180,6 +1330,12 @@ function useChangeCount(value: unknown): number {
 const barClass = tw("pointer-events-none absolute inset-x-0 bottom-6 z-10 flex select-none px-2");
 /** Only its slots and buttons take the pointer, so a press between them reaches the World */
 const rowClass = tw("pointer-events-none relative mx-auto flex max-w-full");
+/** A count at a slot's corner: keys held, spare rounds */
+const countBadgeClass = tw(
+  "absolute right-1 bottom-3 rounded bg-on-background p-0.5 text-xs font-bold leading-3 text-background",
+);
+/** Spare ammo's count, inverted beside its faint rounds */
+const ammoBadgeClass = cn(countBadgeClass, "bg-background text-on-background");
 /** Its slots, scrolled sideways once they outgrow a narrow World; padded, else the scroll clips a slot's ring */
 const itemsClass = tw("pointer-events-none flex min-w-0 overflow-x-auto p-1 [scrollbar-width:none]");
 /** The bar as a column on either side */
@@ -1250,6 +1406,12 @@ function setReadout(el: null | HTMLElement, metres: null | number) {
 const iconScale: Record<"psi" | "keychain" | ItemKind, number> = {
   psi: 0.7,
   phaser: 0.7,
+  pistol: 0.7,
+  smg: 0.7,
+  shotgun: 0.7,
+  rifle: 0.7,
+  lightning: 0.7,
+  ammo: 0.55,
   keychain: 0.7,
   book: 0.6,
   box: 0.7,
@@ -1266,6 +1428,131 @@ const iconStyle = (kind: keyof typeof iconScale) => ({
 const iconShadow = "drop-shadow-[0_1px_3px_rgb(0_0_0/0.9)]";
 const iconClass = cn("aspect-square", iconShadow);
 
+/** The empty gun slot's icon, and its darker dashes */
+const [noGunGrey, noGunDash] = ["#474d55", "#33383e"];
+
+/** No gun carried: the slot itself, dashed and empty, a flat pistol in it */
+const NoGunIcon = memo(function NoGunIcon() {
+  return (
+    <svg className={iconClass} style={iconStyle("phaser")} viewBox="0 0 64 64" aria-label="no gun">
+      <rect
+        x="6"
+        y="6"
+        width="52"
+        height="52"
+        rx="8"
+        fill="none"
+        stroke={noGunDash}
+        strokeWidth="2.5"
+        strokeDasharray="6 5"
+      />
+      {/* a pistol side on, flat, its muzzle right: the slide, the grip under its back raked back, a trigger guard */}
+      <g transform="translate(32 34) scale(0.75) translate(-31 -34.5)">
+        <path d="M17 24h30v7H28l-4 14h-9l4-14h-2z" fill={noGunGrey} />
+        <path d="M28 31v3q0 3 4 3h1v-6" fill="none" stroke={noGunGrey} strokeWidth="1.8" />
+      </g>
+    </svg>
+  );
+});
+
+/** A kind of spare ammo, as a few of its rounds stood side by side, each part shaded as a cylinder */
+const AmmoIcon = memo(function AmmoIcon({ ammo }: { ammo: AmmoKind }) {
+  const { xs, w } = ammoLayout[ammo];
+  const rounds = xs.map((x) => ({ x, parts: roundParts(ammo, x, w) }));
+  return (
+    <svg
+      className={cn(iconClass, "opacity-70")}
+      style={iconStyle("ammo")}
+      viewBox="0 0 64 64"
+      aria-label={`${ammo} ammo`}
+    >
+      {/* stroked thick beneath, as a gun's icon is: a light outline round the whole */}
+      {rounds.map(({ parts }, i) =>
+        parts.map(({ d }, j) => (
+          <path
+            key={`outline-${i}-${j}`}
+            d={d}
+            fill="none"
+            stroke={gunIconConfig.outline}
+            strokeWidth={gunIconConfig.outlineWidth}
+            strokeLinejoin="round"
+          />
+        )),
+      )}
+      {rounds.map(({ x, parts }, i) =>
+        parts.map(({ d, fill: [base, light, dark] }, j) => {
+          const id = `hud-ammo-${ammo.replace(/\W/g, "")}-${i}-${j}`;
+          return (
+            <g key={id}>
+              <clipPath id={id}>
+                <path d={d} />
+              </clipPath>
+              <path d={d} fill={base} />
+              <g clipPath={`url(#${id})`}>
+                <rect x={x + w * 0.14} y="0" width={w * 0.2} height="64" fill={light} />
+                <rect x={x + w * 0.74} y="0" width={w * 0.26} height="64" fill={dark} />
+              </g>
+              <path d={d} fill="none" stroke={gunColors.iconEdge} strokeWidth={gunIconConfig.edgeWidth} />
+            </g>
+          );
+        }),
+      )}
+    </svg>
+  );
+});
+
+/** A round's parts from its foot up, as paths: a rim, its case or hull, a shoulder and neck, its bullet or crimp */
+function roundParts(ammo: AmmoKind, x: number, w: number): { d: string; fill: readonly string[] }[] {
+  const [r, cx, foot] = [x + w, x + w / 2, ammoFoot];
+  const rect = (x0: number, y0: number, x1: number, y1: number) => `M${x0} ${y1}V${y0}H${x1}V${y1}Z`;
+  const rim = { d: rect(x - 0.8, foot - 3, r + 0.8, foot), fill: ammoTones.brassDark };
+  if (ammo === "9mm")
+    return [
+      { d: rect(x, foot - 18, r, foot - 3), fill: ammoTones.brass },
+      rim,
+      {
+        d: `M${x} ${foot - 18}V${foot - 23}Q${x} ${foot - 30} ${cx} ${foot - 31}Q${r} ${foot - 30} ${r} ${foot - 23}V${foot - 18}Z`,
+        fill: ammoTones.copper,
+      },
+    ];
+  if (ammo === ".45") {
+    const [nx, nr] = [cx - w * 0.3, cx + w * 0.3];
+    return [
+      { d: rect(x, foot - 26, r, foot - 3), fill: ammoTones.brass },
+      rim,
+      {
+        d: `M${x} ${foot - 26}L${nx} ${foot - 30}V${foot - 35}H${nr}V${foot - 30}L${r} ${foot - 26}Z`,
+        fill: ammoTones.brass,
+      },
+      {
+        d: `M${nx} ${foot - 35}C${nx} ${foot - 41} ${cx - 0.6} ${foot - 46} ${cx} ${foot - 47}C${cx + 0.6} ${foot - 46} ${nr} ${foot - 41} ${nr} ${foot - 35}Z`,
+        fill: ammoTones.copper,
+      },
+    ];
+  }
+  if (ammo === "shell")
+    return [
+      { d: rect(x, foot - 11, r, foot - 3), fill: ammoTones.brass },
+      rim,
+      {
+        d: `M${x} ${foot - 11}V${foot - 34}Q${x} ${foot - 38} ${x + 3} ${foot - 38}H${r - 3}Q${r} ${foot - 38} ${r} ${foot - 34}V${foot - 11}Z`,
+        fill: ammoTones.hull,
+      },
+      // the crimp's folds, meeting at its top
+      { d: `M${cx - 0.6} ${foot - 38}V${foot - 33}H${cx + 0.6}V${foot - 38}Z`, fill: ammoTones.hull },
+    ];
+  // a cell: its body, a pale label band with a glowing window, and the terminal on top
+  return [
+    {
+      d: `M${x} ${foot}V${foot - 34}Q${x} ${foot - 36} ${x + 2} ${foot - 36}H${r - 2}Q${r} ${foot - 36} ${r} ${foot - 34}V${foot}Z`,
+      fill: ammoTones.cell,
+    },
+    { d: rect(x, foot - 24, r, foot - 12), fill: ammoTones.label },
+    { d: rect(cx - 2.5, foot - 21, cx + 2.5, foot - 15), fill: ammoTones.glow },
+    { d: rect(cx - 3, foot - 39, cx + 3, foot - 36), fill: ammoTones.terminal },
+  ];
+}
+
 const ItemIcon = memo(function ItemIcon({ kind }: { kind: ItemKind | "keychain" }) {
   return (
     <img
@@ -1278,70 +1565,79 @@ const ItemIcon = memo(function ItemIcon({ kind }: { kind: ItemKind | "keychain" 
   );
 });
 
-/** The gun `Phasers` draws with its attachment, its boxes turned a little towards us (`gen-phaser-icon`), and whilst `locked` its beam */
-const PhaserIcon = memo(function PhaserIcon({
+/** Their gun's rounds and spares at the slot's corner, red when empty, and a bar filling whilst it reloads */
+/** A gun slot's index: their first gun's `1`, apart from items, any other's negative */
+const gunSlotOf = (i: number) => (i === 0 ? 1 : -i);
+
+/** The gun `Guns` draws, by its kind, its boxes turned a little towards us (`gen-gun-icon`), and whilst `locked` its beam */
+const GunIcon = memo(function GunIcon({
   armed,
   stowed,
   locked,
   dead,
-  attachment,
+  kind,
 }: {
   armed: boolean;
-  /** Put away: in its holster (`phaserStowedIcon`) */
+  /** Put away: in its holster (`gunStowedIcons`) */
   stowed: boolean;
   locked: boolean;
   /** Deactivated: a padlock by its top right corner, e.g. by a shield of another frequency */
   dead: boolean;
-  attachment: null | Exclude<PhaserIconKey, "none">;
+  kind: GunIconKey;
 }) {
   const {
     faces,
     beam: { from, to },
-  } = phaserIcons[attachment ?? "none"];
-  const shown = stowed ? phaserStowedIcon.faces : faces;
+  } = gunIcons[kind];
+  const shown = stowed ? gunStowedIcons[kind].faces : faces;
   const beam = `M${from.x} ${from.y} ${to.x} ${to.y}`;
   return (
     // shifted, as the gun's drawing spans x 0 to 52: centred, it lines up with psi and the keys
     <svg className={iconClass} style={iconStyle("phaser")} viewBox="-6 0 64 64" aria-label="phaser">
       <defs>
-        <radialGradient id="hud-phaser-glow">
+        <radialGradient id="hud-gun-glow">
           <stop offset="0" stopColor="#ff8a5c" stopOpacity="0.8" />
           <stop offset="1" stopColor="#ff8a5c" stopOpacity="0" />
         </radialGradient>
-        <linearGradient id="hud-phaser-beam" gradientUnits="userSpaceOnUse" x1={from.x} y1={from.y} x2={to.x} y2={to.y}>
+        <linearGradient id="hud-gun-beam" gradientUnits="userSpaceOnUse" x1={from.x} y1={from.y} x2={to.x} y2={to.y}>
           <stop offset="0" stopColor="#fff" />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
-        <mask id="hud-phaser-fade">
+        <mask id="hud-gun-fade">
           <rect
             x={from.x - 4}
             y={from.y - 6}
             width={to.x - from.x + 6}
             height={to.y - from.y + 12}
-            fill="url(#hud-phaser-beam)"
+            fill="url(#hud-gun-beam)"
           />
         </mask>
       </defs>
       <g strokeLinecap="round">
+        {/* stroked thick beneath the faces, so only its outer edge shows: an outline round the whole */}
+        {shown.map((face) => (
+          <path
+            key={`outline ${face.d}`}
+            d={face.d}
+            fill="none"
+            stroke={gunIconConfig.outline}
+            strokeWidth={gunIconConfig.outlineWidth}
+            strokeLinejoin="round"
+          />
+        ))}
         {shown.map((face) => (
           <g key={face.d}>
             {/* one fill, else its own put away and drawn */}
             <path d={face.d} fill={"fill" in face ? face.fill : armed ? face.armed : face.off} />
-            {/* an attachment's edges black, so it stands out */}
-            <path
-              d={face.edges}
-              fill="none"
-              stroke={"attached" in face ? gunColors.attachEdge : gunColors.iconEdge}
-              strokeWidth={"attached" in face ? phaserIconConfig.attachEdgeWidth : phaserIconConfig.edgeWidth}
-            />
+            <path d={face.edges} fill="none" stroke={gunColors.iconEdge} strokeWidth={gunIconConfig.edgeWidth} />
           </g>
         ))}
       </g>
       {dead && <LockIcon x={41} y={3} size={18} weight="fill" color="#f87171" aria-label="deactivated" />}
-      {armed === true && <circle cx={from.x - 2} cy={from.y - 1} r="8" fill="url(#hud-phaser-glow)" />}
+      {armed === true && <circle cx={from.x - 2} cy={from.y - 1} r="8" fill="url(#hud-gun-glow)" />}
       {/* its beam fades in, and out towards the edge rather than ending in a dot */}
       <g
-        mask="url(#hud-phaser-fade)"
+        mask="url(#hud-gun-fade)"
         className={cn("transition-opacity duration-300", locked ? "opacity-100" : "opacity-0")}
       >
         <path d={beam} stroke="#ff8a5c" strokeOpacity="0.45" strokeWidth="3.5" strokeLinecap="round" />
@@ -1558,13 +1854,13 @@ function withCode(text: string) {
   );
 }
 
-/** The next of `list` after `value`, else its first */
-function cycle<T>(list: readonly T[], value: T): T {
-  return list[(list.indexOf(value) + 1) % list.length];
+/** The next of `list` after `value`, or with `back` the one before, else its first */
+function cycle<T>(list: readonly T[], value: T, back = false): T {
+  const i = list.indexOf(value);
+  return list[i === -1 ? 0 : (i + (back ? list.length - 1 : 1)) % list.length];
 }
 
 const debugColors = [defaultLook.color, "#4cf", "lime", "magenta", "gold", "white"];
-const debugAttachments = [null, ...gunAttachments];
 
 /** A hud-toast kept over the bar, its `end` the "x", greyed without one */
 type Kept = { label: string; title: string; end?: () => void };
@@ -1590,7 +1886,6 @@ export type HudOption = { label: string; title: string; on: boolean; toggle(): v
 export type HudToastButton = { icon: keyof typeof toastIcons; title: string; active?: boolean; run(): void };
 
 /** How every shot ends, cycled by the phaser's debug badge */
-const shotCycle: JshCli.ShotOutcome[] = ["hit", "down", "ghost", "static", "armour", "kill"];
 /** A debug badge on the bar: the shot's, or a mounted item's error */
 const debugBadgeClass = tw(
   "cursor-pointer rounded border border-amber-300/50 bg-neutral-900 px-1 text-[0.6rem] text-amber-200 opacity-100!",
@@ -1610,6 +1905,8 @@ type SlotOpts = {
   menu?: SlotMenuItem[];
   /** What a long press does, by mouse or touch, in place of touch opening the menu */
   onLong?: () => void;
+  className?: string;
+  style?: React.CSSProperties;
 };
 
 export type State = {
@@ -1625,6 +1922,12 @@ export type State = {
   dragged: boolean;
   /** The slots, scrolled once they outgrow the bar */
   itemsEl: null | HTMLDivElement;
+  /** Around `itemsEl`: it carries `data-more-start` and `data-more-end` whilst there are items that way */
+  itemsWrapEl: null | HTMLDivElement;
+  /** Scrolls the items a slot `dir`, `-1` back or `1` on */
+  scrollItems(dir: number): void;
+  /** Marks `itemsWrapEl` where more items are scrolled out of view, so that edge fades with a caret */
+  syncItemsScroll(): void;
   /** The kept hud-toasts' row */
   keptEl: null | HTMLDivElement;
   /** Focuses the first kept hud-toast's button, unless one has focus already: Tab on the World */
@@ -1671,8 +1974,10 @@ export type State = {
   getToasts(): (HudToast & { key: string })[];
   /** The hud-toasts kept over the bar. A raised phaser strafes them too, which only lowering it ends */
   getKept(): Kept[];
-  /** As a click on that slot, from `0`: psi, phaser, keys, then items */
+  /** As a click on that slot, from `0`: psi, gun, keys, then items. Any other gun's is negative (`gunSlotOf`) */
   press(index: number): void;
+  /** As a click on their `i`th gun's slot: another is drawn in its place, else as `e` */
+  pressGun(i: number): void;
   /** Options jsh added to the bar's options menu, by key */
   options: Map<string, () => HudOption>;
   removeToast(key: string): void;
@@ -1685,3 +1990,24 @@ export type State = {
   /** The strafe hud-toast: half transparent whilst strafe mode is off but latched, a move key still held, else hidden whilst off. Greyed whilst sat or lain */
   watchStrafe(el: null | HTMLDivElement): undefined | (() => void);
 };
+
+const ammoOrder: AmmoKind[] = ["9mm", "shell", ".45", "cell"];
+const ammoFoot = 55;
+/** Where each kind's rounds stand, and how wide each is */
+const ammoLayout: Record<AmmoKind, { xs: number[]; w: number }> = {
+  "9mm": { xs: [16, 27.5, 39], w: 9 },
+  shell: { xs: [16, 34], w: 14 },
+  ".45": { xs: [18, 28, 38], w: 8 },
+  cell: { xs: [15, 34], w: 15 },
+};
+/** Each material as base, light and dark: brass, copper, a shell's red hull, a cell's steel blue and its fittings */
+const ammoTones = {
+  brass: ["#c9a227", "#f0d47e", "#8c6d18"],
+  brassDark: ["#a8861d", "#d6b75c", "#6f5512"],
+  copper: ["#c27b45", "#eab07e", "#874d24"],
+  hull: ["#b3392b", "#e2705f", "#76211a"],
+  cell: ["#5f7696", "#93a9c6", "#3f5068"],
+  label: ["#c9d2dc", "#eef2f6", "#97a3b0"],
+  glow: ["#ff9a66", "#ffd0b3", "#d9683a"],
+  terminal: ["#b8bec6", "#e6e9ec", "#7f868f"],
+} as const;

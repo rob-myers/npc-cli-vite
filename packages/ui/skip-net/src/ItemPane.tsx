@@ -61,10 +61,10 @@ class ItemBoundary extends Component<{ item: JshCli.SkipNetItem; children: React
   }
 }
 
-/** The jsh that mounts an item, as said: its own key, unless mounted by others, e.g. avoidance */
+/** The jsh that mounts an item, as said: its own key, unless mounted by others, e.g. protocols */
 const commandsOf = (itemKey: string) => (mountedBy[itemKey] ?? [itemKey]).map((cmd) => `\`${cmd}\``).join(" or ");
 /** Items mounted by commands of other names */
-const mountedBy: Record<string, string[]> = { avoidance: ["sidestep", "separate"] };
+const mountedBy: Record<string, string[]> = { protocols: ["sidestep", "separate", "dodgem", "trauma"] };
 
 /** Outside the fitted content, so it wraps at the window's width */
 const errorClass = tw("flex flex-col items-start gap-1 whitespace-pre-wrap break-words font-mono text-xs");

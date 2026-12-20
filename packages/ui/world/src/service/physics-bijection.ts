@@ -27,6 +27,16 @@ export function corpseOf(colliderKey: string) {
   return colliderKey.startsWith("corpse-") ? colliderKey.slice("corpse-".length) : null;
 }
 
+/** An item on the floor's rect sensor, for others to step over */
+export function itemColliderKey(decorKey: string) {
+  return `item-${decorKey}`;
+}
+
+/** The item's decorKey a collider's key is for, else `null` */
+export function itemOf(colliderKey: string) {
+  return colliderKey.startsWith("item-") ? colliderKey.slice("item-".length) : null;
+}
+
 export function npcToBodyKey(npcKey: string) {
   return `npc ${npcKey}` as const;
 }

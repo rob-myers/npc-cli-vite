@@ -1,3 +1,4 @@
+import { straighten } from "@npc-cli/ui__world/actions";
 import { geomService } from "@npc-cli/util/geom-service";
 import { ansi } from "../../shell/const";
 import { getRoomDoorKeys } from "./worker.main";
@@ -26,7 +27,7 @@ export class SidestepLookout {
 
   constructor(w: JshCli.WorldState) {
     this.tally = { since: w.gameTime.now(), looks: new Map(), tested: new Map() };
-    for (const key in w.n) if (w.n[key].isMoving() === true) this.walkers.set(key, this.place(w, key));
+    for (const key of w.e.moving) if (w.n[key]?.isMoving() === true) this.walkers.set(key, this.place(w, key));
   }
 
   /**
@@ -64,6 +65,12 @@ export class SidestepLookout {
           this.note(npc.key, "failed-ahead");
           continue;
         }
+        const between = Math.hypot(dx, dy);
+        const eta = Math.max(0, between - agent.radius - (npc.agent?.radius ?? 0)) / Math.max(speed, c.headingMin);
+        // a wounded one straightens for whoever is on course for them, soon, free to make way or not
+        const radii = agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin;
+        if (npc.anim.wounded && eta <= c.anticipateSecs && offPath(npc.point, path) <= radii)
+          straighten(npc, eta + c.straightenSecs);
         // 5. free, and not yet asked this approach. Hemmed in by another idle npc, they need not have settled
         const hem = hemmed(w, by, npc, path);
         if (this.asked.get(npc.key)?.walker === key || isFree(npc, hem) !== null) {
@@ -71,13 +78,11 @@ export class SidestepLookout {
           continue;
         }
         // 6. on course: the walker's body would meet theirs
-        if (offPath(npc.point, path) > agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin) {
+        if (offPath(npc.point, path) > radii) {
           this.note(npc.key, "failed-course");
           continue;
         }
         // 7. soon, and before the walker arrives, unless passing through
-        const between = Math.hypot(dx, dy);
-        const eta = Math.max(0, between - agent.radius - (npc.agent?.radius ?? 0)) / Math.max(speed, c.headingMin);
         if (eta > c.anticipateSecs || (passing === false && by.distanceTo(by.last.dst) < between)) {
           this.note(npc.key, "failed-soon");
           continue;
@@ -432,6 +437,8 @@ export const lookoutConfig = {
   dist: 0.7,
   /** Coming and held up: the walker's way within both agents' radii and this of them, so their bodies meet */
   pathMargin: 0.1,
+  /** Seconds past a walker's arrival a wounded npc stays straight for them */
+  straightenSecs: 0.5,
   /** Held up: the walker below this share of their top speed, for `lingerSecs`. Sooner than `stuckDuration` */
   slowShare: 0.5,
   lingerSecs: 0.05,

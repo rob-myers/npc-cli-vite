@@ -29,8 +29,8 @@
     "./worker/nav": "./src/worker/nav.worker.ts",
     "./worker/nav-util": "./src/worker/nav-util.ts",
     "./nav-worker-factory": "./src/service/nav-worker-factory.ts",
-    "./phaser-gun": "./src/service/phaser-gun.ts",
-    "./phaser-icon": "./src/service/phaser-icon.ts",
+    "./gun-model": "./src/service/gun-model.ts",
+    "./gun-icon": "./src/service/gun-icon.ts",
     "./body-shape": "./src/service/body-shape.ts"
   },
   "scripts": {},

@@ -12,7 +12,7 @@
     .shield { stroke: #4cc9e0; stroke-width: 5; stroke-linecap: round; }
   </style>
   <rect width="960" height="430" rx="10" fill="#1b1d22"/>
-  <text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">How a shot meets each npc: the ray decide is told. A shotgun, from above, its fan widened</text>
+  <text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">How a shot meets each npc: the ray decide is told. A shotgun at kate, from above, its fan widened</text>
 
   <line x1="880" y1="60" x2="880" y2="300" class="wall"/>
   <text x="868" y="318" class="note" text-anchor="end">wall</text>
@@ -51,5 +51,5 @@
   <text x="352" y="393" class="name" text-anchor="end">rf3</text>
   <text x="470" y="384" class="ray">bounce</text>
 
-  <text x="24" y="416" class="note">Each npc is asked about once a shot: decide({ by: "rob", npcKey, ray, attachment: "shotgun" }). Rays that meet no one end at a wall.</text>
+  <text x="24" y="416" class="note">Each npc is asked about once a shot: decide({ by: "rob", npcKey, ray, part, kind: "shotgun" }). Rays that meet no one end at a wall.</text>
 </svg>

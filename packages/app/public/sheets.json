@@ -234,9 +234,9 @@
       "rect": {"x": 2661, "y": 4004, "width": 450, "height": 57},
       "sheetId": 0
     },
-    "stateroom--100 4": {
+    "stateroom--100 6": {
       "symbolKey": "stateroom--100",
-      "obstacleId": 4,
+      "obstacleId": 6,
       "rect": {"x": 1256, "y": 763, "width": 367, "height": 427},
       "sheetId": 0
     },
@@ -360,6 +360,12 @@
       "rect": {"x": 3823, "y": 3537, "width": 140, "height": 116},
       "sheetId": 0
     },
+    "stateroom--100 2": {
+      "symbolKey": "stateroom--100",
+      "obstacleId": 2,
+      "rect": {"x": 3823, "y": 3231, "width": 102.5, "height": 132},
+      "sheetId": 0
+    },
     "lounge--015 0": {
       "symbolKey": "lounge--015",
       "obstacleId": 0,
@@ -382,12 +388,6 @@
       "symbolKey": "couch-and-chairs--006",
       "obstacleId": 1,
       "rect": {"x": 3437, "y": 4004, "width": 115, "height": 70},
-      "sheetId": 0
-    },
-    "counter--010 0": {
-      "symbolKey": "counter--010",
-      "obstacleId": 0,
-      "rect": {"x": 3823, "y": 3231, "width": 105, "height": 95},
       "sheetId": 0
     },
     "extra--003--chair 0": {
@@ -492,16 +492,10 @@
       "rect": {"x": 1396, "y": 2112, "width": 380, "height": 200},
       "sheetId": 1
     },
-    "stateroom--100 2": {
+    "stateroom--100 5": {
       "symbolKey": "stateroom--100",
-      "obstacleId": 2,
-      "rect": {"x": 1784, "y": 2035, "width": 320, "height": 132},
-      "sheetId": 1
-    },
-    "stateroom--100 3": {
-      "symbolKey": "stateroom--100",
-      "obstacleId": 3,
-      "rect": {"x": 1784, "y": 2175, "width": 315, "height": 162},
+      "obstacleId": 5,
+      "rect": {"x": 1784, "y": 2035, "width": 315, "height": 162},
       "sheetId": 1
     },
     "lab--012 1": {
@@ -513,13 +507,13 @@
     "lab--012 2": {
       "symbolKey": "lab--012",
       "obstacleId": 2,
-      "rect": {"x": 2112, "y": 1858, "width": 285, "height": 313},
+      "rect": {"x": 2107, "y": 1858, "width": 285, "height": 313},
       "sheetId": 1
     },
     "lab--012 3": {
       "symbolKey": "lab--012",
       "obstacleId": 3,
-      "rect": {"x": 2405, "y": 1025, "width": 303, "height": 313},
+      "rect": {"x": 2400, "y": 1025, "width": 303, "height": 313},
       "sheetId": 1
     },
     "console--031 0": {
@@ -531,55 +525,73 @@
     "console--018 0": {
       "symbolKey": "console--018",
       "obstacleId": 0,
-      "rect": {"x": 2405, "y": 1664, "width": 307, "height": 307},
+      "rect": {"x": 2400, "y": 1664, "width": 307, "height": 307},
       "sheetId": 1
     },
     "shop--035 0": {
       "symbolKey": "shop--035",
       "obstacleId": 0,
-      "rect": {"x": 2107, "y": 2179, "width": 268, "height": 146},
+      "rect": {"x": 1784, "y": 2205, "width": 268, "height": 146},
       "sheetId": 1
     },
     "shop--037 0": {
       "symbolKey": "shop--037",
       "obstacleId": 0,
-      "rect": {"x": 2383, "y": 2179, "width": 268, "height": 146},
+      "rect": {"x": 2060, "y": 2205, "width": 268, "height": 146},
+      "sheetId": 1
+    },
+    "stateroom--100 3": {
+      "symbolKey": "stateroom--100",
+      "obstacleId": 3,
+      "rect": {"x": 783, "y": 2197, "width": 102.5, "height": 132},
+      "sheetId": 1
+    },
+    "stateroom--100 4": {
+      "symbolKey": "stateroom--100",
+      "obstacleId": 4,
+      "rect": {"x": 894, "y": 2197, "width": 102.5, "height": 132},
       "sheetId": 1
     },
     "lounge--015 1": {
       "symbolKey": "lounge--015",
       "obstacleId": 1,
-      "rect": {"x": 2720, "y": 1025, "width": 120, "height": 115},
+      "rect": {"x": 2715, "y": 1025, "width": 120, "height": 115},
       "sheetId": 1
     },
     "lounge--015 2": {
       "symbolKey": "lounge--015",
       "obstacleId": 2,
-      "rect": {"x": 2720, "y": 1148, "width": 120, "height": 102},
+      "rect": {"x": 2715, "y": 1148, "width": 120, "height": 102},
+      "sheetId": 1
+    },
+    "counter--010 0": {
+      "symbolKey": "counter--010",
+      "obstacleId": 0,
+      "rect": {"x": 2715, "y": 1258, "width": 105, "height": 95},
       "sheetId": 1
     },
     "extra--024--fresher 0": {
       "symbolKey": "extra--024--fresher",
       "obstacleId": 0,
-      "rect": {"x": 2720, "y": 1258, "width": 104, "height": 88},
+      "rect": {"x": 2715, "y": 1361, "width": 104, "height": 88},
       "sheetId": 1
     },
     "extra--005--chair 0": {
       "symbolKey": "extra--005--chair",
       "obstacleId": 0,
-      "rect": {"x": 783, "y": 2197, "width": 100, "height": 100},
+      "rect": {"x": 2715, "y": 1457, "width": 100, "height": 100},
       "sheetId": 1
     },
     "extra--018--table 0": {
       "symbolKey": "extra--018--table",
       "obstacleId": 0,
-      "rect": {"x": 891, "y": 2197, "width": 95, "height": 95},
+      "rect": {"x": 2715, "y": 1565, "width": 95, "height": 95},
       "sheetId": 1
     },
     "stateroom--100 0": {
       "symbolKey": "stateroom--100",
       "obstacleId": 0,
-      "rect": {"x": 2720, "y": 1354, "width": 92, "height": 92},
+      "rect": {"x": 2715, "y": 1668, "width": 92, "height": 92},
       "sheetId": 1
     }
   },
@@ -589,261 +601,303 @@
   ],
   "maxSymbolSheetDim": {"width": 4080, "height": 4093},
   "decor": {
+    "rifle": {
+      "key": "rifle",
+      "rect": {"x": 2, "y": 2, "width": 295, "height": 180},
+      "sheetId": 0,
+      "originalWidth": 23,
+      "originalHeight": 14
+    },
     "screen-graph": {
       "key": "screen-graph",
-      "rect": {"x": 2, "y": 2, "width": 274, "height": 171},
+      "rect": {"x": 2, "y": 184, "width": 274, "height": 171},
       "sheetId": 0,
       "originalWidth": 32,
       "originalHeight": 20
     },
     "screen-helix": {
       "key": "screen-helix",
-      "rect": {"x": 2, "y": 175, "width": 274, "height": 171},
+      "rect": {"x": 278, "y": 184, "width": 274, "height": 171},
       "sheetId": 0,
       "originalWidth": 32,
       "originalHeight": 20
     },
     "screen-scan": {
       "key": "screen-scan",
-      "rect": {"x": 278, "y": 2, "width": 274, "height": 171},
+      "rect": {"x": 299, "y": 2, "width": 274, "height": 171},
       "sheetId": 0,
       "originalWidth": 32,
       "originalHeight": 20
     },
-    "phaser-caliber": {
-      "key": "phaser-caliber",
-      "rect": {"x": 278, "y": 175, "width": 205, "height": 154},
+    "shotgun": {
+      "key": "shotgun",
+      "rect": {"x": 2, "y": 357, "width": 269, "height": 154},
       "sheetId": 0,
-      "originalWidth": 16,
+      "originalWidth": 21,
       "originalHeight": 12
     },
-    "phaser-rotator": {
-      "key": "phaser-rotator",
-      "rect": {"x": 2, "y": 348, "width": 205, "height": 154},
+    "lightning": {
+      "key": "lightning",
+      "rect": {"x": 2, "y": 513, "width": 244, "height": 167},
       "sheetId": 0,
-      "originalWidth": 16,
-      "originalHeight": 12
+      "originalWidth": 19,
+      "originalHeight": 13
     },
-    "phaser-shotgun": {
-      "key": "phaser-shotgun",
-      "rect": {"x": 209, "y": 348, "width": 205, "height": 154},
+    "smg": {
+      "key": "smg",
+      "rect": {"x": 273, "y": 357, "width": 244, "height": 180},
       "sheetId": 0,
-      "originalWidth": 16,
-      "originalHeight": 12
+      "originalWidth": 19,
+      "originalHeight": 14
     },
     "phaser": {
       "key": "phaser",
-      "rect": {"x": 2, "y": 504, "width": 205, "height": 154},
+      "rect": {"x": 575, "y": 2, "width": 205, "height": 154},
       "sheetId": 0,
       "originalWidth": 16,
       "originalHeight": 12
     },
     "speaker-bar": {
       "key": "speaker-bar",
-      "rect": {"x": 209, "y": 504, "width": 205, "height": 69},
+      "rect": {"x": 575, "y": 158, "width": 205, "height": 69},
       "sheetId": 0,
       "originalWidth": 24,
       "originalHeight": 8
     },
     "screen-0": {
       "key": "screen-0",
-      "rect": {"x": 554, "y": 2, "width": 188, "height": 137},
+      "rect": {"x": 248, "y": 539, "width": 188, "height": 137},
       "sheetId": 0,
       "originalWidth": 44,
       "originalHeight": 32
     },
     "speaker-column": {
       "key": "speaker-column",
-      "rect": {"x": 554, "y": 141, "width": 86, "height": 188},
+      "rect": {"x": 519, "y": 357, "width": 86, "height": 188},
       "sheetId": 0,
       "originalWidth": 10,
       "originalHeight": 22
     },
     "box-crate": {
       "key": "box-crate",
-      "rect": {"x": 416, "y": 331, "width": 171, "height": 120},
+      "rect": {"x": 607, "y": 229, "width": 171, "height": 120},
       "sheetId": 0,
       "originalWidth": 20,
       "originalHeight": 14
     },
     "label": {
       "key": "label",
-      "rect": {"x": 209, "y": 575, "width": 171, "height": 64},
+      "rect": {"x": 607, "y": 351, "width": 171, "height": 64},
       "sheetId": 0,
       "originalWidth": 40,
       "originalHeight": 15
     },
     "sign-hazard": {
       "key": "sign-hazard",
-      "rect": {"x": 416, "y": 453, "width": 171, "height": 171},
+      "rect": {"x": 607, "y": 417, "width": 171, "height": 171},
       "sheetId": 0,
       "originalWidth": 10,
       "originalHeight": 10
     },
     "box-tote": {
       "key": "box-tote",
-      "rect": {"x": 2, "y": 660, "width": 154, "height": 103},
+      "rect": {"x": 438, "y": 547, "width": 154, "height": 103},
       "sheetId": 0,
       "originalWidth": 18,
       "originalHeight": 12
     },
+    "pistol": {
+      "key": "pistol",
+      "rect": {"x": 2, "y": 682, "width": 141, "height": 154},
+      "sheetId": 0,
+      "originalWidth": 11,
+      "originalHeight": 12
+    },
     "box-case": {
       "key": "box-case",
-      "rect": {"x": 589, "y": 331, "width": 137, "height": 86},
+      "rect": {"x": 594, "y": 590, "width": 137, "height": 86},
       "sheetId": 0,
       "originalWidth": 16,
       "originalHeight": 10
     },
     "box": {
       "key": "box",
-      "rect": {"x": 382, "y": 626, "width": 137, "height": 137},
+      "rect": {"x": 145, "y": 682, "width": 137, "height": 137},
       "sheetId": 0,
       "originalWidth": 16,
       "originalHeight": 16
     },
     "book": {
       "key": "book",
-      "rect": {"x": 521, "y": 626, "width": 103, "height": 128},
+      "rect": {"x": 284, "y": 678, "width": 103, "height": 128},
       "sheetId": 0,
       "originalWidth": 8,
       "originalHeight": 10
     },
     "speaker-box": {
       "key": "speaker-box",
-      "rect": {"x": 158, "y": 660, "width": 120, "height": 103},
+      "rect": {"x": 438, "y": 652, "width": 120, "height": 103},
       "sheetId": 0,
       "originalWidth": 14,
       "originalHeight": 12
     },
+    "ammo-45": {
+      "key": "ammo-45",
+      "rect": {"x": 389, "y": 757, "width": 116, "height": 77},
+      "sheetId": 0,
+      "originalWidth": 9,
+      "originalHeight": 6
+    },
+    "ammo-9mm": {
+      "key": "ammo-9mm",
+      "rect": {"x": 507, "y": 757, "width": 116, "height": 77},
+      "sheetId": 0,
+      "originalWidth": 9,
+      "originalHeight": 6
+    },
+    "ammo-cell": {
+      "key": "ammo-cell",
+      "rect": {"x": 560, "y": 678, "width": 116, "height": 77},
+      "sheetId": 0,
+      "originalWidth": 9,
+      "originalHeight": 6
+    },
+    "ammo-shell": {
+      "key": "ammo-shell",
+      "rect": {"x": 625, "y": 757, "width": 116, "height": 77},
+      "sheetId": 0,
+      "originalWidth": 9,
+      "originalHeight": 6
+    },
     "keycard": {
       "key": "keycard",
-      "rect": {"x": 626, "y": 419, "width": 103, "height": 77},
+      "rect": {"x": 678, "y": 678, "width": 103, "height": 77},
       "sheetId": 0,
       "originalWidth": 4,
       "originalHeight": 3
     },
     "speaker-small": {
       "key": "speaker-small",
-      "rect": {"x": 642, "y": 141, "width": 69, "height": 69},
+      "rect": {"x": 743, "y": 757, "width": 69, "height": 69},
       "sheetId": 0,
       "originalWidth": 8,
       "originalHeight": 8
     },
     "abstract-point": {
       "key": "abstract-point",
-      "rect": {"x": 485, "y": 175, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 2, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 6,
       "originalHeight": 6
     },
     "arrow": {
       "key": "arrow",
-      "rect": {"x": 485, "y": 229, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 56, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 6,
       "originalHeight": 6
     },
     "icon--spot-corner": {
       "key": "icon--spot-corner",
-      "rect": {"x": 280, "y": 641, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 110, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--spot-cover": {
       "key": "icon--spot-cover",
-      "rect": {"x": 280, "y": 695, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 164, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--spot-decor": {
       "key": "icon--spot-decor",
-      "rect": {"x": 642, "y": 212, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 218, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--spot-do": {
       "key": "icon--spot-do",
-      "rect": {"x": 642, "y": 266, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 272, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--spot-door": {
       "key": "icon--spot-door",
-      "rect": {"x": 626, "y": 498, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 326, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--spot-doorway": {
       "key": "icon--spot-doorway",
-      "rect": {"x": 680, "y": 498, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 380, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--spot-fill": {
       "key": "icon--spot-fill",
-      "rect": {"x": 589, "y": 552, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 434, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--spot-lie": {
       "key": "icon--spot-lie",
-      "rect": {"x": 643, "y": 552, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 488, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--spot-sit": {
       "key": "icon--spot-sit",
-      "rect": {"x": 626, "y": 606, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 542, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--spot-wall": {
       "key": "icon--spot-wall",
-      "rect": {"x": 680, "y": 606, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 596, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 12,
       "originalHeight": 12
     },
     "icon--warn": {
       "key": "icon--warn",
-      "rect": {"x": 626, "y": 660, "width": 52, "height": 52},
+      "rect": {"x": 814, "y": 650, "width": 52, "height": 52},
       "sheetId": 0,
       "originalWidth": 6,
       "originalHeight": 6
     },
     "number-one": {
       "key": "number-one",
-      "rect": {"x": 697, "y": 552, "width": 43, "height": 43},
+      "rect": {"x": 389, "y": 678, "width": 43, "height": 43},
       "sheetId": 0,
       "originalWidth": 10,
       "originalHeight": 10
     },
     "number-zero": {
       "key": "number-zero",
-      "rect": {"x": 485, "y": 283, "width": 43, "height": 43},
+      "rect": {"x": 554, "y": 229, "width": 43, "height": 43},
       "sheetId": 0,
       "originalWidth": 10,
       "originalHeight": 10
     },
     "switch": {
       "key": "switch",
-      "rect": {"x": 713, "y": 141, "width": 26, "height": 26},
+      "rect": {"x": 284, "y": 808, "width": 26, "height": 26},
       "sheetId": 0,
       "originalWidth": 6,
       "originalHeight": 6
     }
   },
-  "decorSheetDims": [{"width": 744, "height": 765}],
-  "maxDecorSheetDim": {"width": 744, "height": 765},
+  "decorSheetDims": [{"width": 887, "height": 838}],
+  "maxDecorSheetDim": {"width": 887, "height": 838},
   "skin": {
     "d-0": {
       "key": "d-0",

@@ -127,12 +127,12 @@
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
       "type": "group",
-      "expanded": false,
+      "expanded": true,
       "children": [
         {
           "id": "27f2994b-424d-46c3-88a8-7d7f8370091d",
           "name": "obstacle table surface y=0.5 h=0.5",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 62.5, "f": 7.3},
           "type": "rect",
@@ -142,7 +142,7 @@
         {
           "id": "2b7db8c0-2d34-42c3-bdf5-f7aed966ed36",
           "name": "obstacle table surface y=0.5 h=0.5",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 159.5, "f": 7.3},
           "type": "rect",
@@ -154,15 +154,35 @@
           "name": "obstacle sink surface y=0.8 h=0.8",
           "locked": false,
           "visible": true,
-          "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 119.3, "f": 155.3},
+          "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 119.5, "f": 155.5},
           "type": "rect",
-          "baseRect": {"width": 64, "height": 26.4},
-          "cssTransform": "matrix(1, 0, 0, 1, 119.3, 155.3)"
+          "baseRect": {"width": 20.5, "height": 26.4},
+          "cssTransform": "matrix(1, 0, 0, 1, 119.5, 155.5)"
+        },
+        {
+          "id": "6a7bcbf5-0a56-4aff-84f1-0243afc293f4",
+          "name": "obstacle sink basin y=0.8 h=0.8",
+          "locked": false,
+          "visible": true,
+          "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 140, "f": 155.5},
+          "type": "rect",
+          "baseRect": {"width": 20.5, "height": 26.4},
+          "cssTransform": "matrix(1, 0, 0, 1, 140, 155.5)"
+        },
+        {
+          "id": "5aaa2d38-daca-4015-8d54-4e168a8cdc49",
+          "name": "obstacle sink surface y=0.8 h=0.8",
+          "locked": false,
+          "visible": true,
+          "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 160, "f": 155.5},
+          "type": "rect",
+          "baseRect": {"width": 20.5, "height": 26.4},
+          "cssTransform": "matrix(1, 0, 0, 1, 160, 155.5)"
         },
         {
           "id": "bd97b0d3-06d3-472d-993b-58c4af799bfd",
           "name": "obstacle table surface y=0.7",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": -1.5, "f": 209.3},
           "type": "rect",
@@ -172,7 +192,7 @@
         {
           "id": "2897ac36-af4c-4150-bee9-fc628945f8a7",
           "name": "obstacle bed y=0.5 h=0.3",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 83.3, "f": 7.3},
           "type": "rect",

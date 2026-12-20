@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
+  <style>
+    .stage { fill: #e6e6e6; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+    .panel { fill: #20242a; stroke: #3a404a; }
+    .npc { fill: #262a31; stroke: #e6e6e6; stroke-width: 1.5; }
+    .was { fill: none; stroke: #9aa0a6; stroke-width: 1.2; stroke-dasharray: 3 3; }
+    .name { fill: #e6e6e6; font-size: 12px; font-weight: 600; }
+    .note { fill: #9aa0a6; font-size: 12px; }
+    .beam { fill: none; stroke: #ff8a5c; stroke-width: 2.5; }
+    .faint { fill: none; stroke: #ff8a5c; stroke-width: 1.2; stroke-dasharray: 5 4; opacity: 0.6; }
+    .move { fill: none; stroke: #9aa0a6; stroke-width: 1.3; }
+    .spark { stroke: #e6e6e6; stroke-width: 1.6; stroke-linecap: round; }
+    .wall { stroke: #6b717c; stroke-width: 6; stroke-linecap: round; }
+    .door { stroke: #a58be8; stroke-width: 5; stroke-linecap: round; }
+    .ok { fill: #7fd18b; font-size: 12px; font-weight: 600; }
+    .no { fill: #ff8a5c; font-size: 12px; font-weight: 600; }
+  </style>
+  <defs><marker id="step" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker></defs>
+  <rect width="960" height="440" rx="10" fill="#1b1d22"/>
+  <text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">Targeted or not: a shot at someone follows them. One at no one lands at a point. Only the phaser tests on arrival</text>
+
+  <!-- A · targeted -->
+  <rect x="24" y="52" width="296" height="364" rx="10" class="panel"/>
+  <text x="40" y="76" class="stage">TARGETED · red dot pulsing on them</text>
+  <line x1="300" y1="100" x2="300" y2="280" class="wall"/>
+  <circle cx="60" cy="190" r="14" class="npc"/>
+  <text x="60" y="222" class="name" text-anchor="middle">rob</text>
+  <path d="M76 190 H206" class="beam"/>
+  <circle cx="222" cy="190" r="14" class="was"/>
+  <path d="M226 205 L246 236" class="move" marker-end="url(#step)"/>
+  <circle cx="252" cy="250" r="14" class="npc"/>
+  <text x="252" y="282" class="name" text-anchor="middle">kate</text>
+  <g transform="translate(252 250)"><line x1="0" y1="-18" x2="0" y2="-26" class="spark"/><line x1="15" y1="-9" x2="22" y2="-13" class="spark"/><line x1="-15" y1="-9" x2="-22" y2="-13" class="spark"/></g>
+  <text x="40" y="312" class="note">Her outcome is decided as it fires.</text>
+  <text x="40" y="330" class="note">The hit lands on her body part as the</text>
+  <text x="40" y="348" class="note">front arrives, wherever she is by then.</text>
+  <text x="40" y="372" class="note">A ghost or static outcome passes it on,</text>
+  <text x="40" y="390" class="note">to whoever is beyond, then the wall.</text>
+
+  <!-- B · untargeted -->
+  <rect x="332" y="52" width="296" height="364" rx="10" class="panel"/>
+  <text x="348" y="76" class="stage">UNTARGETED · red dot on a wall</text>
+  <line x1="604" y1="100" x2="604" y2="280" class="wall"/>
+  <circle cx="368" cy="190" r="14" class="npc"/>
+  <text x="368" y="222" class="name" text-anchor="middle">rob</text>
+  <path d="M384 190 H598" class="beam"/>
+  <g transform="translate(598 190)"><line x1="-6" y1="-6" x2="-14" y2="-13" class="spark"/><line x1="-8" y1="0" x2="-18" y2="0" class="spark"/><line x1="-6" y1="6" x2="-14" y2="13" class="spark"/></g>
+  <circle cx="490" cy="140" r="14" class="was"/>
+  <path d="M490 156 V182" class="move" marker-end="url(#step)"/>
+  <circle cx="490" cy="196" r="14" class="npc" opacity="0.85"/>
+  <text x="512" y="232" class="name">will</text>
+  <text x="512" y="248" class="no">steps in: not hit</text>
+  <text x="348" y="312" class="note">It lands at the point its cast found.</text>
+  <text x="348" y="330" class="note">No outcome is decided ahead.</text>
+  <text x="348" y="354" class="note">Only a shotgun's side rays, or a bounce</text>
+  <text x="348" y="372" class="note">off a reflecting shield, may meet</text>
+  <text x="348" y="390" class="note">someone, found as it strikes.</text>
+
+  <!-- C · avoidable -->
+  <rect x="640" y="52" width="296" height="364" rx="10" class="panel"/>
+  <text x="656" y="76" class="stage">AVOIDABLE · the phaser, either way</text>
+  <line x1="912" y1="100" x2="912" y2="280" class="wall"/>
+  <line x1="912" y1="170" x2="912" y2="210" class="door"/>
+  <circle cx="676" cy="190" r="14" class="npc"/>
+  <text x="676" y="222" class="name" text-anchor="middle">rob</text>
+  <path d="M692 190 H836" class="beam"/>
+  <path d="M866 190 H906" class="faint"/>
+  <circle cx="770" cy="190" r="14" class="was"/>
+  <path d="M770 206 V236" class="move" marker-end="url(#step)"/>
+  <circle cx="770" cy="250" r="14" class="npc"/>
+  <text x="770" y="282" class="name" text-anchor="middle">kate</text>
+  <text x="770" y="298" class="ok" text-anchor="middle">dodged</text>
+  <circle cx="852" cy="140" r="14" class="was"/>
+  <path d="M852 156 V170" class="move" marker-end="url(#step)"/>
+  <circle cx="852" cy="190" r="14" class="npc"/>
+  <g transform="translate(838 190)"><line x1="-4" y1="-8" x2="-10" y2="-15" class="spark"/><line x1="-6" y1="0" x2="-14" y2="0" class="spark"/><line x1="-4" y1="8" x2="-10" y2="15" class="spark"/></g>
+  <text x="852" y="232" class="name" text-anchor="middle">will</text>
+  <text x="852" y="248" class="no" text-anchor="middle">steps in: hit</text>
+  <text x="900" y="160" class="note" text-anchor="end" font-size="11">door</text>
+  <text x="656" y="324" class="note">Whoever could reach the line in time is</text>
+  <text x="656" y="342" class="note">tested as the front reaches them, its</text>
+  <text x="656" y="360" class="note">target too. Hit, it stops there.</text>
+  <text x="656" y="384" class="note">Doors on its line are tested as it gets</text>
+  <text x="656" y="402" class="note">there: shut, it stops. Opened, it goes on.</text>
+</svg>

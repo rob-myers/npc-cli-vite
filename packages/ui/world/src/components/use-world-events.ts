@@ -19,6 +19,7 @@ import {
 import type { AStarSearchResult } from "../pathfinding/AStar";
 import { bodyOf, type CorpseBody } from "../service/corpse-body";
 import { pipelinesSettled } from "../service/defer-pipelines";
+import { type GunKind, gunKinds, isGunKind } from "../service/gun-model";
 import { helper } from "../service/helper";
 import { probeWebRtcWhenIdle } from "../service/net-signaling";
 import { rayPolyline, raysDebug, type ShownRay } from "../service/rays-overlay";
@@ -30,12 +31,15 @@ import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
 import * as npcAttack from "./npc-attack";
+import { saveWound } from "./npc-clutch";
+import { fells, withDeath } from "./npc-fall";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
 import * as npcMorph from "./npc-morph";
 import * as npcPortal from "./npc-portal";
 import * as npcReach from "./npc-reach";
 import * as npcShove from "./npc-shove";
+import { shotOffSeat } from "./npc-spring-up";
 import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
 import type { State as WorldState } from "./World";
@@ -44,7 +48,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
   const state = useStateRef(
     (): State => ({
       bootedAt: 0,
-      carried: structuredClone(persisted.getWorldStore(w.key).read().carried), // the default is shared
+      carried: persisted.readCarried(w.key),
       changingMap: false,
       handling: new Set(),
       reachedRight: new Set(),
@@ -61,6 +65,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       keyedStep: new Map(),
       litRooms: new Map(),
       movesBegun: new WeakMap(),
+      moving: new Set(),
       pendingMoves: new WeakMap(),
       pausedMoves: new Map(),
       timers: new Set(),
@@ -216,50 +221,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           listener(e, w);
         }
       },
-      dropItem(npcKey, name) {
-        const had = state.carried[npcKey];
-        if (had === undefined) return false;
-        if (name === "psi") {
-          if (had.psi !== true) return false;
-          delete had.psi;
-          state.setPsi(false, npcKey);
-          state.onCarriedChange(npcKey);
-          return true;
-        }
-        const def = had.items.find((def) => def.key === name || def.meta?.item === name);
-        const npc = w.n?.[npcKey];
-        if (def === undefined || npc === undefined) return false;
-        // onto a surface in reach — else a point goes on the floor, unless sat or lain: those are not on it
-        let spot = state.getDropSpot(npcKey, def);
-        if (spot === null && def.type !== "quad" && w.npc.npcToDoable[npcKey] == null) {
-          // where their hand comes down, so it is taken up again from where they stand — else at their feet
-          const { x, y } = npc.point;
-          const ry = npc.rotation.y;
-          const ahead = {
-            x: x - Math.sin(ry) * inventoryConfig.standOff,
-            y: y - Math.cos(ry) * inventoryConfig.standOff,
-          };
-          spot = { ...(w.npc.getClosestPoly(ahead, 0.1).success === true ? ahead : { x, y }), y3d: 0 };
-        }
-        if (spot === null) return false;
-        state.handle(npcKey, async () => {
-          /** Out of the hand it is in */
-          const gun = def.meta?.item === "phaser";
-          const put = () => {
-            const items = state.carried[npcKey]?.items ?? [];
-            const index = items.indexOf(def);
-            if (index === -1) return; // gone meanwhile
-            items.splice(index, 1);
-            w.decor.create(state.getItemDefAt(def, spot));
-            state.onCarriedChange(npcKey);
-            const kind = String(def.meta?.item);
-            w.events.next({ key: "item-handled", npcKey, kind, taken: false, floor: spot.y3d === 0 });
-          };
-          /** Its top, as it is taken from: so the arm goes out the same either way */
-          const top = { ...spot, y3d: spot.y3d + (Number(def.meta?.h) || 0) };
-          await state.reachFor(npc, "drop", top, put, gun === true ? "right" : undefined);
-        });
-        return true;
+      dropItem(npcKey, name, at) {
+        return itemDrop.dropItem(w, npcKey, name, at);
       },
       findPathAsync(srcGrKey, dstGrKey, opts) {
         return w.gmRoomGraph.findPathAsync(srcGrKey, dstGrKey, {
@@ -276,11 +239,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const doors = state.npcToDoors[npcKey];
         if (doors === undefined) return;
         delete state.npcToDoors[npcKey];
-        const gdKeys = new Set(doors.nearby);
+        const gdKeys = new Set([...doors.nearby, ...doors.lying]);
         if (doors.inside !== null) gdKeys.add(doors.inside);
         for (const gdKey of gdKeys) {
           state.doorToNpcs[gdKey]?.nearby.delete(npcKey);
           state.doorToNpcs[gdKey]?.inside.delete(npcKey);
+          state.doorToNpcs[gdKey]?.lying.delete(npcKey);
           if (w.door.byKey[gdKey]?.open === true) state.tryCloseDoor(gdKey);
         }
       },
@@ -332,14 +296,18 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         await state.stepOff(npc, aheadOf(npc, 1)).finally(() => state.countPendingMoves(npc, -1));
       },
       giveItem(npcKey, name, extra) {
-        const had = (state.carried[npcKey] ??= { items: [] });
         if (name === "psi") {
-          had.psi = true;
+          (state.carried[npcKey] ??= { items: [] }).psi = true;
         } else {
-          if (state.hasRoomFor(npcKey, name) === false) return false;
+          /** No room for this gun, a new kind: the one in hand is put down for it */
+          const swap = isGunKind(name) && !state.hasItem(npcKey, name) ? state.swapsFor(npcKey, name) : undefined;
+          if (swap === undefined && state.hasRoomFor(npcKey, name) === false) return false;
+          const was = swap === undefined ? null : itemDrop.dropForSwap(w, npcKey, swap);
+          const had = (state.carried[npcKey] ??= { items: [] }); // after the drop, which may have cleared it
           let key = `${name}-0`;
           for (let i = 1; had.items.some((def) => def.key === key); i++) key = `${name}-${i}`;
           had.items.push(persisted.createItemDef(name, key, extra));
+          if (was !== null) itemDrop.drawInPlace(w, npcKey, key, was);
         }
         state.onCarriedChange(npcKey);
         return true;
@@ -348,6 +316,17 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (state.handling.has(npcKey)) return; // one thing at a time
         state.handling.add(npcKey);
         void run().finally(() => state.handling.delete(npcKey));
+      },
+      gunOf(npcKey) {
+        const had = state.carried[npcKey];
+        // read each frame: no array made
+        return had?.items.find((def) => def.key === had.hand && isGunDef(def)) ?? had?.items.find(isGunDef);
+      },
+      gunsOf(npcKey) {
+        const guns = state.carried[npcKey]?.items.filter(isGunDef) ?? [];
+        return guns.sort(
+          (a, b) => gunKinds.indexOf(a.meta?.item as GunKind) - gunKinds.indexOf(b.meta?.item as GunKind),
+        );
       },
       hasItem(npcKey, name) {
         const had = state.carried[npcKey];
@@ -361,8 +340,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       hasRoomFor(npcKey, kind) {
         const items = state.carried[npcKey]?.items ?? [];
-        if (kind === "phaser") return items.every((def) => def.meta?.item !== "phaser");
-        return items.filter((def) => def.meta?.item !== "phaser").length < inventoryConfig.maxCarried;
+        if (kind === "ammo") return true; // spare, apart from items
+        if (isGunKind(kind)) {
+          const guns = state.gunsOf(npcKey); // under their limit, and never two of a kind
+          return guns.length < (w.n?.[npcKey]?.maxWeapons ?? 1) && guns.every((def) => def.meta?.item !== kind);
+        }
+        return items.filter((def) => isGunKind(def.meta?.item) === false).length < inventoryConfig.maxCarried;
       },
       isPsiRaised(npcKey = w.player.key) {
         const arm = w.n?.[npcKey]?.anim.upperLeft;
@@ -425,7 +408,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
 
           // doable overrides navigable
           if (doResult.type !== "none") {
-            return state.moveOntoDoable(npc, dst, doResult, fades, opts);
+            return await state.moveOntoDoable(npc, dst, doResult, fades, opts); // pending till on it
           }
           if (result.success === false) {
             throw Error("not navigable");
@@ -662,7 +645,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       onCarriedChange(npcKey) {
         const had = state.carried[npcKey];
-        if (had !== undefined && had.items.length === 0 && had.psi !== true) delete state.carried[npcKey];
+        const spare = Object.values(had?.ammo ?? {}).some((count) => count > 0);
+        if (had !== undefined && had.items.length === 0 && had.psi !== true && !spare) delete state.carried[npcKey];
         state.persistCarried();
         w.hud?.update();
         w.events.next({ key: "carried", npcKey });
@@ -710,7 +694,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.npcBrightness = persisted.getSiteStore().read().npcBrightnessByTheme[w.themeKey] ?? npcs.brightness;
         w.npc?.setBrightness(w.npcBrightness);
         for (const npc of Object.values(w.n ?? {})) npc.drawLabel(); // their colour is the theme's
-        w.phasers?.syncTheme();
+        w.guns?.syncTheme();
         w.shields?.syncTheme();
         w.floor.setFadedTint(post.fadedFloorTint);
         w.obs.setFadedTint(post.fadedObstacleTint);
@@ -738,8 +722,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (!door) return; // onchange map
 
         const path = e.type === "nearby" ? npc.getCornersPath() : null;
+        /** Falling, their body is to lie across it — see `markDoorways` */
+        const lying = state.npcToDoors[e.npcKey]?.lying.has(e.meta.gdKey) === true;
         // nearby with no path, e.g. just spawned, only an auto door opens for them
-        if (e.type === "inside" || (e.type === "nearby" && (path !== null || door.auto === true))) {
+        if (e.type === "inside" || (e.type === "nearby" && (path !== null || door.auto === true || lying))) {
           state.toggleDoor(e.meta.gdKey, {
             open: true,
             npcKey: e.npcKey,
@@ -802,6 +788,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
           case "removed-npcs": {
             for (const npcKey of e.npcKeys) {
+              state.moving.delete(npcKey);
               const gmRoomId = w.npc.npcToRoom.get(npcKey);
               if (gmRoomId !== undefined) {
                 w.npc.npcToRoom.delete(npcKey);
@@ -865,7 +852,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             /** A right click, or a long press on touch */
             const contextPress = e.rightDown === true || (w.touchDevice && e.longDown === true);
             /** A press held whilst armed, on touch: a finger readying the phaser — see `onFireTouch` */
-            const firing = w.touchDevice && w.phasers?.isArmed(w.player.key) === true;
+            const firing = w.touchDevice && w.guns?.isArmed(w.player.key) === true;
             // one of ours opens a menu on an npc, decor or door
             const menu =
               contextPress &&
@@ -897,9 +884,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             state.syncFadeRooms();
             break;
           }
-          case "phasers":
-          case "phaser-fired":
-          case "phaser-struck":
+          case "guns":
+          case "gun-fired":
+          case "gun-empty":
+          case "gun-struck":
             break;
           case "update-faded-rooms":
             if (w.view.roomOutline === true) {
@@ -952,18 +940,33 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         switch (e.key) {
           case "enter-collider": {
             if (e.type === "nearby") {
-              (state.doorToNpcs[e.meta.gdKey] ??= { inside: new Set(), nearby: new Set() }).nearby.add(npc.key);
-              (state.npcToDoors[e.npcKey] ??= { inside: null, nearby: new Set() }).nearby.add(e.meta.gdKey);
+              (state.doorToNpcs[e.meta.gdKey] ??= {
+                inside: new Set(),
+                nearby: new Set(),
+                lying: new Set(),
+              }).nearby.add(npc.key);
+              (state.npcToDoors[e.npcKey] ??= { inside: null, nearby: new Set(), lying: new Set() }).nearby.add(
+                e.meta.gdKey,
+              );
               if ((npc.heightScale ?? 1) > doorwayDuck.heightScale) state.doorwayWatched.add(npc.key);
             }
             if (e.type === "inside") {
-              (state.doorToNpcs[e.meta.gdKey] ??= { inside: new Set(), nearby: new Set() }).inside.add(npc.key);
-              (state.npcToDoors[e.npcKey] ??= { inside: null, nearby: new Set() }).inside = e.meta.gdKey;
+              (state.doorToNpcs[e.meta.gdKey] ??= {
+                inside: new Set(),
+                nearby: new Set(),
+                lying: new Set(),
+              }).inside.add(npc.key);
+              (state.npcToDoors[e.npcKey] ??= { inside: null, nearby: new Set(), lying: new Set() }).inside =
+                e.meta.gdKey;
               state.trackDoorway(npc.key, e.meta.gdKey);
             }
-            // a corpse's own body lies on its sensor
-            if (typeof e.meta.corpse === "string" && e.meta.corpse !== npc.key) {
-              npc.anim.overBody?.on.add(e.meta.corpse);
+            // over a corpse, not their own body, or an item on the floor
+            const over = npc.anim.overBody;
+            const corpse = typeof e.meta.corpse === "string" && e.meta.corpse !== npc.key ? e.meta.corpse : null;
+            const item = typeof e.meta.item === "string" ? e.meta.item : null;
+            if (over !== undefined && (corpse !== null || item !== null)) {
+              if (corpse !== null) over.on.add(corpse);
+              if (item !== null) (over.items ??= new Set()).add(item);
               if (npc.anim.moving !== true) npc.anim.liftOverBody?.(); // a walker eases up instead
             }
 
@@ -1002,6 +1005,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               if (state.insideDoorways.get(npc.key)?.gdKey === e.meta.gdKey) state.insideDoorways.delete(npc.key);
             }
             if (typeof e.meta.corpse === "string") npc.anim.overBody?.on.delete(e.meta.corpse);
+            if (typeof e.meta.item === "string") npc.anim.overBody?.items?.delete(e.meta.item);
 
             state.onExitCollider(e, npc);
             break;
@@ -1036,7 +1040,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-overlap":
             state.shuffleClear(e.npcKey, e.otherKey);
             break;
+          case "stopped-moving":
+            state.moving.delete(e.npcKey);
+            break;
           case "started-moving": {
+            state.moving.add(e.npcKey);
             const nearbyGdKeys = state.npcToDoors[e.npcKey]?.nearby ?? noDoors;
             const npcIntention = nearbyGdKeys.size > 0 ? npc.getCornersPath() : null;
             for (const gdKey of nearbyGdKeys) {
@@ -1049,11 +1057,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             break;
           }
           case "npc-pre-do":
-            if (w.phasers?.isArmed(e.npcKey)) w.phasers.disarm(e.npcKey);
+            if (w.guns?.isArmed(e.npcKey)) w.guns.disarm(e.npcKey);
             if (w.player.is(e.npcKey)) w.player.setDoing(true);
             break;
           case "npc-do":
-            if (e.decorKey !== null && w.phasers?.isArmed(e.npcKey)) w.phasers.disarm(e.npcKey);
+            if (e.decorKey !== null && w.guns?.isArmed(e.npcKey)) w.guns.disarm(e.npcKey);
             if (w.player.is(e.npcKey)) w.player.setDoing(false);
             break;
           case "enter-doorway":
@@ -1070,10 +1078,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-posed":
           case "corpse-stepped":
           case "npc-fell":
+          case "npc-sparked":
           case "npc-hit":
           case "npc-hurt":
           case "npc-shot":
           case "npc-shoved":
+          case "npc-woke":
           case "npc-engulfed":
           case "npc-masked":
           case "npc-cured":
@@ -1083,13 +1093,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "npc-pocketed":
           case "entered-portal":
           case "exited-portal":
-          case "phaser-stowed":
-          case "psi-action":
+          case "gun-stowed":
+          case "gun-reload":
           case "sidestep":
           case "speech":
           case "speech-heard":
           case "speech-repeat":
-          case "stopped-moving":
           case "talk-ask":
           case "talk-bye":
           case "talk-choose":
@@ -1143,7 +1152,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       persistCarried() {
         if (w.client === true) return;
-        persisted.getWorldStore(w.key).patch({ carried: structuredClone(state.carried) });
+        persisted.getWorldStore(w.key).patch({ carried: state.carried }); // serialised by the debounced write
       },
       persistDecor() {
         if (w.client === true) return; // mirrors must never clobber our own save
@@ -1168,18 +1177,21 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               lit: npc.lit === true ? true : undefined,
               access: state.getHeldDoors(npc.key),
               dead: npc.anim.dead === true ? npc.anim.hurt?.key : undefined,
-              phaser: state.phaserStateOf(npc.key),
+              drawn: state.gunDrawnOf(npc.key),
               crouch: npc.anim.dead === true ? undefined : ([undefined, "half", "full"] as const)[npc.anim.crouchLevel],
               skinRemap: npc.skinRemap || undefined,
               clips: npc.clipsFrom ?? undefined,
               fx: npc.fx,
+              wounded: npc.anim.wounded ? saveWound(npc.anim.clutch) : undefined,
             })),
           },
         });
       },
-      phaserStateOf(npcKey) {
-        if (w.phasers === null || state.hasItem(npcKey, "phaser") === false) return undefined;
-        return w.phasers.isArmed(npcKey) ? "armed" : w.phasers.stowed.has(npcKey) ? "stowed" : "disarmed";
+      gunDrawnOf(npcKey) {
+        const kind = state.gunOf(npcKey)?.meta?.item;
+        if (w.guns === null || isGunKind(kind) === false) return undefined;
+        const gunState = w.guns.isArmed(npcKey) ? "armed" : w.guns.stowed.has(npcKey) ? "stowed" : "disarmed";
+        return { kind, state: gunState };
       },
       postNpcTick() {
         if (state.timers.size > 0) {
@@ -1200,7 +1212,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.breaths?.onTick();
         w.npcGhost?.onTick();
         w.npcArmour?.onTick();
-        w.phasers?.onTick();
+        w.guns?.onTick();
         w.shields?.onTick();
         w.portals?.onTick();
         w.player?.aimAtPointer();
@@ -1479,25 +1491,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
         const npcs = saved?.npcs ?? [];
-        for (const {
-          key,
-          at,
-          angle,
-          skinKey,
-          decorKey,
-          lit,
-          access,
-          dead,
-          phaser,
-          crouch,
-          skinRemap,
-          clips,
-          fx,
-        } of npcs) {
+        for (const npc of npcs) {
+          const { key, at, angle, skinKey, decorKey, lit, access, dead, crouch, skinRemap, clips, fx, wounded } = npc;
           if (key === w.player.key || w.n[key] !== undefined) {
             continue;
           }
-          if (phaser === "stowed") w.phasers?.stowed.add(key); // before they spawn, so no gun shows
+          const gunState = persisted.drawnStateOf(npc);
+          if (gunState === "stowed") w.guns?.stowed.add(key); // before they spawn, so no gun shows
           try {
             // the decor meta re-establishes what they were doing e.g. sitting
             await w.npc.spawn({
@@ -1511,11 +1511,12 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             const spawned = w.npc.npc[key];
             if (lit === true && spawned !== undefined) state.setNpcLit(spawned, true);
             if (crouch !== undefined) spawned?.anim.setCrouch(crouch === "full" ? 2 : 1, true);
-            if (phaser === "armed") w.phasers?.arm(key, { snap: true });
+            if (gunState === "armed") w.guns?.arm(key, { snap: true });
             state.restoreAccess({ key, access });
             if (skinRemap !== undefined) spawned?.remapSkin(skinRemap);
             if (clips !== undefined) spawned?.setClipsOf(clips);
             if (fx !== undefined) spawned?.setFx(fx.kind, fx.amount);
+            if (wounded !== undefined && dead === undefined) spawned?.anim.setWounded(wounded);
           } catch (e) {
             warn(`${key}: could not restore`, e); // e.g. no longer placable
           }
@@ -1539,7 +1540,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const index = items.findIndex((def) => def.meta?.item === name);
         if (index === -1) return false;
         items.splice(index, 1);
-        if (name === "phaser") w.phasers?.disarm(npcKey);
+        if (isGunKind(name)) w.guns?.disarm(npcKey);
         state.onCarriedChange(npcKey);
         return true;
       },
@@ -1582,6 +1583,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.view?.update(); // hides "compiling shaders"
         void probeWebRtcWhenIdle().then(() => w.menu.update?.()); // its peers would stall the boot
       },
+      setHand(npcKey, decorKey) {
+        const had = state.carried[npcKey];
+        if (had === undefined || state.gunsOf(npcKey).some((def) => def.key === decorKey) === false) return false;
+        had.hand = decorKey;
+        state.onCarriedChange(npcKey);
+        return true;
+      },
       setNpcLit(npc, next = npc.lit === false) {
         if (npc.key === w.player.key) {
           return;
@@ -1596,7 +1604,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         for (const npcKey of npcKeys) {
           const anim = w.n?.[npcKey]?.anim;
           if (anim === undefined || active === state.isPsiRaised(npcKey)) continue;
-          if (active === false) w.npcFocus?.unfocus(npcKey);
           anim.setBreathing(active);
           anim.setUpper(active ? "psi" : null, { side: "left", past: true, onHead: true });
         }
@@ -1780,6 +1787,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (npc.key !== w.player.key) return void state.removeNpcs(npc.key);
         void w.player.restoreFromSpawnPoint().then((ok) => ok || w.player.spawnSomewhere());
       },
+      swapsFor(npcKey, kind) {
+        const gun = isGunKind(kind) && state.hasRoomFor(npcKey, kind) === false ? state.gunOf(npcKey) : undefined;
+        // never for a second of a kind
+        return state.gunsOf(npcKey).some((def) => def !== gun && def.meta?.item === kind) ? undefined : gun;
+      },
       syncDoorsState() {
         for (const gdKey of Object.keys(state.doorOpen) as Geomorph.GmDoorKey[]) {
           if (w.d[gdKey] === undefined) delete state.doorOpen[gdKey];
@@ -1894,52 +1906,21 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       async takeHit(npcKey, part, impact) {
         const npc = w.n[npcKey];
         if (npc === undefined || npc.anim.staggering === true) return; // killed already
+        // as it is now: the shooter may reuse its vectors before the awaits below end
+        impact = impact && { ...impact, at: impact.at.clone(), from: impact.from.clone() };
+        impact = await shotOffSeat(w, npc, part, impact);
+        if (w.n[npcKey] !== npc) return; // removed as they sprang off their seat
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
-        // put down stood on a corpse, they are knocked off it — see `knockOff`
-        if (impact?.outcome === "down" && part !== null && npcShove.knockOff(w, npc, part, dir)) return;
-        const clip = impact?.outcome === "kill" ? npc.anim.hitClipFor(part, impact.outcome, dir) : null;
-        const to = npc.anim.staggerSpot(clip, dir)?.at;
-        const from = npc.position.clone();
-        const ry = npc.rotation.y;
-        /** Ahead of them, the fall slides them there instead, hidden by its stumble — see `anim.fitDeath` */
-        const behind = to !== undefined && (to.x - from.x) * -Math.sin(ry) + (to.y - from.z) * -Math.cos(ry) < 0;
-        let hit = impact;
-        if (to !== undefined && behind && impact !== undefined) {
-          npc.anim.staggering = true;
-          await state.move({ npcKey, to, backwards: true }).catch(() => {}); // stopped short, they fall where they are
-          npc.anim.staggering = false;
-          if (w.n[npcKey] !== npc) return; // removed meanwhile
-          const moved = npc.position.clone().sub(from);
-          hit = { ...impact, at: impact.at.clone().add(moved), from: impact.from.clone().add(moved) };
-        }
+        const hit = fells(impact?.outcome) ? await withDeath(npc.anim, part, impact) : impact;
+        if (hit === null) return; // removed as they staggered
         w.npc.hit(npcKey, part, hit);
+        // off a seat, it already knocked them back
+        if ((hit?.outcome === "hit" || hit?.outcome === "wounded") && dir && hit.push && hit.flinched !== true)
+          void npcShove.staggerFromShot(w, npc, dir, hit.push, hit.by ?? npcKey);
         state.makeWayFor(npc);
       },
       takeItem(npcKey, decorKey) {
-        const def = w.decor.runtime.defByKey[decorKey];
-        const kind = def?.meta?.item as ItemKind;
-        const npc = w.n?.[npcKey];
-        if (def === undefined || npc === undefined || inventoryConfig.kinds.includes(kind) === false) return false;
-        if (def.type !== "quad" && def.type !== "point") return false;
-        if (state.hasRoomFor(npcKey, kind) === false) {
-          if (npcKey === w.player.key) w.hud?.say(kind === "phaser" ? "already have one" : "inventory full");
-          return false;
-        }
-        const { bounds, meta } = w.decor.runtime.byKey[decorKey];
-        const room = w.npc.npcToRoom.get(npcKey);
-        if (room?.gmId !== meta.gmId || room?.roomId !== meta.roomId) return false; // not through a wall
-        const at = { ...bounds.center, y3d: Number(def.y3d) || 0 };
-        state.handle(npcKey, () =>
-          state.reachFor(npc, "pick_up", at, () => {
-            // still there, and still room for it
-            if (w.decor.runtime.defByKey[decorKey] !== def || state.hasRoomFor(npcKey, kind) === false) return;
-            (state.carried[npcKey] ??= { items: [] }).items.push(structuredClone(def));
-            w.decor.remove(decorKey);
-            state.onCarriedChange(npcKey);
-            w.events.next({ key: "item-handled", npcKey, kind, taken: true, floor: at.y3d === 0 });
-          }),
-        );
-        return true;
+        return itemDrop.takeItem(w, npcKey, decorKey);
       },
       async testTargetUnreachable(npc, dstGrId = npc.last.dstGrId) {
         const grId = w.npc.npcToRoom.get(npc.key) ?? null;
@@ -1987,6 +1968,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         }
         // clear if closed or no npc "inside" collider
         opts.clear ??= door.open === false || !(state.doorToNpcs[gdKey]?.inside.size > 0);
+        if (door.open === true && state.doorToNpcs[gdKey]?.lying.size > 0) opts.clear = false; // never shut on a fallen body
 
         // patched navcat to use 4 corners to ensure path intersects door
         // 🚧 maybe unnecessary now we use `door.innerSegs`
@@ -2113,9 +2095,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       walkersIn(grKey) {
         const room = w.gmRoomGraph.getNode(grKey);
         if (room?.type !== "room") return new Set();
-        /** Those on its floor, or at a doable tagged `as-walker`, e.g. a shower. Others at a doable are held still */
+        /** The living on its floor, or at a doable tagged `as-walker`, e.g. a shower. Others at a doable are held still */
         const walkers = new Set(
-          w.npc.near.inRooms([room]).flatMap(({ key }) => {
+          w.npc.near.inRooms([room]).flatMap(({ key, anim }) => {
+            if (anim.dead) return [];
             const decorKey = w.npc.npcToDoable[key];
             return decorKey == null || w.decor.byKey[decorKey]?.meta["as-walker"] === true ? [key] : [];
           }),
@@ -2155,8 +2138,11 @@ export type State = {
   unchainKey(npcKey: string, gdKey: Geomorph.GmDoorKey): boolean;
   /** By npcKey, what each has — persisted per World, so it goes with them between maps. See `docs/inventory.md` */
   carried: Record<string, persisted.Carried>;
-  /** Starts putting an item of theirs (by its key, or the first of a kind) down, a drawn phaser put away first — or revokes `psi`. `false` with no surface in reach that it fits, bar a point which may lie at their feet */
-  dropItem(npcKey: string, name: string): boolean;
+  /**
+   * Starts putting an item of theirs (by its key, or the first of a kind) down, or revokes `psi`. `false` with nowhere it fits.
+   * Given `at`, it is let go of at once, on the floor nearest there
+   */
+  dropItem(npcKey: string, name: string, at?: Geom.VectJson & { lie?: number }): boolean;
   /** `npcKey` pulls `at`, sat or lying, off onto the floor, stumbling to their feet — see `npc-attack` */
   pull(opts: JshCli.PullOpts): Promise<void>;
   /** `npcKey` walks into a portal and down the corridor beyond — see `npc-portal` */
@@ -2190,6 +2176,12 @@ export type State = {
   /** Revokes `psi`, or takes an item of theirs away outright, never put down — `false` if they have none */
   revokeItem(npcKey: string, name: "psi" | ItemKind): boolean;
   hasItem(npcKey: string, name: "psi" | ItemKind): boolean;
+  /** The gun in their hand, else their first, if any: its item's def */
+  gunOf(npcKey: string): undefined | Geomorph.DecorDef;
+  /** Every gun they carry, weakest first (`gunKinds`) */
+  gunsOf(npcKey: string): Geomorph.DecorDef[];
+  /** Puts the gun `decorKey` of theirs in hand, as is: see `w.guns.choose` — `false` if they have none */
+  setHand(npcKey: string, decorKey: string): boolean;
   /** A new move's id, counting `npc`'s moves begun, for `moveOverridden` */
   getMoveId(npc: Npc): number;
   /** They shake their head, as a full room is not to be entered. Then the error to throw */
@@ -2202,7 +2194,7 @@ export type State = {
   setPsi(active: boolean, ...npcKeys: string[]): void;
   /** Whether their hand is at their temple. The player's, by default */
   isPsiRaised(npcKey?: string): boolean;
-  /** One phaser, and `inventoryConfig.maxCarried` of the rest */
+  /** Their skin's `maxWeapons` guns, and `inventoryConfig.maxCarried` of the rest */
   hasRoomFor(npcKey: string, kind: ItemKind): boolean;
   onCarriedChange(npcKey: string): void;
   persistCarried(): void;
@@ -2210,10 +2202,12 @@ export type State = {
   restoreAccess(saved: Pick<persisted.PersistedNpc, "key" | "access">): void;
   /** Gives or takes a door's key — the one way to write `npcToAccess`, so the bar hears */
   setAccess(npcKey: string, gdKey: Geomorph.GmDoorKey, held: boolean): void;
-  /** A phaser's hit. Killed stood with no room to fall, they stagger to where there is, then fall — see `anim.staggerSpot` */
+  /** A phaser's hit. Killed stood with no room to fall, they stagger to where there is, then fall — see `withDeath` */
   takeHit(...args: Parameters<import("./NPCs").State["hit"]>): Promise<void>;
   /** Starts taking a runtime decor with `meta.item` off the map — `false` if it is no item, in another room, or they have no room */
   takeItem(npcKey: string, decorKey: string): boolean;
+  /** At their limit of guns, the gun in hand they would put down to take one of `kind` */
+  swapsFor(npcKey: string, kind: string): undefined | Geomorph.DecorDef;
   /** Lays a palm on the face of `at`, stood, sat or lying, harmlessly — see `npc-touch-face` */
   touchFace(opts: JshCli.TouchOpts): Promise<void>;
   /** Set by `onChangeMap`, consumed by `onBootstrapMap`: this map is not the page's first */
@@ -2224,12 +2218,22 @@ export type State = {
   setBooted(): void;
   /** Doable to the npc using it or null */
   doorOpen: { [gmDoorKey: Geomorph.GmDoorKey]: boolean | undefined };
-  doorToNpcs: { [gmDoorKey: Geomorph.GmDoorKey]: { nearby: Set<string>; inside: Set<string> } };
+  /** Who is near each door, in its doorway, or lies across it fallen — see `markDoorways` */
+  doorToNpcs: {
+    [gmDoorKey: Geomorph.GmDoorKey]: { nearby: Set<string>; inside: Set<string>; lying: Set<string> };
+  };
   externalNpcs: Set<string>;
   npcToAccess: { [npcKey: string]: { [gdKey: string]: boolean } };
   /** Npcs whose skin's `allAccess` meta opens any door bar a sealed one, e.g. scp-096 */
   npcAllAccess: Set<string>;
-  npcToDoors: { [npcKey: string]: { inside: null | Geomorph.GmDoorKey; nearby: Set<Geomorph.GmDoorKey> } };
+  /** The doors each npc is near, in the doorway of, or lies across fallen — see `markDoorways` */
+  npcToDoors: {
+    [npcKey: string]: {
+      inside: null | Geomorph.GmDoorKey;
+      nearby: Set<Geomorph.GmDoorKey>;
+      lying: Set<Geomorph.GmDoorKey>;
+    };
+  };
   /** Takes them off every door's lists, as their exit colliders would, and lets those doors close */
   forgetNpcAtDoors(npcKey: string): void;
   /** How skin `skinKey` looks, for an npc to `morph` into. No npc need wear it — see `npc-morph` */
@@ -2250,6 +2254,8 @@ export type State = {
    * Not `last.dst`, which `moveOntoDoable` points back at the doable whilst it walks them beside it
    */
   movesBegun: WeakMap<Npc, number>;
+  /** Those moving, by npcKey, as `started-moving` and `stopped-moving` go out: so none need look through every npc */
+  moving: Set<string>;
   /**
    * Each npc's count of unsettled `move`s. A move onto a doable counts its walk up to it too.
    * A move outlasts `isMoving()`, e.g. through a fade or a look.
@@ -2483,8 +2489,8 @@ export type State = {
   persistDecor(): void;
   /** Persist every npc for `w.mapKey`, so `restoreNpcs` can bring them back */
   persistNpcs(): void;
-  /** Their phaser as saved, if they carry one */
-  phaserStateOf(npcKey: string): undefined | NonNullable<persisted.PersistedNpc["phaser"]>;
+  /** Their gun as saved, if they carry one */
+  gunDrawnOf(npcKey: string): undefined | NonNullable<persisted.PersistedNpc["drawn"]>;
   /** Recreate the runtime decor persisted for `w.mapKey` */
   restoreDecor(saved?: null | Geomorph.DecorDef[]): void;
   /** Make runtime decor of this map's layout items not yet made, remove those it lost, and save */
@@ -2610,3 +2616,6 @@ const noDoors: ReadonlySet<Geomorph.GmDoorKey> = new Set();
 
 /** Pipelines settling slower than this were compiled afresh, so the GPU is cold */
 const coldSettleMs = 500;
+
+/** Whether a carried item is a gun */
+const isGunDef = (def: Geomorph.DecorDef) => isGunKind(def.meta?.item);

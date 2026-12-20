@@ -141,7 +141,7 @@ export function unpocket(w: UseStateRef<WorldState>, npc: Npc) {
  * Sent elsewhere meanwhile, `false`. A pause throws, so it goes on once resumed
  */
 async function walkUp(w: UseStateRef<WorldState>, npc: Npc, portal: Portal, signal?: AbortSignal) {
-  w.phasers?.stow(npc.key); // as they walk up, so no gun goes through the wall
+  w.guns?.stow(npc.key); // as they walk up, so no gun goes through the wall
   const edge = edgeOf(w, portal);
   /** Sent elsewhere meanwhile, which ends it. Stopped a little short, they go on in */
   const movedOn = () => npc.distanceTo(edge) > pocketConfig.shortBy || npc.isMoving();

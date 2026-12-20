@@ -307,6 +307,10 @@ export default function Doors() {
         if (attr) attr.needsUpdate = true;
         w.navWorker.post({ type: "set-door-ratios", ratios } satisfies WW.MsgToNavWorker, "fast");
       },
+      openHeld() {
+        const open = getWorldMapStore(w.key, w.mapKey).read().doorsHeldOpen ?? [];
+        for (const door of Object.values(state.byKey)) if (door.held && open.includes(door.gdKey)) state.snapOpen(door);
+      },
       setRatios(ratios) {
         for (const [gdKey, ratio] of Object.entries(ratios)) {
           const door = state.byKey[gdKey as Geomorph.GmDoorKey];
@@ -438,13 +442,14 @@ export default function Doors() {
         // sealed doors are always locked, so they'd only bloat it
         const doorLocks = Object.values(state.byKey).flatMap((d) => (d.sealed === false && d.locked ? d.gdKey : []));
         const doorHolds = Object.values(state.byKey).flatMap((d) => (d.held ? d.gdKey : []));
+        const doorsHeldOpen = doorHolds.filter((gdKey) => state.isHeadedOpen(state.byKey[gdKey]));
         const doorFlags: Record<string, DoorFlags> = {};
         for (const door of Object.values(state.byKey)) {
           const map = mapFlagsOf(door);
           if (door.auto !== map.auto) (doorFlags[door.gdKey] ??= {}).auto = door.auto;
           if (door.proximity !== map.proximity) (doorFlags[door.gdKey] ??= {}).proximity = door.proximity;
         }
-        getWorldMapStore(w.key, w.mapKey).patch({ doorLocks, doorHolds, doorFlags });
+        getWorldMapStore(w.key, w.mapKey).patch({ doorLocks, doorHolds, doorsHeldOpen, doorFlags });
       },
       applyLocks(gdKeys, heldKeys = [], flags = {}) {
         const locked = new Set(gdKeys);
@@ -557,6 +562,7 @@ export default function Doors() {
         // Actually open/close door
         const opening = !door.open;
         state.forceDoor(door.gmId, door.doorId, opening);
+        if (door.held) state.persistLocks(); // held, it stays so after a reload
 
         if (opening === true) {
           w.events.next({
@@ -742,6 +748,7 @@ export default function Doors() {
     }
     state.buildByKey();
     state.positionInstances();
+    state.openHeld();
     state.sendToRaycast();
     const labelsKey = `${w.gmsHash} ${w.hash} ${w.themeKey} ${state.lastHmr}`;
     if (labelsKey !== state.labelsKey) {
@@ -839,6 +846,8 @@ export type State = {
   linkPartners: () => void;
   onDoorChanged: (instanceId: number, target: number) => void;
   onTick: (delta: number) => void;
+  /** Snaps open each held door saved open, e.g. after a reload, paused or not */
+  openHeld: () => void;
   positionInstances: () => void;
   /** Sets doors straight to these open ratios, by gdKey, ending any animation or pending close, e.g. for `lockstep` */
   setRatios: (ratios: { [gdKey: string]: number }) => void;

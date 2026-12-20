@@ -62,7 +62,7 @@ act unlink portal-0              # one from all
 - **Pocketed**, `w.e.move` refuses them.
 - **Picked** ones stay so. Their ring fades out and back in as it moves between meshes (`w.rings.refadeSelectRing`). The World emits `entered-portal` and `exited-portal`.
 - **The player's light**, whilst they are in an open portal's pocket, shines from just before its panel (`lightFrom`), so the room stays lit as they pass the wall.
-- **No phaser or breath** within: entering stows the phaser, `w.phasers.arm` refuses them, and `NpcBreath` skips them. Neither is masked by the oval.
+- **No phaser or breath** within: entering stows the phaser, `w.guns.arm` refuses them, and `NpcBreath` skips them. Neither is masked by the oval.
 
 ## Seen through it
 

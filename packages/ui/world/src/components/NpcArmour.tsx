@@ -3,7 +3,7 @@ import { useContext } from "react";
 import * as THREE from "three/webgpu";
 import { armourConfig } from "../const.npc";
 import { type ArmourStreaks, createArmourStreaks, MAX_ARMOUR_STREAKS, streakAttrs } from "../service/armour";
-import { bodyPart } from "../service/phaser-beam";
+import { bodyPart } from "../service/gun-beam";
 import type { Npc } from "./npc";
 import { flinch } from "./npc-flinch";
 import { WorldContext } from "./world-context";
@@ -40,6 +40,19 @@ export default function NpcArmour() {
         if (npc.ignoreHits.has("armour") === false) flinch(npc.anim, part, at, d);
         state.write();
         state.onTick(); // shown at once, even paused
+      },
+      spark(npc, at) {
+        const out = new THREE.Vector3(at.x - npc.position.x, 0, at.z - npc.position.z).normalize();
+        const { spark, sparks } = armourConfig;
+        const streaks: Streak[] = [];
+        for (let i = 0; i < spark.count; i++) {
+          const dir = new THREE.Vector3().randomDirection().multiplyScalar(spark.spread).add(out).normalize();
+          const speed = THREE.MathUtils.lerp(sparks.speed[0], sparks.speed[1], Math.random());
+          streaks.push({ dir, speed, look: [sparks.length, sparks.width, sparks.life, 0] });
+        }
+        state.bursts.push({ npc, at: at.clone(), streaks, startSecs: w.gameTime.now() });
+        state.write();
+        state.onTick();
       },
       onTick() {
         if (state.bursts.length === 0) return; // nearly always
@@ -145,6 +158,8 @@ export type State = {
   flash(npc: Npc, part: null | string, at: THREE.Vector3, from: THREE.Vector3): void;
   /** Now, for their ages: those faded are dropped */
   onTick(): void;
+  /** A few sparks thrown out of `npc` at `at`, e.g. a wounded robot's */
+  spark(npc: Npc, at: THREE.Vector3): void;
   /** Every burst's streaks, sending only those, as one starts or ends */
   write(): void;
 };

@@ -8,7 +8,9 @@
         "skinKey": "chaos-0",
         "muzzleAvoid": "tuck",
         "prefix": "chaos",
-        "noEyes": true
+        "noEyes": true,
+        "maxWeapons": 2,
+        "helmet": true
       },
       "url": "https://namemc.com/skin/73c9ab816d77b3b9",
       "svgPath": "skin/chaos-0.svg"
@@ -21,7 +23,9 @@
         "skinKey": "chaos-1",
         "muzzleAvoid": "tuck",
         "prefix": "chaos",
-        "noEyes": true
+        "noEyes": true,
+        "maxWeapons": 2,
+        "helmet": true
       },
       "url": "https://namemc.com/skin/cffd94eb8cc74d2a",
       "svgPath": "skin/chaos-1.svg"
@@ -34,7 +38,9 @@
         "skinKey": "chaos-2",
         "muzzleAvoid": "tuck",
         "prefix": "chaos",
-        "noEyes": true
+        "noEyes": true,
+        "maxWeapons": 2,
+        "helmet": true
       },
       "url": "https://namemc.com/skin/464a4c7bfdef2f46",
       "svgPath": "skin/chaos-2.svg"
@@ -93,6 +99,7 @@
       "meta": {
         "skinKey": "d-0",
         "prefix": "d",
+        "voice": "female",
         "eyes": {"open": [1, 5, 2, 2], "pupil": [2, 5, 1, 2]}
       },
       "url": "https://namemc.com/skin/786e7e7dd850c2b8",
@@ -143,6 +150,7 @@
       "meta": {
         "skinKey": "d-4",
         "prefix": "d",
+        "voice": "female",
         "eyes": {"open": [1, 6, 2, 1], "pupil": [2, 6, 1, 1]}
       },
       "url": "https://namemc.com/skin/01e468ce1edd3688",
@@ -165,7 +173,12 @@
       "key": "hazmat-0",
       "id": "4e67c4047b3fa115",
       "filename": "hazmat-0--4e67c4047b3fa115.png",
-      "meta": {"skinKey": "hazmat-0", "prefix": "hazmat", "noEyes": true},
+      "meta": {
+        "skinKey": "hazmat-0",
+        "prefix": "hazmat",
+        "noEyes": true,
+        "helmet": true
+      },
       "url": "https://namemc.com/skin/4e67c4047b3fa115",
       "svgPath": "skin/hazmat-0.svg"
     },
@@ -173,7 +186,13 @@
       "key": "hazmat-1",
       "id": "568e754121b16914",
       "filename": "hazmat-1--568e754121b16914.png",
-      "meta": {"skinKey": "hazmat-1", "prefix": "hazmat", "noEyes": true},
+      "meta": {
+        "skinKey": "hazmat-1",
+        "prefix": "hazmat",
+        "noEyes": true,
+        "voice": "female",
+        "helmet": true
+      },
       "url": "https://namemc.com/skin/568e754121b16914",
       "svgPath": "skin/hazmat-1.svg"
     },
@@ -181,7 +200,12 @@
       "key": "hazmat-2",
       "id": "5cd8a924f6737812",
       "filename": "hazmat-2--5cd8a924f6737812.png",
-      "meta": {"skinKey": "hazmat-2", "prefix": "hazmat", "noEyes": true},
+      "meta": {
+        "skinKey": "hazmat-2",
+        "prefix": "hazmat",
+        "noEyes": true,
+        "voice": "female"
+      },
       "url": "https://namemc.com/skin/5cd8a924f6737812",
       "svgPath": "skin/hazmat-2.svg"
     },
@@ -216,6 +240,7 @@
       "meta": {
         "skinKey": "medic-2",
         "prefix": "medic",
+        "voice": "female",
         "eyes": {"open": [1, 5, 2, 2], "pupil": [2, 5, 1, 2]}
       },
       "url": "https://namemc.com/skin/88ecd22f251083c2",
@@ -254,6 +279,7 @@
       "meta": {
         "skinKey": "medic-5",
         "prefix": "medic",
+        "voice": "female",
         "eyes": {"open": [1, 4, 2, 1], "pupil": [2, 4, 1, 1]}
       },
       "url": "https://namemc.com/skin/212b959e126fa575",
@@ -268,7 +294,9 @@
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
         "noEyes": true,
-        "immune": "scp-049"
+        "immune": "scp-049",
+        "maxWeapons": 2,
+        "helmet": true
       },
       "url": "https://namemc.com/skin/543f56fb2b80fc9a",
       "svgPath": "skin/mtf-0.svg"
@@ -282,6 +310,8 @@
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
         "immune": "scp-049",
+        "maxWeapons": 2,
+        "voice": "female",
         "eyes": {"open": [1, 4, 2, 1], "pupil": [2, 4, 1, 1]}
       },
       "url": "https://namemc.com/skin/e4d405deeb9ce415",
@@ -296,7 +326,9 @@
         "prefix": "mtf",
         "muzzleAvoid": "tuck",
         "noEyes": true,
-        "immune": "scp-049"
+        "immune": "scp-049",
+        "maxWeapons": 2,
+        "helmet": true
       },
       "url": "https://namemc.com/skin/c447b8bcb6c785c0",
       "svgPath": "skin/mtf-2.svg"
@@ -308,6 +340,7 @@
       "meta": {
         "skinKey": "postdoc-0",
         "prefix": "postdoc",
+        "voice": "female",
         "eyes": {"open": [1, 5, 2, 2], "pupil": [2, 5, 1, 2]}
       },
       "url": "https://namemc.com/skin/8c524ef1dc111a13",
@@ -356,6 +389,7 @@
       "meta": {
         "skinKey": "ra-1",
         "prefix": "ra",
+        "voice": "female",
         "eyes": {"open": [1, 5, 2, 1], "pupil": [2, 5, 1, 1]}
       },
       "url": "https://namemc.com/skin/2e367f0724df8057",
@@ -376,6 +410,7 @@
       "meta": {
         "skinKey": "robot-0",
         "prefix": "robot",
+        "helmet": true,
         "eyes": {"open": [0, 4, 3, 3], "pupil": [1, 5, 1, 1]}
       },
       "url": "https://namemc.com/skin/e91cc700154075b2",
@@ -385,7 +420,12 @@
       "key": "robot-1",
       "id": "a3b7b376df1e7ac5",
       "filename": "robot-1--a3b7b376df1e7ac5.png",
-      "meta": {"skinKey": "robot-1", "prefix": "robot", "noEyes": true},
+      "meta": {
+        "skinKey": "robot-1",
+        "prefix": "robot",
+        "noEyes": true,
+        "helmet": true
+      },
       "url": "https://namemc.com/skin/a3b7b376df1e7ac5",
       "svgPath": "skin/robot-1.svg"
     },
@@ -393,7 +433,7 @@
       "key": "robot-2",
       "id": "29eccb4e7d6df073",
       "filename": "robot-2--29eccb4e7d6df073.png",
-      "meta": {"skinKey": "robot-2", "prefix": "robot"},
+      "meta": {"skinKey": "robot-2", "prefix": "robot", "helmet": true},
       "url": "https://namemc.com/skin/29eccb4e7d6df073",
       "svgPath": "skin/robot-2.svg"
     },
@@ -401,7 +441,7 @@
       "key": "robot-3",
       "id": "5cb2fcd064096582",
       "filename": "robot-3--5cb2fcd064096582.png",
-      "meta": {"skinKey": "robot-3", "prefix": "robot"},
+      "meta": {"skinKey": "robot-3", "prefix": "robot", "helmet": true},
       "url": "https://namemc.com/skin/5cb2fcd064096582",
       "svgPath": "skin/robot-3.svg"
     },
@@ -409,7 +449,7 @@
       "key": "robot-4",
       "id": "cf9e073bbee7247c",
       "filename": "robot-4--cf9e073bbee7247c.png",
-      "meta": {"skinKey": "robot-4", "prefix": "robot"},
+      "meta": {"skinKey": "robot-4", "prefix": "robot", "helmet": true},
       "url": "https://namemc.com/skin/cf9e073bbee7247c",
       "svgPath": "skin/robot-4.svg"
     },

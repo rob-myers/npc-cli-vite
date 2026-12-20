@@ -3,7 +3,7 @@ import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
 import { pullConfig, touchFaceConfig } from "../const.npc";
 import { bodyOf } from "../service/corpse-body";
-import { bodyPart } from "../service/phaser-beam";
+import { bodyPart } from "../service/gun-beam";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation, Side } from "./npc-animation";

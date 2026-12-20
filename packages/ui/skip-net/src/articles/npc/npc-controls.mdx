@@ -1,21 +1,25 @@
 <ActivationProcedures>
 
 ```sh title="control player or last picked"
-# pointer moves player
+# player moved via pointer
 # @bootable
 pick meta.{floor,do} | move $( playerPath ) --force
 
-# keys wasd move player
+# player moved via wasd
 # @bootable @default=desktop
 wasd_delta --nav $( playerPath ) --force | move $( playerPath ) --force
 
-# pointer moves last picked
+# last picked moved via pointer
 # @bootable @default
 pick meta.{floor,do} | move $( lastPicked ) --force
 
-# keys wasd move last picked
+# last picked moves via wasd
 # @bootable
 wasd_delta --nav $( lastPicked ) --force | move $( lastPicked ) --force
+
+# last picked looks via long press
+# @bootable
+pick --long meta.floor | look $( lastPicked ) --force
 ```
 
 ```sh title="control rob" rob=npc

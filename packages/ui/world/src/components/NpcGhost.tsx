@@ -2,7 +2,7 @@ import { useStateRef } from "@npc-cli/util";
 import { useContext } from "react";
 import * as THREE from "three/webgpu";
 import { ghostConfig } from "../const.npc";
-import type { PassOutcome } from "../service/phaser-beam";
+import type { PassOutcome } from "../service/gun-beam";
 import type { Npc } from "./npc";
 import { WorldContext } from "./world-context";
 

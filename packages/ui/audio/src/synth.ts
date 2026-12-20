@@ -1,4 +1,4 @@
-import { filter, gain, getPinkNoise } from "./nodes";
+import { filter, gain, getPinkNoise, osc } from "./nodes";
 
 /** Every effect's level at full fader, lifting them to about -6 dBFS */
 export const sfxLevel = 1.6;
@@ -16,6 +16,21 @@ export function envelope(ctx: BaseAudioContext, at: number, attack: number, deca
 export function sweep(param: AudioParam, from: number, to: number, at: number, secs: number) {
   param.setValueAtTime(from, at);
   param.exponentialRampToValueAtTime(to, at + secs);
+}
+
+/** A thin sine bending from `from` to `to` Hz over `secs`, rising in over the first `attack` */
+export function whine(
+  ctx: AudioContext,
+  at: number,
+  out: AudioNode,
+  [from, to, secs, level]: readonly number[],
+  attack = secs * 0.6,
+) {
+  const tone = osc(ctx, "sine", from);
+  sweep(tone.frequency, from, to, at, secs);
+  tone.connect(envelope(ctx, at, attack, secs, level)).connect(out);
+  tone.start(at);
+  tone.stop(at + attack + secs + 0.05);
 }
 
 /** A burst of filtered noise from `at`, dying over `secs` */

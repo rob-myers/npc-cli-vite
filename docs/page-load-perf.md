@@ -37,8 +37,9 @@ created on the thread that also finishes frames).
 - **Door labels are drawn once per boot.** Doors redraws them only when `labelsKey`
   (`gmsHash`, `hash`, `themeKey`, `lastHmr`) changes.
 - **`warmPipelines`** (`WorldView`). With no frame drawn (`frameloop: "never"`) it
-  `compileAsync`s the pick pass, whose attachments differ from the screen's, so the first tap
-  needn't build every material a second pipeline. Dawn creates them on worker threads. The warm
+  `compileAsync`s the scene pass (its target and mrt, `scenePass`), so a material with nothing to draw
+  yet, e.g. a gun's beams and bursts, needn't compile on its first draw mid-fight. Then the pick pass,
+  whose attachments differ from the screen's, so the first tap needn't build every material a second pipeline. Dawn creates them on worker threads. The warm
   then sets `w.e.bootedAt`.
   - It waits for the screen's deferred pipelines first (`pipelinesSettled`), so what they draw is
     shown before frames are held. Started at once, it held a cold boot's World black until `booted`.
@@ -49,7 +50,7 @@ created on the thread that also finishes frames).
     boots first, then unfolds: unfolding first had made a warm revisit's `booted` ~1.1 s later.
 - **The first look compiles first.** Until `pipelinesSettled` lets them go, `deferPipelines` holds
   the scene's other draws without asking for their pipelines (`firstLookMaterials`, `prepareBootPipelines`).
-  Dawn compiles on ~8 threads, so npcs, labels, shields, phasers and the debug overlays had held
+  Dawn compiles on ~8 threads, so npcs, labels, shields, guns and the debug overlays had held
   up the walls, doors and decor. The first look's pipelines were done at ~3.8 s, not ~5 s, and the
   hull showed at ~3.7 s, not ~4.5 s.
   - At most `maxCompiling` (4) compile at once. With ~9 at once, 2 of 3 runs stalled ~0.6 s at

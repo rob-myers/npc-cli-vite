@@ -25,6 +25,13 @@ Likewise we could have `auto` doors which are not `proximity` i.e. automatically
 
 ## Opening and shutting
 
+- **A fallen body across its doorway**, dead or downed, keeps it open: no one may shut it, nor may it shut by itself.
+  The fall marks the doorways its body lies across (`markDoorways` in `npc-over-body.ts`, `doorToNpcs[gdKey].lying`):
+  as it starts, by its fitted footprint, and as it lands, by the body.
+- **A fall may pass a shut door they may open** (`doorPassable` in `lie-floor.ts`): not held, and unlocked or theirs by
+  key. Its `nearby` sensor opens it as their body reaches it, as for one walking in: falling, their collider follows
+  their head, which leads (`fallLead`). Sat off the navmesh, e.g. on a sofa, they have no physics body, so the fall gives
+  them one (`startFall`). A door they no longer lie across tries to shut again.
 - **An npc coming by** opens it (`onEnterCollider`, and `started-moving` for one already near). An `auto` door opens
   for anyone. A manual one opens only for an npc whose path crosses it (`npcIntention`). One with no path, e.g. just
   spawned beside it, does not open it.

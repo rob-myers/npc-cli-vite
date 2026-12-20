@@ -2,33 +2,24 @@ import type { UseStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
 import { getNodeByRef, moveAlongSurface } from "navcat";
 import * as THREE from "three/webgpu";
-import { deathConfig, flinchConfig, gaitStride, hitConfig, shoveConfig, statueFrames } from "../const.npc";
+import { deathConfig, flinchConfig, gaitStride, shoveConfig, statueFrames } from "../const.npc";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { endStatueHold, nextTickOr, whileActing } from "./npc-attack";
-import { pushedBack, sinkClear } from "./npc-fall";
+import { pushedBack } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import { fallIn, portalEdge } from "./npc-portal";
 import type { State as WorldState } from "./World";
 
 /**
- * `npcKey` walks into reach of `at` and shoves them. They stumble away, or with `down` are knocked over, alive, or with `kill` dead.
+ * `npcKey` walks into reach of `at` and shoves them. They stumble away, or with `deck` are knocked over, alive, or with `kill` dead.
  * Done once the shove lands, else with `wait` once its effect is over. A statue warps in holding its frame till then.
  * Once `signal` aborts before the shove lands, e.g. its jsh paused, they stop and let go
  */
 export async function shove(
   w: UseStateRef<WorldState>,
-  {
-    npcKey,
-    at,
-    down = false,
-    kill = false,
-    wait = false,
-    by: far = shoveConfig.stumbleBy,
-    into,
-    signal,
-  }: JshCli.ShoveOpts,
+  { npcKey, at, deck = false, kill = false, wait = false, by: told, into, signal }: JshCli.ShoveOpts,
 ) {
   await w.npc.untilLazyClips();
   const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
@@ -37,7 +28,8 @@ export async function shove(
   if (!canBeShoved(victim)) throw Error("not shovable");
 
   // mid-attack from here, so its victim makes way for no one
-  const opts = { npcKey, at, down, kill, wait, by: far, into };
+  const far = told ?? (deck || kill ? shoveConfig.deckBy : shoveConfig.stumbleBy);
+  const opts = { npcKey, at, deck, kill, wait, by: far, into };
   await whileActing(by.anim, shoveNow(w, by, victim, opts, signal), victim);
 }
 
@@ -49,7 +41,7 @@ export async function shoveNow(
   {
     npcKey,
     at,
-    down,
+    deck,
     kill,
     wait,
     by: far,
@@ -90,7 +82,7 @@ export async function shoveNow(
   if (edge !== null) far = (edge.x - victim.point.x) * dir.x + (edge.y - victim.point.y) * dir.y;
   /** Slack, they fall limp */
   const limp = victim.clipsFrom === deathConfig.limpSet;
-  const falls = down || kill;
+  const falls = deck || kill;
   pushFlinch(victim, dir);
   const effect = victim.isStatue
     ? stumble(w, victim, dir, { by: shoveConfig.statueBy, byKey: npcKey }) // it never falls
@@ -99,6 +91,7 @@ export async function shoveNow(
         byKey: npcKey,
         knocks: !atPortal,
         need: atPortal ? 0 : Math.min(far, shoveConfig.leastBy),
+        hard: falls && !atPortal ? shoveConfig.deckHard : undefined,
         signal: atPortal ? signal : undefined,
         fallAt: atPortal ? shoveConfig.intoFallAt : falls ? shoveConfig.fallAt : undefined, // into a portal, they fall on through
       }).then(() => {
@@ -117,6 +110,34 @@ export async function shoveNow(
 }
 
 /** `npc` stumbles to `to`, pushed off by `byKey`, e.g. getting up under them */
+/** Shot stood, they stagger back along the shot `by` metres: not if stumbling already, or unable */
+export async function staggerFromShot(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  dir: THREE.Vector3,
+  by: number,
+  byKey: string,
+) {
+  const going = npc.anim.attack.stumble;
+  // a hit mid-stagger adds on, never restarting its clip, e.g. an smg's burst
+  if (going !== null) return void (going.more = Math.min(staggerMost, (going.more ?? 0) + by));
+  if (by <= 0 || !canBeShoved(npc)) return;
+  await w.npc.untilLazyClips();
+  const len = Math.hypot(dir.x, dir.z);
+  if (len === 0 || !canBeShoved(npc)) return;
+  const way = { x: dir.x / len, y: dir.z / len };
+  for (let jolted = false; by > staggerLeast; jolted = true) {
+    const stumbling = stumble(w, npc, way, { by, byKey, jolted });
+    const st = npc.anim.attack.stumble;
+    await stumbling;
+    by = st?.more ?? 0;
+    if (!canBeShoved(npc)) return;
+  }
+}
+
+/** Metres a stagger's add-ons come to at most, and the least walked on */
+const [staggerMost, staggerLeast] = [0.5, 0.05];
+
 export async function stumbleOff(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, byKey: string) {
   const [dx, dy] = [to.x - npc.position.x, to.y - npc.position.z];
   const by = Math.hypot(dx, dy);
@@ -240,7 +261,7 @@ export async function stumble(
   w: UseStateRef<WorldState>,
   npc: Npc,
   dir: Geom.VectJson,
-  { by, byKey, knocks = false, need = 0, depth = 0, fallAt, leads, jolted = false, signal }: StumbleOpts,
+  { by, byKey, knocks = false, need = 0, depth = 0, fallAt, leads, jolted = false, hard = 1, signal }: StumbleOpts,
 ) {
   npc.rejectAll(Error("shoved"));
   const { anim } = npc;
@@ -266,7 +287,7 @@ export async function stumble(
       : [crouchGaits[level][way], crouchGaits[level][way]];
   /** Braking evenly, the distance goes as the square of the speed */
   const speed =
-    (level === 0 ? shoveConfig.stumbleSpeed : shoveConfig.crouchedSpeed) * Math.sqrt(by / shoveConfig.stumbleBy);
+    (level === 0 ? shoveConfig.stumbleSpeed : shoveConfig.crouchedSpeed) * Math.sqrt(by / shoveConfig.stumbleBy) * hard;
 
   /** Whom they meet is knocked on as the bodies meet, else flinches */
   let knocked: null | Promise<void> = null;
@@ -413,16 +434,9 @@ function roomToStumble(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson,
 
 /**
  * `npc` is knocked over by a push along `dir`: the death fall's fit and clip, alive unless `kill`.
- * Alive, they get up after `downSecs`, done once up (see `npc-attack`). Killed, done once landed
+ * Alive, decked, they come round `w.guns.deckedSecs` after landing, done once up (see `tickDowned`). Killed, done once landed
  */
-async function knockDown(
-  w: UseStateRef<WorldState>,
-  npc: Npc,
-  dir: Geom.VectJson,
-  kill: boolean,
-  limp: boolean,
-  sitUp = false,
-) {
+async function knockDown(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson, kill: boolean, limp: boolean) {
   if (npc.anim.hurt !== null || npc.anim.dead) return; // e.g. shot mid-stumble
   npc.rejectAll(Error("shoved"));
   // a door they may open is opened first, so the fall fits through it
@@ -432,40 +446,16 @@ async function knockDown(
   const push = new THREE.Vector3(dir.x, 0, dir.y);
   const clip = deathConfig.die[pushedBack(push, npc.rotation.y) ? "back" : "forward"];
   const at = npc.position.clone().setY(npc.position.y + 1.1);
-  if (w.phasers?.isArmed(npc.key)) w.phasers.disarm(npc.key); // as a shot down does
+  if (w.guns?.isArmed(npc.key)) w.guns.disarm(npc.key); // as a shot down does
   npc.anim.setHurt(clip, { part: "chest", at, dir: push, outcome: kill ? "kill" : "hit", limp });
-  if (!kill) npc.anim.attack.downed = { until: w.gameTime.now() + shoveConfig.downSecs, sitUp };
-  if (sitUp) npc.anim.setEyes("shut"); // out cold
+  if (!kill) {
+    npc.anim.attack.downed = { until: Number.POSITIVE_INFINITY, rise: w.guns.deckedSecs };
+    npc.anim.setEyes("shut"); // decked, as a shot decks them
+  }
   w.e.makeWayFor(npc);
-  // its effect is over once they are back up, or sat up, or killed, once landed
+  // its effect is over once they are back up, or killed, once landed
   if (kill) while (npc.anim.dead && npc.anim.fall?.landed !== true) await w.npc.nextTick();
-  else while (npc.anim.attack.downed !== null || (!sitUp && npc.anim.hurt !== null)) await w.npc.nextTick();
-}
-
-/**
- * `npc`, put down stood on a corpse, is knocked off it as a shove `down` would along `dir`, the shot's way:
- * they stumble, fall over out cold, then sit up into `collapsed`. `false` if they are not, e.g. not on one
- */
-export function knockOff(w: UseStateRef<WorldState>, npc: Npc, part: string, dir?: THREE.Vector3) {
-  const clip = npc.anim.hitClipFor(part, "down", dir);
-  if (dir === undefined || clip !== hitConfig.sink || sinkClear(npc.anim, npc.point) || !canBeShoved(npc)) return false;
-  const len = Math.hypot(dir.x, dir.z) || 1;
-  const push = { x: dir.x / len, y: dir.z / len };
-  const { clearBy, leastBy, fallAt } = shoveConfig;
-  /** Far enough along the push that where they lie and sit up is off it, else as far as it may */
-  const clear =
-    clearBy.find((d) => sinkClear(npc.anim, { x: npc.point.x + d * push.x, y: npc.point.y + d * push.y })) ??
-    clearBy[clearBy.length - 1];
-  /** A stumble's length, so it has gone `clear` as it falls, `fallAt` of its time in: it eases, as `stumble` does */
-  const by = clear / ((4 * fallAt - fallAt ** 4) / 3);
-  const limp = npc.clipsFrom === deathConfig.limpSet;
-  w.events.next({ key: "npc-hit", npcKey: npc.key, part, clip });
-  void w.npc
-    .untilLazyClips()
-    .then(() => stumble(w, npc, push, { by, byKey: npc.key, knocks: true, need: Math.min(by, leastBy), fallAt }))
-    .then(() => knockDown(w, npc, push, false, limp, true))
-    .catch((e) => console.warn("[npc-shove]", e));
-  return true;
+  else while (npc.anim.attack.downed !== null || npc.anim.hurt !== null) await w.npc.nextTick();
 }
 
 /** The doors on the navmesh polys `refs`, e.g. those a slide crossed */
@@ -512,6 +502,8 @@ type StumbleOpts = {
   leads?: Npc;
   /** Already lurching, e.g. pulled off a seat: straight into the loop */
   jolted?: boolean;
+  /** How many times faster than a plain shove they set off, e.g. knocked down */
+  hard?: number;
   /** Once it aborts they stop where they are, e.g. pushed at a portal and paused */
   signal?: AbortSignal;
 };

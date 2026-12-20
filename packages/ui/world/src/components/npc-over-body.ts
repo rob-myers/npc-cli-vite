@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import { corpseConfig, stepFlinchConfig } from "../const.npc";
-import { corpseParts, toBody, upRamp } from "../service/corpse-body";
-import { bodyPart } from "../service/phaser-beam";
+import { bodyCrosses, type CorpseBody, corpseParts, toBody, upRamp } from "../service/corpse-body";
+import { bodyPart } from "../service/gun-beam";
 import { corpseColliderKey } from "../service/physics-bijection";
 import type { NpcAnimation } from "./npc-animation";
 import { flinch } from "./npc-flinch";
@@ -12,6 +12,8 @@ import { flinch } from "./npc-flinch";
  */
 export const newOverBody = () => ({
   on: new Set<string>(),
+  /** The decorKeys of items on the floor they are over — see `Decor`'s `itemBodies` */
+  items: new Set<string>(),
   /** The group its bones were found in, and what it writes */
   of: null as null | THREE.Object3D,
   /** Thigh, shin and foot, left then right */
@@ -63,12 +65,14 @@ export function liftOverBody(anim: NpcAnimation) {
  * ways, so they stand on it. Running, towards the higher, so they rise over it
  */
 export function tickOverBody(o: OverBody, anim: NpcAnimation, delta: number) {
-  const on = o.on.size > 0 && anim.dead !== true && anim.posture === "stand";
-  o.lift ??= [0, 0]; // none on one from before hmr
+  o.items ??= new Set(); // none on one from before hmr
+  const on = o.on.size + o.items.size > 0 && anim.dead !== true && anim.posture === "stand";
+  o.lift ??= [0, 0];
   o.turns ??= [0, 0, 0, 0, 0, 0];
   o.sampled ??= [newSampled(), newSampled()];
   const turned = o.turns.some((t) => t !== 0);
   if (on === false && o.rise === 0 && o.lift[0] === 0 && o.lift[1] === 0 && !turned) return;
+  if (on) fillUnder(o, anim);
   if (anim.npc.hidden === true) {
     if (on) overCuboids(o, anim);
     else {
@@ -91,12 +95,6 @@ export function tickOverBody(o: OverBody, anim: NpcAnimation, delta: number) {
   /** Walking, where each foot will soon be: it lifts before it gets there */
   const ahead = anim.moving === true ? tmpAhead.copy(forward).multiplyScalar(corpseConfig.lookAhead) : null;
   // the bodies under them, found once for both feet
-  tmpBodies.length = 0;
-  if (on)
-    for (const key of o.on) {
-      const other = anim.w.npc.npc[key]?.anim;
-      if (other !== undefined && lyingOf(other)?.parts !== undefined) tmpBodies.push(other); // no `parts` on a body from before hmr
-    }
   const now = on ? [footLift(o, anim, 0, forward, ahead), footLift(o, anim, 1, forward, ahead)] : [0, 0];
   const { lift: up, settle } = corpseConfig;
   const lifts = (o.lift = now.map((goal, i) => {
@@ -107,7 +105,8 @@ export function tickOverBody(o: OverBody, anim: NpcAnimation, delta: number) {
   const squat = anim.crouchLevel === 2;
   const [low, high] = [Math.min(lifts[0], lifts[1]), Math.max(lifts[0], lifts[1])];
   /** The lower foot's lift: walking, high enough the higher foot's knee can reach the rest */
-  const walkGoal = anim.moving === true ? Math.max(low, high - corpseConfig.legReach) : low;
+  const walkGoal =
+    anim.moving === true ? Math.max(low, high - corpseConfig.legReach, high * corpseConfig.stepRise) : low;
   const goal = squat || (anim.hurry === true && anim.moving === true) ? high : walkGoal;
   const prev = o.rise;
   const { riseEase, speed, stoodDrop } = corpseConfig;
@@ -140,17 +139,15 @@ export function tickOverBody(o: OverBody, anim: NpcAnimation, delta: number) {
  */
 function overCuboids(o: OverBody, anim: NpcAnimation) {
   const { position, key } = anim.npc;
-  let [up, under] = [0, null as null | NpcAnimation];
-  for (const other of o.on) {
-    const corpse = anim.w.npc.npc[other]?.anim;
-    const body = corpse === undefined ? undefined : lyingOf(corpse);
-    if (corpse === undefined || body?.box === undefined) continue; // no `box` on a body from before hmr
+  let [up, under, corpse] = [0, false, null as null | NpcAnimation];
+  for (const { body, corpse: of } of tmpUnder) {
+    if (body.box === undefined) continue; // no `box` on a body from before hmr
     if (body.box.containsPoint(toBody(position.x - body.x, position.z - body.z, body.ry, tmpPoint)) === false) continue;
     const top = Math.max(0, (body.top ?? 0) - corpseConfig.sink) + corpseConfig.clear;
-    if (top > up) [up, under] = [top, corpse];
+    if (top > up) [up, under, corpse] = [top, true, of];
   }
-  if (under !== null && o.planted[0] === false) jolt(under, position, key);
-  o.planted.fill(under !== null);
+  if (corpse !== null && o.planted[0] === false) jolt(corpse, position, key);
+  o.planted.fill(under);
   o.lift.fill(up);
   o.turns.fill(0);
 }
@@ -242,14 +239,14 @@ function footLift(o: OverBody, anim: NpcAnimation, i: number, forward: THREE.Vec
   points[0].set(mid.x, sole.min.y, sole.min.z).applyMatrix4(foot.matrixWorld);
   points[1].set(mid.x, sole.min.y, mid.z).applyMatrix4(foot.matrixWorld);
   points[2].set(mid.x, sole.min.y, sole.max.z).applyMatrix4(foot.matrixWorld);
-  let [most, under] = [0, null as null | NpcAnimation];
+  let [most, under, corpse] = [0, false, null as null | NpcAnimation];
   // stood still, the same bodies under the same sole give the same lift: one test, rather than sampling
   const last = o.sampled[i];
-  const bodies = tmpBodies.length === 0 ? null : lyingOf(tmpBodies[0]);
+  const bodies = tmpUnder[0]?.body ?? null;
   if (
     anim.moving !== true &&
     last.bodies === bodies &&
-    last.count === tmpBodies.length &&
+    last.count === tmpUnder.length &&
     last.at.distanceToSquared(points[1]) < stillWithin
   )
     return last.lift;
@@ -262,27 +259,26 @@ function footLift(o: OverBody, anim: NpcAnimation, i: number, forward: THREE.Vec
       // `f` along their facing, `s` across it
       const x = p.x + forward.x * f - forward.z * s;
       const z = p.z + forward.z * f + forward.x * s;
-      for (const other of tmpBodies) {
-        const body = lyingOf(other);
-        if (body == null) continue;
+      for (const { body, corpse: of } of tmpUnder) {
         const at = toBody(x - body.x, z - body.z, body.ry, tmpPoint);
         if (body.box?.containsPoint(at) === false || upRamp(body.hull, at) === 0) continue; // no `box` before hmr
         for (const part of body.parts) {
           if (part.box?.containsPoint(at) === false) continue; // no `box` on a body from before hmr
           const up = upRamp(part.hull, at);
           if (up === 0) continue;
-          if (j < 3 && f === 0 && s === 0) under = other; // where the foot is, not ahead nor about
+          // where the foot is, not ahead nor about
+          if (j < 3 && f === 0 && s === 0) [under, corpse] = [true, of ?? corpse];
           most = Math.max(most, up * (Math.max(0, part.top - corpseConfig.sink) + corpseConfig.clear) - p.y);
         }
       }
     }
-  const planted = under !== null && Math.min(points[0].y, points[1].y, points[2].y) < plantedBelow;
-  if (under !== null && planted && o.planted[i] === false) jolt(under, points[1], anim.npc.key);
+  const planted = under && Math.min(points[0].y, points[1].y, points[2].y) < plantedBelow;
+  if (corpse !== null && planted && o.planted[i] === false) jolt(corpse, points[1], anim.npc.key); // an item never jolts
   o.planted[i] = planted;
   last.at.copy(points[1]);
   last.lift = most;
   last.bodies = bodies;
-  last.count = tmpBodies.length;
+  last.count = tmpUnder.length;
   return most;
 }
 
@@ -331,7 +327,22 @@ function newSampled() {
 const stillWithin = 0.01 ** 2;
 
 /** The corpses under them this tick */
-const tmpBodies: NpcAnimation[] = [];
+/** The bodies under them this tick: a corpse's, with who lies there, or an item's — see `fillUnder` */
+const tmpUnder: { body: CorpseBody; corpse: null | NpcAnimation }[] = [];
+
+/** Fills `tmpUnder` with the bodies they are over: corpses, then items */
+function fillUnder(o: OverBody, anim: NpcAnimation) {
+  tmpUnder.length = 0;
+  for (const key of o.on) {
+    const corpse = anim.w.npc.npc[key]?.anim;
+    const body = corpse === undefined ? undefined : lyingOf(corpse);
+    if (corpse !== undefined && body?.parts !== undefined) tmpUnder.push({ body, corpse }); // no `parts` on a body from before hmr
+  }
+  for (const key of o.items) {
+    const body = anim.w.decor.itemBodies?.get(key);
+    if (body !== undefined) tmpUnder.push({ body, corpse: null });
+  }
+}
 /** A sole's heel, middle and toe, then the toe ahead */
 const tmpSoles = Array.from({ length: 4 }, () => new THREE.Vector3());
 const tmpAhead = new THREE.Vector3();
@@ -345,3 +356,43 @@ const around = [
   [0, -corpseConfig.fill],
 ];
 const xAxis = new THREE.Vector3(1, 0, 0);
+
+/**
+ * Marks the doorways `body` lies across, so none shuts on them and their sensors open those shut: their room's doors,
+ * and those doors' partners. Without a body, unmarks them — see `toggleDoor`
+ */
+export function markDoorways(anim: NpcAnimation, body: null | BodyHull) {
+  const { npc, w } = anim;
+  const { doorToNpcs, npcToDoors } = w.e;
+  const was = [...(npcToDoors[npc.key]?.lying ?? [])];
+  for (const gdKey of was) doorToNpcs[gdKey]?.lying.delete(npc.key);
+  npcToDoors[npc.key]?.lying.clear();
+  for (const gdKey of body === null ? [] : doorwaysUnder(w, npc.key, body)) {
+    (doorToNpcs[gdKey] ??= { inside: new Set(), nearby: new Set(), lying: new Set() }).lying.add(npc.key);
+    (npcToDoors[npc.key] ??= { inside: null, nearby: new Set(), lying: new Set() }).lying.add(gdKey);
+    // its sensor has them already, else it opens as they reach it — see `onEnterCollider`
+    if (npcToDoors[npc.key]?.nearby.has(gdKey)) w.e.toggleDoor(gdKey, { open: true, npcKey: npc.key });
+  }
+  // a door they no longer hold open may shut, its close refused meanwhile
+  for (const gdKey of was) if (npcToDoors[npc.key]?.lying.has(gdKey) !== true) w.e.tryCloseDoor(gdKey);
+}
+
+/** The doors of `npcKey`'s room whose doorway `body` lies across, and their partners */
+function doorwaysUnder(w: NpcAnimation["w"], npcKey: string, body: BodyHull) {
+  const room = w.npc.npcToRoom.get(npcKey);
+  if (room === undefined) return [];
+  return w.gms[room.gmId].doors.flatMap(({ roomIds }, doorId) => {
+    const door = w.door.byKey[`g${room.gmId}d${doorId}`];
+    if (door === undefined || roomIds.includes(room.roomId) === false) return [];
+    const { src, dst } = door;
+    const length = Math.hypot(dst.x - src.x, dst.y - src.y);
+    const way = { x: (dst.x - src.x) / length, y: (dst.y - src.y) / length };
+    return bodyCrosses(body, src, way, length, doorwayHalf) ? [door.gdKey, ...door.partners] : [];
+  });
+}
+
+/** Metres either side of a door's line a body must keep clear of for it to shut */
+const doorwayHalf = 0.1;
+
+/** A body's hull where it lies — see `CorpseBody` */
+export type BodyHull = Pick<CorpseBody, "x" | "z" | "ry"> & { hull: Geom.VectJson[] };

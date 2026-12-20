@@ -99,7 +99,7 @@ function touchGap(by: JshCli.Npc) {
 /** `victim`, sat or lying, dies there, clutching their head */
 function dieInPlace(w: JshCli.WorldState, victim: JshCli.Npc) {
   victim.rejectAll(Error("touched"));
-  if (w.phasers?.isArmed(victim.key)) w.phasers.disarm(victim.key);
+  if (w.guns?.isArmed(victim.key)) w.guns.disarm(victim.key);
   const at = victim.position.clone().setY(victim.position.y + 1);
   const key = `${victim.anim.posture}_pain_head` as JshCli.AnimationClipKey;
   victim.anim.setHurt(key, { part: "head", at, dir: new THREE.Vector3(0, -1, 0), outcome: "kill" });
@@ -108,7 +108,7 @@ function dieInPlace(w: JshCli.WorldState, victim: JshCli.Npc) {
 /** `victim` falls dead, limp, away from `by` */
 function dieLimp(w: JshCli.WorldState, victim: JshCli.Npc, by: JshCli.Npc) {
   victim.rejectAll(Error("touched"));
-  if (w.phasers?.isArmed(victim.key)) w.phasers.disarm(victim.key);
+  if (w.guns?.isArmed(victim.key)) w.guns.disarm(victim.key);
   const away = new THREE.Vector3(victim.position.x - by.position.x, 0, victim.position.z - by.position.z).normalize();
   const at = victim.position.clone().setY(victim.position.y + 1.5);
   victim.anim.setHurt(deathConfig.die.back, { part: "head", at, dir: away, outcome: "kill", limp: true });
@@ -137,7 +137,7 @@ async function riseAs(w: JshCli.WorldState, npc: JshCli.Npc, byKey: string) {
   unmorph(npc);
   if (!lying()) return; // revived meanwhile: still themselves
   npc.setSkin(into);
-  if (w.e.hasItem(npc.key, "phaser")) w.phasers?.stow(npc.key); // a 049-2 carries it holstered
+  if (w.e.gunOf(npc.key) !== undefined) w.guns?.stow(npc.key); // a 049-2 carries it holstered
   npc.revive();
   w.events.next({ key: "npc-cured", npcKey: npc.key, by: byKey, as: into });
 }

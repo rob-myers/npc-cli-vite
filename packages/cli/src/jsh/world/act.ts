@@ -1,3 +1,4 @@
+import { standUp } from "@npc-cli/ui__world/actions";
 import { type GraphEntry, GraphEntrySchema, type GraphNode } from "@npc-cli/ui__world/scenario.schema";
 import { spotKeyRe } from "@npc-cli/ui__world/spot.schema";
 import { Task } from "@npc-cli/util";
@@ -38,6 +39,7 @@ import * as scp106 from "./scp/scp-106";
  * act unlink portal-{0..1}
  * act kill vic clip:die_side
  * act revive vic
+ * act stand kate
  * act scp-017 attack:kate
  * act d-0 attack:kate
  * act scp-049 attack:kate
@@ -47,10 +49,9 @@ import * as scp106 from "./scp/scp-106";
  * act mtf-0 mimic:mtf-2
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 push:d-0
- * act scp-682 push:d-0 down
- * act scp-682 push:d-0 kill
  * act scp-682 push:d-0 wait
  * act scp-682 push:d-0 by:2
+ * act scp-682 deck:d-0
  * act scp-106 pull:kate
  * act scp-106 pull:kate smooth
  * act rob touch:kate
@@ -119,14 +120,15 @@ function verbOf(word: string) {
   return verbAliases[word] ?? word;
 }
 
-/** `act <npc> <verb>:<value>`: the args each verb takes `value` as */
 /** Old names of verbs, still taken */
 const verbAliases: Record<string, string> = { oust: "pull", shove: "push" };
 
+/** `act <npc> <verb>:<value>`: the args each verb takes `value` as */
 const shorthands: Record<string, (value: string) => string[]> = {
   attack: (value) => [`at:${value}`],
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
+  deck: (value) => [`at:${value}`],
   enter: (value) => [`at:${value}`],
   exit: (value) => [`at:${value}`],
   face: (value) => [value],
@@ -299,6 +301,10 @@ const verbs: Record<string, Verb> = {
   async revive(ctx) {
     ctx.ct.w.npc.get(ctx.npcKey).revive();
   },
+  /** Sat, they spring up off the seat, else get up as a fade does. Lain, they get up */
+  async stand(ctx) {
+    await standUp(ctx.ct.w, ctx.ct.w.npc.get(ctx.npcKey));
+  },
   /**
    * `at:<npcKey>`: an SCP's own attack. The mask's wearer passes it on, else it goes by their skin.
    * - scp-017 leaps onto `at` and becomes them, then darkens, and they are gone.
@@ -340,18 +346,13 @@ const verbs: Record<string, Verb> = {
     if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
     await resumable(ctx, (signal) => w.e.pull({ npcKey: ctx.npcKey, at, by, smooth, signal }));
   },
-  /**
-   * `at:<npcKey> [by:<m>] [down] [kill] [wait]`: walks up and pushes `at` away, `by` metres (1), else `down` knocks them over, `kill` dead.
-   * Ends as it lands, else `wait` for its effect
-   */
+  /** `at:<npcKey> [by:<m>] [wait]`: walks up and pushes `at` away, `by` metres (1). Ends as it lands, else `wait` for its effect */
   async push(ctx, opts) {
-    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
-    const by = opts.by === undefined ? undefined : Number(opts.by);
-    if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
-    const { w } = ctx.ct;
-    const at = w.npc.get(opts.at).key;
-    const [down, kill, wait] = [opts.down === true, opts.kill === true, opts.wait === true];
-    await resumable(ctx, (signal) => w.e.shove({ npcKey: ctx.npcKey, at, by, down, kill, wait, signal }));
+    await shoveAt(ctx, opts, false);
+  },
+  /** `at:<npcKey> [by:<m>] [wait]`: as `push`, but knocks `at` over alive, decked */
+  async deck(ctx, opts) {
+    await shoveAt(ctx, opts, true);
   },
   /** `at:<npcKey>`: walks up to `at`, or beside them sat or lying, and lays a palm on their face, harmlessly. scp-049's touch is its attack */
   async touch(ctx, opts, args) {
@@ -524,93 +525,81 @@ async function walkPatrol(
   const advance = (g: Guard) => void (g.next = (g.next + 1) % pts.length);
   const face = (g: Guard, angle: number) => w.n[g.key]?.look({ at: along(w.n[g.key].point, angle) }).catch(noop);
 
-  const distracted = new Set<string>();
-  const sub = w.events.subscribe({
-    next(e) {
-      if (e.key === "psi-action" && e.action === "distract") distracted.add(e.npcKey);
-    },
-  });
   for (const g of guards) walk(g, w.gameTime.now());
-  try {
-    while (true) {
-      await waitSecs(ctx, guardTickSecs);
-      const now = w.gameTime.now();
-      for (const g of guards) {
-        if (w.n[g.key] === undefined) throw Error(`${g.key}: gone`);
-        const done = distracted.delete(g.key);
-        const { stop, uTurn } = route[g.next];
-        const look = (stop.lookDeg * Math.PI) / 180;
-        switch (g.phase) {
-          case "walk": {
-            const move = g.move as GuardMove;
+  while (true) {
+    await waitSecs(ctx, guardTickSecs);
+    const now = w.gameTime.now();
+    for (const g of guards) {
+      if (w.n[g.key] === undefined) throw Error(`${g.key}: gone`);
+      const { stop, uTurn } = route[g.next];
+      const look = (stop.lookDeg * Math.PI) / 180;
+      switch (g.phase) {
+        case "walk": {
+          const move = g.move as GuardMove;
+          const npc = w.npc.get(g.key);
+          if (move.result === undefined) {
+            if (now - move.at < stall.secs) break;
+            if (npc.distanceTo(move.from) < stall.dist) npc.rejectAll(Error("blocked"));
+            [move.from, move.at] = [{ ...npc.point }, now];
+          } else if (move.result === "paused" || move.result === "again") {
+            walk(g, now);
+          } else if (move.result instanceof Error) {
+            throw move.result;
+          } else if (move.result === false) {
+            ct.api.writeInfo(`${g.key}: blocked from point ${g.next}`);
+            advance(g);
+            walk(g, now);
+          } else {
+            [g.phase, g.since] = ["stop", now];
+            face(g, g.heading);
+          }
+          break;
+        }
+        case "stop":
+          if (now - g.since >= stop.secs) {
+            if (uTurn) advance(g), walk(g, now);
+            else ([g.phase, g.since] = ["left", now]), face(g, g.heading + look);
+          }
+          break;
+        case "left":
+          if (now - g.since >= stop.lookSecs) ([g.phase, g.since] = ["right", now]), face(g, g.heading - look);
+          break;
+        case "right":
+          if (now - g.since >= stop.lookSecs) advance(g), walk(g, now);
+          break;
+        case "halt": {
+          const seenAt = g.sightings.get(g.seen as string) ?? -Infinity;
+          if (now - seenAt > guardLoseSecs) {
             const npc = w.npc.get(g.key);
-            if (move.result === undefined) {
-              if (now - move.at < stall.secs) break;
-              if (npc.distanceTo(move.from) < stall.dist) npc.rejectAll(Error("blocked"));
-              [move.from, move.at] = [{ ...npc.point }, now];
-            } else if (move.result === "paused" || move.result === "again") {
-              walk(g, now);
-            } else if (move.result instanceof Error) {
-              throw move.result;
-            } else if (move.result === false) {
-              ct.api.writeInfo(`${g.key}: blocked from point ${g.next}`);
-              advance(g);
-              walk(g, now);
-            } else {
-              [g.phase, g.since] = ["stop", now];
-              face(g, g.heading);
-            }
-            break;
+            g.next = pts.reduce((best, p, i) => (npc.distanceTo(p) < npc.distanceTo(pts[best]) ? i : best), 0);
+            g.seen = null;
+            walk(g, now);
           }
-          case "stop":
-            if (done || now - g.since >= stop.secs) {
-              if (uTurn) advance(g), walk(g, now);
-              else ([g.phase, g.since] = ["left", now]), face(g, g.heading + look);
-            }
-            break;
-          case "left":
-            if (done || now - g.since >= stop.lookSecs)
-              ([g.phase, g.since] = ["right", now]), face(g, g.heading - look);
-            break;
-          case "right":
-            if (done || now - g.since >= stop.lookSecs) advance(g), walk(g, now);
-            break;
-          case "halt": {
-            const seenAt = g.sightings.get(g.seen as string) ?? -Infinity;
-            if (now - seenAt > guardLoseSecs) {
-              const npc = w.npc.get(g.key);
-              g.next = pts.reduce((best, p, i) => (npc.distanceTo(p) < npc.distanceTo(pts[best]) ? i : best), 0);
-              g.seen = null;
-              walk(g, now);
-            }
-            break;
-          }
+          break;
         }
-      }
-
-      const keys = guards.map((g) => g.key);
-      const watched = (patrol.watch.length > 0 ? patrol.watch : [w.player.key]).filter(
-        (key): key is string => key !== undefined && w.n[key] !== undefined && keys.includes(key) === false,
-      );
-      if (watched.length === 0) continue;
-      const pairs = keys.flatMap((a) => watched.map((b): [string, string] => [a, b]));
-      for (const [key, seen] of await settled(ctx, perceive(ct, pairs, false))) {
-        const g = guards[keys.indexOf(key)];
-        const fresh = now - (g.sightings.get(seen) ?? -Infinity) > guardLoseSecs;
-        g.sightings.set(seen, now);
-        if (fresh) w.events.next({ key: "guard-spotted", npcKey: key, seen, graph: patrol.key || null });
-        if (patrol.say === "") continue;
-        if (g.phase !== "halt") {
-          [g.phase, g.since, g.seen] = ["halt", now, seen];
-          g.move = null;
-          w.npc.get(key).rejectAll(Error("halt"));
-          w.speech.say(key, patrol.say, guardSaySecs);
-        }
-        if (g.seen === seen) w.n[key]?.look({ at: seen }).catch(noop);
       }
     }
-  } finally {
-    sub.unsubscribe();
+
+    const keys = guards.map((g) => g.key);
+    const watched = (patrol.watch.length > 0 ? patrol.watch : [w.player.key]).filter(
+      (key): key is string => key !== undefined && w.n[key] !== undefined && keys.includes(key) === false,
+    );
+    if (watched.length === 0) continue;
+    const pairs = keys.flatMap((a) => watched.map((b): [string, string] => [a, b]));
+    for (const [key, seen] of await settled(ctx, perceive(ct, pairs, false))) {
+      const g = guards[keys.indexOf(key)];
+      const fresh = now - (g.sightings.get(seen) ?? -Infinity) > guardLoseSecs;
+      g.sightings.set(seen, now);
+      if (fresh) w.events.next({ key: "guard-spotted", npcKey: key, seen, graph: patrol.key || null });
+      if (patrol.say === "") continue;
+      if (g.phase !== "halt") {
+        [g.phase, g.since, g.seen] = ["halt", now, seen];
+        g.move = null;
+        w.npc.get(key).rejectAll(Error("halt"));
+        w.speech.say(key, patrol.say, guardSaySecs);
+      }
+      if (g.seen === seen) w.n[key]?.look({ at: seen }).catch(noop);
+    }
   }
 }
 
@@ -695,6 +684,17 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
   "scp-096": scp096.maul,
   "scp-106": scp106.pocketAttack,
 };
+
+/** `push` or `deck`: walks up and shoves `opts.at` away, with `deck` knocking them over alive */
+async function shoveAt(ctx: Ctx, opts: Opts, deck: boolean) {
+  if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+  const by = opts.by === undefined ? undefined : Number(opts.by);
+  if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
+  const { w } = ctx.ct;
+  const at = w.npc.get(opts.at).key;
+  const wait = opts.wait === true;
+  await resumable(ctx, (signal) => w.e.shove({ npcKey: ctx.npcKey, at, by, deck, wait, signal }));
+}
 
 /** Seconds the mask's old host stands brain dead before its new host shoves them dead */
 const maskSlackSecs = 2.3;

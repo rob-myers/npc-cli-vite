@@ -1,6 +1,6 @@
 # Sidestep
 
-jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep`, as the profile's `sidestep on`, turns it on quietly. `sidestep config` (or `cfg`) prints its settings. `sidestep off` removes it, and ends any `--debug`. From its first run, the bar's options menu has a **sidestep** option, checked whilst on, running `sidestep on` or `off` (`powerOption`, `docs/inventory.md`).
+jsh `sidestep` (`packages/cli/src/jsh/world/sidestep.ts`, in the default PROFILE) has idle npcs make way for a walker coming at them or held up by them. It is a keyed tick, not a process. A bare `sidestep`, as the profile's `sidestep on`, turns it on quietly, or keeps it running with any new settings. `sidestep config` (or `cfg`) prints its settings. `sidestep off` removes it, and ends any `--debug`. From its first run, the bar's options menu has a **sidestep** option, checked whilst on, running `sidestep on` or `off` (`powerOption`, `docs/inventory.md`).
 
 ![sidestep, overall](sidestep/sidestep-overview.svg)
 
@@ -27,6 +27,8 @@ Not yet: a victim unaware of their attacker, e.g. coming from behind, should kee
 ![coming, from above](sidestep/coming-box.svg)
 
 Each npc goes through the stages in turn, and their outcome is tallied for `sidestep status` (`ComingOutcome`): the test they failed, e.g. `failed-box`, else `passed-coming`.
+
+A wounded npc the walker is on course for, due within `anticipateSecs`, straightens for them (`straighten`, `docs/combat.md`, Wounded), whether or not they are free to make way: until `straightenSecs` (0.5s) past the walker's arrival.
 
 ![coming's stages](sidestep/coming-stages.svg)
 
@@ -182,7 +184,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 ## Config and its SkipNet pane
 
-- `sidestep` shows `SidestepDebug` (`sidestep-debug.tsx`) as the **sidestep** tab of SkipNet's **avoidance** window (`addAvoidance`, `docs/skip-net.md`), beside `separate`'s. It is one column, as wide as its widest row, both pickers stretched to it:
+- `sidestep` shows `SidestepDebug` (`sidestep-debug.tsx`) as the **sidestep** tab of SkipNet's **protocols** window (`addProtocol`, `docs/skip-net.md`), beside the others'. It is one column, as wide as its widest row, both pickers stretched to it:
   - a picker of the kind every npc tries next: `aside`, `turn`, `shuffle`, `back`, `wall`, `doorway`, `stand`;
   - a number field for each of that kind's tuning, e.g. `wall`'s `reach`. Its keys stay out of the World, and Enter gives the World the keys back;
   - a picker of that kind's `else` (`orElse`), then the else kind's own fields. `stand` has none;

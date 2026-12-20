@@ -139,6 +139,7 @@ export function WorldView(props: React.PropsWithChildren) {
       lookAtAnimId: 0,
       lookingAt: false,
       lastPointer: {
+        downId: -1,
         epochMs: 0,
         longPressTimer: 0,
         longPress: false,
@@ -179,6 +180,7 @@ export function WorldView(props: React.PropsWithChildren) {
       wasdAlignMs: null,
       wasdPolledMs: 0,
       postFx: createPostProcessing(),
+      scenePass: null,
       rgbShiftFx: createRgbShift(),
       extraFx: createExtraFx(),
       roomOutlineFx: createRoomOutline(),
@@ -353,11 +355,6 @@ export function WorldView(props: React.PropsWithChildren) {
           default:
             throw new ExhaustiveError(pick);
         }
-      },
-      ignoresPick(picked) {
-        const last = state.lastPointer;
-        const context = last.rightPress || (w.touchDevice && last.longPress);
-        return picked.type === "npc" && w.n[picked.npcKey]?.anim.dead === true && !context;
       },
       getRaycastIntersection(e, picked) {
         let mesh: THREE.Mesh;
@@ -1097,9 +1094,14 @@ export function WorldView(props: React.PropsWithChildren) {
         state.keysDown.delete(e.key.toLowerCase());
         if (state.wasdHeading !== null) w.r3f?.invalidate(); // a frame, for the compass to drop a held heading
       },
+      onPointerCancel(e) {
+        state.lastPointer.downId = -1;
+        state.onPointerLeave(e);
+      },
       onPointerDown(e) {
         const last = state.lastPointer;
         clearTimeout(last.longPressTimer);
+        last.downId = e.pointerId;
         last.down.copy(getRelativePointer(e));
         last.epochMs = Date.now();
         last.longPress = false;
@@ -1133,6 +1135,10 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       async onPointerUp(e) {
         const last = state.lastPointer;
+        if (e.pointerId !== last.downId) {
+          return; // pressed elsewhere, e.g. a tty selection ending over the World
+        }
+        last.downId = -1;
         clearTimeout(last.longPressTimer);
         last.longPressTimer = 0;
         state.canvas.style.cursor = "";
@@ -1175,7 +1181,7 @@ export function WorldView(props: React.PropsWithChildren) {
         return mode === "embodied" || (mode === "loose" && w.touchDevice === false);
       },
       isAiming() {
-        return w.phasers?.isArmed(w.player.key) === true;
+        return w.guns?.isArmed(w.player.key) === true;
       },
       showsPaused() {
         return w.disabled === true;
@@ -1238,8 +1244,14 @@ export function WorldView(props: React.PropsWithChildren) {
           try {
             await prepare?.();
             try {
+              // the scene's own pass: a material drawing nothing yet, e.g. a gun's bursts, else compiles on its first draw
+              const target = state.postProcessing ? (state.scenePass?.renderTarget ?? null) : null;
+              renderer.setMRT(target === null ? null : state.npcMaskMrt);
+              renderer.setRenderTarget(target);
+              await renderer.compileAsync(scene, camera);
+              performance.mark(`${w.key}:warm-scene`);
               // the pick pass has other attachments, so each material needs a second pipeline.
-              // Off the main thread, yielding between materials. The screen's pipelines compile on each material's first draw
+              // Off the main thread, yielding between materials
               renderer.setMRT(state.npcMaskMrt);
               renderer.setRenderTarget(state.pickRT);
               await renderer.compileAsync(scene, camera);
@@ -1272,7 +1284,7 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       async pickObject(e) {
         const found = await (state.lastPointer.pick ?? state.pickAt(e.nativeEvent));
-        if (found === null || state.ignoresPick(found.picked)) return;
+        if (found === null) return;
         const { picked, intersection } = found;
         const { distance, point } = intersection;
         state.pickedAt = point;
@@ -1711,6 +1723,7 @@ export function WorldView(props: React.PropsWithChildren) {
       setupPostProcessing() {
         const { gl, scene, camera } = w.r3f;
         const scenePass = pass(scene, camera);
+        state.scenePass = scenePass;
 
         // the silhouette the npc borders grow from, declared only whilst they are wanted — off, no
         // npc shader writes it. Shared with the pick pass, so both compile the same variant
@@ -1846,7 +1859,7 @@ export function WorldView(props: React.PropsWithChildren) {
         frameloop={state.syncRenderMode()}
         gl={state.createRenderer}
         onCreated={state.onCreated}
-        onPointerCancel={state.onPointerLeave}
+        onPointerCancel={state.onPointerCancel}
         onPointerDown={state.onPointerDown}
         onPointerLeave={state.onPointerLeave}
         onPointerMove={state.onPointerMove}
@@ -2047,6 +2060,8 @@ export type State = {
   /** What `persistCamera` last stored, so a frame that moved nothing stores nothing */
   persistedCamera: null | PersistedCamera;
   lastPointer: {
+    /** The pointer pressed on the World, else `-1`: a release of any other is ignored */
+    downId: number;
     epochMs: number;
     longPress: boolean;
     longPressTimer: number;
@@ -2122,6 +2137,8 @@ export type State = {
   getFrontierStops(): [max: number, min: number];
   /** What the post pass does to the finished frame — see `service/post-processing` */
   postFx: PostProcessingType;
+  /** The pass the scene is drawn in, whose target and mrt its pipelines are built for: see `warmPipelines` */
+  scenePass: null | ReturnType<typeof pass>;
   /** Hung off the end of it — see `service/rgb-shift` */
   rgbShiftFx: RgbShiftFx;
   /** Last of all, see `service/extra-fx` */
@@ -2177,13 +2194,12 @@ export type State = {
   /** A teleport of the player, e.g. `fadeSpawn`: the frontier is read afresh, and a follow pans there */
   onPlayerRespawn(): void;
   onResize(): void;
+  onPointerCancel(e: React.PointerEvent<HTMLDivElement>): void;
   onPointerDown(e: React.PointerEvent<HTMLDivElement>): void;
   onPointerLeave(e: React.PointerEvent<HTMLDivElement>): void;
   onPointerMove(e: React.PointerEvent<HTMLDivElement>): void;
   onPointerUp(e: React.PointerEvent<HTMLDivElement>): void;
   getPickedFromPixel(rgba: THREE.TypedArray | [number, number, number, number]): Picked | null;
-  /** Whether the last press ignores `picked`: the dead are picked for their menu alone */
-  ignoresPick(picked: Picked): boolean;
   /** Where on the frame a pointer landed, `null` if off it, see `warpExtraFxUv` */
   computePixelUv: (e: PointerEvent) => null | { u: number; v: number };
   /** Renders the pick pass for the pixel at `uv`, resolving to its rgba */

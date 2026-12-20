@@ -150,8 +150,8 @@ function getBanner(): null | HTMLElement {
 /** Shows the banner saying `text`, else fades it out on `null`. Found by id, so an hmr keeps it */
 function setBanner(text: null | string) {
   let el = document.getElementById(bannerId);
-  // made before it had a message line: made afresh
-  if (el !== null && text !== null && el.querySelector("[data-title]") === null) {
+  // made before its spinner sat by the title: made afresh
+  if (el !== null && text !== null && el.querySelector("[data-head]") === null) {
     el.remove();
     el = null;
   }
@@ -166,7 +166,7 @@ function setBanner(text: null | string) {
     el = document.createElement("div");
     el.id = bannerId;
     el.className = bannerClass;
-    el.innerHTML = `<div class="${spinnerClass}"></div><div class="flex min-w-0 flex-col items-center gap-0.5 text-center"><span data-title class="min-w-0 truncate"></span><span data-say class="${sayClass} hidden"></span></div>`;
+    el.innerHTML = `<div class="flex min-w-0 flex-col items-center gap-0.5 text-center"><div data-head class="flex min-w-0 items-center gap-3"><div class="${spinnerClass}"></div><span data-title class="min-w-0 truncate"></span><div class="size-4 shrink-0"></div></div><span data-say class="${sayClass} hidden"></span></div>`;
     el.style.opacity = "0";
     document.body.append(el);
     placeBanner();
@@ -334,7 +334,7 @@ const bannerId = "dev-mcp-banner";
 const bannerFadeMs = 200;
 /** Top-centre of the page, over every ui. Informative only, so it takes no pointer events */
 const bannerClass =
-  "fixed -translate-x-1/2 z-9999 pointer-events-none select-none flex items-center gap-4 px-6 py-2.5 rounded border border-yellow-200/30 bg-black/75 font-mono text-sm uppercase tracking-[0.25em] sm:tracking-[0.4em] whitespace-nowrap text-yellow-200/80 transition-opacity duration-200";
+  "fixed -translate-x-1/2 z-9999 pointer-events-none select-none flex items-center px-6 py-2.5 rounded border border-yellow-200/30 bg-black/75 font-mono text-sm uppercase tracking-[0.25em] sm:tracking-[0.4em] whitespace-nowrap text-yellow-200/80 transition-opacity duration-200";
 const spinnerClass = "size-4 shrink-0 rounded-full border-2 border-current border-b-transparent animate-spin";
 /** Claude's message under it, e.g. what a demo shows now: see `say` */
 const sayClass =

@@ -6,11 +6,12 @@ separate, simpler rule, covered at the end.
 
 ## Turning it on
 
-`w.e.move({ ..., strafe })` in `use-world-events.ts` sets the move's intent on `npc.anim`:
+`w.e.move({ ..., strafe })` in `use-world-events.ts` sets the move's intent on `npc.anim.strafe`:
 
-- `strafe` defaults to whether they aim: `strafe ?? Boolean(npc.anim.face.aim)`.
-- **Left to that default, it follows the aim mid-move** (`strafeFollowsAim`): `NpcAnimation.tick`
-  calls `setStrafe` as `face.aim` comes or goes, so an npc armed whilst moving strafes at once and a
+- `asked` is the move's `strafe`, else `null`. `on` is `asked`, else `always` or an aim:
+  `asked ?? (always || face.aim !== null)`.
+- **Left to that default (`asked` `null`), it follows mid-move**: `NpcAnimation.tick`
+  calls `setStrafe` as `face.aim` or `always` changes, so an npc armed whilst moving strafes at once and a
   disarmed one lets go. A move told `strafe` either way keeps it. Letting go restores the move's own
   `fast` (`hurry`), so they run again.
 - Strafing rules out `backwards` and `fast`: one gait blend, never running.
@@ -32,7 +33,7 @@ turning to it is the usual exponential ease.
   `untilRest` aim, so it lasts for the move, and turns them the rest of the way on the spot, since
   they may arrive before the ease lands. Otherwise a look is the usual timed turn on the spot.
 - **jsh `watch kate with:rob`** keeps rob facing kate as either moves, until killed.
-- An armed npc (`w.phasers`, jsh `aim`, the bar's slot `2` for the player) aims at their target every tick, but
+- An armed npc (`w.guns`, jsh `aim`, the bar's slot `2` for the player) aims at their target every tick, but
   replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it holds their
   facing with an aim at `rate` `0`, which turns them not at all, so every move strafes — bar one told
   not to, which it leaves to face its path, else its forward gait would slide.
@@ -40,6 +41,7 @@ turning to it is the usual exponential ease.
 - **The player strafing** (a double tap of Shift toggles it) gets an aim at `rate` `0` (`keepAim`, set and cleared each tick by
   `w.player.aimAtPointer`), so WASD strafes, armed or not, at a walk. Only whilst standing, and only
   where there is no aim already. `r`, a tap's look and a lock-on take over from it.
+- **Any npc may strafe always** (`anim.strafe.always`, the **strafe** badge in their menu's actions): a move left to its default keeps their facing, as aiming does. The player's badge toggles `w.player.strafe` instead.
 
 Not to be confused with `NpcAnimation.aimAt`, which aims the crowd at a move's target.
 
@@ -53,7 +55,7 @@ An npc's body never shows through a wall (see `CLAUDE.md`). Strafing along a wal
 - It is not cast in a doorway (`w.e.npcToDoors[key].inside`), whose sides would read as a wall ahead whilst they pass through sideways.
 - A wall met square on (`roomAhead`'s `square`, from the hit's normal, at least `walkSquare`; never a doorway polygon's own edge, a jamb passed alongside) slows a run (`anim.nearWall` `"ahead"`), else a run's lean puts the head through. From `armInNear.run` it eases down to `maxSpeed.runLeast` at `walkNear`, and within that they walk (`anim.wallStops`, which `anim.fast` heeds). Strafing, they run on at their own pace, then walk within `strafeWalkNear`, `walkNear` by way: its guard's fists reach 0.57m ahead whichever way they run, so 0.4m sideways and none backing. Upright, the navmesh's margin is room enough. Clear of it, they run again.
   - Unless it is a post, e.g. a thin wall between doors (`npc.clearBeside`): two more rays, `postHalf` either side of the hit and `postMargin` past it, both run clear. Then they keep running, the arm drawn in (`"beside"`).
-- Any wall that near, `setNearWall` draws their right arm in as `phaser_aim_avoid`, only with a gun in hand (`w.phasers.holds`). Without one both arms swing on, piercing the wall slightly, as an arm held still reads as carrying one. `move` sets it for the one npc it moves (`heedWalls`), and `startIdle` clears it once they stop, e.g. let go, killed or no longer the player. Stopped with a wall still within `armInSide` ahead or to their right (`anim.isWallByArm`), it stays in, so their next step does not flick it up. The player's folds at the elbow first (`setUpper`'s `fold`), as a plain fade swings the gun out into the wall. It lets go by a plain fade, as no wall is near by then. Only whilst the arm is free, and it lets go only of what it set. The left arm is not yet drawn in.
+- Any wall that near, `setNearWall` draws their right arm in as `phaser_aim_avoid`, only with a gun in hand (`w.guns.holds`). Without one both arms swing on, piercing the wall slightly, as an arm held still reads as carrying one. `move` sets it for the one npc it moves (`heedWalls`), and `startIdle` clears it once they stop, e.g. let go, killed or no longer the player. Stopped with a wall still within `armInSide` ahead or to their right (`anim.isWallByArm`), it stays in, so their next step does not flick it up. The player's folds at the elbow first (`setUpper`'s `fold`), as a plain fade swings the gun out into the wall. It lets go by a plain fade, as no wall is near by then. Only whilst the arm is free, and it lets go only of what it set. The left arm is not yet drawn in.
 - Npcs moving by path are not checked.
 
 ## The blend
@@ -201,6 +203,6 @@ within `npcConfig.dist.backStep` and more than `npcConfig.angle.backStep` from t
 - `components/use-world-events.ts` — `w.e.move`
 - `components/npc-geometry.ts` — `isBackStep`
 - `components/NPCs.tsx` — `turnBeforeMoving`, the tick's facing, `moveClipFadedIn`
-- `components/Phasers.tsx` — `wieldFacing` (in `wield`), which sets or withholds an armed npc's aim
+- `components/Guns.tsx` — `wieldFacing` (in `wield`), which sets or withholds an armed npc's aim
 - `const.npc.ts` — `gaitStride`, `strafeSpeed`, `strafeEaseSecs`, `npcConfig.{angle,dist}.backStep`
 - `packages/cli/src/jsh/world/core.ts` — `move --strafe --backstep`

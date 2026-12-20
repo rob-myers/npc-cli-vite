@@ -41,7 +41,7 @@ export function createArmourStreaks(objectPick: THREE.Node<"float">): ArmourStre
   }
   const now = uniform(0);
   const mesh = new THREE.InstancedMesh(geometry, createStreakMaterial(objectPick, now), MAX_ARMOUR_STREAKS);
-  // after the phasers, else their beams are drawn over these
+  // after the guns, else their beams are drawn over these
   Object.assign(mesh, { count: 0, visible: false, frustumCulled: false, renderOrder: 6 });
   mesh.raycast = () => {};
   return { mesh, data, attrs, now };

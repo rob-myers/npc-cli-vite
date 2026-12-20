@@ -149,7 +149,7 @@ export async function* rays(
   const [kind, npcKey] = args.filter((arg) => !arg.includes(":") && !arg.startsWith("-"));
   if (kind !== "band" && kind !== "fan") throw Error("expected band or fan");
   const npc = w.npc.get(npcKey);
-  const aim = w.phasers?.aimOf(npc.key) ?? {
+  const aim = w.guns?.aimOf(npc.key) ?? {
     from: { x: npc.position.x, y: npc.position.z },
     bearing: npc.rotation.y,
     y: 1.1,

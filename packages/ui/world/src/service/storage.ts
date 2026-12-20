@@ -3,8 +3,17 @@ import type { LocalStore } from "@npc-cli/util/local-store";
 import { createLocalStore, listLocalStorageKeys, removeLocalStorageKeys } from "@npc-cli/util/local-store";
 import type { CameraModeType } from "../components/CameraControls";
 import type { FadeRoomsMode } from "../components/fade-rooms";
-import { defaultBrightness, defaultPlayerKey, type ItemKind, inventoryConfig } from "../const.env";
+import {
+  type AmmoKind,
+  ammoAliases,
+  ammoKinds,
+  defaultBrightness,
+  defaultPlayerKey,
+  type ItemKind,
+  inventoryConfig,
+} from "../const.env";
 import type { ExtraFxKey } from "./extra-fx";
+import type { GunKind } from "./gun-model";
 
 /**
  * Everything a World persists lives under two keys, both scoped by `worldKey`
@@ -67,6 +76,8 @@ export type WorldSettings = {
   spotsShown: boolean;
   /** Whether the paths navcat planned are drawn — see `Navpaths` */
   navpathsShown: boolean;
+  /** Whether lying bodies' hulls are drawn — see `Falls` */
+  fallsShown: boolean;
   /** Whether the floor's debug grid is drawn — see `Debug`'s `gridShown` */
   gridShown: boolean;
   /** DEV: lazy clips never load, as before `current-lazy.glb` does — see `NPCs`' `suppressLazyClips` */
@@ -79,6 +90,8 @@ export type WorldSettings = {
   hudLayout: HudLayout;
   /** How every phaser shot at someone ends, from the hud's debug badge — see `Debug`'s `forceShot` */
   forceShot: JshCli.ShotOutcome;
+  /** Whether `w.guns.decide`, e.g. jsh `trauma`, decides shots in place of the debug badge — see `Debug`'s `shotAuto` */
+  shotAuto: boolean;
   /** Game time per real second, `0` to `2` — see `GameTime.setScale` */
   timeScale: number;
   /** Whether the menu shows its time scale slider, else only its number */
@@ -133,12 +146,14 @@ const defaultWorldSettings: WorldSettings = {
   contextMenu: true,
   spotsShown: false,
   navpathsShown: false,
+  fallsShown: false,
   gridShown: false,
   suppressLazyClips: false,
   statsShown: import.meta.env.DEV,
   hudDebugShown: [],
   hudLayout: isTouchDevice() ? "right" : "bar",
   forceShot: "hit",
+  shotAuto: false,
   timeScale: 1,
   timeSliderOpen: false,
   warningsOpen: false,
@@ -160,15 +175,40 @@ const defaultWorldSettings: WorldSettings = {
 };
 
 /** What an npc has: the defs of the decor they took, and psi if granted */
-export type Carried = { items: Geomorph.DecorDef[]; psi?: true };
+/** What they carry: items, `psi`, and spare `ammo` by kind */
+export type Carried = {
+  items: Geomorph.DecorDef[];
+  psi?: true;
+  ammo?: Partial<Record<AmmoKind, number>>;
+  /** The key of the gun in hand, else their first */
+  hand?: string;
+};
+
+/** What a World's npcs carry, as saved: spare ammo saved under a gun's name, e.g. `rifle`, is moved to its kind */
+export function readCarried(worldKey: string) {
+  const carried = structuredClone(getWorldStore(worldKey).read().carried); // the default is shared
+  for (const had of Object.values(carried)) {
+    if (had.ammo === undefined) continue;
+    const ammo: Carried["ammo"] = {};
+    for (const [name, count] of Object.entries(had.ammo)) {
+      const kind = ammoKinds.includes(name as AmmoKind) ? (name as AmmoKind) : ammoAliases[name as GunKind];
+      if (kind !== undefined) ammo[kind] = (ammo[kind] ?? 0) + (count ?? 0);
+    }
+    had.ammo = ammo;
+  }
+  return carried;
+}
 
 /** An item as carried: a quad stood its height off the floor, or a point flat on it */
 export function createItemDef(name: ItemKind, key: string, extra?: Meta): Geomorph.DecorDef {
   const h = inventoryConfig.height[name];
-  const meta = { item: name, h, shown: true, ...extra };
+  const ammo = name === "ammo" ? (ammoAliases[extra?.ammo as GunKind] ?? extra?.ammo ?? "9mm") : undefined;
+  const meta = { item: name, h, shown: true, ...extra, ...(ammo !== undefined && { ammo }) };
+  /** Ammo is drawn by its kind, e.g. `ammo-shell`, `ammo-45` */
+  const img = ammo !== undefined ? `ammo-${String(ammo).replace(/\W/g, "")}` : name;
   return h === undefined
-    ? { type: "point", key, img: name, x: 0, y: 0, scale: inventoryConfig.pointScale, meta }
-    : { type: "quad", key, img: name, transform: [1, 0, 0, 1, 0, 0], meta };
+    ? { type: "point", key, img, x: 0, y: 0, scale: inventoryConfig.pointScale, meta }
+    : { type: "quad", key, img, transform: [1, 0, 0, 1, 0, 0], meta };
 }
 
 /** What we left behind on some map, restored on returning to it */
@@ -181,6 +221,8 @@ export type WorldMapState = {
   doorLocks: null | string[];
   /** The `gdKey`s of the held doors. `null` means never saved */
   doorHolds: null | string[];
+  /** The `gdKey`s of the held doors held open. `null` means never saved */
+  doorsHeldOpen: null | string[];
   /** By `gdKey`, each door's `auto` and `proximity` where they differ from the map's. `null` means never saved */
   doorFlags: null | Record<string, DoorFlags>;
   /** Runtime decor defs, replayed via `w.decor.create` on restore. `null` means never saved */
@@ -193,6 +235,7 @@ const defaultWorldMapState: WorldMapState = {
   npcs: null,
   doorLocks: null,
   doorHolds: null,
+  doorsHeldOpen: null,
   doorFlags: null,
   decor: null,
   seeded: null,
@@ -222,8 +265,10 @@ export type PersistedNpc = {
   access?: string[];
   /** Set whilst they were dead: the clip they lie in, e.g. `die_back`, and `at` is where their body lies */
   dead?: string;
-  /** Their phaser, if they carry one: put away (`w.phasers.stow`), lowered (`disarm`) or raised (`arm`) */
-  phaser?: "stowed" | "disarmed" | "armed";
+  /** The gun in hand, if they carry one: put away (`w.guns.stow`), lowered (`disarm`) or raised (`arm`) */
+  drawn?: { kind: string; state: GunState };
+  /** An older save's `drawn.state`, from when the phaser was the only gun */
+  phaser?: GunState;
   /** Set whilst they crouched */
   crouch?: "half" | "full";
   /** Their skin remap, if any, e.g. `head:medic-1` — see `npc.remapSkin` */
@@ -232,7 +277,14 @@ export type PersistedNpc = {
   clips?: string;
   /** Their effect, if any, and how much of it shows, e.g. a decaying host — see `npc.setFx` */
   fx?: { kind: string; amount: number };
+  /** Set whilst they were wounded: the bone, where on it, and its way in their frame — see `anim.setWounded` */
+  wounded?: { part: string; local: [number, number, number]; dir: [number, number, number] };
 };
+
+export type GunState = "stowed" | "disarmed" | "armed";
+
+/** The state of a saved npc's gun in hand, an older save's included */
+export const drawnStateOf = (saved: PersistedNpc) => saved.drawn?.state ?? saved.phaser;
 
 /** How the camera frames the floor: its vertical fov, and the metres of floor seen at each zoom stop */
 export type CameraView = { fov: number; nearView: number; farView: number };

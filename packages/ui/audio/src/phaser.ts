@@ -1,6 +1,8 @@
+import { ammoEmpty, ammoReload } from "./ammo";
 import { filter, gain, getPinkNoise, osc, panner } from "./nodes";
+import type { SampleBank } from "./samples";
 import type { HeldVoice, SfxBuilder, SfxContext } from "./sfx";
-import { crackle, envelope, layer, noise, sfxLevel, sweep } from "./synth";
+import { crackle, envelope, layer, noise, sfxLevel, sweep, whine } from "./synth";
 
 /** A phaser's sounds, from raising it to where its shot ends — see `docs/audio.md` */
 export const phaserSfx = {
@@ -12,6 +14,10 @@ export const phaserSfx = {
     heft(ctx, at + 0.2, out, 0.25);
   },
   /** A click as it is made safe, a rustle, and the leather taking it back */
+  /** The trigger on an empty gun, by its ammo `kind` */
+  empty: ammoEmpty,
+  /** A reload by its ammo `kind`, begun (`amount` `0`) or done */
+  reload: ammoReload,
   lower({ ctx, at, pitch, sample }, out) {
     layer(ctx, sample("click"), at, out, 0.3, 1.1 * pitch);
     layer(ctx, sample("cloth"), at + 0.05, out, 0.35, pitch);
@@ -39,12 +45,12 @@ export const phaserSfx = {
   },
   /**
    * A zap of electricity, recorded: a tap higher and cut short, a full charge lower, louder and longer.
-   * Its attachment shapes it and adds a layer, and its beam style another (`fireAttachments`, `fireStyles`)
+   * A firearm's is a gunshot instead, shaped by its kind (`gunshots`). Else its beam style adds a layer (`fireStyles`)
    */
   fire(c, out) {
-    const attachment = c.look.attachment ?? "";
-    zap(c, out, zapShapes[attachment] ?? zapShapes[""]);
-    fireAttachments[attachment]?.(c, out);
+    const shot = gunshots[c.look.kind];
+    if (shot !== undefined) return gunshot(c, out, shot);
+    zap(c, out, plainZap);
     fireStyles[c.look.style]?.(c, out);
   },
   /** A cancelled charge: its pulse slowing, sinking and fading, the air falling away */
@@ -68,15 +74,18 @@ export const phaserSfx = {
     }
     noise(ctx, at, secs * 0.8, out, 0.25 * a, "bandpass", between(pulse.air, a) * 0.7, 0.01);
   },
-  /** An electric hum, recorded: a shot striking anyone, or a wall */
-  hit({ ctx, at, pitch, sample }, out) {
+  /** An electric hum, recorded: a shot striking anyone. A firearm's round strikes with a dull thwack */
+  hit(c, out) {
+    const { ctx, at, pitch, sample } = c;
+    if (isFirearm(c)) return thwack(c, out);
     layer(ctx, sample("shock"), at, out, 0.8, pitch);
   },
-  /** Struck plate, the shot's charge humming into it as it's soaked up, sparks, and a low knock */
+  /** Struck plate, the shot's charge humming into it as it's soaked up, sparks, and a low knock. A round rings off instead */
   armour(c, out) {
     const { ctx, at, pitch, sample } = c;
     layer(ctx, sample("armour"), at, out, 0.85, 0.85 * pitch);
-    absorb(c, out);
+    if (isFirearm(c)) whineOff(c, out, 2600);
+    else absorb(c, out);
     crackle(ctx, at + 0.01, 0.25, out, 10, 0.25);
     const knock = osc(ctx, "sine", 110);
     sweep(knock.frequency, 110 * pitch, 60 * pitch, at, 0.1);
@@ -84,8 +93,9 @@ export const phaserSfx = {
     knock.start(at);
     knock.stop(at + 0.25);
   },
-  /** A shot striking a wall, or anything but someone: its charge soaked up, without the armour's plate or sparks */
+  /** A shot striking a wall, or anything but someone: its charge soaked up. A round chips it, now and then ricocheting */
   struck(c, out) {
+    if (isFirearm(c)) return chip(c, out);
     absorb(c, out, struckSecs);
   },
   /** Static as it passes through them, recorded, then the shot striking the wall beyond */
@@ -94,7 +104,9 @@ export const phaserSfx = {
     layer(ctx, sample("static"), at, out, 0.7, pitch);
     const beyond = gain(ctx, 0.7);
     beyond.connect(out);
-    absorb({ ...c, at: at + ghostBeyondSecs }, beyond, struckSecs); // as `struck`
+    const past = { ...c, at: at + ghostBeyondSecs };
+    if (isFirearm(c)) chip(past, beyond);
+    else absorb(past, beyond, struckSecs); // as `struck`
   },
 } satisfies Record<string, SfxBuilder>;
 
@@ -136,6 +148,77 @@ export function chargeVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
   };
 }
 
+/**
+ * A lightning gun's arc whilst it fires: a sawtooth buzz through a band, flickering, a hiss, and a crackle of sparks
+ * looped from a buffer of scattered clicks, all stuttering together
+ */
+export function arcVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
+  const out = gain(ctx, 0);
+  const place = panner(ctx, 0);
+  out.connect(place).connect(dest);
+  const buzz = osc(ctx, "sawtooth", arc.buzzHz);
+  const buzzBand = filter(ctx, "bandpass", arc.bandHz, 1.5);
+  const flicker = gain(ctx, 0.6);
+  buzz.connect(buzzBand).connect(flicker).connect(out);
+  // two unrelated wobbles, so it stutters rather than throbs
+  const wobbles = arc.wobbleHz.map((hz) => osc(ctx, "square", hz));
+  for (const wobble of wobbles) wobble.connect(gain(ctx, 0.25)).connect(flicker.gain);
+  const hiss = ctx.createBufferSource();
+  hiss.buffer = getPinkNoise(ctx);
+  hiss.loop = true;
+  hiss
+    .connect(filter(ctx, "highpass", 4500))
+    .connect(gain(ctx, 0.35))
+    .connect(flicker);
+  const sparks = ctx.createBufferSource();
+  sparks.buffer = sparksOf(ctx);
+  sparks.loop = true;
+  sparks
+    .connect(filter(ctx, "highpass", 2200))
+    .connect(gain(ctx, 0.9))
+    .connect(out);
+  const sources = [buzz, ...wobbles, hiss, sparks];
+  for (const source of sources) source.start();
+  const ease = (param: AudioParam, value: number, at: number) => param.setTargetAtTime(value, at, 0.03);
+  return {
+    set({ pan, gain: heard }, at) {
+      ease(place.pan, Math.max(-1, Math.min(1, pan)), at);
+      ease(out.gain, heard * arc.level * sfxLevel, at);
+    },
+    stop(at) {
+      out.gain.cancelScheduledValues(at);
+      out.gain.setTargetAtTime(0, at, 0.02);
+      for (const source of sources) source.stop(at + 0.2);
+      window.setTimeout(() => out.disconnect(), (at - ctx.currentTime + 0.25) * 1000);
+    },
+  };
+}
+
+/** A second of scattered sparks, each a few samples of bright noise, some in quick runs: made once per context */
+function sparksOf(ctx: AudioContext) {
+  const made = sparkBuffers.get(ctx);
+  if (made !== undefined) return made;
+  const { sampleRate } = ctx;
+  const buffer = ctx.createBuffer(1, sampleRate, sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < arc.sparksPerSec; i++) {
+    const start = Math.floor(Math.random() * (sampleRate - 400));
+    const run = Math.random() < 0.3 ? 4 : 1; // now and then a burst
+    for (let r = 0; r < run; r++) {
+      const at = start + r * Math.floor(sampleRate * 0.004);
+      const level = 0.3 + 0.7 * Math.random();
+      for (let k = 0; k < 24 && at + k < data.length; k++)
+        data[at + k] += level * (Math.random() * 2 - 1) * (1 - k / 24);
+    }
+  }
+  sparkBuffers.set(ctx, buffer);
+  return buffer;
+}
+const sparkBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+/** The arc: its buzz's Hz and band, wobbles a second, sparks a second, and level */
+const arc = { buzzHz: 118, bandHz: 2200, wobbleHz: [23, 37], sparksPerSec: 60, level: 0.22 } as const;
+
 /** The charge's pulse, each `[empty, full]`: the tone's Hz, its throbs a second, and the air's band */
 const pulse = { hz: [55, 90], rate: [3, 18], air: [400, 1800] } as const;
 /** From `empty` to `full` by `level`, evenly in pitch */
@@ -172,67 +255,53 @@ function zap({ ctx, at, pitch, amount: a, sample }: SfxContext, out: AudioNode, 
   source.stop(at + delay + secs + 0.1);
 }
 
-/** How an attachment shapes the zap: its speed, length and level, each a ratio. `""` is none */
+/** How a zap is shaped: its speed, length and level, each a ratio */
 type ZapShape = { rate: number; secs: number; level: number };
-const zapShapes: Record<string, ZapShape> = {
-  "": { rate: 1, secs: 1, level: 1 },
-  caliber: { rate: 0.9, secs: 0.9, level: 0.9 },
-  shotgun: { rate: 0.8, secs: 0.6, level: 1 },
-  rotator: { rate: 1.3, secs: 0.22, level: 0.75 },
+const plainZap: ZapShape = { rate: 1, secs: 1, level: 1 };
+
+/** A firearm's report: its recording, and a sub thump sliding down under it for weight */
+function gunshot({ ctx, at, pitch, sample }: SfxContext, out: AudioNode, { bank, level, thump }: Gunshot) {
+  layer(ctx, sample(bank), at, out, level, pitch);
+  thud(ctx, at, out, thump[0] * pitch, thump[1] * pitch, thump[2], thump[3]);
+}
+
+/** A report: its recording's bank and level, then its thump as Hz from and to, seconds and level */
+type Gunshot = { bank: SampleBank; level: number; thump: readonly number[] };
+
+/** Each firearm's report, by its kind, recorded (`public/audio/README.md`): the shotgun's thump the deepest */
+const gunshots: Record<string, Gunshot> = {
+  pistol: { bank: "shotPistol", level: 0.9, thump: [160, 50, 0.12, 0.4] },
+  smg: { bank: "shotSmg", level: 0.75, thump: [180, 70, 0.07, 0.25] },
+  shotgun: { bank: "shotShotgun", level: 1, thump: [95, 30, 0.35, 0.7] },
+  rifle: { bank: "shotRifle", level: 0.9, thump: [140, 45, 0.15, 0.4] },
 };
 
-/** Each attachment's layer over the zap */
-const fireAttachments: Record<string, SfxBuilder> = {
-  /** Parallel rays: a zap either side of the shot's own, panned apart, warmly overdriven, over a tight punchy thump */
-  caliber(c, out) {
-    const { ctx, at, pitch } = c;
-    const rays = warmed(ctx, out);
-    for (const [rate, delay, pan] of caliberSides) {
-      const side = panner(ctx, pan);
-      side.connect(rays);
-      zap({ ...c, pitch: pitch * rate }, side, { ...zapShapes.caliber, level: 0.65 }, delay);
-    }
-    thud(ctx, at, out, 130 * pitch, 60 * pitch, 0.12, 0.55);
-  },
-  /** Fat: a spread of rays in tight unison, warmly overdriven, over a sub and a heavy thump */
-  shotgun(c, out) {
-    const { ctx, at, pitch, amount: a } = c;
-    const rays = warmed(ctx, out);
-    for (const [rate, delay, pan] of shotgunSides) {
-      const side = panner(ctx, pan + (Math.random() - 0.5) * 0.15);
-      side.connect(rays);
-      const varied = rate * (1 + (Math.random() - 0.5) * 0.02);
-      zap({ ...c, pitch: pitch * varied }, side, { ...zapShapes.shotgun, level: 0.55 }, delay + Math.random() * 0.004);
-    }
-    noise(ctx, at, 0.18, rays, 0.25 + 0.1 * a, "lowpass", 3500);
-    // weight: a sub sliding down, and a heavy thump
-    const sub = osc(ctx, "sawtooth", 60 * pitch);
-    sweep(sub.frequency, 60 * pitch, 38 * pitch, at, 0.25);
-    sub
-      .connect(filter(ctx, "lowpass", 260))
-      .connect(envelope(ctx, at, 0.004, 0.28, 0.5))
-      .connect(out);
-    sub.start(at);
-    sub.stop(at + 0.4);
-    thud(ctx, at, out, 90 * pitch, 40 * pitch, 0.22, 0.7);
-  },
-  /** Rapid bolts: the barrel's click as it turns, so held fire rattles */
-  rotator({ ctx, at, pitch, sample }, out) {
-    layer(ctx, sample("click"), at, out, 0.3, 1.5 * pitch);
-  },
-};
-/** The shotgun's side rays, fanned out in tight unison about the shot: each zap's pitch ratio, seconds behind, and pan */
-const shotgunSides = [
-  [1.03, 0.002, -0.75],
-  [1.012, 0.006, -0.4],
-  [0.988, 0.004, 0.4],
-  [0.97, 0.008, 0.75],
-] as const;
-/** The caliber's side rays: each zap's pitch ratio, seconds behind, and pan */
-const caliberSides = [
-  [1.04, 0.004, -0.5],
-  [0.96, 0.009, 0.5],
-] as const;
+/** A firearm's shot, by its look: its impacts are a round's, not a charge's */
+const isFirearm = (c: SfxContext) => gunshots[c.look.kind] !== undefined;
+
+/** A round into someone: a dull smack of low noise, a short thump and cloth */
+function thwack({ ctx, at, pitch, sample }: SfxContext, out: AudioNode) {
+  noise(ctx, at, 0.08, out, 0.6, "lowpass", 700 * pitch, 0.001);
+  thud(ctx, at, out, 130 * pitch, 55 * pitch, 0.1, 0.55);
+  layer(ctx, sample("cloth"), at, out, 0.35, 1.2 * pitch);
+}
+
+/** A round into a wall: a sharp crack, a spray of grit, and a ricochet's whine about a third of the time */
+function chip(c: SfxContext, out: AudioNode) {
+  const { ctx, at, pitch } = c;
+  noise(ctx, at, 0.03, out, 0.45, "highpass", 3000 * pitch, 0.001);
+  noise(ctx, at, 0.12, out, 0.3, "bandpass", 1300 * pitch, 0.002);
+  crackle(ctx, at + 0.01, 0.15, out, 6, 0.2);
+  if (Math.random() < ricochetChance) whineOff(c, out, 3200);
+}
+
+/** A round glancing off: a falling whine */
+function whineOff({ ctx, at, pitch }: SfxContext, out: AudioNode, hz: number) {
+  whine(ctx, at + 0.02, out, [hz * pitch, hz * 0.35 * pitch, 0.3, 0.08], 0.01);
+}
+
+/** A share of rounds striking a wall that ricochet, whining off */
+const ricochetChance = 0.3;
 
 /** Each beam style's layer over the zap, but `plain`'s */
 const fireStyles: Record<string, SfxBuilder> = {
@@ -316,18 +385,6 @@ function tanhCurve(drive: number) {
   for (let i = 0; i < curve.length; i++)
     curve[i] = Math.tanh(drive * ((2 * i) / (curve.length - 1) - 1)) / Math.tanh(drive);
   return curve;
-}
-
-/** A warm overdrive, gently rounding the caliber's and shotgun's rays */
-const warmCurve = tanhCurve(2.2);
-
-/** A bus into `out` through the warm overdrive, for rays to thicken */
-function warmed(ctx: AudioContext, out: AudioNode) {
-  const rays = gain(ctx, 1);
-  const warm = ctx.createWaveShaper();
-  warm.curve = warmCurve;
-  rays.connect(warm).connect(out);
-  return rays;
 }
 
 /** A thump: a sine falling from `from` to `to` Hz over `secs` */

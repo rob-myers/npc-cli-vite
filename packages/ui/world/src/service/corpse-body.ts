@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import type { Npc } from "../components/npc";
 import { corpseConfig } from "../const.npc";
-import { bodyPart } from "./phaser-beam";
+import { meshPart } from "./gun-beam";
 import { corpseColliderKey } from "./physics-bijection";
 
 /**
@@ -19,17 +19,42 @@ export type CorpseBody = {
   parts: CorpsePart[];
 };
 
+/**
+ * Where a fall's body lies as it ends, along their side then ahead from where they stood, and their head's path down:
+ * each point with its height. Scaled by the npc's size — see `footprintsOf`
+ */
+export type Footprint = { hull: THREE.Vector2[]; heads: { x: number; y: number; h: number }[]; lifts: number[] };
+
 /** One part of a corpse's footprint, e.g. a shin, its height, and the box round it: a point outside skips its hull */
 export type CorpsePart = { hull: THREE.Vector2[]; top: number; box: THREE.Box2 };
 
 /** Where `npc`'s body lies, fitted round their parts as posed, e.g. a corpse's. `null` if none is found */
 export function bodyOf(npc: Npc): null | CorpseBody {
-  const [x, z, ry] = [npc.position.x, npc.position.z, npc.rotation.y];
+  npc.group?.updateWorldMatrix(true, true);
+  return bodyOfMesh(npc.skinnedMesh, npc.position.x, npc.position.z, npc.rotation.y);
+}
+
+/** Metres the lowest corner of `mesh`'s parts is above its root, as posed, its world matrices up to date. A big head's goes unread */
+export function lowestOfMesh(mesh: THREE.SkinnedMesh) {
+  let low = Number.POSITIVE_INFINITY;
+  for (const name of corpseParts) {
+    const found = name === "head" ? null : meshPart(mesh, name);
+    if (found === null) continue;
+    const { min, max } = found.box;
+    const e = found.bone.matrixWorld.elements;
+    // a corner's height is linear in it: each axis takes whichever end is lower
+    const y = e[13] + Math.min(e[1] * min.x, e[1] * max.x) + Math.min(e[5] * min.y, e[5] * max.y);
+    low = Math.min(low, y + Math.min(e[9] * min.z, e[9] * max.z));
+  }
+  return low;
+}
+
+/** As `bodyOf`, round any copy of the rig as posed, from `x, z` facing `ry`, its world matrices up to date */
+export function bodyOfMesh(mesh: THREE.SkinnedMesh, x: number, z: number, ry: number): null | CorpseBody {
   const [points, parts] = [[] as THREE.Vector2[], [] as CorpsePart[]];
   let head: null | CorpsePart = null;
-  npc.group?.updateWorldMatrix(true, true);
   for (const name of corpseParts) {
-    const found = bodyPart(npc, name);
+    const found = meshPart(mesh, name);
     if (found === null) continue;
     const { min, max } = found.box;
     const [corners, part] = [[] as THREE.Vector2[], { hull: [] as THREE.Vector2[], top: 0, box: new THREE.Box2() }];
@@ -53,8 +78,26 @@ export function bodyOf(npc: Npc): null | CorpseBody {
   return { x, z, ry, hull, box: new THREE.Box2().setFromPoints(hull), top, parts };
 }
 
+/** A rigid box's body, e.g. an item on the floor: its middle at `x, z` facing `ry`, `hw` across and `hd` ahead either way, and its top */
+export function boxBody(x: number, z: number, ry: number, hw: number, hd: number, top: number): CorpseBody {
+  const hull = convexHull([-1, 1].flatMap((u) => [-1, 1].map((v) => new THREE.Vector2(u * hw, v * hd))));
+  const box = new THREE.Box2().setFromPoints(hull);
+  /** A foot sinks into a body by `sink`, but into a box not at all */
+  const height = top + corpseConfig.sink;
+  return { x, z, ry, hull, box, top: height, parts: [{ hull, top: height, box: box.clone() }] };
+}
+
 /** The physics worker's message for a sensor round where `npcKey`'s corpse lies */
-export function corpseCollider(npcKey: string, { x, z, ry, hull }: CorpseBody): WW.MsgToWorker {
+export function corpseCollider(npcKey: string, body: CorpseBody): WW.MsgToWorker {
+  return bodyCollider(corpseColliderKey(npcKey), body, { corpse: npcKey });
+}
+
+/** The physics worker's message for a sensor round a body, as `colliderKey`, telling who enters it `userData` */
+export function bodyCollider(
+  colliderKey: string,
+  { x, z, ry, hull }: CorpseBody,
+  userData: Record<string, string>,
+): WW.MsgToWorker {
   const [side, ahead] = [
     { x: Math.cos(ry), y: -Math.sin(ry) },
     { x: -Math.sin(ry), y: -Math.cos(ry) },
@@ -66,20 +109,26 @@ export function corpseCollider(npcKey: string, { x, z, ry, hull }: CorpseBody): 
     colliders: [
       {
         type: "rect",
-        colliderKey: corpseColliderKey(npcKey),
+        colliderKey,
         x: x + rect.min.x * side.x + rect.max.y * ahead.x,
         y: z + rect.min.x * side.y + rect.max.y * ahead.y,
         width: rect.max.x - rect.min.x,
         height: rect.max.y - rect.min.y,
         angle: -ry,
-        userData: { corpse: npcKey },
+        userData,
       },
     ],
   };
 }
 
 /** Whether a corpse's body crosses the strip `length` along `way` from `from`, `half` either side of it */
-export function bodyCrosses(body: CorpseBody, from: Geom.VectJson, way: Geom.VectJson, length: number, half: number) {
+export function bodyCrosses(
+  body: Pick<CorpseBody, "x" | "z" | "ry"> & { hull: Geom.VectJson[] },
+  from: Geom.VectJson,
+  way: Geom.VectJson,
+  length: number,
+  half: number,
+) {
   const [c, s] = [Math.cos(body.ry), Math.sin(body.ry)];
   /** The hull along `way` then across it, from `from` */
   const hull = body.hull.map((v) => {
@@ -137,6 +186,39 @@ export const corpseParts = [
   ...["leftarm", "rightarm", "leftforearm", "rightforearm"],
   ...["leftthigh", "rightthigh", "leftshin", "rightshin"],
 ];
+
+/**
+ * Convex `hull` with at most `n` points, never smaller: each step drops the edge whose neighbours, extended to meet,
+ * add the least area
+ */
+export function simplifyHull(hull: THREE.Vector2[], n: number) {
+  const out = hull.map((v) => v.clone());
+  while (out.length > n) {
+    const m = out.length;
+    let [best, area, meet] = [-1, Number.POSITIVE_INFINITY, null as null | THREE.Vector2];
+    for (let i = 0; i < m; i++) {
+      const [a, b, c, d] = [out[(i + m - 1) % m], out[i], out[(i + 1) % m], out[(i + 2) % m]];
+      const p = lineMeet(a, b, d, c);
+      if (p === null || p.clone().sub(b).dot(b.clone().sub(a)) < 0 || p.clone().sub(c).dot(c.clone().sub(d)) < 0)
+        continue;
+      const added = Math.abs((c.x - b.x) * (p.y - b.y) - (c.y - b.y) * (p.x - b.x)) / 2;
+      if (added < area) [best, area, meet] = [i, added, p];
+    }
+    if (meet === null) break;
+    out[best] = meet;
+    out.splice((best + 1) % m, 1);
+  }
+  return out;
+}
+
+/** Where the line through `a, b` meets the one through `c, d`, else `null` if parallel */
+function lineMeet(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, d: THREE.Vector2) {
+  const [rx, ry, sx, sy] = [b.x - a.x, b.y - a.y, d.x - c.x, d.y - c.y];
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
+  return new THREE.Vector2(a.x + t * rx, a.y + t * ry);
+}
 
 /** The anticlockwise convex hull of `points` (Andrew's monotone chain) */
 function convexHull(points: THREE.Vector2[]) {

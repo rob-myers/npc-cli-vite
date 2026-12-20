@@ -22,20 +22,25 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import {
+  decorCuboidHeight,
   decorKeyFallback,
   decorPointDefaultRadius,
   decorPointKeyFallback,
   decorSidesOfImg,
   doorConfig,
+  floorItemAbove,
   inventoryConfig,
   MAX_DECOR_QUAD_INSTANCES,
   precision,
   sguToWorldScale,
 } from "../const.env";
+import { bodyCollider, boxBody, type CorpseBody } from "../service/corpse-body";
 import { quadBox, quadMatrix, stopsShots } from "../service/decor-box";
 import { createUnitBox, createXzQuad, embedXZMat4 } from "../service/geometry";
 import { addToDecorGrid, queryDecorGridRect, removeFromDecorGrid } from "../service/grid";
+import { isGunKind } from "../service/gun-model";
 import { helper } from "../service/helper";
+import { itemColliderKey } from "../service/physics-bijection";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
 import { alwaysShownSlot, slotOf } from "../service/room-slots";
 import { selectAs } from "../service/tsl";
@@ -56,6 +61,7 @@ export default function Decor() {
       lastHmr: 0,
       ready: false,
       restored: false,
+      itemBodies: new Map(),
 
       // assigned rather than spread: a batch's `ref` writes to the batch itself
       static: Object.assign(createTexBatch(MAX_DECOR_QUAD_INSTANCES), { gdKeyToDecorKeys: {} }),
@@ -68,6 +74,17 @@ export default function Decor() {
           type: "add-physics-colliders",
           colliders: decorDefs.map(state.getColliderDefFromDecorDef),
         } satisfies WW.MsgToWorker);
+      },
+      addItemBody(decorKey, body) {
+        const colliderKey = itemColliderKey(decorKey);
+        // gone first: the worker will not add one it has
+        if (state.itemBodies.has(decorKey))
+          w.physics.worker.postMessage({
+            type: "remove-physics-colliders",
+            colliders: [{ type: "rect", colliderKey }],
+          });
+        state.itemBodies.set(decorKey, body);
+        w.physics.worker.postMessage(bodyCollider(colliderKey, body, { item: decorKey }));
       },
       addRuntimeDecorAgain() {
         for (const runtimeDecor of Object.values(state.runtime.byKey)) {
@@ -167,9 +184,7 @@ export default function Decor() {
 
             // Decor quads MUST have a respective decor image providing original
             // dimensions via decor manifest.json original{Width,Height} in sgu.
-            // an attachment drawn on it, e.g. `phaser-shotgun`, where the sheet has one
-            const variant = `${def.img}-${def.meta?.attachment}`;
-            const img = typeof def.meta?.attachment === "string" && variant in w.sheets.decor ? variant : def.img;
+            const img = def.img;
             let entry = w.sheets.decor[img];
             if (!entry) {
               // throw Error(`decor.img not in w.sheets.decor: "${def.img}"`);
@@ -293,6 +308,14 @@ export default function Decor() {
 
         if (isColliderDecor(d) && (def.type === "circle" || def.type === "rect")) {
           state.addDecorColliders(def);
+        }
+        // an item on the floor, which feet lift over
+        // a gun's is fitted to it as it lies, by `Guns`
+        if (def.type === "quad" && def.meta?.item !== undefined && isGunKind(def.meta.item) === false) {
+          const top = Number(def.y3d) || 0;
+          const { center: c, width, height } = d.bounds;
+          if (top - Number(def.meta.h ?? decorCuboidHeight) < floorItemAbove)
+            state.addItemBody(d.key, boxBody(c.x, c.y, 0, width / 2, height / 2, top));
         }
 
         w.events.next({ key: "decor-created", decorKeys: [d.key] });
@@ -538,6 +561,10 @@ export default function Decor() {
           }
           removed.push(decorKey);
           if (stopsShots(d)) solids.push(decorKey);
+          if (state.itemBodies.delete(decorKey)) {
+            const colliders = [{ type: "rect" as const, colliderKey: itemColliderKey(decorKey) }];
+            w.physics.worker.postMessage({ type: "remove-physics-colliders", colliders } satisfies WW.MsgToWorker);
+          }
 
           removeFromDecorGrid(d, state.grid);
           delete runtime.byKey[decorKey];
@@ -587,7 +614,7 @@ export default function Decor() {
           { type: "set-raycast-decor", full: changes === undefined, boxes, removed: changes?.removed ?? [] },
           "fast",
         );
-        w.phasers?.markDirty();
+        w.guns?.markDirty();
       },
       syncStaticColliders() {
         const statics = Object.values(state.byKey).filter((d) => !(d.key in state.runtime.byKey));
@@ -698,7 +725,8 @@ export default function Decor() {
             ? (decorSidesOfImg[decor.meta.img as string] ?? "#000")
             : (inventoryConfig.sideOf[decor.meta.item] ?? inventoryConfig.sides));
         tmpColor.set(sides).toArray(batch.sideRgb, id * 3);
-        batch.isPoint[id] = decor.type === "point" ? 1 : 0;
+        // a gun lying about is drawn by `Guns`: its quad a ghost, unseen yet picked
+        batch.isPoint[id] = decor.type === "point" ? 1 : isGunKind(decor.meta.item) ? 2 : 0;
         return true;
       },
     }),
@@ -828,6 +856,9 @@ export default function Decor() {
         top.colorNode = lit(texNode.mul(vec4(attribute<"vec3">("tint", "vec3").mul(0.4), 1)));
         // opaque, else blending scrambles the id — and a transparent icon is hard to pick
         top.outputNode = shadeWhenHidden(w.view.withPickOutput(typeId, 1));
+        // a ghost (`isPoint` 2) is gone but whilst picking
+        const ghost = attribute<"float">("isPoint", "float").greaterThan(1.5);
+        top.opacityNode = selectAs<"float">(w.view.objectPick.notEqual(0).or(ghost.not()), float(1), float(0));
         return [sides, top];
       };
 
@@ -929,6 +960,10 @@ export type State = {
   ready: boolean;
   /** Whether this map's saved decor is back. Until then a save would overwrite it with less — see `persistDecor` */
   restored: boolean;
+  /** By decorKey: the bodies of items on the floor, which feet lift over — see `npc-over-body` */
+  itemBodies: Map<string, CorpseBody>;
+  /** An item on the floor's body and sensor, replacing any it had */
+  addItemBody(decorKey: string, body: CorpseBody): void;
 
   /** Static quads and points */
   static: TexBatch & {

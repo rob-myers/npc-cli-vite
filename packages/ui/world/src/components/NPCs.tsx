@@ -30,10 +30,12 @@ import {
   type BreathTune,
   closestPolyByAccuracy,
   crowdConfig,
+  deathConfig,
   defaultBreathTune,
   defaultFadeSecs,
   defaultIdleAnimationClipKey,
   fromAnimationClipKey,
+  hitFlinchConfig,
   mirroredClips,
   npcConfig,
   npcMaterialConfig,
@@ -45,7 +47,7 @@ import {
 } from "../const.npc";
 import type { ShapedBody } from "../service/body-shape";
 import { mirrorClip } from "../service/clips";
-import { corpseCollider } from "../service/corpse-body";
+import { bodyOfMesh, corpseCollider, type Footprint, lowestOfMesh, simplifyHull, toBody } from "../service/corpse-body";
 import {
   addBodyPartAttr,
   addEmptyBillboardOffset,
@@ -64,7 +66,8 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { clipKeyOf, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { clipKeyOf, type Death, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { flinch } from "./npc-flinch";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
 import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces, skinCellPartIds, wornBits } from "./npc-material";
@@ -81,6 +84,9 @@ export default function NPCs() {
     (): State => ({
       clips: mapValues(fromAnimationClipKey, () => emptyAnimationClip),
       headYByPose: mapValues(fromAnimationClipKey, () => 0),
+      footprints: {},
+      riseHeads: {},
+      riseStands: {},
       shapeCache: new Map(),
       drawnSheets: new WeakMap(),
       shapedBy: new Map(),
@@ -312,12 +318,22 @@ export default function NPCs() {
       hit(npcKey, part, impact) {
         const npc = state.npc[npcKey];
         const dir = impact && new THREE.Vector3().subVectors(impact.at, impact.from).normalize();
-        const clip = npc?.anim.hitClipFor(part, impact?.outcome, dir) ?? null;
         if (npc === undefined || part === null) return;
+        // a kill's clip as the shot worked it out — see `withDeath`
+        const clip = impact?.death !== undefined ? impact.death.key : npc.anim.hitClipFor(part, impact?.outcome, dir);
         if (clip !== null) {
           npc.rejectAll(new Error("hit")); // a move's own catch idles them, onto the clip
-          npc.anim.setHurt(clip, impact && dir && { part, at: impact.at.clone(), dir, outcome: impact.outcome });
+          npc.anim.setHurt(clip, impact && dir && { ...impact, part, at: impact.at.clone(), dir });
+        } else if (
+          impact !== undefined &&
+          dir !== undefined &&
+          impact.flinched !== true &&
+          !npc.ignoreHits.has(impact.outcome)
+        ) {
+          flinch(npc.anim, part, impact.at, dir, hitFlinchConfig); // a hit plays no clip
         }
+        if (impact?.outcome === "wounded" && dir !== undefined && npc.anim.dead !== true)
+          npc.anim.setWounded({ part, at: impact.at.clone(), dir, outcome: "wounded" });
         w.events.next({ key: "npc-hit", npcKey, part, clip });
       },
       get(npcKey) {
@@ -393,7 +409,7 @@ export default function NPCs() {
 
           if (npc.agentId === null) {
             // a corpse's physics body goes where it lies, so a doorway it lies in is not clear, and stays open
-            if (npc.anim.fall != null) state.pushBody(npc);
+            if (npc.anim.fall != null) state.pushBody(npc, fallLead(npc));
             continue;
           }
 
@@ -441,7 +457,7 @@ export default function NPCs() {
           // creeping — a stuck npc's velocity swings about, and turning to face each swing looks
           // like a jerk
           npc.anim.face.rate =
-            speed > 0.05 && npc.anim.strafe !== true ? Math.min(1, speed / agentConfig.maxSpeed.walk) : 0; // strafing holds it
+            speed > 0.05 && npc.anim.strafe.on !== true ? Math.min(1, speed / agentConfig.maxSpeed.walk) : 0; // strafing holds it
           const [dvx, , dvz] = agent.desiredVelocity;
           // pushed back against their way, e.g. by a walker met head-on, they keep their facing
           if (speed > 0.05 && vx * dvx + vz * dvz >= 0) {
@@ -471,9 +487,9 @@ export default function NPCs() {
             const t =
               npc.anim.arrive === true && npc.via == null ? (targetDist - walkIn.to) / (walkIn.from - walkIn.to) : 1;
             // strafing, as fast as this heading allows
-            const strafing = npc.anim.strafing === true;
-            const walk = strafing ? npc.anim.strafeTop.walk : npc.anim.walkSpeed();
-            const run = strafing ? npc.anim.strafeTop.run : npc.anim.runSpeed();
+            const strafing = npc.anim.strafe.shown === true;
+            const walk = strafing ? npc.anim.strafe.top.walk : npc.anim.walkSpeed();
+            const run = strafing ? npc.anim.strafe.top.run : npc.anim.runSpeed();
             agent.maxSpeed = walk + (run - walk) * Math.max(0, Math.min(1, t));
           }
 
@@ -894,7 +910,7 @@ export default function NPCs() {
       },
       wallAhead(npc) {
         // raised, the arm's cast says what is ahead, so no ray is cast: low cover a half-crouched gun clears is none
-        return w.phasers?.wallAhead(npc, passerConfig.wallRoom) ?? state.roomAheadOf(npc) < passerConfig.wallRoom;
+        return w.guns?.wallAhead(npc, passerConfig.wallRoom) ?? state.roomAheadOf(npc) < passerConfig.wallRoom;
       },
       roomAheadOf(npc) {
         const { wallCast, wallSecs, wallMoved, wallTurned } = passerConfig;
@@ -937,7 +953,7 @@ export default function NPCs() {
         }
       },
       async turnBeforeMoving(npc, always = false) {
-        if (npc.isMoving() === true || npc.anim.strafe === true) {
+        if (npc.isMoving() === true || npc.anim.strafe.on === true) {
           return; // mid-path a turn reads as steering; strafing keeps their facing
         }
 
@@ -1100,6 +1116,7 @@ export default function NPCs() {
     const pairedClips = keys(clips).map((clipName) => [state.clips[clipName], clips[clipName]] as const);
     Object.assign(state.clips, clips);
     state.headYByPose = headYByPoseOf(queryData.gltf.scene, clips);
+    Object.assign(state, footprintsOf(queryData.gltf.scene, clips));
 
     const staleClips = pairedClips.flatMap(([oldClip, clip]) =>
       oldClip === clip || oldClip === undefined ? [] : [oldClip],
@@ -1156,6 +1173,12 @@ export type State = {
   clips: Record<AnimationClipKey, THREE.AnimationClip>;
   /** Metres of the head bone's pivot above an npc's feet, per pose at its start — see `Psi` */
   headYByPose: Record<AnimationClipKey, number>;
+  /** Per fall clip, where its body lies and its head's path down, from the npc's feet as they faced — see `bodyFits` */
+  footprints: Partial<Record<AnimationClipKey, Footprint>>;
+  /** Per get-up clip, its head's path up, from their hips as they lay, in their frame — see `riseFrom` */
+  riseHeads: Partial<Record<AnimationClipKey, Footprint["heads"]>>;
+  /** Per get-up clip, where it stands them, from their hips as they lay, in their frame — see `riseFrom` */
+  riseStands: Partial<Record<AnimationClipKey, Geom.VectJson>>;
   /** The bind pose and each body shape's positions, shared by every npc — see `setBodyShape` */
   shapeCache: Map<string, ShapedBody>;
   /** By npc key, the skin meta they were last reshaped by in `devHotReload`: an edited one reshapes its wearers alone */
@@ -1326,7 +1349,18 @@ export type State = {
   hit(
     npcKey: string,
     part: null | string,
-    impact?: { at: THREE.Vector3; from: THREE.Vector3; outcome: HitOutcome },
+    impact?: {
+      at: THREE.Vector3;
+      from: THREE.Vector3;
+      outcome: HitOutcome;
+      /** Metres a `hit` staggers them back, by whom */
+      push?: number;
+      by?: string;
+      /** Already flinched, e.g. as they sprang off a seat */
+      flinched?: boolean;
+      /** A kill's clip and fall, worked out once for the shot — see `withDeath` */
+      death?: Death;
+    },
   ): void;
   /** The skin of that key, else the first whose key begins with it, else `defaultSkinKey` */
   findSkinKey(prefix?: string): string;
@@ -1438,7 +1472,107 @@ function headYByPoseOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, TH
   });
 }
 
+/** Pose a spare copy in each fall clip, and fit a body round it at points through it, as a corpse's — once per model */
+/** Falling, where their head is over the floor: it reaches a door first, so its sensor opens in time. Landed, `undefined` */
+function fallLead(npc: Npc): undefined | Geom.VectJson {
+  const head = npc.anim.upperHead.entry?.bone;
+  if (npc.anim.fall?.landed === true || head === undefined) return undefined;
+  const e = head.matrixWorld.elements;
+  return { x: e[12], y: e[14] };
+}
+
+function footprintsOf(scene: THREE.Object3D, clips: Record<AnimationClipKey, THREE.AnimationClip>) {
+  const model = SkeletonUtils.clone(scene);
+  model.scale.setScalar(npcScale);
+  let mesh = null as null | THREE.SkinnedMesh;
+  model.traverse((o) => void (mesh ??= (o as THREE.SkinnedMesh).isSkinnedMesh ? (o as THREE.SkinnedMesh) : null));
+  if (mesh === null) return {};
+  const mixer = new THREE.AnimationMixer(model);
+  const falls: AnimationClipKey[] = [
+    deathConfig.die.back,
+    deathConfig.die.forward,
+    deathConfig.sideDie,
+    deathConfig.sitDie,
+    deathConfig.sitDieForward,
+    deathConfig.sitDieSide,
+  ];
+  const bases = [...falls, ...falls.flatMap((key) => deathConfig.tucked[key] ?? [])];
+  const mirrors = entries(mirroredClips).flatMap(([key, from]) => (from && bases.includes(from) ? [key] : []));
+  const head = model.getObjectByName("head");
+  const footprints: Partial<Record<AnimationClipKey, Footprint>> = {};
+  for (const key of [...bases, ...mirrors]) {
+    const clip = clips[key];
+    if (clip === undefined || clip === emptyAnimationClip || head === undefined) continue;
+    const poseAt = poserOf(mixer, model, clip);
+    const heads = deathConfig.footprint.headAt.map((u) => {
+      poseAt(u);
+      const at = crownOf(head, tmpVector3);
+      const { x, y } = toBody(at.x, at.z, 0, new THREE.Vector2());
+      return { x, y, h: at.y };
+    });
+    const { lifts: count } = deathConfig.footprint;
+    const lows = Array.from({ length: count }, (_, i) => {
+      poseAt(i / (count - 1));
+      return lowestOfMesh(mesh as THREE.SkinnedMesh);
+    });
+    /** How far below where it comes to rest the body reaches, each time */
+    const lifts = lows.map((low) => Math.max(0, lows[count - 1] - low));
+    poseAt(1);
+    const body = bodyOfMesh(mesh as THREE.SkinnedMesh, 0, 0, 0);
+    if (body !== null) footprints[key] = { hull: simplifyHull(body.hull, deathConfig.footprint.points), heads, lifts };
+  }
+  const riseHeads: Partial<Record<AnimationClipKey, Footprint["heads"]>> = {};
+  const riseStands: Partial<Record<AnimationClipKey, Geom.VectJson>> = {};
+  const hips = model.getObjectByName("hips");
+  const rises = new Set(Object.values(deathConfig.getUp) as AnimationClipKey[]);
+  for (const key of rises) {
+    if (mirroredClips[key] !== undefined) continue; // its original's, flipped, below
+    const clip = clips[key];
+    if (clip === undefined || clip === emptyAnimationClip || head === undefined || hips === undefined) continue;
+    const poseAt = poserOf(mixer, model, clip);
+    poseAt(0);
+    const lay = hips.getWorldPosition(new THREE.Vector3());
+    riseHeads[key] = deathConfig.riseScoot.headAt.map((u) => {
+      poseAt(u);
+      const at = crownOf(head, tmpVector3);
+      const { x, y } = toBody(at.x - lay.x, at.z - lay.z, 0, new THREE.Vector2());
+      return { x, y, h: at.y };
+    });
+    poseAt(1);
+    const end = hips.getWorldPosition(tmpVector3);
+    const { x, y } = toBody(end.x - lay.x, end.z - lay.z, 0, new THREE.Vector2());
+    riseStands[key] = { x, y };
+  }
+  for (const key of rises) {
+    const from = mirroredClips[key] as AnimationClipKey;
+    const [heads, stand] = [riseHeads[from], riseStands[from]];
+    if (heads !== undefined) riseHeads[key] = heads.map((v) => ({ ...v, x: -v.x })); // across their middle
+    if (stand !== undefined) riseStands[key] = { ...stand, x: -stand.x };
+  }
+  return { footprints, riseHeads, riseStands };
+}
+
+/** Poses `model` at a share `u` of `clip`, played once by `mixer` */
+function poserOf(mixer: THREE.AnimationMixer, model: THREE.Object3D, clip: THREE.AnimationClip) {
+  mixer.stopAllAction();
+  const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1).play();
+  action.clampWhenFinished = true;
+  return (u: number) => {
+    action.time = u * clip.duration;
+    mixer.update(0);
+    model.updateWorldMatrix(true, true);
+  };
+}
+
+/** The top of `head`, which meets a chair or table first: `footprint.crown` metres along its up from the bone's pivot */
+function crownOf(head: THREE.Object3D, out: THREE.Vector3) {
+  const up = tmpUp.set(0, 1, 0).applyQuaternion(head.getWorldQuaternion(tmpCrownQuat));
+  return head.getWorldPosition(out).addScaledVector(up, deathConfig.footprint.crown);
+}
+
 const tmpVector3 = new THREE.Vector3();
+const tmpUp = new THREE.Vector3();
+const tmpCrownQuat = new THREE.Quaternion();
 
 /**
  * Has the gait finished fading in? Arriving before then would cut it off, looking jerky. Walk and

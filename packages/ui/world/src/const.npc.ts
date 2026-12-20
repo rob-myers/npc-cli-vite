@@ -287,6 +287,13 @@ export const fromAnimationClipKey = {
   die_forward_mirror: true,
   die_side: true,
   die_side_mirror: true,
+  die_back_tucked: true,
+  die_back_tucked_mirror: true,
+  die_forward_tucked: true,
+  die_forward_tucked_mirror: true,
+  die_side_tucked: true,
+  die_side_tucked_mirror: true,
+  die_collapse: true,
   drop: true,
   drop_left: true,
   duck: true,
@@ -304,6 +311,9 @@ export const fromAnimationClipKey = {
   lie_pain_high: true,
   lie_pain_low: true,
   lie_right: true,
+  lie_scoot_back: true,
+  lie_scoot_side: true,
+  lie_scoot_side_mirror: true,
   lie_stretch: true,
   pacified: true,
   pain_arm_left: true,
@@ -317,6 +327,14 @@ export const fromAnimationClipKey = {
   point: true,
   point_avoid: true,
   psi: true,
+  robot_die_back: true,
+  robot_die_back_mirror: true,
+  robot_die_forward: true,
+  robot_die_forward_mirror: true,
+  robot_get_up_back: true,
+  robot_get_up_back_mirror: true,
+  robot_get_up_forward: true,
+  robot_get_up_forward_mirror: true,
   rub_chin: true,
   run: true,
   run_ahead: true,
@@ -387,6 +405,22 @@ export const fromAnimationClipKey = {
   sit_reach: true,
   sit_rub_chin: true,
   sit_shrug: true,
+  sit_die_back: true,
+  sit_die_back_mirror: true,
+  sit_die_forward: true,
+  sit_die_forward_mirror: true,
+  sit_die_side: true,
+  sit_die_side_mirror: true,
+  robot_sit_die_side: true,
+  robot_sit_die_side_mirror: true,
+  robot_sit_die_back: true,
+  robot_sit_die_back_mirror: true,
+  robot_sit_die_forward: true,
+  robot_sit_die_forward_mirror: true,
+  robot_sit_pacified: true,
+  sit_spring_off: true,
+  sit_spring_up: true,
+  sit_knock_back: true,
   sit_toilet: true,
   sit_toilet_upright: true,
   strafe_left: true,
@@ -415,11 +449,25 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   die_brain_dead_mirror: "die_brain_dead",
   die_forward_mirror: "die_forward",
   die_side_mirror: "die_side",
+  die_back_tucked_mirror: "die_back_tucked",
+  die_forward_tucked_mirror: "die_forward_tucked",
+  die_side_tucked_mirror: "die_side_tucked",
   drop_left: "drop",
+  sit_die_back_mirror: "sit_die_back",
+  sit_die_forward_mirror: "sit_die_forward",
+  sit_die_side_mirror: "sit_die_side",
+  robot_sit_die_side_mirror: "robot_sit_die_side",
+  robot_sit_die_back_mirror: "robot_sit_die_back",
+  robot_sit_die_forward_mirror: "robot_sit_die_forward",
+  robot_die_back_mirror: "robot_die_back",
+  robot_die_forward_mirror: "robot_die_forward",
+  robot_get_up_back_mirror: "robot_get_up_back",
+  robot_get_up_forward_mirror: "robot_get_up_forward",
   get_up_back_mirror: "get_up_back",
   get_up_forward_mirror: "get_up_forward",
   get_up_side_mirror: "get_up_side",
   lie_right: "lie_left",
+  lie_scoot_side_mirror: "lie_scoot_side",
   attack_pulled_off_right_victim: "attack_pulled_off_victim",
   attack_pulled_off_high_right_victim: "attack_pulled_off_high_victim",
   attack_touch_left: "attack_touch",
@@ -543,7 +591,7 @@ export const bladeConfig = {
 } as const;
 
 /**
- * The left hand steadying a phaser as it charges: `grip` in the right forearm's frame, as `gunBoxes`, below the
+ * The left hand steadying a raised phaser: `grip` in the right forearm's frame, as `gunBoxes`, below the
  * barrel ahead of the handle. Model units. It reaches there over `secs`.
  * Its elbow heads `elbow` from the shoulder, in their frame, so a reach across them stays in front of the chest
  */
@@ -552,6 +600,12 @@ export const supportConfig = {
   secs: 0.25,
   elbow: { ahead: 1, up: -0.7, out: 0.3 },
 } as const;
+
+/**
+ * A gun's kick, a critically damped spring of `rate` per second. The upper arm takes `upper` of it, the forearm the rest.
+ * A shake lasts `shakeSecs` after a shot, fading over its last `fadeSecs`
+ */
+export const recoilConfig = { rate: 16, upper: 0.4, shakeSecs: 0.2, fadeSecs: 0.1, shakeHz: 17 } as const;
 
 /** A "no": the head turns one way then the other `turns` times, `rad` at most, in `secs`. Over `1`, `slowing` gives the later turns more of the time */
 export const headShakeConfig = { secs: 0.75, turns: 1, rad: 0.45, slowing: 1.6 } as const;
@@ -566,19 +620,26 @@ export const talkConfig = { pitch: 0.12, sway: 0.08, hz: 2.5, swayHz: 0.6, easeS
  * A shot armour took jolts them: radians the struck part turns at most, and seconds to that and in all.
  * Each bone it hangs from turns `falloff` as far as the one below.
  */
-export const flinchConfig: FlinchTune = { rad: 0.3, peakSecs: 0.06, secs: 0.45, falloff: 0.5 };
+export const flinchConfig: FlinchTune = { rad: 0.3, peakSecs: 0.06, secs: 0.45, falloff: 0.5, damping: 0.4 };
 
 /** A hit jolts them twice as hard, peaking later. Whilst hurt they stay turned `hold` of the way. An arm turns `arms` as far */
 export const hitFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.6, peakSecs: 0.1, hold: 0.3, arms: 0.4 };
+
+/** A kill jolts as a hit does, damped so it barely swings back, held in a seat until they slump (`slump.holdSecs`) */
+export const killFlinchConfig: FlinchTune = { ...hitFlinchConfig, damping: 0.85, hold: 0.8, secs: 0.15 };
 
 /** A foot landing on a corpse jolts it a little */
 export const stepFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.12, peakSecs: 0.05, secs: 0.3 };
 
 export type FlinchTune = {
+  /** Radians a bone turns at its first peak, `peakSecs` after a hit */
   rad: number;
   peakSecs: number;
+  /** Seconds a hold eases in or out over */
   secs: number;
   falloff: number;
+  /** The spring's damping ratio: under `1` it swings past rest and back, lower wobbling longer */
+  damping: number;
   hold?: number;
   /** How far it turns an arm, of `rad`, and what the arm hangs from falls off from that. A full turn takes it into the body */
   arms?: number;
@@ -595,12 +656,82 @@ export const clutchConfig = {
   palmHead: 0.03,
   /** Metres the hand may cross past their middle, e.g. onto the other arm */
   cross: 0.25,
+  /** How far over a level limb the hand goes, e.g. a cradled forearm, against `out` */
+  over: 1.5,
   /** Metres from the shoulder a hand on its own side must be, else it takes the front: nearer, the arm folds up */
   sideMin: 0.25,
   /** Metres the elbow keeps off the chest: out past its side, or in front, and down from the reach */
   elbow: 0.1,
+  /** Metres out from their middle the elbow keeps, its hand on the other arm, e.g. a cradled one */
+  armSpread: 0.15,
   easeSecs: 0.5,
   lingerSecs: 1.5,
+} as const;
+
+/** Whilst wounded: how the head hangs, the chest heaves and they limp (radians) — see `npc-wounded` */
+export const woundConfig = {
+  easeSecs: 0.8,
+  /** The head's hang, and its bob as they breathe in */
+  droop: 0.35,
+  bob: 0.06,
+  /** The chest's hunch, and how far it straightens as they breathe in */
+  hunch: 0.12,
+  heave: 0.08,
+  /** How far the chest bends towards the wound's side, and folds further over it */
+  curl: 0.5,
+  fold: 0.12,
+  /** Metres the wound's side's arm drops at the shoulder */
+  shoulderDrop: 0.05,
+  /** A wounded arm held forward over the belly: its hand's metres in from their middle on its side, and in front, and its elbow's out past it */
+  cradle: { inset: 0.05, ahead: 0.25, elbowOut: 0.1 },
+  /** Walking, the gait runs this much faster whilst the wound's side's foot is down, and they lean over it */
+  limp: 0.5,
+  limpLean: 0.12,
+  /** Metres lower one foot is than the other for it to bear their weight fully */
+  limpFoot: 0.03,
+  /** A wound off their legs limps by this share */
+  armLimp: 0.4,
+  /** Metres off their middle a wound curls them fully */
+  curlFrom: 0.15,
+  /** The stomach's share of the chest's turn, so the torso curves and its two boxes stay together */
+  stomachShare: 0.5,
+  /** Straightened for someone near: radians back the torso turns against a crouch's own lean, and the share of the hunch kept */
+  straightBack: 0.15,
+  straightKeeps: 0.5,
+  /** Seconds the sideways curl takes to straighten for someone beside them, and seconds ahead a walker counts */
+  straightenSecs: 0.15,
+  besideLeadSecs: 0.5,
+  /** Metres within which someone on the wound's side stops the sideways curl, e.g. beside them on a sofa */
+  besideMetres: 0.8,
+  /** Breaths a second: panting just after, settling over `settleSecs` */
+  breathHz: 0.5,
+  pantHz: 1.1,
+  settleSecs: 6,
+  /** A robot's wound: no breath or curl, a limp arm, twitches and sparks */
+  robot: {
+    hunch: 0.15,
+    /** Radians the wound's side tilts them, stiffly */
+    tilt: 0.12,
+    /** Radians the head is stuck drooping, and cocked to the wound's side */
+    droop: 0.25,
+    cock: 0.35,
+    /** Metres the wound's side's shoulder sags */
+    shoulderDrop: 0.06,
+    /** Share of the way the wound's side's arm hangs straight down */
+    hang: 0.85,
+    /** Radians the limp arm hangs out from their side, clear of the legs */
+    spread: 0.22,
+    /** Game seconds between twitches, drawn between the two */
+    twitchEvery: [1.5, 4],
+    /** Seconds a twitch takes to die away, and its shakes a second */
+    twitchSecs: 0.18,
+    twitchHz: 9,
+    /** Radians a twitch jerks the limp arm, or the head */
+    armTwitch: 0.2,
+    headTwitch: 0.12,
+    /** Share of twitches which spark */
+    sparkShare: 0.6,
+  },
 } as const;
 
 type ClipKey = keyof typeof fromAnimationClipKey;
@@ -651,12 +782,9 @@ export const hitConfig = {
       leg_right: "lie_pain_low",
     },
   } satisfies Record<string, Record<HitRegion, ClipKey>>,
-  /** Looped until released: every other clip above plays once */
-  pacified: ["pacified", "sit_pacified", "lie_pacified"] as ClipKey[],
-  /**
-   * What a clip played once goes on to, looped until released: a head shot pacifies, and a body shot collapses one
-   * stood. Any other goes back to rest, or to whatever they were in before
-   */
+  /** Pacified, by posture, looped until released: every clip above plays once */
+  pacified: { stand: "pacified", sit: "sit_pacified", lie: "lie_pacified" } as Record<string, ClipKey>,
+  /** What a pain clip played by hand goes into, looped until released */
   next: {
     collapse: "collapsed",
     pain_head: "pacified",
@@ -664,58 +792,161 @@ export const hitConfig = {
     sit_pain_head: "sit_pacified",
     lie_pain_head: "lie_pacified",
   } as Partial<Record<ClipKey, ClipKey>>,
-  /** Put down stood, a torso hit sinks them where they stand into `collapsed` */
+  /** Sinking where they stand into `collapsed`, e.g. played by hand */
   sink: "collapse" as ClipKey,
-  /** The floor `sink` takes up, along their facing from `back` behind to `ahead`, `half` either side: kept clear of corpses */
-  sinkFoot: { back: 0.25, ahead: 0.65, half: 0.3 },
   /** Seconds a hurt clip fades in over, so its first jolt reads */
   fadeInSecs: 0.08,
+  /** Seconds a held one, e.g. `pacified`, fades in over: no pain clip leads into it */
+  holdFadeSecs: 0.35,
 };
 
 /** Killed: how they fall, fit and lie, and get up again — see `w.e.takeHit` */
 export const deathConfig = {
   /** Killed stood, they fall dead the way the shot pushes, held on its last frame: shot from the front, `back` */
   die: { back: "die_back", forward: "die_forward" } satisfies Record<string, ClipKey>,
+  /** Killed sat and pushed back with room, they topple back off the seat, landing as `die_back` */
+  sitDie: "sit_die_back" as ClipKey,
+  /** Killed sat and pushed forward with room, they pitch forward off the seat, landing as `die_forward` */
+  sitDieForward: "sit_die_forward" as ClipKey,
+  /** Killed sat and pushed to a side with room, they topple off the seat that way, landing as `die_side` */
+  sitDieSide: "sit_die_side" as ClipKey,
+  /** Metres a fall off a seat lands clear of it: they slide past its edge as they topple */
+  sitClear: 0.02,
+  /** Of a fall off a seat, how far in its slide begins and the share it eases in over: they tip before they leave it.
+   * Back over the seat, sooner and quicker, and `further` metres on, clear of its back. They drop from its height at `drop`, once slid off, so their legs clear it */
+  sitSlide: { from: 0.3, over: 0.4, back: { from: 0.1, over: 0.3, further: 0.2, drop: 0.4 } },
+  /** Radians at most toppling back off a seat turns along the shot */
+  sitShotTurn: 0.8,
   /** Clip set of one who has lost control of their body, e.g. `brain_dead_breathe`, `brain_dead_walk`. Shoved over, they fall limp */
   limpSet: "brain_dead",
   /** Their share of every gait's speed whilst wearing `limpSet`: sleepy */
   limpPace: 0.5,
+  /** Metres past their hand, along the forearm, that the gun in it lands */
+  letGoBy: 0.1,
   /** A limp body falls by these instead, along the same path */
   limp: { die_back: "die_brain_dead", die_back_mirror: "die_brain_dead_mirror" } as Partial<Record<ClipKey, ClipKey>>,
+  /** A robot powers down instead, along the same path: a jolt, locked joints, a stiff topple */
+  robotDie: {
+    die_back: "robot_die_back",
+    die_back_mirror: "robot_die_back_mirror",
+    die_forward: "robot_die_forward",
+    die_forward_mirror: "robot_die_forward_mirror",
+    sit_die_back: "robot_sit_die_back",
+    sit_die_back_mirror: "robot_sit_die_back_mirror",
+    sit_die_forward: "robot_sit_die_forward",
+    sit_die_forward_mirror: "robot_sit_die_forward_mirror",
+    sit_die_side: "robot_sit_die_side",
+    sit_die_side_mirror: "robot_sit_die_side_mirror",
+  } as Partial<Record<ClipKey, ClipKey>>,
+  /** A robot's dead pose in place of a human's, e.g. stiff in its seat */
+  robotDead: { sit_pacified: "robot_sit_pacified" } as Partial<Record<ClipKey, ClipKey>>,
+  /** Seconds into each death they start falling from a half crouch, e.g. knocked off a seat: where its hips are as low */
+  fromCrouch: {
+    die_back: 0.48,
+    die_forward: 0.6,
+    die_side: 0.29,
+    die_back_tucked: 0.48,
+    die_forward_tucked: 0.6,
+    die_side_tucked: 0.29,
+  } as Partial<Record<ClipKey, number>>,
+  /** Killed stood with no room to fall back or forward, they fall on a side where one has room, before staggering */
+  sideDie: "die_side" as ClipKey,
+  /** Killed with no fall that fits, they collapse where they stand by this: as `hitConfig.sink`, the head lolled */
+  sinkDie: "die_collapse" as ClipKey,
+  /** Each fitted fall's twin with its arms drawn in, a narrower body: tried where the fall's own does not fit */
+  tucked: {
+    die_back: "die_back_tucked",
+    die_back_mirror: "die_back_tucked_mirror",
+    die_forward: "die_forward_tucked",
+    die_forward_mirror: "die_forward_tucked_mirror",
+    die_side: "die_side_tucked",
+    die_side_mirror: "die_side_tucked_mirror",
+  } as Partial<Record<ClipKey, ClipKey>>,
   /** Deaths played by hand, never fitted to a shot: the way each falls (its mirror the other), and its hips' height as it lands */
-  byHand: { die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
+  byHand: { die_side: { way: "left", fellHipsY: 0.3 }, sit_die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
   >,
-  /** Seconds into each get-up they sit, hips on the floor: one come round goes no further, into `collapsed` */
-  sitUpSecs: {
-    get_up_back: 0.95,
-    get_up_back_mirror: 0.95,
-    get_up_forward: 1.2,
-    get_up_forward_mirror: 1.2,
-  } as Partial<Record<ClipKey, number>>,
-  /** Seconds they blend from sitting up into `collapsed` */
-  sitUpFadeSecs: 0.5,
+  /** Decked, they come round over `secs`: eyes fluttering half open (`blinks`), open at `openSecs`, then up */
+  wake: { secs: 2.4, openSecs: 1.6, blinks: 3 },
+  /**
+   * Getting up, a head whose path (sampled `headAt`) crosses a chair or table top slides them along their body, nearest first,
+   * in `step`s up to `most`. Moved over `from` metres, they scoot there first, lying: `clip` loops, each cycle's first `push`
+   * of it moving them `reach` metres, backwards feet first. It fades in and out over `fadeSecs`
+   */
+  riseScoot: {
+    from: 0.1,
+    clip: "lie_scoot_back" as ClipKey,
+    /** A side get-up's own scoot, lying as it does, so nothing swings round */
+    byRise: { get_up_side: "lie_scoot_side", get_up_side_mirror: "lie_scoot_side_mirror" } as Partial<
+      Record<ClipKey, ClipKey>
+    >,
+    reach: 0.25,
+    push: 0.6,
+    fadeSecs: 0.3,
+    step: 0.05,
+    most: 1,
+    /** Up to 0.6: after that, their head is above any top */
+    headAt: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+  },
   /** Revived, they get up by these, by the clip they fell by: one with none is let go at once */
   getUp: {
     die_back: "get_up_back",
     die_back_mirror: "get_up_back_mirror",
+    sit_die_back: "get_up_back",
+    sit_die_back_mirror: "get_up_back_mirror",
+    sit_die_forward: "get_up_forward",
+    sit_die_forward_mirror: "get_up_forward_mirror",
+    sit_die_side: "get_up_side",
+    sit_die_side_mirror: "get_up_side_mirror",
+    robot_sit_die_side: "get_up_side",
+    robot_sit_die_side_mirror: "get_up_side_mirror",
+    robot_sit_die_back: "robot_get_up_back",
+    robot_sit_die_back_mirror: "robot_get_up_back_mirror",
+    robot_sit_die_forward: "robot_get_up_forward",
+    robot_sit_die_forward_mirror: "robot_get_up_forward_mirror",
     die_brain_dead: "get_up_back",
     die_brain_dead_mirror: "get_up_back_mirror",
     die_forward: "get_up_forward",
     die_forward_mirror: "get_up_forward_mirror",
+    robot_die_back: "robot_get_up_back",
+    robot_die_back_mirror: "robot_get_up_back_mirror",
+    robot_die_forward: "robot_get_up_forward",
+    robot_die_forward_mirror: "robot_get_up_forward_mirror",
     die_side: "get_up_side",
     die_side_mirror: "get_up_side_mirror",
+    die_back_tucked: "get_up_back",
+    die_back_tucked_mirror: "get_up_back_mirror",
+    die_forward_tucked: "get_up_forward",
+    die_forward_tucked_mirror: "get_up_forward_mirror",
+    die_side_tucked: "get_up_side",
+    die_side_tucked_mirror: "get_up_side_mirror",
   } as Partial<Record<ClipKey, ClipKey>>,
   /** A death plays at a random rate between these, so no two fall in step */
   dieRate: [0.85, 1.15] as [number, number],
   /** Metres they lie either side of their middle: a wall nearer pushes them off it as they fall */
   lieWidth: 0.45,
+  /**
+   * A fall's body as it ends, outlined in at most `points`, and where its head is at `headAt` of its clip — see `bodyFits`.
+   * How far below its rest it reaches too, at `lifts` times evenly through it, so a fall off a seat never dips below the floor
+   */
+  footprint: {
+    points: 8,
+    /** From halfway: before that, every fall's head is above any top */
+    headAt: [0.5, 0.6, 0.7, 0.8, 0.9, 1],
+    lifts: 16,
+    /** Metres from the head bone's pivot, by the neck, along the head to the middle of its top */
+    crown: 0.2,
+  },
+  /** Metres a shot felling them stood carries their fall back along it: at `least`, else its gun's push (`gunForce.stagger`) by `scale`. Short of room, these `shares` of it */
+  fellPush: { least: 0.35, scale: 1.5, shares: [1, 0.6, 0.3] },
   /** Metres beyond their feet that getting up off their back stands them: anyone there is moved aside too */
   riseBack: 0.4,
   /** Metres either side a fall keeps clear of others and corpses: less than `lieWidth`, so bodies may overlap a little */
   othersWidth: 0.25,
-  /** Metres of clear floor a fall dead needs along its way: behind them falling back, ahead falling forward */
-  lieLength: { back: 1.25, forward: 1.8 },
+  /** Of a shot's push, how far to a side it must be for a side fall to go that way alone: else either way */
+  sidePush: 0.5,
+  /** Metres of clear floor a fall dead needs along its way: behind them falling back, ahead falling forward, beside them on a side */
+  lieLength: { back: 1.25, forward: 1.8, side: 1 },
   /** Radians a fall dead may turn to fit, tried in this order, before falling the other way */
   fitTurns: [0, 0.5, -0.5, 1, -1, 1.5, -1.5],
   /** Radians a fall dead turns off the shot's line at most, either way, at random but mostly little: so the dead do not lie aligned */
@@ -729,6 +960,30 @@ export const deathConfig = {
   /** Killed sat or lain, the pain clip goes on to this, held still at `deadSecs` into it. Stood, they `die` */
   dead: { sit: "sit_pacified", lie: "lie_pacified" } as Partial<Record<string, ClipKey>>,
   deadSecs: 0,
+  /**
+   * Dead in a seat, the killing jolt held `holdSecs`, they slump in it, head hung (radians), their hips back into it
+   * (metres), over `easeSecs`. Upright, so they never reach out over the floor — see `npc-slump`
+   */
+  slump: {
+    holdSecs: 0.6,
+    easeSecs: 0.8,
+    /** Slumped forwards: radians each bone bends, metres the hips slide back into the seat, and radians of lean to a side */
+    forward: { pelvis: 0, stomach: 0.1, chest: 0.12, head: 0.5, hips: 0.08, side: 0.04, headSide: 0.2 },
+    /** Slumped to a side: leaning that way, the head further, barely bent forwards, so it never reaches ahead */
+    side: { pelvis: 0, stomach: 0, chest: 0.03, head: 0.15, hips: 0.08, side: 0.3, headSide: 0.5 },
+    /** Slouched back, the fallback: the pelvis tipped back, the head dropped forwards. The hips stay put, as the thighs hang from the root */
+    back: { pelvis: -0.6, stomach: 0.1, chest: 0.15, head: 0.45, hips: 0, side: 0.1, headSide: 0.15 },
+    /** Metres someone sat or stood, or another seat, may be within 45° of the way they would slump: nearer, they slouch back */
+    room: 0.8,
+    /** Slouched back, pushed against the wall behind: metres their back leans behind their hips, its half-depth, and the most they slide.
+     * They slide no further than the seat goes behind them, less `onSeat` */
+    wall: { lean: 0.18, depth: 0.12, pushMax: 0.4, onSeat: 0.1 },
+    /** Seconds the shot slams them back, and radians their thighs and shins lift as it does, clearing the seat's front.
+     * Slumped, the share of that lift left as their legs go limp, and radians their knees fall apart */
+    kick: { secs: 0.15, thighs: -0.6, shins: -0.4, settle: 0.5, splay: 0.25 },
+    /** The share each death's amounts vary by, at random (`w.gameTime.random`, so `lockstep` repeats it) */
+    vary: 0.25,
+  },
 };
 
 /** Over a corpse, a sole clears their body by `clear`. Its sensor is `margin` wider */
@@ -759,6 +1014,8 @@ export const corpseConfig = {
   legTurnRate: 6,
   /** Metres a foot lifts by its knee alone: their hips rise to leave the higher foot no more */
   legReach: 0.2,
+  /** Walking, their hips rise this share of the higher foot's lift at least: the body steps up onto it, and down off it */
+  stepRise: 0.5,
 };
 
 /**
@@ -985,6 +1242,8 @@ export const armourConfig = {
   ricochet: { speed: 9, length: 0.45, width: 0.03, life: 0.25, white: 0.6 },
   /** Sparks round it: how many, radians off it at most, metres a second, metres long and wide, seconds */
   sparks: { count: 10, spread: 0.9, speed: [1.5, 3.5] as [number, number], length: 0.05, width: 0.012, life: 0.35 },
+  /** A wounded robot's sparks: fewer, with no ricochet */
+  spark: { count: 5, spread: 0.7 },
   /** How fast a streak slows, and how bright it is */
   drag: 6,
   bright: 0.9,
@@ -1084,6 +1343,13 @@ export const fadeSecs: Record<
   die_forward_mirror: {},
   die_side: {},
   die_side_mirror: {},
+  die_back_tucked: {},
+  die_back_tucked_mirror: {},
+  die_forward_tucked: {},
+  die_forward_tucked_mirror: {},
+  die_side_tucked: {},
+  die_side_tucked_mirror: {},
+  die_collapse: {},
   drop: {},
   drop_left: {},
   duck: {},
@@ -1097,6 +1363,9 @@ export const fadeSecs: Record<
   lie: { lie_left: 0.5, lie_right: 0.5 },
   lie_left: { lie: 0.5, lie_right: 0.6 },
   lie_pacified: {},
+  lie_scoot_back: {},
+  lie_scoot_side: {},
+  lie_scoot_side_mirror: {},
   lie_pain_head: {},
   lie_pain_high: { lie_pacified: pacifyFadeSecs },
   lie_pain_low: { lie_pacified: pacifyFadeSecs },
@@ -1114,6 +1383,14 @@ export const fadeSecs: Record<
   point: {},
   point_avoid: {},
   psi: {},
+  robot_die_back: {},
+  robot_die_back_mirror: {},
+  robot_die_forward: {},
+  robot_die_forward_mirror: {},
+  robot_get_up_back: {},
+  robot_get_up_back_mirror: {},
+  robot_get_up_forward: {},
+  robot_get_up_forward_mirror: {},
   rub_chin: {},
   run: { shuffle: 0.15, walk: 0.25 },
   run_ahead: { shuffle: 0.15, walk: 0.25 },
@@ -1186,6 +1463,22 @@ export const fadeSecs: Record<
   sit_reach: {},
   sit_rub_chin: {},
   sit_shrug: {},
+  sit_die_back: {},
+  sit_die_back_mirror: {},
+  sit_die_forward: {},
+  sit_die_forward_mirror: {},
+  sit_die_side: {},
+  sit_die_side_mirror: {},
+  robot_sit_die_side: {},
+  robot_sit_die_side_mirror: {},
+  robot_sit_die_back: {},
+  robot_sit_die_back_mirror: {},
+  robot_sit_die_forward: {},
+  robot_sit_die_forward_mirror: {},
+  robot_sit_pacified: {},
+  sit_spring_off: { crouch_half: 0.1 },
+  sit_spring_up: { breathe: 0.1 },
+  sit_knock_back: { breathe: 0.3, crouch_half: 0.1, crouch_cover: 0.3 },
   sit_toilet: {},
   sit_toilet_upright: {},
   strafe_left: {},
@@ -1283,7 +1576,7 @@ export type PoseEntry = PoseClips & { side: "left" | "right"; sit?: PoseClips; l
 
 /**
  * jsh `pose` and `aim`: each one's upper clip, its arm, and the one drawn in to whilst someone or a wall is in its way.
- * A right arm's pose also points at whom it is `at`. `aim` is the phaser's, also read by `Phasers`
+ * A right arm's pose also points at whom it is `at`. `aim` is the phaser's, also read by `Guns`
  */
 export const poseConfig = {
   poses: {
@@ -1403,6 +1696,19 @@ export const strafeEaseSecs = 0.25;
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
 
+/**
+ * Off a seat: seconds a spring fades in, the most metres it goes, and radians a spring off turns at most.
+ * Shot sat, pushed back past `frontCos` they are knocked back off it instead — see `npc-spring-up`
+ */
+export const springConfig = {
+  fadeSecs: 0.08,
+  maxBy: 0.6,
+  offTurn: 0.6,
+  frontCos: -0.3,
+  /** Knocked back off a seat, the most metres they go, so as far as a wall */
+  knockBy: 1,
+};
+
 /** A leaning skin's lean back (`tickLean`): the share of it whilst walking or running free. Attacking or holding someone, all of it */
 export const uprightConfig = {
   moving: 0.35,
@@ -1455,16 +1761,12 @@ export const shoveConfig = {
   contactGap: 0.05,
   /** Metres whom the shoved meet stumble on, as the bodies meet: further only to make `leastBy` */
   knockOnBy: 0.4,
-  /** Seconds a shove `down` leaves them on the floor, on game time */
-  downSecs: 3,
-  /** How far through its stumble a shove `down` or `kill` falls, still moving */
+  /** How far through its stumble a deck or a `kill` falls, still moving */
   fallAt: 0.5,
-  /** Metres one knocked off a corpse may go before falling, the least that clears it first — see `knockOff` */
-  clearBy: [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
+  /** A deck or a `kill`: metres it stumbles them unless told, and how many times faster, a harsher push */
+  deckBy: 1.6,
+  deckHard: 1.5,
 } as const;
 
 /** The frame a statue holds of an attacker's clip, never seen to move — see `npc.isStatue` */
 export const statueFrames: Partial<Record<ClipKey, number>> = { attack_shove: shoveConfig.hitSecs };
-
-/** What psi may do to whom it focuses on: placeholders */
-export const psiActions = ["distract", "rush", "tired", "toilet"] as const;

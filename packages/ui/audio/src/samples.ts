@@ -19,18 +19,36 @@ export const sampleFiles = {
   zap: numbered("sfx/zap-", 6),
   shock: numbered("sfx/shock-", 1),
   static: numbered("sfx/static-", 1),
+  shotPistol: ["sfx/shot-pistol"],
+  shotSmg: ["sfx/shot-smg"],
+  shotShotgun: ["sfx/shot-shotgun"],
+  shotRifle: ["sfx/shot-rifle"],
   psi: ["sfx/psi-1", "sfx/psi-3"],
   sob: numbered("sfx/sob-", 6),
   scream: numbered("sfx/scream-", 4),
   tear: numbered("sfx/tear-", 5),
   ponder: numbered("sfx/ponder-", 13),
+  gaspM: numbered("sfx/gasp-m-", 3),
+  gaspF: numbered("sfx/gasp-f-", 3),
+  breathM: numbered("sfx/breath-m-", 10),
+  breathF: numbered("sfx/breath-f-", 7),
+  gruntM: numbered("sfx/grunt-m-", 6),
+  gruntF: numbered("sfx/grunt-f-", 5),
+  groanM: numbered("sfx/groan-m-", 4),
+  groanF: numbered("sfx/groan-f-", 4),
+  wakeM: numbered("sfx/wake-m-", 5),
+  wakeF: numbered("sfx/wake-f-", 4),
 };
 
 export type SampleBank = keyof typeof sampleFiles;
 /** Banks fetched only once one of theirs is wanted, all together, then each decoded once wanted (`wantSample`) */
-const lazyBanks: SampleBank[] = ["psi", "sob", "scream", "tear", "ponder"];
+const painBanks: SampleBank[] = [
+  ...["gaspM", "gaspF", "breathM", "breathF"],
+  ...["gruntM", "gruntF", "groanM", "groanF", "wakeM", "wakeF"],
+] as SampleBank[];
+const lazyBanks: SampleBank[] = ["psi", "sob", "scream", "tear", "ponder", ...painBanks];
 /** Lazy banks small enough to fetch and decode whole once any of theirs is wanted, e.g. by an SCP's voice (`wantBank`) */
-const wholeBanks: SampleBank[] = ["sob", "scream", "tear", "ponder"];
+const wholeBanks: SampleBank[] = ["sob", "scream", "tear", "ponder", ...painBanks];
 const sampleBanks = (Object.keys(sampleFiles) as SampleBank[]).filter((bank) => !lazyBanks.includes(bank));
 
 /** Filled in as they arrive, so each plays once it has. A lazy bank's are each missing until wanted */
@@ -47,7 +65,7 @@ export type Samples = Record<SampleBank, AudioBuffer[]> & {
 /** Where the samples are served from — see its README for their sources */
 const samplesUrl = "/audio/";
 /** Changes with the files, so a hot reload fetches them again. Bump its version when they change in place */
-export const samplesKey = JSON.stringify([samplesUrl, sampleFiles, lazyBanks, 16]);
+export const samplesKey = JSON.stringify([samplesUrl, sampleFiles, lazyBanks, 18]);
 
 export function loadSamples(ctx: BaseAudioContext): Samples {
   const samples = { ready: Promise.resolve(), last: {}, loading: {}, fetched: {} } as Samples;

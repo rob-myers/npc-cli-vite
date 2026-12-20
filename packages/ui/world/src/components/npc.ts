@@ -42,8 +42,8 @@ import {
 import { type BodyShape, bodyShapeOf, fullBodyShape, skinSizeOf } from "../service/body-shape";
 import { uprightClip } from "../service/clips";
 import { setBodyShape } from "../service/geometry";
+import { bodyPartPoint } from "../service/gun-beam";
 import { helper } from "../service/helper";
-import { bodyPartPoint } from "../service/phaser-beam";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
@@ -192,6 +192,8 @@ export class Npc {
   clipsFrom: null | string = null;
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
+  /** Their skin's `maxWeapons` meta: how many guns they carry */
+  maxWeapons = 1;
   /**
    * Their skin's lean, drawn up until `until`, which `NPCs`' `syncWallAhead` and jsh `dodgem` set. Else `null`.
    * `calm` and `drawn` are its idle's takes (`syncUprightIdle`), and `upright` the turn between them over any pose (`tickLean`)
@@ -497,6 +499,8 @@ export class Npc {
         this.w.rings.showSpawnRing(this.key, ringAt, ringHeight);
         await this.fadeOut(speed);
       }
+      // hurt meanwhile, e.g. decked as they faded: spawning them would stand them up
+      if (this.anim.hurt !== null || this.anim.dead === true) throw Error("hurt");
 
       await this.w.npc.spawn({
         npcKey: this.key,
@@ -639,7 +643,7 @@ export class Npc {
   }
 
   isStrafing() {
-    return this.anim.strafe;
+    return this.anim.strafe.on;
   }
 
   /**
@@ -660,7 +664,8 @@ export class Npc {
 
   /** Back to life: fallen, they get up first (`deathConfig.getUp`), else they are let go at once */
   revive() {
-    this.anim.setHurt(null);
+    this.anim.setWounded(null); // healed too
+    this.anim.endHurt();
   }
 
   /**
@@ -682,7 +687,7 @@ export class Npc {
       this.skinnedMesh.rotation.y = target;
       return;
     }
-    if (this.anim.strafe === true && this.isMoving() === true) {
+    if (this.anim.strafe.on === true && this.isMoving() === true) {
       this.anim.face.aim = { at: target, rate, untilRest: true }; // on the move: eased round, the move kept
       return;
     }
@@ -894,6 +899,7 @@ export class Npc {
           : null;
     if (prefix !== null && isScpClipPrefix(prefix)) this.w.npc.loadLazyClips(); // then syncs again
     this.muzzleAvoid = meta.muzzleAvoid === "tuck" ? "tuck" : "flip";
+    this.maxWeapons = Math.max(1, Math.floor(Number(meta.maxWeapons)) || 1);
     this.skinClips =
       prefix !== null || this.muzzleAvoid === "tuck"
         ? mapValues(base, (clip, key) => {

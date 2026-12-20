@@ -1,14 +1,15 @@
 import type { UseStateRef } from "@npc-cli/util";
 import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
-import { gaitStride, graspConfig, pullConfig, shoveConfig } from "../const.npc";
+import { deathConfig, gaitStride, graspConfig, pullConfig, shoveConfig } from "../const.npc";
 import { bodyOf } from "../service/corpse-body";
 import { eased } from "../service/fade";
-import { bodyPart } from "../service/phaser-beam";
+import { bodyPart } from "../service/gun-beam";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { HitImpact, NpcAnimation } from "./npc-animation";
 import { approach, canBeShoved, glide, stumble, stumbleWay, unpin } from "./npc-shove";
+import { pushSlump } from "./npc-slump";
 import type { State as WorldState } from "./World";
 
 /** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
@@ -252,8 +253,8 @@ async function takeHold(w: UseStateRef<WorldState>, p: PullPlan, still: () => bo
   if (by.isMoving()) by.anim.startIdle({ force: true });
   w.npc.clearMomentum(by); // a walk cut short keeps its target: else it walks on the spot once let go
   await by.look({ at: p.body }).catch(() => {}); // their chest, which their roll barely moves
-  w.phasers?.stow(by.key); // both hands to them
-  if (w.e.hasItem(victim.key, "phaser")) w.phasers?.stow(victim.key); // holstered as they are hauled about
+  w.guns?.stow(by.key); // both hands to them
+  if (w.e.gunOf(victim.key) !== undefined) w.guns?.stow(victim.key); // holstered as they are hauled about
   if (w.e.isPsiRaised(by.key)) w.e.setPsi(false, by.key);
   by.anim.setPose(p.yank, { force: true });
   /** Off its end, their ankles. Sat, the arm nearer it */
@@ -617,28 +618,63 @@ async function standFrom(w: UseStateRef<WorldState>, victim: Npc, onStand?: (at:
   }
 }
 
-/** Hit whilst knocked down: a kill leaves them dead where they lie, else it only jolts them */
+/**
+ * Shot whilst knocked down: killed, they die where they lie. Koed, they stay down until revived.
+ * Any other shot only jolts them, as `setHurt` flinches them first
+ */
 export function hitDowned(anim: NpcAnimation, impact?: HitImpact) {
-  const { hurt } = anim;
-  if (impact?.outcome !== "kill" || hurt === null) return;
-  anim.attack.downed = null;
-  anim.dead = true;
-  if (hurt.secs >= anim.npc.clips[hurt.key].duration) anim.holdStill(); // else as the fall ends
-  anim.w.events.next({ key: "npc-hurt", npcKey: anim.npc.key, clip: hurt.key, dead: true });
+  if (anim.hurt === null || anim.attack.downed === null) return;
+  if (impact?.outcome === "koed") koDowned(anim);
+  else if (impact?.outcome === "kill") killDowned(anim, impact.dir);
 }
 
-/** Knocked down: the fall plays out and is held, alive, until `downed.until` passes. Then they get up */
+/** Out cold until revived, e.g. decked then koed */
+function koDowned(anim: NpcAnimation) {
+  anim.attack.downed = { until: Number.POSITIVE_INFINITY };
+  anim.setEyes("shut");
+  anim.w.events.next({ key: "npc-hurt", npcKey: anim.npc.key, clip: anim.hurt?.key ?? null, dead: false });
+}
+
+/** Dead where they lie, held still, sat slumping along the shot. A fall under way holds them as it ends */
+function killDowned(anim: NpcAnimation, dir: THREE.Vector3) {
+  const { hurt, fall } = anim;
+  anim.attack.downed = null;
+  anim.dead = true;
+  const falling = fall != null && hurt !== null && hurt.secs < anim.npc.clips[hurt.key].duration;
+  if (!falling) anim.holdStill();
+  if (fall == null && anim.posture === "sit") pushSlump(anim, dir);
+  anim.w.events.next({ key: "npc-hurt", npcKey: anim.npc.key, clip: hurt?.key ?? null, dead: true });
+}
+
+/** Knocked down: the fall plays out and is held, alive. Once `downed.until` passes they come round */
 export function tickDowned(anim: NpcAnimation, delta: number) {
   const { hurt } = anim;
   const { downed } = anim.attack;
   if (hurt === null || downed === null) return;
   const { duration } = anim.npc.clips[hurt.key];
+  const now = anim.w.gameTime.now();
   if (hurt.secs < duration) {
     hurt.secs += delta * (hurt.rate ?? 1);
-    if (hurt.secs >= duration) anim.holdPose();
-  } else if (anim.w.gameTime.now() >= downed.until) {
-    anim.setHurt(null);
-  }
+    if (hurt.secs >= duration) landDowned(anim);
+  } else if (now >= downed.until) comeRound(anim, now - downed.until);
+}
+
+/** Held still as their pose ends. The decked's `rise` counts from now */
+export function landDowned(anim: NpcAnimation) {
+  anim.holdPose();
+  const { downed } = anim.attack;
+  if (downed?.rise !== undefined) downed.until = anim.w.gameTime.now() + downed.rise;
+}
+
+/** `secs` into coming round: eyes flutter half open, then open, then they get up — see `deathConfig.wake` */
+function comeRound(anim: NpcAnimation, secs: number) {
+  const { wake } = deathConfig;
+  if (secs >= wake.secs) return anim.setHurt(null);
+  const look = secs < wake.openSecs ? "half" : "open";
+  if (anim.eyes.look === look) return;
+  anim.setEyes(look);
+  anim.blink(look === "half" ? wake.blinks : 1);
+  if (look === "half") anim.w.events.next({ key: "npc-woke", npcKey: anim.npc.key });
 }
 
 /**
@@ -688,12 +724,13 @@ export type Attack = {
   /** By whom an attack under way is against them: they make way for no one meanwhile — see `whileActing` */
   targetedBy: null | string;
   /** Stumbling from a shove, driven by hand: the crowd's walkers ignore them — see `npc-shove` */
-  stumble: null | { way: JshCli.StumbleWay };
-  /** Knocked down alive, held on the fall's last frame until `until` in game seconds, then up — see `npc-shove` */
+  /** Under way. `more` is metres a hit meanwhile adds, walked on once it ends — see `staggerFromShot` */
+  stumble: null | { way: JshCli.StumbleWay; more?: number };
+  /** Knocked down alive, held on the fall's last frame until `until` in game seconds, then they come round — see `tickDowned` */
   downed: null | {
     until: number;
-    /** Rising, they go no further than sitting, then sink into `collapsed` — see `anim.sitUp` */
-    sitUp?: boolean;
+    /** Decked: game seconds down, counted from when they land */
+    rise?: number;
   };
   /** A statue's held frame of an attacker's clip: its rest until it next moves — see `statueFrames` */
   statue: null | { key: AnimationClipKey; secs: number };

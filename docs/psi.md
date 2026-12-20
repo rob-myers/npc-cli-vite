@@ -16,13 +16,6 @@ kept and nothing ticks: raised IS their left arm showing `psi`, which `w.e.isPsi
 - **The player's is switched** by `q`, its bar slot, a press on their own left arm (jsh `inventory`), or jsh
   `psi` / `psi off`. Turning it on from the bar or `q` needs psi granted (`w.e.hasItem`).
 - **Anyone else's** by jsh `psi npc-0` / `psi off npc-0`, granted or not.
-- **Raised, a press on another npc focuses on them** (from jsh `inventory`, `w.npcFocus.focus`). No line of sight
-  is needed. Four placeholder actions show beside them: distract, rush, tired, toilet (`psiActions` in `const.npc`).
-  - Opened by a press, Cancel sits under it, and the column keeps there relative to them.
-  - One chosen emits `psi-action` and says so on the bar. Distract ends a patrolling guard's stop (`act guard`).
-  - Psi lowered, their room going unlit, or Cancel drops it.
-- **Anyone may focus**, through jsh: `psi rob on:kate`, `psi rob act:distract`, `psi rob --cancel`. No mark shows
-  over whom they focus on.
 - **A talk's reply can wait on it**: the `psi` need of jsh `comms` is met whilst psi is raised.
 
 ## Thoughts
@@ -49,6 +42,10 @@ The khandhas a mind is modelled on, each depending on the one before:
 | consciousness | awareness of all of it | what they attend to, outside and in |
 
 ## Dropped
+
+- **Psi actions.** Raised, a press on another npc focused on them, offering four placeholders beside them: distract,
+  rush, tired and toilet, with a Cancel. One chosen emitted `psi-action`, and distract ended a patrolling guard's stop.
+  jsh `psi rob on:kate`, `act:distract` and `--cancel` did the same for anyone.
 
 - **Becoming another npc by `q`.** Psi raised, the nearest npc in reach was ringed and breathed, and `q` again
   made them the player. Later, `q` held left the body. Both gave way to "Become" in npc focus.

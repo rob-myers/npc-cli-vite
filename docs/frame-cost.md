@@ -19,10 +19,15 @@ floor `fx.keepInDark` (a uniform, `1 - sightNode`) skips it, and `hiddenFrom` wa
   moment it starts fading in, whilst it is still dark. So nothing pops.
 - **Hidden, their mesh is not drawn** (`skinnedMesh.visible`): no draw call, no skinning, nothing projected. Their bones
   still move, as three updates the world matrices of what it does not draw.
-- **Hidden, their gun is not drawn**, nor their beam unless whoever it is on is seen (`Phasers`, by `npc.hidden`). The
+- **Hidden, their gun is not drawn**, nor their beam unless whoever it is on is seen (`Guns`, by `npc.hidden`). The
   gun's shader dithers it only whilst its room fades, a branch the whole gun takes alike.
 - **Hidden, what is only for show waits** (`NpcAnimation.tick`): the left hand's grip (`tickSupport`), the label's glide,
-  the breath (`tickBreath`), the eyes and the room tint. Each picks up where it was as their room fades in.
+  the breath (`tickBreath`), the eyes, the room tint, a hand on a wound (`tickClutch`), and the wounded's and seated
+  dead's postures (`tickWounded`, `tickSlump`). Each picks up where it was as their room fades in. Wounded and seen,
+  the posture is about 14µs a tick, and the clutch about 33µs whilst they walk.
+- **The wounded posture is worked out every other tick** (`reapply`): in between, each bone takes its last turn again in its own frame, and the shoulder its last drop. A breath is slow enough not to show it. About half its 15µs.
+- **A still clutch reuses its last solve** (`reuseSolve`): the shoulder hangs from the chest, so while the arm's pose and
+  the wound in the chest's frame are as they were, the arm takes the same two rotations, about 1µs a tick.
 - **Hidden over a corpse, it is a uniform cuboid** (`overCuboids`): one box test, no bones read or written, about 0.3µs
   a tick against 9µs. Their hips still rise onto it, so they are about right when seen, and a step onto it is still heard.
 

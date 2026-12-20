@@ -5,10 +5,10 @@ import { listOf, warn } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
-import { addAvoidance, removeAvoidance } from "./avoidance";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
+import { addProtocol, removeProtocol } from "./protocols";
 import { bendVia, cornerPast, lengthOf, radiusOf } from "./redirect";
 import {
   type SidestepBack,
@@ -73,8 +73,10 @@ export async function* sidestep(ct: JshCli.RunArg) {
   } = api.jsArg(quiet ? args.slice(1) : args, { "--debug": "debug" }) as Record<string, unknown>;
   if (npcKeys !== undefined) return yield* forNpcs(listOf(npcKeys), picks, reset === true);
   if (reset !== undefined) throw Error("reset needs for:, e.g. sidestep for:rob reset");
-  setChoices(picks);
-  watchWalkers(w);
+  const choices = setChoices(picks);
+  // a running one is kept, so nothing it is doing is dropped
+  if (watcher === null || w.e.keyedTick.has("sidestep") === false) watchWalkers(w);
+  else watcher.s.choices = choices;
   w.hud?.update();
   if (debug !== undefined) yield* watchChoices(ct, debug === true ? [] : listOf(debug));
 }
@@ -83,7 +85,7 @@ export async function* sidestep(ct: JshCli.RunArg) {
 function off(w: JshCli.WorldState) {
   w.e.keyedListener.delete("sidestep");
   w.e.keyedTick.delete("sidestep");
-  removeAvoidance(w, "sidestep");
+  removeProtocol(w, "sidestep");
   watcher = null;
   w.npc.fold = true;
   endDebug?.();
@@ -196,7 +198,7 @@ function watchWalkers(w: JshCli.WorldState) {
     },
     remove: (npcKey) => void sidestepRules.get().delete(npcKey),
   };
-  addAvoidance(w, {
+  addProtocol(w, {
     key: "sidestep",
     title: "sidestep: how idle npcs make way for walkers, and walkers bend round them",
     Component: () =>
@@ -310,9 +312,15 @@ function autoExitsOf(w: JshCli.WorldState): Sidestep["autoExit"] {
   return autoExit;
 }
 
-/** Whether `npc` is still about, `moveId` still their last move, and free to walk off: not hurt nor at a doable */
+/** Whether `npc` is still about, `moveId` still their last move, and free to walk off: not mid-move, hurt nor at a doable */
 function stayedPut(w: JshCli.WorldState, npc: JshCli.Npc, moveId: undefined | number) {
-  return w.n[npc.key] === npc && w.e.movesBegun.get(npc) === moveId && !npc.anim.hurt && !w.npc.npcToDoable[npc.key];
+  return (
+    w.n[npc.key] === npc &&
+    w.e.movesBegun.get(npc) === moveId &&
+    !w.e.hasPendingMove(npc) && // e.g. looking at a doable before fading onto it
+    !npc.anim.hurt &&
+    !w.npc.npcToDoable[npc.key]
+  );
 }
 
 /** What the watcher keeps, by npcKey */
@@ -690,6 +698,7 @@ function setChoices(picks: Record<string, unknown>) {
   const choices = debugChoices();
   mergeRule(choices, ruleOf(picks, choices.kind));
   choices.orElse = elsesOf(choices.orElse); // `else:none` left a null
+  return choices;
 }
 
 /** Only the kinds with a fallback, else the defaults */

@@ -34,5 +34,5 @@
   <text x="344" y="283" fill="#9aa0a6" font-size="12">until 3 s unseen</text>
   <path d="M330,264 L20,264 L20,134 L36,134" fill="none" stroke="#4ec98a" stroke-width="1.5" marker-end="url(#green)"/>
   <text x="36" y="284" fill="#4ec98a" font-size="12">then the nearest node of the walk</text>
-  <text x="24" y="324" fill="#9aa0a6" font-size="12">A psi distract ends stop, left or right early. say:&quot;&quot; walks on silent, leaving it to a script.</text>
+  <text x="24" y="324" fill="#9aa0a6" font-size="12">say:&quot;&quot; walks on silent, leaving it to a script.</text>
 </svg>

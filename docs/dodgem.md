@@ -33,6 +33,10 @@ Heed overrides are kept per map in `/shared/pred` (`dodgemRules`), so they outli
 
 Each kind has one size, `npcBoxDims` in `const.both.ts`, sent once with the worker's setup. Whilst running (`npc.anim.running`) the `heed` box reaches its `runAhead` (0.7m) further: at 3.5 m/s they met before a box that short saw them, a wasd step re-aiming only every 0.1s. Two lengths, never one per speed. See `docs/workers.md` for how the worker answers.
 
+## Pane
+
+Whilst on, the **dodgem** tab of SkipNet's **protocols** window (`dodgem-debug.tsx`) lists who heeds, each npc's own setting removable back to the default, adds another, and shows who has which box, live.
+
 ## Heed
 
 One who heeds walks round npcs close ahead, so heads never meet (`heedConfig`).
