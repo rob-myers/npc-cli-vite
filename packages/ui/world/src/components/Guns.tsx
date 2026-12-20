@@ -70,6 +70,7 @@ import {
 import {
   advanceBeam,
   beamEnd,
+  bodyPart,
   bodyPartPoint,
   createBeam,
   type FreeShot,
@@ -85,6 +86,14 @@ import {
   targetPoint,
 } from "../service/gun-beam";
 import { type BeamResources, beamNodes, createBeamResources, MAX_BEAM_SEGMENTS } from "../service/gun-beam.shader";
+import {
+  createFlashResources,
+  type FlashResources,
+  flashConfig,
+  flashLooks,
+  flashNodes,
+  MAX_FLASHES,
+} from "../service/gun-flash.shader";
 import {
   createImpactResources,
   type ImpactResources,
@@ -131,6 +140,8 @@ export default function Guns() {
       beams: createBeamResources(),
       impacts: createImpactResources(),
       landed: [],
+      flashes: createFlashResources(),
+      flashed: [],
       arms: new Map(),
       castQueue: [],
       looks: new Map(),
@@ -741,7 +752,8 @@ export default function Guns() {
         state.gain.value = pale ? 1 : theme.npcs.fxStrength;
         state.faint.value = pale ? gunLook.paleFaint : gunLook.faint;
         const blending = pale ? THREE.NormalBlending : THREE.AdditiveBlending;
-        for (const mat of [...state.beams.mats, state.impacts.mat]) {
+        state.flashes.color.value.copy(beamRgb(flashConfig.color, pale));
+        for (const mat of [...state.beams.mats, state.impacts.mat, state.flashes.mat]) {
           if (mat.blending === blending) continue;
           mat.blending = blending;
           mat.needsUpdate = true;
@@ -826,14 +838,21 @@ export default function Guns() {
         upload(state.beams, beams);
 
         if (state.landed.length > 0) {
-          const kept = state.landed.filter(
-            (l) => now - l.secs < (l.flash ? impactShaderConfig.muzzleSecs : impactShaderConfig.secs),
-          );
-          if (kept.length < state.landed.length) {
+          const kept = state.landed.filter((l) => now - l.secs < impactShaderConfig.secs);
+          // one on someone keeps to them
+          if (kept.length < state.landed.length || kept.some((l) => l.follow !== undefined)) {
             state.landed = kept;
             state.writeImpacts();
           }
           w.r3f?.invalidate(); // one more frame once the last is gone
+        }
+        if (state.flashed.length > 0) {
+          const kept = state.flashed.filter((f) => now - f.secs < flashConfig.secs);
+          if (kept.length < state.flashed.length) {
+            state.flashed = kept;
+            state.writeFlashes();
+          }
+          w.r3f?.invalidate();
         }
       },
       drawIn(npcKey, on) {
@@ -1044,7 +1063,7 @@ export default function Guns() {
           state.land(npc, on, part, outcome, at, from);
         }
         if (passesThrough(outcome)) return;
-        state.impact(npc, at, from, on);
+        state.impact(npc, at, from, on, { part });
         if (outcome === "armour") w.npcArmour?.flash(on, part, at, from);
       },
       shieldStop(npcKey, shields, from, y, to) {
@@ -1059,19 +1078,28 @@ export default function Guns() {
         if (state.landed.length > MAX_IMPACTS) state.landed.shift();
         state.writeImpacts();
       },
-      impact(npc, at, from, on) {
+      addFlash(flash) {
+        state.flashed.push(flash);
+        if (state.flashed.length > MAX_FLASHES) state.flashed.shift();
+        state.writeFlashes();
+      },
+      impact(npc, at, _from, on, { part } = {}) {
         const arm = state.arms.get(npc.key);
         const rgb = beamRgb(arm?.look?.color ?? defaultLook.color, state.pale);
         const { roomSlot, npcLit } = on ?? npc;
+        /** On someone, it keeps to their part as they move — see `writeImpacts` */
+        const bone = on === null ? undefined : bodyPart(on, part ?? null)?.bone;
+        bone?.updateWorldMatrix(true, false);
+        const follow = bone && { bone, local: at.clone().applyMatrix4(tmpInverse.copy(bone.matrixWorld).invert()) };
         state.addBurst({
           at: at.clone(),
-          way: new THREE.Vector3().subVectors(at, from).normalize(),
           size: on === null ? 1 : impactSize.onNpc,
           rgb: [rgb.r, rgb.g, rgb.b],
           secs: w.gameTime.now(),
           room: roomSlot.value,
           lit: npcLit.value,
-          flash: false,
+          thick: gunLooks[arm?.look?.kind ?? "phaser"].spark,
+          follow,
         });
       },
       kick(npc, arm) {
@@ -1085,28 +1113,37 @@ export default function Guns() {
         const hand = arm.hand?.bone;
         if (size === 0 || hand === undefined) return;
         hand.updateWorldMatrix(true, false);
-        const rgb = beamRgb(arm.look?.color ?? defaultLook.color, state.pale);
-        state.addBurst({
+        state.addFlash({
           at: hand.localToWorld(new THREE.Vector3().fromArray(muzzleOf(kind))),
           way: new THREE.Vector3(0, -1, 0).transformDirection(hand.matrixWorld),
           size,
-          rgb: [rgb.r, rgb.g, rgb.b],
+          look: flashLooks[kind],
           secs: w.gameTime.now(),
           room: npc.roomSlot.value,
           lit: npc.npcLit.value,
-          flash: true,
         });
       },
       writeImpacts() {
         const { impacts } = state;
-        state.landed.forEach(({ at, way, size, rgb, secs, room, lit, flash }, i) => {
+        state.landed.forEach(({ at, size, rgb, secs, room, lit, thick, follow }, i) => {
+          if (follow !== undefined) at.copy(follow.local).applyMatrix4(follow.bone.matrixWorld);
           put(impacts.atData, i, at.x, at.y, at.z, secs);
-          put(impacts.dirData, i, way.x, way.y, way.z, size);
-          put(impacts.lookData, i, rgb[0], rgb[1], rgb[2], flash ? 1 : 0);
-          impacts.roomData[2 * i] = room;
-          impacts.roomData[2 * i + 1] = lit;
+          put(impacts.lookData, i, rgb[0], rgb[1], rgb[2], size);
+          put(impacts.roomData, i, room, lit, thick, 0);
         });
         upload(impacts, state.landed.length);
+        w.r3f?.invalidate();
+      },
+      writeFlashes() {
+        const { flashes } = state;
+        state.flashed.forEach(({ at, way, size, look, secs, room, lit }, i) => {
+          put(flashes.atData, i, at.x, at.y, at.z, secs);
+          put(flashes.dirData, i, way.x, way.y, way.z, size);
+          put(flashes.shapeData, i, look.spikes, look.long, look.wide, look.spin ? 1 : 0);
+          flashes.roomData[2 * i] = room;
+          flashes.roomData[2 * i + 1] = lit;
+        });
+        upload(flashes, state.flashed.length);
         w.r3f?.invalidate();
       },
       land(npc, dst, part, outcome, at, from) {
@@ -1842,7 +1879,7 @@ export default function Guns() {
     }),
     // the attributes wrap the data
     {
-      reset: { gun: true, beams: true, impacts: true, landed: true },
+      reset: { gun: true, beams: true, impacts: true, landed: true, flashes: true, flashed: true },
     },
   );
 
@@ -1877,6 +1914,7 @@ export default function Guns() {
     Object.assign(state.gun.mat, gunNodes(state.gun, state, w.view), { needsUpdate: true });
     state.beams.mats.forEach((mat, i) => Object.assign(mat, beamNodes(state, w.view, i === 1), { needsUpdate: true }));
     Object.assign(state.impacts.mat, impactNodes(state, w.view), { needsUpdate: true });
+    Object.assign(state.flashes.mat, flashNodes(state, w.view, state.flashes.color), { needsUpdate: true });
     state.onTick(); // a fresh geometry has no instances yet
   }, [w.view.fadeRoomsFx.uid]);
 
@@ -1885,6 +1923,7 @@ export default function Guns() {
       <primitive object={state.gun.mesh} />
       <primitive object={state.beams.mesh} />
       <primitive object={state.impacts.mesh} />
+      <primitive object={state.flashes.mesh} />
     </group>
   );
 }
@@ -1958,12 +1997,20 @@ export type State = GunUniforms & {
   impacts: ImpactResources;
   /** Where shots landed, oldest first, until faded */
   landed: Landed[];
+  /** One instance per muzzle flash still showing */
+  flashes: FlashResources;
+  /** Muzzle flashes, oldest first, until gone */
+  flashed: Flash[];
   /** A shot of `npc`'s from `from` landed `at`, on `on` or on what stopped it: a ring there */
-  impact(npc: Npc, at: THREE.Vector3, from: THREE.Vector3, on: null | Npc): void;
+  impact(npc: Npc, at: THREE.Vector3, from: THREE.Vector3, on: null | Npc, more?: { part?: null | string }): void;
   /** Every impact still fading, sending only those, as one lands or fades */
   writeImpacts(): void;
-  /** An impact or muzzle flash to draw, the oldest dropped past `MAX_IMPACTS` */
+  /** An impact to draw, the oldest dropped past `MAX_IMPACTS` */
   addBurst(burst: Landed): void;
+  /** A muzzle flash to draw, the oldest dropped past `MAX_FLASHES` */
+  addFlash(flash: Flash): void;
+  /** Every muzzle flash still showing, sent as one fires or goes */
+  writeFlashes(): void;
   /** As a shot leaves: their gun's recoil, and its muzzle flash */
   kick(npc: Npc, arm: ArmEntry): void;
   /** A muzzle flash at their gun's muzzle as a shot leaves, sized by its kind: none for a phaser */
@@ -2218,19 +2265,31 @@ type AlongEnd = {
   reflect: null | { a: Geom.VectJson; b: Geom.VectJson };
 };
 
+/** A muzzle flash as a shot left: its barrel's `way`, and its gun's look */
+type Flash = {
+  at: THREE.Vector3;
+  way: THREE.Vector3;
+  size: number;
+  look: (typeof flashLooks)[GunKind];
+  /** Game seconds it fired */
+  secs: number;
+  room: number;
+  lit: number;
+};
+
 /** Where a shot landed, as an impact draws it */
 type Landed = {
   at: THREE.Vector3;
-  /** The shot's way there, unit */
-  way: THREE.Vector3;
   size: number;
   rgb: [number, number, number];
   /** Game seconds it landed */
   secs: number;
   room: number;
   lit: number;
-  /** A muzzle flash, not an impact */
-  flash: boolean;
+  /** Its sparks' thickness, by gun */
+  thick: number;
+  /** On someone, the bone of the part it met, and where on it — see `writeImpacts` */
+  follow?: { bone: THREE.Object3D; local: THREE.Vector3 };
 };
 
 /** A shot waits for a shotgun's spread. Passing them, it waits until it knows whom it meets beyond, and every ghost among them is one */
@@ -2418,6 +2477,7 @@ function put(data: Float32Array, i: number, a: number, b: number, c: number, d: 
   data[at + 3] = d;
 }
 const tmpTip = new THREE.Vector3();
+const tmpInverse = new THREE.Matrix4();
 const tmpSteep = new THREE.Vector3();
 const tmpMuzzle = new THREE.Vector3();
 const tmpPart = new THREE.Vector3();

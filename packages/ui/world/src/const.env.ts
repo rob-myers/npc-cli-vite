@@ -134,14 +134,17 @@ export const gunForce: Record<GunKind, { kick: number; shake: number; stagger: n
   lightning: { kick: 0.006, shake: 0.03, stagger: 0 },
 };
 
-/** Each gun kind's beam style and colour, unless its item's meta says otherwise, and its muzzle flash's size (`0` none) */
-export const gunLooks: Record<GunKind, { style: string; color: string; flash: number }> = {
-  phaser: { style: "plain", color: "#ff8a5c", flash: 0 },
-  pistol: { style: "tracer", color: "#ffd98a", flash: 1 },
-  smg: { style: "tracer", color: "#ffd98a", flash: 0.85 },
-  shotgun: { style: "tracer", color: "#ffc070", flash: 1.6 },
-  rifle: { style: "tracer", color: "#ffe6a8", flash: 1.25 },
-  lightning: { style: "lightning", color: "#9fd8ff", flash: 0 },
+/**
+ * Each gun kind's beam style and colour, unless its item's meta says otherwise.
+ * Also its muzzle flash's size (`0` none), and its impact's sparks' thickness
+ */
+export const gunLooks: Record<GunKind, { style: string; color: string; flash: number; spark: number }> = {
+  phaser: { style: "plain", color: "#ff8a5c", flash: 0, spark: 0.25 },
+  pistol: { style: "tracer", color: "#ffd98a", flash: 1, spark: 0.3 },
+  smg: { style: "tracer", color: "#ffd98a", flash: 0.85, spark: 0.25 },
+  shotgun: { style: "tracer", color: "#ffc070", flash: 2.6, spark: 0.5 },
+  rifle: { style: "tracer", color: "#ffe6a8", flash: 1.25, spark: 0.49 },
+  lightning: { style: "lightning", color: "#9fd8ff", flash: 0, spark: 0.25 },
 };
 
 /** Each gun's name as an alias of its ammo kind, e.g. `smg` for `9mm` */
