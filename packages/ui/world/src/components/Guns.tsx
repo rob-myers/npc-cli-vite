@@ -926,9 +926,9 @@ export default function Guns() {
           const muzzle =
             held || flight === null ? hand.localToWorld(tmpMuzzle.fromArray(muzzleOf(look.kind))) : flight.from;
           const spread = arm.spreadHit ?? arm.spread ?? null;
-          const { width, dash } = gunLooks[look.kind];
+          const { width, dash, trail } = gunLooks[look.kind];
           const to = held ? end : (flight?.end ?? end);
-          const legs = beamSegments(look, muzzle, to, spread, free?.leg, flight?.dist);
+          const legs = beamSegments(look, muzzle, to, spread, free?.leg, flight?.dist, held ? undefined : trail);
           /** A tracer's head is the front, held there as it fades: `2` says so */
           const reached = look.style !== "tracer" ? locked : beam.locked.target === 0 ? 2 : 1;
           for (const seg of legs) {

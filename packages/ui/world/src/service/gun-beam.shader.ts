@@ -201,9 +201,8 @@ export function beamNodes({ phase, gain }: GunUniforms, view: GunView, tip: bool
       float(cfg.solid),
       smoothstep(0, 0.05, boltT).mul(smoothstep(dash, dash - 0.1, boltT)),
     );
-    // a tracer: its dash's head is as far along as the shot has locked on, a faint trail behind, none ahead
-    const headToEnd = vLocked.oneMinus().mul(vLen);
-    const behind = toEnd.sub(headToEnd);
+    // a tracer: its dash's head at its end, the shot's front, a faint trail behind
+    const behind = toEnd;
     const dashA = smoothstep(-0.01, 0.01, behind).mul(smoothstep(vDash, vDash.mul(0.6), behind));
     const trailA = smoothstep(0, vDash, behind)
       .mul(cfg.tracerTrail)
@@ -223,7 +222,9 @@ export function beamNodes({ phase, gain }: GunUniforms, view: GunView, tip: bool
     // a tracer's dash is bright as it races out, before the shot has locked on
     const body = tip ? float(cfg.solid) : styled.mul(mix(vLocked, float(1), vStyle.w)).mul(profile);
     const bright = body.mul(gain).min(1);
-    const front = smoothstep(vTail, vTail.add(cfg.tailSoft), along);
+    // its back end fades in, so it never ends abruptly in the air behind the front
+    const back = tip ? float(1) : smoothstep(0, cfg.backSoft, along);
+    const front = smoothstep(vTail, vTail.add(cfg.tailSoft), along).mul(back);
     const a = view.objectPick.notEqual(0).select(0, vShown.mul(vSeen).mul(bright).mul(front).mul(view.foldNode));
     Discard(a.lessThan(1 / 512));
     return vec4(vColor, a);
@@ -264,6 +265,8 @@ export const beamShaderConfig = {
   /** Tracer fading: how fast its tail sweeps from the gun, done by this share of the fade, and how soft its edge */
   tailRate: 1.6,
   tailSoft: 0.15,
+  /** The share of a segment its back end fades in over */
+  backSoft: 0.35,
   /** The ball's sides, and the ribbon's lengthways segments: a multiple of `jagKnots` */
   sides: 6,
   segments: 48,

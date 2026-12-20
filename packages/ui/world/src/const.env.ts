@@ -137,18 +137,27 @@ export const gunForce: Record<GunKind, { kick: number; shake: number; stagger: n
 /**
  * Each gun kind's beam style and colour, unless its item's meta says otherwise.
  * Also its muzzle flash's size (`0` none), its trace's width, metres of its tracer's dash, its shot's metres a second,
- * and its impact's sparks' thickness
+ * metres its shot is drawn behind its front, and its impact's sparks' thickness
  */
 export const gunLooks: Record<
   GunKind,
-  { style: string; color: string; flash: number; width: number; dash: number; speed: number; spark: number }
+  {
+    style: string;
+    color: string;
+    flash: number;
+    width: number;
+    dash: number;
+    speed: number;
+    trail: number;
+    spark: number;
+  }
 > = {
-  phaser: { style: "plain", color: "#ff8a5c", flash: 0, width: 1, dash: 0.6, speed: 60, spark: 0.25 },
-  pistol: { style: "tracer", color: "#c8c8c8", flash: 1, width: 1.6, dash: 0.6, speed: 120, spark: 0.3 },
-  smg: { style: "tracer", color: "#bcbcbc", flash: 0.85, width: 1.3, dash: 0.45, speed: 120, spark: 0.25 },
-  shotgun: { style: "tracer", color: "#d2d2d2", flash: 2.6, width: 3, dash: 0.6, speed: 90, spark: 0.5 },
-  rifle: { style: "tracer", color: "#e2e2e2", flash: 1.25, width: 2, dash: 0.9, speed: 150, spark: 0.49 },
-  lightning: { style: "lightning", color: "#9fd8ff", flash: 0, width: 1, dash: 0.6, speed: 200, spark: 0.25 },
+  phaser: { style: "plain", color: "#ff8a5c", flash: 0, width: 1, dash: 0.6, speed: 60, trail: 2.5, spark: 0.25 },
+  pistol: { style: "tracer", color: "#c8c8c8", flash: 1, width: 1.6, dash: 0.6, speed: 120, trail: 4, spark: 0.3 },
+  smg: { style: "tracer", color: "#bcbcbc", flash: 0.85, width: 1.3, dash: 0.45, speed: 120, trail: 3, spark: 0.25 },
+  shotgun: { style: "tracer", color: "#d2d2d2", flash: 2.6, width: 3, dash: 0.6, speed: 90, trail: 4, spark: 0.5 },
+  rifle: { style: "tracer", color: "#e2e2e2", flash: 1.25, width: 2, dash: 0.9, speed: 150, trail: 6, spark: 0.49 },
+  lightning: { style: "lightning", color: "#9fd8ff", flash: 0, width: 1, dash: 0.6, speed: 200, trail: 3, spark: 0.25 },
 };
 
 /** Each gun's name as an alias of its ammo kind, e.g. `smg` for `9mm` */
