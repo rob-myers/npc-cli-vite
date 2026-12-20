@@ -403,19 +403,21 @@ export default function Guns() {
         if (state.isArmed(npcKey) === false) state.arm(npcKey);
         const arm = state.arms.get(npcKey);
         if (arm?.armed !== true) return false;
+        /** A shotgun's is cast afresh, its spread with it (`castAlong`): else its rays keep its last shot's */
+        const cast = arm.look?.kind === "shotgun" ? undefined : end;
         const shot: FreeShot = {
           npcKey: null,
           part: null,
-          at: end?.at.clone() ?? null,
-          dist: end?.dist ?? null,
-          what: end?.what ?? null,
-          decorKey: end?.decorKey ?? null,
+          at: cast?.at.clone() ?? null,
+          dist: cast?.dist ?? null,
+          what: cast?.what ?? null,
+          decorKey: cast?.decorKey ?? null,
           casting: false,
-          reflect: end?.reflect ?? null,
+          reflect: cast?.reflect ?? null,
         };
         arm.target = shot;
         const npc = w.n[npcKey];
-        if (end !== undefined && npc !== undefined) void state.bounce(npc, arm, shot);
+        if (cast !== undefined && npc !== undefined) void state.bounce(npc, arm, shot);
         arm.hitAt = null;
         arm.met = new Map();
         state.sync();

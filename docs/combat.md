@@ -606,7 +606,7 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
 - **Every npc a ray meets is shot**, once a shot each, e.g. a shotgun kills two side by side. Each is given its own outcome (`ray: "side"`, see [Deciding outcomes](#deciding-outcomes)).
   - Any ray meeting someone ends on them, its own ring there, glancing off armour too (`spreadOn`, `shotRay`, `arm.spreadHit`).
   - The red dot stays on the shot's own line.
-  - A shot at no one whose dot end is already cast skips `castAlong`, so its side rays are not cast to their walls: they stop with the middle one.
+  - A shot at no one whose dot end is already cast skips `castAlong`, bar a shotgun's: its spread is cast with it, else its rays keep its last shot's.
 - **The guns** are one instanced mesh, at most `MAX_GUNS` (256) (`gun-model.shader.ts`). Each instance is `maxGunBoxes` (10) unit cubes, each shaped by its kind's box in that slot, read from a uniform table (`min`, `max`, tone, part). A slot its kind leaves empty, or a scope unfitted, collapses to nothing.
   - A box's part colours it: `body` by its kind (`gunColors.kinds`), `dark`, `metal`, `wood`, and `accent` and `emitter` taking the beam's colour whilst raised. A box's colour is worked out per vertex. Its edges are darkened from its cube's own corners.
   - Each kind has a box named `muzzle`: the beam leaves the middle of its front (`muzzleOf`).
