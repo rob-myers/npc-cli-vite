@@ -175,7 +175,7 @@ What the engulf does that other attacks may reuse.
 
 ## Knocked down
 
-Decked (`deck:`, `w.e.shove`'s `deck`), they stumble back as from a plain shove, then fall `fallAt` of the way through it, still moving. They fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie decked, eyes shut, and come round as a decked shot does (`attack.downed`, `tickDowned`). An SCP's shove may kill instead (`w.e.shove`'s `kill`, jsh `push:` never does): they never get up, dead once they land, and the shove's effect is over. Shoved whilst wearing the `brain_dead` clips, e.g. the mask's old host, they fall limp, by `die_brain_dead` along `die_back`'s path (`deathConfig.limp`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
+Decked (`deck:`, `w.e.shove`'s `deck`), they stumble back harder than from a plain shove, `deckBy` (1.6m) unless `by:` says, set off `deckHard` (1.5) times as fast, then fall `fallAt` of the way through it, still moving. They fall as the dead do, alive (`knockDown`, see `docs/deaths.md`). A door they may open along the fall is opened first, so it fits through. They lie decked, eyes shut, and come round as a decked shot does (`attack.downed`, `tickDowned`). An SCP's shove may kill instead (`w.e.shove`'s `kill`, jsh `push:` never does): they never get up, dead once they land, and the shove's effect is over. Shoved whilst wearing the `brain_dead` clips, e.g. the mask's old host, they fall limp, by `die_brain_dead` along `die_back`'s path (`deathConfig.limp`). Killed whilst down, they stay dead where they lie. A reload stands them up, as only the dead are saved.
 
 ## Pairing
 

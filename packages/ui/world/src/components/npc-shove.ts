@@ -19,16 +19,7 @@ import type { State as WorldState } from "./World";
  */
 export async function shove(
   w: UseStateRef<WorldState>,
-  {
-    npcKey,
-    at,
-    deck = false,
-    kill = false,
-    wait = false,
-    by: far = shoveConfig.stumbleBy,
-    into,
-    signal,
-  }: JshCli.ShoveOpts,
+  { npcKey, at, deck = false, kill = false, wait = false, by: told, into, signal }: JshCli.ShoveOpts,
 ) {
   await w.npc.untilLazyClips();
   const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
@@ -37,6 +28,7 @@ export async function shove(
   if (!canBeShoved(victim)) throw Error("not shovable");
 
   // mid-attack from here, so its victim makes way for no one
+  const far = told ?? (deck || kill ? shoveConfig.deckBy : shoveConfig.stumbleBy);
   const opts = { npcKey, at, deck, kill, wait, by: far, into };
   await whileActing(by.anim, shoveNow(w, by, victim, opts, signal), victim);
 }
@@ -99,6 +91,7 @@ export async function shoveNow(
         byKey: npcKey,
         knocks: !atPortal,
         need: atPortal ? 0 : Math.min(far, shoveConfig.leastBy),
+        hard: falls && !atPortal ? shoveConfig.deckHard : undefined,
         signal: atPortal ? signal : undefined,
         fallAt: atPortal ? shoveConfig.intoFallAt : falls ? shoveConfig.fallAt : undefined, // into a portal, they fall on through
       }).then(() => {
@@ -268,7 +261,7 @@ export async function stumble(
   w: UseStateRef<WorldState>,
   npc: Npc,
   dir: Geom.VectJson,
-  { by, byKey, knocks = false, need = 0, depth = 0, fallAt, leads, jolted = false, signal }: StumbleOpts,
+  { by, byKey, knocks = false, need = 0, depth = 0, fallAt, leads, jolted = false, hard = 1, signal }: StumbleOpts,
 ) {
   npc.rejectAll(Error("shoved"));
   const { anim } = npc;
@@ -294,7 +287,7 @@ export async function stumble(
       : [crouchGaits[level][way], crouchGaits[level][way]];
   /** Braking evenly, the distance goes as the square of the speed */
   const speed =
-    (level === 0 ? shoveConfig.stumbleSpeed : shoveConfig.crouchedSpeed) * Math.sqrt(by / shoveConfig.stumbleBy);
+    (level === 0 ? shoveConfig.stumbleSpeed : shoveConfig.crouchedSpeed) * Math.sqrt(by / shoveConfig.stumbleBy) * hard;
 
   /** Whom they meet is knocked on as the bodies meet, else flinches */
   let knocked: null | Promise<void> = null;
@@ -509,6 +502,8 @@ type StumbleOpts = {
   leads?: Npc;
   /** Already lurching, e.g. pulled off a seat: straight into the loop */
   jolted?: boolean;
+  /** How many times faster than a plain shove they set off, e.g. knocked down */
+  hard?: number;
   /** Once it aborts they stop where they are, e.g. pushed at a portal and paused */
   signal?: AbortSignal;
 };

@@ -1763,6 +1763,9 @@ export const shoveConfig = {
   knockOnBy: 0.4,
   /** How far through its stumble a deck or a `kill` falls, still moving */
   fallAt: 0.5,
+  /** A deck or a `kill`: metres it stumbles them unless told, and how many times faster, a harsher push */
+  deckBy: 1.6,
+  deckHard: 1.5,
 } as const;
 
 /** The frame a statue holds of an attacker's clip, never seen to move — see `npc.isStatue` */
