@@ -524,6 +524,8 @@ declare namespace JshCli {
     decor: { decorKey: string; top: number; bottom: number; dist: number; leave: number }[];
     /** The rooms it passes through, in order: its first, then each beyond a door or window */
     rooms: Geomorph.GmRoomKey[];
+    /** Metres from its start to where each of `rooms` begins */
+    roomsFrom: number[];
     /** How many windows it passed */
     windows: number;
     /** Metres from its start to where a hull window first lets it out of the ship, which stops it not */

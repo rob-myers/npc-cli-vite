@@ -1835,14 +1835,13 @@ export function psi({ api, args, w }: JshCli.RunArg) {
 
 /**
  * Test if ray hits walls or closed doors.
- * - Point via `ray point`
- * - Detail via `ray detail`
  * ```sh
  * ray from:$( pick 1 ) to:$( pick 1 )
+ * ray src:$( pick 1 ) dst:$( pick 1 )
+ * ray ends:$( pick 2 ) as:cast
  * ray from:kate to:will
- * ray point from:kate to:will
- * ray detail from:kate to:will
- * ray detail src:rob dst:$( pick 1 )
+ * ray from:kate to:will as:point
+ * ray from:kate to:will as:detail
  * ```
  */
 export async function ray(
@@ -1850,18 +1849,17 @@ export async function ray(
   opts: {
     src: JshCli.PointAnyFormat | string;
     dst: JshCli.PointAnyFormat | string;
-    /** Output point. */
-    point?: boolean;
-    /** Output detailed result. */
-    detail?: boolean;
+    /** Both at once, e.g. `$( pick 2 )` */
+    ends?: [JshCli.PointAnyFormat | string, JshCli.PointAnyFormat | string];
+    /** Output boolean (default), point or detailed raycast. */
+    as?: "bool" | "cast" | "point";
   } = api.jsArg(args, { from: "src", to: "dst" }),
 ) {
-  const src = typeof opts.src === "string" ? w.e.getPoint(opts.src) : opts.src;
-  const dst = typeof opts.dst === "string" ? w.e.getPoint(opts.dst) : opts.dst;
+  const [src, dst] = (opts.ends ?? [opts.src, opts.dst]).map((p) => (typeof p === "string" ? w.e.getPoint(p) : p));
   const result = await w.e.raycast(src, dst);
-  if (opts.point === true) {
+  if (opts.as === "point") {
     return result.hit;
-  } else if (opts.detail === true) {
+  } else if (opts.as === "cast") {
     return result;
   } else {
     return result.hit === null;

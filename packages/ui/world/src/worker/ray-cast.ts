@@ -121,6 +121,14 @@ function raycast({ src, dst, grKey, debug }: WW.GetRaycasts["casts"][number]): J
   let windows = 0;
   const passed: Geomorph.GmDoorKey[] = [];
   const rooms: Geomorph.GmRoomKey[] = [grKey];
+  const length = Math.hypot(dst.x - src.x, dst.y - src.y);
+  /** Metres along it to where each of `rooms` begins */
+  const roomsFrom = [0];
+  const enter = (grKey: null | Geomorph.GmRoomKey, lambda: number) => {
+    if (grKey === null) return;
+    rooms.push(grKey);
+    roomsFrom.push(lambda * length);
+  };
   /** By obstacle index, where it first and last meets it */
   const met = new Map<number, [number, number]>();
   /** By decor id, the same */
@@ -135,8 +143,7 @@ function raycast({ src, dst, grKey, debug }: WW.GetRaycasts["casts"][number]): J
       windows++;
       firstWindow ??= lambda;
       if (statics.windows[o.id].grKeys.includes(null)) out ??= lambda;
-      const next = nextRoom(statics.windows[o.id].grKeys, rooms);
-      if (next !== null) rooms.push(next);
+      enter(nextRoom(statics.windows[o.id].grKeys, rooms), lambda);
       continue;
     }
     if (o.kind !== "door") {
@@ -152,11 +159,9 @@ function raycast({ src, dst, grKey, debug }: WW.GetRaycasts["casts"][number]): J
       break;
     }
     passed.push(door.gdKey);
-    const next = nextRoom(door.grKeys, rooms);
-    if (next !== null) rooms.push(next);
+    enter(nextRoom(door.grKeys, rooms), lambda);
   }
 
-  const length = Math.hypot(dst.x - src.x, dst.y - src.y);
   /** Metres from where it meets `outline` to where it leaves: begun or ended inside, it meets it there */
   const spanOf = (outline: Geom.VectJson[], enter: number, leave: number) => ({
     dist: (contains(outline, src) ? 0 : enter) * length,
@@ -183,6 +188,7 @@ function raycast({ src, dst, grKey, debug }: WW.GetRaycasts["casts"][number]): J
     hitDoor,
     doors: passed,
     rooms,
+    roomsFrom,
     windows,
     out: out === null || out > stop ? null : out * length,
     window: firstWindow === null ? null : firstWindow * length,
