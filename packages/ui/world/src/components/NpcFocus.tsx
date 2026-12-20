@@ -5,10 +5,11 @@ import * as THREE from "three/webgpu";
 import { gunConfig } from "../const.env";
 import { hitConfig } from "../const.npc";
 import { type Aim, aimToRay, alongAim, npcOnRay } from "../service/aim-target";
-import type { PartHit, StruckKind } from "../service/gun-beam";
+import type { PartHit, ShotDoors, StruckKind } from "../service/gun-beam";
 import { helper } from "../service/helper";
 import { markClass, OverlayBounds, pin, showMark, toScreen } from "../service/overlay";
 import type { Npc } from "./npc";
+import { crossingOf, doorShut } from "./shot-doors";
 import { WorldContext } from "./world-context";
 
 /**
@@ -69,7 +70,9 @@ export default function NpcFocus() {
         for (const entry of state.guns.values()) {
           // this frame's aim, once: none unless aiming
           entry.aim = state.isAiming(entry.by) ? w.guns.aimOf(entry.by) : null;
-          if (entry.aim !== null && isCastStale(entry, entry.aim)) stale.push(entry);
+          const moved = entry.aim === null ? null : doorsMoved(w, entry);
+          if (moved !== null && moved !== "cast") endAtDoor(w, entry, moved); // shut on its line: no cast
+          if (entry.aim !== null && (isCastStale(entry, entry.aim) || moved === "cast")) stale.push(entry);
           state.syncTarget(entry);
         }
         // one batch at a time, of every aim that has moved
@@ -153,6 +156,7 @@ export default function NpcFocus() {
           entry.ending = true;
           if (aim != null)
             entry.castAt = { x: aim.from.x, z: aim.from.y, y: aim.y, bearing: aim.bearing, pitch: aim.pitch };
+          entry.castSeen = w.door.seenChanges;
         }
         void w.guns
           .endsAlong(entries.map((entry) => entry.by))
@@ -222,7 +226,6 @@ export default function NpcFocus() {
         } else if (e.key === "guns" && e.armed === false) {
           for (const npcKey of e.npcKeys) state.cancel(npcKey); // lowered, none targets
         } else if (e.key === "removed-npcs") state.removed(e.npcKeys);
-        else if (doorChanges.has(e.key)) state.recast(); // a door between may have opened or shut
       },
     });
     if (w.guns?.isArmed(w.player.key) === true) state.target(w.player.key); // raised already, e.g. over hmr
@@ -290,6 +293,57 @@ function isCastStale(entry: GunEntry, aim: Aim) {
 }
 
 /**
+ * As doors on its last cast's line move, tested where its line crosses each: `"cast"` once the door it ends at is open
+ * there, to see beyond. Else the first it passed through now shut there, and where. Else `null`
+ */
+function doorsMoved(w: import("./World").State, entry: GunEntry) {
+  const { aim } = entry;
+  const doors = entry.end?.doors;
+  if (doors === undefined || aim === null || (doors.stop === null && doors.passed.length === 0)) return null;
+  if (w.door.animTargets.size === 0 && entry.castSeen === w.door.seenChanges) return null; // none has moved
+  const ray = aimToRay(aim, tmpDoorRay);
+  if (doors.stop !== null) {
+    const cross = crossingOf(w, doors.stop, ray);
+    if (cross !== null && doorShut(w, doors.stop, cross.at) === false) return "cast";
+  }
+  for (const gdKey of doors.passed) {
+    const cross = crossingOf(w, gdKey, ray);
+    if (cross !== null && doorShut(w, gdKey, cross.at)) return { gdKey, at: cross.at };
+  }
+  if (w.door.animTargets.size === 0) entry.castSeen = w.door.seenChanges; // settled, so untested till another
+  return null;
+}
+
+/** Its dot ends at door `gdKey`, shut across its line `at`: nothing beyond is cast for, nor targeted */
+function endAtDoor(
+  w: import("./World").State,
+  entry: GunEntry,
+  { gdKey, at }: { gdKey: Geomorph.GmDoorKey; at: THREE.Vector3 },
+) {
+  const { aim, end } = entry;
+  if (aim === null || end === null || end.doors === undefined) return;
+  const passed = end.doors.passed.slice(0, end.doors.passed.indexOf(gdKey));
+  const door = w.door.byKey[gdKey];
+  /** Its rooms up to the door's nearer side */
+  const sides =
+    door === undefined
+      ? []
+      : door.connector.roomIds.map((roomId) => (roomId === null ? null : helper.getGmRoomKey(door.gmId, roomId)));
+  const upTo = end.rooms.findIndex((grKey) => sides.includes(grKey)) + 1;
+  Object.assign(end, {
+    at,
+    what: "door",
+    decorKey: null,
+    reflect: null,
+    dist: Math.hypot(at.x - aim.from.x, at.z - aim.from.y),
+    doors: { passed, stop: gdKey },
+    ...(upTo > 0 && { rooms: end.rooms.slice(0, upTo), roomIds: end.roomIds.slice(0, upTo) }),
+  });
+  entry.castSeen = w.door.seenChanges;
+  w.r3f?.invalidate();
+}
+
+/**
  * Where a shot at no one lands, along the live aim at its last cast's length, else it lags a turn.
  * `null` unless aiming, or if nothing stops it, e.g. out of a hull window
  */
@@ -305,9 +359,8 @@ function endsDiffer(a: GunEntry["end"], b: GunEntry["end"]) {
 
 const tmpEnd = new THREE.Vector3();
 const tmpRay = new THREE.Ray();
+const tmpDoorRay = new THREE.Ray();
 const tmpNear: Npc[] = [];
-/** The events after which a cast may end elsewhere */
-const doorChanges = new Set<string>(["door-open", "door-closed", "door-opening", "door-closing"]);
 /** The bones a shot may meet: those of a hit region */
 const hitBones = Object.keys(hitConfig.region);
 
@@ -340,10 +393,14 @@ export type GunEntry = {
     secs: number;
     /** The reflecting shield it ends on, to bounce off */
     reflect: null | { a: Geom.VectJson; b: Geom.VectJson };
+    /** The doors it passed and ends at */
+    doors?: ShotDoors;
   };
   ending: boolean;
   /** The aim its last cast was along: `null` to cast again */
   castAt: null | { x: number; z: number; y: number; bearing: number; pitch: number };
+  /** `w.door.seenChanges` as it was last cast */
+  castSeen?: number;
   /** The laser dot where a shot would land: pulsing on an npc. Only the player's, or one with a laser */
   endEl: null | HTMLSpanElement;
 };

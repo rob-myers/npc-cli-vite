@@ -453,7 +453,7 @@ export default function Guns() {
         if (shot.at === null || shot.dist === null) return null;
         const aim = state.aimOf(npc.key);
         if (aim === null) return arm.hitAt ?? shot.at; // lowered
-        /** Held, a continuous beam follows the dot's length, cast afresh as the aim moves: else its own cast's */
+        /** Held, a continuous beam follows the dot's length, cast afresh as the aim or a door moves: else its own cast's */
         const held = gunConfig[arm.look.kind].fire === "continuous";
         const dist = held ? (w.npcFocus?.guns.get(npc.key)?.end?.dist ?? shot.dist) : shot.dist;
         return alongAim(aim, dist, out);
@@ -671,9 +671,9 @@ export default function Guns() {
         }
         w.r3f?.invalidate();
       },
-      markDirty() {
+      markDirty(dots = true) {
         for (const arm of state.arms.values()) arm.cast = null;
-        w.npcFocus?.recast();
+        if (dots) w.npcFocus?.recast();
       },
       pointAt(npcKey, at) {
         const arm = state.arms.get(npcKey);
@@ -1006,7 +1006,8 @@ export default function Guns() {
             if (gunConfig[arm.look.kind].avoidable) state.strikeTested(npc, arm, at.clone(), null, to.doors);
             else {
               const [hit, src] = [at.clone(), (tip ?? npc.position).clone()];
-              state.landAt(arm, state.flownTo(arm, hit), () => state.impact(npc, hit, src, null));
+              const door = to.what === "door" ? (to.doors?.stop ?? undefined) : undefined;
+              state.landAt(arm, state.flownTo(arm, hit), () => state.impact(npc, hit, src, null, { door }));
               // its own line met no one: a shotgun's other rays may, else what it reflects on to
               if (tip !== null) state.spreadOn(npc, arm, tip, at);
             }
@@ -1077,7 +1078,7 @@ export default function Guns() {
           if (cross === null || cross.dist <= beyond || cross.dist >= length) continue;
           state.landAt(arm, cross.dist, () => {
             if (doorShut(w, gdKey, cross.at) === false) return;
-            state.impact(npc, cross.at, f.from, null);
+            state.impact(npc, cross.at, f.from, null, { door: gdKey });
             state.stopShot(arm, cross.at, cross.dist);
           });
         }
@@ -1086,7 +1087,7 @@ export default function Guns() {
         state.landAt(arm, length, () => {
           if (f.end !== far) return; // stopped short
           if (stop !== null && doorShut(w, stop, far) === false) return void state.extendShot(npc, arm, far);
-          state.impact(npc, far, f.from, null);
+          state.impact(npc, far, f.from, null, { door: stop ?? undefined });
         });
       },
       stopShot(arm, at, dist) {
@@ -1265,7 +1266,7 @@ export default function Guns() {
         if (state.flashed.length > MAX_FLASHES) state.flashed.shift();
         state.writeFlashes();
       },
-      impact(npc, at, _from, on, { part } = {}) {
+      impact(npc, at, _from, on, { door, part } = {}) {
         const arm = state.arms.get(npc.key);
         const rgb = beamRgb(arm?.look?.color ?? defaultLook.color, state.pale);
         const { roomSlot, npcLit } = on ?? npc;
@@ -1281,8 +1282,15 @@ export default function Guns() {
           room: roomSlot.value,
           lit: npcLit.value,
           thick: gunLooks[arm?.look?.kind ?? "phaser"].spark,
+          door,
           follow,
         });
+      },
+      dropImpacts(gdKey) {
+        const kept = state.landed.filter((l) => l.door !== gdKey);
+        if (kept.length === state.landed.length) return;
+        state.landed = kept;
+        state.writeImpacts();
       },
       kick(npc, arm) {
         const { kick, shake } = gunForce[arm.look?.kind ?? "phaser"];
@@ -2084,8 +2092,9 @@ export default function Guns() {
     const sub = w.events.subscribe({
       next(e) {
         // a door opening or closing may clear an arm or a line of sight
-        if (e.key === "door-open" || e.key === "door-closed") state.markDirty();
+        if (e.key === "door-open" || e.key === "door-closed") state.markDirty(false);
         else if (e.key === "door-closing") state.doorClosing(e.gdKey);
+        else if (e.key === "door-opening") state.dropImpacts(e.gdKey); // none left hanging in the doorway
         // whoever carries one has it in hand: on taking one up, standing up, or arriving
         if (e.key === "carried") state.syncHand(e.npcKey);
         if (e.key === "decor-created" || e.key === "decor-removed") state.syncLying(e.decorKeys);
@@ -2222,8 +2231,16 @@ export type State = GunUniforms & {
   flashes: FlashResources;
   /** Muzzle flashes, oldest first, until gone */
   flashed: Flash[];
-  /** A shot of `npc`'s from `from` landed `at`, on `on` or on what stopped it: a ring there */
-  impact(npc: Npc, at: THREE.Vector3, from: THREE.Vector3, on: null | Npc, more?: { part?: null | string }): void;
+  /** A shot of `npc`'s from `from` landed `at`, on `on` or on what stopped it, e.g. `door`: sparks there */
+  impact(
+    npc: Npc,
+    at: THREE.Vector3,
+    from: THREE.Vector3,
+    on: null | Npc,
+    more?: { door?: Geomorph.GmDoorKey; part?: null | string },
+  ): void;
+  /** Impacts on door `gdKey` go, e.g. as it opens: else they hang in the doorway */
+  dropImpacts(gdKey: Geomorph.GmDoorKey): void;
   /** Every impact still fading, sending only those, as one lands or fades */
   writeImpacts(): void;
   /** An impact to draw, the oldest dropped past `MAX_IMPACTS` */
@@ -2398,8 +2415,8 @@ export type State = GunUniforms & {
   leadWall(npc: Npc, arm: ArmEntry): void;
   /** Lowers it, returning what raises it again as it was: `null` if it was not raised */
   lowerAwhile(npcKey: string): null | (() => void);
-  /** Look again at every arm and line of sight, e.g. a door changed */
-  markDirty(): void;
+  /** Look again at every arm and line of sight, e.g. a shield changed. Every red dot too, unless `dots` is `false` */
+  markDirty(dots?: boolean): void;
   /** Draws in any raised arm across a closing door, before a cast would see it shut */
   doorClosing(gdKey: Geomorph.GmDoorKey): void;
   /** Armed, they point towards `at` on the ground, not at whom a focus did: lain, as near as their pose aims */
@@ -2511,6 +2528,8 @@ type Landed = {
   lit: number;
   /** Its sparks' thickness, by gun */
   thick: number;
+  /** The door it landed on, if known — see `dropImpacts` */
+  door?: Geomorph.GmDoorKey;
   /** On someone, the bone of the part it met, and where on it — see `writeImpacts` */
   follow?: { bone: THREE.Object3D; local: THREE.Vector3 };
 };
