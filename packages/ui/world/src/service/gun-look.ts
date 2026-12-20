@@ -172,7 +172,7 @@ function set(seg: BeamSegment, from: THREE.Vector3, to: THREE.Vector3, ball: boo
 const teslaForks = { reach: [0.8, 0.65], spread: 0.08, maxSpread: 0.4, width: 0.6 };
 
 /** A shotgun's rays: radians off the way, by bearing, and how thick */
-export const shotgunRays = { angles: [-0.07, -0.035, 0, 0.035, 0.07], width: 0.6 } as const;
+export const shotgunRays = { angles: [-0.15, -0.075, 0, 0.075, 0.15], width: 1 } as const;
 
 const up = new THREE.Vector3(0, 1, 0);
 const [tmpWay, tmpEnd, tmpLeg, tmpBack] = Array.from({ length: 4 }, () => new THREE.Vector3());

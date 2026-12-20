@@ -1079,6 +1079,21 @@ export default function Guns() {
             const dist = state.flownTo(arm, at, ray === "bounce" ? src : undefined);
             state.landAt(arm, dist, () => state.landRay(npc, m.on, m.part, outcome, at, src));
           }
+        // a side ray meeting no one, nor bouncing, has an impact where it ends on its wall
+        const way = tmpRayEnd.subVectors(end, tip);
+        const slope = way.length() / (Math.hypot(way.x, way.z) || 1);
+        way.normalize();
+        for (const [i, angle] of shotgunRays.angles.entries()) {
+          const dist = wall(i);
+          if (angle === 0 || solid(met[i]) || legs[i] != null || Number.isFinite(dist) === false) continue;
+          const at = way
+            .clone()
+            .applyAxisAngle(upAxis, angle)
+            .multiplyScalar(dist * slope)
+            .add(tip);
+          const src = tip.clone();
+          state.landAt(arm, state.flownTo(arm, at), () => state.impact(npc, at, src, null));
+        }
         // each ending on whom it meets, bar a ghost: a bounce drawn only after it met no one
         arm.spreadHit = met.map((m, i) => {
           const leg = legs[i] ?? null;
@@ -2566,6 +2581,8 @@ function put(data: Float32Array, i: number, a: number, b: number, c: number, d: 
   data[at + 3] = d;
 }
 const tmpTip = new THREE.Vector3();
+const tmpRayEnd = new THREE.Vector3();
+const upAxis = new THREE.Vector3(0, 1, 0);
 const tmpInverse = new THREE.Matrix4();
 const tmpSteep = new THREE.Vector3();
 const tmpMuzzle = new THREE.Vector3();
