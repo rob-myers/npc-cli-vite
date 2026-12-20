@@ -341,7 +341,7 @@ export function startRise(anim: NpcAnimation) {
     : new THREE.Vector2();
   const { riseScoot } = deathConfig;
   /** Moved far, they scoot there lying first, so they never rise through what is over them */
-  const scoot = shift.length() > riseScoot.from ? scootOf(anim, shift, feetWay(anim, f.hips)) : undefined;
+  const scoot = shift.length() > riseScoot.from ? scootOf(anim, key, shift, feetWay(anim, f.hips)) : undefined;
   // as `tickFall` left it: the mixer writes the root only once it moves
   // on the floor already: a fall off a seat eased down from its height, but getting up starts from the floor
   Object.assign(f, {
@@ -366,8 +366,8 @@ export function startRise(anim: NpcAnimation) {
   };
   if (scoot === undefined) show(hitConfig.fadeInSecs);
   else {
-    anim.setPose(riseScoot.clip, { force: true, fade: riseScoot.fadeSecs });
-    anim.mixer.existingAction(npc.clips[riseScoot.clip])?.setEffectiveTimeScale(scoot.back ? -1 : 1);
+    anim.setPose(scoot.clip, { force: true, fade: riseScoot.fadeSecs });
+    anim.mixer.existingAction(npc.clips[scoot.clip])?.setEffectiveTimeScale(scoot.back ? -1 : 1);
     const scooted = new Promise<void>((done) => {
       anim.w.e.after(scoot.secs, () => {
         if (anim.hurt === up) show(riseScoot.fadeSecs); // the get-up takes over, unless hit meanwhile
@@ -461,23 +461,24 @@ function feetWay(anim: NpcAnimation, hips: THREE.Object3D): Geom.VectJson {
   return { x: (p.x - h.x) / len, y: (p.z - h.z) / len };
 }
 
-/** Their scoot by `shift` lying: as many cycles of `riseScoot.clip` as it needs, feet first if along `feet`, ending on a push */
-function scootOf(anim: NpcAnimation, shift: THREE.Vector2, feet: Geom.VectJson) {
-  const { clip, reach, push } = deathConfig.riseScoot;
+/** Their scoot by `shift` before rising by `rise`: as many cycles of its clip as needed, feet first if along `feet` */
+function scootOf(anim: NpcAnimation, rise: AnimationClipKey, shift: THREE.Vector2, feet: Geom.VectJson) {
+  const { byRise, clip: onBack, reach, push } = deathConfig.riseScoot;
+  const clip = (byRise[rise] ?? onBack) as AnimationClipKey;
   const period = anim.npc.clips[clip].duration;
   const cycles = Math.max(1, Math.ceil(shift.length() / reach));
   const back = shift.x * feet.x + shift.y * feet.y > 0;
   /** Backwards each push ends its cycle, else it ends `push` in */
   const secs = (back ? cycles : cycles - 1 + push) * period;
-  return { at: anim.w.gameTime.now(), secs, cycles, back };
+  return { clip, at: anim.w.gameTime.now(), secs, cycles, back };
 }
 
 /** Of their scoot, the share moved by game time `now`: only during each cycle's push, as their limbs carry them */
 function scootShare(anim: NpcAnimation, scoot: NonNullable<NonNullable<NpcAnimation["fall"]>["scoot"]>, now: number) {
-  const { clip, push } = deathConfig.riseScoot;
+  const { push } = deathConfig.riseScoot;
   const elapsed = now - scoot.at;
   if (elapsed >= scoot.secs) return 1;
-  const t = elapsed / anim.npc.clips[clip].duration;
+  const t = elapsed / anim.npc.clips[scoot.clip].duration;
   const [done, u] = [Math.floor(t), t - Math.floor(t)];
   const pushed = scoot.back ? THREE.MathUtils.smoothstep(u, 1 - push, 1) : THREE.MathUtils.smoothstep(u, 0, push);
   return Math.min(1, (done + pushed) / scoot.cycles);

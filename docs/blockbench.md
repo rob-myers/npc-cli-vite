@@ -118,6 +118,7 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 ## Tucked falls and the collapse
 
 - `die_back_tucked`, `die_forward_tucked` (1.375s), `die_side_tucked` (1.2s): each fall with its arms drawn in, a narrower body for tight spots (`deathConfig.tucked`). Each ends as its fall does, so it gets up the same way. Mirrored at load.
+- `lie_scoot_side`: 1s, looped. Lying on the side as `die_side` ends, arms in as `die_side_tucked`'s, the legs pushing along the body. A side get-up scoots by it (`riseScoot.byRise`). Mirrored at load.
 - `die_collapse`: 1.65s, killed whilst sinking (`deathConfig.sinkDie`). They fold where they stand, the head lolled.
 
 ## Off a seat

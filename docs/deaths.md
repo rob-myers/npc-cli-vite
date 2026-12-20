@@ -214,7 +214,8 @@ the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the 
   Getting up off their back, they stand up to 0.4m beyond their feet (`riseBack`), so anyone standing there is moved aside too.
 - Their get-up's head path crossing a chair or table top (`riseHeads`, measured at load as falls' are), they move along
   their body, nearest first either way, to where it does not, on the navmesh (`riseFrom`). Moved over `riseScoot.from`,
-  they scoot there lying first, by `lie_scoot_back`: their body moves only as each cycle's push does, feet first the clip
+  they scoot there lying first, by `lie_scoot_back`, else from a side fall by `lie_scoot_side` (`riseScoot.byRise`), lying
+  as they do, arms in, so nothing swings round: their body moves only as each cycle's push does, feet first the clip
   backwards (`scootOf`, `scootShare`, `deathConfig.riseScoot`). Meanwhile the get-up waits on its first frame (`fall.scoot`),
   then fades in. Nearer, they ease onto the navmesh as they rise.
 - Getting up, they are back in the crowd at once, hard pinned where the rise carries them, so walkers keep off, the player

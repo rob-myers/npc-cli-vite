@@ -292,7 +292,7 @@ export class NpcAnimation {
     /** Seconds into its clip they drop from a seat's height, else as the slide begins — see `deathConfig.sitSlide` */
     drop?: number;
     /** Getting up, they scoot first, lying: from `at` in game seconds over `cycles` of its clip, `back` feet first — see `startRise` */
-    scoot?: { at: number; secs: number; cycles: number; back: boolean };
+    scoot?: { clip: AnimationClipKey; at: number; secs: number; cycles: number; back: boolean };
   };
   /** Risen, the hold on their root, fading with the rise's clip — see `tickSettle` */
   settle = null as null | { root: THREE.Object3D; action: THREE.AnimationAction; hold: THREE.Vector3 };

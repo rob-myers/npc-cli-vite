@@ -312,6 +312,8 @@ export const fromAnimationClipKey = {
   lie_pain_low: true,
   lie_right: true,
   lie_scoot_back: true,
+  lie_scoot_side: true,
+  lie_scoot_side_mirror: true,
   lie_stretch: true,
   pacified: true,
   pain_arm_left: true,
@@ -465,6 +467,7 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   get_up_forward_mirror: "get_up_forward",
   get_up_side_mirror: "get_up_side",
   lie_right: "lie_left",
+  lie_scoot_side_mirror: "lie_scoot_side",
   attack_pulled_off_right_victim: "attack_pulled_off_victim",
   attack_pulled_off_high_right_victim: "attack_pulled_off_high_victim",
   attack_touch_left: "attack_touch",
@@ -873,6 +876,10 @@ export const deathConfig = {
   riseScoot: {
     from: 0.1,
     clip: "lie_scoot_back" as ClipKey,
+    /** A side get-up's own scoot, lying as it does, so nothing swings round */
+    byRise: { get_up_side: "lie_scoot_side", get_up_side_mirror: "lie_scoot_side_mirror" } as Partial<
+      Record<ClipKey, ClipKey>
+    >,
     reach: 0.25,
     push: 0.6,
     fadeSecs: 0.3,
@@ -1357,6 +1364,8 @@ export const fadeSecs: Record<
   lie_left: { lie: 0.5, lie_right: 0.6 },
   lie_pacified: {},
   lie_scoot_back: {},
+  lie_scoot_side: {},
+  lie_scoot_side_mirror: {},
   lie_pain_head: {},
   lie_pain_high: { lie_pacified: pacifyFadeSecs },
   lie_pain_low: { lie_pacified: pacifyFadeSecs },
