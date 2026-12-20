@@ -399,7 +399,7 @@ w.guns.decide = null; // stop deciding
 
 **The debug badge** (`w.debug.forceShot`), whilst shown, decides every shot, overriding `decide`, e.g. jsh `trauma`. Its **auto** button beside it (`w.debug.shotAuto`, persisted per World) hands shots back to `decide`, greying the badge, and a press on the badge takes over again. Hidden, the badge decides only what `decide` leaves.
 
-- It shows on the phaser slot whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World).
+- It is a hud-toast, "shot debug" in its tooltips, shown whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World). Its "x" unticks it (`w.debug.toggleHudDebug`).
 - A click cycles it through `hit`, `wounded`, `pacified`, `decked`, `koed`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
 
 ## Trauma

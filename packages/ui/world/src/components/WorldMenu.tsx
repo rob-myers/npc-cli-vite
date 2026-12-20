@@ -344,13 +344,7 @@ export function WorldMenu() {
 
   const onDebugToggle = (item: string) => {
     if (item.startsWith(hudDebugPrefix)) {
-      const key = item.slice(hudDebugPrefix.length);
-      const shown = w.debug.hudDebugShown;
-      const next = shown.includes(key) ? shown.filter((k) => k !== key) : [...shown, key];
-      w.debug.set({ hudDebugShown: next });
-      if (key === "phaser" && next.includes(key) === false) w.debug.set({ forceShot: "hit" }); // hidden, back to hitting
-      store.patch({ hudDebugShown: next, forceShot: w.debug.forceShot });
-      w.hud?.update();
+      w.debug.toggleHudDebug(item.slice(hudDebugPrefix.length));
       state.update();
       return;
     }

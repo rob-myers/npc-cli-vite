@@ -280,6 +280,14 @@ export function Debug() {
         getWorldStore(w.key).patch({ gridShown });
         w.r3f?.invalidate();
       },
+      toggleHudDebug(key, shown = !state.hudDebugShown.includes(key)) {
+        const rest = state.hudDebugShown.filter((k) => k !== key);
+        const hudDebugShown = shown ? [...rest, key] : rest;
+        state.set({ hudDebugShown });
+        if (key === "phaser" && !shown) state.set({ forceShot: "hit" });
+        getWorldStore(w.key).patch({ hudDebugShown, forceShot: state.forceShot });
+        w.hud?.update();
+      },
     }),
     {
       reset: { arrowGeo: false },
@@ -647,4 +655,6 @@ export type State = {
   toggleDecor(): void;
   /** Shows or hides the floor's grid, saved */
   toggleGrid(): void;
+  /** Shows or hides a debug control of the hud, saved. Hiding `phaser` resets shots to `hit` */
+  toggleHudDebug(key: string, shown?: boolean): void;
 };

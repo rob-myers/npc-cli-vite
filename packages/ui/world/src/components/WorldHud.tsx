@@ -454,11 +454,7 @@ export default function WorldHud() {
   /** By slot, what a right-click on it offers */
   const menus: Record<number, undefined | SlotMenuItem[]> = {};
 
-  /**
-   * Debug: how every shot ends, cycled by a press (back with Shift), beside **auto**, which leaves it to `w.guns.decide`, e.g. jsh `trauma`.
-   * Over the phaser's slot in a bar, below it in a column, where slots stack tight
-   */
-  /** Sets and saves the debug badge's choice */
+  /** Sets and saves the shot debug's choice */
   const setShot = (e: React.MouseEvent, shot: Partial<Pick<typeof w.debug, "forceShot" | "shotAuto">>) => {
     e.stopPropagation();
     w.debug.set(shot);
@@ -466,40 +462,50 @@ export default function WorldHud() {
     state.update();
     w.view.focus();
   };
-  const forceShot = w.debug?.hudDebugShown.includes("phaser") === true && (
-    <div
-      className={cn(
-        "flex",
-        column ? "pointer-events-auto -mt-2 mb-1 self-center" : "absolute bottom-0.5 left-1/2 -translate-x-1/2",
-      )}
-    >
-      <Tip content="debug: how every shot ends. Shift goes back" side={tipSide}>
-        <button
-          type="button"
-          tabIndex={-1}
-          className={cn(debugBadgeClass, "rounded-r-none", w.debug.shotAuto && "text-neutral-500")}
-          onClick={(e) =>
-            // on auto, a press takes over again at what it showed
-            setShot(e, {
-              forceShot: w.debug.shotAuto ? w.debug.forceShot : cycle(shotOutcomes, w.debug.forceShot, e.shiftKey),
-              shotAuto: false,
-            })
-          }
-        >
-          {w.debug.forceShot}
-        </button>
-      </Tip>
-      <Tip content="auto: jsh trauma decides each shot" side={tipSide}>
-        <button
-          type="button"
-          tabIndex={-1}
-          className={cn(debugBadgeClass, "rounded-l-none border-l-0", !w.debug.shotAuto && "text-neutral-500")}
-          onClick={(e) => setShot(e, { shotAuto: !w.debug.shotAuto })}
-        >
-          auto
-        </button>
-      </Tip>
-    </div>
+  /** Debug hud-toast: how every shot ends (Shift cycles back), beside **auto**, which leaves it to `w.guns.decide`. Its "x" hides it */
+  const shotDebug = w.debug?.hudDebugShown.includes("phaser") === true && (
+    <motion.div key="shot" {...toastMotion}>
+      <div className={cn(keptInnerClass, "pl-0.5")}>
+        <div className="flex">
+          <Tip content="shot debug: how every shot ends. Shift goes back" side="bottom">
+            <button
+              type="button"
+              className={cn(debugBadgeClass, "rounded-r-none", w.debug.shotAuto && "text-neutral-500")}
+              onClick={(e) =>
+                // on auto, a press takes over again at what it showed
+                setShot(e, {
+                  forceShot: w.debug.shotAuto ? w.debug.forceShot : cycle(shotOutcomes, w.debug.forceShot, e.shiftKey),
+                  shotAuto: false,
+                })
+              }
+            >
+              {w.debug.forceShot}
+            </button>
+          </Tip>
+          <Tip content="shot debug auto: jsh trauma decides each shot" side="bottom">
+            <button
+              type="button"
+              className={cn(debugBadgeClass, "rounded-l-none border-l-0", !w.debug.shotAuto && "text-neutral-500")}
+              onClick={(e) => setShot(e, { shotAuto: !w.debug.shotAuto })}
+            >
+              auto
+            </button>
+          </Tip>
+        </div>
+        <Tip content="hide shot debug" side="bottom">
+          <button
+            type="button"
+            className={toastButtonClass}
+            onClick={() => {
+              w.debug.toggleHudDebug("phaser", false);
+              w.view.focus();
+            }}
+          >
+            <XIcon className="size-3" weight="bold" />
+          </button>
+        </Tip>
+      </div>
+    </motion.div>
   );
   const slot = (index: number, opts: SlotOpts, children: React.ReactNode) => {
     menus[index] = opts.menu;
@@ -687,6 +693,7 @@ export default function WorldHud() {
           <div className="flex items-center gap-0.5">
             <AnimatePresence initial={false} mode="popLayout">
               {kept.map(keptToast)}
+              {shotDebug}
             </AnimatePresence>
             <Tip content={muted ? "unmute sound" : "mute sound"} side="bottom">
               <motion.button
@@ -770,11 +777,9 @@ export default function WorldHud() {
                     kind={gunKind}
                   />
                 )}
-                {column === false && forceShot}
               </>,
             )}
             {guns.map((def, i) => i > handIndex && holsteredSlot(def, i))}
-            {column === true && forceShot}
             {slot(
               2,
               {
@@ -1885,10 +1890,9 @@ export type HudOption = { label: string; title: string; on: boolean; toggle(): v
 /** A jsh hud-toast's icon button, lit whilst `active`. Its `title`'s backticks are code */
 export type HudToastButton = { icon: keyof typeof toastIcons; title: string; active?: boolean; run(): void };
 
-/** How every shot ends, cycled by the phaser's debug badge */
-/** A debug badge on the bar: the shot's, or a mounted item's error */
+/** A button of the shot debug's hud-toast */
 const debugBadgeClass = tw(
-  "cursor-pointer rounded border border-amber-300/50 bg-neutral-900 px-1 text-[0.6rem] text-amber-200 opacity-100!",
+  "cursor-pointer rounded border border-amber-300/50 bg-neutral-900 px-1.5 text-xs text-amber-200 opacity-100!",
 );
 
 type SlotOpts = {
