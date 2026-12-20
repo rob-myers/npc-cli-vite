@@ -3,9 +3,9 @@ export function isLazyClip(name: string) {
   return (isScpClipPrefix(name) || isAttackClip(name)) && !lazyEagerClips.has(name);
 }
 
-/** An attack's clip, whose victim rig's keys are a clip of their own — see `victimClipOf` */
+/** An attack's clip, or a skin's own e.g. `scp_1000_pound`, whose victim rig's keys are a clip of their own — see `victimClipOf` */
 export function isAttackClip(name: string) {
-  return name.startsWith("attack_");
+  return name.startsWith("attack_") || isScpClipPrefix(name);
 }
 
 /** Whether a skin's `clips` prefix names clips in `current-lazy.glb` */

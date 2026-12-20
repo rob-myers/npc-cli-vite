@@ -2260,12 +2260,23 @@ function clampArc(off: number, from: number, to: number) {
 const isPacified = (key: AnimationClipKey) => Object.values(hitConfig.pacified).includes(key);
 /** A head shot's clips: one on someone already pacified is not felt */
 const headClips = new Set<AnimationClipKey>(Object.values(hitConfig.clips).map((byRegion) => byRegion.head));
+/** Hit clips played once, all bar the pacified, which loop */
+const hitOnceClips = Object.values(hitConfig.clips)
+  .flatMap((byRegion) => Object.values(byRegion))
+  .filter((key) => !isPacified(key));
 
-/** Hit clips played once, then left */
-const onceClips = new Set<AnimationClipKey>([
+/** A skin's own clips played once, then left, by their own names */
+const skinOnceClips: AnimationClipKey[] = [
   "scp_017_lie",
   "scp_017_sit",
-  ...Object.values(hitConfig.clips).flatMap((byRegion) => Object.values(byRegion).filter((key) => !isPacified(key))),
+  "scp_096_scream",
+  "scp_1000_pound",
+  "scp_1000_pound_victim",
+];
+
+/** Clips played once, then left */
+const onceClips = new Set<AnimationClipKey>([
+  ...hitOnceClips,
   hitConfig.sink,
   deathConfig.sinkDie,
   ...dieClips,
@@ -2281,7 +2292,6 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_maul",
   "attack_maul_victim",
   "attack_shove",
-  "scp_096_scream",
   "attack_claw",
   "attack_slash",
   "attack_yank",
@@ -2317,6 +2327,7 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_stumble_forward_victim",
   "attack_stumble_left_victim",
   "attack_stumble_right_victim",
+  ...skinOnceClips,
 ]);
 
 /** A pose stood still in, whose feet a stance may hold apart */

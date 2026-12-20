@@ -739,6 +739,8 @@ export type Attack = {
     with: Npc;
     role: "attacker" | "victim";
     twist?: number;
+    /** Held on the floor whoever holds them, never lifted by a taller holder, e.g. pounded */
+    grounded?: boolean;
     lie?: Geom.VectJson;
     up?: number;
     /** How far they were from their place and facing in their holder's frame as held, eased away — see `settlePair` */

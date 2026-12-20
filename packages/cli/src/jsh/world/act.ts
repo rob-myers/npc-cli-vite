@@ -13,6 +13,7 @@ import * as scp035 from "./scp/scp-035";
 import * as scp049 from "./scp/scp-049";
 import * as scp096 from "./scp/scp-096";
 import * as scp106 from "./scp/scp-106";
+import * as scp1000 from "./scp/scp-1000";
 
 /**
  * An npc acting on the spots about them, until done or killed — see `docs/acts.md`.
@@ -46,6 +47,7 @@ import * as scp106 from "./scp/scp-106";
  * act scp-049-2a attack:kate
  * act scp-096 attack:kate
  * act scp-106 attack:kate
+ * act scp-1000 attack:kate
  * act mtf-0 mimic:mtf-2
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 push:d-0
@@ -313,6 +315,7 @@ const verbs: Record<string, Verb> = {
    * - scp-049-2 claws them.
    * - scp-096 screams, sprints at them and mauls them dead.
    * - scp-106 slashes them, shoves them into a portal and follows, then comes out of another.
+   * - scp-1000 pounds them to their knees, knocks them across the floor and pounds their chest: robots, the helmeted and SCPs decked, others dead.
    *
    * Paused before it lands, they let go, and begin again once resumed. The engulf runs on
    */
@@ -683,6 +686,7 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
   "scp-049-2b": scp049.claw,
   "scp-096": scp096.maul,
   "scp-106": scp106.pocketAttack,
+  "scp-1000": scp1000.pound,
 };
 
 /** `push` or `deck`: walks up and shoves `opts.at` away, with `deck` knocking them over alive */

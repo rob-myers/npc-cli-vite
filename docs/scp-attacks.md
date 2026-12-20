@@ -4,7 +4,7 @@ An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class. Its clips ar
 
 The code is `components/npc-shove.ts`, the per-npc state and its per-frame work `components/npc-attack.ts`, the tuning `shoveConfig` in `const.npc.ts`. `w.e.shove` routes to it, and each shove emits `npc-shoved` (`{ npcKey, by, down, way }`).
 
-**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106}.ts`, and `act … attack:` picks it by skin.
+**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,1000}.ts`, and `act … attack:` picks it by skin.
 
 ## The shove
 
@@ -161,6 +161,22 @@ scp-106 slashes them, shoves them through a portal it opens, follows, and comes 
 - **Emerge.** After `pocketSecs` it opens another within `emergeReach`, at least `emergeMin` off, walks out and shuts it. The victim stays lost: `act kate exit:portal-3` brings them out.
 - **Paused or killed** before the shove lands, or as they stumble at the portal, they stop where they are, the portal shuts, and `act` begins again once resumed. Meeting someone on the way, they stop short of them, unknocked, and the portal shuts. Paused as it walks up to the portal, it follows once resumed. Killed then, the portal shuts on them. Inside, the rest plays out.
 
+## The pound
+
+```sh
+act scp-1000 attack:d-0
+```
+
+It pounds them with both fists to their knees, knocks them back across in front of it, steps in beside their chest and pounds it, then steps back to where it stood (`jsh/world/scp/scp-1000.ts`, `poundConfig`). Its feet stay planted bar its steps, and its fists sink into them as each blow lands. `scp_1000_pound` is keyed at scp-1000's size (1.2 tall), so it is scp-1000's alone: a shorter attacker's blows would sink into them.
+
+- **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`).
+- **Which side.** They lie as `die_back` would, turned and moved by `poundConfig.land`. It tries `sides` (12) ways round them, keeping those where that body fits (`lieFits`: walls, obstacles and corpses, not the living), and takes the one with the fewest near, then the least turn. None fits: `no room to pound`. It walks up from there (`approach` with `from`), checks again, and once more if need be.
+- **Kept clear.** Before it strikes, those within `swingClear` of it, or `landClear` of where they land, walk off. Whoever comes that near meanwhile is knocked away (`stumbleOff`).
+- **On the floor.** A taller holder lifts its victim to meet its arms (`tickHeld`), but not this one: it pairs them `grounded` (`attachPair`).
+- **Its own lean.** A leaning skin attacking is drawn up by its upright idle (`tickLean`), but the pound sets `anim.lean.keyed` meanwhile, so it keeps the lean `scp_1000_pound` was keyed with, else its fists stop short.
+- **The landing.** At `landSecs`, after the last blow, they are let go and laid down where the clip left them (`layDown`, hips kept, turned `land.turn`). Robots, the helmeted and SCPs are decked, coming round after `w.guns.deckedSecs`. Anyone else is dead.
+- **Cut short.** Before the first blow (`strikeSecs`), they stand back where they are, and a pause begins again once resumed. After, they fall from where they were, decked or dead as above.
+
 ## Techniques
 
 What the engulf does that other attacks may reuse.
@@ -171,6 +187,7 @@ What the engulf does that other attacks may reuse.
 - **Held in the crowd.** One moved by hand, e.g. held, gliding or stumbling, keeps their agent, hard pinned (`npc.setHardPin`). Each tick the code places them, and the pinned write-back in `NPCs.tsx` undoes the crowd's push. Walkers steer round them, else stop `stuck`, and two pinned may overlap. Not for one who merges with another (engulf) or lies dead (a corpse's sensor). Placed off the navmesh, their agent is too.
 - **See-through.** Ease `npc.stipple`, a ghost's dither. The material has no alpha blend.
 - **Stilled.** Ease a clip's `timeScale` to `0`, freezing them mid-motion.
+- **Laid down** (`npc-death.ts`). `layDown(npc, clip, { dead, rise, turn })` holds them at a fall's last frame, as a saved corpse is, their hips kept where they are: dead, else decked. `lieFits(npc, clip, ry, from, living?)` says whether such a body fits. E.g. the pound.
 - **Removed mid-clip.** `removeNpcs` hides the mesh before stopping its mixer, else a frame drawn before it unmounts shows it in its bind pose, e.g. paused.
 
 ## Knocked down
