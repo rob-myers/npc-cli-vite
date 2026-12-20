@@ -601,7 +601,7 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
   - The shotgun kicks hardest (0.18) and the phaser barely. The lightning gun shakes whilst it fires.
   - The kick is a critically damped spring (`recoilConfig` in `const.npc`), settled in about 0.3s, so an smg's burst climbs and settles once it stops.
   - `tickRecoil` turns the upper arm by `upper` of it and the forearm by the rest, after the arm aims and before the left hand reaches the gun. It puts them back next tick, as `support` does.
-  - The red dot and the next shot follow it: `aimOf` adds its pitch and yaw.
+  - It is only for show: the red dot and every shot keep to the steady aim (`aimOf`).
 
 - **Every npc a ray meets is shot**, once a shot each, e.g. a shotgun kills two side by side. Each is given its own outcome (`ray: "side"`, see [Deciding outcomes](#deciding-outcomes)).
   - Any ray meeting someone ends on them, its own ring there, glancing off armour too (`spreadOn`, `shotRay`, `arm.spreadHit`).

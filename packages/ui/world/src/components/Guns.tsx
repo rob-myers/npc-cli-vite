@@ -175,16 +175,10 @@ export default function Guns() {
         const y = tip === null ? gunY(npc) : tip.y;
         const bearing = geomService.getThreeRotationY(tz - az, tx - ax);
         const from = hip && tip !== null ? { x: tip.x, y: tip.z } : { x, y: z };
-        const rc = anim.recoil; // none on an npc from before hmr
         // undefined in an entry from before hmr
         const back = hip ? 0 : Math.hypot(x - ax, z - az);
-        return {
-          from,
-          bearing: bearing + (rc?.yaw ?? 0),
-          y,
-          pitch: (hip ? 0 : (arm.pitch ?? 0)) + (rc?.pitch ?? 0),
-          back,
-        };
+        // steady: a kick is only for show
+        return { from, bearing, y, pitch: hip ? 0 : (arm.pitch ?? 0), back };
       },
       aimRay(npcKey, out) {
         const aim = state.aimOf(npcKey);
@@ -318,19 +312,9 @@ export default function Guns() {
           // tilted, the floor or the ceiling first
           const flat = pitch === 0 ? Infinity : (pitch < 0 ? -y : wallHeight - y) / slope;
           if (flat < dist) [dist, what] = [flat, pitch < 0 ? "floor" : "ceiling"];
-          let decorKey: null | string = null;
-          // nearest first: in at its side, else down through its top or up through its underside
-          const solids = [...result.obstacles, ...(result.decor ?? [])].sort((a, b) => a.dist - b.dist);
-          for (const solid of solids) {
-            const { dist: d0, leave, top, bottom } = solid;
-            if (d0 >= dist) break;
-            const [h0, h1] = [heightAt(d0), heightAt(Math.min(leave, dist))];
-            if (Math.max(h0, h1) < bottom || Math.min(h0, h1) > top) continue;
-            const d = h0 >= bottom && h0 <= top ? d0 : ((h0 > top ? top : bottom) - y) / slope;
-            decorKey = "decorKey" in solid ? solid.decorKey : null;
-            [dist, what] = [d, decorKey === null ? "obstacle" : "decor"];
-            break;
-          }
+          const solid = solidStop(result, y, pitch, dist);
+          let decorKey = solid?.decorKey ?? null;
+          if (solid !== null) [dist, what] = [solid.dist, decorKey === null ? "obstacle" : "decor"];
           const at = new THREE.Vector3(from.x + dx * dist, heightAt(dist), from.y + dz * dist);
           const stopped = state.shieldStop(npcKey, result.shields, from, y, at);
           if (stopped !== null) {
@@ -1756,7 +1740,9 @@ export default function Guns() {
       async castSpread(npc, from, bearing, grKey) {
         const run = wieldConfig.alongMax;
         const { angles } = shotgunRays;
-        const y = state.aimOf(npc.key)?.y ?? wieldConfig.castY;
+        const aim = state.aimOf(npc.key);
+        const y = aim?.y ?? wieldConfig.castY;
+        const pitch = aim?.pitch ?? 0;
         const ways = angles.map((angle) => ({ x: -Math.sin(bearing + angle), y: -Math.cos(bearing + angle) }));
         const segs = ways.map((way) => ({
           src: from,
@@ -1765,9 +1751,12 @@ export default function Guns() {
           grKey,
         }));
         const results = await state.queueCasts(segs);
-        // each to its wall, else a shield first
+        // each to its wall, else an obstacle or decor, else a shield first
         const ends = segs.map(({ dst }, i) => {
-          const hit = results[i]?.hit ?? dst;
+          const result = results[i];
+          let hit = result?.hit ?? dst;
+          const solid = result == null ? null : solidStop(result, y, pitch, Math.hypot(hit.x - from.x, hit.y - from.y));
+          if (solid !== null) hit = { x: from.x + ways[i].x * solid.dist, y: from.y + ways[i].y * solid.dist };
           const stopped = state.shieldStop(npc.key, results[i]?.shields ?? [], from, y, tmpFree.set(hit.x, y, hit.y));
           return { at: stopped === null ? hit : { x: stopped.at.x, y: stopped.at.z }, face: stopped?.reflect ?? null };
         });
@@ -2247,6 +2236,24 @@ function shotWaits(w: import("./World").State, shot: ArmShot) {
   if (shot.spreading || (shot.through !== null && shot.beyond === null)) return true;
   const ghosts = w.npcGhost;
   return ghosts?.isGhosting(shot.to.npcKey) === true || shot.beyond?.some((b) => ghosts?.isGhosting(b.npcKey)) === true;
+}
+
+/**
+ * Where a cast's first obstacle or decor stops a shot `y` metres up, pitched `pitch`, short of `dist` metres on the ground.
+ * In at its side, else down through its top or up through its underside. Else `null`
+ */
+function solidStop(result: JshCli.RaycastResult, y: number, pitch: number, dist: number) {
+  const slope = Math.tan(pitch);
+  const heightAt = (d: number) => y + d * slope;
+  const solids = [...result.obstacles, ...(result.decor ?? [])].sort((a, b) => a.dist - b.dist);
+  for (const { dist: d0, leave, top, bottom, ...solid } of solids) {
+    if (d0 >= dist) break;
+    const [h0, h1] = [heightAt(d0), heightAt(Math.min(leave, dist))];
+    if (Math.max(h0, h1) < bottom || Math.min(h0, h1) > top) continue;
+    const d = h0 >= bottom && h0 <= top ? d0 : ((h0 > top ? top : bottom) - y) / slope;
+    return { dist: d, decorKey: "decorKey" in solid ? solid.decorKey : null };
+  }
+  return null;
 }
 
 /** Where a ray from `from` along `dir` meets a wall, within `passMax` metres. `null` where it cannot be cast */
