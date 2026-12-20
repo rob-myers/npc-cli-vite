@@ -470,8 +470,8 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
   /** Revive undoes any other condition */
   const normal = npc.anim.condition === "normal";
   const strafes = isPlayer ? w.player.strafe : npc.anim.strafe.always;
-  /** Dead, stood up at once where they lie */
-  const standAtOnce = () => {
+  /** Respawned where they are, so stood up at once */
+  const respawn = () => {
     const near = w.npc.getClosestPoly(npc.point, 0.5);
     const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
     void w.npc.spawn({ npcKey, at }).catch(() => {});
@@ -486,10 +486,10 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
     },
     {
       label: "revive",
-      title: dead ? "they get up, held they stand at once" : "healed",
+      title: `${dead ? "they get up" : "healed"}, held respawned where they are`,
       disabled: normal,
       toggle: () => npc.revive(),
-      onLong: dead ? standAtOnce : undefined,
+      onLong: respawn,
     },
   ];
   const badges: Badge[] = [
@@ -550,12 +550,12 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
           }}
         />
         <NpcActions menuKey={menuKey} actions={actions} badges={badges} touch={touch} />
-        <Tip content={dead ? "revive, held: at once" : "revive"} side="left">
+        <Tip content="revive, held: respawn" side="left">
           <Button
             aria-label="revive"
             disabled={normal}
             className={cn(actionClass, iconActionClass)}
-            {...held(dead ? standAtOnce : undefined)}
+            {...held(respawn)}
             onClick={() => press.long || (npc.revive(), touch())}
           >
             <HeartIcon className="size-4" />

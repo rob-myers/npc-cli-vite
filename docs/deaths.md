@@ -110,7 +110,7 @@ A `kill` holds them still once its clip ends (`anim.dead`, `holdStill`).
 - A shove does not move them, nor a drag. A shot only jolts them.
 - Their label and bubble sit as a lain npc's, eased down as they fall (`labelYShiftForClip`).
 - `npc-hurt` carries `dead`. `npc.kill()` kills them at once, as a chest shot from in front would (`w.e.takeHit`).
-  An npc's menu (`PickMenu`) has an **actions** menu. Its **dead** badge kills them or revives them. **revive** revives them or heals the wounded. Held, it stands the dead where they lie, at once.
+  An npc's menu (`PickMenu`) has an **actions** menu. Its **dead** badge kills them or revives them. **revive** revives them or heals the wounded. Held, it respawns them where they are, whatever their condition.
 
 ## Falling
 
