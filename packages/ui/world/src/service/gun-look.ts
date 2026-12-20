@@ -58,6 +58,7 @@ export type BeamSegment = { from: THREE.Vector3; to: THREE.Vector3; ball: boolea
  * The segments of a beam from `from` to `end` as `look` has it: a shotgun's spread, else tesla's forks, else one.
  * `spread`: per ray of a shotgun, metres on the ground it goes before it stops, and where its bounce ends.
  * `ownLeg`: where the shot's own line bounced on to, for the ray that is it.
+ * Each is drawn only as far as the shot's `front` has come, and from `trail` metres behind it.
  * Reused: read them before the next call
  */
 export function beamSegments(
@@ -66,24 +67,43 @@ export function beamSegments(
   end: THREE.Vector3,
   spread: null | readonly SpreadRay[],
   ownLeg?: null | THREE.Vector3,
+  front = Number.POSITIVE_INFINITY,
+  trail = Number.POSITIVE_INFINITY,
 ): readonly BeamSegment[] {
-  let k = rays(look, from, end, spread);
-  // then each ray's bounce from where it ended: its own, else the shot's own line's
+  const n = rays(look, from, end, spread);
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const ray = full[i];
+    if (front - trail >= ray.from.distanceTo(ray.to)) continue; // gone on into whom it met
+    const back = clipTo(ray.from, ray.to, Math.max(0, front - trail), tmpBack);
+    set(segments[k++], back, clipTo(ray.from, ray.to, front, tmpEnd), ray.ball, ray.width);
+  }
+  // then each ray's bounce from where it ended, once the front gets there: its own, else the shot's own line's
   for (let i = 0; i < rayCount(look.kind) && k < segments.length; i++) {
-    const ray = segments[i];
+    const ray = full[i];
     const own = look.kind === "shotgun" ? shotgunRays.angles[i] === 0 : true;
     const leg = spread?.[i]?.legEnd ?? (own ? ownLeg : null);
-    if (leg == null) continue;
-    set(segments[k++], ray.to, tmpEnd.set(leg.x, ray.to.y, leg.z), true, ray.width);
+    const past = front - ray.from.distanceTo(ray.to);
+    if (leg == null || past <= 0) continue;
+    const bounce = tmpLeg.set(leg.x, ray.to.y, leg.z);
+    if (past - trail >= ray.to.distanceTo(bounce)) continue;
+    const back = clipTo(ray.to, bounce, Math.max(0, past - trail), tmpBack);
+    set(segments[k++], back, clipTo(ray.to, bounce, past, tmpEnd), true, ray.width);
   }
   out.length = k;
   for (let i = 0; i < k; i++) out[i] = segments[i];
   return out;
 }
 
-/** Writes its rays into `segments`, giving how many */
+/** `to`, else short of it, `front` metres on from `from`, written to `out` */
+function clipTo(from: THREE.Vector3, to: THREE.Vector3, front: number, out: THREE.Vector3) {
+  const length = from.distanceTo(to);
+  return length <= front ? out.copy(to) : out.lerpVectors(from, to, front / length);
+}
+
+/** Writes its rays in full into `full`, giving how many */
 function rays(look: GunLook, from: THREE.Vector3, end: THREE.Vector3, spread: null | readonly SpreadRay[]) {
-  set(segments[0], from, end, true, 1);
+  set(full[0], from, end, true, 1);
   if (look.kind === "shotgun") return shotgun(from, end, spread);
   if (look.style !== "tesla") return 1;
   // forks arc from the muzzle to either side, short of the end
@@ -94,7 +114,7 @@ function rays(look: GunLook, from: THREE.Vector3, end: THREE.Vector3, spread: nu
   const off = Math.min(aside * from.distanceTo(end), maxSpread);
   for (const i of [1, 2]) {
     const side = i === 1 ? off : -off;
-    const { to } = set(segments[i], from, tmpEnd.lerpVectors(from, end, reach[i - 1]), false, width);
+    const { to } = set(full[i], from, tmpEnd.lerpVectors(from, end, reach[i - 1]), false, width);
     to.x += (-dz / flat) * side;
     to.z += (dx / flat) * side;
   }
@@ -135,7 +155,7 @@ function shotgun(from: THREE.Vector3, end: THREE.Vector3, spread: null | readonl
     // only the middle ray is the shot: the others go on to their own walls, else as far as it
     const reach = angle === 0 ? length : Math.min((spread?.[i]?.dist ?? length / slope) * slope, floor);
     tmpEnd.copy(way).applyAxisAngle(up, angle).multiplyScalar(reach).add(from);
-    set(segments[i], from, tmpEnd, true, angle === 0 ? 1 : width);
+    set(full[i], from, tmpEnd, true, angle === 0 ? 1 : width);
   }
   return angles.length;
 }
@@ -155,15 +175,13 @@ const teslaForks = { reach: [0.8, 0.65], spread: 0.08, maxSpread: 0.4, width: 0.
 export const shotgunRays = { angles: [-0.07, -0.035, 0, 0.035, 0.07], width: 0.6 } as const;
 
 const up = new THREE.Vector3(0, 1, 0);
-const [tmpWay, tmpEnd] = Array.from({ length: 2 }, () => new THREE.Vector3());
+const [tmpWay, tmpEnd, tmpLeg, tmpBack] = Array.from({ length: 4 }, () => new THREE.Vector3());
 
-/** Its rays, at most 5, and a bounce apiece */
-const segments: BeamSegment[] = Array.from({ length: 10 }, () => ({
-  from: new THREE.Vector3(),
-  to: new THREE.Vector3(),
-  ball: true,
-  width: 1,
-}));
+const newSegment = (): BeamSegment => ({ from: new THREE.Vector3(), to: new THREE.Vector3(), ball: true, width: 1 });
+/** Its rays in full, at most 5 */
+const full: BeamSegment[] = Array.from({ length: 5 }, newSegment);
+/** What is drawn of them, and a bounce apiece */
+const segments: BeamSegment[] = Array.from({ length: 10 }, newSegment);
 const out: BeamSegment[] = [];
 
 function isColor(color: unknown): color is string {

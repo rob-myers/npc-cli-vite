@@ -75,6 +75,8 @@ export type ArmEntry = {
   spreadHit: null | SpreadRay[];
   /** Whom their shot met, by npcKey: each one's outcome, and whether it has landed. Reset as it fires */
   met: Map<string, { outcome: JshCli.ShotOutcome; landed: boolean }>;
+  /** Their shot in flight, else `null` — see `Flight` */
+  flight: null | Flight;
   /** The aim at their target, kept: its bearing is rewritten each tick */
   lockAim: { at: number; rate: number; untilRest: boolean };
   /** World seconds a one-off shot is lowered by at the latest, whilst there is one */
@@ -155,6 +157,19 @@ export type ArmShot = {
   beyond: null | (NpcTarget & { part: string; outcome: JshCli.ShotOutcome })[];
   /** A shotgun's spread still being cast as it fires: it waits for it */
   spreading: boolean;
+};
+
+/**
+ * A shot travelling at `speed` metres a game second, its front `dist` metres from where it left, `from`, along to `end`.
+ * What it meets lands as the front passes it. Both ends are fixed as it leaves and strikes, whatever the shooter does
+ */
+export type Flight = {
+  to: BeamTarget;
+  from: THREE.Vector3;
+  end: null | THREE.Vector3;
+  dist: number;
+  speed: number;
+  landings: { dist: number; land: () => void }[];
 };
 
 /** Metres of a stood npc's gun in their aim's frame: ahead to the elbow and muzzle, and to their right */
