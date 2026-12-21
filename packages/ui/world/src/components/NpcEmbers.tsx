@@ -21,7 +21,7 @@ import { MAX_NPCS } from "../const.env";
 import { emberConfig, npcFxKinds } from "../const.npc";
 import { WorldContext } from "./world-context";
 
-/** Embers rising off each npc with the `embers` effect: camera-facing specks, in one draw, moved by the shader */
+/** Embers rising off each npc with the `embers` or `burning` effect: camera-facing specks, in one draw, moved by the shader */
 export default function NpcEmbers() {
   const w = useContext(WorldContext);
   const embers = useMemo(createEmbers, []);
@@ -43,7 +43,7 @@ export default function NpcEmbers() {
         let i = 0;
         for (const key in w.n) {
           const npc = w.n[key];
-          if (npc.fxKind?.value !== emberKind || i + count > slots.length) continue;
+          if (!emberKinds.has(npc.fxKind?.value ?? 0) || i + count > slots.length) continue;
           const { x, y, z } = npc.position;
           // `count` in a row, one per ember: the shader tells them apart by index
           for (let k = 0; k < count; k++, i++) {
@@ -145,4 +145,5 @@ function upload(attr: THREE.InstancedBufferAttribute, length: number) {
   attr.needsUpdate = true;
 }
 
-const emberKind = npcFxKinds.indexOf("embers");
+/** Effects giving off embers */
+const emberKinds = new Set<number>([npcFxKinds.indexOf("embers"), npcFxKinds.indexOf("burning")]);

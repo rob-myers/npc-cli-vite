@@ -13,7 +13,7 @@ import {
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import { decayConfig, nervesConfig } from "../const.npc";
+import { burningConfig, decayConfig, nervesConfig } from "../const.npc";
 import { varyingAs } from "../service/tsl";
 import type { State as WorldState } from "./World";
 
@@ -130,6 +130,22 @@ export function isFxMapKind(kind: string): kind is FxMapKind {
 
 export type FxMapKind = keyof typeof fxMapDefs;
 
+/** Rgba of `burning`: flame noise in tall tongues, char noise, height up the body made ragged, a flicker phase */
+function paintBurning(bind: THREE.Node<"vec3">): THREE.Node<"vec4"> {
+  const { height, ragged, flame, charScale } = burningConfig;
+  const tall = bind.div(vec3(flame.across, flame.up, flame.across));
+  const tongues = valueNoise(tall)
+    .mul(0.65)
+    .add(valueNoise(tall.mul(2.3).add(7.7)).mul(0.35));
+  const char = valueNoise(bind.div(charScale).add(31.1))
+    .mul(0.6)
+    .add(valueNoise(bind.div(charScale * 2.5).add(3.3)).mul(0.4));
+  const up = clamp(bind.y.div(height), 0, 1)
+    .mul(1 - ragged)
+    .add(valueNoise(bind.div(0.12).add(53.9)).mul(ragged));
+  return vec4(tongues, char, up, valueNoise(bind.div(0.07).add(91.3)));
+}
+
 /** Rgba of `decay`: stain noise, grime noise with pits in its top half, half the distance to a crack in widths, hole noise */
 function paintDecay(bind: THREE.Node<"vec3">): THREE.Node<"vec4"> {
   const { cracks, rot } = decayConfig;
@@ -210,6 +226,16 @@ type FxMapDef = {
 };
 
 const fxMapDefs = {
+  burning: {
+    size: 256,
+    paint: paintBurning,
+    channels: {
+      r: "Flame noise in tall tongues. Over burn.from, shifted by a rising flicker, a flame shows where the fire has reached.",
+      g: "Char noise. Where the fire has reached, the skin under char.cover is black, else darkened.",
+      b: "Height up the body, ragged. Below fxAmount the fire has reached here, so it climbs from the feet.",
+      a: "Flicker phase, so neighbouring flames flicker apart.",
+    },
+  },
   decay: {
     size: 256,
     paint: paintDecay,

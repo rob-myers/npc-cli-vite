@@ -47,7 +47,8 @@
   - ✅ scp-1000 (bigfoot): slam or crush
   - ✅ scp-1471 (dog-like): ghost and phantom (crowdless)
   - ✅ scp-173 (statue): neck snap, held as one frame
-  - scp-457 (fire man): burning grab, the victim catching fire
+  - 🚧 scp-457 (fire man): burning grab, the victim catching fire
+    - ✅ narrower, tapered, the `burning` fx over a charred skin
   - scp-610 (flesh): an infecting grab or spray
   - scp-650 (statue, uses 173's clips): harmless in lore, maybe a looming pose or none
   - scp-682 (reptile): already has shove, add a bite or maul

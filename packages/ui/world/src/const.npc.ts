@@ -1026,7 +1026,17 @@ export const corpseConfig = {
  * Effects an npc may show, by `fxKind`: a skin's `fx` meta, else jsh `fx` — see `docs/skins.md`.
  * Sorted, but `none` stays first: index `0` is the default.
  */
-export const npcFxKinds = ["none", "decay", "embers", "ghost", "nerves", "noir", "shroud", "static"] as const;
+export const npcFxKinds = [
+  "none",
+  "burning",
+  "decay",
+  "embers",
+  "ghost",
+  "nerves",
+  "noir",
+  "shroud",
+  "static",
+] as const;
 
 /**
  * An `embers` effect's sparks, rising off the body and fading: how many each, metres across, seconds each lasts,
@@ -1049,6 +1059,30 @@ export const emberConfig = {
   fadeOut: 2.5,
   /** Metres they are drawn toward the camera, so those behind the body show over it */
   towardCamera: 0.35,
+} as const;
+
+/** Fire, e.g. scp-457 or anyone set alight: their skin charred, flames flickering, climbing from the feet as it grows */
+export const burningConfig = {
+  /** Model units their bind pose stands. Its edge climbs ragged by this share, blurred over `edge` of the height */
+  height: 1.9,
+  ragged: 0.2,
+  edge: 0.08,
+  /** Flame noise cells, model units across and up: tall tongues */
+  flame: { across: 0.09, up: 0.3 },
+  /** Char noise cells, model units across */
+  charScale: 0.05,
+  /** Burnt, the skin keeps `keep` of its colour, and is black where char noise is under `cover` */
+  char: { keep: 0.25, cover: 0.55, color: [0.025, 0.018, 0.014] },
+  /** Flame noise over `from` burns, fully by `to`. It flickers by `flicker`, in waves rising `speed` rad/s, `waves` per unit of height */
+  burn: { from: 0.5, to: 0.85, flicker: 0.25, speed: 7, waves: 9 },
+  /** A flame from its faintest to its hottest (linear): red, orange, yellow */
+  colors: [
+    [0.5, 0.03, 0],
+    [1, 0.25, 0],
+    [1, 0.75, 0.2],
+  ],
+  /** How bright a flame is: all its colour, whatever the light */
+  glow: 1.8,
 } as const;
 
 /** A shroud's cloth colour (linear): their rim alone shows their shape */

@@ -26,6 +26,7 @@ import {
   sin,
   smoothstep,
   step,
+  time,
   texture as tslTexture,
   uniform,
   uniformArray,
@@ -38,6 +39,7 @@ import {
 import * as THREE from "three/webgpu";
 import { skinSliceDims } from "../const.both";
 import {
+  burningConfig,
   decayConfig,
   eyesConfig,
   ghostConfig,
@@ -152,13 +154,14 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   const fx = fxMapped(u, shared, skinRgb, layer, at);
   const litRgb = shrouded(u, fx.rgb)
     .mul(exposure(w, litAmount, u.roomLit, shared, fold))
-    .add(vec3(...npcMaterialConfig.rim.color).mul(rim(fold)));
+    .add(vec3(...npcMaterialConfig.rim.color).mul(rim(fold)))
+    .add(flameGlow(u, fx.a));
   // `alphaTestNode` below gives way with this, or the body would be discarded whole the
   // moment its alpha started dropping
   const mainColor = vec4(
     mix(vec3(0).mul(positionLocal.y), mix(litRgb, dotScreen(litRgb), staticAmount(u)), u.colorScale),
     skinTex.a
-      .mul(fx.a)
+      .mul(fx.a.min(1))
       .mul(fold)
       .mul(shownFace(u))
       .mul(stippled(u, isPickMode, bodyTint.max(keepInDarkOf(w.view.fadeRoomsFx)))),
@@ -379,7 +382,7 @@ function patched(u: NpcUniforms) {
   return { layer: out.x, at: out.yz };
 }
 
-/** Their skin as rgb and alpha, with an effect baked by `NpcFxMaps`: `decay` or `nerves`. A uniform branch */
+/** Their skin as rgb and alpha, with an effect baked by `NpcFxMaps`. A uniform branch. Burning, alpha over `1` is a flame's share */
 function fxMapped(
   u: NpcUniforms,
   shared: NpcShared,
@@ -410,26 +413,45 @@ function fxMapped(
       aged.assign(mix(aged, vec3(...cracks.color), step(m.b, t.mul(0.5))));
       aged.assign(mix(aged, vec3(...holes.color), step(m.a, t.mul(holes.share + holes.rim))));
       out.assign(mix(vec4(aged, step(t.mul(holes.share), m.a)), vec4(rgb, 1), wornAt(shared, layer, at)));
-    }).ElseIf(u.fxKind.equal(nervesKind).and(fxReady("nerves").greaterThan(0)), () => {
-      const m = fxMap("nerves");
-      const { sheath, core, flesh } = nervesConfig;
-      const kind = m.b.mul(4);
-      const drawn = vec3(...sheath).toVar();
-      for (const [k, color] of [core, flesh[0], flesh[1]].entries())
-        drawn.assign(mix(drawn, vec3(...color), step(k + 1, kind)));
-      out.assign(
-        vec4(
-          mix(
-            rgb,
-            drawn,
-            step(m.r, t)
-              .mul(m.g)
-              .mul(wornAt(shared, layer, at).oneMinus()),
+    })
+      .ElseIf(u.fxKind.equal(burningKind).and(fxReady("burning").greaterThan(0)), () => {
+        const m = fxMap("burning");
+        const { edge, char, burn } = burningConfig;
+        const reached = t
+          .mul(1 + edge)
+          .sub(m.b)
+          .div(edge)
+          .clamp(0, 1);
+        const charred = mix(rgb.mul(char.keep), vec3(...char.color), step(m.g, char.cover));
+        const flicker = sin(
+          time
+            .mul(burn.speed)
+            .sub(m.b.mul(burn.waves))
+            .add(m.a.mul(2 * Math.PI)),
+        ).mul(burn.flicker);
+        const flame = smoothstep(burn.from, burn.to, m.r.add(flicker)).mul(reached);
+        out.assign(vec4(mix(rgb, charred, reached).mul(flame.oneMinus()), flame.add(1))); // its colour is its glow
+      })
+      .ElseIf(u.fxKind.equal(nervesKind).and(fxReady("nerves").greaterThan(0)), () => {
+        const m = fxMap("nerves");
+        const { sheath, core, flesh } = nervesConfig;
+        const kind = m.b.mul(4);
+        const drawn = vec3(...sheath).toVar();
+        for (const [k, color] of [core, flesh[0], flesh[1]].entries())
+          drawn.assign(mix(drawn, vec3(...color), step(k + 1, kind)));
+        out.assign(
+          vec4(
+            mix(
+              rgb,
+              drawn,
+              step(m.r, t)
+                .mul(m.g)
+                .mul(wornAt(shared, layer, at).oneMinus()),
+            ),
+            1,
           ),
-          1,
-        ),
-      );
-    });
+        );
+      });
     return out;
   })();
 }
@@ -466,6 +488,20 @@ function stippled(u: NpcUniforms, isPickMode: THREE.Node<"bool">, bodyTint: THRE
       shown.assign(step(dropped, bayer4()).mul(risen));
     });
     return shown;
+  })();
+}
+
+/** A burning npc's flame light, whatever the light: red, then orange, then yellow at its hottest. `a` packs its share over `1` */
+function flameGlow(u: NpcUniforms, a: THREE.Node<"float">) {
+  return Fn(() => {
+    const glow = vec3(0).toVar();
+    If(u.fxKind.equal(burningKind), () => {
+      const share = a.sub(1).max(0);
+      const [red, orange, yellow] = burningConfig.colors.map((c) => vec3(...c));
+      const color = mix(mix(red, orange, smoothstep(0.2, 0.6, share)), yellow, smoothstep(0.6, 1, share));
+      glow.assign(color.mul(share.mul(burningConfig.glow)));
+    });
+    return glow;
   })();
 }
 
@@ -535,6 +571,7 @@ const staticKind = npcFxKinds.indexOf("static");
 const noirKind = npcFxKinds.indexOf("noir");
 const ghostKind = npcFxKinds.indexOf("ghost");
 const shroudKind = npcFxKinds.indexOf("shroud");
+const burningKind = npcFxKinds.indexOf("burning");
 const decayKind = npcFxKinds.indexOf("decay");
 const nervesKind = npcFxKinds.indexOf("nerves");
 

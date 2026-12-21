@@ -630,8 +630,10 @@
         "prefix": "scp",
         "noEyes": true,
         "body": 0.75,
-        "limbs": 0.75,
-        "fx": "embers",
+        "limbs": 0.55,
+        "taper": 0.6,
+        "head": 0.85,
+        "fx": "burning",
         "clips": "scp_457",
         "agentRadius": 1.5
       },
