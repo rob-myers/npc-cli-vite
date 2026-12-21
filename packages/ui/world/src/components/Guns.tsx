@@ -2687,8 +2687,9 @@ function bodyMeetsGun(other: Npc, holder: Npc, lines: Seg[], leadSecs: number, c
  * middle) a fraction `f` along, `r` how far round it a gun must keep, `steps` along the lead. `null` lain or out of reach
  */
 function bodyLed(other: Npc, holder: Npc, leadSecs: number, close = false) {
-  // lain, or a corpse not sat up: below the arm
-  if (other.anim.posture === "lie" || (other.anim.dead === true && other.anim.posture !== "sit")) return null;
+  // lain, or a corpse neither sat nor held up: below the arm
+  const upright = other.anim.posture === "sit" || other.anim.attack.pair?.role === "victim";
+  if (other.anim.posture === "lie" || (other.anim.dead === true && !upright)) return null;
   const [vx, , vz] = other.agent?.velocity ?? still;
   const [hx, , hz] = holder.agent?.velocity ?? still;
   const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];

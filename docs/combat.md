@@ -104,8 +104,8 @@ carried costs only steps 1, 2, 9 and the checks.
 ## Avoidance
 
 An arm is drawn in for a wall or closed door within reach, a shield, a target out of sight, an aim too steep, or
-someone in the way. Not for someone lying down or dead: they are below the arm. Drawn in, it stays so at least
-`holdSecs` (0.5s), and longer whilst something stays in reach.
+someone in the way. Not for someone lying down or dead: they are below the arm. A corpse sat or held up still counts.
+Drawn in, it stays so at least `holdSecs` (0.5s), and longer whilst something stays in reach.
 
 ### Which clip
 
