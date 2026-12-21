@@ -188,6 +188,12 @@ A wounded npc within `woundHearMetres` (6m) of the player, the player too, breat
 meta), each its own length, rate and wait, quicker just after the wound, settling over `woundSettleSecs`, and whilst
 they move. The first comes as soon as the breaths load. Healed, dead or paused, it fades.
 
+A victim held in any attack (`pair.role` `victim`) cries out: the held voice `held` (`syncHeld` in jsh `sounds`,
+`heldVoice`). A gasp first, then screams or groans at random, each with a pause after (`gaspM/F`, `screamM/F`,
+`groanM/F`), muffled in a helmet. Robots, SCPs and the burning are skipped. It carries to `scpCarryMetres`.
+One clawing at themselves (`infected_claw`, e.g. scp-610's infected staggering) whimpers instead: `whimper`,
+gasps and groans pitched up into whines, quieter.
+
 Their gasp, grunts, groan, waking and breaths have traits, given as words in `kind` (`painKindOf` in jsh `sounds`, `traitsOf`), by who they are (`jsh/world/lib/skins.ts`, shared with `trauma`):
 
 - `female`: by their skin's `voice` meta.
@@ -219,6 +225,7 @@ On the `world` bus (`scp.ts`), synthesised, bar scp-096's sobs and screams and t
 | `doctor` | scp-049 heard | thinking aloud, a recorded "hmm" or "ahh" (`ponder`), slowed a little to sound older, and walking, its leather creaking in bursts |
 | `ghoul` | a 049-2 heard (`pick` 0 for 2a, 1 for 2b) | deep, slow groans at odd times, more often moving. 2a's higher, with a twitchy rattle; 2b's lower |
 | `sobs` | scp-096 heard, calm | a recorded sob every few seconds (`sob`), the first within a second of it being heard, more often moving, pitched down a little and muffled, as behind its hands, with a dark echo (`echoOf`). It fetches the scream and tear banks too, before it rages |
+| `flesh` | scp-610 heard | ragged breathing without pause: each breath a man's (`breathM`) slowed to about three quarters, the next as it ends, through a soft-clipping drive for grit, a gentle low-pass and a compressor, so no breath stands out. Quicker moving. One it infected, wearing its clips, breathes so too, quieter (`pick` 1, `wornPick`) |
 | `wail` | scp-096 raging, wearing `scp_096_rage` | a recorded scream (`scream`) as it starts, then again and again as it sprints, on a timer of its own, so it screams once the screams load |
 | `engulf` | scp-017 posed `attack_engulf` | a rush building as it leaps, a swallow as it lands, their struggle muffled until it darkens solid, a low closing as it shrinks back |
 | `claw` | a 049-2 posed `attack_claw` (`pick` as `ghoul`'s) | a scream pitched down as it rears (a synthesised roar until the screams load), a sharp swipe, and each hand landing in a heavy thud and a tear (`tear`), the left just after the right |
@@ -234,7 +241,7 @@ On the `world` bus (`scp.ts`), synthesised, bar scp-096's sobs and screams and t
 - **Heard.** Each fades with the square of its distance from the player, gone by `scpHearMetres` (8 m). A loud one carries, fading evenly to `scpCarryMetres` (10 m): scp-096's screams (`wail`), its maul, scp-1000's pound, and portals.
 - **Level.** The idle voices' `level` is their speed over `scpFullSpeed` (1.5 m/s). The engulf's is how far through its clip, read off the mixer, so the sound follows the clip whatever stops it.
 - **Its moments** are seconds into `attack_engulf`, `attack_claw`, `attack_maul` and `attack_slash`, copied from `engulfConfig`, `clawConfig`, `maulConfig` and `slashConfig` in `jsh/world/scp`, as audio never imports jsh. `scp_1000_pound`'s and `scp_457_grab`'s are read off their clips (`pound` in `scp.ts`, `ignite` in `fire.ts`). A portal's shut is `portalConfig.closeSecs`. Change them together.
-- **The desk.** The world strip has a button for each: **scp-017**, **scp-035**, **scp-049**, **049-2a**, **049-2b**, **scp-096** and **wail** hold a while, shift moving. **engulf**, **claw**, **maul**, **slash**, **ignite** and **pound** play their attacks through, **haul** grips then drags, and **portal** opens, stays open, then shuts. **fire** climbs, blazes, then dies down, and **burning** and **burning f** scream. **fall in** is with the other one-shots.
+- **The desk.** The world strip has a button for each: **scp-017**, **scp-035**, **scp-049**, **049-2a**, **049-2b**, **scp-096**, **wail** and **scp-610** hold a while, shift moving. **engulf**, **claw**, **maul**, **slash**, **ignite** and **pound** play their attacks through, **haul** grips then drags, and **portal** opens, stays open, then shuts. **fire** climbs, blazes, then dies down, **burning** and **burning f** scream, **held** and **held f** cry out, and **clawing** and **clawing f** whimper. **fall in** is with the other one-shots.
 
 ## Fire
 

@@ -901,6 +901,7 @@ const scpDemos = [
   { key: "ghoul", label: "049-2b", secs: 8, title: "scp-049-2b near, shift moving", pick: 1 },
   { key: "claw", label: "claw", secs: 1.4, title: "scp-049-2a clawing someone", pick: 0 },
   { key: "sobs", label: "scp-096", secs: 10, title: "scp-096 near, shift moving" },
+  { key: "flesh", label: "scp-610", secs: 10, title: "scp-610 near, shift moving" },
   { key: "wail", label: "wail", secs: 4, title: "scp-096 raging, shift sprinting" },
   { key: "maul", label: "maul", secs: 2.6, title: "scp-096 mauling someone" },
   { key: "slash", label: "slash", secs: 1.7, title: "scp-106 slashing someone" },
@@ -912,6 +913,10 @@ const scpDemos = [
   { key: "burnScream", label: "burning", secs: 10, title: "a man on fire, flailing", pick: 0 },
   { key: "burnScream", label: "burning f", secs: 10, title: "a woman on fire, flailing", pick: 1 },
   { key: "pain", label: "wounded", secs: 10, title: "a wounded man breathing near, shift moving", pick: 0 },
+  { key: "held", label: "held", secs: 8, title: "a man held in an attack", pick: 0 },
+  { key: "held", label: "held f", secs: 8, title: "a woman held in an attack", pick: 1 },
+  { key: "whimper", label: "clawing", secs: 8, title: "a man clawing at himself, infected", pick: 0 },
+  { key: "whimper", label: "clawing f", secs: 8, title: "a woman clawing at herself, infected", pick: 1 },
   { key: "pain", label: "wounded f", secs: 10, title: "a wounded woman breathing near, shift moving", pick: 1 },
   {
     key: "pain",
