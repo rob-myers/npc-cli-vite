@@ -247,7 +247,8 @@ See `docs/workers.md`.
 - Before a query spawns or moves npcs, count down: `await __devMcp.getState().countdown(3, "spawning kate, rob")`. It throws if the user acts meanwhile: wait, then try again.
 - To re-run a shot, respawn the npc where it began, then fire, in one line: `spawn npc-0 at:'{…seat point and meta…}'; fire rob at:npc-0`. Respawning revives at once, unlike `revive` and a walk back.
 - Place npcs as play would. `w.npc.spawn` skips a room's `max-walkers`, so check `w.e.admitWalker(grKey, npcKey, false)` first, and put them outside a full room. Else results are wrong.
-- Test where the user can see: in the player's room, else light the test room first (`w.e.setRoomLit(grKey, true)`), and put it out after.
+- **Every test must be visible to the user.** Test in the player's room, moving the player there if need be. Never light rooms by hand (`w.e.setRoomLit`): it goes stale.
+  - Before EVERY run, check the npcs are on screen (`shot`): the player or camera may have moved since staging.
 - Prototype in a tty. Keep what is reusable as exports of `packages/cli/src/jsh/world/*_mcp.ts`.
 - Separately, `web-mcp-tools.ts` offers the ttys to a browser agent through WebMCP, once switched on in the main menu (`docs/mcp.md`, WebMCP).
 - Whilst Claude drives it, a banner at the top of the page says "mcp testing".
