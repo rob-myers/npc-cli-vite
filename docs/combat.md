@@ -456,6 +456,8 @@ The beam strikes `fadeSecs / lockRate` after it locks on. jsh `sounds` plays `gu
 
 They become a ghost, and the shot passes through them (`w.npcGhost`, `ghostConfig` in `const.npc`). A `static` shot is the same, but for their look.
 
+One who already looks a ghost (`npc.ghost`: their effect is `ghost`, e.g. jsh `act as:ghost rob`, `fx rob ghost`) is always given `ghost`, whatever decides (`outcomeFor`).
+
 - As the shot locks on (`shoot`, `ghost`), their body becomes a stipple over `inSecs`: up to `ghostConfig.stipple` of their screen pixels dropped, evenly. It is the npc's `stipple` uniform, which leaves their label and outline be.
 - `static` makes a dot screen instead, its dots fixed on the screen (`dots`, as `dotScreen` in `extra-fx`). It is the npc's `dotScreen` uniform.
 - The shot waits, unseen, until they are a ghost (`isGhosting`), then passes through them, as one aimed beside them would (`shot.through`, `shot.past`): on to whom it meets beyond (`passOn`), else the wall. No clip plays, but `npc-shot` is emitted.

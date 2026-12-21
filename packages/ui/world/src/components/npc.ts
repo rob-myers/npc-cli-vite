@@ -1061,6 +1061,11 @@ export class Npc {
     return kind === undefined || kind === "none" ? undefined : { kind, amount: this.fxAmount.value };
   }
 
+  /** Whether they look a ghost, which shots pass through */
+  get ghost() {
+    return this.fxKind?.value === ghostFxKind;
+  }
+
   /** The crowd ignores them, and they it, or not — see `crowdless` */
   setCrowdless(on: boolean) {
     this.crowdless = on;
@@ -1229,3 +1234,4 @@ function listOf(value: unknown) {
 }
 
 const decayKind = npcFxKinds.indexOf("decay");
+const ghostFxKind = npcFxKinds.indexOf("ghost");

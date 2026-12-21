@@ -1392,6 +1392,7 @@ export default function Guns() {
         return true;
       },
       outcomeFor(npc, on, ray, part) {
+        if (on.ghost === true) return "ghost"; // passes through, whatever decides
         const arm = state.arms.get(npc.key);
         const known = arm?.met?.get(on.key)?.outcome;
         if (known !== undefined) return known;

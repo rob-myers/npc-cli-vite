@@ -1,4 +1,5 @@
 import { standUp } from "@npc-cli/ui__world/actions";
+import { npcFxKinds } from "@npc-cli/ui__world/const.npc";
 import { type GraphEntry, GraphEntrySchema, type GraphNode } from "@npc-cli/ui__world/scenario.schema";
 import { spotKeyRe } from "@npc-cli/ui__world/spot.schema";
 import { Task } from "@npc-cli/util";
@@ -49,6 +50,8 @@ import * as scp1000 from "./scp/scp-1000";
  * act scp-106 attack:kate
  * act scp-1000 attack:kate
  * act mtf-0 mimic:mtf-2
+ * act as:ghost scp-1471
+ * act as:phantom scp-1471
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 push:d-0
  * act scp-682 push:d-0 wait
@@ -100,9 +103,15 @@ export async function act(ct: JshCli.RunArg) {
   }
 }
 
-/** `act <verb> <npc> …`, else `act <npc> <verb>:<value> …` as the args that verb takes */
+/** `act <verb> <npc> …` or `act <verb>:<value> <npc> …`, else `act <npc> <verb>:<value> …`, as the args that verb takes */
 function parseAct([first, ...rest]: string[]) {
   if (first !== undefined && npclessVerbs.has(first)) return { verb: first, npcKey: undefined, args: rest };
+  // as `act as:ghost rob`: the verb with its value, then the doer
+  if (first?.includes(":") === true) {
+    const [verb, value] = [verbOf(first.slice(0, first.indexOf(":"))), first.slice(first.indexOf(":") + 1)];
+    if (Object.hasOwn(shorthands, verb))
+      return { verb, npcKey: rest[0], args: [...shorthands[verb](value), ...rest.slice(1)] };
+  }
   if (first !== undefined && Object.hasOwn(verbs, verbOf(first)))
     return { verb: verbOf(first), npcKey: rest[0], args: rest.slice(1) };
   // as `act scp-682 push d-0`: the doer, then the verb
@@ -127,6 +136,7 @@ const verbAliases: Record<string, string> = { oust: "pull", shove: "push" };
 
 /** `act <npc> <verb>:<value>`: the args each verb takes `value` as */
 const shorthands: Record<string, (value: string) => string[]> = {
+  as: (value) => [`as:${value}`],
   attack: (value) => [`at:${value}`],
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
@@ -231,6 +241,28 @@ const verbs: Record<string, Verb> = {
     const to = await settled(ctx, requestDetached(w, op));
     if (to === null || npc.distanceTo(to) < nudgeMinMove) return; // backed against something
     await goTo(ctx, to);
+  },
+  /**
+   * `as:ghost` or `as:phantom`, e.g. `act as:ghost rob`: until killed, they look a ghost, which shots pass through.
+   * A phantom is crowdless too: the crowd, `sidestep`, `separate` and `dodgem` ignore it, and it them
+   */
+  async as(ctx, opts) {
+    const kind = String(opts.as ?? "");
+    if (kind !== "ghost" && kind !== "phantom") throw Error("expected as:ghost or as:phantom");
+    const { w } = ctx.ct;
+    const npc = w.npc.get(ctx.npcKey);
+    /** Their own look, given back once killed */
+    const own = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
+    npc.setFx("ghost");
+    npc.setCrowdless(kind === "phantom");
+    try {
+      await ctx.task.until(() => false);
+    } finally {
+      if (w.n[npc.key] === npc) {
+        npc.setFx(own);
+        npc.setCrowdless(false);
+      }
+    }
   },
   /**
    * `as:<npc or skin> [secs:<s>]`: a disguise. They take on its look over `secs` (1), and from halfway its clips.

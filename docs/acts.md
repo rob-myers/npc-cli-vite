@@ -4,7 +4,7 @@ Npc behaviours on the spots about them, played by hand. `act <verb> <npc> …` (
 
 ![act, its verbs](acts/acts-overview.svg)
 
-Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `follow:rob` (`at:rob`), `enter:portal-0` and `exit:portal-1` (`at:`), `push:rob` and `pull:rob` (`at:rob`, or `act kate push rob`; `shove` and `oust` are old names for them), `attack:rob` and `touch:rob` (`at:rob`), `mimic:rob` (`as:rob`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
+Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob` is `act avoid kate from:rob`, as are `hide:rob` (`from:rob`), `nudge:rob` (`from:rob`), `follow:rob` (`at:rob`), `enter:portal-0` and `exit:portal-1` (`at:`), `push:rob` and `pull:rob` (`at:rob`, or `act kate push rob`; `shove` and `oust` are old names for them), `attack:rob` and `touch:rob` (`at:rob`), `mimic:rob` (`as:rob`), `as:ghost` (`as:ghost`), `face:g0r12-3` and `count:10` (`to:10`). Other options follow, e.g. `act kate avoid:rob away:3`. The verb may come first with its value, then the npc: `act as:ghost rob`. `park` and `pad` take several npcs, comma-separated, planned together: `act park rob,kate`.
 
 | Verb | Does |
 | --- | --- |
@@ -23,6 +23,7 @@ Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob
 | `revive vic` | Dead or unconscious, they get up. See `docs/deaths.md` |
 | `stand kate` | Sat, they spring up off the seat into a clear spot just ahead (`sit_spring_up`), else fade off it. Lain, they get up. Their menu's **stand** does the same (`standUp`, `npc-spring-up.ts`) |
 | `attack scp-049 at:d-0` | An SCP's own attack. The wearer of scp-035's mask passes it to `at`, who shoves them dead. Else by their skin: scp-017 leaps onto `at` and becomes them, then darkens, and they are gone; scp-049 touches `at`, who dies and rises a 049-2, sat or lying where they are, else pulled up first; a 049-2 claws them; scp-096 screams, sprints at them and mauls them dead; scp-1000 pounds them into the floor. Paused, they let go and begin again once resumed, bar the engulf (`jsh/world/scp`, `docs/scp-attacks.md`) |
+| `as:ghost rob`, `as:phantom rob` | Till killed, they look a ghost, which shots pass through (`npc.ghost`). A phantom is crowdless too: the crowd, `sidestep`, `separate` and `dodgem` ignore it, and it them (`npc.setCrowdless`, `docs/navcat.md`). Killed, they are as they were |
 | `mimic mtf-0 as:mtf-2 [secs:1]` | A disguise: their look, eased in over `secs`, and from halfway their clips, till killed. `as` is an npc or a skin, worn by no one perhaps (`npc-morph.ts`) |
 | `follow kate at:rob [fast] [gap:1.2]` | Walks after them, knowing where they are, re-aimed as they move, through doors, waiting `gap` off facing them, until killed (`w.e.follow`, `docs/npc-moves.md`) |
 | `enter kate at:portal-0` | Walks into the portal and down the corridor beyond, where they wait, pocketed (`docs/portals.md`) |
