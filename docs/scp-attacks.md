@@ -4,7 +4,7 @@ An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class. Its clips ar
 
 The code is `components/npc-shove.ts`, the per-npc state and its per-frame work `components/npc-attack.ts`, the tuning `shoveConfig` in `const.npc.ts`. `w.e.shove` routes to it, and each shove emits `npc-shoved` (`{ npcKey, by, down, way }`).
 
-**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,1000}.ts`, and `act … attack:` picks it by skin.
+**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,173,1000}.ts`, and `act … attack:` picks it by skin.
 
 ## The shove
 
@@ -160,6 +160,20 @@ scp-106 slashes them, shoves them through a portal it opens, follows, and comes 
 - **Haul.** Once they lie there, it walks in over them past their head, takes their wrists and hauls them backwards into the dark, both fading (`haulIn`). The portal shuts as it hauls them. Both are lost.
 - **Emerge.** After `pocketSecs` it opens another within `emergeReach`, at least `emergeMin` off, walks out and shuts it. The victim stays lost: `act kate exit:portal-3` brings them out.
 - **Paused or killed** before the shove lands, or as they stumble at the portal, they stop where they are, the portal shuts, and `act` begins again once resumed. Meeting someone on the way, they stop short of them, unknocked, and the portal shuts. Paused as it walks up to the portal, it follows once resumed. Killed then, the portal shuts on them. Inside, the rest plays out.
+
+## The snap
+
+```sh
+act scp-173 attack:d-0
+```
+
+scp-173, a statue, is at once before them, its hands about their head, their neck snapped (`jsh/world/scp/scp-173.ts`). They are dead from then, held aloft and dangling. Once it moves, or either is gone, they fall back, lying where a body fits.
+
+- **Who.** Anyone not dead. Sat or lying, they are first stood at once beside where they were, with no animation (`w.e.navNear`, respawned).
+- **Where.** Before them, as `scp_173_snap` pairs them, facing them: where they face if that is on the navmesh, else the nearest way round them that is, and they turn to it.
+- **Held.** It warps there and holds the clip's one frame, as a statue holds a shove's (`attack.statue`), softly pinned, so its next move is not refused. They are paired with it (`attachPair`), their half looping: limp, feet off the floor.
+- **The drop.** A keyed tick, `snap {npcKey}`, watches it. Its pose changing, being moved at all (a warp leaves `attack.statue` set), or a snap of someone else lets them go. They fall by `die_back`, fitted as a shot's fall. One respawned meanwhile is let go alive.
+- **The job.** `act` runs until they drop. Killed, it drops them, and scp-173 stands at rest where it is (`endStatueHold`). Paused, it holds on, and resumed, it waits again.
 
 ## The pound
 

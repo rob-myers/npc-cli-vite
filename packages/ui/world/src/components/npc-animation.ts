@@ -2270,6 +2270,7 @@ const skinOnceClips: AnimationClipKey[] = [
   "scp_017_lie",
   "scp_017_sit",
   "scp_096_scream",
+  "scp_173_snap",
   "scp_1000_pound",
   "scp_1000_pound_victim",
 ];

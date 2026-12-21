@@ -32,24 +32,24 @@
 - 🚧 SCP attacks, one each
   - ✅ scp-017 (shadow, small): engulf, leaps on as them, see-through, then darkens and they are gone
     - also `act kate mimic:mtf-1`
+    - ✅ scp-017 should possess them where they sit or lie
   - ✅ scp-035 (mask): `act d-0 mask:d-1`, both hands to the victim's face, the mask passed face to face
   - ✅ scp-049 (plague doctor): a touch to the chest, and the victim drops dead
     - the victim morphs into one of 2a or 2b
     - scp-049-2a / 2b (zombies): one shared clip, grab and claw or bite
+    - ✅ scp-049 should touch them where they sit or lie
   - ✅ scp-096 (shy guy): maul, a frenzied flurry, the victim torn down
   - ✅ scp-106 (old man): slash, shove into a portal, follow, come out of another
     - ✅ attack a victim lying or sat: pulled off onto the navmesh first (`pullOff`): 035, 049-2, 096, 106
       - the attacker's hands don't stay on the victim's arm (`tickGrasp` targets kept clear of its body)
-    - scp-017 should possess them where they sit or lie
-    - scp-049 should touch them where they sit or lie
-    - review 106 stepping over the victim lying in the portal (`anim.lying`, `overBody.on` by hand)
-    - audio: slash, portal open and shut, falling in, the haul
-  - scp-1000 (bigfoot): slam or crush
-  - scp-1471 (dog-like): ghost when line-of-sight
-  - scp-173 (statue): neck snap, held as one frame
-  - scp-650 (statue, uses 173's clips): harmless in lore, maybe a looming pose or none
+    - ✅ audio: slash, portal open and shut, falling in, the haul
+    - ✅ review 106 stepping over the victim lying in the portal (`anim.lying`, `overBody.on` by hand)
+  - ✅ scp-1000 (bigfoot): slam or crush
+  - ✅ scp-1471 (dog-like): ghost and phantom (crowdless)
+  - ✅ scp-173 (statue): neck snap, held as one frame
   - scp-457 (fire man): burning grab, the victim catching fire
   - scp-610 (flesh): an infecting grab or spray
+  - scp-650 (statue, uses 173's clips): harmless in lore, maybe a looming pose or none
   - scp-682 (reptile): already has shove, add a bite or maul
 
 - controls rethink:
@@ -87,6 +87,17 @@
 - robots don't breathe, have own idle/walk/run
 - drop "prev pick" toast
 - improve scp-017 sit animation i.e. sink into chair
+- player only picks up guns when standing next to them
+- toast "phaser suppressed" -> "weapon suppressed"
+  - phaser's can remain suppressed when move through shield
+  - other weapons aren't but are suppressed when inside shield
+- 301 bridge curved surface with sink needs refined walls behind it
+- clean up `Guns.tsx` (post guns-refactor PR)
+  - move a shot's flight, landings, avoidable tests, doors and rooms into a module of their own, e.g. `components/gun-flight.ts`
+  - keep `Guns.tsx` to arming, aiming, casting and drawing
+- smg bursts: keep earlier shots flying, rather than `landAll` on relaunch
+  - else hits beyond 15m land early, and earlier tracers vanish mid-flight
+- saw `fire rob at:npc-0 part:head` fail without non-zero exit code
 
 - ✅ phaser -> phaser, pistol, shotgun, smg, rifle
   - remove phaser attachments

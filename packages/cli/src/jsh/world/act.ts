@@ -14,6 +14,7 @@ import * as scp035 from "./scp/scp-035";
 import * as scp049 from "./scp/scp-049";
 import * as scp096 from "./scp/scp-096";
 import * as scp106 from "./scp/scp-106";
+import * as scp173 from "./scp/scp-173";
 import * as scp1000 from "./scp/scp-1000";
 
 /**
@@ -48,6 +49,7 @@ import * as scp1000 from "./scp/scp-1000";
  * act scp-049-2a attack:kate
  * act scp-096 attack:kate
  * act scp-106 attack:kate
+ * act scp-173 attack:kate
  * act scp-1000 attack:kate
  * act mtf-0 mimic:mtf-2
  * act as:ghost scp-1471
@@ -347,6 +349,7 @@ const verbs: Record<string, Verb> = {
    * - scp-049-2 claws them.
    * - scp-096 screams, sprints at them and mauls them dead.
    * - scp-106 slashes them, shoves them into a portal and follows, then comes out of another.
+   * - scp-173 is at once before them, their neck snapped: held up dead, they drop once it moves or `act` is killed.
    * - scp-1000 pounds them to their knees, knocks them across the floor and pounds their chest: robots, the helmeted and SCPs decked, others dead.
    *
    * Paused before it lands, they let go, and begin again once resumed. The engulf runs on
@@ -718,6 +721,7 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
   "scp-049-2b": scp049.claw,
   "scp-096": scp096.maul,
   "scp-106": scp106.pocketAttack,
+  "scp-173": scp173.snap,
   "scp-1000": scp1000.pound,
 };
 
