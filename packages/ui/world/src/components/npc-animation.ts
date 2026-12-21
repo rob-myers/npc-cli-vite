@@ -467,7 +467,7 @@ export class NpcAnimation {
     last.point = this.npc.point;
     // arrival radius is relative to this, else a short move starts arrived
     last.targetDistance = this.npc.distanceTo(target.groundPoint);
-    Object.assign(last, { stuckAccum: 0, nearest: Infinity, nearestAccum: 0 });
+    Object.assign(last, { headway: Infinity, stuckAccum: 0, nearest: Infinity, nearestAccum: 0 });
   }
 
   /**

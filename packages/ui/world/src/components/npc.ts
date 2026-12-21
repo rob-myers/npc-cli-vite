@@ -157,6 +157,8 @@ export class Npc {
     moveTime: 0,
     /** Position (used in stuck detection)  */
     point: { x: 0, y: 0 },
+    /** Ground covered per second over the last `stuckWindow` of a move, which paces the gait */
+    headway: Infinity,
     stuckAccum: 0,
     nearest: Infinity,
     nearestAccum: 0,

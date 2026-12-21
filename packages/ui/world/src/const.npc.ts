@@ -135,6 +135,8 @@ export const npcConfig = {
     stuckGrace: 0.5,
     /** Seconds over which a walker's headway is measured: so a jitter back and forth is no headway */
     stuckWindow: 0.1,
+    /** A walker's gait eases to the ground they cover over about this, so a crowd's jostle never flickers it */
+    headwaySecs: 0.1,
     /** How long an npc must stay motionless to count as stuck */
     /** try fix choke point slow down */
     stuckDuration: 0.8,

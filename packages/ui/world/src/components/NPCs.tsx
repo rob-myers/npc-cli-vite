@@ -438,7 +438,11 @@ export default function NPCs() {
           npc.position.z = agent.position[2];
           const [vx, , vz] = agent.velocity;
           const speed = Math.hypot(vx, vz);
-          npc.anim.speed = speed; // paces the gait — after arriving too, whilst it fades out
+          // paces the gait, after arriving too whilst it fades out
+          // moving, by their headway: the navmesh's edges and the crowd's pushes hold back some of `speed`
+          const moving = npc.isMoving();
+          const pace = moving === true ? Math.min(speed, updateHeadway(npc, delta, worldSeconds)) : speed;
+          npc.anim.speed += (pace - npc.anim.speed) * Math.min(1, delta / npcConfig.time.headwaySecs);
 
           if (npc.isLooking() === true) {
             continue;
@@ -446,7 +450,7 @@ export default function NPCs() {
 
           state.lowerNearWalls(npc); // half crouched, a wall close ahead
 
-          if (!npc.isMoving()) {
+          if (!moving) {
             if (speed < 0.05) {
               // cannot immediately else walk -> idle slides
               agent.maxAcceleration = agentConfig.maxAcceleration.idleSeparating;
@@ -1431,22 +1435,32 @@ function getArriveDistance(npc: Npc) {
  * `"still"` once barely moving for `stuckDuration`; `"circling"` once close to the target yet no
  * nearer for as long — given once per such spell, so the caller tests why only then
  */
-function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: number): false | "still" | "circling" {
+/**
+ * A walker's headway, `last.headway`, measured each `stuckWindow` of game time, not each frame.
+ * So a jitter back and forth, e.g. on a navmesh vertex, is still. Past `stuckGrace`, still windows add up.
+ */
+function updateHeadway(npc: Npc, delta: number, worldSeconds: number) {
   const { position, last } = npc;
+  const { stuckGrace, stuckWindow } = npcConfig.time;
+  if (Math.floor(worldSeconds / stuckWindow) !== Math.floor((worldSeconds - delta) / stuckWindow)) {
+    last.headway = Math.hypot(position.x - last.point.x, position.z - last.point.y) / stuckWindow;
+    [last.point.x, last.point.y] = [position.x, position.z];
+    const { shuffleStill, walkStill } = agentConfig.maxSpeed;
+    // grace whilst accelerating away from standstill
+    const graced = worldSeconds - last.moveTime < stuckGrace;
+    if (!graced && last.headway < (npc.anim.shuffling ? shuffleStill : walkStill)) last.stuckAccum += stuckWindow;
+  }
+  return last.headway;
+}
+
+function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: number): false | "still" | "circling" {
+  const { last } = npc;
   const { stuckEpsilon, circling } = npcConfig.dist;
-  const { stuckGrace, stuckDuration, stuckWindow } = npcConfig.time;
+  const { stuckGrace, stuckDuration } = npcConfig.time;
 
   // grace whilst accelerating away from standstill
   if (worldSeconds - last.moveTime < stuckGrace) {
     return false;
-  }
-
-  // headway each `stuckWindow` of game time, not each frame: so a jitter back and forth, e.g. on a navmesh vertex, is still
-  if (Math.floor(worldSeconds / stuckWindow) !== Math.floor((worldSeconds - delta) / stuckWindow)) {
-    const dist = Math.hypot(position.x - last.point.x, position.z - last.point.y);
-    const { shuffleStill, walkStill } = agentConfig.maxSpeed;
-    if (dist < (npc.anim.shuffling ? shuffleStill : walkStill) * stuckWindow) last.stuckAccum += stuckWindow;
-    [last.point.x, last.point.y] = [position.x, position.z];
   }
   if (last.stuckAccum > stuckDuration) return "still";
 

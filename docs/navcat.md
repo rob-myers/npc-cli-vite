@@ -148,6 +148,9 @@ only (`0.02`): folding from wider, a corner just past their far side is folded a
 
 So pressed against an npc, a walker's `agent.velocity` slides round them at full speed, whilst `agent.desiredVelocity`
 still points along their route, through them. Speed is then no sign of headway, nor velocity of their way.
+So the gait is paced by their headway, `last.headway`, the ground covered each `stuckWindow`, which stuck detection
+also reads (`updateHeadway` in `NPCs.tsx`). Eased over `headwaySecs` and never above the speed, a squeeze past an
+idle npc, or along a navmesh edge, shortens the stride instead of walking on the spot.
 
 `agent.obstacleAvoidanceQuery.fold = false` turns the fold off for that agent. Folding round an npc whose far side
 their next corner is just past, they circle them: off, they brush past. `NPCs` sets it each tick to `w.npc.fold`,
