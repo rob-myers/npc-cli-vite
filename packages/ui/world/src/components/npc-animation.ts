@@ -2282,6 +2282,8 @@ const skinOnceClips: AnimationClipKey[] = [
   "scp_1000_pound_victim",
   "scp_457_grab",
   "scp_457_grab_victim",
+  "scp_610_infect",
+  "scp_610_infect_victim",
 ];
 
 /** Clips played once, then left */

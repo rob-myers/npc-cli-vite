@@ -16,6 +16,7 @@ import * as scp096 from "./scp/scp-096";
 import * as scp106 from "./scp/scp-106";
 import * as scp173 from "./scp/scp-173";
 import * as scp457 from "./scp/scp-457";
+import * as scp610 from "./scp/scp-610";
 import * as scp650 from "./scp/scp-650";
 import * as scp1000 from "./scp/scp-1000";
 
@@ -53,6 +54,7 @@ import * as scp1000 from "./scp/scp-1000";
  * act scp-106 attack:kate
  * act scp-173 attack:kate
  * act scp-457 attack:kate
+ * act scp-610 attack:kate
  * act scp-650 attack:kate
  * act scp-1000 attack:kate
  * act mtf-0 mimic:mtf-2
@@ -355,6 +357,7 @@ const verbs: Record<string, Verb> = {
    * - scp-106 slashes them, shoves them into a portal and follows, then comes out of another.
    * - scp-173 is at once before them, their neck snapped: held up dead, they drop once it moves or `act` is killed.
    * - scp-457 seizes them by the arms, setting them alight: they run flailing, fall dead and are left charred.
+   * - scp-610 holds them and breathes into their face: they break free, stagger clawing at themselves, then become as it is.
    * - scp-650 is at once behind them, frozen in the wind-up of an attack it never makes.
    * - scp-1000 pounds them to their knees, knocks them across the floor and pounds their chest: robots, the helmeted and SCPs decked, others dead.
    *
@@ -729,6 +732,7 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
   "scp-106": scp106.pocketAttack,
   "scp-173": scp173.snap,
   "scp-457": scp457.ignite,
+  "scp-610": scp610.infect,
   "scp-650": scp650.loom,
   "scp-1000": scp1000.pound,
 };

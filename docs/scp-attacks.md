@@ -2,9 +2,9 @@
 
 An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class. Its clips are lazy, in `current-lazy.glb`, and each victim's half is a clip of its own (`docs/blockbench.md`, The victim rig).
 
-The code is `components/npc-shove.ts`, the per-npc state and its per-frame work `components/npc-attack.ts`, the tuning `shoveConfig` in `const.npc.ts`. `w.e.shove` routes to it, and each shove emits `npc-shoved` (`{ npcKey, by, down, way }`).
+The World's side: an attack's per-npc state and its per-frame work, statue holds included, is `components/npc-attack.ts`. Holding a victim in a paired clip is `components/npc-pair.ts`. The shove, deck and pull are `components/npc-shove.ts`, tuned by `shoveConfig` in `const.npc.ts`. `w.e.shove` routes to it, and each shove emits `npc-shoved` (`{ npcKey, by, down, way }`). jsh's side is each SCP's module, below.
 
-**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,173,457,650,1000}.ts`, and `act … attack:` picks it by skin.
+**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,173,457,610,650,1000}.ts`, and `act … attack:` picks it by skin.
 
 ## The shove
 
@@ -186,6 +186,20 @@ scp-457 seizes them by the upper arms, setting them alight (`jsh/world/scp/scp-4
 - **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`).
 - **The grab.** `scp_457_grab` pairs them. The fire catches at `catchSecs`, and it lets go at `letGoSecs`. Paused or killed before the catch, it lets them be.
 - **The burn.** Their `burning` effect spreads from between its hands over `spreadSecs` (`igniteConfig.from`, `fxOrigin`), then they panic until `panicSecs`: short dashes this way and that (`dash`), both arms beating at the flames (`burning_flail`, an upper clip on each side). Then they fall dead forwards where a body fits, else on a side (`die.forward`), and the flames die down over `subsideSecs` (`fxAmount` 1 to 2). It runs on game time to its end, however `act` ends. A newer burn ends it, as does a revive, which gives back their own look.
+
+## The infection
+
+```sh
+act scp-610 attack:d-0
+```
+
+scp-610 holds them and breathes into their face (`jsh/world/scp/scp-610.ts`, `infectConfig`). They break free, stagger about clawing at themselves, then the nerves spread over them and they move as scp-610 does.
+
+- **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`).
+- **The hold.** `scp_610_infect` pairs them: it grips the front of their upper arms and leans in, their head turning away, till they break free at `letGoSecs`.
+- **The stagger.** For `struggleSecs` they walk this way and that (`dash`), each walk towards where the fewest stand near (`keepClear`), both hands clawing at their own face and chest (`infected_claw`, kept close, so walkers pass).
+- **The change.** The `nerves` effect spreads over `spreadSecs`, then they wear scp-610's clips (`setClipsOf`), saved with the map, as the effect is.
+- **Cut short.** Paused or killed whilst held, they go uninfected. Whilst they stagger or the nerves spread, it stops there: no nerves, no clips.
 
 ## The loom
 
