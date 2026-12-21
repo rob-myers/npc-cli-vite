@@ -576,6 +576,8 @@ declare namespace JshCli {
     moveTime: number;
     /** Position (used in stuck detection)  */
     point: Geom.VectJson;
+    /** Game time `point` was taken */
+    pointSecs: number;
     /** Ground covered per second over the last `stuckWindow` of a move, which paces the gait */
     headway: number;
     /** Stuck detection: how long barely moving; the nearest to `dst` yet, and how long since */

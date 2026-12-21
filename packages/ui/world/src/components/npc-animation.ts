@@ -465,6 +465,7 @@ export class NpcAnimation {
     last.dstGrId = this.w.findRoomContaining(target.groundPoint);
     last.blockingArea = -1;
     last.point = this.npc.point;
+    last.pointSecs = this.w.gameTime.now();
     // arrival radius is relative to this, else a short move starts arrived
     last.targetDistance = this.npc.distanceTo(target.groundPoint);
     Object.assign(last, { headway: Infinity, stuckAccum: 0, nearest: Infinity, nearestAccum: 0 });

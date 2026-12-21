@@ -441,8 +441,7 @@ export default function NPCs() {
           // paces the gait, after arriving too whilst it fades out
           // moving, by their headway: the navmesh's edges and the crowd's pushes hold back some of `speed`
           const moving = npc.isMoving();
-          const pace = moving === true ? Math.min(speed, updateHeadway(npc, delta, worldSeconds)) : speed;
-          npc.anim.speed += (pace - npc.anim.speed) * Math.min(1, delta / npcConfig.time.headwaySecs);
+          npc.anim.speed = moving === true ? Math.min(speed, updateHeadway(npc, worldSeconds)) : speed;
 
           if (npc.isLooking() === true) {
             continue;
@@ -1436,19 +1435,20 @@ function getArriveDistance(npc: Npc) {
  * nearer for as long — given once per such spell, so the caller tests why only then
  */
 /**
- * A walker's headway, `last.headway`, measured each `stuckWindow` of game time, not each frame.
+ * A walker's headway, `last.headway`, measured over each `stuckWindow` of game time since `last.pointSecs`, not each frame.
  * So a jitter back and forth, e.g. on a navmesh vertex, is still. Past `stuckGrace`, still windows add up.
  */
-function updateHeadway(npc: Npc, delta: number, worldSeconds: number) {
+function updateHeadway(npc: Npc, worldSeconds: number) {
   const { position, last } = npc;
   const { stuckGrace, stuckWindow } = npcConfig.time;
-  if (Math.floor(worldSeconds / stuckWindow) !== Math.floor((worldSeconds - delta) / stuckWindow)) {
-    last.headway = Math.hypot(position.x - last.point.x, position.z - last.point.y) / stuckWindow;
-    [last.point.x, last.point.y] = [position.x, position.z];
+  const secs = worldSeconds - last.pointSecs;
+  if (secs >= stuckWindow) {
+    last.headway = Math.hypot(position.x - last.point.x, position.z - last.point.y) / secs;
+    [last.point.x, last.point.y, last.pointSecs] = [position.x, position.z, worldSeconds];
     const { shuffleStill, walkStill } = agentConfig.maxSpeed;
     // grace whilst accelerating away from standstill
     const graced = worldSeconds - last.moveTime < stuckGrace;
-    if (!graced && last.headway < (npc.anim.shuffling ? shuffleStill : walkStill)) last.stuckAccum += stuckWindow;
+    if (!graced && last.headway < (npc.anim.shuffling ? shuffleStill : walkStill)) last.stuckAccum += secs;
   }
   return last.headway;
 }
