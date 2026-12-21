@@ -1,6 +1,7 @@
 import { bodySfx } from "./body";
 import { chantVoice, choirVoice } from "./choir";
 import { type DoorVoice, doorSfx, doorVoice } from "./doors";
+import { burnScreamVoice, fireVoice, igniteVoice } from "./fire";
 import { itemSfx } from "./items";
 import { gain, panner } from "./nodes";
 import { painSfx, painVoice } from "./pain";
@@ -17,6 +18,7 @@ import {
   haulVoice,
   maulVoice,
   portalVoice,
+  poundVoice,
   scpSfx,
   shadowVoice,
   slashVoice,
@@ -113,7 +115,11 @@ export const holdKeys = [
   "maul",
   "slash",
   "haul",
+  "pound",
   "portal",
+  "fire",
+  "ignite",
+  "burnScream",
   "pain",
   "servo",
 ] as const;
@@ -146,7 +152,11 @@ export const holds: Record<
   maul: maulVoice,
   slash: slashVoice,
   haul: haulVoice,
+  pound: poundVoice,
   portal: portalVoice,
+  fire: fireVoice,
+  ignite: igniteVoice,
+  burnScream: burnScreamVoice,
   pain: painVoice,
   servo: servoVoice,
 };

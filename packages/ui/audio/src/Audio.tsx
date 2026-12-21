@@ -168,7 +168,7 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
           const u = (performance.now() - from) / 1000 / secs;
           if (u >= 1) return audio.release(key, "desk");
           const t = u * secs;
-          // an attack, how far through its clip. A haul's stride, after its grip. A portal, how open. Else how fast they move
+          // an attack, how far through its clip. A haul's stride, after its grip. A portal, how open. A fire, how high. Else how fast they move
           const level = attackDemos.has(key)
             ? u
             : key === "haul"
@@ -177,9 +177,11 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
                 : (t - haulGripSecs) % 1
               : key === "portal"
                 ? Math.min(1, t / 0.6, (secs - t) / 0.5)
-                : moving
-                  ? 1
-                  : 0;
+                : key === "fire"
+                  ? Math.min(1, t / fireDemoSecs, (secs - t) / fireDemoSecs)
+                  : moving
+                    ? 1
+                    : 0;
           const pick = key === "haul" ? (t < haulGripSecs ? 0 : 1) : "pick" in demo ? demo.pick : undefined;
           audio.hold(key, "desk", { level, pan: 0, gain: 1, pick, kind: "kind" in demo ? demo.kind : undefined });
           requestAnimationFrame(hold);
@@ -904,6 +906,11 @@ const scpDemos = [
   { key: "slash", label: "slash", secs: 1.7, title: "scp-106 slashing someone" },
   { key: "haul", label: "haul", secs: 3, title: "scp-106 taking hold of someone, then hauling them" },
   { key: "portal", label: "portal", secs: 3, title: "a portal opening, open a while, then shutting" },
+  { key: "ignite", label: "ignite", secs: 1.4, title: "scp-457 seizing someone, setting them alight" },
+  { key: "pound", label: "pound", secs: 3.1, title: "scp-1000 pounding someone" },
+  { key: "fire", label: "fire", secs: 8, title: "someone catching fire, ablaze, then dying down" },
+  { key: "burnScream", label: "burning", secs: 10, title: "a man on fire, flailing", pick: 0 },
+  { key: "burnScream", label: "burning f", secs: 10, title: "a woman on fire, flailing", pick: 1 },
   { key: "pain", label: "wounded", secs: 10, title: "a wounded man breathing near, shift moving", pick: 0 },
   { key: "pain", label: "wounded f", secs: 10, title: "a wounded woman breathing near, shift moving", pick: 1 },
   {
@@ -959,9 +966,11 @@ const pickerClass = tw("h-7 w-full justify-between text-[9px] tracking-wider upp
 const pickRowClass = tw("col-span-2 grid grid-cols-[1fr_1.75rem] gap-1.5");
 const playClass = tw("grid h-7 w-full place-items-center text-[10px]");
 /** The desk's attacks, played through once over their clip */
-const attackDemos = new Set<string>(["engulf", "claw", "maul", "slash"]);
+const attackDemos = new Set<string>(["engulf", "claw", "maul", "slash", "ignite", "pound"]);
 /** Seconds of `attack_haul_grab`, before the desk's haul drags */
 const haulGripSecs = 0.6;
+/** Seconds the desk's fire takes to climb, and to die down */
+const fireDemoSecs = 2;
 /** How long the desk's psi sings */
 const psiDemoMs = 16000;
 /** How long the desk's door moves, as the World's at `doorSpeed` */

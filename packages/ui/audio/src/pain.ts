@@ -101,7 +101,7 @@ function traitsOf(kind = "") {
 }
 
 /** `out`, else muffled by a visor first: dull, with a hollow ring */
-function throughVisor(ctx: AudioContext, out: AudioNode, kind?: string) {
+export function throughVisor(ctx: AudioContext, out: AudioNode, kind?: string) {
   if (traitsOf(kind).muffled === false) return out;
   const [visor, ring] = [filter(ctx, "lowpass", pain.visorHz, 1.4), filter(ctx, "peaking", pain.ringHz, 4)];
   ring.gain.value = pain.ringDb;
