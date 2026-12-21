@@ -4,7 +4,7 @@ An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class. Its clips ar
 
 The code is `components/npc-shove.ts`, the per-npc state and its per-frame work `components/npc-attack.ts`, the tuning `shoveConfig` in `const.npc.ts`. `w.e.shove` routes to it, and each shove emits `npc-shoved` (`{ npcKey, by, down, way }`).
 
-**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,173,457,1000}.ts`, and `act … attack:` picks it by skin.
+**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,173,457,650,1000}.ts`, and `act … attack:` picks it by skin.
 
 ## The shove
 
@@ -186,6 +186,18 @@ scp-457 seizes them by the upper arms, setting them alight (`jsh/world/scp/scp-4
 - **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`).
 - **The grab.** `scp_457_grab` pairs them. The fire catches at `catchSecs`, and it lets go at `letGoSecs`. Paused or killed before the catch, it lets them be.
 - **The burn.** Their `burning` effect spreads from between its hands over `spreadSecs` (`igniteConfig.from`, `fxOrigin`), then they panic until `panicSecs`: short dashes this way and that (`dash`), both arms beating at the flames (`burning_flail`, an upper clip on each side). Then they fall dead forwards where a body fits, else on a side (`die.forward`), and the flames die down over `subsideSecs` (`fxAmount` 1 to 2). It runs on game time to its end, however `act` ends. A newer burn ends it, as does a revive, which gives back their own look.
+
+## The loom
+
+```sh
+act scp-650 attack:d-0
+```
+
+scp-650, a statue, is at once behind them, facing their back, frozen in the wind-up of an attack it never makes (`jsh/world/scp/scp-650.ts`, `loomConfig`). They come to no harm.
+
+- **Where.** `gap` metres behind them, facing as they do, else the nearest way round that is on the navmesh. None: `no room behind them`.
+- **The pose.** A frame of `scp_650_loom` at random (`poses`, `w.gameTime.random`). It holds it as a statue holds a shove's (`attack.statue`), softly pinned, until it next moves.
+- **Never seen to turn.** A statue's look snaps round at once, as it warps (`anim.lookAt`), so no turn replaces its frame.
 
 ## The pound
 

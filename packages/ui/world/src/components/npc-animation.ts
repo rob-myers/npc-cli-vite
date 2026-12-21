@@ -763,12 +763,16 @@ export class NpcAnimation {
     const start = this.npc.rotation.y;
     const diff = deltaAngle(start, target);
     const arc = Math.abs(diff);
+    /** A statue is never seen to turn: it is round at once, as it warps */
+    const statue = this.npc.isStatue;
     // a shuffle under way carries on, crossfading to idle as the turn lands. Crouched they turn on the spot: it is stood
-    const longLook = this.crouched === false && (arc > longLookAngle || (fromRate !== 0 && this.pose === "shuffle"));
-    let duration = arc < 0.001 ? 0 : Math.max(Math.max(minLookSecs, (2 * arc) / (2 * Math.PI)) / rate, minMs / 1000);
+    const longLook =
+      !statue && this.crouched === false && (arc > longLookAngle || (fromRate !== 0 && this.pose === "shuffle"));
+    let duration =
+      statue || arc < 0.001 ? 0 : Math.max(Math.max(minLookSecs, (2 * arc) / (2 * Math.PI)) / rate, minMs / 1000);
     // fresh, a quadratic ease-out: it sets off at `2 * arc / duration`
     let v0 = duration === 0 ? 0 : (2 * diff) / duration;
-    if (fromRate !== 0) {
+    if (fromRate !== 0 && !statue) {
       v0 = fromRate;
       // sooner, else it overshoots: at `3 * arc / |v0|` it is a cubic ease-out
       if (v0 * diff > 0 && Math.abs(v0) * duration > 3 * arc) duration = (3 * arc) / Math.abs(v0);
