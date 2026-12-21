@@ -27,7 +27,7 @@ export class SidestepLookout {
 
   constructor(w: JshCli.WorldState) {
     this.tally = { since: w.gameTime.now(), looks: new Map(), tested: new Map() };
-    for (const key of w.e.moving) if (w.n[key]?.isMoving() === true) this.walkers.set(key, this.place(w, key));
+    for (const key of w.e.moving) if (isWalking(w.n[key])) this.walkers.set(key, this.place(w, key));
   }
 
   /**
@@ -120,7 +120,7 @@ export class SidestepLookout {
       if (Math.abs(door.centre.x - at.x) > reach || Math.abs(door.centre.y - at.y) > reach) continue;
       if (crossesWithin(path, door, reach) === true) rooms.push(door.beyond);
     }
-    yield* w.npc.near.inRooms(rooms, self);
+    for (const npc of w.npc.near.inRooms(rooms, self)) if (npc.crowdless !== true) yield npc;
   }
 
   /**
@@ -263,7 +263,7 @@ export class SidestepLookout {
   onEvent(e: JshCli.Event, w: JshCli.WorldState) {
     switch (e.key) {
       case "started-moving":
-        this.walkers.set(e.npcKey, this.place(w, e.npcKey));
+        if (w.n[e.npcKey]?.crowdless !== true) this.walkers.set(e.npcKey, this.place(w, e.npcKey));
         break;
       case "enter-room":
         if (this.walkers.has(e.npcKey)) this.walkers.set(e.npcKey, this.place(w, e.npcKey));
@@ -594,4 +594,9 @@ const side = (a: Geom.VectJson, b: Geom.VectJson, p: Geom.VectJson) =>
 
 function bump<K>(counts: Map<K, number>, key: K) {
   counts.set(key, (counts.get(key) ?? 0) + 1);
+}
+
+/** Whether `npc` walks as the crowd sees it: moving, not crowdless */
+function isWalking(npc: undefined | JshCli.Npc) {
+  return npc?.isMoving() === true && npc.crowdless !== true;
 }

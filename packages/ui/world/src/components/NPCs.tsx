@@ -572,6 +572,7 @@ export default function NPCs() {
         });
         state.byAgentId[npc.agentId] = npc;
         npc.agent = state.crowd.agents[npc.agentId];
+        npc.agent.crowdless = npc.crowdless === true; // a new agent, e.g. teleported: undefined before hmr
 
         npc.pinTo(closePolyResult, groundPoint);
 
@@ -902,10 +903,11 @@ export default function NPCs() {
         }
       },
       whoStandsInBox(npc, kind) {
-        // the dead and those lying are below any lean
+        if (npc.crowdless === true) return undefined;
+        // the dead and those lying are below any lean, and the crowdless pass through
         for (const otherKey of w.physics.boxHits.get(`${kind} ${npc.key}`) ?? noKeys) {
           const o = state.npc[otherKey];
-          if (o !== undefined && o.anim.dead !== true && o.anim.posture !== "lie") return o;
+          if (o !== undefined && o.anim.dead !== true && o.anim.posture !== "lie" && o.crowdless !== true) return o;
         }
       },
       wallAhead(npc) {

@@ -170,6 +170,8 @@ export class Npc {
   fading: null | Promise<void> = null;
   /** Held where they stand, unlike `pinTo`'s target: nothing moves them, not even a shove. See `setHardPin` */
   hardPinned = false;
+  /** Whether the crowd ignores them, and they it: neither is parted from the other, e.g. a phantom — see `setCrowdless` */
+  crowdless = false;
 
   resolve = {
     fade: (_k: string): void => {},
@@ -1057,6 +1059,12 @@ export class Npc {
   get fx() {
     const kind = npcFxKinds[this.fxKind?.value ?? 0];
     return kind === undefined || kind === "none" ? undefined : { kind, amount: this.fxAmount.value };
+  }
+
+  /** The crowd ignores them, and they it, or not — see `crowdless` */
+  setCrowdless(on: boolean) {
+    this.crowdless = on;
+    if (this.agent !== null) this.agent.crowdless = on;
   }
 
   /** Shows an effect of `npcFxKinds`, from `0` to `1` of it */

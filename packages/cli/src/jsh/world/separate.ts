@@ -141,14 +141,13 @@ function walkersOf(w: JshCli.WorldState) {
   const walkers: JshCli.Npc[] = [];
   for (const npcKey of w.e.moving) {
     const npc = w.n[npcKey];
-    if (npc !== undefined && isWalker(npc)) walkers.push(npc);
+    if (npc !== undefined && !npc.crowdless && isWalker(npc)) walkers.push(npc);
   }
   return walkers;
 }
 
-/** Walking by intent: a shove's stumbler is not */
-const isWalker = (n: JshCli.Npc) =>
-  n.agent !== null && n.isMoving() && n.agent.corners.length > 0 && n.anim.attack.stumble === null;
+/** Walking by intent, a route ahead: a shove's stumbler is never moving */
+const isWalker = (n: JshCli.Npc) => n.isMoving() && (n.agent?.corners.length ?? 0) > 0;
 
 /** Counts each sighting once, from when it is first seen until it is gone */
 function note(s: Separate) {
