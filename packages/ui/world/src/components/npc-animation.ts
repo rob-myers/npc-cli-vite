@@ -1324,7 +1324,8 @@ export class NpcAnimation {
    * `byWall`: stood, likewise, so the hand keeps in. Kept until given again, a lowering included, and taken only at rest or full.
    * `fold`: by Euler angles (`foldMix`), so the elbow bends before the forearm swings in, a swap's too. Kept until another key, a lowering included.
    * `onHead`: its hand is at their head, and stays there as the head turns — see `tickTurn`.
-   * `snap`: shown or gone at once, e.g. as restored
+   * `snap`: shown or gone at once, e.g. as restored.
+   * `hold`: let go holding still, its clip stopped where it is, e.g. flailing arms as they fall
    */
   setUpper(
     key: null | AnimationClipKey,
@@ -1338,9 +1339,11 @@ export class NpcAnimation {
       byWall = undefined as undefined | boolean,
       fold = false,
       snap = false,
+      hold = false,
     } = {},
   ) {
     const u = this.upperOf(side);
+    u.held = key === null && hold;
     if (side === "left") this.talking.gesture = false; // whoever sets it last owns it, e.g. a pose
     u.fadeSecs = fadeSecs;
     if (key !== null) Object.assign(u, { past, onHead, fold });
@@ -2126,7 +2129,7 @@ export class NpcAnimation {
 
     // sampled, not mixed: a mixer only writes a bone whose value changed, so a still clip would leave ours
     const clip = this.npc.clips[u.key];
-    u.time = (u.time + delta) % (clip.duration || 1);
+    if (u.held !== true) u.time = (u.time + delta) % (clip.duration || 1);
     const { tracks, torso, adds, levels } = upperTracksOf(clip);
     // the right's draw leads both arms: in steadily, meeting each poll's goal by the next, out eased at a fade's pace
     if (side === "right")
@@ -2273,6 +2276,8 @@ const skinOnceClips: AnimationClipKey[] = [
   "scp_173_snap",
   "scp_1000_pound",
   "scp_1000_pound_victim",
+  "scp_457_grab",
+  "scp_457_grab_victim",
 ];
 
 /** Clips played once, then left */
@@ -2571,6 +2576,8 @@ const newUpper = () => ({
   fadeSecs: upperFadeSecs,
   /** Seconds into its clip */
   time: 0,
+  /** Let go holding still: its clip stops where it is as it fades out — see `setUpper` */
+  held: false,
   /** Sat at a table, it goes up and down by way of `sitArmVia` */
   past: false,
   /** Stood by a wall, likewise */

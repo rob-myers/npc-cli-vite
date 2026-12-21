@@ -260,6 +260,7 @@ export const fromAnimationClipKey = {
   brain_dead_strafe_right: true,
   brain_dead_walk: true,
   breathe: true,
+  burning_flail: true,
   check_wrist: true,
   collapse: true,
   collapsed: true,
@@ -388,6 +389,8 @@ export const fromAnimationClipKey = {
   scp_173_snap: true,
   scp_173_snap_victim: true,
   scp_457_breathe: true,
+  scp_457_grab: true,
+  scp_457_grab_victim: true,
   scp_457_walk: true,
   scp_610_breathe: true,
   scp_610_walk: true,
@@ -1063,7 +1066,7 @@ export const emberConfig = {
 
 /** Fire, e.g. scp-457 or anyone set alight: their skin charred, flames flickering, climbing from the feet as `fxAmount` goes to 1 */
 export const burningConfig = {
-  /** Model units their bind pose stands. Its edge climbs ragged by this share, blurred over `edge` of the height */
+  /** Model units their bind pose stands: it spreads `fxAmount` of this from `fxOrigin`, ragged by `ragged`, blurred over `edge` */
   height: 1.9,
   ragged: 0.2,
   edge: 0.08,
@@ -1359,6 +1362,7 @@ export const fadeSecs: Record<
   brain_dead_strafe_right: {},
   brain_dead_walk: {},
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
+  burning_flail: {},
   check_wrist: {},
   collapse: { collapsed: 0 },
   collapsed: {},
@@ -1487,6 +1491,8 @@ export const fadeSecs: Record<
   scp_173_snap: {},
   scp_173_snap_victim: {},
   scp_457_breathe: {},
+  scp_457_grab: {},
+  scp_457_grab_victim: {},
   scp_457_walk: {},
   scp_610_breathe: {},
   scp_610_walk: {},

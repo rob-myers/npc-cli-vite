@@ -606,6 +606,7 @@ export default function NPCs() {
         let npc = w.n[opts.npcKey];
         // a respawn undoes death and hurt at once
         if (npc?.anim.hurt != null) npc.anim.setHurt(null, undefined, { snap: true });
+        npc?.reviveFx?.();
 
         // a doable's own point, not where it was picked: one on the navmesh keeps their agent
         const closePolyResult =
@@ -779,6 +780,7 @@ export default function NPCs() {
         mat.fxKind.value = npc.fxKind?.value ?? 0; // undefined on an npc from before hmr
         mat.fxAmount.value = npc.fxAmount?.value ?? 1;
         mat.fxDitherSkin.value = npc.fxDitherSkin?.value ?? 0;
+        if (npc.fxOrigin !== undefined) mat.fxOrigin.value.copy(npc.fxOrigin.value);
         Object.assign(npc, mat);
         npc.syncSkinPatches?.(); // fresh uniforms, but their patches stay
         npc.epochMs = Date.now(); // invalidate React.Memo

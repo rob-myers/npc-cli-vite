@@ -130,9 +130,9 @@ export function isFxMapKind(kind: string): kind is FxMapKind {
 
 export type FxMapKind = keyof typeof fxMapDefs;
 
-/** Rgba of `burning`: flame noise in tall tongues, char noise, height up the body made ragged, a flicker phase */
+/** Rgba of `burning`: flame noise in tall tongues, char noise, noise to make its spread ragged, a flicker phase */
 function paintBurning(bind: THREE.Node<"vec3">): THREE.Node<"vec4"> {
-  const { height, ragged, flame, charScale } = burningConfig;
+  const { flame, charScale } = burningConfig;
   const tall = bind.div(vec3(flame.across, flame.up, flame.across));
   const tongues = valueNoise(tall)
     .mul(0.65)
@@ -140,10 +140,7 @@ function paintBurning(bind: THREE.Node<"vec3">): THREE.Node<"vec4"> {
   const char = valueNoise(bind.div(charScale).add(31.1))
     .mul(0.6)
     .add(valueNoise(bind.div(charScale * 2.5).add(3.3)).mul(0.4));
-  const up = clamp(bind.y.div(height), 0, 1)
-    .mul(1 - ragged)
-    .add(valueNoise(bind.div(0.12).add(53.9)).mul(ragged));
-  return vec4(tongues, char, up, valueNoise(bind.div(0.07).add(91.3)));
+  return vec4(tongues, char, valueNoise(bind.div(0.12).add(53.9)), valueNoise(bind.div(0.07).add(91.3)));
 }
 
 /** Rgba of `decay`: stain noise, grime noise with pits in its top half, half the distance to a crack in widths, hole noise */
@@ -232,7 +229,7 @@ const fxMapDefs = {
     channels: {
       r: "Flame noise in tall tongues. Over burn.from, shifted by a rising flicker, a flame shows where the fire has reached.",
       g: "Char noise. Where the fire has reached, the skin under char.cover is black, else darkened.",
-      b: "Height up the body, ragged. Below fxAmount the fire has reached here, so it climbs from the feet.",
+      b: "Noise making the spread ragged. The fire reaches as far from fxOrigin as fxAmount, by default climbing from the feet.",
       a: "Flicker phase, so neighbouring flames flicker apart.",
     },
   },

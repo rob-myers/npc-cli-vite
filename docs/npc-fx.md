@@ -24,7 +24,7 @@ Effects on an npc's look, all drawn by the npc material itself (`components/npc-
 | `ghost` | A stipple dropping half their screen pixels | Screen space (`stippled`) |
 | `noir` | The frame grade's grey | `noirTone`, `service/extra-fx.ts` |
 | `shroud` | Cloth of `shroudConfig.color`, their rim alone showing their shape | Replaces the skin |
-| `burning` | Charred, glowing flames flickering, toned to sepia, with embers. To `1` it climbs from the feet. From `1` to `2` the flames die down, the embers thinning, leaving them charred. E.g. `scp-457`, and its victims | Baked, from noise (`burningConfig`) |
+| `burning` | Charred, glowing flames flickering, toned to sepia, with embers. To `1` it spreads from `fxOrigin`, the feet unless set (`npc.setFx`'s `from`). From `1` to `2` the flames die down, the embers thinning, leaving them charred. E.g. `scp-457`, and its victims | Baked, from noise (`burningConfig`) |
 | `embers` | Sparks rising off them, cooling as they fade | `NpcEmbers`, `emberConfig` |
 | `decay` | scp-035's host: faded, grimed, cracked, rotting, holed. Their body withers a little (`npc.withered`) | Baked, from noise (`decayConfig`) |
 | `nerves` | scp-610's: nerves in red over their skin and limbs of flesh, spreading from the spine | Baked, from an svg (`nervesConfig`) |
@@ -39,7 +39,7 @@ An effect painted on the body is baked once into a 256px texture in the skin's u
   - `burning` is noise alone: flame tongues stretched upright, char, and height up the body made ragged. Its flames flicker in the material, by a wave rising with time, so the map stays still.
   - `decay` is noise alone: stain, grime and hole noise, and the distance to a crack.
   - `nerves` reads its drawing, packing each texel's kind (sheath, core, muscle, striation) into one channel, beside the spread from the spine.
-- **On first use.** Nothing is made at boot but a 1px placeholder for each. A kind bakes the first time an npc shows it (`npc.setFx`), its pipeline compiled asynchronously, and its node then points at its target for good. Until then the material skips that effect (`fxReady`), so the npc looks as usual.
+- **On first use.** Nothing is made at boot but a 1px placeholder for each. A kind bakes the first time an npc shows it (`npc.setFx`), its pipeline compiled asynchronously, and its node then points at its target for good. Until then the npc is hidden (`fxReady`, `unbaked`), so their skin is never seen without its effect, e.g. scp-457's.
 - **Pitfalls**, each met once.
   - A target is drawn into before any material reads it. Else three remakes its texture as an attachment, and the materials' binding goes stale: they show nothing, or noise.
   - A re-bake draws into the same target. Never dispose one a material is bound to.

@@ -4,7 +4,7 @@ An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class. Its clips ar
 
 The code is `components/npc-shove.ts`, the per-npc state and its per-frame work `components/npc-attack.ts`, the tuning `shoveConfig` in `const.npc.ts`. `w.e.shove` routes to it, and each shove emits `npc-shoved` (`{ npcKey, by, down, way }`).
 
-**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,173,1000}.ts`, and `act … attack:` picks it by skin.
+**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,173,457,1000}.ts`, and `act … attack:` picks it by skin.
 
 ## The shove
 
@@ -174,6 +174,18 @@ scp-173, a statue, is at once before them, its hands about their head, their nec
 - **Held.** It warps there and holds the clip's one frame, as a statue holds a shove's (`attack.statue`), softly pinned, so its next move is not refused. They are paired with it (`attachPair`), their half looping: limp, feet off the floor.
 - **The drop.** A keyed tick, `snap {npcKey}`, watches it. Its pose changing, being moved at all (a warp leaves `attack.statue` set), or a snap of someone else lets them go. They fall by `die_back`, fitted as a shot's fall. One respawned meanwhile is let go alive.
 - **The job.** `act` runs until they drop. Killed, it drops them, and scp-173 stands at rest where it is (`endStatueHold`). Paused, it holds on, and resumed, it waits again.
+
+## The burn
+
+```sh
+act scp-457 attack:d-0
+```
+
+scp-457 seizes them by the upper arms, setting them alight (`jsh/world/scp/scp-457.ts`, `igniteConfig`). They run flailing, fall dead, and the flames die down, leaving them charred.
+
+- **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`).
+- **The grab.** `scp_457_grab` pairs them. The fire catches at `catchSecs`, and it lets go at `letGoSecs`. Paused or killed before the catch, it lets them be.
+- **The burn.** Their `burning` effect spreads from between its hands over `spreadSecs` (`igniteConfig.from`, `fxOrigin`), then they panic until `panicSecs`: short dashes this way and that (`dash`), both arms beating at the flames (`burning_flail`, an upper clip on each side). Then they fall dead forwards where a body fits, else on a side (`die.forward`), and the flames die down over `subsideSecs` (`fxAmount` 1 to 2). It runs on game time to its end, however `act` ends. A newer burn ends it, as does a revive, which gives back their own look.
 
 ## The pound
 

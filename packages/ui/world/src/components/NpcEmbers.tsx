@@ -28,7 +28,12 @@ export default function NpcEmbers() {
   useMemo(() => {
     // fades with its npc's room, as their shadow does
     const fade = w.view.fadeRoomsFx.getVisiblity(embers.slot);
-    const { vertexNode, colorNode } = emberNodes(embers, fade.mul(w.view.foldNode), w.npc.gameSecsNode);
+    const { vertexNode, colorNode } = emberNodes(
+      embers,
+      fade.mul(w.view.foldNode),
+      w.npc.gameSecsNode,
+      w.view.objectPick,
+    );
     embers.mat.vertexNode = vertexNode;
     embers.mat.colorNode = colorNode;
     embers.mat.needsUpdate = true;
@@ -94,7 +99,10 @@ function createEmbers() {
     name: "npc-embers",
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    // purely additive, by colour alone: its alpha `0` leaves the npc outline's mask, so no holes are cut in it
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
     side: THREE.DoubleSide,
   });
   const mesh = new THREE.Mesh(geo, mat);
@@ -109,7 +117,12 @@ function createEmbers() {
 }
 
 /** Each ember starts on the body at random, rises drifting, and fades as it cools, then starts again */
-function emberNodes(embers: ReturnType<typeof createEmbers>, fade: THREE.Node<"float">, secs: THREE.Node<"float">) {
+function emberNodes(
+  embers: ReturnType<typeof createEmbers>,
+  fade: THREE.Node<"float">,
+  secs: THREE.Node<"float">,
+  objectPick: THREE.Node<"float">,
+) {
   const { size, life, rise, drift, spread, from, to, hot, cool, glow, fadeOut, towardCamera } = emberConfig;
   const { pos, level } = embers;
   const scale = pos.w;
@@ -145,7 +158,8 @@ function emberNodes(embers: ReturnType<typeof createEmbers>, fade: THREE.Node<"f
     .mul(age.oneMinus().pow(fadeOut))
     .mul(level);
   const rgb = mix(vec3(...hot), vec3(...cool), age);
-  return { vertexNode, colorNode: vec4(rgb.mul(alpha).mul(glow).mul(fade), 1) };
+  // nothing when picking, so the ids of whom they rise off are left be
+  return { vertexNode, colorNode: vec4(rgb.mul(alpha).mul(glow).mul(fade).mul(objectPick.equal(0).toFloat()), 0) };
 }
 
 /** Only the first `length` values go to the gpu, not every slot up to `MAX_NPCS` */

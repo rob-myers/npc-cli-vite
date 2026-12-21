@@ -138,6 +138,7 @@ export class Npc {
   fxKind: THREE.UniformNode<"float", number>;
   fxAmount: THREE.UniformNode<"float", number>;
   fxDitherSkin: THREE.UniformNode<"float", number>;
+  fxOrigin: THREE.UniformNode<"vec3", THREE.Vector3>;
 
   doorKeys = {} as { [key: `g${number}d${number}`]: boolean };
   labelStyle: JshCli.NpcLabelStyle = { color: defaultNpcLabelColor, speaking: false };
@@ -315,6 +316,7 @@ export class Npc {
     this.fxKind = init.fxKind;
     this.fxAmount = init.fxAmount;
     this.fxDitherSkin = init.fxDitherSkin;
+    this.fxOrigin = init.fxOrigin;
 
     this.bodyUid = addBodyKeyUidRelation(npcToBodyKey(this.key), w.npc.physics);
     this.syncSkinClips();
@@ -670,6 +672,12 @@ export class Npc {
   revive() {
     this.anim.setWounded(null); // healed too
     this.anim.endHurt();
+    this.reviveFx();
+  }
+
+  /** A revive's effect on their look: what death left, e.g. burning, gives way to their skin's own */
+  reviveFx() {
+    if (this.fxKind?.value === burningFxKind) this.syncSkinFx();
   }
 
   /**
@@ -1083,11 +1091,14 @@ export class Npc {
   }
 
   /** Shows an effect of `npcFxKinds`, from `0` to `1` of it */
-  setFx(kind: string, amount = 1) {
+  setFx(kind: string, amount = 1, from?: THREE.Vector3Like) {
     if (this.fxKind === undefined) return; // before hmr
     const was = this.fxKind.value;
     this.fxKind.value = Math.max(0, (npcFxKinds as readonly string[]).indexOf(kind));
     this.fxAmount.value = amount;
+    // where it spreads from, given, else their feet for a new effect
+    if (from !== undefined) this.fxOrigin?.value.set(from.x, from.y, from.z);
+    else if (this.fxKind.value !== was) this.fxOrigin?.value.set(0, 0, 0);
     if (isFxMapKind(kind)) this.w.npc.fxMaps?.ensure(kind, this.w);
     // decaying, their body withers: once, as it starts or ends
     if ((was === decayKind) !== (this.fxKind.value === decayKind)) this.syncSkinShape();
@@ -1203,6 +1214,7 @@ export type NpcInit = {
   fxKind: THREE.UniformNode<"float", number>;
   fxAmount: THREE.UniformNode<"float", number>;
   fxDitherSkin: THREE.UniformNode<"float", number>;
+  fxOrigin: THREE.UniformNode<"vec3", THREE.Vector3>;
 };
 
 /** Pixels the label's text box reaches beyond its text */

@@ -67,6 +67,8 @@ export type NpcUniforms = {
   eyesUniform: THREE.UniformNode<"float", number>;
   /** How much of their effect shows, from `0` to `1` */
   fxAmount: THREE.UniformNode<"float", number>;
+  /** Where on them their fire spreads from, in bind-pose model units: their feet unless set — see `npc.setFx` */
+  fxOrigin: THREE.UniformNode<"vec3", THREE.Vector3>;
   /** Burning, the share of their body dithered out wherever no flame shows, e.g. scp-457, made of fire */
   fxDitherSkin: THREE.UniformNode<"float", number>;
   /** Their effect, an index of `npcFxKinds` */
@@ -163,8 +165,7 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   // moment its alpha started dropping
   const mainColor = vec4(
     mix(vec3(0).mul(positionLocal.y), mix(litRgb, dotScreen(litRgb), staticAmount(u)), u.colorScale),
-    skinTex.a
-      .mul(fx.a.min(1))
+    bodyAlpha(shared, isPickMode, at, skinTex.a, fx.a)
       .mul(ditherSkin(u, isPickMode, fx.a))
       .mul(fold)
       .mul(shownFace(u))
@@ -249,6 +250,7 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     fxAmount: uniform(1),
     fxKind: uniform(0),
     fxDitherSkin: uniform(0),
+    fxOrigin: uniform(new THREE.Vector3()),
     // the text's own box in the label's uv, set by `drawLabel`
     labelRectUniform: uniform(new THREE.Vector4(0, 0, 1, 1)),
     labelYShiftUniform: uniform(0, "float"),
@@ -421,18 +423,24 @@ function fxMapped(
     })
       .ElseIf(u.fxKind.equal(burningKind).and(fxReady("burning").greaterThan(0)), () => {
         const m = fxMap("burning");
-        const { edge, char, burn } = burningConfig;
+        const { edge, char, burn, height, ragged } = burningConfig;
+        /** How far out from where it started, as a share of their height, made ragged */
+        const spread = positionGeometry
+          .distance(u.fxOrigin)
+          .div(height)
+          .mul(1 - ragged)
+          .add(m.b.mul(ragged));
         const reached = t
           .min(1)
           .mul(1 + edge)
-          .sub(m.b)
+          .sub(spread)
           .div(edge)
           .clamp(0, 1);
         const charred = mix(rgb.mul(char.keep), vec3(...char.color), step(m.g, char.cover));
         const flicker = sin(
           gameSecs
             .mul(burn.speed)
-            .sub(m.b.mul(burn.waves))
+            .sub(positionGeometry.y.div(height).mul(burn.waves))
             .add(m.a.mul(2 * Math.PI)),
         ).mul(burn.flicker);
         /** Past `1` the flames die down, shrinking, gone by `2` */
@@ -460,12 +468,50 @@ function fxMapped(
             1,
           ),
         );
+      })
+      .ElseIf(unbaked(u, fxReady), () => {
+        out.assign(vec4(rgb, 0)); // hidden till its map is baked: never seen without its effect
       });
     return out;
   })();
 }
 
+/** Whether their effect is one baked by `NpcFxMaps`, not yet baked */
+function unbaked(u: NpcUniforms, fxReady: NpcShared["fxReady"]) {
+  return u.fxKind
+    .equal(decayKind)
+    .and(fxReady("decay").equal(0))
+    .or(u.fxKind.equal(burningKind).and(fxReady("burning").equal(0)))
+    .or(u.fxKind.equal(nervesKind).and(fxReady("nerves").equal(0)));
+}
+
 /** `1` where the skin shown names this part `worn`, e.g. scp-035's mask, own or remapped: not flesh, so a flesh effect leaves it */
+/**
+ * Their skin's alpha, times their effect's. Picked, their body is solid, so a hole, e.g. scp-457's rings or a rotted one,
+ * lets no click through. An overlay keeps its own shape
+ */
+function bodyAlpha(
+  { skinCellParts }: NpcShared,
+  isPickMode: THREE.Node<"bool">,
+  at: THREE.Node<"vec2">,
+  skinA: THREE.Node<"float">,
+  fxA: THREE.Node<"float">,
+) {
+  return Fn(() => {
+    const alpha = skinA.mul(fxA.min(1)).toVar();
+    // a uniform branch, so a frame drawn as usual never reads the cell
+    If(isPickMode, () => {
+      const cell = at.mul(16).floor().clamp(0, 15);
+      /** A cell's id is odd on a base layer: `1 + 2 × part + overlay` */
+      const base = int(skinCellParts.element(int(cell.y.mul(16).add(cell.x))))
+        .bitAnd(1)
+        .equal(1);
+      alpha.assign(selectAs<"float">(base, float(1), skinA));
+    });
+    return alpha;
+  })();
+}
+
 function wornAt({ skinCellParts, skinWorn }: NpcShared, layer: THREE.Node<"float">, at: THREE.Node<"vec2">) {
   const cell = at.mul(16).floor().clamp(0, 15);
   const id = skinCellParts.element(int(cell.y.mul(16).add(cell.x)));
