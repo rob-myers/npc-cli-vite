@@ -99,6 +99,7 @@ export default function NPCs() {
       dimNode: uniform(w.npcBrightness),
       ambientNode: uniform(w.getTheme().npcs.ambient),
       sameRoomNode: uniform(w.getTheme().npcs.sameRoom),
+      gameSecsNode: uniform(0),
       skinCellParts: uniformArray(skinCellPartIds, "float"),
       skinWorn: uniformArray(new Array<number>(maxSkinLayers).fill(0), "float"),
       playerRoom: neverShownSlot,
@@ -157,7 +158,7 @@ export default function NPCs() {
         state.crowd.quickSearchIterations = crowdConfig.quickSearchIterations;
       },
       createMaterials(pickId, skinIndex) {
-        const { ambientNode: ambient, dimNode: dim, sameRoomNode: sameRoom } = state;
+        const { ambientNode: ambient, dimNode: dim, sameRoomNode: sameRoom, gameSecsNode: gameSecs } = state;
         const fxMap = (kind: FxMapKind) => state.fxMaps.node(kind);
         const fxReady = (kind: FxMapKind) => state.fxMaps.ready(kind);
         const { skinCellParts, skinWorn } = state;
@@ -165,6 +166,7 @@ export default function NPCs() {
           ambient,
           dim,
           sameRoom,
+          gameSecs,
           fxMap,
           fxReady,
           skinCellParts,
@@ -396,6 +398,7 @@ export default function NPCs() {
         if (w.client === false) crowdApi.update(state.crowd, w.nav.navMesh, delta);
         const { positions } = state.physics;
         const worldSeconds = w.gameTime.now();
+        state.gameSecsNode.value = worldSeconds;
 
         /** Those held, ticked after their holders, whose place and clip they take — see `tickHeld` */
         let held: undefined | Npc[];
@@ -775,6 +778,7 @@ export default function NPCs() {
         mat.eyesUniform.value = npc.eyesUniform.value;
         mat.fxKind.value = npc.fxKind?.value ?? 0; // undefined on an npc from before hmr
         mat.fxAmount.value = npc.fxAmount?.value ?? 1;
+        mat.fxDitherSkin.value = npc.fxDitherSkin?.value ?? 0;
         Object.assign(npc, mat);
         npc.syncSkinPatches?.(); // fresh uniforms, but their patches stay
         npc.epochMs = Date.now(); // invalidate React.Memo
@@ -1202,6 +1206,8 @@ export type State = {
   ambientNode: THREE.UniformNode<"float", number>;
   /** The exposure added to those in the player's room, from `theme.npcs.sameRoom` */
   sameRoomNode: THREE.UniformNode<"float", number>;
+  /** Seconds of game time, set each tick, so a shader animating by it holds whilst paused, e.g. flames, embers */
+  gameSecsNode: THREE.UniformNode<"float", number>;
   /** Each 4px cell of the skin layout's part, shared by every npc material — see `skinCellPartIds` */
   skinCellParts: ReturnType<typeof uniformArray<"float">>;
   /** Each skin layer's worn parts, not flesh — see `wornBits` */

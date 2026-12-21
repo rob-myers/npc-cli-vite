@@ -26,7 +26,6 @@ import {
   sin,
   smoothstep,
   step,
-  time,
   texture as tslTexture,
   uniform,
   uniformArray,
@@ -68,6 +67,8 @@ export type NpcUniforms = {
   eyesUniform: THREE.UniformNode<"float", number>;
   /** How much of their effect shows, from `0` to `1` */
   fxAmount: THREE.UniformNode<"float", number>;
+  /** Burning, the share of their body dithered out wherever no flame shows, e.g. scp-457, made of fire */
+  fxDitherSkin: THREE.UniformNode<"float", number>;
   /** Their effect, an index of `npcFxKinds` */
   fxKind: THREE.UniformNode<"float", number>;
   labelRectUniform: THREE.UniformNode<"vec4", THREE.Vector4>;
@@ -114,6 +115,8 @@ type NpcShared = {
   ambient: THREE.Node<"float">;
   dim: THREE.Node<"float">;
   sameRoom: THREE.Node<"float">;
+  /** Seconds of game time, held whilst paused, e.g. for a flame's flicker */
+  gameSecs: THREE.Node<"float">;
   /** A baked effect's texture node — see `NpcFxMaps` */
   fxMap: (kind: FxMapKind) => THREE.Node<"vec4">;
   /** `1` once that map is baked, else its effect is skipped */
@@ -162,6 +165,7 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
     mix(vec3(0).mul(positionLocal.y), mix(litRgb, dotScreen(litRgb), staticAmount(u)), u.colorScale),
     skinTex.a
       .mul(fx.a.min(1))
+      .mul(ditherSkin(u, isPickMode, fx.a))
       .mul(fold)
       .mul(shownFace(u))
       .mul(stippled(u, isPickMode, bodyTint.max(keepInDarkOf(w.view.fadeRoomsFx)))),
@@ -244,6 +248,7 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     eyesUniform: uniform(0),
     fxAmount: uniform(1),
     fxKind: uniform(0),
+    fxDitherSkin: uniform(0),
     // the text's own box in the label's uv, set by `drawLabel`
     labelRectUniform: uniform(new THREE.Vector4(0, 0, 1, 1)),
     labelYShiftUniform: uniform(0, "float"),
@@ -390,7 +395,7 @@ function fxMapped(
   layer: THREE.Node<"float">,
   at: THREE.Node<"vec2">,
 ) {
-  const { fxMap, fxReady } = shared;
+  const { fxMap, fxReady, gameSecs } = shared;
   return Fn(() => {
     const out = vec4(rgb, 1).toVar();
     const t = u.fxAmount;
@@ -418,19 +423,23 @@ function fxMapped(
         const m = fxMap("burning");
         const { edge, char, burn } = burningConfig;
         const reached = t
+          .min(1)
           .mul(1 + edge)
           .sub(m.b)
           .div(edge)
           .clamp(0, 1);
         const charred = mix(rgb.mul(char.keep), vec3(...char.color), step(m.g, char.cover));
         const flicker = sin(
-          time
+          gameSecs
             .mul(burn.speed)
             .sub(m.b.mul(burn.waves))
             .add(m.a.mul(2 * Math.PI)),
         ).mul(burn.flicker);
-        const flame = smoothstep(burn.from, burn.to, m.r.add(flicker)).mul(reached);
-        out.assign(vec4(mix(rgb, charred, reached).mul(flame.oneMinus()), flame.add(1))); // its colour is its glow
+        /** Past `1` the flames die down, shrinking, gone by `2` */
+        const dying = t.sub(1).clamp(0, 1);
+        const flame = smoothstep(burn.from, burn.to, m.r.add(flicker).sub(dying.mul(burn.die))).mul(reached);
+        const burnt = sepia(mix(rgb, charred, reached), reached.mul(burningConfig.sepia));
+        out.assign(vec4(burnt.mul(flame.oneMinus()), flame.add(1))); // its colour is its glow
       })
       .ElseIf(u.fxKind.equal(nervesKind).and(fxReady("nerves").greaterThan(0)), () => {
         const m = fxMap("nerves");
@@ -491,6 +500,27 @@ function stippled(u: NpcUniforms, isPickMode: THREE.Node<"bool">, bodyTint: THRE
   })();
 }
 
+/** `1` shown, else `0`: burning, `fxDitherSkin` of their body is dithered out wherever no flame shows. `a` packs a flame's share over `1` */
+function ditherSkin(u: NpcUniforms, isPickMode: THREE.Node<"bool">, a: THREE.Node<"float">) {
+  return Fn(() => {
+    const shown = float(1).toVar();
+    If(isPickMode.not().and(u.fxDitherSkin.greaterThan(0)).and(u.fxKind.equal(burningKind)), () => {
+      shown.assign(step(u.fxDitherSkin.mul(a.sub(1).max(0).oneMinus()), bayer4()));
+    });
+    return shown;
+  })();
+}
+
+/** `rgb` toned `share` of the way to sepia, muting it */
+function sepia(rgb: THREE.Node<"vec3">, share: THREE.Node<"float">) {
+  const toned = vec3(
+    dot(rgb, vec3(0.393, 0.769, 0.189)),
+    dot(rgb, vec3(0.349, 0.686, 0.168)),
+    dot(rgb, vec3(0.272, 0.534, 0.131)),
+  );
+  return mix(rgb, toned, share);
+}
+
 /** A burning npc's flame light, whatever the light: red, then orange, then yellow at its hottest. `a` packs its share over `1` */
 function flameGlow(u: NpcUniforms, a: THREE.Node<"float">) {
   return Fn(() => {
@@ -499,7 +529,7 @@ function flameGlow(u: NpcUniforms, a: THREE.Node<"float">) {
       const share = a.sub(1).max(0);
       const [red, orange, yellow] = burningConfig.colors.map((c) => vec3(...c));
       const color = mix(mix(red, orange, smoothstep(0.2, 0.6, share)), yellow, smoothstep(0.6, 1, share));
-      glow.assign(color.mul(share.mul(burningConfig.glow)));
+      glow.assign(sepia(color, float(burningConfig.sepia)).mul(share.mul(burningConfig.glow)));
     });
     return glow;
   })();

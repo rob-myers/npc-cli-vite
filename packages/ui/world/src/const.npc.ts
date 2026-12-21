@@ -1061,7 +1061,7 @@ export const emberConfig = {
   towardCamera: 0.35,
 } as const;
 
-/** Fire, e.g. scp-457 or anyone set alight: their skin charred, flames flickering, climbing from the feet as it grows */
+/** Fire, e.g. scp-457 or anyone set alight: their skin charred, flames flickering, climbing from the feet as `fxAmount` goes to 1 */
 export const burningConfig = {
   /** Model units their bind pose stands. Its edge climbs ragged by this share, blurred over `edge` of the height */
   height: 1.9,
@@ -1073,8 +1073,11 @@ export const burningConfig = {
   charScale: 0.05,
   /** Burnt, the skin keeps `keep` of its colour, and is black where char noise is under `cover` */
   char: { keep: 0.25, cover: 0.55, color: [0.025, 0.018, 0.014] },
-  /** Flame noise over `from` burns, fully by `to`. It flickers by `flicker`, in waves rising `speed` rad/s, `waves` per unit of height */
-  burn: { from: 0.5, to: 0.85, flicker: 0.25, speed: 7, waves: 9 },
+  /**
+   * Flame noise over `from` burns, fully by `to`. It flickers by `flicker`, in waves rising `speed` rad/s, `waves` per unit of height.
+   * From `fxAmount` 1 to 2 the flames die down, the noise lowered by up to `die`, leaving them charred
+   */
+  burn: { from: 0.5, to: 0.85, flicker: 0.25, speed: 7, waves: 9, die: 1 },
   /** A flame from its faintest to its hottest (linear): red, orange, yellow */
   colors: [
     [0.5, 0.03, 0],
@@ -1083,6 +1086,8 @@ export const burningConfig = {
   ],
   /** How bright a flame is: all its colour, whatever the light */
   glow: 1.8,
+  /** Share of the way its flames and char are toned to sepia, muted as the other npcs' palette */
+  sepia: 0.6,
 } as const;
 
 /** A shroud's cloth colour (linear): their rim alone shows their shape */

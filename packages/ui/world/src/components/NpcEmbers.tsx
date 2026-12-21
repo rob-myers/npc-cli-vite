@@ -10,7 +10,6 @@ import {
   positionLocal,
   sin,
   smoothstep,
-  time,
   vec2,
   vec3,
   vec4,
@@ -29,7 +28,7 @@ export default function NpcEmbers() {
   useMemo(() => {
     // fades with its npc's room, as their shadow does
     const fade = w.view.fadeRoomsFx.getVisiblity(embers.slot);
-    const { vertexNode, colorNode } = emberNodes(embers, fade.mul(w.view.foldNode));
+    const { vertexNode, colorNode } = emberNodes(embers, fade.mul(w.view.foldNode), w.npc.gameSecsNode);
     embers.mat.vertexNode = vertexNode;
     embers.mat.colorNode = colorNode;
     embers.mat.needsUpdate = true;
@@ -38,12 +37,13 @@ export default function NpcEmbers() {
   useEffect(
     () =>
       w.e.addFrameCallback(() => {
-        const { data, slots, posAttr, slotAttr, geo, mesh } = embers;
+        const { data, slots, levels, posAttr, slotAttr, levelAttr, geo, mesh } = embers;
         const { count } = emberConfig;
         let i = 0;
         for (const key in w.n) {
           const npc = w.n[key];
-          if (!emberKinds.has(npc.fxKind?.value ?? 0) || i + count > slots.length) continue;
+          const level = npc.fxKind?.value === emberKind ? 1 : npc.flames;
+          if (level <= 0 || i + count > slots.length) continue;
           const { x, y, z } = npc.position;
           // `count` in a row, one per ember: the shader tells them apart by index
           for (let k = 0; k < count; k++, i++) {
@@ -52,6 +52,7 @@ export default function NpcEmbers() {
             data[i * 4 + 2] = z;
             data[i * 4 + 3] = npc.heightScale;
             slots[i] = npc.roomSlot.value;
+            levels[i] = Math.min(1, Math.max(0, level * count - k)); // they drop out one by one
           }
         }
         geo.instanceCount = i;
@@ -59,6 +60,7 @@ export default function NpcEmbers() {
         if (i === 0) return;
         upload(posAttr, i * 4);
         upload(slotAttr, i);
+        upload(levelAttr, i);
       }),
     [],
   );
@@ -82,6 +84,10 @@ function createEmbers() {
   const slots = new Float32Array(max);
   const slotAttr = new THREE.InstancedBufferAttribute(slots, 1);
   geo.setAttribute("emberSlot", slotAttr);
+  /** Per ember: how much of it shows, as the fire grows or dies down */
+  const levels = new Float32Array(max);
+  const levelAttr = new THREE.InstancedBufferAttribute(levels, 1);
+  geo.setAttribute("emberLevel", levelAttr);
   geo.instanceCount = 0;
 
   const mat = new THREE.MeshBasicNodeMaterial({
@@ -98,13 +104,14 @@ function createEmbers() {
   mesh.renderOrder = 5;
   const pos = attribute<"vec4">("emberPos", "vec4");
   const slot = attribute<"float">("emberSlot", "float");
-  return { geo, mat, mesh, data, posAttr, slots, slotAttr, pos, slot };
+  const level = attribute<"float">("emberLevel", "float");
+  return { geo, mat, mesh, data, posAttr, slots, slotAttr, levels, levelAttr, pos, slot, level };
 }
 
 /** Each ember starts on the body at random, rises drifting, and fades as it cools, then starts again */
-function emberNodes(embers: ReturnType<typeof createEmbers>, fade: THREE.Node<"float">) {
+function emberNodes(embers: ReturnType<typeof createEmbers>, fade: THREE.Node<"float">, secs: THREE.Node<"float">) {
   const { size, life, rise, drift, spread, from, to, hot, cool, glow, fadeOut, towardCamera } = emberConfig;
-  const { pos } = embers;
+  const { pos, level } = embers;
   const scale = pos.w;
   /** Random in `[0, 1)` from the ember's index */
   const hash = (k: number) =>
@@ -117,7 +124,7 @@ function emberNodes(embers: ReturnType<typeof createEmbers>, fade: THREE.Node<"f
       .fract();
   const [seed, out, up] = [hash(1), hash(2), hash(3)];
   /** How far through its life, `0` to `1` */
-  const age = time.div(life).add(seed).fract();
+  const age = secs.div(life).add(seed).fract();
   const angle = seed.mul(2 * Math.PI);
   const start = vec3(
     cos(angle).mul(out).mul(spread),
@@ -133,7 +140,10 @@ function emberNodes(embers: ReturnType<typeof createEmbers>, fade: THREE.Node<"f
 
   /** A soft round speck, fading in quickly and out slowly */
   const dot = smoothstep(0.5, 0.1, vec2(positionLocal.x, positionLocal.y).length());
-  const alpha = dot.mul(smoothstep(0, 0.1, age)).mul(age.oneMinus().pow(fadeOut));
+  const alpha = dot
+    .mul(smoothstep(0, 0.1, age))
+    .mul(age.oneMinus().pow(fadeOut))
+    .mul(level);
   const rgb = mix(vec3(...hot), vec3(...cool), age);
   return { vertexNode, colorNode: vec4(rgb.mul(alpha).mul(glow).mul(fade), 1) };
 }
@@ -145,5 +155,5 @@ function upload(attr: THREE.InstancedBufferAttribute, length: number) {
   attr.needsUpdate = true;
 }
 
-/** Effects giving off embers */
-const emberKinds = new Set<number>([npcFxKinds.indexOf("embers"), npcFxKinds.indexOf("burning")]);
+/** Embers rise in full off `embers`, else as much as their flames show */
+const emberKind = npcFxKinds.indexOf("embers");

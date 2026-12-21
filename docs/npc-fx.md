@@ -4,7 +4,7 @@ Effects on an npc's look, all drawn by the npc material itself (`components/npc-
 
 ## Setting one
 
-- A skin's meta gives its wearer one: `fx=noir`, with `fxAmount=0.5` for half of it. It is applied at spawn and when the skin changes (`syncSkinFx`), so a reload of the skins keeps one set by hand.
+- A skin's meta gives its wearer one: `fx=noir`, with `fxAmount=0.5` for half of it. Burning, `fxDitherSkin=0.7` dithers out that share of the body wherever no flame shows (`npc.fxDitherSkin`), for a body made of fire. scp-457's skin is see-through itself: a ring of fire on each face, flames licking out from it. It is applied at spawn and when the skin changes (`syncSkinFx`), so a reload of the skins keeps one set by hand.
 - jsh `fx` lists them, and `fx rob ghost` sets one. So does the **fx** select in their menu (`PickMenu`).
 - `npc.setFx(kind, amount)` sets two uniforms, `fxKind` (an index of `npcFxKinds`) and `fxAmount`.
 
@@ -14,6 +14,7 @@ Effects on an npc's look, all drawn by the npc material itself (`components/npc-
 - An effect may not add a vertex attribute: the mesh already uses all eight vertex buffers WebGPU allows.
 - The sparks of `embers` and `burning` are drawn apart, by `NpcEmbers`.
 - A `burning` flame is all glow, added after the light, whatever it is, for burning npcs alone (`flameGlow`). Its share rides above `1` in the effect's alpha, so it still costs one fetch.
+- `burning`'s flicker and the embers run on game time (`w.npc.gameSecsNode`, set each tick), so they hold whilst paused.
 
 ## The effects
 
@@ -23,7 +24,7 @@ Effects on an npc's look, all drawn by the npc material itself (`components/npc-
 | `ghost` | A stipple dropping half their screen pixels | Screen space (`stippled`) |
 | `noir` | The frame grade's grey | `noirTone`, `service/extra-fx.ts` |
 | `shroud` | Cloth of `shroudConfig.color`, their rim alone showing their shape | Replaces the skin |
-| `burning` | Charred, glowing flames flickering, climbing from the feet as it grows, with embers, e.g. `scp-457` | Baked, from noise (`burningConfig`) |
+| `burning` | Charred, glowing flames flickering, toned to sepia, with embers. To `1` it climbs from the feet. From `1` to `2` the flames die down, the embers thinning, leaving them charred. E.g. `scp-457`, and its victims | Baked, from noise (`burningConfig`) |
 | `embers` | Sparks rising off them, cooling as they fade | `NpcEmbers`, `emberConfig` |
 | `decay` | scp-035's host: faded, grimed, cracked, rotting, holed. Their body withers a little (`npc.withered`) | Baked, from noise (`decayConfig`) |
 | `nerves` | scp-610's: nerves in red over their skin and limbs of flesh, spreading from the spine | Baked, from an svg (`nervesConfig`) |

@@ -134,9 +134,10 @@ export class Npc {
   overlayBackfaces: ReturnType<typeof uniform<"float", number>>;
   /** The slice their eyes show — see `NpcAnimation.tickEyes` */
   eyesUniform: THREE.UniformNode<"float", number>;
-  /** Their effect, an index of `npcFxKinds`, and how much shows — see `setFx` */
+  /** Their effect, an index of `npcFxKinds`, how much shows, and how much skin burning dithers away — see `setFx`, `syncSkinFx` */
   fxKind: THREE.UniformNode<"float", number>;
   fxAmount: THREE.UniformNode<"float", number>;
+  fxDitherSkin: THREE.UniformNode<"float", number>;
 
   doorKeys = {} as { [key: `g${number}d${number}`]: boolean };
   labelStyle: JshCli.NpcLabelStyle = { color: defaultNpcLabelColor, speaking: false };
@@ -313,6 +314,7 @@ export class Npc {
     this.overlayBackfaces = init.overlayBackfaces;
     this.fxKind = init.fxKind;
     this.fxAmount = init.fxAmount;
+    this.fxDitherSkin = init.fxDitherSkin;
 
     this.bodyUid = addBodyKeyUidRelation(npcToBodyKey(this.key), w.npc.physics);
     this.syncSkinClips();
@@ -1019,10 +1021,11 @@ export class Npc {
 
   /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo`, `allAccess` and `outlineLight` meta */
   syncSkinTraits() {
-    const { move, warpSecs, ignoreHits, cannotDo, allAccess, outlineLight } = this.w.npc.getSkinMeta(
+    const { move, warpSecs, ignoreHits, cannotDo, allAccess, outlineLight, fxDitherSkin } = this.w.npc.getSkinMeta(
       this.skinKey ?? "",
     );
     if (this.outlineLight !== undefined) this.outlineLight.value = outlineLight === true ? 1 : 0;
+    if (this.fxDitherSkin !== undefined) this.fxDitherSkin.value = typeof fxDitherSkin === "number" ? fxDitherSkin : 0;
     if (allAccess === true) this.w.e.npcAllAccess.add(this.key);
     else this.w.e.npcAllAccess.delete(this.key);
     this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
@@ -1064,6 +1067,13 @@ export class Npc {
   /** Whether they look a ghost, which shots pass through */
   get ghost() {
     return this.fxKind?.value === ghostFxKind;
+  }
+
+  /** How much of their fire shows, `0` to `1`: as `burning` climbs them, then dies down — see `burningConfig` */
+  get flames() {
+    if (this.fxKind?.value !== burningFxKind) return 0;
+    const amount = this.fxAmount.value;
+    return amount <= 1 ? amount : Math.max(0, 2 - amount);
   }
 
   /** The crowd ignores them, and they it, or not — see `crowdless` */
@@ -1192,6 +1202,7 @@ export type NpcInit = {
   overlayBackfaces: THREE.UniformNode<"float", number>;
   fxKind: THREE.UniformNode<"float", number>;
   fxAmount: THREE.UniformNode<"float", number>;
+  fxDitherSkin: THREE.UniformNode<"float", number>;
 };
 
 /** Pixels the label's text box reaches beyond its text */
@@ -1235,3 +1246,4 @@ function listOf(value: unknown) {
 
 const decayKind = npcFxKinds.indexOf("decay");
 const ghostFxKind = npcFxKinds.indexOf("ghost");
+const burningFxKind = npcFxKinds.indexOf("burning");

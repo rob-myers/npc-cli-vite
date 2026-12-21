@@ -68,6 +68,9 @@ Pnpm monorepo. Key packages:
   - The navmesh stops `wallOutset` (0.25m) short of walls, room enough for an upright body.
   - What reaches further gives way instead. A run at a wall square on slows, then walks, and any move near one draws a gun hand in (`docs/npc-strafe.md`, Walls). Without a gun the arms swing on, piercing it slightly. A raised phaser draws both arms in (`docs/combat.md`, Avoidance).
   - A DEV World warns `[through obstacle]` when an attacker's head or chest goes into an obstacle mid-clip (`npc-through-obstacle.ts`).
+- **Every svg skin meta key hot-reloads.** An edit to a skin's `<title>meta …>` rebuilds the manifest, and each wearer's `setSkin` runs again with the same key.
+  - So read a key in `syncSkinShape` or `syncSkinTraits`, which always run, e.g. `fxDitherSkin`.
+  - Never in `syncSkinFx` alone: a reload skips it, so jsh `fx` set by hand survives.
 - **An npc never walks on the spot**: a gait plays only whilst they cover ground, e.g. a short move is eased or shuffled.
   - A DEV World warns `[on the spot]`: a walk under 0.15m, or stuck walking (`updateStuck`). Check the console after each MCP test, and fix the cause.
 
