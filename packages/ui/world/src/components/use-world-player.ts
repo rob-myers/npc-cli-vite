@@ -522,7 +522,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
             as: saved.skinKey,
           });
           w.e.restoreAccess(saved);
-          if (saved.crouch !== undefined) w.n?.[state.key]?.anim.requestCrouch(saved.crouch === "full" ? 2 : 1, true);
+          if (saved.crouch === "crawl") w.n?.[state.key]?.anim.snapCrawl();
+          else if (saved.crouch !== undefined)
+            w.n?.[state.key]?.anim.requestCrouch(saved.crouch === "full" ? 2 : 1, true);
           if (gunState === "armed") w.guns?.arm(state.key, { snap: true });
           return true;
         } catch (e) {

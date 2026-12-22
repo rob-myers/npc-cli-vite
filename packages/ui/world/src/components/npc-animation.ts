@@ -1485,6 +1485,16 @@ export class NpcAnimation {
   }
 
   /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
+  /** Down on their belly at once, pending, e.g. restored: no clip leads there */
+  snapCrawl() {
+    if (this.crouchLevel !== 2) this.requestCrouch(2, true);
+    if (this.crouchLevel !== 2) return; // e.g. at a doable
+    this.crawl.pending = true;
+    [this.strafe.asked, this.strafe.on, this.backwards] = [true, true, false]; // never turned whilst down: they strafe
+    this.idleClip = this.npc.clips.crawl_low;
+    this.setPose(this.restKey, { fade: 0, force: true });
+  }
+
   snapStill() {
     this.setPose(clipKeyOf(this.idleClip), { fade: 0, force: true });
     if (this.stance.held === true) letGo(this.stance);

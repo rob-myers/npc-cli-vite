@@ -1178,7 +1178,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               access: state.getHeldDoors(npc.key),
               dead: npc.anim.dead === true ? npc.anim.hurt?.key : undefined,
               drawn: state.gunDrawnOf(npc.key),
-              crouch: npc.anim.dead === true ? undefined : ([undefined, "half", "full"] as const)[npc.anim.crouchLevel],
+              // a dead crawler too, so walkers step over them once restored
+              crouch:
+                npc.anim.crawling === true
+                  ? "crawl"
+                  : npc.anim.dead === true
+                    ? undefined
+                    : ([undefined, "half", "full"] as const)[npc.anim.crouchLevel],
               skinRemap: npc.skinRemap || undefined,
               clips: npc.clipsFrom ?? undefined,
               fx: npc.fx,
@@ -1510,7 +1516,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             });
             const spawned = w.npc.npc[key];
             if (lit === true && spawned !== undefined) state.setNpcLit(spawned, true);
-            if (crouch !== undefined) spawned?.anim.requestCrouch(crouch === "full" ? 2 : 1, true);
+            if (crouch === "crawl") spawned?.anim.snapCrawl();
+            else if (crouch !== undefined) spawned?.anim.requestCrouch(crouch === "full" ? 2 : 1, true);
             if (gunState === "armed") w.guns?.arm(key, { snap: true });
             state.restoreAccess({ key, access });
             if (skinRemap !== undefined) spawned?.remapSkin(skinRemap);
