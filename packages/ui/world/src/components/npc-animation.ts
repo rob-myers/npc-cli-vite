@@ -48,7 +48,7 @@ import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { type Grasp, hitDowned, landDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
 import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
-import { hasRoom } from "./npc-crawl";
+import { hasRoom, someoneOnBody } from "./npc-crawl";
 import { restoreDead } from "./npc-death";
 import {
   deadPoseOf,
@@ -1025,16 +1025,17 @@ export class NpcAnimation {
   }
 
   /** Plays `crawl_low_down`, strafing as they never turn whilst down, or `crawl_low_up` into a full crouch, held still */
-  startCrawlTransition(key: CrawlTransition["key"]) {
+  startCrawlTransition(key: CrawlTransition["key"], elapsed = 0) {
     if (key === "crawl_low_down") [this.strafe.asked, this.strafe.on, this.backwards] = [true, true, false];
     else {
       [this.strafe.asked, this.strafe.on] = [null, this.strafe.always || this.face.aim !== null];
       this.idleClip = this.npc.clips[crouchIdleKeys[2]];
     }
-    this.crawl.transition = { key, elapsed: 0, pace: crawlConfig.pace };
+    this.crawl.transition = { key, elapsed, pace: crawlConfig.pace };
     if (this.npc.agent !== null) this.npc.agent.speedScale = 0; // till it ends
     this.setPose(key);
-    this.mixer.clipAction(this.npc.clips[key]).timeScale = crawlConfig.pace;
+    const action = this.mixer.clipAction(this.npc.clips[key]);
+    [action.time, action.timeScale] = [elapsed, crawlConfig.pace];
   }
 
   /** Wanting to crawl, from a full crouch, unless there is no room, when they shake their head. Else not, rising if down */
@@ -1046,8 +1047,17 @@ export class NpcAnimation {
       return;
     }
     if (this.crawling === false && this.crouchLevel !== 2) this.requestCrouch(2); // where `crawl_low_down` starts
-    if (this.crawling === false && hasRoom(this.npc) === false) return this.shakeHead();
+    if (this.crawling === false && (hasRoom(this.npc) === false || someoneOnBody(this.npc))) return this.shakeHead();
     [crawl.pending, crawl.room, crawl.roomSecs] = [true, true, 0];
+  }
+
+  /** Going down, someone steps where their body would lie: back up from as far as they got, no longer pending */
+  abortCrawlDown() {
+    const { crawl, npc } = this;
+    if (crawl.transition?.key !== "crawl_low_down") return;
+    crawl.pending = false;
+    const through = crawl.transition.elapsed / npc.clips.crawl_low_down.duration;
+    this.startCrawlTransition("crawl_low_up", (1 - through) * npc.clips.crawl_low_up.duration); // as far up as down
   }
 
   /** Ends `crawl_low_down` or `crawl_low_up`, resting in the crawl or the full crouch */

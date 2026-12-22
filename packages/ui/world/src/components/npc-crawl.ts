@@ -79,6 +79,19 @@ function linesTowards(npc: Npc): readonly LineName[] {
   return names;
 }
 
+/** Whether anyone stands where their body lies, or would going down, from their hands back to their feet */
+export function someoneOnBody(npc: Npc) {
+  const [bx, bz] = [Math.sin(npc.rotation.y), Math.cos(npc.rotation.y)];
+  const { x, z } = npc.position;
+  const { headAhead } = crawlConfig;
+  return npc.w.npc.near.inReach(npc.key, 0).some((other) => {
+    const [dx, dz] = [other.position.x - x, other.position.z - z];
+    const along = dx * bx + dz * bz;
+    if (along < -headAhead || along > npc.crawlLength - headAhead) return false;
+    return Math.abs(dx * bz - dz * bx) < npc.agentRadius + other.agentRadius;
+  });
+}
+
 /**
  * Each tick, for anyone crawling or about to. Settled for `settleSecs` they go down. Turning, or short of the navmesh,
  * they rise into a full crouch, no longer pending
@@ -88,6 +101,9 @@ export function tickCrawlMode(npc: Npc, delta: number) {
   const { crawl } = anim;
   const transition = crawl.transition;
   if (transition !== null) {
+    // stepped into early on, they come back up. Further down, they carry on
+    const early = transition.elapsed < npc.clips.crawl_low_down.duration * crawlConfig.abortBefore;
+    if (transition.key === "crawl_low_down" && early && someoneOnBody(npc)) return anim.abortCrawlDown();
     transition.elapsed += delta * (transition.pace ?? 1);
     if (transition.elapsed >= npc.clips[transition.key].duration) anim.endCrawlTransition();
     return;
@@ -106,7 +122,11 @@ export function tickCrawlMode(npc: Npc, delta: number) {
   // short of the navmesh they rise at once, a moment's turning only after `riseSecs`
   if (anim.crawling === true && (crawl.room === false || crawl.steadySecs <= -crawlConfig.riseSecs))
     anim.setCrawl(false);
-  else if (anim.crawling === false && crawl.steadySecs >= crawlConfig.settleSecs) anim.setCrawl(true);
+  else if (anim.crawling === false && crawl.steadySecs >= crawlConfig.settleSecs) {
+    if (someoneOnBody(npc) === false) return anim.setCrawl(true);
+    anim.shakeHead(); // someone stands where their body would lie
+    anim.setCrawlPending(false);
+  }
 }
 
 /** Whether they turn on the spot or steer round */

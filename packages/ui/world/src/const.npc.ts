@@ -152,6 +152,8 @@ export const npcConfig = {
  * `headAhead` of their head. Short of the navmesh by more than `lineSlack`, they rise into a full crouch — see `tickCrawlMode`
  */
 export const crawlConfig = {
+  /** Going down, someone stepping where their body would lie this far through `crawl_low_down` has them back up */
+  abortBefore: 2 / 3,
   /** Their body's lines are tested this often, as perception is */
   checkSecs: 0.3,
   /** Metres a crawler's body may come into a corpse's: their strip is this much shorter at each end and narrower each side */
