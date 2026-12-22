@@ -1742,6 +1742,7 @@ export class NpcAnimation {
       }
       if (t.elapsed >= t.duration) {
         rotation.y = t.start + t.diff;
+        face.target = rotation.y; // steering on from where it landed, not from before it
         face.turn = null;
         face.rate = 0;
         this.npc.resolve.look("lookAt");
