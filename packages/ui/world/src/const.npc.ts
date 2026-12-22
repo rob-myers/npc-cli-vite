@@ -294,7 +294,9 @@ export const fromAnimationClipKey = {
   collapsed_drag: true,
   crawl_low: true,
   crawl_low_backwards: true,
+  crawl_low_dead: true,
   crawl_low_down: true,
+  crawl_low_pacified: true,
   crawl_low_strafe_left: true,
   crawl_low_strafe_right: true,
   crawl_low_up: true,
@@ -833,7 +835,10 @@ export const hitConfig = {
     },
   } satisfies Record<string, Record<HitRegion, ClipKey>>,
   /** Pacified, by posture, looped until released: every clip above plays once */
-  pacified: { stand: "pacified", sit: "sit_pacified", lie: "lie_pacified" } as Record<string, ClipKey>,
+  pacified: { stand: "pacified", sit: "sit_pacified", lie: "lie_pacified", crawl: "crawl_low_pacified" } as Record<
+    string,
+    ClipKey
+  >,
   /** What a pain clip played by hand goes into, looped until released */
   next: {
     collapse: "collapsed",
@@ -1008,7 +1013,7 @@ export const deathConfig = {
   /** Metres a stood npc killed with no room to fall may stagger, nearer first, to fall where there is */
   staggerBy: [0.5, 1],
   /** Killed sat or lain, the pain clip goes on to this, held still at `deadSecs` into it. Stood, they `die` */
-  dead: { sit: "sit_pacified", lie: "lie_pacified" } as Partial<Record<string, ClipKey>>,
+  dead: { sit: "sit_pacified", lie: "lie_pacified", crawl: "crawl_low_dead" } as Partial<Record<string, ClipKey>>,
   deadSecs: 0,
   /**
    * Dead in a seat, the killing jolt held `holdSecs`, they slump in it, head hung (radians), their hips back into it
@@ -1414,7 +1419,9 @@ export const fadeSecs: Record<
   collapsed_drag: {},
   crawl_low: { crawl_low_up: 0 },
   crawl_low_backwards: {},
+  crawl_low_dead: { crawl_low: 0.5 },
   crawl_low_down: { crawl_low: 0 },
+  crawl_low_pacified: { crawl_low: 0.5 },
   crawl_low_strafe_left: {},
   crawl_low_strafe_right: {},
   crawl_low_up: { crouch_cover: 0 },

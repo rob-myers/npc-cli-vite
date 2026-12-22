@@ -1462,7 +1462,7 @@ function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: 
   const { stuckGrace, stuckDuration } = npcConfig.time;
 
   // held still going down or up: the grace starts once done
-  if (npc.anim.crawl.transition != null) {
+  if (npc.anim.crawl.transition !== null) {
     last.moveTime = worldSeconds;
     return false;
   }

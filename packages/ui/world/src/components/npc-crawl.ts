@@ -87,11 +87,12 @@ export function tickCrawlMode(npc: Npc, delta: number) {
   const { anim } = npc;
   const { crawl } = anim;
   const transition = crawl.transition;
-  if (transition != null) {
+  if (transition !== null) {
     transition.elapsed += delta * (transition.pace ?? 1);
     if (transition.elapsed >= npc.clips[transition.key].duration) anim.endCrawlTransition();
     return;
   }
+  if (anim.hurt !== null) return; // hurt, e.g. pacified, they stay as they lie
   if (crawl.pending === false) return void (anim.crawling === true && anim.setCrawl(false));
   if (anim.crawling === false && anim.crouchLevel === 0) return anim.setCrawlPending(false); // stood up: crawl first crouches
   crawl.roomSecs = (crawl.roomSecs ?? Number.POSITIVE_INFINITY) + delta;

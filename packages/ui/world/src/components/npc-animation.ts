@@ -401,7 +401,12 @@ export class NpcAnimation {
 
   /** Crawling, or going down or up: nothing turns them */
   get inCrawl() {
-    return this.crawling === true || this.crawl.transition != null;
+    return this.crawling === true || this.crawl.transition !== null;
+  }
+
+  /** Their posture as a hit takes it: `crawl` whilst crawling or going down or up, else stood, sat or lain */
+  get hitPosture() {
+    return this.inCrawl ? "crawl" : postureOf(clipKeyOf(this.idleClip));
   }
 
   /** Put down, alive: sinking, or held in a clip until released, e.g. `pacified` or `collapsed` */
@@ -617,7 +622,7 @@ export class NpcAnimation {
     if (region === undefined) return null;
     if (this.npc.ignoreHits.has(outcome ?? "hit")) return null;
     if (outcome === undefined || outcome === "hit" || outcome === "wounded") return null; // it only flinches
-    const posture = postureOf(clipKeyOf(this.idleClip));
+    const posture = this.hitPosture;
     if (outcome === "pacified") return hitConfig.pacified[posture] as AnimationClipKey;
     return this.deathOf(part, dir).key;
   }
@@ -629,7 +634,7 @@ export class NpcAnimation {
   deathOf(part: null | string, dir?: THREE.Vector3, under = false, push = 0): Death {
     if (this.dead === true) return { key: this.hurt?.key ?? null, fall: null };
     if (hitConfig.region[part ?? ""] === undefined || this.npc.ignoreHits.has("kill")) return { key: null, fall: null };
-    const posture = postureOf(clipKeyOf(this.idleClip));
+    const posture = this.hitPosture;
     if (posture === "stand") {
       const key = deathConfig.die[pushedBack(dir, this.npc.rotation.y) ? "back" : "forward"];
       const fall = fitDeath(this, key, dir, under, push);
@@ -965,7 +970,7 @@ export class NpcAnimation {
     if (level === this.crouchLevel) return;
     if (level > 0 && (this.posture !== "stand" || this.npc.doing !== null)) return;
     this.idleClip = this.npc.clips[crouchIdleKeys[level]];
-    if (this.crawl.transition != null) return; // `crawl_low_up` ends into it
+    if (this.crawl.transition !== null) return; // `crawl_low_up` ends into it
     if (this.moving === false) return this.setPose(this.restKey, { fade: snap ? 0 : undefined });
     this.showGait(); // mid-move, the other gaits
     this.syncMaxSpeed();
@@ -976,7 +981,7 @@ export class NpcAnimation {
     if (this.stance.held === true) letGo(this.stance); // a hold from standing would sink them through the floor
     const fall = deathConfig.die[Math.random() < 0.5 ? "back" : "forward"];
     const fallen = Math.random() < 0.5 ? (mirrorOf.get(fall) ?? fall) : fall;
-    restoreDead(this, clip ?? deadPoseOf(this, postureOf(clipKeyOf(this.idleClip))) ?? fallen);
+    restoreDead(this, clip ?? deadPoseOf(this, this.hitPosture) ?? fallen);
   }
 
   /** Roll one lain onto `to`, a lie clip */
@@ -1010,7 +1015,7 @@ export class NpcAnimation {
    * Either way its clip plays, even mid-move — see `startCrawlTransition`
    */
   setCrawl(on: boolean) {
-    if (this.crawl.transition != null) this.endCrawlTransition();
+    if (this.crawl.transition !== null) this.endCrawlTransition();
     if (on === false) this.crawl.pending = false; // risen for any reason: only a fresh ask takes them down again
     if (on === this.crawling) return;
     if (on === false) return this.startCrawlTransition("crawl_low_up");
@@ -1048,7 +1053,7 @@ export class NpcAnimation {
   /** Ends `crawl_low_down` or `crawl_low_up`, resting in the crawl or the full crouch */
   endCrawlTransition() {
     const transition = this.crawl.transition;
-    if (transition == null) return;
+    if (transition === null) return;
     this.crawl.transition = null;
     if (transition.key === "crawl_low_down") this.idleClip = this.npc.clips.crawl_low;
     if (this.npc.agent !== null) this.npc.agent.speedScale = 1;
@@ -1081,7 +1086,7 @@ export class NpcAnimation {
     if (this.crawling === true) this.setCrawlPending(false); // up first, into a full crouch
     this.setDuck(clip === "duck");
     this.requestCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
-    if (clip !== "duck" && this.crawl.transition == null) this.setPose(clip); // rising, their crouch shows once up
+    if (clip !== "duck" && this.crawl.transition === null) this.setPose(clip); // rising, their crouch shows once up
   }
 
   /** Their pose shown at once, as a tick would, e.g. whilst paused: the clips, then any upper pose and turned head */
@@ -1190,11 +1195,12 @@ export class NpcAnimation {
     const next = kill
       ? key !== null && dieClips.has(key)
         ? null // held lying where it lands
-        : (deadPoseOf(this, postureOf(clipKeyOf(this.idleClip))) ?? null)
+        : (deadPoseOf(this, this.hitPosture) ?? null)
       : key !== null && down && pacified === false
         ? (hitConfig.next[key] ?? held)
         : held;
     const rate = key !== null && dieClips.has(key) ? THREE.MathUtils.randFloat(...deathConfig.dieRate) : 1;
+    if (key !== null && this.crawl.transition !== null) this.endCrawlTransition(); // hurt going down or up, it ends at once
     this.hurt = key === null ? null : { key, secs: 0, next, rate };
     if (key !== null) {
       this.dead = kill;
@@ -1502,7 +1508,7 @@ export class NpcAnimation {
 
   /** Show the move's gait unless on show: a walk runs on into a move's next leg, a strafe let go eases out in `syncStrafe` */
   showGait() {
-    if (this.crawl.transition != null) return void (this.moving = true); // shown once down or up
+    if (this.crawl.transition !== null) return void (this.moving = true); // shown once down or up
     const [ahead, , back] = this.gaitKeys;
     // collapsed, the scoot. Else ahead, or a half turn round. A run not strafing swings its arms
     const clipKey =
@@ -1566,7 +1572,7 @@ export class NpcAnimation {
     if (aim?.untilRest === true) this.face.aim = null;
     // still fast, e.g. paused mid-stride: their gait goes on until slowed, else they slide in the rest pose
     // going down or up rests once done
-    if (this.crawl.transition == null) {
+    if (this.crawl.transition === null) {
       if (this.moving === true && this.speed > stopBelow) this.stopSecs = this.speed / agentConfig.maxAcceleration.idle;
       else this.setPose(this.restKey, { force: this.moving });
     }
@@ -1802,7 +1808,7 @@ export class NpcAnimation {
     }
     if (shown) this.tickRoomLit(delta);
 
-    const lowering = this.crawl.transition != null; // down or up, held still in its clip
+    const lowering = this.crawl.transition !== null; // down or up, held still in its clip
     if (lowering === false && this.stopSecs > 0 && (this.stopSecs -= delta) <= 0) this.setPose(this.restKey);
     if (lowering === false && (this.moving === true || this.stopSecs > 0)) {
       if (this.moving === true && this.shuffling === false) this.syncGait(delta);
