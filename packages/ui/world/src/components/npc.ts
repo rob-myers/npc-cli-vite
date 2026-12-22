@@ -537,7 +537,8 @@ export class Npc {
       this.anim.faceAhead(); // unseen, else the follow swings round after their head
       // a teleport ends any crawl, e.g. onto a bed: they never crawl again on leaving it
       const { crawl } = this.anim;
-      [crawl.pending, crawl.transition] = [false, null];
+      if (crawl.lowered != null) this.setCrowdless(crawl.lowered.wasCrowdless);
+      [crawl.pending, crawl.transition, crawl.lowered] = [false, null, null];
       if (this.agent !== null) this.agent.speedScale = 1;
 
       if (!blink) {

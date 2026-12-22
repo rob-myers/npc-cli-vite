@@ -49,7 +49,7 @@ import type { Npc } from "./npc";
 import { type Grasp, hitDowned, landDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
 import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
 import type { BodyTest } from "./npc-crawl";
-import { clearOffBody, hasRoom, someoneOnBody } from "./npc-crawl";
+import { clearOffBody, dipHead, easeHeadDip, hasRoom, measureDipped, someoneOnBody } from "./npc-crawl";
 import { restoreDead } from "./npc-death";
 import {
   deadPoseOf,
@@ -179,6 +179,10 @@ export class NpcAnimation {
     body: null as null | CorpseBody,
     /** Who stands over their body, so lifts their feet — see `tickOverBody` */
     over: new Set<string>(),
+    /** Head lowered and out of the crowd, blocking someone: seconds no one has been near it — see `lowerHead` in `npc-crawl` */
+    lowered: null as null | { clearSecs: number; wasCrowdless: boolean },
+    /** How far their head is dipped, `0..1`, eased towards `lowered` */
+    dip: 0,
     /** Going down or rising in place, seconds into its clip — see `setCrawl` */
     transition: null as null | CrawlTransition,
   };
@@ -2031,13 +2035,17 @@ export class NpcAnimation {
   tickHead(delta: number, posed = false) {
     const { entry } = this.upperHead;
     const { talking } = this;
-    if ((this.headShake === null && talking.secs === 0 && talking.weight === 0) || entry === null) return;
+    const was = easeHeadDip(this, delta); // a crawler's lowered head
+    const dipping = was > 0 || this.crawl.dip > 0; // a last tick at none puts the head back
+    if ((this.headShake === null && talking.secs === 0 && talking.weight === 0 && !dipping) || entry === null) return;
     // only if `tickUpper` has not, else this would undo its look e.g. a lain one
     if (posed === false) this.headToPose(entry);
     const { bone } = entry;
     this.turnHeadShake(bone.quaternion, delta);
     this.turnHeadTalk(bone.quaternion, delta);
+    dipHead(this, bone.quaternion);
     entry.written.copy(bone.quaternion);
+    if (dipping) measureDipped(this, was);
   }
 
   /** Adds a shake's turn of the head to `q`, whilst one is under way */

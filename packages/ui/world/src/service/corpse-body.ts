@@ -28,10 +28,13 @@ export type Footprint = { hull: THREE.Vector2[]; heads: { x: number; y: number; 
 /** One part of a corpse's footprint, e.g. a shin, its height, and the box round it: a point outside skips its hull */
 export type CorpsePart = { hull: THREE.Vector2[]; top: number; box: THREE.Box2 };
 
-/** Where `npc`'s body lies, fitted round their parts as posed, e.g. a corpse's. `null` if none is found */
-export function bodyOf(npc: Npc): null | CorpseBody {
+/**
+ * Where `npc`'s body lies, fitted round their parts as posed, e.g. a corpse's. `null` if none is found.
+ * `capHead`: a head no higher than the rest, so a big one never lifts walkers high
+ */
+export function bodyOf(npc: Npc, capHead = true): null | CorpseBody {
   npc.group?.updateWorldMatrix(true, true);
-  return bodyOfMesh(npc.skinnedMesh, npc.position.x, npc.position.z, npc.rotation.y);
+  return bodyOfMesh(npc.skinnedMesh, npc.position.x, npc.position.z, npc.rotation.y, capHead);
 }
 
 /** Metres the lowest corner of `mesh`'s parts is above its root, as posed, its world matrices up to date. A big head's goes unread */
@@ -50,7 +53,13 @@ export function lowestOfMesh(mesh: THREE.SkinnedMesh) {
 }
 
 /** As `bodyOf`, round any copy of the rig as posed, from `x, z` facing `ry`, its world matrices up to date */
-export function bodyOfMesh(mesh: THREE.SkinnedMesh, x: number, z: number, ry: number): null | CorpseBody {
+export function bodyOfMesh(
+  mesh: THREE.SkinnedMesh,
+  x: number,
+  z: number,
+  ry: number,
+  capHead = true,
+): null | CorpseBody {
   const [points, parts] = [[] as THREE.Vector2[], [] as CorpsePart[]];
   let head: null | CorpsePart = null;
   for (const name of corpseParts) {
@@ -71,7 +80,8 @@ export function bodyOfMesh(mesh: THREE.SkinnedMesh, x: number, z: number, ry: nu
     if (name === "head") head = part;
   }
   // a big head would have them stand high on it
-  if (head !== null) head.top = Math.min(head.top, Math.max(...parts.filter((p) => p !== head).map((p) => p.top)));
+  if (head !== null && capHead)
+    head.top = Math.min(head.top, Math.max(...parts.filter((p) => p !== head).map((p) => p.top)));
   if (points.length === 0) return null;
   const hull = convexHull(points);
   const top = Math.max(...parts.map((p) => p.top));

@@ -168,9 +168,19 @@ export const crawlConfig = {
   length: 1.65,
   /** Their body's lines may pass the navmesh's edge this far: it stops `wallOutset` short of walls, more round obstacles */
   lineSlack: 0.4,
-  /** Metres round a crawler's body another stands over it, so their feet lift */
+  /** A lowered head, out of the crowd — see `lowerHead` */
+  lowered: {
+    /** It comes up once no one has been within this many metres of it for `upSecs` */
+    clear: 0.6,
+    /** Radians it pitches, down as negative */
+    dip: -1.1,
+    /** Seconds it takes to dip, and to come up */
+    dipSecs: 0.4,
+    upSecs: 1,
+  },
   /** Rising, whoever stands over them walks off to this far from their body's line */
   offSide: 0.6,
+  /** Metres round a crawler's body another stands over it, so their feet lift */
   overMargin: 0.35,
   /** `crawl_low_down` and `crawl_low_up` play this much slower than authored */
   pace: 0.65,

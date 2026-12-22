@@ -1,5 +1,6 @@
 /** The World's generic npc actions, for jsh to compose behaviours from, e.g. an SCP's attack — see `docs/scp-attacks.md` */
 export { endStatueHold, nextTickOr, overhangs, pullOff, strikeNow, whileActing } from "./components/npc-attack";
+export { lowerHead } from "./components/npc-crawl";
 export { layDown } from "./components/npc-death";
 export { lieFits } from "./components/npc-fall";
 export { follow } from "./components/npc-follow";

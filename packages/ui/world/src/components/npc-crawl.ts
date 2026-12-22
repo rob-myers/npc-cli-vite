@@ -4,6 +4,7 @@ import * as THREE from "three/webgpu";
 import { crawlConfig, npcShadowRadius } from "../const.npc";
 import { bodyCrosses, bodyOf, toBody } from "../service/corpse-body";
 import type { Npc } from "./npc";
+import type { NpcAnimation } from "./npc-animation";
 import { markDoorways } from "./npc-over-body";
 
 /** The navmesh `offSide` from their body's line beside `at`: its nearer side, else the other. `null` for neither */
@@ -135,6 +136,24 @@ function crawlWeight(npc: Npc) {
   return Math.min(1, weight);
 }
 
+/** Pitches `q`, their head's, down by its dip, eased */
+export function dipHead(anim: NpcAnimation, q: THREE.Quaternion) {
+  const { dip } = anim.crawl;
+  if (dip <= 0) return;
+  q.multiply(tmpDip.setFromAxisAngle(xAxis, crawlConfig.lowered.dip * dip * dip * (3 - 2 * dip)));
+  anim.w.r3f?.invalidate();
+}
+
+/** Eases their head's dip towards `lowered`, giving it as it was */
+export function easeHeadDip(anim: NpcAnimation, delta: number) {
+  const { crawl } = anim;
+  const was = crawl.dip ?? 0; // none before hmr
+  const goal = crawl.lowered == null ? 0 : 1;
+  const step = delta / crawlConfig.lowered.dipSecs;
+  crawl.dip = goal > was ? Math.min(goal, was + step) : Math.max(goal, was - step);
+  return was;
+}
+
 /** Whether the navmesh is under their body and no corpse: the lines the way they crawl, else all before going down */
 export function hasRoom(npc: Npc) {
   const tested = testBody(npc);
@@ -153,6 +172,40 @@ function linesTowards(npc: Npc): readonly LineName[] {
   if (right > movingAtLeast && names.includes("right") === false) names.push("right");
   else if (right < -movingAtLeast && names.includes("left") === false) names.push("left");
   return names;
+}
+
+/**
+ * Crawling, they lower their head flat and leave the crowd, so walkers step over all of them, e.g. blocking a way.
+ * It comes up once no one is near it — see `syncCrawlBody`. `false` if not crawling
+ */
+export function lowerHead(npc: Npc) {
+  const { anim } = npc;
+  if (anim.crawling === false || anim.crawl.transition !== null) return false;
+  const { lowered } = anim.crawl;
+  if (lowered != null) {
+    lowered.clearSecs = 0;
+    return true;
+  }
+  anim.crawl.lowered = { clearSecs: 0, wasCrowdless: npc.crowdless };
+  npc.setCrowdless(true);
+  return true;
+}
+
+/** Measures their crawling body again as their head arrives fully down or up, as `tickHead` has just left it */
+export function measureDipped(anim: NpcAnimation, was: number) {
+  const { crawl } = anim;
+  const { dip } = crawl;
+  if (dip === was || (dip !== 0 && dip !== 1) || anim.crawling === false || crawl.transition !== null) return;
+  const body = bodyOf(anim.npc, dip === 0); // a lowered head is stood on as high as it is
+  if (body !== null) crawl.body = body;
+}
+
+/** Their head up again, back in the crowd unless they were out of it already */
+function raiseHead(npc: Npc) {
+  const { lowered } = npc.anim.crawl;
+  if (lowered == null) return;
+  npc.anim.crawl.lowered = null;
+  npc.setCrowdless(lowered.wasCrowdless);
 }
 
 /** Lets go of their crawling body: no one stands over it */
@@ -189,14 +242,20 @@ function stillWalkingOff(npc: Npc, delta: number) {
   return false;
 }
 
-/** Their body flat on the floor, placed where they are, and who stands over it. Else let go — see `tickOverBody` */
-function syncCrawlBody(npc: Npc) {
+/**
+ * Their body flat on the floor, placed where they are, who stands over it, and whether anyone is near their lowered
+ * head. Else let go, head up — see `tickOverBody`
+ */
+function syncCrawlBody(npc: Npc, delta: number) {
   const { crawl } = npc.anim;
   crawl.over ??= new Set(); // none from before hmr
-  if (npc.anim.crawling === false || crawl.transition !== null) return releaseCrawlBody(npc);
+  if (npc.anim.crawling === false || crawl.transition !== null) {
+    raiseHead(npc);
+    return releaseCrawlBody(npc);
+  }
   if (crawl.body == null) {
-    // measured once settled flat, as the mixer has just posed them
-    if (crawlWeight(npc) < 0.99) return;
+    // measured once settled flat, head up, as the mixer has just posed it. A lowered head's is `measureDipped`'s
+    if (crawlWeight(npc) < 0.99 || (crawl.dip ?? 0) > 0) return;
     crawl.body = bodyOf(npc); // a raised head no higher than the rest, as a corpse's
     if (crawl.body === null) return;
     markDoorways(npc.anim, crawl.body); // a door never shuts on them, marked again as they crawl
@@ -207,10 +266,15 @@ function syncCrawlBody(npc: Npc) {
   body.ry = npc.rotation.y;
   const { min, max } = body.box;
   const m = crawlConfig.overMargin;
+  const { lowered } = crawl;
+  let nearHead = false;
   tmpOver.clear();
   for (const other of npc.w.npc.near.inReach(npc.key, 0)) {
+    const dx = other.position.x - body.x;
+    const dz = other.position.z - body.z;
+    if (lowered != null) nearHead ||= dx * dx + dz * dz < crawlConfig.lowered.clear ** 2;
     if (other.anim.crawling === true || other.anim.overBody == null) continue;
-    const at = toBody(other.position.x - body.x, other.position.z - body.z, body.ry, tmpAt);
+    const at = toBody(dx, dz, body.ry, tmpAt);
     if (at.x < min.x - m || at.x > max.x + m || at.y < min.y - m || at.y > max.y + m) continue;
     tmpOver.add(other.key);
     other.anim.overBody.on.add(npc.key);
@@ -219,6 +283,10 @@ function syncCrawlBody(npc: Npc) {
   const last = crawl.over;
   crawl.over = tmpOver;
   tmpOver = last;
+  // lowered, their head comes up once no one has been near it for `lowered.upSecs`
+  if (lowered == null) return;
+  lowered.clearSecs = nearHead ? 0 : lowered.clearSecs + delta;
+  if (lowered.clearSecs >= crawlConfig.lowered.upSecs) raiseHead(npc);
 }
 
 /** Their body's lines the way they crawl, else all before going down, and whether a corpse lies under them */
@@ -238,7 +306,7 @@ function testBody(npc: Npc): BodyTest {
 export function tickCrawlMode(npc: Npc, delta: number) {
   const { anim } = npc;
   const { crawl } = anim;
-  syncCrawlBody(npc);
+  syncCrawlBody(npc, delta);
   const transition = crawl.transition;
   if (transition !== null) {
     if (stillWalkingOff(npc, delta)) return; // rising, held on its first frame
@@ -257,7 +325,8 @@ export function tickCrawlMode(npc: Npc, delta: number) {
   if (still === false && crawl.roomSecs >= crawlConfig.checkSecs) {
     [crawl.room, crawl.roomSecs] = [hasRoom(npc), 0];
     if (crawl.body != null) {
-      crawl.body = bodyOf(npc) ?? crawl.body; // their limbs as they now crawl
+      // their limbs as they now crawl, unless their head is lowered: the mixer poses it undipped
+      if ((crawl.dip ?? 0) === 0) crawl.body = bodyOf(npc) ?? crawl.body;
       markDoorways(anim, crawl.body); // a door never shuts on them
     }
   }
@@ -309,3 +378,6 @@ const movingAtLeast = 0.05;
 /** Who stood over a crawler's body this tick, swapped with their last */
 let tmpOver = new Set<string>();
 const tmpAt = new THREE.Vector2();
+
+const tmpDip = new THREE.Quaternion();
+const xAxis = new THREE.Vector3(1, 0, 0);
