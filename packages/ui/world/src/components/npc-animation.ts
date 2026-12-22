@@ -2318,6 +2318,8 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_pulled_off_high_victim",
   "attack_pulled_off_high_right_victim",
   "attack_pulled_off_smooth_victim",
+  "crawl_low_down",
+  "crawl_low_up",
   "attack_pulled_off_smooth_right_victim",
   "attack_pulled_off_slip_victim",
   "attack_pulled_off_slip_right_victim",
