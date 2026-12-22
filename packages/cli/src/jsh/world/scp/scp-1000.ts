@@ -9,6 +9,7 @@ import {
   lieFits,
   nextTickOr,
   pairAtOf,
+  pullOff,
   settlePair,
   stumbleOff,
   unpin,
@@ -21,7 +22,7 @@ import { placedAt, pullUp } from "./pull-up";
 
 /**
  * `npcKey`, wearing scp-1000's skin, pounds `at` to their knees, knocks them back across in front of it, then pounds their chest, where a body fits.
- * Robots, the helmeted and SCPs are decked, anyone else killed. Sat or lying, it pulls them off first.
+ * Robots, the helmeted and SCPs are decked, anyone else killed. Sat or lying, it pulls them off first. Too near a wall, a step out.
  * Once `signal` aborts before its first blow lands, e.g. its jsh paused, it lets them be
  */
 export async function pound(w: JshCli.WorldState, { npcKey, at, signal }: PoundOpts) {
@@ -39,16 +40,21 @@ export async function pound(w: JshCli.WorldState, { npcKey, at, signal }: PoundO
 
 /** `pound` from pulling them up on */
 async function poundNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, signal?: AbortSignal) {
-  const at = pairAtOf(by, clip);
-  if (at === null) throw Error(`${clip}: no victim half`);
-  const gap = Math.hypot(at.x, at.z);
+  const pounds = poundsOf(by);
+  if (pounds.length === 0) throw Error(`${poundClips[0].clip}: no victim half`);
+  const gap = Math.hypot(pounds[0].at.x, pounds[0].at.z);
   if (w.npc.npcToDoable[victim.key] != null) await pullUp(w, by, victim, gap, signal);
-  await comeAt(w, by, victim, at, gap, signal);
-  if (!canBeShoved(victim)) throw Error("not poundable"); // e.g. hit meanwhile
-  if (by.isMoving()) by.anim.startIdle({ force: true });
-  await glide(w, by, victim, gap, placedAt(by, victim, gap) ? 0 : poundConfig.glideSecs, signal);
-  const land = landingOf(by, victim, at, by.rotation.y);
-  if (!fits(victim, land)) throw Error("no room to pound");
+  else await approach(w, by, victim, gap, { from: openSide(w, victim, gap) });
+  if (signal?.aborted) throw Error("paused");
+  let pound = await closeIn(w, by, victim, pounds, gap, signal);
+  if (pound === null) {
+    // no room to lay them down, e.g. against a wall: it pulls them a step its way, out from the wall
+    await pullOff(w, by, victim, signal, { free: true });
+    pound = await closeIn(w, by, victim, pounds, gap, signal);
+  }
+  if (pound === null) throw Error("no room to pound");
+  const { clip, lie } = pound;
+  const land = landingOf(by, victim, pound, by.rotation.y);
   const stopClearing = keepClear(w, by, victim, land.hips);
   by.anim.lean.keyed = true; // keyed for its own hunched body, so never drawn up
   by.anim.setPose(clip, { force: true });
@@ -88,7 +94,7 @@ async function poundNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc
   stopClearing();
   const dead = !survives(w, victim);
   letGo(by, victim);
-  layDown(victim, deathConfig.die.back, { dead, rise: w.guns.deckedSecs, turn: poundConfig.land.turn });
+  layDown(victim, lie, { dead, rise: w.guns.deckedSecs, turn: poundConfig.land.turn * pound.flip });
   unpin(w, by);
   const playing = () => by.anim.pose === clip && by.anim.hurt === null;
   try {
@@ -98,75 +104,72 @@ async function poundNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc
 }
 
 /**
- * It walks up to them from the side where their body fits as it pounds them down, and the fewest stand near.
- * Tried again once from where it ends up, e.g. they moved
+ * It glides in to `gap`, turning to them, and gives the pound whose body fits from there, the one they turn least to
+ * be held for. Else `null`
  */
-async function comeAt(
+async function closeIn(
   w: JshCli.WorldState,
   by: JshCli.Npc,
   victim: JshCli.Npc,
-  at: PairAt,
+  pounds: Pound[],
   gap: number,
   signal?: AbortSignal,
 ) {
-  for (let tries = 0; tries < 2; tries++) {
-    const way = sideOf(w, by, victim, at, gap);
-    if (way === null) throw Error("no room to pound");
-    const from = { x: victim.point.x + 2 * way.x, y: victim.point.y + 2 * way.y };
-    await approach(w, by, victim, gap, { from });
-    if (signal?.aborted) throw Error("paused");
-    const land = landingOf(by, victim, at, ryToward(by.point, victim.point));
-    if (fits(victim, land)) return;
-  }
+  if (!canBeShoved(victim)) throw Error("not poundable"); // e.g. hit meanwhile
+  if (by.isMoving()) by.anim.startIdle({ force: true });
+  await glide(w, by, victim, gap, placedAt(by, victim, gap) ? 0 : poundConfig.glideSecs, signal);
+  const ry = by.rotation.y;
+  const turnOf = (p: Pound) => Math.abs(wrapAngle(ry + p.at.turn - victim.rotation.y));
+  const fitting = pounds.filter((p) => fits(victim, p, landingOf(by, victim, p, ry)));
+  return fitting.sort((a, b) => turnOf(a) - turnOf(b))[0] ?? null;
 }
 
-/** The way from them it stands to pound them, unit: their body fitting where it falls, the fewest near. Else `null` */
-function sideOf(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, at: PairAt, gap: number) {
-  const { x: vx, y: vy } = victim.point;
-  /** Its way now, from them */
-  const now = Math.atan2(by.point.y - vy, by.point.x - vx);
-  let best = null as null | { way: Geom.VectJson; crowd: number; off: number };
-  for (let i = 0; i < poundConfig.sides; i++) {
-    const off = (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * ((2 * Math.PI) / poundConfig.sides);
-    const way = { x: Math.cos(now + off), y: Math.sin(now + off) };
-    const stand = { x: vx + gap * way.x, y: vy + gap * way.y };
-    const near = w.npc.getClosestPoly(stand, 0.1);
-    if (near.success !== true || Math.hypot(near.position[0] - stand.x, near.position[2] - stand.y) > 0.05) continue;
-    const land = landingOf({ point: stand }, victim, at, ryToward(stand, victim.point));
-    if (!fits(victim, land)) continue;
-    const crowd = crowdNear(w, by, victim, stand, land.hips);
-    if (best === null || crowd < best.crowd || (crowd === best.crowd && Math.abs(off) < Math.abs(best.off)))
-      best = { way, crowd, off };
+/**
+ * Where to stand `gap` from them, away from the navmesh's edges near them, e.g. a wall.
+ * In the open, or with no navmesh there, `undefined`: from where it is
+ */
+function openSide(w: JshCli.WorldState, victim: JshCli.Npc, gap: number) {
+  const { edgeProbe, edgeWays } = poundConfig;
+  const { x, y } = victim.point;
+  let [ax, ay] = [0, 0];
+  for (let i = 0; i < edgeWays; i++) {
+    const [ux, uy] = [Math.cos((2 * Math.PI * i) / edgeWays), Math.sin((2 * Math.PI * i) / edgeWays)];
+    const at = { x: x + edgeProbe * ux, y: y + edgeProbe * uy };
+    const near = w.npc.getClosestPoly(at, 0.5);
+    const off = near.success === true ? Math.hypot(near.position[0] - at.x, near.position[2] - at.y) : edgeProbe;
+    [ax, ay] = [ax - ux * off, ay - uy * off];
   }
-  return best?.way ?? null;
+  const len = Math.hypot(ax, ay);
+  if (len < 1e-3) return undefined;
+  const stand = { x: x + (gap * ax) / len, y: y + (gap * ay) / len };
+  const near = w.npc.getClosestPoly(stand, 0.1);
+  return near.success === true && Math.hypot(near.position[0] - stand.x, near.position[2] - stand.y) < 0.05
+    ? stand
+    : undefined;
 }
 
-/** Where they lie once pounded by `by` standing at its point facing `ry`: the fall's start and facing, and their hips */
-function landingOf(by: { point: Geom.VectJson }, victim: JshCli.Npc, at: PairAt, ry: number) {
+/**
+ * Where they lie once pounded by `by` standing at its point facing `ry`: the fall's start and facing, and their hips.
+ * A mirrored pound lies mirrored
+ */
+function landingOf(by: { point: Geom.VectJson }, victim: JshCli.Npc, { at, flip }: Pound, ry: number) {
   const held = turned(by.point, at.x, at.z, ry);
   const vry = ry + at.turn;
   const k = npcScale * victim.widthScale;
   const { land, hips } = poundConfig;
   return {
-    from: turned(held, land.x * k, land.z * k, vry),
-    ry: vry + land.turn,
-    hips: turned(held, hips.x * k, hips.z * k, vry),
+    from: turned(held, land.x * k * flip, land.z * k, vry),
+    ry: vry + land.turn * flip,
+    hips: turned(held, hips.x * k * flip, hips.z * k, vry),
   };
 }
 
-/** How many others stand within `swingClear` of where it stands, or `landClear` of where they land */
-function crowdNear(
-  w: JshCli.WorldState,
-  by: JshCli.Npc,
-  victim: JshCli.Npc,
-  stand: Geom.VectJson,
-  hips: Geom.VectJson,
-) {
-  const { swingClear, landClear } = poundConfig;
-  return w.npc.near
-    .beside(victim.key, swingClear + 2)
-    .filter(({ npc }) => npc !== by && npc !== victim)
-    .filter(({ npc }) => distTo(npc.point, stand) < swingClear || distTo(npc.point, hips) < landClear).length;
+/** The pound and its mirror, each with where its victim rests — see `poundClips` */
+function poundsOf(by: JshCli.Npc): Pound[] {
+  return poundClips.flatMap((p) => {
+    const at = pairAtOf(by, p.clip);
+    return at === null ? [] : [{ ...p, at }];
+  });
 }
 
 /**
@@ -204,8 +207,8 @@ function keepClear(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, hip
 }
 
 /** Whether `victim` would lie there once pounded: walls, obstacles and corpses, not the living, who are moved off */
-function fits(victim: JshCli.Npc, land: { from: Geom.VectJson; ry: number }) {
-  return lieFits(victim, deathConfig.die.back, land.ry, land.from, false);
+function fits(victim: JshCli.Npc, { lie }: Pound, land: { from: Geom.VectJson; ry: number }) {
+  return lieFits(victim, lie, land.ry, land.from, false);
 }
 
 /** Whether a pounding leaves `npc` alive, decked: a robot, the helmeted or an SCP */
@@ -220,20 +223,26 @@ function turned(from: Geom.VectJson, x: number, z: number, ry: number) {
   return { x: from.x + x * c + z * s, y: from.y - x * s + z * c };
 }
 
-/** The facing of one at `from` looking at `to`, its ahead `-z` */
-function ryToward(from: Geom.VectJson, to: Geom.VectJson) {
-  return Math.atan2(-(to.x - from.x), -(to.y - from.y));
+/** `a` within `-π` to `π` */
+function wrapAngle(a: number) {
+  return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
 function distTo(a: Geom.VectJson, b: Geom.VectJson) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-const clip: JshCli.AnimationClipKey = "scp_1000_pound";
+/** The pound, and its mirror falling the other way, each with the fall they lie as — see `layDown` */
+const poundClips: { clip: JshCli.AnimationClipKey; lie: JshCli.AnimationClipKey; flip: 1 | -1 }[] = [
+  { clip: "scp_1000_pound", lie: "die_back", flip: 1 },
+  { clip: "scp_1000_pound_mirror", lie: "die_back_mirror", flip: -1 },
+];
 
 type PoundOpts = { npcKey: string; at: string; signal?: AbortSignal };
 /** Where the victim rests in its frame — see `pairAtOf` */
 type PairAt = NonNullable<ReturnType<typeof pairAtOf>>;
+/** One of `poundClips`, with where its victim rests */
+type Pound = (typeof poundClips)[number] & { at: PairAt };
 
 /** scp-1000's pounding: to their knees, across the floor, then in the chest — see `docs/scp-attacks.md` */
 const poundConfig = {
@@ -245,12 +254,13 @@ const poundConfig = {
   strikeSecs: 0.6,
   /** Seconds into it they lie still after its last blow: laid down there */
   landSecs: 2.4,
-  /** How many ways round them it considers coming from */
-  sides: 12,
-  /** Where they lie, knocked back across in front of it, in their own frame where held: `die_back`'s start, turned, in glTF units — see `layDown` */
-  land: { x: -0.75, z: 0.306, turn: Math.PI / 2 },
+  /** Metres round them it looks for the navmesh's edge, e.g. a wall, along each of `edgeWays` ways — see `openSide` */
+  edgeProbe: 0.6,
+  edgeWays: 8,
+  /** Where they lie, knocked straight back across in front of it, in their own frame where held: `die_back`'s start, in glTF units — see `layDown` */
+  land: { x: -0.306, z: -0.75, turn: 0 },
   /** Their hips once lying, in the same frame */
-  hips: { x: -0.234, z: 0.306 },
+  hips: { x: -0.306, z: -0.234 },
   /** Metres from it, and from where they land, that others are kept off */
   swingClear: 1,
   landClear: 0.9,
