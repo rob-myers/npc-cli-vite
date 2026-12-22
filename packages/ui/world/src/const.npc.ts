@@ -166,6 +166,8 @@ export const crawlConfig = {
   length: 1.65,
   /** Their body's lines may pass the navmesh's edge this far: it stops `wallOutset` short of walls, more round obstacles */
   lineSlack: 0.4,
+  /** Metres round a crawler's body another stands over it, so their feet lift */
+  overMargin: 0.35,
   /** `crawl_low_down` and `crawl_low_up` play this much slower than authored */
   pace: 0.65,
   /** Short behind this long, a crawler rises, so a moment's wobble never has them up and down */

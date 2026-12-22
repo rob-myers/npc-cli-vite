@@ -175,6 +175,10 @@ export class NpcAnimation {
     roomSecs: Number.POSITIVE_INFINITY,
     /** What their body's lines last found, for the low npcs overlay */
     tested: null as null | BodyTest,
+    /** Their body flat on the floor, measured as they settle and placed where they are, for walkers to step over */
+    body: null as null | CorpseBody,
+    /** Who stands over their body, so lifts their feet — see `tickOverBody` */
+    over: new Set<string>(),
     /** Going down or rising in place, seconds into its clip — see `setCrawl` */
     transition: null as null | CrawlTransition,
   };

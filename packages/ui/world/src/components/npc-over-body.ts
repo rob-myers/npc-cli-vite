@@ -49,7 +49,7 @@ export function removeCorpseCollider(anim: NpcAnimation) {
 
 /** Their body as they lie still, a fall's or not, e.g. shoved into a portal */
 function lyingOf(anim: NpcAnimation) {
-  return anim.fall?.body ?? anim.lying ?? undefined;
+  return anim.fall?.body ?? anim.lying ?? anim.crawl.body ?? undefined;
 }
 
 /** Lifts them onto the corpses under them at once, e.g. a sensor made round them, so they stand on it whilst paused */
@@ -246,6 +246,7 @@ function footLift(o: OverBody, anim: NpcAnimation, i: number, forward: THREE.Vec
   const bodies = tmpUnder[0]?.body ?? null;
   if (
     anim.moving !== true &&
+    underMoves === false &&
     last.bodies === bodies &&
     last.count === tmpUnder.length &&
     last.at.distanceToSquared(points[1]) < stillWithin
@@ -330,14 +331,21 @@ const stillWithin = 0.01 ** 2;
 /** The corpses under them this tick */
 /** The bodies under them this tick: a corpse's, with who lies there, or an item's — see `fillUnder` */
 const tmpUnder: { body: CorpseBody; corpse: null | NpcAnimation }[] = [];
+/** Whether a body under them this tick moves, a crawler's, so a still foot's last sample may not be reused */
+let underMoves = false;
 
 /** Fills `tmpUnder` with the bodies they are over: corpses, then items */
 function fillUnder(o: OverBody, anim: NpcAnimation) {
   tmpUnder.length = 0;
+  underMoves = false;
   for (const key of o.on) {
     const corpse = anim.w.npc.npc[key]?.anim;
     const body = corpse === undefined ? undefined : lyingOf(corpse);
-    if (corpse !== undefined && body?.parts !== undefined) tmpUnder.push({ body, corpse }); // no `parts` on a body from before hmr
+    if (corpse === undefined || body?.parts === undefined) continue; // no `parts` on a body from before hmr
+    // a crawler is never jolted, and may crawl on under a still foot
+    const crawler = body === corpse.crawl.body;
+    if (crawler) underMoves ||= corpse.moving;
+    tmpUnder.push({ body, corpse: crawler ? null : corpse });
   }
   for (const key of o.items) {
     const body = anim.w.decor.itemBodies?.get(key);

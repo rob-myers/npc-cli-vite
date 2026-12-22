@@ -1,8 +1,10 @@
 import { deltaAngle } from "maath/misc";
 import { raycast } from "navcat";
+import * as THREE from "three/webgpu";
 import { crawlConfig, npcShadowRadius } from "../const.npc";
-import { bodyCrosses } from "../service/corpse-body";
+import { bodyCrosses, bodyOf, toBody } from "../service/corpse-body";
 import type { Npc } from "./npc";
+import { markDoorways } from "./npc-over-body";
 
 /**
  * Their body's capsule on the floor about `at`, their position: its middle, and half its straight length past the
@@ -124,6 +126,15 @@ function linesTowards(npc: Npc): readonly LineName[] {
   return names;
 }
 
+/** Lets go of their crawling body: no one stands over it */
+function releaseCrawlBody(npc: Npc) {
+  const { crawl } = npc.anim;
+  for (const key of crawl.over) npc.w.npc.npc[key]?.anim.overBody?.on.delete(npc.key);
+  crawl.over.clear();
+  if (crawl.body != null) markDoorways(npc.anim, null);
+  crawl.body = null;
+}
+
 /** Whether anyone stands where their body lies, or would going down, from their hands back to their feet */
 export function someoneOnBody(npc: Npc) {
   const [bx, bz] = [Math.sin(npc.rotation.y), Math.cos(npc.rotation.y)];
@@ -135,6 +146,38 @@ export function someoneOnBody(npc: Npc) {
     if (along < -headAhead || along > npc.crawlLength - headAhead) return false;
     return Math.abs(dx * bz - dz * bx) < npc.agentRadius + other.agentRadius;
   });
+}
+
+/** Their body flat on the floor, placed where they are, and who stands over it. Else let go — see `tickOverBody` */
+function syncCrawlBody(npc: Npc) {
+  const { crawl } = npc.anim;
+  crawl.over ??= new Set(); // none from before hmr
+  if (npc.anim.crawling === false || crawl.transition !== null) return releaseCrawlBody(npc);
+  if (crawl.body == null) {
+    // measured once settled flat, as the mixer has just posed them
+    if (crawlWeight(npc) < 0.99) return;
+    crawl.body = bodyOf(npc); // a raised head no higher than the rest, as a corpse's
+    if (crawl.body === null) return;
+    markDoorways(npc.anim, crawl.body); // a door never shuts on them, marked again as they crawl
+  }
+  const { body } = crawl;
+  body.x = npc.position.x;
+  body.z = npc.position.z;
+  body.ry = npc.rotation.y;
+  const { min, max } = body.box;
+  const m = crawlConfig.overMargin;
+  tmpOver.clear();
+  for (const other of npc.w.npc.near.inReach(npc.key, 0)) {
+    if (other.anim.crawling === true || other.anim.overBody == null) continue;
+    const at = toBody(other.position.x - body.x, other.position.z - body.z, body.ry, tmpAt);
+    if (at.x < min.x - m || at.x > max.x + m || at.y < min.y - m || at.y > max.y + m) continue;
+    tmpOver.add(other.key);
+    other.anim.overBody.on.add(npc.key);
+  }
+  for (const key of crawl.over) if (tmpOver.has(key) === false) npc.w.npc.npc[key]?.anim.overBody?.on.delete(npc.key);
+  const last = crawl.over;
+  crawl.over = tmpOver;
+  tmpOver = last;
 }
 
 /** Their body's lines the way they crawl, else all before going down, and whether a corpse lies under them */
@@ -154,9 +197,10 @@ function testBody(npc: Npc): BodyTest {
 export function tickCrawlMode(npc: Npc, delta: number) {
   const { anim } = npc;
   const { crawl } = anim;
+  syncCrawlBody(npc);
   const transition = crawl.transition;
   if (transition !== null) {
-    // stepped into early on, they come back up. Further down, they carry on
+    // stepped into early on, they come back up. Further down, walkers step over them once flat
     const early = transition.elapsed < npc.clips.crawl_low_down.duration * crawlConfig.abortBefore;
     if (transition.key === "crawl_low_down" && early && someoneOnBody(npc)) return anim.abortCrawlDown();
     transition.elapsed += delta * (transition.pace ?? 1);
@@ -170,6 +214,10 @@ export function tickCrawlMode(npc: Npc, delta: number) {
   const still = anim.crawling === true && anim.moving === false; // lying still, nothing new to test
   if (still === false && crawl.roomSecs >= crawlConfig.checkSecs) {
     [crawl.room, crawl.roomSecs] = [hasRoom(npc), 0];
+    if (crawl.body != null) {
+      crawl.body = bodyOf(npc) ?? crawl.body; // their limbs as they now crawl
+      markDoorways(anim, crawl.body); // a door never shuts on them
+    }
   }
   const settled = turning(npc) === false && crawl.room !== false; // an aim, e.g. a strafe's, never turns a crawler
   const steady = crawl.steadySecs ?? 0;
@@ -215,3 +263,7 @@ const allLines = ["back", "left", "right", "ahead"] as const;
 
 /** Slower than this along a way, m/s, they are not crawling that way */
 const movingAtLeast = 0.05;
+
+/** Who stood over a crawler's body this tick, swapped with their last */
+let tmpOver = new Set<string>();
+const tmpAt = new THREE.Vector2();
