@@ -576,7 +576,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
         <Picker
           value={lownessOf(npc.anim)}
           options={[...lownesses]}
-          title="stand or crouch"
+          title="stand, crouch or crawl"
           className="pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white"
           popupClassName="font-mono"
           onChange={(next) => {
@@ -1041,17 +1041,20 @@ export type State = {
   touch(...menuKeys: string[]): void;
 };
 
-/** How low they are, as the menu's picker shows it */
+/** How low they are, as the menu's picker shows it: crawling once they want to */
 function lownessOf(anim: Npc["anim"]): Lowness {
+  if (anim.crawling === true || anim.crawl.pending === true) return "crawl";
   return lownesses[anim.crouchLevel];
 }
 
 /** Sets how low they are */
 function setLowness(anim: Npc["anim"], next: Lowness) {
+  if (next === "crawl") return anim.setCrawlPending(true);
+  anim.setCrawlPending(false);
   anim.requestCrouch(lownesses.indexOf(next) as 0 | 1 | 2);
 }
 
-const lownesses = ["stand", "half", "crouch"] as const;
+const lownesses = ["stand", "half", "crouch", "crawl"] as const;
 type Lowness = (typeof lownesses)[number];
 
 /** The clip keys of an npc's set, sorted, kept until the set changes */
