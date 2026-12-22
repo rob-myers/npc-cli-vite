@@ -9,7 +9,7 @@ up again. The ONLY doc for it. The shot that kills them is in `docs/combat.md`.
 | --- | --- |
 | `ui/world/src/components/npc-fall.ts` | falling over and getting up, for the dead and the knocked down alike: fitting a fall (`fitDeath`, `fallOf`), staggering (`withDeath`), making way (`inTheWay`), falling and lying (`startFall`, `tickFall`, `rebindFall`), getting up (`startRise`, `finishRise`, `tickSettle`) |
 | `ui/world/src/components/lie-floor.ts` | where a body may lie: floor in their room, an open doorway or the room beyond, clear of obstacles (`lieRoom`, `nearBlockers`, `hullBlocker`) |
-| `ui/world/src/components/Falls.tsx` | the **falls** overlay, and `w.debug.falls.fit` |
+| `ui/world/src/components/Falls.tsx` | the **low npcs** overlay, and `w.debug.falls.fit` |
 | `ui/world/src/components/npc-death.ts` | the dead restored, e.g. from a save (`restoreDead`) |
 | `ui/world/src/components/npc-animation.ts` | `setHurt`, which starts a death or a get-up, `holdStill`, and the state: `fall` (`fall.rising` whilst getting up), `settle`, `staggering` |
 | `ui/world/src/service/corpse-body.ts` | a corpse's body: its hull and sensor (`addCorpseCollider`, `postCorpseCollider`), `bodyCrosses`, `upRamp` |
@@ -153,7 +153,7 @@ A fall must fit (`fitDeath`).
   corpse body to step over.
 - **Shot together.** A shot's fall is reserved where it will lie as soon as it is worked out (`anim.landing`), before
   it begins. So others felled by the same shot, e.g. a shotgun's spread, fall clear of it.
-- **Seen.** The **falls** overlay (World menu, debug, **overlay**) draws each lying body's hull, and a fall's three
+- **Seen.** The **low npcs** overlay (World menu, debug, **overlay**) draws each lying body's hull, and a fall's three
   fitted bodies dashed, each at its height. `w.debug.falls.fit(npcKey, dir)` gives the fall a shot would take.
 - **Making way.** Whoever living stands where a body will lie steps out of its strip, quickly, to the nearer side
   (`anim.inTheWay`, `w.e.makeWayFor`), far enough that it passes beside them, the player too. Those by the same doors count

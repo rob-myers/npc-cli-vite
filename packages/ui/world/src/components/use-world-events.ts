@@ -1221,6 +1221,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.guns?.onTick();
         w.shields?.onTick();
         w.portals?.onTick();
+        w.debug?.falls?.onTick();
         w.player?.aimAtPointer();
         w.player?.syncRun();
         for (const tick of state.keyedTick.values()) tick(w);

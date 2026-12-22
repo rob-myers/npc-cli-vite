@@ -4,28 +4,19 @@ import { crawlConfig } from "../const.npc";
 import { bodyCrosses } from "../service/corpse-body";
 import type { Npc } from "./npc";
 
-/** Whether the navmesh is under their body: the lines the way they crawl, else all before going down */
-function bodyClear(npc: Npc) {
-  if (npc.anim.crawling === false) return bodyLines(npc, allLines).every((line) => line[1]?.clear === true);
-  const lead = npc.anim.speed * crawlConfig.checkSecs;
-  return bodyLines(npc, linesTowards(npc), lead).every((line) => line[1]?.clear === true);
-}
-
 /**
  * A line from their head, behind them if `length` is positive and `side` to their right, that their body must have
- * navmesh under: where it starts, where it aims, where the navmesh stops it, and whether that is near enough. `null` off the navmesh
+ * navmesh under: how far along it the navmesh goes, as `t`, and whether that is near enough
  */
 function bodyLine(npc: Npc, length: number, side = 0) {
   const { nodeRef } = npc;
-  if (nodeRef === null) return null;
+  if (nodeRef === null) return { length, side, t: 0, clear: false }; // off the navmesh
   const [bx, bz] = [Math.sin(npc.rotation.y), Math.cos(npc.rotation.y)];
   const { x, z } = npc.position;
   const [tx, tz] = [x + bx * length + bz * side, z + bz * length - bx * side];
   // stopped by the first edge, never sliding round a hole as `moveAlongSurface` does
   const t = Math.min(1, raycast(npc.w.nav.navMesh, nodeRef, [x, 0, z], [tx, 0, tz], npc.queryFilter).t);
-  const [sx, sz] = [x + (tx - x) * t, z + (tz - z) * t];
-  const clear = Math.hypot(sx - tx, sz - tz) <= crawlConfig.lineSlack;
-  return { from: { x, y: z }, to: { x: tx, y: tz }, at: { x: sx, y: sz }, clear };
+  return { length, side, t, clear: (1 - t) * Math.hypot(length, side) <= crawlConfig.lineSlack };
 }
 
 /**
@@ -41,7 +32,7 @@ function bodyLines(npc: Npc, names: readonly LineName[], lead = 0) {
     right: [back, feetSide + lead],
     ahead: [-headAhead - lead, 0],
   };
-  return names.map((name) => [name, bodyLine(npc, ...spec[name])] as const);
+  return names.map((name): BodyLineTest => ({ name, ...bodyLine(npc, ...spec[name]) }));
 }
 
 /** The strip their body covers crawling, from their hands back, less `corpseGap` all round */
@@ -61,9 +52,23 @@ function corpseUnder(npc: Npc) {
   });
 }
 
+/** DEV: their body's lines as last tested, placed where they are now, and the corpse strip. Casts nothing */
+export function crawlChecks(npc: Npc) {
+  const [bx, bz] = [Math.sin(npc.rotation.y), Math.cos(npc.rotation.y)];
+  const { x, z } = npc.position;
+  const { tested } = npc.anim.crawl;
+  const lines = (tested?.lines ?? []).map(({ name, length, side, t, clear }) => {
+    const [tx, tz] = [x + bx * length + bz * side, z + bz * length - bx * side];
+    return { name, from: { x, y: z }, to: { x: tx, y: tz }, t, clear };
+  });
+  return { lines, strip: { ...corpseStrip(npc), crossed: tested?.corpse === true } };
+}
+
 /** Whether the navmesh is under their body and no corpse: the lines the way they crawl, else all before going down */
 export function hasRoom(npc: Npc) {
-  return bodyClear(npc) && corpseUnder(npc) === false;
+  const tested = testBody(npc);
+  npc.anim.crawl.tested = tested; // kept for the low npcs overlay
+  return tested.corpse === false && tested.lines.every((line) => line.clear);
 }
 
 /** The lines on the side they crawl towards, by their velocity against their facing */
@@ -90,6 +95,16 @@ export function someoneOnBody(npc: Npc) {
     if (along < -headAhead || along > npc.crawlLength - headAhead) return false;
     return Math.abs(dx * bz - dz * bx) < npc.agentRadius + other.agentRadius;
   });
+}
+
+/** Their body's lines the way they crawl, else all before going down, and whether a corpse lies under them */
+function testBody(npc: Npc): BodyTest {
+  const lines =
+    npc.anim.crawling === true
+      ? bodyLines(npc, linesTowards(npc), npc.anim.speed * crawlConfig.checkSecs)
+      : bodyLines(npc, allLines);
+  // a corpse is looked for once the navmesh is clear
+  return { lines, corpse: lines.every((line) => line.clear) && corpseUnder(npc) };
 }
 
 /**
@@ -137,6 +152,12 @@ function turning(npc: Npc) {
 }
 
 type LineName = "back" | "left" | "right" | "ahead";
+
+/** One of their body's lines as tested: its aim from their head, and how far along it the navmesh went */
+type BodyLineTest = { name: LineName; length: number; side: number; t: number; clear: boolean };
+
+/** Their body's lines as last tested, and whether a corpse lay under them */
+export type BodyTest = { lines: BodyLineTest[]; corpse: boolean };
 
 const allLines = ["back", "left", "right", "ahead"] as const;
 

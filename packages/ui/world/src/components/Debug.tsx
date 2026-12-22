@@ -237,7 +237,7 @@ export function Debug() {
           arrow = 0,
           startDisc = discRadius,
           ring = false,
-        } of state.polylines.values()) {
+        } of [...state.polylines.values()].sort((a, b) => raisedOf(a) - raisedOf(b))) {
           const ps = points.slice(0, Math.floor((maxPolylineInstances - offset + 1) / 2));
           if (ps.length === 0) continue;
           tmpColor.set(color);
@@ -553,6 +553,11 @@ function writeArrowInstance(inst: THREE.InstancedMesh, i: number, p: PolylinePoi
   const d = Math.hypot(x2 - x1, z2 - z1) || 1;
   const [nx, nz] = [(x2 - x1) / d, (z2 - z1) / d];
   writeSegmentInstance(inst, i, [x2 - nx * length, z2 - nz * length, y], [x2, z2, y], length * arrowAspect);
+}
+
+/** `1` if any point of `polyline` has a height, else `0`: those on the floor are drawn first, raised ones over them */
+function raisedOf(polyline: Polyline) {
+  return polyline.points.some((p) => p.length === 3) ? 1 : 0;
 }
 
 /** A thin quad from `p` to `q`, `width` across and centred on it, level with the floor: sloped when their heights differ */

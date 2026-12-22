@@ -48,6 +48,7 @@ import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { type Grasp, hitDowned, landDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
 import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
+import type { BodyTest } from "./npc-crawl";
 import { hasRoom, someoneOnBody } from "./npc-crawl";
 import { restoreDead } from "./npc-death";
 import {
@@ -172,6 +173,8 @@ export class NpcAnimation {
     /** Whether their body had navmesh under it when last tested, and seconds since */
     room: true,
     roomSecs: Number.POSITIVE_INFINITY,
+    /** What their body's lines last found, for the low npcs overlay */
+    tested: null as null | BodyTest,
     /** Going down or rising in place, seconds into its clip — see `setCrawl` */
     transition: null as null | CrawlTransition,
   };
