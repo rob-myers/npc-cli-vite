@@ -191,12 +191,17 @@ export function lowerHead(npc: Npc) {
   return true;
 }
 
-/** Measures their crawling body again as their head arrives fully down or up, as `tickHead` has just left it */
+/**
+ * Measures their crawling body again as their head starts down, and arrives fully down or up, as `tickHead` has just
+ * left it. Lowering, the head is stood on as high as it is, as walkers already step over it
+ */
 export function measureDipped(anim: NpcAnimation, was: number) {
   const { crawl } = anim;
   const { dip } = crawl;
-  if (dip === was || (dip !== 0 && dip !== 1) || anim.crawling === false || crawl.transition !== null) return;
-  const body = bodyOf(anim.npc, dip === 0); // a lowered head is stood on as high as it is
+  const starting = was === 0 && dip > 0;
+  if (dip === was || (starting === false && dip !== 0 && dip !== 1)) return;
+  if (anim.crawling === false || crawl.transition !== null) return;
+  const body = bodyOf(anim.npc, dip === 0);
   if (body !== null) crawl.body = body;
 }
 

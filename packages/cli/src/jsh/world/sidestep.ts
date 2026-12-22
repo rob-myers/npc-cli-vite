@@ -1,6 +1,7 @@
 /// <reference path="./worker/jsh-worker.d.ts" />
 
 import { type ThemeName, themeApi } from "@npc-cli/theme";
+import { lowerHead } from "@npc-cli/ui__world/actions";
 import { listOf, warn } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
@@ -9,7 +10,7 @@ import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
 import { addProtocol, removeProtocol } from "./protocols";
-import { bendVia, cornerPast, lengthOf, radiusOf } from "./redirect";
+import { bendVia, bodyOf, cornerPast, crawls, lengthOf } from "./redirect";
 import {
   type SidestepBack,
   type SidestepBend,
@@ -272,7 +273,10 @@ function watchWalkers(w: JshCli.WorldState) {
       if (why === null) {
         look.noteAsked(npc.key, walker.key, now);
         makeWay(w, npc, walker, s, { cause: "held up", skipSettle: true });
-      } else skip(w, s, npc, walker, why, seg);
+      } else {
+        if (why === "crawling") lowerHead(npc); // walked over, head and all
+        skip(w, s, npc, walker, why, seg);
+      }
     }
     for (const npcKey of s.skipped.keys()) if (near.has(npcKey) === false) s.skipped.delete(npcKey);
     const debugging = w.e.keyedListener.has(debugKey);
@@ -413,6 +417,7 @@ function whyNot(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle =
   if (hurt !== null && hurt.key !== "pacified" && dragged === false) return "hurt";
   if (npc.isMoving() && returning === false) return "moving";
   if ((npc.isLooking() && s.brushing.has(npc.key) === false) || npc.isFading()) return "busy";
+  if (crawls(npc)) return "crawling"; // walked over, so never asked to make way
   if (npc.isNotStanding()) return "not standing";
   if (npc.anim.attack.targetedBy != null) return "attacked"; // manners, not attacks
   // neither a return's moves nor the pause between them hold them, nor a paused move: they stopped to give way
@@ -890,8 +895,9 @@ function bendPast(
   npc: JshCli.Npc,
   now: number,
 ) {
+  if (crawls(walker)) return false; // a crawler never bends round others
   const { pass, longer } = choicesFor(s, walker.key).bendTune;
-  const corner = cornerPast(walker, pathOf(walker), npc.point, radiusOf(npc), {
+  const corner = cornerPast(walker, pathOf(walker), bodyOf(npc), {
     pass,
     detour: longer,
   });

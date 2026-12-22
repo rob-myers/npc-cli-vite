@@ -1,5 +1,5 @@
 import type { Polyline } from "@npc-cli/ui__world";
-import { straighten } from "@npc-cli/ui__world/actions";
+import { lowerHead, straighten } from "@npc-cli/ui__world/actions";
 import { agentConfig } from "@npc-cli/ui__world/const.npc";
 import { listOf } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
@@ -8,7 +8,7 @@ import { sharedFolder } from "../../shell/session";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { addProtocol, removeProtocol } from "./protocols";
-import { bendVia, cornerPast, lengthOf, radiusOf, unit } from "./redirect";
+import { bendVia, bodyOf, cornerPast, crawls, lengthOf, radiusOf, unit } from "./redirect";
 import {
   type HeadOnAct,
   type RedirectAct,
@@ -207,11 +207,13 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
   for (const [npcKey, pause] of s.paused) endPause(w, s, npcKey, pause, now, going);
   redirectPast(w, s); // before `slow` marks a follower acted
   slowFollowers(w, s);
+  lowerCrawlers(s);
   const r = settings.headOn;
   if (r.act !== "yield") return;
   for (const x of s.now) {
     const seen = s.seen.get(x.key);
     if (x.kind !== "head-on" || x.yielder === undefined || seen === undefined || seen.acted) continue;
+    if (x.npcs.some((n) => n.anim.crawl.lowered != null)) continue; // walked over, so no one yields
     if (seen.redirect === "asking") continue; // a redirect may yet take it
     if ((x.inSecs ?? 0) > r.within) continue; // seen coming, not yet near
     seen.acted = true; // once an episode
@@ -221,7 +223,7 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
     const canStop = (n: JshCli.Npc) => n.anim.speed / agentConfig.maxAcceleration.idle <= (x.inSecs ?? 0);
     const [chosen, rest] = [x.yielder, x.npcs.find((n) => n !== x.yielder)];
     // the other yields in their place if only they can stop in time, unless attacking. Neither can, the one chosen still brakes
-    const swap = rest !== undefined && canStop(chosen) === false && canStop(rest) && !attacking(rest);
+    const swap = rest !== undefined && canStop(chosen) === false && canStop(rest) && !attacking(rest) && !crawls(rest);
     const [yielder, other] = swap ? [rest, chosen] : [chosen, rest];
     if (other === undefined || s.paused.has(yielder.key)) continue;
     // one about to stop, or stepping aside, is passed, not yielded to: the crowd's avoidance suffices, else a redirect
@@ -242,6 +244,20 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
     });
     seen.actedAt = now;
     say(s, `${ansi.Orange}${yielder.key} yields${ansi.Reset} to ${other.key}, meeting in ${x.inSecs?.toFixed(1)}s`);
+  }
+}
+
+/** A crawler met head-on or in a jam lowers their head, so the other walks over them — see `lowerHead` */
+function lowerCrawlers(s: Separate) {
+  for (const x of s.now) {
+    if (x.kind !== "head-on" && x.kind !== "jam") continue;
+    for (const npc of x.npcs) {
+      if (crawls(npc) === false) continue;
+      const was = npc.anim.crawl.lowered;
+      const for_ = x.npcs.filter((n) => n !== npc).map((n) => n.key);
+      if (lowerHead(npc) && was == null)
+        say(s, `${ansi.Orange}${npc.key} lowers their head${ansi.Reset} for ${for_.join("/")}`);
+    }
   }
 }
 
@@ -268,13 +284,15 @@ function redirectPast(w: JshCli.WorldState, s: Separate) {
       seen.redirect = "refused";
       say(s, `${ansi.Orange}${walker.key} not redirected${ansi.Reset} past ${other.key}: ${why}`);
     };
-    if (byWasd(w, walker)) continue;
+    if (byWasd(w, walker) || crawls(walker)) continue; // a crawler never bends
     if (x.inSecs !== undefined && x.inSecs < r.soonest) {
       refuse(`meeting in ${x.inSecs.toFixed(1)}s`);
       continue;
     }
     const stop = routeOf(other).at(-1);
-    const corner = stop === undefined ? "no route" : cornerPast(walker, routeOf(walker), stop, radiusOf(other), r);
+    /** Where they stop: at rest all along their body, a crawler's */
+    const body = other.isMoving() === false ? bodyOf(other) : stop && { a: stop, b: stop, radius: radiusOf(other) };
+    const corner = body === undefined ? "no route" : cornerPast(walker, routeOf(walker), body, r);
     if (typeof corner === "string") {
       refuse(corner);
       continue;
@@ -358,7 +376,8 @@ function slowFollowers(w: JshCli.WorldState, s: Separate) {
   for (const x of behind) {
     const [follower, leader] = x.npcs;
     const mutual = behind.some((y) => y.npcs[0] === leader && y.npcs[1] === follower);
-    if (byWasd(w, follower) || attacking(follower) || (mutual && whoYields(w, follower, leader) !== follower)) continue;
+    if (byWasd(w, follower) || attacking(follower) || crawls(follower)) continue;
+    if (mutual && whoYields(w, follower, leader) !== follower) continue;
     const share = Math.max(0, Math.min(1, (x.gap ?? 0) / settings.watch.closeGap));
     targets.set(follower.key, r.least + (1 - r.least) * share);
     const seen = s.seen.get(x.key);
@@ -552,6 +571,8 @@ function speedOf(npc: JshCli.Npc) {
 
 /** As `settings.headOn.who` says, but never a player walking by wasd, whose walks never arrive so cannot pause, nor an attacker */
 function whoYields(w: JshCli.WorldState, a: JshCli.Npc, b: JshCli.Npc) {
+  if (crawls(a)) return b; // a crawler never yields
+  if (crawls(b)) return a;
   if (byWasd(w, a) || attacking(a)) return b;
   if (byWasd(w, b) || attacking(b)) return a;
   const [da, db] = [a.distanceTo(a.last.dst), b.distanceTo(b.last.dst)];

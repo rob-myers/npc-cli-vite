@@ -253,6 +253,18 @@ export class Npc {
     return this.anim.getLookY();
   }
 
+  /** Crawling, the segment their body's capsule runs along on the floor, head end then tail end: else `null` */
+  get crawlSpan(): null | [Geom.VectJson, Geom.VectJson] {
+    if (this.anim.crawling === false) return null;
+    const [bx, bz] = [Math.sin(this.rotation.y), Math.cos(this.rotation.y)];
+    const [{ x, z }, r] = [this.position, this.agentRadius];
+    const [ahead, behind] = [crawlConfig.headAhead - r, this.crawlLength - crawlConfig.headAhead - r];
+    return [
+      { x: x - bx * ahead, y: z - bz * ahead },
+      { x: x + bx * behind, y: z + bz * behind },
+    ];
+  }
+
   /** Metres their body reaches crawling: their skin's `crawlLength` meta, else `crawlConfig.length` */
   get crawlLength(): number {
     const length = this.w.npc.getSkinMeta(this.skinKey ?? "").crawlLength;

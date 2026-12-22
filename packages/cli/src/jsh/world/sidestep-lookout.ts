@@ -1,6 +1,7 @@
-import { straighten } from "@npc-cli/ui__world/actions";
+import { lowerHead, straighten } from "@npc-cli/ui__world/actions";
 import { geomService } from "@npc-cli/util/geom-service";
 import { ansi } from "../../shell/const";
+import { bodyOf, bodyOffPath, crawls } from "./redirect";
 import { getRoomDoorKeys } from "./worker.main";
 
 /**
@@ -69,8 +70,12 @@ export class SidestepLookout {
         const eta = Math.max(0, between - agent.radius - (npc.agent?.radius ?? 0)) / Math.max(speed, c.headingMin);
         // a wounded one straightens for whoever is on course for them, soon, free to make way or not
         const radii = agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin;
-        if (npc.anim.wounded && eta <= c.anticipateSecs && offPath(npc.point, path) <= radii)
-          straighten(npc, eta + c.straightenSecs);
+        /** How near their body, a crawler's all along it, comes to the walker's path */
+        const off = bodyOffPath(bodyOf(npc), path);
+        if (npc.anim.wounded && eta <= c.anticipateSecs && off <= radii) straighten(npc, eta + c.straightenSecs);
+        // an idle crawler whose head is on their way soon lowers it, so they walk over them — see `lowerHead`
+        if (crawls(npc) && npc.isMoving() === false && eta <= c.anticipateSecs && offPath(npc.point, path) <= radii)
+          lowerHead(npc);
         // 5. free, and not yet asked this approach. Hemmed in by another idle npc, they need not have settled
         const hem = hemmed(w, by, npc, path);
         if (this.asked.get(npc.key)?.walker === key || isFree(npc, hem) !== null) {
@@ -78,7 +83,7 @@ export class SidestepLookout {
           continue;
         }
         // 6. on course: the walker's body would meet theirs
-        if (offPath(npc.point, path) > radii) {
+        if (off > radii) {
           this.note(npc.key, "failed-course");
           continue;
         }
@@ -149,7 +154,7 @@ export class SidestepLookout {
         const [dx, dy, pair] = [npc.position.x - by.position.x, npc.position.z - by.position.z, `${npc.key} ${key}`];
         if (npc.isMoving() || Math.hypot(dx, dy) > ahead || heading.x * dx + heading.y * dy <= 0) continue;
         if (this.bent.has(pair) || this.asked.get(npc.key)?.walker === key) continue;
-        if (offPath(npc.point, path) > by.agent.radius + (npc.agent?.radius ?? 0) + pass || isFree(npc) !== null)
+        if (bodyOffPath(bodyOf(npc), path) > by.agent.radius + (npc.agent?.radius ?? 0) + pass || isFree(npc) !== null)
           continue;
         this.bent.set(pair, key);
         yield { walker: by, npc };
