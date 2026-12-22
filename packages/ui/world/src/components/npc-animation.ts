@@ -9,6 +9,7 @@ import {
   agentConfig,
   bladeConfig,
   breathConfig,
+  crawlConfig,
   deathConfig,
   defaultBreathTune,
   defaultFadeSecs,
@@ -47,6 +48,7 @@ import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import { type Grasp, hitDowned, landDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
 import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
+import { hasRoom } from "./npc-crawl";
 import { restoreDead } from "./npc-death";
 import {
   deadPoseOf,
@@ -160,6 +162,18 @@ export class NpcAnimation {
     top: { walk: strafeSpeed.walk, run: strafeSpeed.run_ahead },
     /** `walkNear` for this heading */
     walkNear: npcConfig.dist.walkNear as number,
+  };
+  /** Crawling on their belly, or about to — see `setCrawl`, and `tickCrawlMode` in `npc-crawl` */
+  crawl = {
+    /** Wanting to crawl, e.g. jsh `pose rob as:crawl` or the player's long `c`, until they rise — see `setCrawlPending` */
+    pending: false,
+    /** Seconds settled, else unsettled as negative */
+    steadySecs: 0,
+    /** Whether their body had navmesh under it when last tested, and seconds since */
+    room: true,
+    roomSecs: Number.POSITIVE_INFINITY,
+    /** Going down or rising in place, seconds into its clip — see `setCrawl` */
+    transition: null as null | CrawlTransition,
   };
   /** Seconds the gait on show has been on, against `agentConfig.gait.minSecs` */
   gaitSecs = 0;
@@ -375,9 +389,19 @@ export class NpcAnimation {
     return this.wounded ? "wounded" : "normal";
   }
 
-  /** Crouched at all, half or full */
+  /** Crouched at all, half or full, or crawling: never in a stood clip, e.g. a long look's shuffle */
   get crouched() {
-    return this.crouchLevel > 0;
+    return this.crouchLevel > 0 || this.crawling === true;
+  }
+
+  /** On their belly, resting in `crawl_low` */
+  get crawling() {
+    return clipKeyOf(this.idleClip) === "crawl_low";
+  }
+
+  /** Crawling, or going down or up: nothing turns them */
+  get inCrawl() {
+    return this.crawling === true || this.crawl.transition != null;
   }
 
   /** Put down, alive: sinking, or held in a clip until released, e.g. `pacified` or `collapsed` */
@@ -398,6 +422,7 @@ export class NpcAnimation {
 
   /** The four directional gaits a strafe blends: a short move's, else by how low they crouch, else running or walking as `pose` shows */
   get gaitKeys() {
+    if (this.crawling === true) return crawlLowStrafeKeys;
     if (this.shuffling === true && this.crouchLevel === 0) return shuffleStepClipKeys;
     // half crouched, long strides, unless a sneak: a shuffle's, or a move's that asked
     if (this.crouchLevel === 1 && this.sneak === false && this.shuffling === false) return halfCrouchStrideClipKeys;
@@ -721,7 +746,7 @@ export class NpcAnimation {
 
   /** Their seat is under a table: marked `meta.underTable` */
   isUnderTable() {
-    const decorKey = this.w.npc.npcToDoable[this.npc.key];
+    const decorKey = this.npc.doing;
     return decorKey != null && this.w.decor.byKey[decorKey]?.meta.underTable === true;
   }
 
@@ -761,6 +786,7 @@ export class NpcAnimation {
    * `npc.resolve.look` on landing — setting off at `fromRate`, a superseded look's, rather than restarting
    */
   lookAt(target: number, minMs: number, rate = 1, fromRate = 0) {
+    if (this.crawling === true) this.setCrawl(false); // never turned whilst down: a look raises them
     const start = this.npc.rotation.y;
     const diff = deltaAngle(start, target);
     const arc = Math.abs(diff);
@@ -928,6 +954,24 @@ export class NpcAnimation {
    * Dead as restored, e.g. from a save, held at the end of `clip` — see `npc-death`.
    * By default sat or lain as their idle is, else fallen either way
    */
+  /**
+   * Crouch to `level`, or stand back up into the default idle with `0`. Only from standing, never sat or lain.
+   * `snap`: at once, e.g. as restored
+   */
+  requestCrouch(level: CrouchLevel, snap = false) {
+    if (level === 0) this.setCrawlPending(false); // standing up ends any crawl, rising first
+    if (this.crawling === true) return; // flat, a crouch asked of them is ignored: they rise by `setCrawl` alone
+    if (level === 0 && woundCrouches(this)) level = 1; // they stay crouched
+    if (level === this.crouchLevel) return;
+    if (level > 0 && (this.posture !== "stand" || this.npc.doing !== null)) return;
+    this.idleClip = this.npc.clips[crouchIdleKeys[level]];
+    if (this.crawl.transition != null) return; // `crawl_low_up` ends into it
+    if (this.moving === false) return this.setPose(this.restKey, { fade: snap ? 0 : undefined });
+    this.showGait(); // mid-move, the other gaits
+    this.syncMaxSpeed();
+    this.w.events.next({ key: "npc-posed", npcKey: this.npc.key }); // their pose is still the gait
+  }
+
   restoreDead(clip?: AnimationClipKey) {
     if (this.stance.held === true) letGo(this.stance); // a hold from standing would sink them through the floor
     const fall = deathConfig.die[Math.random() < 0.5 ? "back" : "forward"];
@@ -962,18 +1006,55 @@ export class NpcAnimation {
   }
 
   /**
-   * Crouch to `level`, or stand back up into the default idle with `0`. Only from standing, never sat or lain.
-   * `snap`: at once, e.g. as restored
+   * Down on their belly from a full crouch, their gun put away, or back up into it. Never sat, lain or at a doable.
+   * Either way its clip plays, even mid-move — see `startCrawlTransition`
    */
-  setCrouch(level: CrouchLevel, snap = false) {
-    if (level === 0 && woundCrouches(this)) level = 1; // they stay crouched
-    if (level === this.crouchLevel) return;
-    if (level > 0 && (this.posture !== "stand" || this.w.npc.npcToDoable[this.npc.key] != null)) return;
-    this.idleClip = this.npc.clips[crouchIdleKeys[level]];
-    if (this.moving === false) return this.setPose(this.restKey, { fade: snap ? 0 : undefined });
-    this.showGait(); // mid-move, the other gaits
-    this.syncMaxSpeed();
-    this.w.events.next({ key: "npc-posed", npcKey: this.npc.key }); // their pose is still the gait
+  setCrawl(on: boolean) {
+    if (this.crawl.transition != null) this.endCrawlTransition();
+    if (on === false) this.crawl.pending = false; // risen for any reason: only a fresh ask takes them down again
+    if (on === this.crawling) return;
+    if (on === false) return this.startCrawlTransition("crawl_low_up");
+    if (this.crouchLevel === 0 || this.npc.doing !== null) return; // crouch first
+    if (this.w.e.gunOf(this.npc.key) !== undefined) this.w.guns.stow(this.npc.key); // no gun whilst crawling
+    this.startCrawlTransition("crawl_low_down");
+  }
+
+  /** Plays `crawl_low_down`, strafing as they never turn whilst down, or `crawl_low_up` into a full crouch, held still */
+  startCrawlTransition(key: CrawlTransition["key"]) {
+    if (key === "crawl_low_down") [this.strafe.asked, this.strafe.on, this.backwards] = [true, true, false];
+    else {
+      [this.strafe.asked, this.strafe.on] = [null, this.strafe.always || this.face.aim !== null];
+      this.idleClip = this.npc.clips[crouchIdleKeys[2]];
+    }
+    this.crawl.transition = { key, elapsed: 0, pace: crawlConfig.pace };
+    if (this.npc.agent !== null) this.npc.agent.speedScale = 0; // till it ends
+    this.setPose(key);
+    this.mixer.clipAction(this.npc.clips[key]).timeScale = crawlConfig.pace;
+  }
+
+  /** Wanting to crawl, from a full crouch, unless there is no room, when they shake their head. Else not, rising if down */
+  setCrawlPending(on: boolean) {
+    const { crawl } = this;
+    if (on === false) {
+      crawl.pending = false;
+      if (this.crawling === true) this.setCrawl(false); // a clip under way plays out
+      return;
+    }
+    if (this.crawling === false && this.crouchLevel !== 2) this.requestCrouch(2); // where `crawl_low_down` starts
+    if (this.crawling === false && hasRoom(this.npc) === false) return this.shakeHead();
+    [crawl.pending, crawl.room, crawl.roomSecs] = [true, true, 0];
+  }
+
+  /** Ends `crawl_low_down` or `crawl_low_up`, resting in the crawl or the full crouch */
+  endCrawlTransition() {
+    const transition = this.crawl.transition;
+    if (transition == null) return;
+    this.crawl.transition = null;
+    if (transition.key === "crawl_low_down") this.idleClip = this.npc.clips.crawl_low;
+    if (this.npc.agent !== null) this.npc.agent.speedScale = 1;
+    if (this.moving === false) this.setPose(this.restKey);
+    else [this.showGait(), this.syncMaxSpeed()];
+    this.w.events.next({ key: "npc-posed", npcKey: this.npc.key });
   }
 
   /** Wounded by `impact`, else healed: half crouched and clutching it, or not */
@@ -984,7 +1065,7 @@ export class NpcAnimation {
     else restoreWound(this.clutch, this, impact);
     if (impact !== null) (this.woundPose ??= newWoundPose()).since = 0; // panting afresh
     const crouch = woundCrouches(this);
-    if (crouch || this.crouchLevel === 1) this.setCrouch(crouch ? 1 : 0);
+    if (crouch || this.crouchLevel === 1) this.requestCrouch(crouch ? 1 : 0);
     this.syncMaxSpeed();
   }
 
@@ -997,9 +1078,10 @@ export class NpcAnimation {
   showClip(clip: AnimationClipKey) {
     this.endHurt(); // a get-up's handover to their rest pose is no fade
     if (this.fall?.rising !== undefined) return void (this.fall.rising.next = clip); // shown once up
+    if (this.crawling === true) this.setCrawlPending(false); // up first, into a full crouch
     this.setDuck(clip === "duck");
-    this.setCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
-    if (clip !== "duck") this.setPose(clip);
+    this.requestCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
+    if (clip !== "duck" && this.crawl.transition == null) this.setPose(clip); // rising, their crouch shows once up
   }
 
   /** Their pose shown at once, as a tick would, e.g. whilst paused: the clips, then any upper pose and turned head */
@@ -1316,7 +1398,7 @@ export class NpcAnimation {
 
   /** Start or stop strafing mid-move, as `face.aim` or `strafe.always` changes: stopping eases out in `syncStrafe` */
   setStrafe(on: boolean) {
-    this.strafe.on = on;
+    this.strafe.on = on || this.crawling; // crawling, always
     this.backwards = false;
     if (this.npc.agent !== null) this.npc.agent.maxSpeed = this.maxSpeedFor();
     this.showGait();
@@ -1410,6 +1492,7 @@ export class NpcAnimation {
 
   /** Show the move's gait unless on show: a walk runs on into a move's next leg, a strafe let go eases out in `syncStrafe` */
   showGait() {
+    if (this.crawl.transition != null) return void (this.moving = true); // shown once down or up
     const [ahead, , back] = this.gaitKeys;
     // collapsed, the scoot. Else ahead, or a half turn round. A run not strafing swings its arms
     const clipKey =
@@ -1472,8 +1555,11 @@ export class NpcAnimation {
     const { aim } = this.face;
     if (aim?.untilRest === true) this.face.aim = null;
     // still fast, e.g. paused mid-stride: their gait goes on until slowed, else they slide in the rest pose
-    if (this.moving === true && this.speed > stopBelow) this.stopSecs = this.speed / agentConfig.maxAcceleration.idle;
-    else this.setPose(this.restKey, { force: this.moving });
+    // going down or up rests once done
+    if (this.crawl.transition == null) {
+      if (this.moving === true && this.speed > stopBelow) this.stopSecs = this.speed / agentConfig.maxAcceleration.idle;
+      else this.setPose(this.restKey, { force: this.moving });
+    }
     this.moving = false;
     // a look on the move they arrived before finishing: the rest of it on the spot
     if (aim?.untilRest === true) this.lookAt(this.bearingOf(aim.at), 0, aim.rate);
@@ -1546,7 +1632,7 @@ export class NpcAnimation {
 
   /** Whilst `fast` the gait follows `speed` — with hysteresis, and a least time on each — else walk. Strafing, by heading */
   syncGait(delta: number) {
-    if (this.backwards === true) return; // one gait
+    if (this.backwards === true || this.crawling === true) return; // one gait
     this.gaitSecs += delta;
     const half = this.crouchLevel === 1;
     const key = clipKeyOf(this.moveClip);
@@ -1681,8 +1767,8 @@ export class NpcAnimation {
     const { colorScale, rotation } = this.npc;
 
     const { aim } = face;
-    // sat or lain their body keeps its facing, e.g. a seat's: else an aim not yet let go turns it
-    if (aim && face.turn === null && this.posture === "stand") {
+    // sat or lain their body keeps its facing, e.g. a seat's: else an aim not yet let go turns it. Crawling, nothing does
+    if (aim && face.turn === null && this.posture === "stand" && this.inCrawl === false) {
       face.target = this.bearingOf(aim.at);
       face.rate = aim.rate;
     }
@@ -1704,8 +1790,9 @@ export class NpcAnimation {
     }
     if (shown) this.tickRoomLit(delta);
 
-    if (this.stopSecs > 0 && (this.stopSecs -= delta) <= 0) this.setPose(this.restKey);
-    if (this.moving === true || this.stopSecs > 0) {
+    const lowering = this.crawl.transition != null; // down or up, held still in its clip
+    if (lowering === false && this.stopSecs > 0 && (this.stopSecs -= delta) <= 0) this.setPose(this.restKey);
+    if (lowering === false && (this.moving === true || this.stopSecs > 0)) {
       if (this.moving === true && this.shuffling === false) this.syncGait(delta);
       const key = clipKeyOf(this.moveClip);
       const action = this.mixer.clipAction(this.moveClip);
@@ -1728,7 +1815,9 @@ export class NpcAnimation {
       if (this.strafe.shown === true) this.syncStrafe(delta);
     }
 
-    if (face.turn !== null) {
+    if (lowering === true) {
+      // nothing turns them going down or up: a look waits
+    } else if (face.turn !== null) {
       const t = face.turn;
       t.elapsed += delta;
       // begin crossfading back early, so the shuffle has become idle just as the turn lands.
@@ -2106,6 +2195,12 @@ export class NpcAnimation {
     const look = r.aim === null && this.lieLook.weight > 0 ? this.lieLook : null;
     const turned = this.headTurn.w !== 1; // still easing back from a look
     if (entry === null || (l.key === null && r.key === null && look === null && turned === false)) return false;
+    if (this.inCrawl === true) {
+      // an arm's pose, made for standing, leaves a crawler's head to their clip
+      releaseUpper(l);
+      releaseUpper(r);
+      return false;
+    }
     this.headToPose(entry);
     const q = entry.bone.quaternion;
     if (l.key !== null && l.hasHead === true) q.slerp(l.head, l.eased);
@@ -2422,21 +2517,41 @@ const shuffleStepClipKeys = [
   "shuffle_step_back",
   "shuffle_step_left",
 ] satisfies AnimationClipKey[];
+/** As `strafeClipKeys`, on their belly */
+const crawlLowStrafeKeys = [
+  "crawl_low_walk",
+  "crawl_low_strafe_right",
+  "crawl_low_backwards",
+  "crawl_low_strafe_left",
+] satisfies AnimationClipKey[];
 /** Each blend, by crouch level */
 const gaitSets = [strafeClipKeys, halfCrouchStrafeClipKeys, crouchStrafeClipKeys] as const;
 /** Every blend, running and shuffling too */
-const strafeSets = [...gaitSets, halfCrouchStrideClipKeys, runStrafeClipKeys, shuffleStepClipKeys] as const;
+const strafeSets = [
+  ...gaitSets,
+  halfCrouchStrideClipKeys,
+  runStrafeClipKeys,
+  shuffleStepClipKeys,
+  crawlLowStrafeKeys,
+] as const;
 /** Every gait a move may show, crouched and shuffling too */
 export const gaitClipKeys = new Set<AnimationClipKey>([...strafeSets.flat(), "run", "crouch_half_run"]);
 type GaitKey = (typeof strafeSets)[number][number];
 /** What they rest in, by crouch level */
 const crouchIdleKeys = [defaultIdleAnimationClipKey, "crouch_half", "crouch_cover"] as const;
 type CrouchLevel = 0 | 1 | 2;
-type CrouchGaitKey = (typeof gaitSets)[1 | 2][number] | (typeof halfCrouchStrideClipKeys)[number] | "crouch_half_run";
+/** Going down or rising in place, seconds into its clip */
+type CrawlTransition = { key: "crawl_low_down" | "crawl_low_up"; elapsed: number; pace: number };
+type CrouchGaitKey =
+  | (typeof gaitSets)[1 | 2][number]
+  | (typeof halfCrouchStrideClipKeys)[number]
+  | (typeof crawlLowStrafeKeys)[number]
+  | "crouch_half_run";
 const crouchGaitKeys = new Set<AnimationClipKey>([
   ...halfCrouchStrafeClipKeys,
   ...halfCrouchStrideClipKeys,
   ...crouchStrafeClipKeys,
+  ...crawlLowStrafeKeys,
   "crouch_half_run",
 ]);
 const isCrouchGait = (key: AnimationClipKey): key is CrouchGaitKey => crouchGaitKeys.has(key);

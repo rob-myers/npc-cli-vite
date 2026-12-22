@@ -66,7 +66,8 @@ export function liftOverBody(anim: NpcAnimation) {
  */
 export function tickOverBody(o: OverBody, anim: NpcAnimation, delta: number) {
   o.items ??= new Set(); // none on one from before hmr
-  const on = o.on.size + o.items.size > 0 && anim.dead !== true && anim.posture === "stand";
+  // a crawler rises to step over
+  const on = o.on.size + o.items.size > 0 && anim.dead !== true && anim.posture === "stand" && anim.crawling === false;
   o.lift ??= [0, 0];
   o.turns ??= [0, 0, 0, 0, 0, 0];
   o.sampled ??= [newSampled(), newSampled()];

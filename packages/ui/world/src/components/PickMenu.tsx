@@ -1048,7 +1048,7 @@ function lownessOf(anim: Npc["anim"]): Lowness {
 
 /** Sets how low they are */
 function setLowness(anim: Npc["anim"], next: Lowness) {
-  anim.setCrouch(lownesses.indexOf(next) as 0 | 1 | 2);
+  anim.requestCrouch(lownesses.indexOf(next) as 0 | 1 | 2);
 }
 
 const lownesses = ["stand", "half", "crouch"] as const;

@@ -147,6 +147,31 @@ export const npcConfig = {
   },
 } as const;
 
+/**
+ * Crawling on their belly: a body's length from hands to toes by default (skin meta `crawlLength`), the hands
+ * `headAhead` of their head. Short of the navmesh by more than `lineSlack`, they rise into a full crouch — see `tickCrawlMode`
+ */
+export const crawlConfig = {
+  /** Their body's lines are tested this often, as perception is */
+  checkSecs: 0.3,
+  /** Metres a crawler's body may come into a corpse's: their strip is this much shorter at each end and narrower each side */
+  corpseGap: 0.1,
+  /** Lines from their head also reach this far either side of their feet, so their legs miss a wall's end */
+  feetSide: 0.15,
+  headAhead: 0.45,
+  length: 1.65,
+  /** Their body's lines may pass the navmesh's edge this far: it stops `wallOutset` short of walls, more round obstacles */
+  lineSlack: 0.4,
+  /** `crawl_low_down` and `crawl_low_up` play this much slower than authored */
+  pace: 0.65,
+  /** Short behind this long, a crawler rises, so a moment's wobble never has them up and down */
+  riseSecs: 0.15,
+  /** Settled this long, they go down */
+  settleSecs: 0.1,
+  /** Facing within this of where they steer, they are not turning, so may go down */
+  steadyRad: 0.3,
+} as const;
+
 /** See `getAgentParams` in `components/NPCs.tsx` */
 export const crowdConfig = {
   /** Neighbour search range (tried 0.5–1.5) */
@@ -1764,6 +1789,11 @@ export const strafeSpeed = {
   crouch_strafe_right: 0.3,
   crouch_backwards: 0.4,
   crouch_strafe_left: 0.3,
+  /** On their belly, slowest of all */
+  crawl_low_walk: 0.25,
+  crawl_low_strafe_right: 0.2,
+  crawl_low_backwards: 0.25,
+  crawl_low_strafe_left: 0.2,
   crouch_half_walk: 0.55,
   crouch_half_strafe_right: 0.45,
   crouch_half_backwards: 0.5,

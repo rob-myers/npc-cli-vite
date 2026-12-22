@@ -99,7 +99,7 @@ ahead, not strafing or sneaking (`anim.halfRuns`), the stride breaks into `crouc
 into `run`, at `maxSpeed.crouchRun` (1.2 m/s). A full crouch, or a wall close ahead, ends it. A half-crouch strafe never runs:
 not whilst a phaser is raised, nor in the strafe latched after it is lowered, until the move keys change. `hurry`
 is kept, so it runs again once the strafe ends. Crouched they shuffle too (`canShuffle`), in
-the crouch's gaits at `maxSpeed.crouchShuffle`. Crouching or standing mid-move swaps the gaits at once (`setCrouch`
+the crouch's gaits at `maxSpeed.crouchShuffle`. Crouching or standing mid-move swaps the gaits at once (`requestCrouch`
 calls `showGait`). `moveClipFadedIn`, which holds up arrival until the gait has faded in, counts every gait
 (`gaitClipKeys`): crouched moves once never arrived, ending `stuck`.
 

@@ -53,7 +53,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         // not whilst locked on: the phaser's target is whom they face
         const free = w.guns?.isLocked(state.key) !== true;
         const lookAt = free ? state.lookAt : null;
-        const rHeld = w.view.keysDown.has("r") === true;
+        /** Crawling, or about to: neither `r` nor gaze mode turns them */
+        const crawls = npc.anim.crawling === true || npc.anim.crawl.pending === true;
+        const rHeld = crawls === false && w.view.keysDown.has("r") === true;
         /** Gaze mode alone, which a held `r` overrides */
         const auto = state.gaze === true && rHeld === false;
         // it yields to what they do of their own accord: a reach, a turn, a fade onto a seat (not off one)
@@ -63,7 +65,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         )
           state.gazeYieldUntil = w.gameTime.now() + gazeYieldSecs;
         /** `r` held, else gaze mode unless it yields */
-        const looking = rHeld || (state.gaze && state.isGazeYielding() === false);
+        const looking = rHeld || (crawls === false && state.gaze && state.isGazeYielding() === false);
         const held = lookAt !== null || (looking && free);
         const { posture } = npc;
         if ((held === false || posture !== "stand") && face.aim === state.pointerAim) face.aim = null;
@@ -342,16 +344,21 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const anim = state.get()?.anim;
         if (anim === undefined) return;
         if (repeat === true) {
-          // a long press, crouched: half to full, or back, once
-          if (state.crouchHold?.toggled !== false) return;
-          state.crouchHold.toggled = true;
-          // held down by someone or a wall close ahead: half, they would only drop again
-          if (anim.crouchLevel === 2 && w.npc.loweredFor.has(state.key)) return;
-          return anim.setCrouch(anim.crouchLevel === 2 ? 1 : 2);
+          const hold = state.crouchHold;
+          if (hold === null || hold.toggled === true) return;
+          hold.toggled = true;
+          // a long press: crawling, a half crouch. Crouched, down to crawl, else a shake of the head where there is no room
+          if (hold.crawling === true) return anim.requestCrouch(1); // `crawl_low_up` ends into it
+          return anim.setCrawlPending(true);
         }
+        // crawling, or about to, they rise into a full crouch at once
+        const crawling = anim.crawling === true || anim.crawl.pending === true;
+        if (crawling === true) anim.setCrawlPending(false);
         // standing, a half crouch at once, its release doing nothing. Crouched, a tap stands them
-        state.crouchHold = anim.crouchLevel === 0 ? null : { toggled: false };
-        if (anim.crouchLevel === 0) anim.setCrouch(1);
+        const hold = { crawling, toggled: false };
+        const stood = anim.crouchLevel === 0 && crawling === false;
+        state.crouchHold = stood ? null : hold;
+        if (stood) anim.requestCrouch(1);
       },
       nKey(repeat) {
         if (repeat === false) w.guns?.reload(state.key);
@@ -382,12 +389,14 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           return void Object.assign(tap, { code: e.code, ms: e.timeStamp });
         }
         if (e.code === "KeyR") {
+          if (state.get()?.anim.crawl.pending === true) return; // crawlers ignore `r`
           state.rDownMs = e.timeStamp;
           // held: see `aimAtPointer`. Twice quickly starts gaze mode, and once ends it
           if (state.gaze === true || state.isDoubleTap(e.code, e.timeStamp)) state.toggleGaze();
           return void w.r3f?.invalidate();
         }
         if (lookTurnByCode[e.code] !== undefined) {
+          if (state.get()?.anim.crawl.pending === true) return; // crawlers ignore look keys
           // last in the set is the latest pressed
           state.lookCodes.delete(e.code);
           state.lookCodes.add(e.code);
@@ -414,8 +423,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (e.code === "KeyM") return state.releaseTrigger();
         if (e.code === "Space") state.setFarLook(false);
         if (e.code === "KeyC") {
-          // a tap, crouched, stands them
-          if (state.crouchHold?.toggled === false) state.get()?.anim.setCrouch(0);
+          // a tap, crouched, stands them. Crawling, it has already raised them
+          const hold = state.crouchHold;
+          if (hold?.toggled === false && hold.crawling === false) state.get()?.anim.requestCrouch(0);
           state.crouchHold = null;
         }
       },
@@ -512,7 +522,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
             as: saved.skinKey,
           });
           w.e.restoreAccess(saved);
-          if (saved.crouch !== undefined) w.npc.npc[state.key]?.anim.setCrouch(saved.crouch === "full" ? 2 : 1, true);
+          if (saved.crouch !== undefined) w.n?.[state.key]?.anim.requestCrouch(saved.crouch === "full" ? 2 : 1, true);
           if (gunState === "armed") w.guns?.arm(state.key, { snap: true });
           return true;
         } catch (e) {
@@ -827,8 +837,11 @@ export type State = {
   tapMs: Record<string, number>;
   /** When `r` last went down: held a while, its look caps their frontier */
   rDownMs: number;
-  /** `c` held down from crouched: let go untoggled they stand. A long press toggles half and full crouch once */
-  crouchHold: null | { toggled: boolean };
+  /**
+   * `c` held down from crouched or crawling. Crouched, let go untoggled they stand, and a long press crawls.
+   * Crawling, they rise into a full crouch at once, and a long press half
+   */
+  crouchHold: null | { crawling: boolean; toggled: boolean };
   /** Whether a press at `ms` follows one of the same key within `doubleTapMs` */
   isDoubleTap(key: string, ms: number): boolean;
   /** The aim strafing gives the player: at `rate` `0` it turns them not at all. Ours alone to clear, so kept over hmr */
@@ -900,7 +913,7 @@ export type State = {
 
   /** The player's controls: `q` psi, `e` held their phaser, a move key twice to run — the view's own keys are WorldView's */
   onKeyDown(e: KeyboardEvent): void;
-  /** `c` down, or its repeat: standing it crouches half. Crouched, its long press toggles half and full */
+  /** `c` down, or its repeat: standing it crouches half. See `crouchHold` */
   crouchKey(repeat: boolean): void;
   /** Their `i`th gun drawn in place of the one in hand, raised if it was */
   chooseGun(i: number): void;

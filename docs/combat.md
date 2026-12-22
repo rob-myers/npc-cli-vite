@@ -15,7 +15,7 @@ shooting. The ONLY doc for it. Carrying items and the bar are in `docs/inventory
 
 Two crouches: `crouch_half`, a crouch leant forward, the feet level and the hips back, and `crouch_cover`, a full
 squat behind cover such as a sofa. Each keeps its knees within 0.2m ahead, inside the navmesh's edge by low cover.
-Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as
+Either is their rest clip (`anim.requestCrouch(level)`: `0` stood, `1` half, `2` full; read as
 `anim.crouchLevel`, `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in
 that crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep. Half
 crouched and `fast`, straight ahead, they run (`crouch_half_run`, 1.2 m/s): the stride's steps quickened, hips further
@@ -355,7 +355,7 @@ Anyone not dead may be koed: decked, a ko keeps them down until revived (`hitDow
 
 A `wounded` hit flinches and staggers as a `hit` does, then lasts (`anim.setWounded`, `anim.wounded`).
 
-- They stay half crouched, at its own speeds, running in `crouch_half_run`: `setCrouch` will not stand them, though a full crouch is allowed. Stood again, e.g. off a seat, they crouch once at rest or walking (`tickWounded`).
+- They stay half crouched, at its own speeds, running in `crouch_half_run`: `requestCrouch` will not stand them, though a full crouch is allowed. Stood again, e.g. off a seat, they crouch once at rest or walking (`tickWounded`).
 - They limp: whilst the wound's side's foot bears their weight the gait runs faster (`limp`), so they step off it quickly, leaning over it (`limpLean`). A leg wound limps on its own side, fully, any other on its side by `armLimp` (`limpScale`).
 - A hand stays on the wound, on the move too (`npc-clutch.ts`).
 - Their head hangs and their chest heaves as they breathe, panting at first and settling over `settleSecs` (`npc-wounded.ts`, `woundConfig`). Written after the mixer and the head's look, so a look still turns the head, lower.
@@ -692,7 +692,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/components/use-world-player.ts` | the player's `c` (`crouchKey`) |
 | `ui/world/src/components/use-nearby-npcs.ts` | `w.npc.near`: whom an arm is tested against |
 | `cli/src/jsh/world/core.ts` | jsh `aim`, `fire`, `lower`, `stow`, and a pointing arm's draw-in (`poseUpper`, `isNpcAlong`, `isWallAlong`) |
-| `ui/world/src/components/npc-animation.ts` | crouching (`setCrouch`, `crouchLevel`, `rising`), `headHeight`, the upper clips (`setUpper`, `reswapUpper`, `support`), hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
+| `ui/world/src/components/npc-animation.ts` | crouching (`requestCrouch`, `crouchLevel`, `rising`), `headHeight`, the upper clips (`setUpper`, `reswapUpper`, `support`), hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
 | `ui/world/src/components/npc-flinch.ts` | a spring per bone a shot kicks, and a hit's held lean (`flinch`, `tickFlinch`) |
 | `ui/world/src/components/npc-clutch.ts` | a hand on the wound (`takeClutch`, `tickClutch`) |
 | `ui/world/src/components/NpcGhost.tsx` | ghost: a dot screen, `w.npcGhost` |

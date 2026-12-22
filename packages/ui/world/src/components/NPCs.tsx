@@ -67,6 +67,7 @@ import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
 import { clipKeyOf, type Death, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { tickCrawlMode } from "./npc-crawl";
 import { flinch } from "./npc-flinch";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
@@ -417,6 +418,8 @@ export default function NPCs() {
           }
 
           const agent = state.crowd.agents[npc.agentId];
+          const { crawl } = npc.anim;
+          if (npc.anim.inCrawl === true || crawl.pending === true) tickCrawlMode(npc, delta);
           if (npc.leans != null) state.syncWallAhead(npc); // turning or pinned too, for `tickLean`
           if (npc.hardPinned === true) {
             agent.updateFlags = 0; // neither steered nor separated: see `setHardPin`
@@ -893,7 +896,7 @@ export default function NPCs() {
       },
       lowerFor(npc) {
         if (npc.anim.crouchLevel !== 1 && !state.loweredFor.has(npc.key)) return;
-        npc.anim.setCrouch(2);
+        npc.anim.requestCrouch(2);
         state.loweredFor.set(npc.key, w.gameTime.now());
       },
       lowerNearWalls(npc) {
@@ -904,11 +907,11 @@ export default function NPCs() {
         if (lastSeen === undefined && anim.crouchLevel !== 1) return;
         const now = w.gameTime.now();
         if (state.wallAhead(npc)) {
-          anim.setCrouch(2);
+          anim.requestCrouch(2);
           state.loweredFor.set(key, lastSeen ?? -Infinity); // a wall holds them only whilst there
         } else if (lastSeen !== undefined && now - lastSeen > passerConfig.backSecs) {
           state.loweredFor.delete(key);
-          anim.setCrouch(1);
+          anim.requestCrouch(1);
         }
       },
       whoStandsInBox(npc, kind) {
@@ -1458,6 +1461,11 @@ function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: 
   const { stuckEpsilon, circling } = npcConfig.dist;
   const { stuckGrace, stuckDuration } = npcConfig.time;
 
+  // held still going down or up: the grace starts once done
+  if (npc.anim.crawl.transition != null) {
+    last.moveTime = worldSeconds;
+    return false;
+  }
   // grace whilst accelerating away from standstill
   if (worldSeconds - last.moveTime < stuckGrace) {
     return false;

@@ -22,6 +22,7 @@ import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
 import {
   agentConfig,
+  crawlConfig,
   crowdConfig,
   decayConfig,
   defaultIdleAnimationClipKey,
@@ -250,6 +251,17 @@ export class Npc {
   /** The way their head faces, as a rotation about the vertical: not always their body's, e.g. sat and turned, or lain on a side */
   get lookY() {
     return this.anim.getLookY();
+  }
+
+  /** Metres their body reaches crawling: their skin's `crawlLength` meta, else `crawlConfig.length` */
+  get crawlLength(): number {
+    const length = this.w.npc.getSkinMeta(this.skinKey ?? "").crawlLength;
+    return typeof length === "number" ? length : crawlConfig.length;
+  }
+
+  /** The decorKey of the doable they are at, else `null` */
+  get doing(): null | string {
+    return this.w.npc.npcToDoable[this.key] ?? null;
   }
 
   /** The navmesh poly under them, which the crowd keeps under their feet: `null` without an agent */
@@ -523,6 +535,10 @@ export class Npc {
         facing,
       });
       this.anim.faceAhead(); // unseen, else the follow swings round after their head
+      // a teleport ends any crawl, e.g. onto a bed: they never crawl again on leaving it
+      const { crawl } = this.anim;
+      [crawl.pending, crawl.transition] = [false, null];
+      if (this.agent !== null) this.agent.speedScale = 1;
 
       if (!blink) {
         this.w.rings.fadeOutSpawnRing(this.key);

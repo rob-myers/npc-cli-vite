@@ -36,7 +36,7 @@ export async function standUp(w: UseStateRef<WorldState>, npc: Npc) {
     w.e.countPendingMoves(npc, 1);
     const moved = await spring(w, npc, at, "sit_spring_up").finally(() => w.e.countPendingMoves(npc, -1));
     if (moved !== null) {
-      npc.anim.setCrouch(0); // stood, whatever crouch they had
+      npc.anim.requestCrouch(0); // stood, whatever crouch they had
       return npc.anim.startIdle({ force: true });
     }
   }
@@ -46,7 +46,7 @@ export async function standUp(w: UseStateRef<WorldState>, npc: Npc) {
 /** Moving, they stand upright and walk or run on: never slid along in a pose */
 function standOnTheMove(npc: Npc) {
   npc.anim.setDuck(false);
-  npc.anim.setCrouch(0);
+  npc.anim.requestCrouch(0);
   npc.anim.showGait();
 }
 
@@ -77,7 +77,7 @@ export async function springOff(
       ? await springHit(w, npc, doable, part, impact, { x: -f.x, y: -f.y }, "sit_knock_back", 0, true)
       : await springHit(w, npc, doable, part, impact, { x: away.x, y: away.z }, "sit_spring_off", springConfig.offTurn);
   if (moved === null) return impact;
-  if (impact.outcome === "wounded" && robotic(npc) === false) npc.anim.setCrouch(1);
+  if (impact.outcome === "wounded" && robotic(npc) === false) npc.anim.requestCrouch(1);
   else npc.anim.startIdle({ force: true });
   return moved;
 }

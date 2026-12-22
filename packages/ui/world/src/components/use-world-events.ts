@@ -1510,7 +1510,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             });
             const spawned = w.npc.npc[key];
             if (lit === true && spawned !== undefined) state.setNpcLit(spawned, true);
-            if (crouch !== undefined) spawned?.anim.setCrouch(crouch === "full" ? 2 : 1, true);
+            if (crouch !== undefined) spawned?.anim.requestCrouch(crouch === "full" ? 2 : 1, true);
             if (gunState === "armed") w.guns?.arm(key, { snap: true });
             state.restoreAccess({ key, access });
             if (skinRemap !== undefined) spawned?.remapSkin(skinRemap);
@@ -2017,13 +2017,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (gdKey === null) {
           if (ducked === undefined) return;
           state.doorwayDucked.delete(npcKey);
-          if (ducked.crouched) npc.anim.setCrouch(0);
+          if (ducked.crouched) npc.anim.requestCrouch(0);
           else npc.anim.setDuck(false);
           return;
         }
         // the tallest crouch, as a stoop deep enough would bend them double
         const crouched = npc.heightScale > doorwayDuck.crouchAbove && npc.anim.crouchLevel === 0;
-        if (crouched) npc.anim.setCrouch(2);
+        if (crouched) npc.anim.requestCrouch(2);
         else npc.anim.setDuck(true);
         state.doorwayDucked.set(npcKey, { gdKey, side, crouched });
       },
