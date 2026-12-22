@@ -156,6 +156,8 @@ export const crawlConfig = {
   abortBefore: 2 / 3,
   /** Their body's lines are tested this often, as perception is */
   checkSecs: 0.3,
+  /** Rising, their clip holds at most this long whilst someone walks off them */
+  clearSecs: 1.5,
   /** Metres a crawler's body may come into a corpse's: their strip is this much shorter at each end and narrower each side */
   corpseGap: 0.1,
   /** A hurried crawl, e.g. the player's double tap, goes this much faster */
@@ -167,6 +169,8 @@ export const crawlConfig = {
   /** Their body's lines may pass the navmesh's edge this far: it stops `wallOutset` short of walls, more round obstacles */
   lineSlack: 0.4,
   /** Metres round a crawler's body another stands over it, so their feet lift */
+  /** Rising, whoever stands over them walks off to this far from their body's line */
+  offSide: 0.6,
   overMargin: 0.35,
   /** `crawl_low_down` and `crawl_low_up` play this much slower than authored */
   pace: 0.65,

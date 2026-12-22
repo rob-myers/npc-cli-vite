@@ -6,6 +6,21 @@ import { bodyCrosses, bodyOf, toBody } from "../service/corpse-body";
 import type { Npc } from "./npc";
 import { markDoorways } from "./npc-over-body";
 
+/** The navmesh `offSide` from their body's line beside `at`: its nearer side, else the other. `null` for neither */
+function besideBody(npc: Npc, at: THREE.Vector3Like) {
+  const [bx, bz] = [Math.sin(npc.rotation.y), Math.cos(npc.rotation.y)];
+  const { x, z } = npc.position;
+  const [dx, dz] = [at.x - x, at.z - z];
+  const along = THREE.MathUtils.clamp(dx * bx + dz * bz, -crawlConfig.headAhead, npc.crawlLength);
+  const nearer = Math.sign(dx * bz - dz * bx) || 1;
+  for (const side of [nearer, -nearer]) {
+    const off = side * crawlConfig.offSide;
+    const near = npc.w.npc.getClosestPoly({ x: x + bx * along + bz * off, y: z + bz * along - bx * off }, 0.5);
+    if (near.success === true) return { x: near.position[0], y: near.position[2] };
+  }
+  return null;
+}
+
 /**
  * Their body's capsule on the floor about `at`, their position: its middle, and half its straight length past the
  * shadow's radius. Stood it is a circle. Crawling it trails behind, growing with the crawl's blend
@@ -62,6 +77,20 @@ function bodyLines(npc: Npc, names: readonly LineName[], lead = 0) {
     ahead: [-headAhead - lead, 0],
   };
   return names.map((name): BodyLineTest => ({ name, ...bodyLine(npc, ...spec[name]) }));
+}
+
+/**
+ * Rising, whoever stands over their body walks off to its nearer side, fast, the player too: who, and seconds held,
+ * else `null` — see `stillWalkingOff`
+ */
+export function clearOffBody(npc: Npc) {
+  const npcKeys = [...npc.anim.crawl.over];
+  for (const npcKey of npcKeys) {
+    const other = npc.w.npc.npc[npcKey];
+    const to = other === undefined ? null : besideBody(npc, other.position);
+    if (to !== null) npc.w.e.move({ npcKey, to, fast: true, near: true }).catch(() => {});
+  }
+  return npcKeys.length === 0 ? null : { npcKeys, secs: 0 };
 }
 
 /** The strip their body covers crawling, from their hands back, less `corpseGap` all round */
@@ -148,6 +177,18 @@ export function someoneOnBody(npc: Npc) {
   });
 }
 
+/** Whether their rise still waits on someone walking off them, at most `clearSecs` */
+function stillWalkingOff(npc: Npc, delta: number) {
+  const { transition } = npc.anim.crawl;
+  const off = transition?.off;
+  if (transition === null || off == null) return false;
+  off.secs += delta;
+  if (off.secs < crawlConfig.clearSecs)
+    for (const npcKey of off.npcKeys) if (npc.w.npc.npc[npcKey]?.anim.moving === true) return true;
+  transition.off = null;
+  return false;
+}
+
 /** Their body flat on the floor, placed where they are, and who stands over it. Else let go — see `tickOverBody` */
 function syncCrawlBody(npc: Npc) {
   const { crawl } = npc.anim;
@@ -200,6 +241,7 @@ export function tickCrawlMode(npc: Npc, delta: number) {
   syncCrawlBody(npc);
   const transition = crawl.transition;
   if (transition !== null) {
+    if (stillWalkingOff(npc, delta)) return; // rising, held on its first frame
     // stepped into early on, they come back up. Further down, walkers step over them once flat
     const early = transition.elapsed < npc.clips.crawl_low_down.duration * crawlConfig.abortBefore;
     if (transition.key === "crawl_low_down" && early && someoneOnBody(npc)) return anim.abortCrawlDown();
