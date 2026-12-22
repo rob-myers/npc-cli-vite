@@ -173,31 +173,54 @@ function poundsOf(by: JshCli.Npc): Pound[] {
 }
 
 /**
- * Those within `swingClear` of it, or `landClear` of where they will land, walk off before it strikes.
+ * Those within `swingClear` of it, or `landClear` of where they will land, walk off, a crawler rising in a hurry first.
  * Whoever comes that near meanwhile is knocked away. Returns its stop
  */
 function keepClear(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc, hips: Geom.VectJson) {
   const { swingClear, landClear, pushBy, repushSecs } = poundConfig;
   const mid = { x: (by.point.x + hips.x) / 2, y: (by.point.y + hips.y) / 2 };
-  /** Whether `npc` is in its way */
+  /** Whether `npc` is in its way, a crawler anywhere along their body */
   const inWay = (npc: JshCli.Npc) =>
-    npc !== by && npc !== victim && (distTo(npc.point, by.point) < swingClear || distTo(npc.point, hips) < landClear);
+    npc !== by && npc !== victim && (nearTo(npc, by.point) < swingClear || nearTo(npc, hips) < landClear);
   const awayOf = (npc: JshCli.Npc, metres: number) => {
     const [dx, dy] = [npc.point.x - mid.x, npc.point.y - mid.y];
     const len = Math.hypot(dx, dy) || 1;
     return { x: npc.point.x + (dx / len) * metres, y: npc.point.y + (dy / len) * metres };
   };
-  const nearby = () => w.npc.near.beside(by.key, swingClear + landClear + 1).map(({ npc }) => npc);
-  for (const npc of nearby())
-    if (inWay(npc) && canBeShoved(npc))
-      void w.e.move({ npcKey: npc.key, to: awayOf(npc, swingClear), fast: true, near: true }).catch(() => {});
+  const walkOff = (npc: JshCli.Npc) =>
+    void w.e.move({ npcKey: npc.key, to: awayOf(npc, swingClear), fast: true, near: true }).catch(() => {});
+  /** Crawlers in its way rising, who walk off once up */
+  const rising = new Set<string>();
+  /** Up from their crawl, else already getting up, e.g. as it set off */
+  const rise = (npc: JshCli.Npc) => {
+    rising.add(npc.key);
+    if (npc.anim.crawling) npc.anim.setCrawl(false, true);
+  };
+  /** Those in its room and beyond its doors, the crowdless too */
+  const nearby = () => w.npc.near.inReach(by.key, 0);
+  for (const npc of nearby()) {
+    if (!inWay(npc)) continue;
+    if (npc.anim.inCrawl) rise(npc);
+    else if (canBeShoved(npc)) walkOff(npc);
+  }
   /** When each was last knocked away */
   const pushedAt = new Map<string, number>();
   const key = `pound-clear ${by.key}`;
   w.e.addKeyedTick(key, () => {
     const now = w.gameTime.now();
     for (const npc of nearby()) {
-      if (!inWay(npc) || !canBeShoved(npc) || npc.isMoving()) continue; // walking off already
+      if (rising.has(npc.key)) {
+        if (npc.anim.inCrawl) continue; // still getting up
+        rising.delete(npc.key);
+        if (inWay(npc) && canBeShoved(npc)) walkOff(npc);
+        continue;
+      }
+      if (!inWay(npc)) continue;
+      if (npc.anim.inCrawl) {
+        rise(npc); // crawled in meanwhile
+        continue;
+      }
+      if (!canBeShoved(npc) || npc.isMoving()) continue; // walking off already
       if (now - (pushedAt.get(npc.key) ?? -Infinity) < repushSecs) continue;
       pushedAt.set(npc.key, now);
       void stumbleOff(w, npc, awayOf(npc, pushBy), by.key).catch(() => {}); // else they stay put
@@ -226,6 +249,16 @@ function turned(from: Geom.VectJson, x: number, z: number, ry: number) {
 /** `a` within `-π` to `π` */
 function wrapAngle(a: number) {
   return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+/** Metres from `npc` to `at`: crawling, from the nearest point along their body */
+function nearTo(npc: JshCli.Npc, at: Geom.VectJson) {
+  const span = npc.crawlSpan;
+  if (span === null) return distTo(npc.point, at);
+  const [a, b] = span;
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const u = Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return distTo({ x: a.x + u * dx, y: a.y + u * dy }, at);
 }
 
 function distTo(a: Geom.VectJson, b: Geom.VectJson) {

@@ -24,6 +24,7 @@ flowchart TD
 - **Going down or up** plays `crawl_low_down` or `crawl_low_up` at `pace` (0.65), even mid-move. They are held still (`agent.speedScale` 0) and unturned till it ends, and a move then carries on. Only the full crouch has these clips.
 - **Rising for any reason ends it**: a look, a turn, `c`, or the navmesh short of their body. Only a fresh ask takes them down again.
 - **Whoever stands over them walks off first** (`clearOffBody`), to `offSide` (0.6m) beside their body, the player too. The rise holds on its first frame meanwhile (`transition.off`), at most `clearSecs` (1.5s).
+- **In a falling body's way**, they rise in a hurry, `crawl_low_up` at `hurryPace` (1.6), then step aside (`makeWayFor`, scp-1000's `keepClear`). The fall's strip counts their whole body.
 - **A teleport ends any crawl** (`fadeSpawn`), e.g. onto a bed.
 
 ## Room for their body

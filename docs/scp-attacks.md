@@ -223,7 +223,7 @@ It pounds them with both fists to their knees, knocks them back across in front 
 
 - **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`).
 - **Which side.** It comes from away from any navmesh edge near them, e.g. a wall, else from where it is (`openSide`). Close in, it takes `scp_1000_pound` or its mirror, whichever has room for their fall from there (`lieFits`: walls, obstacles and corpses, not the living), the one they turn least for. They turn on their feet to be held side-on to it, then fall straight back. Neither fits, e.g. against a wall: it pulls them a step its way (`pullOff`, `free`) and tries once more, else `no room to pound`.
-- **Kept clear.** Before it strikes, those within `swingClear` of it, or `landClear` of where they land, walk off. Whoever comes that near meanwhile is knocked away (`stumbleOff`).
+- **Kept clear.** Before it strikes, those within `swingClear` of it, or `landClear` of where they land, walk off, a crawler getting up first in a hurry (`crawlConfig.hurryPace`), measured along their body. Whoever comes that near meanwhile is knocked away (`stumbleOff`).
 - **On the floor.** A taller holder lifts its victim to meet its arms (`tickHeld`), but not this one: it pairs them `grounded` (`attachPair`).
 - **Its own lean.** A leaning skin attacking is drawn up by its upright idle (`tickLean`), but the pound sets `anim.lean.keyed` meanwhile, so it keeps the lean `scp_1000_pound` was keyed with, else its fists stop short.
 - **The landing.** At `landSecs`, after the last blow, they are let go and laid down where the clip left them (`layDown`, hips kept, turned `land.turn`). Robots, the helmeted and SCPs are decked, coming round after `w.guns.deckedSecs`. Anyone else is dead.

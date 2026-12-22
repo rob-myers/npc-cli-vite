@@ -1022,31 +1022,37 @@ export class NpcAnimation {
   }
 
   /**
-   * Down on their belly from a full crouch, their gun put away, or back up into it. Never sat, lain or at a doable.
-   * Either way its clip plays, even mid-move — see `startCrawlTransition`
+   * Down on their belly from a full crouch, their gun put away, or back up into it, faster in a `hurry`.
+   * Never sat, lain or at a doable. Either way its clip plays, even mid-move — see `startCrawlTransition`
    */
-  setCrawl(on: boolean) {
+  setCrawl(on: boolean, hurry = false) {
     if (this.crawl.transition !== null) this.endCrawlTransition();
     if (on === false) this.crawl.pending = false; // risen for any reason: only a fresh ask takes them down again
     if (on === this.crawling) return;
-    if (on === false) return this.startCrawlTransition("crawl_low_up", 0, clearOffBody(this.npc)); // standers walk off first
+    const pace = hurry ? crawlConfig.hurryPace : crawlConfig.pace;
+    if (on === false) return this.startCrawlTransition("crawl_low_up", 0, clearOffBody(this.npc), pace); // standers walk off first
     if (this.crouchLevel === 0 || this.npc.doing !== null) return; // crouch first
     if (this.w.e.gunOf(this.npc.key) !== undefined) this.w.guns.stow(this.npc.key); // no gun whilst crawling
     this.startCrawlTransition("crawl_low_down");
   }
 
   /** Plays `crawl_low_down`, strafing as they never turn whilst down, or `crawl_low_up` into a full crouch, held still */
-  startCrawlTransition(key: CrawlTransition["key"], elapsed = 0, off: CrawlTransition["off"] = null) {
+  startCrawlTransition(
+    key: CrawlTransition["key"],
+    elapsed = 0,
+    off: CrawlTransition["off"] = null,
+    pace: number = crawlConfig.pace,
+  ) {
     if (key === "crawl_low_down") [this.strafe.asked, this.strafe.on, this.backwards] = [true, true, false];
     else {
       [this.strafe.asked, this.strafe.on] = [null, this.strafe.always || this.face.aim !== null];
       this.idleClip = this.npc.clips[crouchIdleKeys[2]];
     }
-    this.crawl.transition = { key, elapsed, pace: crawlConfig.pace, off };
+    this.crawl.transition = { key, elapsed, pace, off };
     if (this.npc.agent !== null) this.npc.agent.speedScale = 0; // till it ends
     this.setPose(key);
     const action = this.mixer.clipAction(this.npc.clips[key]);
-    [action.time, action.timeScale] = [elapsed, crawlConfig.pace];
+    [action.time, action.timeScale] = [elapsed, pace];
   }
 
   /** Wanting to crawl, from a full crouch, unless there is no room, when they shake their head. Else not, rising if down */

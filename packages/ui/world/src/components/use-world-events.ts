@@ -355,6 +355,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         /** Lain already, e.g. getting up, they are pushed off */
         const lain = npc.anim.fall?.landed === true;
         const moves = npc.anim.inTheWay().map(({ npc: other, to }) => {
+          if (other.anim.crawling) other.anim.setCrawl(false, true); // up off the floor first, in a hurry
           const walk = () => state.move({ npcKey: other.key, to, fast: true, near: true });
           return (lain ? npcShove.stumbleOff(w, other, to, npc.key).catch(walk) : walk()).catch(() => {}); // else they stay put
         });

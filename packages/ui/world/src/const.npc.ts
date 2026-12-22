@@ -165,6 +165,8 @@ export const crawlConfig = {
   /** Lines from their head also reach this far either side of their feet, so their legs miss a wall's end */
   feetSide: 0.15,
   headAhead: 0.45,
+  /** Rising in a hurry, e.g. out of a falling body's way, `crawl_low_up` plays this much faster than authored */
+  hurryPace: 1.6,
   length: 1.65,
   /** Their body's lines may pass the navmesh's edge this far: it stops `wallOutset` short of walls, more round obstacles */
   lineSlack: 0.4,

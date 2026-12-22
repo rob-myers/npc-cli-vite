@@ -144,7 +144,10 @@ export function inTheWayBack(anim: NpcAnimation, ry: number, at: Geom.VectJson) 
   return inStrip(anim, at, fallWay("back", ry), deathConfig.lieLength.back);
 }
 
-/** The living in the strip `length` along `way` from `at`, and `behind` before it, each with where they step aside to */
+/**
+ * The living in the strip `length` along `way` from `at`, and `behind` before it, each with where they step aside to.
+ * A crawler is in it if any of their body is
+ */
 function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, length: number, behind = 0) {
   /** Their middle stands this far off the fall's line, so the body passes beside them */
   const clear = deathConfig.lieWidth + npcDims.agentRadius;
@@ -154,13 +157,26 @@ function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, leng
     if (other.anim.dead === true || other.anim.fall != null) return [];
     const atDoable = typeof anim.w.npc.npcToDoable[other.key] === "string";
     if (atDoable && other.anim.posture !== "stand") return []; // sat or lain, never in a body's way on the floor
-    const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];
-    const along = dx * way.x + dz * way.y;
-    const across = dx * way.y - dz * way.x;
-    if (along < -npcDims.agentRadius - behind || along > length || Math.abs(across) >= clear) return [];
+    let hit = null as null | { along: number; across: number };
+    for (const p of bodyPointsOf(other)) {
+      const [dx, dz] = [p.x - at.x, p.y - at.y];
+      const [along, across] = [dx * way.x + dz * way.y, dx * way.y - dz * way.x];
+      if (along < -npcDims.agentRadius - behind || along > length || Math.abs(across) >= clear) continue;
+      if (hit === null || Math.abs(across) < Math.abs(hit.across)) hit = { along, across };
+    }
+    if (hit === null) return [];
+    const { along, across } = hit;
     const by = (Math.sign(across) || 1) * clear;
     return [{ npc: other, to: { x: at.x + along * way.x + by * way.y, y: at.y + along * way.y - by * way.x } }];
   });
+}
+
+/** Where `npc` is on the floor: their point, else crawling, their body's head, middle and tail */
+function bodyPointsOf(npc: Npc) {
+  const span = npc.crawlSpan;
+  if (span === null) return [npc.point];
+  const [a, b] = span;
+  return [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b];
 }
 
 /** Falling, they leave the crowd: the clip carries them, and the npc goes with their hips — see `tickFall` */
