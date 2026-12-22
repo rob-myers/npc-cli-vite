@@ -1688,7 +1688,9 @@ export class NpcAnimation {
         ? this.shuffleSpeed()
         : this.fast === true
           ? strafeTop.run
-          : this.pace * blend(strafeSpeed);
+          : this.pace *
+            blend(strafeSpeed) *
+            (this.hurry === true && this.crawling === true ? crawlConfig.fastScale : 1);
 
     const [walk] = actions;
     // `tick`'s pace, a cycle per ground the blend covers

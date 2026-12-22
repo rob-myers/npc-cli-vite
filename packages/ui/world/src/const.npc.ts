@@ -156,6 +156,8 @@ export const crawlConfig = {
   checkSecs: 0.3,
   /** Metres a crawler's body may come into a corpse's: their strip is this much shorter at each end and narrower each side */
   corpseGap: 0.1,
+  /** A hurried crawl, e.g. the player's double tap, goes this much faster */
+  fastScale: 1.8,
   /** Lines from their head also reach this far either side of their feet, so their legs miss a wall's end */
   feetSide: 0.15,
   headAhead: 0.45,
