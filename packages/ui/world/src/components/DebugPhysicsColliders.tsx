@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three/webgpu";
-import { colliderHeight, wallHeight } from "../const.env";
+import { colliderHeight } from "../const.env";
 import { boxGeometry, cylinderGeometry } from "../service/geometry";
 
 export const MemoizedDebugPhysicsColliders = memo(DebugPhysicsColliders);
@@ -8,8 +8,8 @@ export const MemoizedDebugPhysicsColliders = memo(DebugPhysicsColliders);
 type Collider = WW.PhysicDebugItem & { parsedKey: WW.PhysicsParsedBodyKey };
 
 /**
- * Every static collider, as two instanced meshes: the cuboids as boxes, the circles as cylinders.
- * An `inside` sensor sits within its `nearby` one, so it stands wall-high over the slab of it —
+ * Every static collider, as instanced meshes: the cuboids as boxes, the sensors fainter and drawn after, and the
+ * circles as cylinders. An `inside` sensor sits within its `nearby` one, so it stands wall-high over the slab of it —
  * and is drawn LAST: nothing here writes depth, so the instance order is what shows through what
  */
 export function DebugPhysicsColliders({
@@ -20,28 +20,35 @@ export function DebugPhysicsColliders({
   w: import("./World").State;
 }) {
   const { tex, uid } = useMemo(() => createEdgeTexture(), []);
-  const { cuboids, circles } = useMemo(() => {
+  const { solids, sensors, circles } = useMemo(() => {
     // npc bodies move, so Debug's `drawDynamicColliders` draws them
     const sorted = staticColliders
       .filter((x) => x.parsedKey[0] !== "npc")
       .sort((a, b) => lookOf(a).order - lookOf(b).order);
-    return { cuboids: sorted.filter(isCuboid), circles: sorted.filter((x) => !isCuboid(x)) };
+    const cuboids = sorted.filter(isCuboid);
+    return {
+      solids: cuboids.filter((x) => isSensor(x) === false),
+      sensors: cuboids.filter(isSensor),
+      circles: sorted.filter((x) => !isCuboid(x)),
+    };
   }, [staticColliders]);
   const opacityWhenPicking = (opacity: number) => w.view.objectPick.greaterThan(0).select(0, opacity);
 
   return (
     <>
-      <InstancedColliders items={cuboids} geometry={boxGeometry}>
-        <meshStandardNodeMaterial
-          name="debug-colliders"
-          key={uid}
-          map={tex}
-          transparent
-          alphaTest={0}
-          opacityNode={opacityWhenPicking(0.25)}
-          depthWrite={false}
-        />
-      </InstancedColliders>
+      {[solids, sensors].map((items, i) => (
+        <InstancedColliders key={i} items={items} geometry={boxGeometry} renderOrder={3 + i}>
+          <meshStandardNodeMaterial
+            name="debug-colliders"
+            key={uid}
+            map={tex}
+            transparent
+            alphaTest={0}
+            opacityNode={opacityWhenPicking(i === 0 ? solidOpacity : sensorOpacity)}
+            depthWrite={false}
+          />
+        </InstancedColliders>
+      ))}
       <InstancedColliders items={circles} geometry={cylinderGeometry}>
         <meshBasicMaterial
           name="debug-colliders-pick"
@@ -57,8 +64,9 @@ export function DebugPhysicsColliders({
 function InstancedColliders({
   items,
   geometry,
+  renderOrder = 3,
   children,
-}: React.PropsWithChildren<{ items: Collider[]; geometry: THREE.BufferGeometry }>) {
+}: React.PropsWithChildren<{ items: Collider[]; geometry: THREE.BufferGeometry; renderOrder?: number }>) {
   const ref = useRef<THREE.InstancedMesh>(null);
 
   useLayoutEffect(() => {
@@ -87,19 +95,24 @@ function InstancedColliders({
 
   // keyed by the count: an instanced mesh cannot grow, so a change remakes it
   return (
-    <instancedMesh key={items.length} ref={ref} args={[geometry, undefined, items.length]} renderOrder={3}>
+    <instancedMesh key={items.length} ref={ref} args={[geometry, undefined, items.length]} renderOrder={renderOrder}>
       {children}
     </instancedMesh>
   );
 }
 
 const isCuboid = (x: Collider) => x.userData.type === "cuboid";
+/** A door's `nearby` or `inside` sensor */
+const isSensor = (x: Collider) => x.parsedKey[0] === "nearby" || x.parsedKey[0] === "inside";
+const solidOpacity = 0.25;
+/** Sensors are fainter, as they overlap walls and each other */
+const sensorOpacity = 0.03;
 
 /** How a collider is drawn, by the kind its body key starts with */
 const colliderLooks: Record<string, { color: string; order: number; height: number }> = {
   other: { color: "orange", order: 0, height: colliderHeight },
   nearby: { color: "white", order: 1, height: colliderHeight },
-  inside: { color: "red", order: 2, height: wallHeight },
+  inside: { color: "red", order: 2, height: colliderHeight * 2 },
 };
 const lookOf = ({ parsedKey }: Pick<Collider, "parsedKey">) => colliderLooks[parsedKey[0]] ?? colliderLooks.other;
 
