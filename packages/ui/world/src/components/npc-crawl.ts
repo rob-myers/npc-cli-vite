@@ -1,8 +1,35 @@
 import { deltaAngle } from "maath/misc";
 import { raycast } from "navcat";
-import { crawlConfig } from "../const.npc";
+import { crawlConfig, npcShadowRadius } from "../const.npc";
 import { bodyCrosses } from "../service/corpse-body";
 import type { Npc } from "./npc";
+
+/**
+ * Their body's capsule on the floor about `at`, their position: its middle, and half its straight length past the
+ * shadow's radius. Stood it is a circle. Crawling it trails behind, growing with the crawl's blend
+ */
+export function bodyCapsule(npc: Npc, at: { x: number; z: number }, out: Capsule) {
+  const transition = npc.anim.crawl.transition;
+  out.ry = npc.rotation.y;
+  // nearly everyone, every frame: a circle
+  if (transition === null && npc.anim.crawling === false) {
+    out.x = at.x;
+    out.z = at.z;
+    out.half = 0;
+    return out;
+  }
+  // going down or up in place, by how far through
+  const through = transition === null ? null : Math.min(1, transition.elapsed / npc.clips[transition.key].duration);
+  const weight =
+    through === null ? crawlWeight(npc) : transition?.key === "crawl_low_down" ? through : 1 - (through ?? 0);
+  const length = npc.crawlLength;
+  const back = (length / 2 - crawlConfig.headAhead) * weight;
+  const [bx, bz] = [Math.sin(npc.rotation.y), Math.cos(npc.rotation.y)];
+  out.x = at.x + bx * back;
+  out.z = at.z + bz * back;
+  out.half = Math.max(0, (length / 2) * weight - npcShadowRadius * npc.widthScale);
+  return out;
+}
 
 /**
  * A line from their head, behind them if `length` is positive and `side` to their right, that their body must have
@@ -62,6 +89,19 @@ export function crawlChecks(npc: Npc) {
     return { name, from: { x, y: z }, to: { x: tx, y: tz }, t, clear };
   });
   return { lines, strip: { ...corpseStrip(npc), crossed: tested?.corpse === true } };
+}
+
+/** How far into a crawl their pose is blended, `0..1` */
+function crawlWeight(npc: Npc) {
+  const { mixer } = npc.anim;
+  const { clips } = npc;
+  let weight = 0;
+  for (const key of crawlClipKeys) {
+    // a stopped action keeps the weight it last had
+    const action = mixer.existingAction(clips[key]);
+    if (action?.isRunning() === true) weight += action.getEffectiveWeight();
+  }
+  return Math.min(1, weight);
 }
 
 /** Whether the navmesh is under their body and no corpse: the lines the way they crawl, else all before going down */
@@ -158,6 +198,18 @@ type BodyLineTest = { name: LineName; length: number; side: number; t: number; c
 
 /** Their body's lines as last tested, and whether a corpse lay under them */
 export type BodyTest = { lines: BodyLineTest[]; corpse: boolean };
+
+/** A capsule on the floor: its middle, half its straight length, and the facing it lies along */
+export type Capsule = { x: number; z: number; half: number; ry: number };
+
+/** The crawl's clips, whose weights `crawlWeight` sums */
+const crawlClipKeys = [
+  "crawl_low",
+  "crawl_low_walk",
+  "crawl_low_strafe_right",
+  "crawl_low_backwards",
+  "crawl_low_strafe_left",
+] as const;
 
 const allLines = ["back", "left", "right", "ahead"] as const;
 

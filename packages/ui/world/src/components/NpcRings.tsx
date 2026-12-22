@@ -1,7 +1,7 @@
 import { useStateRef } from "@npc-cli/util";
 import { useFrame } from "@react-three/fiber";
 import { useContext, useMemo } from "react";
-import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, positionLocal, uv, vec4 } from "three/tsl";
+import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, positionLocal, vec2, vec3, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 import { MAX_NPCS } from "../const.env";
 import { npcScale, npcShadowRadius } from "../const.npc";
@@ -10,6 +10,7 @@ import { arrivedAt, type Morph, morphNode, retarget, settled } from "../service/
 import { apertureNodes } from "../service/portal-aperture";
 import { alwaysShownSlot, slotOf } from "../service/room-slots";
 import { selectAs, varyingAs } from "../service/tsl";
+import { bodyCapsule, type Capsule } from "./npc-crawl";
 import { WorldContext } from "./world-context";
 
 export default function NpcRings() {
@@ -69,9 +70,8 @@ export default function NpcRings() {
           retarget(ring.radius, wanted, selectRingMorphSecs, now);
           // read every tick, unlike the others': an npc walks from one room to the next
           const at = npc.anim.bodyAt ?? npc.position;
-          ring.x = at.x;
-          ring.y = at.y + selectRingLift;
-          ring.z = at.z;
+          const body = bodyCapsule(npc, at, tmpCapsule);
+          [ring.x, ring.y, ring.z, ring.half, ring.ry] = [body.x, at.y + selectRingLift, body.z, body.half, body.ry];
           ring.roomSlot = npc.roomSlot.value;
           const pocket = w.portals?.pocket;
           const portalKey = pocket?.size ? pocket.get(npcKey) : undefined;
@@ -223,6 +223,8 @@ export default function NpcRings() {
         data[at + 13] = ring.color.b;
         data[at + 14] = ring.style.alpha;
         data[at + 15] = ring.roomSlot;
+        data[at + 16] = ring.half ?? 0;
+        data[at + 17] = ring.ry ?? 0;
         return index + 1;
       },
     }),
@@ -292,6 +294,9 @@ export type RingInstance = {
   radius: Morph;
   color: THREE.Color;
   style: RingStyle;
+  /** A select ring's capsule: half its straight length in metres, and the facing it lies along */
+  half?: number;
+  ry?: number;
 };
 
 export type State = {
@@ -360,10 +365,11 @@ const MAX_PICK_RINGS = 8;
 /** All kinds share the instance buffer, and an npc can have a spawn ring and a select ring */
 const MAX_RINGS = MAX_NPCS * 2 + MAX_PICK_RINGS;
 /**
- * Floats per instance: `ringPos` 4, `ringFade` 4, `ringRadius` 3, `ringRGBA` 4, `ringRoomSlot` 1 —
+ * Floats per instance: `ringPos` 4, `ringFade` 4, `ringRadius` 3, `ringRGBA` 4, `ringRoomSlot` 1, `ringSeg` 2 —
  * see `writeRing`
  */
-const ringStride = 16;
+const ringStride = 18;
+const tmpCapsule: Capsule = { x: 0, z: 0, half: 0, ry: 0 };
 /** How far a select ring floats above the npc's own feet, so it does not z-fight the floor */
 const selectRingLift = 0.02;
 /** How far a pick ring floats above whatever it marks, likewise */
@@ -459,6 +465,7 @@ function createRingResources(
   ringGeo.setAttribute("ringRadius", new THREE.InterleavedBufferAttribute(ringBuffer, 3, 8));
   ringGeo.setAttribute("ringRGBA", new THREE.InterleavedBufferAttribute(ringBuffer, 4, 11));
   ringGeo.setAttribute("ringRoomSlot", new THREE.InterleavedBufferAttribute(ringBuffer, 1, 15));
+  ringGeo.setAttribute("ringSeg", new THREE.InterleavedBufferAttribute(ringBuffer, 2, 16));
   ringGeo.instanceCount = 0;
 
   const ringPos = attribute<"vec4">("ringPos", "vec4");
@@ -467,8 +474,17 @@ function createRingResources(
   const ringRadius = attribute<"vec3">("ringRadius", "vec3");
   const rgba = attribute<"vec4">("ringRGBA", "vec4");
   const roomSlot = attribute<"float">("ringRoomSlot", "float");
-
-  const worldPos = vec4(positionLocal.x.add(ringPos.x), ringPos.y, positionLocal.z.add(ringPos.z), 1.0);
+  // `[half, ry]`: the quad stretched along a capsule lying behind that facing, a circle if `half` is 0
+  const ringSeg = attribute<"vec2">("ringSeg", "vec2");
+  const lx = positionLocal.x.add(positionLocal.x.sign().mul(ringSeg.x));
+  const lz = positionLocal.z;
+  const [sin, cos] = [ringSeg.y.sin(), ringSeg.y.cos()];
+  const worldPos = vec4(
+    ringPos.x.add(lx.mul(sin)).sub(lz.mul(cos)),
+    ringPos.y,
+    ringPos.z.add(lx.mul(cos)).add(lz.mul(sin)),
+    1.0,
+  );
   const clipPos = cameraProjectionMatrix.mul(cameraViewMatrix.mul(worldPos));
 
   // Both animations, drawn from the clock rather than stepped by anyone — see `Morph`
@@ -477,7 +493,10 @@ function createRingResources(
   // and the radius grows further, by up to `expand`, as the ring fades out
   const expandedRadius = opacity.oneMinus().mul(ringPos.w).add(settledRadius);
 
-  const dist = uv().sub(0.5).length();
+  // one varying, as `uv` was: the quad's point and the capsule's half length
+  const local = varyingAs<"vec3">(vec3(lx, lz, ringSeg.x), "vRingLocal");
+  // from the capsule's straight part, in `uv`'s units
+  const dist = vec2(local.x.abs().sub(local.z).max(0), local.y).length().mul(perMetre);
   // annulus: 1 at expandedRadius, falling off to 0 across ringBandWidth on either side
   const band = float(1).sub(dist.sub(expandedRadius).abs().div(ringBandWidth).clamp(0, 1));
   const baseAlpha = band.mul(opacity).mul(rgba.w);
