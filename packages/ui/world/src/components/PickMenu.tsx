@@ -11,6 +11,7 @@ import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScre
 import { slotOf } from "../service/room-slots";
 import BreathControls from "./BreathControls";
 import type { AnimationClipKey } from "./NPCs";
+import type { Npc } from "./npc";
 import { standUp } from "./npc-spring-up";
 import SkinParts from "./SkinParts";
 import type { State as WorldState } from "./World";
@@ -590,6 +591,18 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
           }}
         />
         <Picker
+          value={lownessOf(npc.anim)}
+          options={[...lownesses]}
+          title="stand or crouch"
+          className="pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white"
+          popupClassName="font-mono"
+          onChange={(next) => {
+            const anim = w.n[npcKey]?.anim;
+            if (anim !== undefined) setLowness(anim, next);
+            touch();
+          }}
+        />
+        <Picker
           value={fxKind}
           options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "no fx" } : kind))}
           title="fx"
@@ -1056,6 +1069,19 @@ export type State = {
   /** Renders these menus again */
   touch(...menuKeys: string[]): void;
 };
+
+/** How low they are, as the menu's picker shows it */
+function lownessOf(anim: Npc["anim"]): Lowness {
+  return lownesses[anim.crouchLevel];
+}
+
+/** Sets how low they are */
+function setLowness(anim: Npc["anim"], next: Lowness) {
+  anim.setCrouch(lownesses.indexOf(next) as 0 | 1 | 2);
+}
+
+const lownesses = ["stand", "half", "crouch"] as const;
+type Lowness = (typeof lownesses)[number];
 
 /** The clip keys of an npc's set, sorted, kept until the set changes */
 function sortedClipKeys(clips: Record<AnimationClipKey, unknown>) {
