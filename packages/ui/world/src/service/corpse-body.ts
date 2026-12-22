@@ -92,17 +92,23 @@ export function corpseCollider(npcKey: string, body: CorpseBody): WW.MsgToWorker
   return bodyCollider(corpseColliderKey(npcKey), body, { corpse: npcKey });
 }
 
-/** The physics worker's message for a sensor round a body, as `colliderKey`, telling who enters it `userData` */
+/** The physics worker's message for a sensor round an item on the floor, telling who enters it its `decorKey` */
+export function itemCollider(colliderKey: string, body: CorpseBody, decorKey: string): WW.MsgToWorker {
+  return bodyCollider(colliderKey, body, { item: decorKey }, corpseConfig.itemMargin);
+}
+
+/** The physics worker's message for a sensor `margin` round a body, as `colliderKey`, telling who enters it `userData` */
 export function bodyCollider(
   colliderKey: string,
   { x, z, ry, hull }: CorpseBody,
   userData: Record<string, string>,
+  margin = corpseConfig.margin,
 ): WW.MsgToWorker {
   const [side, ahead] = [
     { x: Math.cos(ry), y: -Math.sin(ry) },
     { x: -Math.sin(ry), y: -Math.cos(ry) },
   ];
-  const rect = new THREE.Box2().setFromPoints(hull).expandByScalar(corpseConfig.margin);
+  const rect = new THREE.Box2().setFromPoints(hull).expandByScalar(margin);
   // a rect runs `width` along its angle from its corner, and `height` at right angles: here `side` and back
   return {
     type: "add-physics-colliders",

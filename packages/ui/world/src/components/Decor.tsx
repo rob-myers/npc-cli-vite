@@ -34,7 +34,7 @@ import {
   precision,
   sguToWorldScale,
 } from "../const.env";
-import { bodyCollider, boxBody, type CorpseBody } from "../service/corpse-body";
+import { boxBody, type CorpseBody, itemCollider } from "../service/corpse-body";
 import { quadBox, quadMatrix, stopsShots } from "../service/decor-box";
 import { createUnitBox, createXzQuad, embedXZMat4 } from "../service/geometry";
 import { addToDecorGrid, queryDecorGridRect, removeFromDecorGrid } from "../service/grid";
@@ -84,7 +84,7 @@ export default function Decor() {
             colliders: [{ type: "rect", colliderKey }],
           });
         state.itemBodies.set(decorKey, body);
-        w.physics.worker.postMessage(bodyCollider(colliderKey, body, { item: decorKey }));
+        w.physics.worker.postMessage(itemCollider(colliderKey, body, decorKey));
       },
       addRuntimeDecorAgain() {
         for (const runtimeDecor of Object.values(state.runtime.byKey)) {

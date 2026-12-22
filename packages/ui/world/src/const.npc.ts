@@ -1005,6 +1005,8 @@ export const corpseConfig = {
   sink: 0.08,
   /** Metres its sensor reaches past the body: a striding foot lifts before it lands */
   margin: 0.6,
+  /** The same for an item on the floor, far smaller than a body */
+  itemMargin: 0.1,
   /** Metres in from their body's edge its height ramps up over, so a foot lifts smoothly across it */
   ramp: 0.1,
   /** Metres a second their hips rise or drop at most, as they step on or off, easing towards it by `riseEase` a second */
