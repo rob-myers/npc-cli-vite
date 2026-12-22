@@ -5,14 +5,13 @@ import { CaretDownIcon, HeartIcon, PushPinIcon, SkullIcon, TrashIcon } from "@ph
 import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import { doorHeight } from "../const.env";
-import { defaultIdleAnimationClipKey, npcFxKinds } from "../const.npc";
+import { npcFxKinds } from "../const.npc";
 import type { GunKind } from "../service/gun-model";
 import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScreen } from "../service/overlay";
 import { slotOf } from "../service/room-slots";
 import BreathControls from "./BreathControls";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { standUp } from "./npc-spring-up";
 import SkinParts from "./SkinParts";
 import type { State as WorldState } from "./World";
 import { WorldContext } from "./world-context";
@@ -477,22 +476,6 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
     const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
     void w.npc.spawn({ npcKey, at }).catch(() => {});
   };
-  const actions: Badge[] = [
-    {
-      label: "stand",
-      title: "sat, they spring up. Lain, they get up. Moving, upright. Else back on their feet, breathing",
-      disabled:
-        npc.anim.hurt === null && npc.anim.pose === defaultIdleAnimationClipKey && w.npc.npcToDoable[npcKey] == null,
-      toggle: () => void standUp(w, npc).catch(() => {}),
-    },
-    {
-      label: "revive",
-      title: `${dead ? "they get up" : "healed"}, held respawned where they are`,
-      disabled: normal,
-      toggle: () => npc.revive(),
-      onLong: respawn,
-    },
-  ];
   const badges: Badge[] = [
     itemBadge("psi"),
     itemBadge("gun"),
@@ -550,7 +533,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
             touch();
           }}
         />
-        <NpcActions menuKey={menuKey} actions={actions} badges={badges} touch={touch} />
+        <NpcActions menuKey={menuKey} badges={badges} touch={touch} />
         <Tip content="revive, held: respawn" side="left">
           <Button
             aria-label="revive"
@@ -579,8 +562,8 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
           value={npc.skinKey ?? ""}
           options={w.npc.skin.entries.map((entry) => entry.key)}
           title="skin"
-          // as wide as the longest key, so a change of skin never moves the rest
-          className="pointer-events-auto w-[13ch] shrink-0 justify-between border-white/20 bg-black/60 text-white"
+          // whatever the row leaves, so a change of skin never moves the rest
+          className="pointer-events-auto min-w-0 flex-1 justify-between border-white/20 bg-black/60 text-white"
           popupClassName="font-mono"
           onChange={(next) => {
             const amount = w.n[npcKey]?.fxAmount.value;
@@ -604,7 +587,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
         />
         <Picker
           value={fxKind}
-          options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "no fx" } : kind))}
+          options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "fx" } : kind))}
           title="fx"
           titleSide="right"
           // looks off until chosen
@@ -627,18 +610,8 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
   );
 }
 
-/** One-off actions, then badges that toggle, the popup kept open for them */
-function NpcActions({
-  menuKey,
-  actions,
-  badges,
-  touch,
-}: {
-  menuKey: string;
-  actions: Badge[];
-  badges: Badge[];
-  touch(): void;
-}) {
+/** Their props, badges that toggle, the popup kept open for them */
+function NpcActions({ menuKey, badges, touch }: { menuKey: string; badges: Badge[]; touch(): void }) {
   const w = useContext(WorldContext);
   const [open, setOpen] = useState(false);
   const { press, held } = useHeld(touch);
@@ -679,15 +652,13 @@ function NpcActions({
       <BaseMenu.Trigger
         className={cn(actionClass, "flex shrink-0 items-center gap-1 border border-white/20 opacity-100")}
       >
-        actions
+        prop
         <CaretDownIcon className="size-3 text-white/50" />
       </BaseMenu.Trigger>
       {/* inside its menu, so it moves with it */}
       <BaseMenu.Portal container={w.pickMenu.menus.get(menuKey)?.el ?? w.rootEl}>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
           <BaseMenu.Popup className="pointer-events-auto select-none rounded border border-white/20 bg-black/80 py-1 font-mono text-[11px] text-white shadow-lg outline-none">
-            {actions.map(item)}
-            <BaseMenu.Separator className="my-1 border-t border-white/20" />
             {badges.map(item)}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
