@@ -73,6 +73,7 @@ Pnpm monorepo. Key packages:
   - Never in `syncSkinFx` alone: a reload skips it, so jsh `fx` set by hand survives.
 - **An npc never walks on the spot**: a gait plays only whilst they cover ground, e.g. a short move is eased or shuffled.
   - A DEV World warns `[on the spot]`: a walk under 0.15m, or stuck walking (`updateStuck`). Check the console after each MCP test, and fix the cause.
+- **A hard pin is always released.** A glide or hold pins an npc (`npc.setHardPin`). `unpin` it in a `finally` that covers every throw after, else anyone it overlaps walks on the spot (`docs/scp-attacks.md`, Held in the crowd).
 
 **Decor**
 - Never scale a decor quad non-uniformly. To reshape one, e.g. a shallower shelf, change its svg in `media/src/decor` (`width`/`height` and `viewBox`) and re-run `gen-decor-sheets`.

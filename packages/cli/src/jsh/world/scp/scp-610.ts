@@ -23,7 +23,11 @@ export async function infect(w: JshCli.WorldState, { npcKey, at, signal }: Infec
   if (by === victim) throw Error("cannot infect themself");
   await by.anim.attack.acting; // e.g. still letting go
   if (w.npc.npcToDoable[victim.key] == null && !canBeShoved(victim)) throw Error("not infectable");
-  await whileActing(by.anim, holdNow(w, by, victim, signal), victim);
+  try {
+    await whileActing(by.anim, holdNow(w, by, victim, signal), victim);
+  } finally {
+    unpin(w, by); // a glide pins it, e.g. stepping in as they stand: thrown after, it would stay pinned
+  }
   await sicken(w, victim, signal);
 }
 
@@ -33,7 +37,7 @@ async function holdNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc,
   if (at === null) throw Error(`${clip}: no victim half`);
   const gap = Math.hypot(at.x, at.z);
   if (w.npc.npcToDoable[victim.key] != null) await pullUp(w, by, victim, gap, signal);
-  await approach(w, by, victim, gap);
+  else await approach(w, by, victim, gap);
   if (signal?.aborted) throw Error("paused");
   if (!canBeShoved(victim)) throw Error("not infectable"); // e.g. hit meanwhile
   if (by.isMoving()) by.anim.startIdle({ force: true });
