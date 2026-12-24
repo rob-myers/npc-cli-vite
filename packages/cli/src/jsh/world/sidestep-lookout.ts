@@ -231,14 +231,16 @@ export class SidestepLookout {
     for (const npcKey of this.beside.keys()) if (seen.has(npcKey) === false) this.beside.delete(npcKey);
   }
 
-  /** Each idle npc a walker's arms pass into by `brushDepth`, as they first do. Again only once parted by `brushApart` */
+  /** Each idle npc a walker's arms pass into by `brushDepth` within `brushLeadSecs`, as they first do. Again only once parted by `brushApart` */
   *brushed(near: Beside[]): Generator<Brush> {
-    const { armHalf, brushDepth, brushApart } = lookoutConfig;
+    const { armHalf, brushDepth, brushApart, brushLeadSecs } = lookoutConfig;
     const still = new Set<string>();
     for (const { by, beside } of near) {
       const idle = beside.filter(({ npc }) => npc.isMoving() === false);
       if (idle.length === 0) continue;
-      const [key, arms] = [by.key, armsOf(by)];
+      const [vx, , vz] = by.agent?.velocity ?? [0, 0, 0];
+      const arms = armsOf(by).map(({ x, y }) => ({ x: x + vx * brushLeadSecs, y: y + vz * brushLeadSecs }));
+      const key = by.key;
       for (const { npc } of idle) {
         const pair = `${npc.key} ${key}`;
         const gap = linesDist(arms, armsOf(npc)) - 2 * armHalf;
@@ -458,6 +460,8 @@ export const lookoutConfig = {
   armHalf: 0.06,
   /** Arms brush once they pass this far into each other */
   brushDepth: 0.03,
+  /** Seconds ahead a walker's arms are tested, so the brushed turn in time */
+  brushLeadSecs: 0.3,
   /** Arms that brushed are said to brush again only once this far apart */
   brushApart: 0.05,
   /** Below this speed, desired or actual, a walker's heading is unknown */

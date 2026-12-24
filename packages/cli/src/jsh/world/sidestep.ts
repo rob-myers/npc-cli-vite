@@ -863,24 +863,25 @@ function othersNear(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s
 }
 
 /**
- * Turns `npcKey` towards side-on to `walkerKey`'s way, the shorter way round, by at most `brushTurn.angle`.
- * Not whilst making way or busy, nor the player
+ * Turns `npcKey` towards side-on to `walkerKey`'s facing, the shorter way round, by at most `brushTurn.angle`.
+ * Not whilst making way or busy
  */
 function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey: string) {
   const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
   // still slowing to a stop, e.g. paused mid-stride, they run into the walker rather than are brushed
-  if (npc === undefined || walker === undefined || npcKey === w.player?.key || npc.anim.stopSecs > 0) return;
+  if (npc === undefined || walker === undefined || npc.anim.stopSecs > 0) return;
   const why = notFree(w, npc, s, true);
-  // where they go: their wanted velocity folds round whom they touch, which may flip the side
   const [vx, , vz] = walker.agent?.velocity ?? [0, 0, 0];
   const way = Math.hypot(vx, vz) > 0.1 ? { x: vx, y: vz } : null;
   // a look under way, e.g. a step's last, gives way to this one
   const looking = why === "busy" && npc.isLooking() && npc.isFading() === false;
-  if ((why !== null && looking === false) || way === null)
+  /** A step still being planned, which may find no room: a step taken overrides the turn */
+  const planning = why === "stepping" && npc.isMoving() === false;
+  if ((why !== null && looking === false && planning === false) || way === null)
     return void emit(w, npcKey, walkerKey, "none", false, why ?? "path clear");
   const from = npc.rotation.y;
-  /** To a side-on facing, wrapped within a half turn, then the nearer of the two within a quarter */
-  const d = npc.anim.bearingOf({ x: npc.point.x + way.x, y: npc.point.y + way.y }) + Math.PI / 2 - from;
+  /** Side-on to their facing, not their velocity, which folds round whom they touch: so heads are squared */
+  const d = walker.rotation.y + Math.PI / 2 - from;
   const wrapped = Math.atan2(Math.sin(d), Math.cos(d));
   const turn = wrapped - Math.sign(wrapped) * (Math.abs(wrapped) > Math.PI / 2 ? Math.PI : 0);
   const { angle } = choicesFor(s, npcKey).brushTurn;
