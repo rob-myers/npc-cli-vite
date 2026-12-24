@@ -152,13 +152,13 @@ One sat, lying or at a doable, e.g. a shower or basin, is pulled off onto the fl
 act kate scare:rob
 ```
 
-Kate faces rob and scares him (`scare`, `npc-scare.ts`, `scareConfig`), from any posture. It ends once he has cowered `holdSecs`.
+Kate walks within `near` of rob, as far as the navmesh goes, faces him and scares him (`scare`, `npc-scare.ts`, `scareConfig`), from any posture. It ends once he has cowered `holdSecs`.
 
 - **Startled.** His eyes go to the `scared` slice and his head and chest jolt away from her (`scareFlinchConfig`). Sat, he recoils (`sit_scared`).
 - **Off it.** Sat, after `reactSecs` he fades to stand beside his seat, away from her (`w.e.stepOff`). Lying, at once. He jolts again as he appears.
 - **Cowering.** He faces her and cowers (`scared`), his eyes scared, then is calm again: eyes open, at rest, unless something took him meanwhile.
 - **Paused or killed.** Killed, he is calm at once. Paused, `act` begins it again once resumed.
-- **By an SCP.** scp-1000 and scp-682 scare one they cannot pull off their seat, then transmit (`hold: false`: they go on as he starts to cower).
+- **By an SCP.** scp-1000 and scp-682 scare one they cannot pull off their seat, then transmit. He fades off towards it, within its reach (`away: false`), and it goes on as he starts to cower (`hold: false`).
 
 ## The pocket
 

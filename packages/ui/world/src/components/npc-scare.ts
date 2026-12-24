@@ -7,7 +7,8 @@ import { flinch } from "./npc-flinch";
 import type { State as WorldState } from "./World";
 
 /**
- * `by` faces `victim` and scares them. Sat they start (`sit_scared`), then fade to stand beside their seat, away from `by`.
+ * `by` walks up to `victim`, faces them and scares them. Sat they start (`sit_scared`), then fade to stand beside their seat,
+ * away from `by` unless `away` is false.
  * Lying they fade to stand at once. Then they face `by` and cower (`scared`), eyes scared, for `holdSecs`.
  * Done once the cower ends, else at once with `hold` false, the cower ending by itself. `signal` ends it early
  */
@@ -15,12 +16,14 @@ export async function scare(
   w: UseStateRef<WorldState>,
   by: Npc,
   victim: Npc,
-  { hold = true, signal }: { hold?: boolean; signal?: AbortSignal } = {},
+  { hold = true, away = true, signal }: { hold?: boolean; away?: boolean; signal?: AbortSignal } = {},
 ) {
   const { anim } = victim;
   if (anim.dead === true || anim.hurt !== null) throw Error(`${victim.key}: cannot be scared`);
   let held = false;
   try {
+    await walkUp(w, by, victim);
+    signal?.throwIfAborted();
     await by.look({ at: victim.point }).catch(() => {});
     signal?.throwIfAborted();
     anim.setEyes("scared");
@@ -28,8 +31,9 @@ export async function scare(
     jolt(victim, by);
     if (anim.posture !== "stand" || w.npc.npcToDoable[victim.key] != null) {
       if (anim.posture === "sit") await waitOr(w, scareConfig.reactSecs, signal);
-      const away = awayFrom(victim, by);
-      const toward = { x: victim.position.x + away.x, y: victim.position.z + away.y };
+      const from = awayFrom(victim, by);
+      const side = away ? 1 : -1;
+      const toward = { x: victim.position.x + side * from.x, y: victim.position.z + side * from.y };
       if (w.npc.npcToDoable[victim.key] != null) await w.e.stepOff(victim, toward);
       else await victim.fadeSpawn({ at: w.e.navNear(victim.point) ?? victim.point, facing: by.point });
       anim.setEyes("scared");
@@ -44,6 +48,14 @@ export async function scare(
   } finally {
     if (held || signal?.aborted) calm(victim);
   }
+}
+
+/** `by` walks within `near` of `victim`, as far as the navmesh goes, e.g. short of their seat */
+async function walkUp(w: UseStateRef<WorldState>, by: Npc, victim: Npc) {
+  if (by.distanceTo(victim.point) <= scareConfig.near) return;
+  const to = awayFrom(by, victim);
+  const at = { x: victim.position.x + to.x * scareConfig.near, y: victim.position.z + to.y * scareConfig.near };
+  await w.e.move({ npcKey: by.key, to: at, near: true }).catch(() => {}); // stopped short, it scares from there
 }
 
 /** Their eyes and pose back, unless something else has taken them meanwhile, e.g. a transmit */

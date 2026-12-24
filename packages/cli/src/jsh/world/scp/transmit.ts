@@ -43,7 +43,7 @@ async function holdNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc,
   if (w.npc.npcToDoable[victim.key] != null)
     await pullUp(w, by, victim, gap, signal).catch(async (e) => {
       if (!/cannot pull/.test(e?.message)) throw e;
-      await scare(w, by, victim, { hold: false, signal }); // no way to pull them off from here
+      await scare(w, by, victim, { hold: false, away: false, signal }); // no way to pull them off: scared off its way
       await approach(w, by, victim, gap);
     });
   else await approach(w, by, victim, gap);

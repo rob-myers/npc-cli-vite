@@ -713,8 +713,11 @@ export const hitFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.6, peakSecs
 /** A scare's jolt, away from whoever scared them: sharp, the arms flung a little */
 export const scareFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.35, peakSecs: 0.07, arms: 0.6 };
 
-/** Scared off a seat — see `npc-scare.ts`. Seconds they sit startled before they go, and look scared after */
-export const scareConfig = { reactSecs: 0.4, holdSecs: 2.5 };
+/**
+ * Scared off a seat — see `npc-scare.ts`. Metres the scarer walks within first.
+ * Seconds they sit startled before they go, and look scared after
+ */
+export const scareConfig = { near: 1.2, reactSecs: 0.4, holdSecs: 2.5 };
 
 /** A kill jolts as a hit does, damped so it barely swings back, held in a seat until they slump (`slump.holdSecs`) */
 export const killFlinchConfig: FlinchTune = { ...hitFlinchConfig, damping: 0.85, hold: 0.8, secs: 0.15 };
