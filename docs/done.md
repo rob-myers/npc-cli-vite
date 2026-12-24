@@ -4,6 +4,33 @@
 
 ### Act
 
+- ✅ SCP attacks, one each
+  - ✅ scp-017 (shadow, small): engulf, leaps on as them, see-through, then darkens and they are gone
+    - also `act kate mimic:mtf-1`
+    - ✅ scp-017 should possess them where they sit or lie
+  - ✅ scp-035 (mask): `act d-0 mask:d-1`, both hands to the victim's face, the mask passed face to face
+  - ✅ scp-049 (plague doctor): a touch to the chest, and the victim drops dead
+    - the victim morphs into one of 2a or 2b
+    - scp-049-2a / 2b (zombies): one shared clip, grab and claw or bite
+    - ✅ scp-049 should touch them where they sit or lie
+  - ✅ scp-096 (shy guy): maul, a frenzied flurry, the victim torn down
+  - ✅ scp-106 (old man): slash, shove into a portal, follow, come out of another
+    - ✅ attack a victim lying or sat: pulled off onto the navmesh first (`pullOff`): 035, 049-2, 096, 106
+      - the attacker's hands don't stay on the victim's arm (`tickGrasp` targets kept clear of its body)
+    - ✅ audio: slash, portal open and shut, falling in, the haul
+    - ✅ review 106 stepping over the victim lying in the portal (`anim.lying`, `overBody.on` by hand)
+  - ✅ scp-1000 (bigfoot): transmit
+  - ✅ scp-1471 (dog-like): ghost and phantom (crowdless)
+  - ✅ scp-173 (statue): neck snap, held as one frame
+  - ✅ scp-457 (fire man): burning grab, the victim catching fire
+    - ✅ narrower, tapered, the `burning` fx over a charred skin
+  - ✅ scp-610 (flesh): an infecting grab or spray
+  - ✅ scp-650 (statue, uses 173's clips): harmless in lore, maybe a looming pose or none
+  - ✅ scp-682 (reptile): transmit
+
+- ✅ support `act scp-035 attack:kate` e.g. via scrubbed face after
+- ✅ improve scp-017 sit animation i.e. sink into chair
+
 - ✅ pad/park should move rather than fadeSpawn
 
 - ✅ no park-teleport on collapse
@@ -13,6 +40,25 @@
 - ✅ act avoid/hide should support pause
 
 ### Animation and Npc
+
+- ✅ easier to make an npc look/aim
+  - ✅ `look at:rob kate`
+  - ✅ `setPlayer kate`
+  - ✅ `look at:rob kate with:head`
+    - looks once with head
+  - ✅ `watch rob with:kate`
+    - looks continually with whole body
+  - ✅ `watch rob with:kate via:head`
+    - looks continually with head
+  - ✅ `aim at:rob kate with:hand`
+  - ✅ `point at:rob kate`
+    - ✅ BUG i.e. does not take length of phaser into account whilst equipped
+    - should rotate body too?
+  - ✅ `aim at:rob medic-{0..5}`
+  - ✅ `fire medic-1`
+  - ✅ long-press bootable command
+
+- ✅ try extending physics bodies a bit
 
 - ✅ fix lowered phaser going through a closed door
   - seen whilst idle in `breathe` with the phaser in hand: the rocking arms carry it through
@@ -259,6 +305,13 @@
 - ✅ spot overlay: white unreachable spots should be black
 
 ### Phaser and Psi
+
+- ✅ phaser -> phaser, pistol, shotgun, smg, rifle
+  - remove phaser attachments
+  - everything needs ammo
+  - no charge up for pistol
+
+- ✅ improve hitting animations i.e. can we eliminate "generic part"
 
 - ✅ laser dot look direction tracks npc surface
 - ❌ armour integrity indicator
@@ -575,6 +628,8 @@
   - ✅ extra--fresher--024
 
 ## Site and Theme
+
+- ✅ light-theme needs to be darker?
 
 - ✅ tab selected GlobalMenu should open on enter
 - ✅ option to flush old versions in netlify build
