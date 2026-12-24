@@ -67,6 +67,7 @@ import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
 import { clipKeyOf, type Death, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { hasArrived, isTargetOccupied } from "./npc-arrive";
 import { tickCrawlMode } from "./npc-crawl";
 import { flinch } from "./npc-flinch";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
@@ -505,17 +506,7 @@ export default function NPCs() {
           // circling is stuck when another npc stands on the target — see `docs/npc-debug-notes.md`
           if (stuck === "still" || (stuck === "circling" && isTargetOccupied(agent, state.crowd))) {
             npc.rejectAll(new Error("stuck"));
-          } else if (
-            npc.via == null &&
-            (crowdApi.isAgentAtTarget(state.crowd, npc.agentId, getArriveDistance(npc)) === true ||
-              // ...or settled close by: past the grace, else a short move starts arrived
-              // a shuffle, slowed by the crowd all the way, arrives on the spot or not at all
-              (arriving === true &&
-                npc.anim.shuffling === false &&
-                speed < agentConfig.settleSpeed &&
-                worldSeconds - npc.last.moveTime > npcConfig.time.stuckGrace)) &&
-            moveClipFadedIn(npc) === true // last: it sums every gait's weight
-          ) {
+          } else if (hasArrived(npc, state.crowd, arriving === true, speed, worldSeconds)) {
             // arrived
             npc.anim.startIdle();
             state.postCrowdTickEvents.push({ key: "stopped-moving", npcKey: npc.key });
@@ -1427,13 +1418,6 @@ export type State = {
 };
 
 /** Capped by the initial distance, so a short move need not start arrived */
-function getArriveDistance(npc: Npc) {
-  const { arrive, glide, arriveMin, arriveFraction } = npcConfig.dist;
-  if (npc.anim.shuffling === true) return arriveMin; // a shuffle is short, and settles them on the spot
-  const base = npc.anim.arrive ? arrive : glide[npc.running ? "run" : "walk"];
-  return Math.min(base, Math.max(arriveMin, arriveFraction * npc.last.targetDistance));
-}
-
 /**
  * `"still"` once barely moving for `stuckDuration`; `"circling"` once close to the target yet no
  * nearer for as long — given once per such spell, so the caller tests why only then
@@ -1611,23 +1595,6 @@ const tmpCrownQuat = new THREE.Quaternion();
  * Has the gait finished fading in? Arriving before then would cut it off, looking jerky. Walk and
  * run together, so a crossfade between them near the target does not hold the arrival up
  */
-function moveClipFadedIn(npc: Npc) {
-  let sum = 0;
-  for (const key of gaitClipKeys) sum += npc.anim.mixer.existingAction(npc.clips[key])?.getEffectiveWeight() ?? 0;
-  return sum >= 0.99;
-}
-
-/** Whether another agent stands on `agent`'s target — its neighbours are unsorted, so each is tested */
-function isTargetOccupied(agent: crowd.Agent, agents: crowd.Crowd) {
-  const [tx, , tz] = agent.targetPosition;
-  return agent.neis.some(({ agentId }) => {
-    const other = agents.agents[agentId];
-    return (
-      other !== undefined && Math.hypot(other.position[0] - tx, other.position[2] - tz) < agent.radius + other.radius
-    );
-  });
-}
-
 /**
  * Avoidance is what makes npcs part around each other, and what spoils an arrival.
  * No separation whilst walking: with one neighbour in range it is a fixed 1 m/s shove, on or off at

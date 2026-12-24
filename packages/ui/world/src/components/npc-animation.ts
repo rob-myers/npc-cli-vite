@@ -1851,7 +1851,7 @@ export class NpcAnimation {
       } else if (key === "collapsed_drag") {
         action.timeScale = Math.max(this.speed, crouchPaceMin) / dragConfig.stride;
       } else {
-        const pace = Math.max(0.25 / npcScale, this.speed, 0.5);
+        const pace = Math.max(this.speed, walkPaceMin);
         // a straight run a cycle a stride: a strafe divides by the blend's in `syncStrafe`
         action.timeScale =
           key === "run" && this.strafe.shown === false ? (pace * this.moveClip.duration) / gaitStride.run : pace;
@@ -2613,6 +2613,8 @@ const crouchGaitKeys = new Set<AnimationClipKey>([
 const isCrouchGait = (key: AnimationClipKey): key is CrouchGaitKey => crouchGaitKeys.has(key);
 /** Metres a second a crouched gait is paced at, however slowly they creep */
 const crouchPaceMin = 0.2;
+/** Metres a second a walk or run is paced at, held back: as slow as their headway, so never on the spot */
+const walkPaceMin = 0.05;
 /** The way `(dx, dz)` heads, relative to a facing of `rotationY`: `0` ahead, `π/2` to their right */
 function headingOf(rotationY: number, dx: number, dz: number) {
   const [sin, cos] = [Math.sin(rotationY), Math.cos(rotationY)];
