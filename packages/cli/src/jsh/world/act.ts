@@ -70,6 +70,7 @@ import * as scp1000 from "./scp/scp-1000";
  * act kate scare:rob
  * act scp-106 pull:kate
  * act scp-106 pull:kate smooth
+ * act kate pull:rob carefully
  * act rob touch:kate
  * act patrol test-patrol npc:guard-0 watch:rob
  * act patrol cycle:$( pick 4 ) npcs:$( [] guard-{0..1} ) say:""
@@ -384,7 +385,8 @@ const verbs: Record<string, Verb> = {
   },
   /**
    * `at:<npcKey> [by:<m>] [smooth]`: walks up and pulls `at` its way, else off their seat, bed or doable onto the floor, stumbling.
-   * Standing, `by` metres (0.7). Sat or lying, `by` more once up. Lying, `smooth` gets them up without flailing.
+   * Standing, `by` metres (0.7). Sat or lying, `by` more once up. `smooth` (alias `careful`, `carefully`) never pulls them onto the floor:
+   * lying, it gets them up without flailing, and sat it fades them off rather than tip them.
    * Paused or killed as it walks up, it stops. The pull plays out
    */
   async pull(ctx, opts) {
@@ -392,7 +394,7 @@ const verbs: Record<string, Verb> = {
     const { w } = ctx.ct;
     const at = w.npc.get(opts.at).key;
     ctx.npcKeys.push(at); // so a pause or kill stops them too
-    const smooth = opts.smooth === true;
+    const smooth = opts.smooth === true || opts.careful === true || opts.carefully === true;
     const by = opts.by === undefined ? undefined : Number(opts.by);
     if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
     await resumable(ctx, (signal) => w.e.pull({ npcKey: ctx.npcKey, at, by, smooth, signal }));

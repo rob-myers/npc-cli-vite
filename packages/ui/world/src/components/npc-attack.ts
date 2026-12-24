@@ -89,7 +89,7 @@ export async function pull(w: UseStateRef<WorldState>, { npcKey, at, by: pullBy,
  * `by` pulls `victim` off their seat, bed or doable onto the floor beside it, e.g. to attack there.
  * Facing as they were, they stumble the way they are pulled, from the front, side or back. `free`, one at no doable is pulled a step too.
  * Else, or moved before it takes hold, nothing: it returns whether it pulled them. Once `signal` aborts as it walks up, it stops.
- * Lying, `smooth` gets them up without flailing, from a high bed sliding down feet first.
+ * Lying, `smooth` gets them up without flailing, from a high bed sliding down feet first. Sat, it fades them off rather than tip them.
  * Standing, they are pulled `by` metres, `pullConfig.by` unless told. Sat or lying, `by` more once up.
  * `onStand` is told where they will stand as they get up. Unless `settle`, it ends as its hands let go, not after
  */
@@ -121,7 +121,8 @@ export async function pullOff(
   if (p === null) {
     // sat with no hold proven clear of them, thrown off their seat. Else, and stood with no room, pulled and faded
     const to = (at: Geom.VectJson) => walkTo(w, by, victim, at);
-    const thrown = (doable !== null ? planPullOff(w, by, victim, to) : null) ?? planFade(by, victim, to);
+    // smooth, never tipped onto the floor
+    const thrown = (doable !== null && !smooth ? planPullOff(w, by, victim, to) : null) ?? planFade(by, victim, to);
     if (thrown === null) throw Error(`${by.key}: cannot pull ${victim.key} from here`);
     return throwOff(w, thrown, still, signal, onStand);
   }
