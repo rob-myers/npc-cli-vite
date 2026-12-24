@@ -195,7 +195,15 @@ async function planPull(
   const [lying, standing] = [victim.anim.posture === "lie", victim.anim.posture === "stand"];
   /** On a high bed, e.g. a top bunk, it reaches up for them, and they land deeper */
   const high = lying && victim.position.y > highBed;
-  const off = standing ? stepTowards(victim, body, beside, doable !== null) : wayOff(w, victim, body, beside, high);
+  const off = standing
+    ? stepTowards(
+        victim,
+        body,
+        beside,
+        doable !== null,
+        (at, d) => roomAlong(w, at, d, pullConfig.by) >= pullConfig.by / 2,
+      )
+    : wayOff(w, victim, body, beside, high);
   if (off === null) throw Error("not pullable: neither side of the bed is clear");
   const { dir, land, left, from, end } = off;
   /** Lying, the clip off its side, mirrored for their right */
@@ -525,15 +533,25 @@ function inFront(by: Npc, victim: Npc, ahead: THREE.Vector3, reach: number) {
 }
 
 /** Standing, their way off is to `toward`, beside their doable `at` one. Free, they stay put till dragged towards it */
-function stepTowards(victim: Npc, body: Geom.VectJson, toward: Geom.VectJson, at: boolean) {
+function stepTowards(
+  victim: Npc,
+  body: Geom.VectJson,
+  toward: Geom.VectJson,
+  at: boolean,
+  backs: (stand: Geom.VectJson, dir: Geom.VectJson) => boolean,
+) {
   const ry = Math.atan2(toward.y - body.y, toward.x - body.x);
   const [{ x, y }, reach] = [victim.point, pullConfig.standReach];
-  /** Free, the way nearest `toward` with room for it to stand, never through a wall or shut door */
+  /** Free, the way nearest `toward` with room for it to stand and back off as it pulls, never through a wall or shut door */
   const ways = Array.from({ length: at ? 1 : freeTurns + 1 }, (_, i) => {
     const turn = ry + (Math.ceil(i / 2) * (i % 2 === 0 ? 1 : -1) * Math.PI) / freeTurns;
     return { x: Math.cos(turn), y: Math.sin(turn) };
   });
-  const dir = ways.find((d) => at || slidesTo(victim, { x: x + d.x * reach, y: y + d.y * reach })) ?? ways[0];
+  const dir =
+    ways.find((d) => {
+      const stand = { x: x + d.x * reach, y: y + d.y * reach };
+      return at || (slidesTo(victim, stand) && backs(stand, d));
+    }) ?? ways[0];
   return { dir, land: at ? toward : victim.point, left: false, from: victim.point, end: false };
 }
 
