@@ -119,9 +119,9 @@ export async function pullOff(
   const still = () => (doable === null ? canBeShoved(victim) : w.npc.npcToDoable[victim.key] === doable);
   const p = await planPull(w, by, victim, doable, { smooth, by: pullBy });
   if (p === null) {
-    // sat with no hold proven clear of them, thrown off their seat, else pulled and faded
+    // sat with no hold proven clear of them, thrown off their seat. Else, and stood with no room, pulled and faded
     const to = (at: Geom.VectJson) => walkTo(w, by, victim, at);
-    const thrown = planPullOff(w, by, victim, to) ?? planFade(by, victim, to);
+    const thrown = (doable !== null ? planPullOff(w, by, victim, to) : null) ?? planFade(by, victim, to);
     if (thrown === null) throw Error(`${by.key}: cannot pull ${victim.key} from here`);
     return throwOff(w, thrown, still, signal, onStand);
   }
@@ -243,6 +243,7 @@ async function planPull(
         (at, d) => roomAlong(w, at, d, pullConfig.by) >= pullConfig.by / 2,
       )
     : wayOff(w, victim, body, beside, high);
+  if (off === null && standing) return null; // nowhere with room to pull them from: faded instead
   if (off === null) throw Error("not pullable: neither side of the bed is clear");
   const { dir, land, left, from, end } = off;
   /** Lying, the clip off its side, mirrored for their right */
@@ -620,7 +621,10 @@ function inFront(by: Npc, victim: Npc, ahead: THREE.Vector3, reach: number) {
   return dist <= reach && dx * ahead.x + dz * ahead.z >= 0.5 * dist;
 }
 
-/** Standing, their way off is to `toward`, beside their doable `at` one. Free, they stay put till dragged towards it */
+/**
+ * Standing, their way off is to `toward`, beside their doable `at` one. Free, they stay put till dragged towards it.
+ * Free with no way that has room for it, bar behind them, `null`
+ */
 function stepTowards(
   victim: Npc,
   body: Geom.VectJson,
@@ -635,11 +639,14 @@ function stepTowards(
     const turn = ry + (Math.ceil(i / 2) * (i % 2 === 0 ? 1 : -1) * Math.PI) / freeTurns;
     return { x: Math.cos(turn), y: Math.sin(turn) };
   });
-  const dir =
-    ways.find((d) => {
-      const stand = { x: x + d.x * reach, y: y + d.y * reach };
-      return at || (slidesTo(victim, stand) && backs(stand, d));
-    }) ?? ways[0];
+  /** Their back: `(sin, cos)` of their turn */
+  const back = { x: Math.sin(victim.rotation.y), y: Math.cos(victim.rotation.y) };
+  const dir = ways.find((d) => {
+    const stand = { x: x + d.x * reach, y: y + d.y * reach };
+    // from their side or front alone: from behind, even aside, its arms would reach through them for theirs
+    return at || (d.x * back.x + d.y * back.y <= 0 && slidesTo(victim, stand) && backs(stand, d));
+  });
+  if (dir === undefined) return null; // no way with room: faded instead
   return { dir, land: at ? toward : victim.point, left: false, from: victim.point, end: false };
 }
 
