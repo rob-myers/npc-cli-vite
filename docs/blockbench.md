@@ -136,7 +136,6 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 Each starts from `sit`'s first frame. The World glides them off the seat as each plays (`npc-spring-up.ts`), so the feet stay roughly planted. Their posture is `stand` (`postureOf`).
 
 - `sit_spring_up`: 0.45s to `breathe`'s first frame. A lean and push off the seat, the feet drawn under, then the hips rising over them. Getting up (jsh `act stand`).
-- `sit_knock_back`: 0.5s to `crouch_half`'s first frame. Jolted back, the legs lifting, then swinging down under the body as it rises off the back of the seat into a crouch. Carried back without turning (`knockBack`), so killed sat with little room behind they fall from the crouch.
 - `sit_spring_off`: 0.4s to `crouch_half`'s first frame. A lean and a low lunge off the seat, the knees out. Shot off it (jsh `trauma`).
 - `sit_die_back`: 0.83s to `die_back`'s last frame, a death, quick as a real fall. A jolt back, then over backwards off the seat, the legs rising, landing on the back. Seats have no backs, only tops, so nothing is passed through. Its mirror is made at load. Its posture is `stand` too.
 - `sit_die_forward`: 1.375s to `die_forward`'s last frame. Forward off the seat, landing on the front. Its mirror is made at load.

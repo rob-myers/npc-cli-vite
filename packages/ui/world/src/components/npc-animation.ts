@@ -27,7 +27,6 @@ import {
   lieAim,
   lieHeadMaxRad,
   lieRoll,
-  mirroredClips,
   npcConfig,
   npcMaterialConfig,
   npcScale,
@@ -1275,16 +1274,6 @@ export class NpcAnimation {
     const action = key !== null ? this.mixer.existingAction(this.npc.clips[key]) : null;
     action?.setEffectiveTimeScale(rate);
     const { hurt } = this;
-    /** Knocked off a seat, crouched, seconds into the death it falls from as low */
-    const crouched =
-      impact?.flinched === true && hurt !== null
-        ? deathConfig.fromCrouch[mirroredClips[hurt.key] ?? hurt.key]
-        : undefined;
-    if (crouched !== undefined && action !== null && hurt !== null && this.fall != null) {
-      action.time = crouched;
-      hurt.secs = crouched;
-      this.fall.begin = crouched;
-    }
     // killed or knocked out straight into a looped pose, e.g. sat, with no clip to end first: held still at once
     if (kill && key !== null && onceClips.has(key) === false) this.holdStill();
     else if (fell && hurt !== null && onceClips.has(hurt.key) === false) {
@@ -2501,7 +2490,6 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_pulled_resist_mirror_victim",
   "sit_spring_off",
   "sit_spring_up",
-  "sit_knock_back",
   "attack_pulled_off_victim",
   "attack_pulled_off_right_victim",
   "attack_pulled_off_high_victim",
