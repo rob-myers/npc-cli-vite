@@ -33,6 +33,7 @@ export async function* dodgem(ct: JshCli.RunArg) {
     for (const npcKey of listOf(opts.enable)) setHeed(w.npc.get(npcKey).key, true);
     for (const npcKey of listOf(opts.disable)) setHeed(w.npc.get(npcKey).key, false);
     heeding.clear();
+    if (w.e.keyedTick.has(dodgemKey)) syncBoxes(w); // at once, so it shows paused too
     return;
   }
   w.e.addKeyedTick(dodgemKey, live.tick);
@@ -46,7 +47,10 @@ export async function* dodgem(ct: JshCli.RunArg) {
       createElement(DodgemDebug, {
         w,
         heeders: () => heedRows(w),
-        setHeed,
+        setHeed: (npcKey: string, heeds: null | boolean) => {
+          setHeed(npcKey, heeds);
+          if (w.e.keyedTick.has(dodgemKey)) syncBoxes(w); // at once, as `dodgem heed` does
+        },
         boxes: () => [...listed(w)],
       }),
   });
@@ -74,27 +78,33 @@ function step(w: JshCli.WorldState, npc: JshCli.Npc, to: Geom.VectJson) {
 /** Each tick: who has which box, and what each does for someone in it */
 function tick(w: JshCli.WorldState) {
   if (w.client === true) return;
-  const [now, { boxes }, rules, { leaners, crouchers }] = [w.gameTime.now(), w.npc, dodgemRules.get(), tracked.get(w)];
+  const now = w.gameTime.now();
+  for (const [npcKey, kinds] of syncBoxes(w)) {
+    const npc = w.n[npcKey];
+    if (npc === undefined) continue;
+    if (npc.leans !== null && w.npc.whoStandsInBox(npc, "upright") !== undefined)
+      npc.leans.until = now + poseConfig.holdSecs;
+    if (kinds & bit.passer && w.npc.whoStandsInBox(npc, "passer") !== undefined) w.npc.lowerFor(npc);
+    if (kinds & bit.heed) heedWalk(w, npc);
+  }
+}
+
+/** Sets who has which box, a bit per kind (`w.npc.boxes`), and gives them: each tick, and at once as heed changes */
+function syncBoxes(w: JshCli.WorldState) {
+  const [{ boxes }, rules, { leaners, crouchers }] = [w.npc, dodgemRules.get(), tracked.get(w)];
   const dodgers = new Set([...leaners, ...crouchers, ...heeders(w, rules)]);
   for (const npcKey of boxes.keys()) if (!dodgers.has(npcKey)) boxes.delete(npcKey);
   for (const npcKey of dodgers) {
     const npc = w.n[npcKey];
     if (npc === undefined) continue;
-    const heed = heeds(w, npc, rules);
     const kinds =
       (npc.leans !== null ? bit.upright : 0) |
       (npc.anim.crouchLevel === 1 || w.npc.loweredFor.has(npc.key) ? bit.passer : 0) |
-      (heed ? bit.heed : 0);
-    if (kinds === 0) {
-      boxes.delete(npc.key);
-      continue;
-    }
-    if (boxes.get(npc.key) !== kinds) boxes.set(npc.key, kinds);
-    if (npc.leans !== null && w.npc.whoStandsInBox(npc, "upright") !== undefined)
-      npc.leans.until = now + poseConfig.holdSecs;
-    if (kinds & bit.passer && w.npc.whoStandsInBox(npc, "passer") !== undefined) w.npc.lowerFor(npc);
-    if (heed) heedWalk(w, npc);
+      (heeds(w, npc, rules) ? bit.heed : 0);
+    if (kinds === 0) boxes.delete(npc.key);
+    else if (boxes.get(npc.key) !== kinds) boxes.set(npc.key, kinds);
   }
+  return boxes;
 }
 
 /** A sensor before each toilet someone sits at. Old ones go, e.g. a toilet moved */
