@@ -1,6 +1,7 @@
 import { Mat, type Poly, Rect } from "@npc-cli/util/geom";
 import { geomService } from "@npc-cli/util/geom-service";
 import type { QueryFilter } from "navcat";
+import { obstacleBottom } from "../service/spot-sight";
 import type { NpcAnimation } from "./npc-animation";
 
 /**
@@ -174,14 +175,18 @@ function blockersOf(anim: NpcAnimation, gmId: number) {
   return found;
 }
 
-/** Each obstacle of `gm` in its own frame, its top and that top's thickness, and whether one may lie under it, e.g. a chair or table */
+/**
+ * Each obstacle of `gm` in its own frame, its top and that top's thickness down to where its skirt ends, as drawn.
+ * One may lie under a chair or table drawn open beneath it, at least `underClear` up
+ */
 function slabsOf(gm: Geomorph.LayoutInstance) {
   let slabs = slabsByGm.get(gm);
   if (slabs === undefined) {
     slabs = gm.obstacles.map(({ origPoly, transform, height, meta }) => {
       const poly = origPoly.clone().applyMatrix(new Mat(transform));
-      const thick = typeof meta.h === "number" ? meta.h : underGap;
-      return { poly, rect: poly.rect, top: height, thick, over: meta.chair === true || meta.table === true };
+      const bottom = obstacleBottom(height, meta);
+      const over = (meta.chair === true || meta.table === true) && bottom >= underClear;
+      return { poly, rect: poly.rect, top: height, thick: height - bottom, over };
     });
     slabsByGm.set(gm, slabs);
   }
@@ -192,8 +197,8 @@ function slabsOf(gm: Geomorph.LayoutInstance) {
 const seatAcross = 3;
 /** Metres between the points tried past the navmesh's edge */
 const lieStep = 0.1;
-/** Metres a body under a chair or table keeps below its top, and a top's thickness unless its `meta.h` says */
-const underGap = 0.05;
+/** Metres up a chair or table must be open beneath, for a body to lie under it */
+const underClear = 0.3;
 /** Metres round a head's middle, which may not reach into a chair or table's top */
 const headRadius = 0.1;
 /** Metres round where they stand that a fall, its leeway or a stagger may reach */
