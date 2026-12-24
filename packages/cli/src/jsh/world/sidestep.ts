@@ -33,7 +33,7 @@ import { heading, headingOf, offPath, pathOf, pathOnTo, SidestepLookout, table }
  * - `--debug` logs each choice and why to the tty, and moreover draws in-world lines, until killed.
  * - `--debug:rob,kate` restricts it to those npcs
  * - `for:rob,kate` sets their own rule on this map, `reset` drops it, and alone it prints theirs
- * - `status` says whom the lookout tested since it was last asked — see `docs/sidestep.md`
+ * - `--report` is `--debug`, then as it ends says whom the lookout tested and what it cost meanwhile — see `docs/sidestep.md`
  *
  * ```sh
  * sidestep
@@ -48,7 +48,7 @@ import { heading, headingOf, offPath, pathOf, pathOnTo, SidestepLookout, table }
  * sidestep kind:aside else:back
  * sidestep chain:false
  * sidestep leave:false
- * sidestep status
+ * sidestep --report
  * sidestep off
  * ```
  */
@@ -57,21 +57,14 @@ export async function* sidestep(ct: JshCli.RunArg) {
   powerOption(ct, "sidestep", "enable sidestepping", sidestep, () => w.e.keyedTick.has("sidestep")); // the tick outlives a hot reload
   if (args[0] === "off") return off(w);
   if (args[0] === "config" || args[0] === "cfg") return yield* settings();
-  if (args[0] === "status") {
-    if (watcher === null) throw Error("sidestep is not running");
-    yield* watcher.look.status(w);
-    yield* askedStatus(w, watcher.look, watcher.s);
-    yield* homeStatus(w, watcher.s);
-    yield* perfStatus(watcher.s);
-    return;
-  }
   const quiet = args[0] === "on";
   const {
     debug,
+    report,
     for: npcKeys,
     reset,
     ...picks
-  } = api.jsArg(quiet ? args.slice(1) : args, { "--debug": "debug" }) as Record<string, unknown>;
+  } = api.jsArg(quiet ? args.slice(1) : args, { "--debug": "debug", "--report": "report" }) as Record<string, unknown>;
   if (npcKeys !== undefined) return yield* forNpcs(listOf(npcKeys), picks, reset === true);
   if (reset !== undefined) throw Error("reset needs for:, e.g. sidestep for:rob reset");
   const choices = setChoices(picks);
@@ -79,7 +72,9 @@ export async function* sidestep(ct: JshCli.RunArg) {
   if (watcher === null || w.e.keyedTick.has("sidestep") === false) watchWalkers(w);
   else watcher.s.choices = choices;
   w.hud?.update();
-  if (debug !== undefined) yield* watchChoices(ct, debug === true ? [] : listOf(debug));
+  // a report is a debug run's, told as it ends
+  if (debug !== undefined || report !== undefined)
+    yield* watchChoices(ct, debug === undefined || debug === true ? [] : listOf(debug), report === true);
 }
 
 /** Stops it, and any `--debug` */
@@ -163,7 +158,7 @@ export const sidestepApi = {
   },
 };
 
-/** The running watcher's lookout and state, for `sidestep status` */
+/** The running watcher's lookout and state, for `sidestep --report` */
 let watcher: null | { look: SidestepLookout; s: Sidestep } = null;
 
 /** Ends the running `sidestep --debug`, which a new one replaces */
@@ -343,7 +338,7 @@ type Sidestep = {
   stepping: Map<string, Stepping>;
   /** Npcs turning side-on, brushed: a turn a step aside overrides, so not busy */
   brushing: Set<string>;
-  /** What it cost since the last `sidestep status` */
+  /** What it cost since the last report */
   perf: Perf;
   /** The pane's redraws, on a `for:` change */
   rulesChanged: Set<() => void>;
@@ -351,7 +346,7 @@ type Sidestep = {
   autoExit: { rooms: Map<Geomorph.GmRoomKey, number>; doors: Map<Geomorph.GmDoorKey, Geomorph.GmRoomKey> };
 };
 
-/** A step under way: where to once planned, its stage and since when, and their `spawns` then, for `sidestep status` */
+/** A step under way: where to once planned, its stage and since when, and their `spawns` then, for `sidestep --report` */
 type Stepping = { to: null | Geom.VectJson; stage: string; since: number; spawns: number };
 
 /** Drops what it kept of `npcKey`: where to go back to, why skipped, a fall */
@@ -374,7 +369,7 @@ function notePerf(perf: Perf, what: "plan" | "tick", ms: number) {
   Object.assign(timed, { count: timed.count + 1, ms: timed.ms + ms, most: Math.max(timed.most, ms) });
 }
 
-/** For `sidestep status`: worker requests per second and how long each plan took, and each tick, then forgotten */
+/** For the report: worker requests per second and how long each plan took, and each tick, then forgotten */
 function* perfStatus(s: Sidestep): Generator<string> {
   const { since, plan, tick } = s.perf;
   const secs = (performance.now() - since) / 1000;
@@ -632,7 +627,7 @@ function walkerGone(w: JshCli.WorldState, walker: string, to: Geom.VectJson, ret
   return { off, stopped, gone };
 }
 
-/** For `sidestep status`: who made way lately or is making way, and whether free to again */
+/** For the report: who made way lately or is making way, and whether free to again */
 function* askedStatus(w: JshCli.WorldState, look: SidestepLookout, s: Sidestep): Generator<string> {
   const now = w.gameTime.now();
   yield heading("asked");
@@ -652,7 +647,7 @@ function* askedStatus(w: JshCli.WorldState, look: SidestepLookout, s: Sidestep):
   );
 }
 
-/** For `sidestep status`: each home, how far off, and why they have not gone back yet */
+/** For the report: each home, how far off, and why they have not gone back yet */
 function* homeStatus(w: JshCli.WorldState, s: Sidestep): Generator<string> {
   yield `${heading("homes")} ${ansi.Grey}back: ${s.choices.back}${ansi.Reset}`;
   const rows = [...s.home].flatMap(([npcKey, home]) => {
@@ -988,7 +983,9 @@ const skipStyles: Record<string, { role: WW.SidestepRole; opacity?: number; dash
 };
 
 /** Until killed, each `sidestep` event said and its lines drawn, for `debugSecs` or until that npc's next */
-async function* watchChoices({ api, w }: JshCli.RunArg, only: string[]) {
+async function* watchChoices({ api, w }: JshCli.RunArg, only: string[], report: boolean) {
+  // from now, so the report covers this run alone
+  if (report) startReport(w);
   const said: string[] = [];
   const drawn = new Map<string, { keys: string[]; cancel: () => void }>();
   type Draw = SidestepEvent["draw"];
@@ -1046,7 +1043,25 @@ async function* watchChoices({ api, w }: JshCli.RunArg, only: string[]) {
     if (endDebug === killed) endDebug = null;
     for (const npcKey of drawn.keys()) pending.set(npcKey, null);
     flush();
+    // written as it ends, which a killed process cannot yield
+    if (report) for (const line of reportOf(w)) api.writeInfo(line);
   }
+}
+
+/** Starts the tallies `reportOf` reads afresh */
+function startReport(w: JshCli.WorldState) {
+  if (watcher === null) return;
+  watcher.look.tally = { since: w.gameTime.now(), looks: new Map(), tested: new Map() };
+  watcher.s.perf = newPerf();
+}
+
+/** Whom the lookout tested and who was asked since `startReport`, each home, and what it cost, then forgotten */
+function* reportOf(w: JshCli.WorldState): Generator<string> {
+  if (watcher === null) return;
+  yield* watcher.look.status(w);
+  yield* askedStatus(w, watcher.look, watcher.s);
+  yield* homeStatus(w, watcher.s);
+  yield* perfStatus(watcher.s);
 }
 
 /** A choice as said: who avoided whom in green, else who didn't in red, then how and why */

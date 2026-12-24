@@ -21,7 +21,7 @@ export class SidestepLookout {
   bent = new Map<string, string>();
   /** When `bendable` next looks, in world seconds */
   private nextBend = 0;
-  /** What `coming` tested since the last `status` */
+  /** What `coming` tested since the last report */
   tally: Tally;
   /** The moving npcs, by npcKey */
   walkers = new Map<string, Walker>();
@@ -252,7 +252,7 @@ export class SidestepLookout {
     for (const pair of this.touching) if (still.has(pair) === false) this.touching.delete(pair);
   }
 
-  /** Counts `npcKey`'s `outcome` in `coming`, for `status` */
+  /** Counts `npcKey`'s `outcome` in `coming`, for the report */
   note(npcKey: string, outcome: ComingOutcome) {
     const outcomes = this.tally.tested.get(npcKey) ?? new Map<ComingOutcome, number>();
     this.tally.tested.set(npcKey, outcomes);
@@ -388,7 +388,7 @@ type LookoutDoor = {
   beyond: null | { gmId: number; roomId: number };
 };
 
-/** Each outcome, in the order `coming` tests: its columns in `status` */
+/** Each outcome, in the order `coming` tests: its columns in the report */
 const comingOutcomes = [
   "failed-box",
   "failed-ahead",
@@ -398,7 +398,7 @@ const comingOutcomes = [
   "passed-coming",
 ] as const satisfies readonly ComingOutcome[];
 
-/** A `sidestep status` section's title */
+/** A report section's title — see `sidestep --report` */
 export const heading = (title: string) => `${ansi.Cyan}${title}${ansi.Reset}`;
 
 /**
@@ -423,7 +423,7 @@ export function* table(header: string[], rows: (string | number)[][], lastColor 
 }
 
 /**
- * An npc's outcome in one run of `coming`'s tests, tallied by name for `sidestep status`: the test they failed,
+ * An npc's outcome in one run of `coming`'s tests, tallied by name for `sidestep --report`: the test they failed,
  * else `passed-coming` once all pass.
  * Each test, in order, and what failing it means:
  * - `failed-box`: within `reach` of the walker in both x and z? Else too far to matter yet
