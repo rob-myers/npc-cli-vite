@@ -1745,8 +1745,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const [dx, dz] = [npc.position.x - other.position.x, npc.position.z - other.position.z];
         // on the spot: any way off
         const angle = Math.hypot(dx, dz) > 0.01 ? Math.atan2(dz, dx) : Math.random() * 2 * Math.PI;
-        const reach = w.npc.config.dist.overlapClear;
+        const { overlapClear: reach, overlapSkip } = w.npc.config.dist;
         const to = { x: other.position.x + reach * Math.cos(angle), y: other.position.z + reach * Math.sin(angle) };
+        // only as far as the navmesh goes, e.g. a corner: a shift that short is left be, as a shuffle would jerk
+        const on = state.navNear(to);
+        if (on !== null && Math.hypot(on.x - npc.position.x, on.y - npc.position.z) < overlapSkip) return;
         // any move overrides it, e.g. sidestep's
         void state.move({ npcKey, to, near: true, shuffle: true }).catch(() => {});
       },

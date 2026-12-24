@@ -129,6 +129,8 @@ export const npcConfig = {
     overlap: 0.5,
     /** How far from the other a shuffle off them aims, centre to centre */
     overlapClear: 0.55,
+    /** A shift off another shorter than this is skipped, as the navmesh allows no more, e.g. in a corner */
+    overlapSkip: 0.1,
   },
   time: {
     /** Grace after a move starts, before stuck detection applies */

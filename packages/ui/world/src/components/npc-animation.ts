@@ -205,6 +205,8 @@ export class NpcAnimation {
   arrive = true;
   /** How fast they are going, which paces the gait */
   speed = 0;
+  /** Whether their idle shows over a walk held up — see `syncStall` */
+  stalled = false;
 
   /** The colour fade of `Npc.fadeIn`/`fadeOut`: `delta` per second towards `target`, `0` at rest */
   fadeState = { delta: 0, target: 1 };
@@ -834,6 +836,16 @@ export class NpcAnimation {
     }
   }
 
+  /** Held up mid-walk, e.g. at the navmesh's edge, their idle shows until their headway returns: so no stride freezes */
+  syncStall() {
+    const stalled = this.stalled === true;
+    if (stalled ? this.speed < stallAbove : this.speed >= stallBelow) return; // nearly always
+    if (this.moving === false || this.strafe.shown === true) return; // stopping, or a strafe's blend
+    if (this.w.gameTime.now() - this.npc.last.moveTime < npcConfig.time.stuckGrace) return; // setting off
+    this.setPose(stalled ? clipKeyOf(this.moveClip) : this.restKey, { fade: stallFadeSecs });
+    this.stalled = !stalled;
+  }
+
   /** Ends a look's turn still running, as if landed: else, walking on, its landing fades the walk out */
   endTurn() {
     if (this.face.turn === null) return;
@@ -1328,6 +1340,7 @@ export class NpcAnimation {
   setPose(next: AnimationClipKey, { fade = fadeSecs[this.pose]?.[next] ?? defaultFadeSecs, force = false } = {}) {
     // a new pose ends a stop under way. The same pose shown again, e.g. on new clips, leaves it be
     if (next !== this.pose) this.stopSecs = 0;
+    this.stalled = false; // a pose shown ends a stall
     if (next === this.pose && force === false) {
       return;
     }
@@ -1855,6 +1868,7 @@ export class NpcAnimation {
         // a straight run a cycle a stride: a strafe divides by the blend's in `syncStrafe`
         action.timeScale =
           key === "run" && this.strafe.shown === false ? (pace * this.moveClip.duration) / gaitStride.run : pace;
+        this.syncStall();
       }
       if (this.wounded) action.timeScale *= limpScale(this);
       if (this.strafe.shown === true) this.syncStrafe(delta);
@@ -2615,6 +2629,10 @@ const isCrouchGait = (key: AnimationClipKey): key is CrouchGaitKey => crouchGait
 const crouchPaceMin = 0.2;
 /** Metres a second a walk or run is paced at, held back: as slow as their headway, so never on the spot */
 const walkPaceMin = 0.05;
+/** Metres a second of headway under which a walk gives way to their idle, and over which it comes back */
+const [stallBelow, stallAbove] = [0.1, 0.15];
+/** Seconds a stall's idle takes to fade in or out */
+const stallFadeSecs = 0.2;
 /** The way `(dx, dz)` heads, relative to a facing of `rotationY`: `0` ahead, `π/2` to their right */
 function headingOf(rotationY: number, dx: number, dz: number) {
   const [sin, cos] = [Math.sin(rotationY), Math.cos(rotationY)];

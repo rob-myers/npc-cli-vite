@@ -16,7 +16,8 @@ export function hasArrived(npc: Npc, agents: crowd.Crowd, arriving: boolean, spe
     (arriving &&
       npc.anim.shuffling === false &&
       speed < agentConfig.settleSpeed &&
-      now - npc.last.moveTime > npcConfig.time.stuckGrace);
+      now - npc.last.moveTime > npcConfig.time.stuckGrace) ||
+    (now - npc.last.moveTime > npcConfig.time.stuckGrace && blockedAtTarget(npc, agents, now));
   return reached && moveClipFadedIn(npc); // last: it sums every gait's weight
 }
 
@@ -31,6 +32,18 @@ export function isTargetOccupied(agent: crowd.Agent, agents: crowd.Crowd) {
   });
 }
 
+/** Whether `npc` is held off its target by someone stood on it: close, with little headway. Tested every `checkSecs` */
+function blockedAtTarget(npc: Npc, agents: crowd.Crowd, now: number) {
+  const { agent } = npc;
+  const { headway, reach, checkSecs } = occupiedArrive;
+  if (agent === null || npc.anim.speed >= headway) return false;
+  const [tx, , tz] = agent.targetPosition;
+  if (Math.abs(tx - npc.position.x) > reach || Math.abs(tz - npc.position.z) > reach) return false;
+  if (now < (checkedAt.get(npc) ?? Number.NEGATIVE_INFINITY) + checkSecs) return false;
+  checkedAt.set(npc, now);
+  return isTargetOccupied(agent, agents);
+}
+
 /** Metres from its target within which `npc` has arrived: a share of its move, within bounds */
 function arriveDistanceOf(npc: Npc) {
   const { arrive, glide, arriveMin, arriveFraction } = npcConfig.dist;
@@ -39,9 +52,16 @@ function arriveDistanceOf(npc: Npc) {
   return Math.min(base, Math.max(arriveMin, arriveFraction * npc.last.targetDistance));
 }
 
-/** Whether its walk or run has faded in fully */
+/** Whether its walk or run has faded in fully, or a stall shows their idle */
 function moveClipFadedIn(npc: Npc) {
+  if (npc.anim.stalled === true) return true;
   let sum = 0;
   for (const key of gaitClipKeys) sum += npc.anim.mixer.existingAction(npc.clips[key])?.getEffectiveWeight() ?? 0;
   return sum >= 0.99;
 }
+
+/** Game seconds each npc was last tested by `blockedAtTarget`: a cache, so a hot reload may lose it */
+const checkedAt = new WeakMap<Npc, number>();
+
+/** Arriving short of a target someone stands on: within `reach` on each axis, under `headway` metres a second */
+const occupiedArrive = { headway: 0.2, reach: 0.5, checkSecs: 0.1 };
