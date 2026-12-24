@@ -252,6 +252,8 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
     for (const npc of heard) {
       syncScp(w, npc, player);
       syncWounded(w, npc, player);
+      syncBurning(w, npc, player);
+      syncHeld(w, npc, player);
       if (npc.group == null) continue;
       // sat or lain, a foot moving is no step, as rolling over in bed: read afresh once up
       if (npc.isNotStanding()) {
@@ -301,6 +303,8 @@ function npcsInReach(w: JshCli.WorldState, player: JshCli.Npc) {
 function syncScp(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
   const voice =
     scpVoices[npc.clipsFrom ?? ""] ?? scpVoices[npc.skinKey ?? ""] ?? (scp035(npc) ? scpVoices["scp-035"] : undefined);
+  /** Wearing another's clips, not its skin, e.g. one scp-610 infected */
+  const worn = npc.clipsFrom != null && npc.clipsFrom !== npc.skinKey;
   const attack = scpAttacks[npc.anim.pose];
   if ((voice === undefined && attack === undefined) || npc.anim.dead) return;
   const dist = Math.hypot(npc.position.x - player.position.x, npc.position.z - player.position.z);
@@ -324,7 +328,7 @@ function syncScp(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
   if (!voice || !at) return;
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
   const level = Math.min(1, Math.hypot(vx, vz) / hearConfig.scpFullSpeed);
-  getAudio().hold(voice.key, npc.key, { level, ...at, pick: voice.pick });
+  getAudio().hold(voice.key, npc.key, { level, ...at, pick: (worn ? voice.wornPick : undefined) ?? voice.pick });
 }
 
 /** A wounded npc near the player, the player too, breathing raggedly: quicker just after the wound, and moving. A robot's servos whine as it moves */
@@ -344,14 +348,58 @@ function syncWounded(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) 
   getAudio().hold("pain", npc.key, { level, ...at, pick: kind.startsWith("female") ? 1 : 0, kind });
 }
 
+/**
+ * Anyone burning near the player, the player too, their fire louder the higher it climbs, the dead too until it dies down.
+ * Alive, they scream from the moment it catches, carrying as an SCP's scream does
+ */
+function syncBurning(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
+  if (npc.fx?.kind !== "burning") return;
+  const level = npc.flames;
+  const dist = Math.hypot(npc.position.x - player.position.x, npc.position.z - player.position.z);
+  const near = Math.max(0, 1 - dist / hearConfig.fireHearMetres);
+  if (level > 0 && near > 0) {
+    const at = heardAt(w, npc.position);
+    at.gain *= near * near;
+    getAudio().hold("fire", npc.key, { level, ...at });
+  }
+  // the living scream from the moment it catches, bar one whose skin burns, e.g. scp-457
+  if (npc.anim.dead === true || w.npc.getSkinMeta(npc.skinKey ?? "").fx === "burning") return;
+  const kind = painKindOf(w, npc);
+  const carried = Math.max(0, 1 - dist / hearConfig.scpCarryMetres);
+  if (kind === "robot" || carried === 0) return;
+  const at = heardAt(w, npc.position);
+  at.gain *= carried;
+  const female = kind?.startsWith("female") === true;
+  getAudio().hold("burnScream", npc.key, { level: 1, ...at, pick: female ? 1 : 0, kind: kind ?? undefined });
+}
+
+/**
+ * A victim held in an attack cries out, carrying. One clawing at themselves whimpers.
+ * Not robots, SCPs, nor the burning, who scream already
+ */
+function syncHeld(w: JshCli.WorldState, npc: JshCli.Npc, player: JshCli.Npc) {
+  const key =
+    npc.anim.attack.pair?.role === "victim" ? "held" : npc.anim.hasUpper(hearConfig.clawClip) ? "whimper" : null;
+  if (key === null || npc.anim.dead === true || npc.fx?.kind === "burning") return;
+  const kind = painKindOf(w, npc);
+  if (kind === null || kind === "robot") return;
+  const dist = Math.hypot(npc.position.x - player.position.x, npc.position.z - player.position.z);
+  const carried = Math.max(0, 1 - dist / hearConfig.scpCarryMetres);
+  if (carried === 0) return;
+  const at = heardAt(w, npc.position);
+  at.gain *= carried;
+  getAudio().hold(key, npc.key, { level: 1, ...at, pick: kind.startsWith("female") ? 1 : 0, kind });
+}
+
 /** Each SCP's held voice by its clip set, else its skin, which of it, and whether it carries — see `syncScp` */
-const scpVoices: Record<string, { key: HoldKey; pick?: number; carries?: boolean }> = {
+const scpVoices: Record<string, { key: HoldKey; pick?: number; wornPick?: number; carries?: boolean }> = {
   "scp-017": { key: "shadow" },
   "scp-035": { key: "decay" },
   "scp-049": { key: "doctor" },
   "scp-049-2a": { key: "ghoul", pick: 0 },
   "scp-049-2b": { key: "ghoul", pick: 1 },
   "scp-096": { key: "sobs" },
+  "scp-610": { key: "flesh", wornPick: 1 }, // the infected, quieter
   scp_096_rage: { key: "wail", carries: true }, // `maulConfig.rageSet`
 };
 
@@ -363,6 +411,7 @@ const scpAttacks: Partial<Record<string, { key: HoldKey; pick?: number; loops?: 
   attack_slash: { key: "slash" },
   attack_haul_grab: { key: "haul", pick: 0 },
   attack_haul: { key: "haul", pick: 1, loops: true },
+  scp_457_grab: { key: "ignite" },
 };
 
 /** Each portal near the player, held by how open it is, carrying as a scream does. Shut, it lapses */
@@ -453,6 +502,8 @@ function doorsInReach(w: JshCli.WorldState, player: JshCli.Npc) {
 }
 
 const hearConfig = {
+  /** Clawing at themselves in this upper clip, they whimper — see `syncHeld` */
+  clawClip: "infected_claw" as JshCli.AnimationClipKey,
   /** Metres a second at which an SCP is heard moving fully, and beyond which it is not heard — see `syncScp` */
   scpFullSpeed: 1.5,
   scpHearMetres: 8,
@@ -463,6 +514,8 @@ const hearConfig = {
   woundMoving: 0.7,
   /** Metres a loud SCP voice carries, e.g. scp-096's screams, fading evenly: as far as npcs are heard at all */
   scpCarryMetres: 10,
+  /** Metres a burning npc's fire is heard within — see `syncBurning` */
+  fireHearMetres: 8,
   /** How often the npcs near the player are found, in game seconds */
   everySecs: 0.5,
   /** Beyond this, an npc's steps are not heard */
@@ -702,6 +755,12 @@ const soundRows: Record<string, [string, string, SampleBank[]][]> = {
     ["shot: killed", "gruntCut", ["gruntM", "gruntF"]],
     ["the decked coming round", "wake", ["wakeM", "wakeF"]],
     ["wounded, near the player", "pain (held)", ["breathM", "breathF"]],
+    ["held in an attack", "held (held)", ["gaspM", "gaspF", "screamM", "screamF", "groanM", "groanF"]],
+    ["clawing at themselves", "whimper (held)", ["gaspM", "gaspF", "groanM", "groanF"]],
+  ],
+  fire: [
+    ["burning, near the player", "fire (held)", []],
+    ["alive on fire", "burnScream (held)", ["screamM", "screamF", "gaspM", "gaspF"]],
   ],
   robots: [
     ["shot: hit, wounded or killed", "robotHit", ["armour", "clunk", "zap"]],
@@ -729,7 +788,9 @@ const soundRows: Record<string, [string, string, SampleBank[]][]> = {
     ["scp-049 near", "doctor (held)", ["ponder"]],
     ["a 049-2 near, clawing", "ghoul, claw (held)", ["scream", "tear"]],
     ["scp-096 calm, raging, mauling", "sobs, wail, maul (held)", ["sob", "scream", "tear"]],
+    ["scp-610 near", "flesh (held)", ["breathM"]],
     ["scp-106 slashing, hauling", "slash, haul (held)", ["tear"]],
+    ["scp-457 setting someone alight", "ignite (held)", []],
     ["a portal open", "portal (held)", []],
     ["psi raised", "chant (held)", ["psi"]],
   ],

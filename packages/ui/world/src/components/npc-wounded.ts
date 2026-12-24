@@ -37,11 +37,11 @@ function newCradle() {
 
 type Cradle = ReturnType<typeof newCradle>;
 
-/** Hangs the head and heaves the chest, after the mixer and the head's look. Eases out once healed, dead or down */
+/** Hangs the head and heaves the chest, after the mixer and the head's look. Eases out once healed, dead, down or crawling */
 export function tickWounded(anim: NpcAnimation, delta: number) {
   let p = (anim.woundPose ??= newWoundPose());
   if (p.bent === undefined) p = anim.woundPose = { ...newWoundPose(), ...p }; // made before a hot reload
-  const on = anim.wounded && anim.dead !== true && anim.fall == null;
+  const on = anim.wounded && anim.dead !== true && anim.fall == null && anim.inCrawl === false;
   const robot = robotic(anim.npc);
   if (on && robot === false) recrouch(anim);
   p.level = THREE.MathUtils.clamp(p.level + (on ? delta : -delta) / woundConfig.easeSecs, 0, 1);
@@ -183,7 +183,8 @@ function cradle(anim: NpcAnimation, c: Cradle, level: number) {
 /** Stood again, e.g. off a seat, once at rest or walking: back into their crouch */
 function recrouch(anim: NpcAnimation) {
   if (anim.crouchLevel !== 0 || anim.posture !== "stand" || anim.hurt !== null) return;
-  if ((anim.moving || anim.pose === anim.restKey) && anim.w.npc.npcToDoable[anim.npc.key] == null) anim.setCrouch(1);
+  if ((anim.moving || anim.pose === anim.restKey) && anim.w.npc.npcToDoable[anim.npc.key] == null)
+    anim.requestCrouch(1);
 }
 
 /**

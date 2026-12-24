@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 340" width="960" height="340" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
+  <style>
+    .stage { fill: #e6e6e6; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+    .panel { fill: #262a31; stroke: #3a404a; }
+    .wait { fill: #22282e; stroke: #4cc9e0; stroke-width: 1.5; }
+    .good { fill: #222a26; stroke: #7fd18b; stroke-width: 2; }
+    .fail { fill: #2e2224; stroke: #e05a5a; stroke-width: 1.5; }
+    .fn { fill: #e6e6e6; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
+    .q { fill: #4cc9e0; font-size: 13px; font-weight: 600; }
+    .g { fill: #7fd18b; font-size: 13px; font-weight: 600; }
+    .r { fill: #e08a8a; font-size: 13px; font-weight: 600; }
+    .note { fill: #9aa0a6; font-size: 12px; }
+    .ready { fill: #f0a35a; font-size: 12px; font-family: ui-monospace, Menlo, monospace; }
+    .edge { fill: #c8ccd2; font-size: 11px; }
+    .arrow { fill: none; stroke: #7a8290; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="next" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a8290"/></marker>
+  </defs>
+  <rect width="960" height="340" rx="10" fill="#1b1d22"/>
+  <text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">A baked effect, from first use: what its wearers show meanwhile</text>
+
+  <rect x="24" y="60" width="200" height="96" rx="10" class="panel"/>
+  <text x="40" y="84" class="fn">npc.setFx(kind)</text>
+  <text x="40" y="104" class="note">first use of decay, burning</text>
+  <text x="40" y="120" class="note">or nerves: ensure(kind)</text>
+  <text x="40" y="144" class="ready">fxReady 0</text>
+  <path d="M224,108 H262" class="arrow" marker-end="url(#next)"/>
+
+  <rect x="264" y="60" width="250" height="96" rx="10" class="wait"/>
+  <text x="280" y="84" class="q">baking</text>
+  <text x="280" y="104" class="note">waits to boot, then up to ~10s for the</text>
+  <text x="280" y="120" class="note">renderer and model; compiles async</text>
+  <text x="280" y="144" class="note">wearers hidden: never seen without it</text>
+  <path d="M514,90 H552" class="arrow" marker-end="url(#next)"/>
+  <path d="M514,128 C534,128 534,212 552,212" class="arrow" marker-end="url(#next)"/>
+
+  <rect x="554" y="60" width="380" height="64" rx="10" class="good"/>
+  <text x="570" y="84" class="g">baked</text>
+  <text x="626" y="84" class="ready">fxReady 1</text>
+  <text x="570" y="104" class="note">shown with the effect, thresholded by fxAmount;</text>
+  <text x="570" y="118" class="note">its node points at its target for good</text>
+
+  <rect x="554" y="180" width="380" height="64" rx="10" class="fail"/>
+  <text x="570" y="204" class="r">failed</text>
+  <text x="626" y="204" class="ready">fxReady -1</text>
+  <text x="570" y="224" class="note">e.g. its svg fails to load: warned once, never retried,</text>
+  <text x="570" y="238" class="note">its wearers shown without it rather than hidden</text>
+  <text x="534" y="172" class="edge">throws</text>
+
+  <rect x="24" y="268" width="910" height="56" rx="10" class="panel"/>
+  <text x="40" y="290" class="note">The material draws the effect only where fxReady &gt; 0, and hides its wearer only where it is exactly 0 (unbaked).</text>
+  <text x="40" y="308" class="note">A re-bake, e.g. a new model or a DEV hot reload, draws again into the same target.</text>
+</svg>

@@ -29,7 +29,7 @@ nor guns are mirrored.
 | keys | how many doors they hold keys to | nothing; right-click splits a key off |
 | items | what else they carry, at most `inventoryConfig.maxCarried` | selects it, or lets it go |
 
-The World menu's **hud** select has two sections: **debug** (`phaser`) and **layout** (`bar`, `left` or `right`, exactly one). The shot's badge sits on the phaser slot (`docs/combat.md`). Debug uis mounted from outside the World, e.g. jsh `sidestep`'s, are SkipNet panes (`docs/skip-net.md`).
+The World menu's **hud** select has two sections: **debug** (`phaser`) and **layout** (`bar`, `left` or `right`, exactly one). The shot's badge is a hud-toast (`docs/combat.md`). Debug uis mounted from outside the World, e.g. jsh `sidestep`'s, are SkipNet panes (`docs/skip-net.md`).
 
 After the slots come buttons for the player themself. A client gets only these. One that is on is white, else grey.
 
@@ -39,6 +39,7 @@ After the slots come buttons for the player themself. A client gets only these. 
 - **focal** and **gaze** have no button. Whilst gaze mode is on, or a look caps their frontier (its focal distance) whilst following, a hud-toast stays over the bar: "gaze" in gaze mode, else "focal", then the cap's reach, e.g. "focal 2m", or "focal max" ("gaze max") for a far look (Space held, lowered). Its "x" ends gaze mode and drops the cap. It greys whilst gaze mode yields. Raised, the same hud-toast says "drawn", or "aim" whilst Space is held, its number easing from the focal distance to the red dot's range. Out through a hull window either greys, keeping its last number: there is no range. See Following the player in `docs/camera.md`.
 - **seated**, **lying** or **standing** has no button. Whilst the player is on a doable, a hud-toast names it, its "x" getting them up toward where they face (`w.e.getUp`). It refuses as a move would, e.g. "room full".
 - **picked before** has no button. Whilst a plain pick has replaced those picked, a hud-toast "prev pick" lists them in its tooltip, its arrow picking them again (`pickedBefore`, `pred.ts`). So it toggles between two selections. jsh adds it (`w.hud.addToast`, by `predicates`).
+- **shot** has no button. Whilst the phaser's debug is shown, a hud-toast holds the shot debug badge, "shot" in its tooltips: how every shot ends, and **auto**. Its "x" hides it, as unticking **phaser** does (`docs/combat.md`).
 - **pick N**: a bounded `pick`, e.g. `pick 3`, keeps a hud-toast saying how many picks remain. Its "x" ends the pick, as if done. It goes when the process ends, killed too.
 - jsh's hud-toasts are green like a tty's text, unboxed, on a second line below the rest (`addToast`, `HudToast`, `JshToast`). An `external` one, e.g. "prev pick", is grey.
 - **lockstep**: jsh's power toast (`powerToast`, `power.ts`). It stays from its command's first run, its name green whilst on, else grey, with a power button lit green whilst on, and a close button, switching it off first. The button runs the command again (`on` or `off`) with its first run's context, printing to that tty (`api.writeInfo`), though that process has ended. `sidestep` and `separate` are options in the bar's options menu instead, run the same way (`powerOption`). A toast's buttons only run what ends at once: icons are named (`toastIcons`), as jsh imports no React.

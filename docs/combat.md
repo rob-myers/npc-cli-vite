@@ -15,7 +15,7 @@ shooting. The ONLY doc for it. Carrying items and the bar are in `docs/inventory
 
 Two crouches: `crouch_half`, a crouch leant forward, the feet level and the hips back, and `crouch_cover`, a full
 squat behind cover such as a sofa. Each keeps its knees within 0.2m ahead, inside the navmesh's edge by low cover.
-Either is their rest clip (`anim.setCrouch(level)`: `0` stood, `1` half, `2` full; read as
+Either is their rest clip (`anim.requestCrouch(level)`: `0` stood, `1` half, `2` full; read as
 `anim.crouchLevel`, `anim.crouched`) until they stand or another clip is posed. On the move they stay crouched, in
 that crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep. Half
 crouched and `fast`, straight ahead, they run (`crouch_half_run`, 1.2 m/s): the stride's steps quickened, hips further
@@ -104,8 +104,8 @@ carried costs only steps 1, 2, 9 and the checks.
 ## Avoidance
 
 An arm is drawn in for a wall or closed door within reach, a shield, a target out of sight, an aim too steep, or
-someone in the way. Not for someone lying down or dead: they are below the arm. Drawn in, it stays so at least
-`holdSecs` (0.5s), and longer whilst something stays in reach.
+someone in the way. Not for someone lying down or dead: they are below the arm. A corpse sat or held up still counts.
+Drawn in, it stays so at least `holdSecs` (0.5s), and longer whilst something stays in reach.
 
 ### Which clip
 
@@ -355,7 +355,7 @@ Anyone not dead may be koed: decked, a ko keeps them down until revived (`hitDow
 
 A `wounded` hit flinches and staggers as a `hit` does, then lasts (`anim.setWounded`, `anim.wounded`).
 
-- They stay half crouched, at its own speeds, running in `crouch_half_run`: `setCrouch` will not stand them, though a full crouch is allowed. Stood again, e.g. off a seat, they crouch once at rest or walking (`tickWounded`).
+- They stay half crouched, at its own speeds, running in `crouch_half_run`: `requestCrouch` will not stand them, though a full crouch is allowed. Stood again, e.g. off a seat, they crouch once at rest or walking (`tickWounded`).
 - They limp: whilst the wound's side's foot bears their weight the gait runs faster (`limp`), so they step off it quickly, leaning over it (`limpLean`). A leg wound limps on its own side, fully, any other on its side by `armLimp` (`limpScale`).
 - A hand stays on the wound, on the move too (`npc-clutch.ts`).
 - Their head hangs and their chest heaves as they breathe, panting at first and settling over `settleSecs` (`npc-wounded.ts`, `woundConfig`). Written after the mixer and the head's look, so a look still turns the head, lower.
@@ -399,7 +399,7 @@ w.guns.decide = null; // stop deciding
 
 **The debug badge** (`w.debug.forceShot`), whilst shown, decides every shot, overriding `decide`, e.g. jsh `trauma`. Its **auto** button beside it (`w.debug.shotAuto`, persisted per World) hands shots back to `decide`, greying the badge, and a press on the badge takes over again. Hidden, the badge decides only what `decide` leaves.
 
-- It shows on the phaser slot whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World).
+- It is a hud-toast, "shot debug" in its tooltips, shown whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World). Its "x" unticks it (`w.debug.toggleHudDebug`).
 - A click cycles it through `hit`, `wounded`, `pacified`, `decked`, `koed`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
 
 ## Trauma
@@ -422,7 +422,7 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
   | robot (energy) | kill | kill | wounded |
   | robot (kinetic) | armour | armour | armour |
 
-- **Springing off**: sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`), turning at most `springConfig.offTurn` (0.6 rad) the way it pushed them. Hit from the front (pushed back past `frontCos`), they are knocked back off it into a crouch instead, without turning (`sit_knock_back`), a hit then rising. The hit lands as they come off it (`w.guns.riseOnHit`, `springOff` in `npc-spring-up.ts`), and the wounded crouch after. Others nearby are ignored: the crowd gives way. With nowhere to land, or the player, they stay sat.
+- **Springing off**: sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`), turning at most `springConfig.offTurn` (0.6 rad) the way it pushed them. Hit from the front (pushed back past `frontCos`), they stay sat. The hit lands as they come off it (`w.guns.riseOnHit`, `springOff` in `npc-spring-up.ts`), and the wounded crouch after. Others nearby are ignored: the crowd gives way. With nowhere to land, or the player, they stay sat.
 - **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
 - **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked come round `rise` game seconds after they land (by default 3, `w.guns.deckedSecs`, `landDowned`): their eyes flutter half open, then open, then they get up (`comeRound`, `deathConfig.wake`). A deck comes round likewise. Both lie with their eyes shut, the koed until revived. A kill whilst down leaves them dead where they lie (`hitDowned`).
 - Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
@@ -455,6 +455,8 @@ The beam strikes `fadeSecs / lockRate` after it locks on. jsh `sounds` plays `gu
 ### Ghost
 
 They become a ghost, and the shot passes through them (`w.npcGhost`, `ghostConfig` in `const.npc`). A `static` shot is the same, but for their look.
+
+One who already looks a ghost (`npc.ghost`: their effect is `ghost`, e.g. jsh `act as:ghost rob`, `fx rob ghost`) is always given `ghost`, whatever decides (`outcomeFor`).
 
 - As the shot locks on (`shoot`, `ghost`), their body becomes a stipple over `inSecs`: up to `ghostConfig.stipple` of their screen pixels dropped, evenly. It is the npc's `stipple` uniform, which leaves their label and outline be.
 - `static` makes a dot screen instead, its dots fixed on the screen (`dots`, as `dotScreen` in `extra-fx`). It is the npc's `dotScreen` uniform.
@@ -690,7 +692,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/components/use-world-player.ts` | the player's `c` (`crouchKey`) |
 | `ui/world/src/components/use-nearby-npcs.ts` | `w.npc.near`: whom an arm is tested against |
 | `cli/src/jsh/world/core.ts` | jsh `aim`, `fire`, `lower`, `stow`, and a pointing arm's draw-in (`poseUpper`, `isNpcAlong`, `isWallAlong`) |
-| `ui/world/src/components/npc-animation.ts` | crouching (`setCrouch`, `crouchLevel`, `rising`), `headHeight`, the upper clips (`setUpper`, `reswapUpper`, `support`), hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
+| `ui/world/src/components/npc-animation.ts` | crouching (`requestCrouch`, `crouchLevel`, `rising`), `headHeight`, the upper clips (`setUpper`, `reswapUpper`, `support`), hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
 | `ui/world/src/components/npc-flinch.ts` | a spring per bone a shot kicks, and a hit's held lean (`flinch`, `tickFlinch`) |
 | `ui/world/src/components/npc-clutch.ts` | a hand on the wound (`takeClutch`, `tickClutch`) |
 | `ui/world/src/components/NpcGhost.tsx` | ghost: a dot screen, `w.npcGhost` |

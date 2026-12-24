@@ -79,7 +79,7 @@ the prompt, when the typed command finishes (`ProcessMeta.groupCleanups`, run in
 ## The patch
 
 `navcat` (the recast/detour port the crowd runs on) is patched via pnpm —
-`patches/navcat@0.4.1.patch`, under `patchedDependencies` in `pnpm-workspace.yaml`. Five changes
+`patches/navcat@0.4.1.patch`, under `patchedDependencies` in `pnpm-workspace.yaml`. Seven changes
 in `dist/blocks.js`, with types in `dist/blocks/agents/crowd.d.ts`, and one in `dist/index.js` (5).
 
 ### 1. Four corners, not three
@@ -148,6 +148,9 @@ only (`0.02`): folding from wider, a corner just past their far side is folded a
 
 So pressed against an npc, a walker's `agent.velocity` slides round them at full speed, whilst `agent.desiredVelocity`
 still points along their route, through them. Speed is then no sign of headway, nor velocity of their way.
+So the gait is paced by their headway, `last.headway`, the ground covered over each `stuckWindow` since a move began,
+which stuck detection also reads (`updateHeadway` in `NPCs.tsx`). Never above the speed, a squeeze past an idle npc,
+or along a navmesh edge, shortens the stride instead of walking on the spot.
 
 `agent.obstacleAvoidanceQuery.fold = false` turns the fold off for that agent. Folding round an npc whose far side
 their next corner is just past, they circle them: off, they brush past. `NPCs` sets it each tick to `w.npc.fold`,
@@ -184,6 +187,14 @@ In `dist/blocks.js`, two agent fields that `addAgent` sets, typed in `crowd.d.ts
   gait or a walk-in, needs no knowledge of it. `separate`'s `slow` sets it for a follower too close.
 - **`glide`** (`false`) skips `updateSteering`'s slowing within two radii of the path's end. A walk bent via a
   corner (`w.e.redirect`, `docs/npc-moves.md`) aims their agent at the corner, so they glide until sent on.
+
+### 7. A crowdless agent: `crowdless`
+
+In `dist/blocks.js`, an agent field (`false`) that `addAgent` sets, typed in `crowd.d.ts`. `updateNeighbours` skips any pair with a crowdless agent: it finds no neighbours, and no one finds it.
+
+Every way the crowd parts or steers round others reads `agent.neis`: separation, obstacle avoidance, the collision push-back and a corner's reach (3). So a crowdless agent walks through others and they through it, whilst it still paths and steers along its corridor. So does `w.npc.near.beside`, which reads `neis` too.
+
+`npc.setCrowdless` sets it, and `placeNpcAt` copies it onto each new agent, e.g. after a teleport. Outside the crowd, `whoStandsInBox` (`dodgem`), `sidestep` and `separate` leave crowdless npcs out too. jsh `act as:phantom rob` makes one.
 
 ### Editing the patch
 

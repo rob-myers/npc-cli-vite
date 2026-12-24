@@ -13,7 +13,7 @@ import {
   vec4,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import { decayConfig, nervesConfig } from "../const.npc";
+import { burningConfig, decayConfig, nervesConfig } from "../const.npc";
 import { varyingAs } from "../service/tsl";
 import type { State as WorldState } from "./World";
 
@@ -24,16 +24,18 @@ import type { State as WorldState } from "./World";
 export class NpcFxMaps {
   baked = new Set<FxMapKind>();
   baking = new Set<FxMapKind>();
+  /** Kinds whose bake failed: never tried again, so their wearers show without the effect */
+  failed = new Set<FxMapKind>();
   /** Each kind's texture node, shared by every npc material, read at `uv()` */
   nodes = new Map<FxMapKind, THREE.TextureNode>();
-  /** Each kind's `1` once baked: until then the npc material skips it, so an npc showing it looks as usual */
+  /** Each kind's `1` once baked, `-1` if its bake failed: until baked its wearers are hidden, else seen without it */
   readies = new Map<FxMapKind, THREE.UniformNode<"float", number>>();
   /** Each kind's target, drawn into before any material reads it, else three remakes its texture under them */
   targets = new Map<FxMapKind, THREE.RenderTarget>();
 
   /** Bakes `kind` unless done or under way. Cheap, so `setFx` may call it every tick */
   ensure(kind: FxMapKind, w: WorldState) {
-    if (!this.baked.has(kind) && !this.baking.has(kind)) void this.bake(kind, w);
+    if (!this.baked.has(kind) && !this.baking.has(kind) && !this.failed.has(kind)) void this.bake(kind, w);
   }
 
   /** Bakes `kind` off the main thread's critical path: its pipeline is compiled asynchronously */
@@ -51,10 +53,10 @@ export class NpcFxMaps {
     try {
       // until booted a draw whose pipeline is not ready is skipped (`deferPipelines`), so the bake would draw nothing
       while (!((w.e?.bootedAt ?? 0) > 0)) await new Promise((resolve) => requestAnimationFrame(resolve));
-      const renderer = w.r3f?.gl as THREE.WebGPURenderer | undefined;
-      const geometry = (w.npc?.gltf?.scene.getObjectByProperty("isSkinnedMesh", true) as THREE.Mesh | undefined)
-        ?.geometry;
-      if (renderer === undefined || geometry === undefined) return;
+      const renderer = await soon(() => w.r3f?.gl as THREE.WebGPURenderer | undefined);
+      const geometry = await soon(
+        () => (w.npc?.gltf?.scene.getObjectByProperty("isSkinnedMesh", true) as THREE.Mesh | undefined)?.geometry,
+      );
       source = def.source === undefined ? undefined : await loadSource(def.source, def.size);
       material.vertexNode = vec4(uv().x.mul(2).sub(1), uv().y.oneMinus().mul(2).sub(1), 0, 1); // v down, as a texture's rows
       const bind = varyingAs<"vec3">(attribute<"vec3">("position", "vec3"), "vFxBind");
@@ -84,6 +86,12 @@ export class NpcFxMaps {
       this.node(kind).value = this.target(kind).texture; // the same texture on a re-bake
       this.ready(kind).value = 1;
       this.baked.add(kind);
+      w.r3f?.invalidate();
+    } catch (e) {
+      // never hidden for good: its wearers show without it
+      console.warn(`npc fx map ${kind}: bake failed`, e);
+      this.failed.add(kind);
+      this.ready(kind).value = -1;
       w.r3f?.invalidate();
     } finally {
       material.dispose();
@@ -129,6 +137,19 @@ export function isFxMapKind(kind: string): kind is FxMapKind {
 }
 
 export type FxMapKind = keyof typeof fxMapDefs;
+
+/** Rgba of `burning`: flame noise in tall tongues, char noise, noise to make its spread ragged, a flicker phase */
+function paintBurning(bind: THREE.Node<"vec3">): THREE.Node<"vec4"> {
+  const { flame, charScale } = burningConfig;
+  const tall = bind.div(vec3(flame.across, flame.up, flame.across));
+  const tongues = valueNoise(tall)
+    .mul(0.65)
+    .add(valueNoise(tall.mul(2.3).add(7.7)).mul(0.35));
+  const char = valueNoise(bind.div(charScale).add(31.1))
+    .mul(0.6)
+    .add(valueNoise(bind.div(charScale * 2.5).add(3.3)).mul(0.4));
+  return vec4(tongues, char, valueNoise(bind.div(0.12).add(53.9)), valueNoise(bind.div(0.07).add(91.3)));
+}
 
 /** Rgba of `decay`: stain noise, grime noise with pits in its top half, half the distance to a crack in widths, hole noise */
 function paintDecay(bind: THREE.Node<"vec3">): THREE.Node<"vec4"> {
@@ -210,6 +231,16 @@ type FxMapDef = {
 };
 
 const fxMapDefs = {
+  burning: {
+    size: 256,
+    paint: paintBurning,
+    channels: {
+      r: "Flame noise in tall tongues. Over burn.from, shifted by a rising flicker, a flame shows where the fire has reached.",
+      g: "Char noise. Where the fire has reached, the skin under char.cover is black, else darkened.",
+      b: "Noise making the spread ragged. The fire reaches as far from fxOrigin as fxAmount, by default climbing from the feet.",
+      a: "Flicker phase, so neighbouring flames flicker apart.",
+    },
+  },
   decay: {
     size: 256,
     paint: paintDecay,
@@ -232,3 +263,16 @@ const fxMapDefs = {
     },
   },
 } as const satisfies Record<string, FxMapDef>;
+
+/** `get`'s value once defined, checked each frame for `soonFrames` frames, else it throws */
+async function soon<T>(get: () => T | undefined): Promise<T> {
+  for (let i = 0; i < soonFrames; i++) {
+    const value = get();
+    if (value !== undefined) return value;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  throw Error("not ready in time");
+}
+
+/** Frames a bake waits for the renderer and model, about 10s */
+const soonFrames = 600;

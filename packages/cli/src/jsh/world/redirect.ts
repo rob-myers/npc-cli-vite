@@ -7,26 +7,73 @@ import { npcQuery, requestDetached } from "./plan.main";
 export function cornerPast(
   walker: JshCli.Npc,
   route: Geom.VectJson[],
-  stop: Geom.VectJson,
-  radius: number,
+  body: Body,
   { pass, detour: most }: { pass: number; detour: number },
 ): string | Corner {
+  const stop = bodyPointNear(body, route);
   const on = nearestOnRoute(route, stop);
   if (on === null) return "no route";
   const away = unit(on.at.x - stop.x, on.at.y - stop.y) ?? { x: -on.dir.y, y: on.dir.x };
-  const [by, next, was] = [radiusOf(walker) + radius + pass, route[on.i + 1], lengthOf(route.slice(0, on.i + 2))];
-  // pushed out until both straight lines through it keep `by` from `stop`, or the detour is too long
+  const [by, next, was] = [radiusOf(walker) + body.radius + pass, route[on.i + 1], lengthOf(route.slice(0, on.i + 2))];
+  // pushed out until both straight lines through it keep `by` from their body, or the detour is too long
   let [via, detour] = [stop, Infinity];
   for (let k = by; k <= by + most; k += pushBy) {
     via = { x: stop.x + away.x * k, y: stop.y + away.y * k };
     detour = dist(walker.point, via) + dist(via, next) - was;
-    if (detour > most || Math.min(segDist(stop, walker.point, via), segDist(stop, via, next)) >= by) break;
+    if (detour > most || Math.min(bodyDist(body, walker.point, via), bodyDist(body, via, next)) >= by) break;
   }
   if (detour > most) return `detour ${detour.toFixed(2)}m`;
   const rest = route.slice(on.i + 1);
   const legs = [[walker.point, via], [via, next], ...rest.slice(1).map((p, i) => [rest[i], p])];
-  const nearest = Math.min(...legs.map(([a, b]) => segDist(stop, a, b)));
+  const nearest = Math.min(...legs.map(([a, b]) => bodyDist(body, a, b)));
   return nearest < by ? `their way on passes ${nearest.toFixed(2)}m off` : { via, next, detour, off: { at: stop, by } };
+}
+
+/** Their body on the floor: a capsule from `a` to `b`. A crawler's runs along their body, else `b` is `a` */
+export function bodyOf(npc: JshCli.Npc): Body {
+  const span = npc.crawlSpan;
+  if (span === null) {
+    const at = npc.point;
+    return { a: at, b: at, radius: radiusOf(npc) };
+  }
+  return { a: span[0], b: span[1], radius: radiusOf(npc) };
+}
+
+/** Crawling, or going down or up: they never make way, yield nor bend */
+export function crawls(npc: JshCli.Npc) {
+  return npc.anim.inCrawl;
+}
+
+/** Metres from `body`'s middle line to the nearest leg of `path` */
+export function bodyOffPath(body: Body, path: Geom.VectJson[]) {
+  let least = Infinity;
+  for (let i = 0; i < path.length; i++) least = Math.min(least, bodyDist(body, path[i], path[i + 1] ?? path[i]));
+  return least;
+}
+
+/** Metres from `body`'s middle line to the segment `p` to `q` */
+function bodyDist({ a, b }: Body, p: Geom.VectJson, q: Geom.VectJson) {
+  if (a === b) return segDist(a, p, q); // a point, as anyone not crawling
+  if (crosses(a, b, p, q)) return 0;
+  return Math.min(segDist(a, p, q), segDist(b, p, q), segDist(p, a, b), segDist(q, a, b));
+}
+
+/** The point of `body`'s middle line nearest `route` */
+function bodyPointNear({ a, b }: Body, route: Geom.VectJson[]) {
+  let [best, least] = [a, Infinity];
+  for (let i = 0; i <= bodySamples; i++) {
+    const p = { x: a.x + ((b.x - a.x) * i) / bodySamples, y: a.y + ((b.y - a.y) * i) / bodySamples };
+    const d = nearestOnRoute(route, p)?.d ?? dist(p, route[0] ?? p);
+    if (d < least) [best, least] = [p, d];
+  }
+  return best;
+}
+
+/** Whether segments `a`-`b` and `p`-`q` cross */
+function crosses(a: Geom.VectJson, b: Geom.VectJson, p: Geom.VectJson, q: Geom.VectJson) {
+  const side = (u: Geom.VectJson, v: Geom.VectJson, r: Geom.VectJson) =>
+    (v.x - u.x) * (r.y - u.y) - (v.y - u.y) * (r.x - u.x);
+  return side(a, b, p) * side(a, b, q) < 0 && side(p, q, a) * side(p, q, b) < 0;
 }
 
 /** Checks `corner` on the fast worker, then bends `walker` via it: `null`, else why not */
@@ -73,6 +120,12 @@ export function unit(x: number, y: number) {
   const len = Math.hypot(x, y);
   return len < 1e-6 ? null : { x: x / len, y: y / len };
 }
+
+/** A body on the floor: a capsule of `radius` about the segment `a` to `b` */
+export type Body = { a: Geom.VectJson; b: Geom.VectJson; radius: number };
+
+/** Points tried along a body for the one nearest a route */
+const bodySamples = 8;
 
 /** A corner to bend via, the walker's next corner past it, the metres it adds, and what it keeps them `by` from */
 export type Corner = {

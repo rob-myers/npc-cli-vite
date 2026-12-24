@@ -205,19 +205,21 @@ export default function Guns() {
       },
 
       arm(npcKey, opts = {}) {
-        if (w.npc.npcToDoable[npcKey] != null && w.n?.[npcKey]?.anim.posture === "stand") return; // sat or lain alone
+        const anim = w.n?.[npcKey]?.anim;
+        if (w.npc.npcToDoable[npcKey] != null && anim?.posture === "stand") return; // sat or lain alone
         if (w.e.gunOf(npcKey) === undefined) return; // nor without one
         if (w.shields?.isDead(npcKey) === true) {
           if (npcKey === w.player.key) w.hud?.say("phaser deactivated");
           return;
         }
-        if (w.n?.[npcKey]?.anim.hurt != null) return; // nor in pain, or pacified
+        if (anim?.hurt != null) return; // nor in pain, or pacified
+        if (anim?.inCrawl === true) return; // nor crawling
         if (w.portals?.pocket.has(npcKey) === true) return; // nor beyond a portal
         const at = opts.at ?? null;
         if (at !== null && at !== npcKey && state.isDrawnIn(npcKey)) return; // no shot leaves `phaser_aim_avoid`
         const holster = state.holstering.get(npcKey);
         // stowed, it is drawn from the hip first, then raised. Being stowed, it stays in hand
-        if (holster?.stow === false) return void (holster.then = () => state.arm(npcKey, opts));
+        if (holster?.stow === false) return void (holster.after = () => state.arm(npcKey, opts));
         if (holster?.stow === true) state.cancelHolster(npcKey);
         else if (state.stowed.has(npcKey) && state.canHolster(npcKey))
           return state.unstow(npcKey, () => state.arm(npcKey, opts));
@@ -510,6 +512,7 @@ export default function Guns() {
         state.disarm(...npcKeys); // its `sync` lowers the arm, even if already lowered
       },
       choose(npcKey, decorKey) {
+        if (w.n?.[npcKey]?.anim.inCrawl === true) return false; // nor crawling
         const had = w.e.gunOf(npcKey);
         if (had === undefined || had.key === decorKey) return false;
         if (w.e.gunsOf(npcKey).some((def) => def.key === decorKey) === false) return false;
@@ -524,7 +527,7 @@ export default function Guns() {
         if ((holster?.stow ?? state.stowed.has(npcKey)) === false) state.stow(npcKey);
         if (raised) state.swapping.add(npcKey); // they strafe on meanwhile
         const stowing = state.holstering.get(npcKey);
-        if (stowing?.stow === true) stowing.then = draw;
+        if (stowing?.stow === true) stowing.after = draw;
         else draw(); // at once, e.g. sat
         return true;
       },
@@ -569,26 +572,27 @@ export default function Guns() {
         const gun = state.arms.get(npcKey)?.beam.gun;
         if (gun !== undefined) gun.presence = 0; // gone at once, not shrunk into the hand
       },
-      unstow(npcKey, then) {
+      unstow(npcKey, after) {
+        if (w.n?.[npcKey]?.anim.inCrawl === true) return; // nor crawling
         const holster = state.holstering.get(npcKey);
         if (holster?.stow === true) return void state.cancelHolster(npcKey); // still in hand
-        if (holster !== undefined) return void (holster.then = then ?? holster.then);
+        if (holster !== undefined) return void (holster.after = after ?? holster.after);
         if (state.stowed.has(npcKey) === false) return;
         // from the hip, unseen until there (`holstered`)
-        if (state.canHolster(npcKey)) return state.toHip(npcKey, false, then);
+        if (state.canHolster(npcKey)) return state.toHip(npcKey, false, after);
         state.drawAtOnce(npcKey);
         state.sync();
-        then?.();
+        after?.();
       },
       drawAtOnce(npcKey) {
         if (state.stowed.delete(npcKey) === false) return;
         state.hold(npcKey); // in hand again, lowered
         w.events.next({ key: "gun-stowed", npcKey, stowed: false });
       },
-      toHip(npcKey, stow, then) {
+      toHip(npcKey, stow, after) {
         const anim = w.n[npcKey].anim;
         const { holsterSecs } = wieldConfig;
-        state.holstering.set(npcKey, { stow, at: w.gameTime.now() + holsterSecs, then: then ?? null });
+        state.holstering.set(npcKey, { stow, at: w.gameTime.now() + holsterSecs, after: after ?? null });
         anim.setUpper(holsterClipOf(anim), { swapSecs: holsterSecs, fadeSecs: holsterSecs, fold: true });
       },
       canHolster(npcKey) {
@@ -616,7 +620,7 @@ export default function Guns() {
         if (holster.stow) state.stowAtOnce(npcKey);
         else state.drawAtOnce(npcKey);
         state.sync();
-        holster.then?.();
+        holster.after?.();
       },
 
       isDrawnIn(npcKey) {
@@ -1392,6 +1396,7 @@ export default function Guns() {
         return true;
       },
       outcomeFor(npc, on, ray, part) {
+        if (on.ghost === true) return "ghost"; // passes through, whatever decides
         const arm = state.arms.get(npc.key);
         const known = arm?.met?.get(on.key)?.outcome;
         if (known !== undefined) return known;
@@ -1724,6 +1729,9 @@ export default function Guns() {
           isGunPose(anim.upper.key) === false
         ) {
           arm.shielded = false;
+          // nothing is cast whilst lowered, so the last goes stale, e.g. cast sat at a table
+          if (arm.cast !== null)
+            [arm.cast, arm.reach, arm.holdUntil] = [null, { obstacles: [], wallHit: false, wallRoom: Infinity }, 0];
           return { avoid: false, swingHit: false };
         }
         if (armed === true) {
@@ -2315,8 +2323,8 @@ export type State = GunUniforms & {
   pale: boolean;
   /** By npcKey: who put theirs away, so `holds` is false until `arm` draws it */
   stowed: Set<string>;
-  /** By npcKey: a stow or draw by way of the hip (`phaser_holster`), there at game `at`, then `then`, e.g. a raise */
-  holstering: Map<string, { stow: boolean; at: number; then: null | (() => void) }>;
+  /** By npcKey: a stow or draw by way of the hip (`phaser_holster`), there at game `at`, then `after`, e.g. a raise */
+  holstering: Map<string, { stow: boolean; at: number; after: null | (() => void) }>;
   /** By npcKey: a reload under way, since game `since`, taking `secs` */
   reloading: Map<string, { since: number; secs: number }>;
   /** By npcKey: the key of the gun last seen in hand — see `syncHand` */
@@ -2437,10 +2445,10 @@ export type State = GunUniforms & {
   stowAtOnce(npcKey: string): void;
   /** Draws it now, in hand at once, lowered */
   drawAtOnce(npcKey: string): void;
-  /** Starts a stow, else a draw, by way of the hip: its clip eased in over `holsterSecs`, then `then` */
-  toHip(npcKey: string, stow: boolean, then?: null | (() => void)): void;
+  /** Starts a stow, else a draw, by way of the hip: its clip eased in over `holsterSecs`, then `after` */
+  toHip(npcKey: string, stow: boolean, after?: null | (() => void)): void;
   /** Draws it from `stow` into their hand, lowered, then `then` */
-  unstow(npcKey: string, then?: () => void): void;
+  unstow(npcKey: string, after?: () => void): void;
   /** Whether a stow or draw goes by way of the hip: stood, unhurt and alive, in a World that runs */
   canHolster(npcKey: string): boolean;
   /** Ends a stow or draw by way of the hip, letting go of its clip */
@@ -2686,8 +2694,9 @@ function bodyMeetsGun(other: Npc, holder: Npc, lines: Seg[], leadSecs: number, c
  * middle) a fraction `f` along, `r` how far round it a gun must keep, `steps` along the lead. `null` lain or out of reach
  */
 function bodyLed(other: Npc, holder: Npc, leadSecs: number, close = false) {
-  // lain, or a corpse not sat up: below the arm
-  if (other.anim.posture === "lie" || (other.anim.dead === true && other.anim.posture !== "sit")) return null;
+  // lain, or a corpse neither sat nor held up: below the arm
+  const upright = other.anim.posture === "sit" || other.anim.attack.pair?.role === "victim";
+  if (other.anim.posture === "lie" || (other.anim.dead === true && !upright)) return null;
   const [vx, , vz] = other.agent?.velocity ?? still;
   const [hx, , hz] = holder.agent?.velocity ?? still;
   const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];

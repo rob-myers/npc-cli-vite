@@ -1,9 +1,10 @@
 import { bodySfx } from "./body";
 import { chantVoice, choirVoice } from "./choir";
 import { type DoorVoice, doorSfx, doorVoice } from "./doors";
+import { burnScreamVoice, fireVoice, igniteVoice } from "./fire";
 import { itemSfx } from "./items";
 import { gain, panner } from "./nodes";
-import { painSfx, painVoice } from "./pain";
+import { heldVoice, painSfx, painVoice, whimperVoice } from "./pain";
 import { arcVoice, chargeVoice, phaserSfx } from "./phaser";
 import { postureSfx } from "./posture";
 import { robotSfx, servoVoice } from "./robot";
@@ -13,6 +14,7 @@ import {
   decayVoice,
   doctorVoice,
   engulfVoice,
+  fleshVoice,
   ghoulVoice,
   haulVoice,
   maulVoice,
@@ -108,13 +110,19 @@ export const holdKeys = [
   "doctor",
   "ghoul",
   "claw",
+  "flesh",
   "sobs",
   "wail",
   "maul",
   "slash",
   "haul",
   "portal",
+  "fire",
+  "ignite",
+  "burnScream",
   "pain",
+  "held",
+  "whimper",
   "servo",
 ] as const;
 export type HoldKey = (typeof holdKeys)[number];
@@ -141,13 +149,19 @@ export const holds: Record<
   doctor: doctorVoice,
   ghoul: ghoulVoice,
   claw: clawVoice,
+  flesh: fleshVoice,
   sobs: sobsVoice,
   wail: wailVoice,
   maul: maulVoice,
   slash: slashVoice,
   haul: haulVoice,
   portal: portalVoice,
+  fire: fireVoice,
+  ignite: igniteVoice,
+  burnScream: burnScreamVoice,
   pain: painVoice,
+  held: heldVoice,
+  whimper: whimperVoice,
   servo: servoVoice,
 };
 

@@ -38,13 +38,15 @@ export const sampleFiles = {
   groanF: numbered("sfx/groan-f-", 4),
   wakeM: numbered("sfx/wake-m-", 5),
   wakeF: numbered("sfx/wake-f-", 4),
+  screamM: numbered("sfx/scream-m-", 2),
+  screamF: numbered("sfx/scream-f-", 3),
 };
 
 export type SampleBank = keyof typeof sampleFiles;
 /** Banks fetched only once one of theirs is wanted, all together, then each decoded once wanted (`wantSample`) */
 const painBanks: SampleBank[] = [
   ...["gaspM", "gaspF", "breathM", "breathF"],
-  ...["gruntM", "gruntF", "groanM", "groanF", "wakeM", "wakeF"],
+  ...["gruntM", "gruntF", "groanM", "groanF", "wakeM", "wakeF", "screamM", "screamF"],
 ] as SampleBank[];
 const lazyBanks: SampleBank[] = ["psi", "sob", "scream", "tear", "ponder", ...painBanks];
 /** Lazy banks small enough to fetch and decode whole once any of theirs is wanted, e.g. by an SCP's voice (`wantBank`) */

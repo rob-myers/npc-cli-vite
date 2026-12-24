@@ -129,6 +129,8 @@ export const npcConfig = {
     overlap: 0.5,
     /** How far from the other a shuffle off them aims, centre to centre */
     overlapClear: 0.55,
+    /** A shift off another shorter than this is skipped, as the navmesh allows no more, e.g. in a corner */
+    overlapSkip: 0.1,
   },
   time: {
     /** Grace after a move starts, before stuck detection applies */
@@ -145,6 +147,53 @@ export const npcConfig = {
     /** A wall's draw-in of the right arm holds at least this, else taps at a wall shake it in and out */
     armInHold: 0.5,
   },
+} as const;
+
+/**
+ * Crawling on their belly: a body's length from hands to toes by default (skin meta `crawlLength`), the hands
+ * `headAhead` of their head. Short of the navmesh by more than `lineSlack`, they rise into a full crouch — see `tickCrawlMode`
+ */
+export const crawlConfig = {
+  /** Going down, someone stepping where their body would lie this far through `crawl_low_down` has them back up */
+  abortBefore: 2 / 3,
+  /** Their body's lines are tested this often, as perception is */
+  checkSecs: 0.3,
+  /** Rising, their clip holds at most this long whilst someone walks off them */
+  clearSecs: 1.5,
+  /** Metres a crawler's body may come into a corpse's: their strip is this much shorter at each end and narrower each side */
+  corpseGap: 0.1,
+  /** A hurried crawl, e.g. the player's double tap, goes this much faster */
+  fastScale: 1.8,
+  /** Lines from their head also reach this far either side of their feet, so their legs miss a wall's end */
+  feetSide: 0.15,
+  headAhead: 0.45,
+  /** Rising in a hurry, e.g. out of a falling body's way, `crawl_low_up` plays this much faster than authored */
+  hurryPace: 1.6,
+  length: 1.65,
+  /** Their body's lines may pass the navmesh's edge this far: it stops `wallOutset` short of walls, more round obstacles */
+  lineSlack: 0.4,
+  /** A lowered head, out of the crowd — see `lowerHead` */
+  lowered: {
+    /** It comes up once no one has been within this many metres of it for `upSecs` */
+    clear: 0.6,
+    /** Radians it pitches, down as negative */
+    dip: -1.1,
+    /** Seconds it takes to dip, and to come up */
+    dipSecs: 0.4,
+    upSecs: 1,
+  },
+  /** Rising, whoever stands over them walks off to this far from their body's line */
+  offSide: 0.6,
+  /** Metres round a crawler's body another stands over it, so their feet lift */
+  overMargin: 0.35,
+  /** `crawl_low_down` and `crawl_low_up` play this much slower than authored */
+  pace: 0.65,
+  /** Short behind this long, a crawler rises, so a moment's wobble never has them up and down */
+  riseSecs: 0.15,
+  /** Settled this long, they go down */
+  settleSecs: 0.1,
+  /** Facing within this of where they steer, they are not turning, so may go down */
+  steadyRad: 0.3,
 } as const;
 
 /** See `getAgentParams` in `components/NPCs.tsx` */
@@ -219,7 +268,16 @@ export const fromAnimationClipKey = {
   attack_slash: true,
   attack_yank: true,
   attack_yank_low: true,
+  attack_yank_shoulders: true,
+  attack_yank_shoulders_side: true,
+  attack_yank_shoulders_side_mirror: true,
   attack_yank_up: true,
+  attack_pull_for_seated_fade: true,
+  attack_throw_back: true,
+  attack_throw_side: true,
+  attack_throw_side_mirror: true,
+  attack_pull_seated_back: true,
+  attack_pull_for_seated_fade_mirror: true,
   attack_pulled_off_victim: true,
   attack_pulled_off_right_victim: true,
   attack_pulled_off_high_victim: true,
@@ -229,6 +287,8 @@ export const fromAnimationClipKey = {
   attack_pulled_off_slip_victim: true,
   attack_pulled_off_slip_right_victim: true,
   attack_pulled_off_end_victim: true,
+  attack_pulled_resist_mirror_victim: true,
+  attack_pulled_resist_victim: true,
   attack_touch: true,
   attack_touch_left: true,
   attack_touch_low: true,
@@ -260,10 +320,20 @@ export const fromAnimationClipKey = {
   brain_dead_strafe_right: true,
   brain_dead_walk: true,
   breathe: true,
+  burning_flail: true,
   check_wrist: true,
   collapse: true,
   collapsed: true,
   collapsed_drag: true,
+  crawl_low: true,
+  crawl_low_backwards: true,
+  crawl_low_dead: true,
+  crawl_low_down: true,
+  crawl_low_pacified: true,
+  crawl_low_strafe_left: true,
+  crawl_low_strafe_right: true,
+  crawl_low_up: true,
+  crawl_low_walk: true,
   crouch: true,
   crouch_backwards: true,
   crouch_cover: true,
@@ -304,6 +374,7 @@ export const fromAnimationClipKey = {
   get_up_side: true,
   get_up_side_mirror: true,
   idle: true,
+  infected_claw: true,
   lie: true,
   lie_left: true,
   lie_pacified: true,
@@ -372,6 +443,8 @@ export const fromAnimationClipKey = {
   scp_096_walk: true,
   scp_1000_breathe: true,
   scp_1000_breathe_avoid: true,
+  scp_1000_transmit: true,
+  scp_1000_transmit_victim: true,
   scp_1000_walk: true,
   scp_106_backwards: true,
   scp_106_breathe: true,
@@ -383,11 +456,21 @@ export const fromAnimationClipKey = {
   scp_1471_breathe_avoid: true,
   scp_1471_walk: true,
   scp_173_breathe: true,
+  scp_173_snap: true,
+  scp_173_snap_victim: true,
   scp_457_breathe: true,
+  scp_457_grab: true,
+  scp_457_grab_victim: true,
   scp_457_walk: true,
+  scp_650_loom: true,
   scp_610_breathe: true,
+  scp_610_infect: true,
+  scp_610_infect_victim: true,
+  scp_610_run: true,
   scp_610_walk: true,
   scp_682_breathe: true,
+  scp_682_transmit: true,
+  scp_682_transmit_victim: true,
   scp_682_walk: true,
   shower: true,
   shrug: true,
@@ -405,6 +488,8 @@ export const fromAnimationClipKey = {
   sit_reach: true,
   sit_rub_chin: true,
   sit_shrug: true,
+  sit_scared: true,
+  scared: true,
   sit_die_back: true,
   sit_die_back_mirror: true,
   sit_die_forward: true,
@@ -420,7 +505,6 @@ export const fromAnimationClipKey = {
   robot_sit_pacified: true,
   sit_spring_off: true,
   sit_spring_up: true,
-  sit_knock_back: true,
   sit_toilet: true,
   sit_toilet_upright: true,
   strafe_left: true,
@@ -439,10 +523,15 @@ export const fromAnimationClipKey = {
 
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
+  attack_pulled_resist_mirror_victim: "attack_pulled_resist_victim",
+  attack_yank_shoulders_side_mirror: "attack_yank_shoulders_side",
+  attack_pull_for_seated_fade_mirror: "attack_pull_for_seated_fade",
+  attack_throw_side_mirror: "attack_throw_side",
   attack_brace_right_victim: "attack_brace_left_victim",
   attack_grab_turn_mirror: "attack_grab_turn",
   attack_grab_turn_mirror_victim: "attack_grab_turn_victim",
   attack_stumble_right_loop_victim: "attack_stumble_left_loop_victim",
+  crawl_low_strafe_left: "crawl_low_strafe_right",
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
   die_back_mirror: "die_back",
@@ -625,11 +714,26 @@ export const flinchConfig: FlinchTune = { rad: 0.3, peakSecs: 0.06, secs: 0.45, 
 /** A hit jolts them twice as hard, peaking later. Whilst hurt they stay turned `hold` of the way. An arm turns `arms` as far */
 export const hitFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.6, peakSecs: 0.1, hold: 0.3, arms: 0.4 };
 
+/** A scare's jolt, away from whoever scared them: sharp, the arms flung a little */
+export const scareFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.35, peakSecs: 0.07, arms: 0.6 };
+
+/**
+ * Scared off a seat — see `npc-scare.ts`. Metres the scarer walks within first.
+ * Seconds they sit startled before they go, and look scared after
+ */
+export const scareConfig = { near: 1.2, reactSecs: 0.4, holdSecs: 2.5 };
+
 /** A kill jolts as a hit does, damped so it barely swings back, held in a seat until they slump (`slump.holdSecs`) */
 export const killFlinchConfig: FlinchTune = { ...hitFlinchConfig, damping: 0.85, hold: 0.8, secs: 0.15 };
 
 /** A foot landing on a corpse jolts it a little */
 export const stepFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.12, peakSecs: 0.05, secs: 0.3 };
+
+/** A shudder's kicks: small and quick, the arms barely turned */
+export const shudderFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.07, peakSecs: 0.03, secs: 0.2, arms: 0.3 };
+
+/** Seconds between a shudder's kicks */
+export const shudderSecs = 0.05;
 
 export type FlinchTune = {
   /** Radians a bone turns at its first peak, `peakSecs` after a hit */
@@ -783,7 +887,10 @@ export const hitConfig = {
     },
   } satisfies Record<string, Record<HitRegion, ClipKey>>,
   /** Pacified, by posture, looped until released: every clip above plays once */
-  pacified: { stand: "pacified", sit: "sit_pacified", lie: "lie_pacified" } as Record<string, ClipKey>,
+  pacified: { stand: "pacified", sit: "sit_pacified", lie: "lie_pacified", crawl: "crawl_low_pacified" } as Record<
+    string,
+    ClipKey
+  >,
   /** What a pain clip played by hand goes into, looped until released */
   next: {
     collapse: "collapsed",
@@ -840,15 +947,6 @@ export const deathConfig = {
   } as Partial<Record<ClipKey, ClipKey>>,
   /** A robot's dead pose in place of a human's, e.g. stiff in its seat */
   robotDead: { sit_pacified: "robot_sit_pacified" } as Partial<Record<ClipKey, ClipKey>>,
-  /** Seconds into each death they start falling from a half crouch, e.g. knocked off a seat: where its hips are as low */
-  fromCrouch: {
-    die_back: 0.48,
-    die_forward: 0.6,
-    die_side: 0.29,
-    die_back_tucked: 0.48,
-    die_forward_tucked: 0.6,
-    die_side_tucked: 0.29,
-  } as Partial<Record<ClipKey, number>>,
   /** Killed stood with no room to fall back or forward, they fall on a side where one has room, before staggering */
   sideDie: "die_side" as ClipKey,
   /** Killed with no fall that fits, they collapse where they stand by this: as `hitConfig.sink`, the head lolled */
@@ -958,7 +1056,7 @@ export const deathConfig = {
   /** Metres a stood npc killed with no room to fall may stagger, nearer first, to fall where there is */
   staggerBy: [0.5, 1],
   /** Killed sat or lain, the pain clip goes on to this, held still at `deadSecs` into it. Stood, they `die` */
-  dead: { sit: "sit_pacified", lie: "lie_pacified" } as Partial<Record<string, ClipKey>>,
+  dead: { sit: "sit_pacified", lie: "lie_pacified", crawl: "crawl_low_dead" } as Partial<Record<string, ClipKey>>,
   deadSecs: 0,
   /**
    * Dead in a seat, the killing jolt held `holdSecs`, they slump in it, head hung (radians), their hips back into it
@@ -993,6 +1091,8 @@ export const corpseConfig = {
   sink: 0.08,
   /** Metres its sensor reaches past the body: a striding foot lifts before it lands */
   margin: 0.6,
+  /** The same for an item on the floor, far smaller than a body */
+  itemMargin: 0.1,
   /** Metres in from their body's edge its height ramps up over, so a foot lifts smoothly across it */
   ramp: 0.1,
   /** Metres a second their hips rise or drop at most, as they step on or off, easing towards it by `riseEase` a second */
@@ -1022,7 +1122,17 @@ export const corpseConfig = {
  * Effects an npc may show, by `fxKind`: a skin's `fx` meta, else jsh `fx` — see `docs/skins.md`.
  * Sorted, but `none` stays first: index `0` is the default.
  */
-export const npcFxKinds = ["none", "decay", "embers", "ghost", "nerves", "noir", "shroud", "static"] as const;
+export const npcFxKinds = [
+  "none",
+  "burning",
+  "decay",
+  "embers",
+  "ghost",
+  "nerves",
+  "noir",
+  "shroud",
+  "static",
+] as const;
 
 /**
  * An `embers` effect's sparks, rising off the body and fading: how many each, metres across, seconds each lasts,
@@ -1045,6 +1155,35 @@ export const emberConfig = {
   fadeOut: 2.5,
   /** Metres they are drawn toward the camera, so those behind the body show over it */
   towardCamera: 0.35,
+} as const;
+
+/** Fire, e.g. scp-457 or anyone set alight: their skin charred, flames flickering, climbing from the feet as `fxAmount` goes to 1 */
+export const burningConfig = {
+  /** Model units their bind pose stands: it spreads `fxAmount` of this from `fxOrigin`, ragged by `ragged`, blurred over `edge` */
+  height: 1.9,
+  ragged: 0.2,
+  edge: 0.08,
+  /** Flame noise cells, model units across and up: tall tongues */
+  flame: { across: 0.09, up: 0.3 },
+  /** Char noise cells, model units across */
+  charScale: 0.05,
+  /** Burnt, the skin keeps `keep` of its colour, and is black where char noise is under `cover` */
+  char: { keep: 0.25, cover: 0.55, color: [0.025, 0.018, 0.014] },
+  /**
+   * Flame noise over `from` burns, fully by `to`. It flickers by `flicker`, in waves rising `speed` rad/s, `waves` per unit of height.
+   * From `fxAmount` 1 to 2 the flames die down, the noise lowered by up to `die`, leaving them charred
+   */
+  burn: { from: 0.5, to: 0.85, flicker: 0.25, speed: 7, waves: 9, die: 1 },
+  /** A flame from its faintest to its hottest (linear): red, orange, yellow */
+  colors: [
+    [0.5, 0.03, 0],
+    [1, 0.25, 0],
+    [1, 0.75, 0.2],
+  ],
+  /** How bright a flame is: all its colour, whatever the light */
+  glow: 1.8,
+  /** Share of the way its flames and char are toned to sepia, muted as the other npcs' palette */
+  sepia: 0.6,
 } as const;
 
 /** A shroud's cloth colour (linear): their rim alone shows their shape */
@@ -1172,6 +1311,79 @@ export const pullConfig = {
 } as const;
 
 /** An attacker's hands on another's arm or ankles, e.g. pulling them off a bed — see `tickGrasp` */
+/** Pulling someone sat off their seat by both shoulders — see `npc-pull.ts` */
+export const shoulderConfig = {
+  /** Degrees off their facing within which it pulls from in front, or from behind */
+  frontDeg: 45,
+  /** Degrees off side-on within which it pulls from the side: elsewhere it is unproven, so not tried */
+  sideDeg: 20,
+  /** Share of an upper arm below its top that each hand holds */
+  downShare: 0.22,
+  /** Share of its arm's length its hands keep in hand when it chooses where to stand */
+  reachSlack: 0.08,
+  /** Metres more its clip's lean reaches at the hold, from in front or behind, and its far hand from the side */
+  leanReach: { front: 0.05, side: 0.2 },
+  /** From the side, metres out, ahead and up its far elbow leans, so that forearm passes in front of their chest */
+  farElbow: { out: 0.3, ahead: 0.15, up: 0.05 },
+  /** Metres at least between its head and theirs */
+  headGap: 0.24,
+  /** Metres at most it stands from their shoulders, and the step it searches by */
+  standMax: 1.2,
+  standStep: 0.02,
+  /** Metres at most it steps off the navmesh to reach them */
+  offMesh: 0.3,
+  /** From the side, degrees it faces past them, its chest turned back by its clip */
+  sideFaceDeg: 27,
+  /** From the side, metres it stands towards their front, so its far arm crosses in front of their chest */
+  sideShift: 0.32,
+  /** From the side, metres forward of their far shoulder's middle its far hand holds, scaled with them */
+  farFront: 0.07,
+  /** From the side, share of their far upper arm below its top its far hand holds: lower, so that forearm misses their chin */
+  farDown: 0.55,
+  /** From the side, radians their head tips back whilst held, so its far forearm misses their jaw */
+  headTilt: 0.35,
+  /**
+   * From the side, metres they slide off their seat still sat, forward with it beside them, else `slide` towards it.
+   * Then metres past where it stood it draws them as they stand. Seconds each takes, as its clip does from its hold.
+   * With their seat's outline known, they slide till `slideClear` past its edge, scaled with them, its seconds stretched to suit
+   */
+  side: { forward: 0.3, slide: 0.35, past: 0.1, secs: [0.25, 0.3], slideClear: 0.15 },
+} as const;
+
+/** Sat with no proven hold, thrown off their seat, else pulled and faded off it — see `npc-throw`. Metres at usual size */
+export const throwConfig = {
+  /** Its clips: shoved off their back or a side (their right shoulder, else the mirror), pulled off their back, or faded */
+  clips: {
+    shove: { back: "attack_throw_back", side: "attack_throw_side", sideMirror: "attack_throw_side_mirror" },
+    pull: "attack_pull_seated_back",
+    /** Pulled to its left as they fade, else its mirror to its right */
+    fade: "attack_pull_for_seated_fade",
+    fadeRight: "attack_pull_for_seated_fade_mirror",
+  },
+  /** Seconds into its clip they are thrown, or fade */
+  throwAt: 0.35,
+  pullAt: 0.55,
+  /** Metres it stands from their centre as its clip was keyed, shoving opposite the way they fall: before them, else beside them */
+  throwGap: { back: 0.82, side: 0.98 },
+  /** Metres it stands behind them pulling, as its clip was keyed */
+  pullGap: 0.82,
+  /** Metres its pull's clip steps it clear of where they land, in its own frame: to its right, and back. Radians it turns, to its left */
+  pullStep: { x: 0.68, z: 0, turn: Math.PI / 3 },
+  /** Metres a pull's stand may be off where its clip was keyed, so its hands meet them */
+  pullSlack: 0.05,
+  /** Metres its pull's hands reach ahead, and from their centre to their near side: front-on, and side-on at the shoulder */
+  pullReach: 0.72,
+  pullBody: { front: 0.1, side: 0.28 },
+  /** Where they appear, facing it: metres ahead of it and aside, nearest the pull's end first */
+  fadeAhead: [0.6, 0.45, 0.3],
+  fadeAside: [0.3, 0.45, 0.6],
+  /** Seconds its clip reaches before its hands land, over which it glides in: thrown, else pulled */
+  reachSecs: { throw: 0.3, fade: 0.35 },
+  /** Seconds it eases back onto the navmesh, and metres short of its walk it may stop */
+  glideSecs: 0.25,
+  walkSlack: 0.35,
+} as const;
+
 export const graspConfig = {
   /** Seconds its hands take to reach them, and let go */
   secs: 0.3,
@@ -1275,7 +1487,16 @@ export const fadeSecs: Record<
   attack_slash: {},
   attack_yank: {},
   attack_yank_low: {},
+  attack_yank_shoulders: {},
+  attack_yank_shoulders_side: {},
+  attack_yank_shoulders_side_mirror: {},
   attack_yank_up: {},
+  attack_pull_for_seated_fade: {},
+  attack_throw_back: {},
+  attack_throw_side: {},
+  attack_throw_side_mirror: {},
+  attack_pull_seated_back: {},
+  attack_pull_for_seated_fade_mirror: {},
   attack_pulled_off_victim: {},
   attack_pulled_off_right_victim: {},
   attack_pulled_off_high_victim: {},
@@ -1285,6 +1506,8 @@ export const fadeSecs: Record<
   attack_pulled_off_slip_victim: {},
   attack_pulled_off_slip_right_victim: {},
   attack_pulled_off_end_victim: {},
+  attack_pulled_resist_mirror_victim: {},
+  attack_pulled_resist_victim: {},
   attack_touch: {},
   attack_touch_left: {},
   attack_touch_low: {},
@@ -1316,10 +1539,20 @@ export const fadeSecs: Record<
   brain_dead_strafe_right: {},
   brain_dead_walk: {},
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
+  burning_flail: {},
   check_wrist: {},
   collapse: { collapsed: 0 },
   collapsed: {},
   collapsed_drag: {},
+  crawl_low: { crawl_low_up: 0 },
+  crawl_low_backwards: {},
+  crawl_low_dead: { crawl_low: 0.5 },
+  crawl_low_down: { crawl_low: 0 },
+  crawl_low_pacified: { crawl_low: 0.5 },
+  crawl_low_strafe_left: {},
+  crawl_low_strafe_right: {},
+  crawl_low_up: { crouch_cover: 0 },
+  crawl_low_walk: {},
   crouch: {},
   crouch_backwards: {},
   crouch_cover: { breathe: fullCrouchRiseSecs },
@@ -1360,6 +1593,7 @@ export const fadeSecs: Record<
   get_up_side: {},
   get_up_side_mirror: {},
   idle: { shuffle: 0.15, shuffle_step: 0.2 },
+  infected_claw: {},
   lie: { lie_left: 0.5, lie_right: 0.5 },
   lie_left: { lie: 0.5, lie_right: 0.6 },
   lie_pacified: {},
@@ -1428,6 +1662,8 @@ export const fadeSecs: Record<
   scp_096_walk: {},
   scp_1000_breathe: {},
   scp_1000_breathe_avoid: {},
+  scp_1000_transmit: {},
+  scp_1000_transmit_victim: {},
   scp_1000_walk: {},
   scp_106_backwards: {},
   scp_106_breathe: {},
@@ -1439,11 +1675,21 @@ export const fadeSecs: Record<
   scp_1471_breathe_avoid: {},
   scp_1471_walk: {},
   scp_173_breathe: {},
+  scp_173_snap: {},
+  scp_173_snap_victim: {},
   scp_457_breathe: {},
+  scp_457_grab: {},
+  scp_457_grab_victim: {},
   scp_457_walk: {},
+  scp_650_loom: {},
   scp_610_breathe: {},
+  scp_610_infect: {},
+  scp_610_infect_victim: {},
+  scp_610_run: {},
   scp_610_walk: {},
   scp_682_breathe: {},
+  scp_682_transmit: {},
+  scp_682_transmit_victim: {},
   scp_682_walk: {},
   shower: {},
   shrug: {},
@@ -1463,6 +1709,8 @@ export const fadeSecs: Record<
   sit_reach: {},
   sit_rub_chin: {},
   sit_shrug: {},
+  sit_scared: {},
+  scared: {},
   sit_die_back: {},
   sit_die_back_mirror: {},
   sit_die_forward: {},
@@ -1478,7 +1726,6 @@ export const fadeSecs: Record<
   robot_sit_pacified: {},
   sit_spring_off: { crouch_half: 0.1 },
   sit_spring_up: { breathe: 0.1 },
-  sit_knock_back: { breathe: 0.3, crouch_half: 0.1, crouch_cover: 0.3 },
   sit_toilet: {},
   sit_toilet_upright: {},
   strafe_left: {},
@@ -1652,6 +1899,10 @@ export const gaitStride = {
   crouch_half_stride: 0.55,
   crouch_half_stride_backwards: 0.55,
   crouch_half_run: 0.55,
+  crawl_low_walk: 0.256,
+  crawl_low_backwards: 0.256,
+  crawl_low_strafe_right: 0.128,
+  crawl_low_strafe_left: 0.128,
   run: 2.23,
   run_ahead: 1.72,
   run_strafe_right: 0.8,
@@ -1672,6 +1923,11 @@ export const strafeSpeed = {
   crouch_strafe_right: 0.3,
   crouch_backwards: 0.4,
   crouch_strafe_left: 0.3,
+  /** On their belly, slowest of all */
+  crawl_low_walk: 0.25,
+  crawl_low_strafe_right: 0.2,
+  crawl_low_backwards: 0.25,
+  crawl_low_strafe_left: 0.2,
   crouch_half_walk: 0.55,
   crouch_half_strafe_right: 0.45,
   crouch_half_backwards: 0.5,
@@ -1698,15 +1954,13 @@ export const duckConfig = { fadeSecs: 0.25 };
 
 /**
  * Off a seat: seconds a spring fades in, the most metres it goes, and radians a spring off turns at most.
- * Shot sat, pushed back past `frontCos` they are knocked back off it instead — see `npc-spring-up`
+ * Shot sat, pushed back past `frontCos` they stay sat instead — see `npc-spring-up`
  */
 export const springConfig = {
   fadeSecs: 0.08,
   maxBy: 0.6,
   offTurn: 0.6,
   frontCos: -0.3,
-  /** Knocked back off a seat, the most metres they go, so as far as a wall */
-  knockBy: 1,
 };
 
 /** A leaning skin's lean back (`tickLean`): the share of it whilst walking or running free. Attacking or holding someone, all of it */

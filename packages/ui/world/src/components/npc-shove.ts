@@ -6,7 +6,7 @@ import { deathConfig, flinchConfig, gaitStride, shoveConfig, statueFrames } from
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { endStatueHold, nextTickOr, whileActing } from "./npc-attack";
+import { endStatueHold, nextTickOr, shoveOff, whileActing } from "./npc-attack";
 import { pushedBack } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import { fallIn, portalEdge } from "./npc-portal";
@@ -25,6 +25,8 @@ export async function shove(
   const [by, victim] = [w.npc.get(npcKey), w.npc.get(at)];
   if (by === victim) throw Error("cannot shove themself");
   await by.anim.attack.acting; // e.g. a shove just landed, still following through
+  const seat = victim.anim.posture === "sit" ? w.npc.npcToDoable[victim.key] : undefined;
+  if (seat != null) return void (await whileActing(by.anim, shoveOff(w, by, victim, seat, { kill, signal }), victim)); // off their seat
   if (!canBeShoved(victim)) throw Error("not shovable");
 
   // mid-attack from here, so its victim makes way for no one
@@ -246,6 +248,7 @@ export function canBeShoved(npc: Npc) {
     npc.agent !== null &&
     npc.hardPinned !== true &&
     anim.posture === "stand" &&
+    anim.inCrawl === false && // a stumble's clips are stood
     anim.hurt === null &&
     anim.dead === false &&
     anim.attack.stumble === null &&

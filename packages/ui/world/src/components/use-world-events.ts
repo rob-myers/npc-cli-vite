@@ -355,6 +355,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         /** Lain already, e.g. getting up, they are pushed off */
         const lain = npc.anim.fall?.landed === true;
         const moves = npc.anim.inTheWay().map(({ npc: other, to }) => {
+          if (other.anim.crawling) other.anim.setCrawl(false, true); // up off the floor first, in a hurry
           const walk = () => state.move({ npcKey: other.key, to, fast: true, near: true });
           return (lain ? npcShove.stumbleOff(w, other, to, npc.key).catch(walk) : walk()).catch(() => {}); // else they stay put
         });
@@ -1178,7 +1179,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               access: state.getHeldDoors(npc.key),
               dead: npc.anim.dead === true ? npc.anim.hurt?.key : undefined,
               drawn: state.gunDrawnOf(npc.key),
-              crouch: npc.anim.dead === true ? undefined : ([undefined, "half", "full"] as const)[npc.anim.crouchLevel],
+              // a dead crawler too, so walkers step over them once restored
+              crouch:
+                npc.anim.crawling === true
+                  ? "crawl"
+                  : npc.anim.dead === true
+                    ? undefined
+                    : ([undefined, "half", "full"] as const)[npc.anim.crouchLevel],
               skinRemap: npc.skinRemap || undefined,
               clips: npc.clipsFrom ?? undefined,
               fx: npc.fx,
@@ -1215,6 +1222,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.guns?.onTick();
         w.shields?.onTick();
         w.portals?.onTick();
+        w.debug?.falls?.onTick();
         w.player?.aimAtPointer();
         w.player?.syncRun();
         for (const tick of state.keyedTick.values()) tick(w);
@@ -1510,7 +1518,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             });
             const spawned = w.npc.npc[key];
             if (lit === true && spawned !== undefined) state.setNpcLit(spawned, true);
-            if (crouch !== undefined) spawned?.anim.setCrouch(crouch === "full" ? 2 : 1, true);
+            if (crouch === "crawl") spawned?.anim.snapCrawl();
+            else if (crouch !== undefined) spawned?.anim.requestCrouch(crouch === "full" ? 2 : 1, true);
             if (gunState === "armed") w.guns?.arm(key, { snap: true });
             state.restoreAccess({ key, access });
             if (skinRemap !== undefined) spawned?.remapSkin(skinRemap);
@@ -1736,8 +1745,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const [dx, dz] = [npc.position.x - other.position.x, npc.position.z - other.position.z];
         // on the spot: any way off
         const angle = Math.hypot(dx, dz) > 0.01 ? Math.atan2(dz, dx) : Math.random() * 2 * Math.PI;
-        const reach = w.npc.config.dist.overlapClear;
+        const { overlapClear: reach, overlapSkip } = w.npc.config.dist;
         const to = { x: other.position.x + reach * Math.cos(angle), y: other.position.z + reach * Math.sin(angle) };
+        // only as far as the navmesh goes, e.g. a corner: a shift that short is left be, as a shuffle would jerk
+        const on = state.navNear(to);
+        if (on !== null && Math.hypot(on.x - npc.position.x, on.y - npc.position.z) < overlapSkip) return;
         // any move overrides it, e.g. sidestep's
         void state.move({ npcKey, to, near: true, shuffle: true }).catch(() => {});
       },
@@ -2017,13 +2029,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (gdKey === null) {
           if (ducked === undefined) return;
           state.doorwayDucked.delete(npcKey);
-          if (ducked.crouched) npc.anim.setCrouch(0);
+          if (ducked.crouched) npc.anim.requestCrouch(0);
           else npc.anim.setDuck(false);
           return;
         }
         // the tallest crouch, as a stoop deep enough would bend them double
         const crouched = npc.heightScale > doorwayDuck.crouchAbove && npc.anim.crouchLevel === 0;
-        if (crouched) npc.anim.setCrouch(2);
+        if (crouched) npc.anim.requestCrouch(2);
         else npc.anim.setDuck(true);
         state.doorwayDucked.set(npcKey, { gdKey, side, crouched });
       },

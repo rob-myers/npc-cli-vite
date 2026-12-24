@@ -28,7 +28,7 @@ export function splitVictimClips(gltf: GLTF) {
       t.name = `${victimBoneOf(nodeOf(t.name))}${t.name.slice(nodeOf(t.name).length)}`;
     }
     const half = new THREE.AnimationClip(victimClipOf(clip.name), clip.duration, victim);
-    half.userData = { pairAt };
+    half.userData = { pairAt: foldStartTurn(half, pairAt) };
     gltf.animations.push(half);
     if (clip.tracks.length === 0) gltf.animations.splice(gltf.animations.indexOf(clip), 1); // e.g. a stumble
   }
@@ -48,6 +48,28 @@ function pairAtOf(mainTop: THREE.Object3D, victimTop: THREE.Object3D, offset: TH
   return { x: round(at.x), z: round(at.z), turn: round(Math.atan2(m.elements[8], m.elements[10])) };
 }
 
+/**
+ * `pairAt`, turned by how far `half`'s root starts turned about y, which is taken off its root's keys.
+ * So a victim keyed turned from the start, e.g. side-on, is placed so
+ */
+function foldStartTurn(half: THREE.AnimationClip, pairAt: PairAt): PairAt {
+  const rotations = half.tracks.find((t) => t.name === `${rootBone}.quaternion`);
+  if (rotations === undefined || rotations.values.length !== rotations.times.length * 4) return pairAt; // linear alone
+  const yaw = 2 * Math.atan2(rotations.values[1], rotations.values[3]);
+  if (Math.abs(yaw) < 1e-3) return pairAt;
+  const undo = new THREE.Quaternion().setFromAxisAngle(yAxis, -yaw);
+  for (let i = 0; i < rotations.values.length; i += 4)
+    tmpQuat.fromArray(rotations.values, i).premultiply(undo).toArray(rotations.values, i);
+  const positions = half.tracks.find((t) => t.name === `${rootBone}.position`);
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  for (let i = 0; positions !== undefined && i < positions.values.length; i += 3) {
+    const [x, z] = [positions.values[i], positions.values[i + 2]];
+    [positions.values[i], positions.values[i + 2]] = [x * c - z * s, x * s + z * c];
+  }
+  const turn = pairAt.turn + yaw;
+  return { ...pairAt, turn: Math.round(Math.atan2(Math.sin(turn), Math.cos(turn)) * 1e4) / 1e4 };
+}
+
 /** A rig's topmost node, beneath the scene */
 function topOf(gltf: GLTF, node: THREE.Object3D) {
   let top = node;
@@ -59,6 +81,9 @@ function topOf(gltf: GLTF, node: THREE.Object3D) {
 function nodeOf(trackName: string) {
   return trackName.slice(0, trackName.lastIndexOf("."));
 }
+
+const yAxis = new THREE.Vector3(0, 1, 0);
+const tmpQuat = new THREE.Quaternion();
 
 /** A victim clip's `userData.pairAt` — see `splitVictimClips` */
 export type PairAt = { x: number; z: number; turn: number };

@@ -22,6 +22,7 @@ import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
 import {
   agentConfig,
+  crawlConfig,
   crowdConfig,
   decayConfig,
   defaultIdleAnimationClipKey,
@@ -48,6 +49,7 @@ import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijectio
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import { clipKeyOf, NpcAnimation } from "./npc-animation";
+import { endCrawl } from "./npc-crawl";
 import { isFxMapKind } from "./npc-fx-maps";
 import { type NpcUniforms, setOverlayBackfaces } from "./npc-material";
 
@@ -134,9 +136,11 @@ export class Npc {
   overlayBackfaces: ReturnType<typeof uniform<"float", number>>;
   /** The slice their eyes show — see `NpcAnimation.tickEyes` */
   eyesUniform: THREE.UniformNode<"float", number>;
-  /** Their effect, an index of `npcFxKinds`, and how much shows — see `setFx` */
+  /** Their effect, an index of `npcFxKinds`, how much shows, and how much skin burning dithers away — see `setFx`, `syncSkinFx` */
   fxKind: THREE.UniformNode<"float", number>;
   fxAmount: THREE.UniformNode<"float", number>;
+  fxDitherSkin: THREE.UniformNode<"float", number>;
+  fxOrigin: THREE.UniformNode<"vec3", THREE.Vector3>;
 
   doorKeys = {} as { [key: `g${number}d${number}`]: boolean };
   labelStyle: JshCli.NpcLabelStyle = { color: defaultNpcLabelColor, speaking: false };
@@ -155,6 +159,10 @@ export class Npc {
     moveTime: 0,
     /** Position (used in stuck detection)  */
     point: { x: 0, y: 0 },
+    /** Game time `point` was taken */
+    pointSecs: 0,
+    /** Ground covered per second over the last `stuckWindow` of a move, which paces the gait */
+    headway: Infinity,
     stuckAccum: 0,
     nearest: Infinity,
     nearestAccum: 0,
@@ -170,6 +178,8 @@ export class Npc {
   fading: null | Promise<void> = null;
   /** Held where they stand, unlike `pinTo`'s target: nothing moves them, not even a shove. See `setHardPin` */
   hardPinned = false;
+  /** Whether the crowd ignores them, and they it: neither is parted from the other, e.g. a phantom — see `setCrowdless` */
+  crowdless = false;
 
   resolve = {
     fade: (_k: string): void => {},
@@ -244,6 +254,29 @@ export class Npc {
     return this.anim.getLookY();
   }
 
+  /** Crawling, the segment their body's capsule runs along on the floor, head end then tail end: else `null` */
+  get crawlSpan(): null | [Geom.VectJson, Geom.VectJson] {
+    if (this.anim.crawling === false) return null;
+    const [bx, bz] = [Math.sin(this.rotation.y), Math.cos(this.rotation.y)];
+    const [{ x, z }, r] = [this.position, this.agentRadius];
+    const [ahead, behind] = [crawlConfig.headAhead - r, this.crawlLength - crawlConfig.headAhead - r];
+    return [
+      { x: x - bx * ahead, y: z - bz * ahead },
+      { x: x + bx * behind, y: z + bz * behind },
+    ];
+  }
+
+  /** Metres their body reaches crawling: their skin's `crawlLength` meta, else `crawlConfig.length` */
+  get crawlLength(): number {
+    const length = this.w.npc.getSkinMeta(this.skinKey ?? "").crawlLength;
+    return typeof length === "number" ? length : crawlConfig.length;
+  }
+
+  /** The decorKey of the doable they are at, else `null` */
+  get doing(): null | string {
+    return this.w.npc.npcToDoable[this.key] ?? null;
+  }
+
   /** The navmesh poly under them, which the crowd keeps under their feet: `null` without an agent */
   get nodeRef(): null | NodeRef {
     return this.agent?.corridor.path[0] ?? null;
@@ -311,6 +344,8 @@ export class Npc {
     this.overlayBackfaces = init.overlayBackfaces;
     this.fxKind = init.fxKind;
     this.fxAmount = init.fxAmount;
+    this.fxDitherSkin = init.fxDitherSkin;
+    this.fxOrigin = init.fxOrigin;
 
     this.bodyUid = addBodyKeyUidRelation(npcToBodyKey(this.key), w.npc.physics);
     this.syncSkinClips();
@@ -513,6 +548,8 @@ export class Npc {
         facing,
       });
       this.anim.faceAhead(); // unseen, else the follow swings round after their head
+      endCrawl(this); // a teleport ends any crawl, e.g. onto a bed: they never crawl again on leaving it
+      if (this.agent !== null) this.agent.speedScale = 1;
 
       if (!blink) {
         this.w.rings.fadeOutSpawnRing(this.key);
@@ -666,6 +703,12 @@ export class Npc {
   revive() {
     this.anim.setWounded(null); // healed too
     this.anim.endHurt();
+    this.reviveFx();
+  }
+
+  /** A revive's effect on their look: what death left, e.g. burning, gives way to their skin's own */
+  reviveFx() {
+    if (this.fxKind?.value === burningFxKind) this.syncSkinFx();
   }
 
   /**
@@ -1017,10 +1060,11 @@ export class Npc {
 
   /** Their skin's `move`, `warpSecs`, `ignoreHits`, `cannotDo`, `allAccess` and `outlineLight` meta */
   syncSkinTraits() {
-    const { move, warpSecs, ignoreHits, cannotDo, allAccess, outlineLight } = this.w.npc.getSkinMeta(
+    const { move, warpSecs, ignoreHits, cannotDo, allAccess, outlineLight, fxDitherSkin } = this.w.npc.getSkinMeta(
       this.skinKey ?? "",
     );
     if (this.outlineLight !== undefined) this.outlineLight.value = outlineLight === true ? 1 : 0;
+    if (this.fxDitherSkin !== undefined) this.fxDitherSkin.value = typeof fxDitherSkin === "number" ? fxDitherSkin : 0;
     if (allAccess === true) this.w.e.npcAllAccess.add(this.key);
     else this.w.e.npcAllAccess.delete(this.key);
     this.warpSecs = move !== "warp" ? null : typeof warpSecs === "number" ? warpSecs : 0;
@@ -1059,12 +1103,33 @@ export class Npc {
     return kind === undefined || kind === "none" ? undefined : { kind, amount: this.fxAmount.value };
   }
 
+  /** Whether they look a ghost, which shots pass through */
+  get ghost() {
+    return this.fxKind?.value === ghostFxKind;
+  }
+
+  /** How much of their fire shows, `0` to `1`: as `burning` climbs them, then dies down — see `burningConfig` */
+  get flames() {
+    if (this.fxKind?.value !== burningFxKind) return 0;
+    const amount = this.fxAmount.value;
+    return amount <= 1 ? amount : Math.max(0, 2 - amount);
+  }
+
+  /** The crowd ignores them, and they it, or not — see `crowdless` */
+  setCrowdless(on: boolean) {
+    this.crowdless = on;
+    if (this.agent !== null) this.agent.crowdless = on;
+  }
+
   /** Shows an effect of `npcFxKinds`, from `0` to `1` of it */
-  setFx(kind: string, amount = 1) {
+  setFx(kind: string, amount = 1, from?: THREE.Vector3Like) {
     if (this.fxKind === undefined) return; // before hmr
     const was = this.fxKind.value;
     this.fxKind.value = Math.max(0, (npcFxKinds as readonly string[]).indexOf(kind));
     this.fxAmount.value = amount;
+    // where it spreads from, given, else their feet for a new effect
+    if (from !== undefined) this.fxOrigin?.value.set(from.x, from.y, from.z);
+    else if (this.fxKind.value !== was) this.fxOrigin?.value.set(0, 0, 0);
     if (isFxMapKind(kind)) this.w.npc.fxMaps?.ensure(kind, this.w);
     // decaying, their body withers: once, as it starts or ends
     if ((was === decayKind) !== (this.fxKind.value === decayKind)) this.syncSkinShape();
@@ -1179,6 +1244,8 @@ export type NpcInit = {
   overlayBackfaces: THREE.UniformNode<"float", number>;
   fxKind: THREE.UniformNode<"float", number>;
   fxAmount: THREE.UniformNode<"float", number>;
+  fxDitherSkin: THREE.UniformNode<"float", number>;
+  fxOrigin: THREE.UniformNode<"vec3", THREE.Vector3>;
 };
 
 /** Pixels the label's text box reaches beyond its text */
@@ -1221,3 +1288,5 @@ function listOf(value: unknown) {
 }
 
 const decayKind = npcFxKinds.indexOf("decay");
+const ghostFxKind = npcFxKinds.indexOf("ghost");
+const burningFxKind = npcFxKinds.indexOf("burning");

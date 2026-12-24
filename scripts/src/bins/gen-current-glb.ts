@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path/posix";
 import { gzipSync } from "node:zlib";
-import { Accessor, type Document, type Node, NodeIO, VertexLayout } from "@gltf-transform/core";
+import { Accessor, type Animation, type Document, type Node, NodeIO, VertexLayout } from "@gltf-transform/core";
 import { cloneDocument, dedup, prune, resample } from "@gltf-transform/functions";
 import { isAttackClip, isLazyClip, rootBone, victimBoneOf, victimClipOf, victimRootBone } from "@npc-cli/media/clips";
 import * as THREE from "three";
@@ -76,6 +76,7 @@ function splitVictimClips(document: Document) {
       }
       half.addChannel(channel.setTargetNode(bone)).addSampler(sampler);
     }
+    if (half !== null) half.setExtras({ pairAt: foldStartTurn(half, byName.get(rootBone), pairAt) });
     if (anim.listChannels().length === 0) anim.dispose(); // e.g. a stumble, the victim's alone
   }
   const top = topOf(victimRoot);
@@ -99,6 +100,36 @@ function pairAtOf(mainTop: Node, victimTop: Node, offset: number[]) {
   const at = new THREE.Vector3(...offset).applyMatrix4(m);
   const round = (v: number) => Math.round(v * 1e4) / 1e4;
   return { x: round(at.x), z: round(at.z), turn: round(Math.atan2(m.elements[8], m.elements[10])) };
+}
+
+/**
+ * `pairAt`, turned by how far `half`'s root starts turned about y, which is taken off its root's keys.
+ * So a victim keyed turned from the start, e.g. side-on, is placed so
+ */
+function foldStartTurn(half: Animation, root: Node | undefined, pairAt: PairAt): PairAt {
+  /** The root's keys by `path`, linear alone: a cubic spline's hold tangents too */
+  const outputOf = (path: string) => {
+    const sampler = half
+      .listChannels()
+      .find((c) => c.getTargetNode() === root && c.getTargetPath() === path)
+      ?.getSampler();
+    return sampler?.getInterpolation() === "CUBICSPLINE" ? null : sampler?.getOutput()?.getArray();
+  };
+  const rotations = outputOf("rotation");
+  if (rotations == null || rotations.length < 4) return pairAt;
+  const yaw = 2 * Math.atan2(rotations[1], rotations[3]);
+  if (Math.abs(yaw) < 1e-3) return pairAt;
+  const undo = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -yaw);
+  const q = new THREE.Quaternion();
+  for (let i = 0; i < rotations.length; i += 4) q.fromArray(rotations, i).premultiply(undo).toArray(rotations, i);
+  const positions = outputOf("translation");
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  for (let i = 0; positions != null && i < positions.length; i += 3) {
+    const [x, z] = [positions[i], positions[i + 2]];
+    [positions[i], positions[i + 2]] = [x * c - z * s, x * s + z * c];
+  }
+  const turn = pairAt.turn + yaw;
+  return { ...pairAt, turn: Math.round(Math.atan2(Math.sin(turn), Math.cos(turn)) * 1e4) / 1e4 };
 }
 
 /** A rig's topmost node, its mesh's */
@@ -152,3 +183,6 @@ async function writeIfChanged(filename: string, document: Document) {
 function kb(buf: Buffer) {
   return `${Math.round(buf.length / 1024)}KB (${Math.round(gzipSync(buf).length / 1024)}KB gzipped)`;
 }
+
+/** Where the victim rig rests in the main one's frame — see `pairAtOf` */
+type PairAt = ReturnType<typeof pairAtOf>;

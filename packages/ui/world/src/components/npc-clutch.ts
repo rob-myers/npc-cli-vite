@@ -41,10 +41,11 @@ export function tickClutch(c: Clutch, anim: NpcAnimation, delta: number) {
   // held whilst hurt, and `lingerSecs` after they recover, unless they move off or the arm is wanted
   c.linger = anim.hurt !== null || anim.wounded ? clutchConfig.lingerSecs : (c.linger ?? 0) - delta;
   const { bones, key } = anim.upperOf(c.side);
-  // fallen, e.g. knocked down, their hand would reach through the floor
+  // fallen, e.g. knocked down, or crawling, their hand would reach through the floor
   const on =
     anim.dead !== true &&
     anim.fall == null &&
+    anim.inCrawl === false &&
     (anim.moving === false || anim.wounded) &&
     (anim.hurt !== null || key === null) &&
     c.linger > 0 &&

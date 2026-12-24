@@ -237,7 +237,7 @@ export function Debug() {
           arrow = 0,
           startDisc = discRadius,
           ring = false,
-        } of state.polylines.values()) {
+        } of [...state.polylines.values()].sort((a, b) => raisedOf(a) - raisedOf(b))) {
           const ps = points.slice(0, Math.floor((maxPolylineInstances - offset + 1) / 2));
           if (ps.length === 0) continue;
           tmpColor.set(color);
@@ -279,6 +279,14 @@ export function Debug() {
         state.set({ gridShown });
         getWorldStore(w.key).patch({ gridShown });
         w.r3f?.invalidate();
+      },
+      toggleHudDebug(key, shown = !state.hudDebugShown.includes(key)) {
+        const rest = state.hudDebugShown.filter((k) => k !== key);
+        const hudDebugShown = shown ? [...rest, key] : rest;
+        state.set({ hudDebugShown });
+        if (key === "phaser" && !shown) state.set({ forceShot: "hit" });
+        getWorldStore(w.key).patch({ hudDebugShown, forceShot: state.forceShot });
+        w.hud?.update();
       },
     }),
     {
@@ -547,6 +555,11 @@ function writeArrowInstance(inst: THREE.InstancedMesh, i: number, p: PolylinePoi
   writeSegmentInstance(inst, i, [x2 - nx * length, z2 - nz * length, y], [x2, z2, y], length * arrowAspect);
 }
 
+/** `1` if any point of `polyline` has a height, else `0`: those on the floor are drawn first, raised ones over them */
+function raisedOf(polyline: Polyline) {
+  return polyline.points.some((p) => p.length === 3) ? 1 : 0;
+}
+
 /** A thin quad from `p` to `q`, `width` across and centred on it, level with the floor: sloped when their heights differ */
 function writeSegmentInstance(inst: THREE.InstancedMesh, i: number, p: PolylinePoint, q: PolylinePoint, width: number) {
   const [[x1, z1, y1 = debugSegHeight], [x2, z2, y2 = debugSegHeight]] = [p, q];
@@ -647,4 +660,6 @@ export type State = {
   toggleDecor(): void;
   /** Shows or hides the floor's grid, saved */
   toggleGrid(): void;
+  /** Shows or hides a debug control of the hud, saved. Hiding `phaser` resets shots to `hit` */
+  toggleHudDebug(key: string, shown?: boolean): void;
 };

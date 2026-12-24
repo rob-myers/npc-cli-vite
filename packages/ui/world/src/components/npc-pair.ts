@@ -32,16 +32,16 @@ export async function pairOf(
 
 /**
  * `victim` is held by `by`: off any seat, hard pinned in the crowd, set from `by` each tick — see `tickHeld`.
- * `twist` is radians they are turned from facing it, which a turn clip takes away
+ * `twist` is radians they are turned from facing it, which a turn clip takes away. `grounded` keeps them on the floor
  */
-export function attachPair(by: Npc, victim: Npc, twist = 0) {
+export function attachPair(by: Npc, victim: Npc, twist = 0, { grounded = false } = {}) {
   const { w } = victim;
   victim.rejectAll(Error("held"));
   if (w.npc.npcToDoable[victim.key] != null) w.npc.setNpcDo(victim.key, null);
   // kept in the crowd, so others steer round them, and pinned where `tickHeld` puts them
   victim.setHardPin(true);
   by.anim.attack.pair = { with: victim, role: "attacker" };
-  victim.anim.attack.pair = { with: by, role: "victim", twist };
+  victim.anim.attack.pair = { with: by, role: "victim", twist, grounded };
 }
 
 /**
@@ -160,6 +160,7 @@ function settleBy(npc: Npc, pair: NonNullable<NpcAnimation["attack"]["pair"]>, c
 /** How far up they are held, `0` to `1`: lifted by a seize (`_stand`), lowered by a drop (`fell`) or release */
 function raised(anim: NpcAnimation, fell: number) {
   const { pose } = anim;
+  if (anim.attack.pair?.grounded === true) return 0;
   if (pose.endsWith("_turn_victim") || pose.endsWith("_turn_mirror_victim")) return 0;
   if (pose.endsWith("_stand_victim")) return easedThrough(anim, 0.3, 1);
   if (pose.endsWith("_drop_victim")) return 1 - fell;

@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
+  <style>
+    .stage { fill: #e6e6e6; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+    .panel { fill: #262a31; stroke: #3a404a; }
+    .ask { fill: #22282e; stroke: #4cc9e0; stroke-width: 1.5; }
+    .end { fill: #2e2a22; stroke: #f0a35a; stroke-width: 2; }
+    .fail { fill: #2e2224; stroke: #e05a5a; stroke-width: 1.5; }
+    .fn { fill: #e6e6e6; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
+    .accent { fill: #f0a35a; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
+    .q { fill: #4cc9e0; font-size: 12px; font-weight: 600; }
+    .note { fill: #9aa0a6; font-size: 12px; }
+    .yes { fill: #7fd18b; font-size: 11px; font-weight: 600; }
+    .no { fill: #e08a8a; font-size: 11px; font-weight: 600; }
+    .arrow { fill: none; stroke: #7a8290; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="next" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a8290"/></marker>
+  </defs>
+  <rect width="960" height="640" rx="10" fill="#1b1d22"/>
+  <text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">Off a seat, or stood: which pull or shove, tried in order</text>
+
+  <!-- ===== SAT, PULLED ===== -->
+  <text x="28" y="64" class="stage">SAT · act … pull:  or an SCP pulling them up</text>
+
+  <rect x="24" y="76" width="300" height="50" rx="10" class="ask"/>
+  <text x="40" y="98" class="q">a shoulder hold proven clear of them?</text>
+  <text x="40" y="116" class="note">from in front ≤45°, or squarely from the side</text>
+  <path d="M324,101 H372" class="arrow" marker-end="url(#next)"/>
+  <text x="334" y="94" class="yes">yes</text>
+  <rect x="374" y="76" width="250" height="50" rx="10" class="end"/>
+  <text x="390" y="98" class="accent">shoulder pull</text>
+  <text x="390" y="116" class="note">npc-pull.ts · up and onto their feet</text>
+
+  <path d="M174,126 V150" class="arrow" marker-end="url(#next)"/>
+  <text x="182" y="142" class="no">no</text>
+  <rect x="24" y="152" width="300" height="40" rx="10" class="ask"/>
+  <text x="40" y="177" class="q">smooth · careful · carefully?</text>
+  <path d="M324,172 H372" class="arrow" marker-end="url(#next)"/>
+  <text x="334" y="165" class="yes">yes</text>
+  <text x="380" y="176" class="note">→ faded, below</text>
+
+  <path d="M174,192 V216" class="arrow" marker-end="url(#next)"/>
+  <text x="182" y="208" class="no">no</text>
+  <rect x="24" y="218" width="300" height="66" rx="10" class="ask"/>
+  <text x="40" y="240" class="q">they can fall back, it can stand behind</text>
+  <text x="40" y="256" class="q">them as keyed, and step clear? </text>
+  <text x="40" y="274" class="note">planPull: topple fits · on the navmesh</text>
+  <path d="M324,251 H372" class="arrow" marker-end="url(#next)"/>
+  <text x="334" y="244" class="yes">yes</text>
+  <rect x="374" y="218" width="250" height="66" rx="10" class="end"/>
+  <text x="390" y="240" class="accent">pulled back</text>
+  <text x="390" y="258" class="note">attack_pull_seated_back · they topple</text>
+  <text x="390" y="274" class="note">onto their back, up again at once</text>
+
+  <path d="M174,284 V308" class="arrow" marker-end="url(#next)"/>
+  <text x="182" y="300" class="no">no</text>
+  <rect x="24" y="310" width="300" height="66" rx="10" class="end"/>
+  <text x="40" y="332" class="accent">faded</text>
+  <text x="40" y="350" class="note">attack_pull_for_seated_fade · a sweep</text>
+  <text x="40" y="366" class="note">to one side: they fade in where it ends</text>
+  <path d="M174,376 V400" class="arrow" marker-end="url(#next)"/>
+  <text x="182" y="392" class="no">no room</text>
+  <rect x="24" y="402" width="300" height="34" rx="10" class="fail"/>
+  <text x="40" y="424" class="fn">cannot pull … from here</text>
+
+  <!-- the back pull, from above -->
+  <rect x="374" y="310" width="250" height="126" rx="10" class="panel"/>
+  <text x="390" y="330" class="note">pulled back, from above</text>
+  <rect x="466" y="342" width="44" height="26" rx="4" fill="#3a404a"/>
+  <text x="472" y="359" class="note">seat</text>
+  <circle cx="488" cy="384" r="9" fill="#5aa0f0"/>
+  <text x="502" y="388" class="note">rob</text>
+  <path d="M488,394 V420" stroke="#5aa0f0" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#next)"/>
+  <text x="430" y="432" class="note">falls back</text>
+  <circle cx="488" cy="410" r="8" fill="none" stroke="#f0a35a" stroke-dasharray="2 2"/>
+  <circle cx="556" cy="410" r="8" fill="#f0a35a"/>
+  <path d="M496,410 H544" stroke="#f0a35a" stroke-width="1.5" marker-end="url(#next)"/>
+  <text x="566" y="404" class="note">kate steps</text>
+  <text x="566" y="418" class="note">aside, turns</text>
+  <text x="566" y="432" class="note">to watch</text>
+
+  <!-- ===== PUSH ===== -->
+  <text x="660" y="64" class="stage">SAT · push</text>
+  <rect x="656" y="76" width="280" height="66" rx="10" class="ask"/>
+  <text x="672" y="98" class="q">a topple fits, back or a side?</text>
+  <text x="672" y="116" class="note">planShove · it stands opposite the fall,</text>
+  <text x="672" y="132" class="note">whose far side is nearest it first</text>
+  <path d="M796,142 V166" class="arrow" marker-end="url(#next)"/>
+  <text x="804" y="158" class="yes">yes</text>
+  <rect x="656" y="168" width="280" height="66" rx="10" class="end"/>
+  <text x="672" y="190" class="accent">shoved off</text>
+  <text x="672" y="208" class="note">attack_throw_back · attack_throw_side</text>
+  <text x="672" y="224" class="note">decked and up again, or dead with kill</text>
+  <path d="M936,109 H944 V252 H930" class="arrow" marker-end="url(#next)"/>
+  <rect x="656" y="240" width="270" height="34" rx="10" class="fail"/>
+  <text x="672" y="262" class="fn">cannot push … from here</text>
+  <text x="946" y="186" class="no">no</text>
+
+  <!-- ===== STOOD ===== -->
+  <text x="660" y="316" class="stage">STOOD · act … pull:</text>
+  <rect x="656" y="328" width="280" height="66" rx="10" class="ask"/>
+  <text x="672" y="350" class="q">a way in their front half, with</text>
+  <text x="672" y="366" class="q">room behind it to step back?</text>
+  <text x="672" y="384" class="note">never behind: arms would pass through</text>
+  <path d="M796,394 V418" class="arrow" marker-end="url(#next)"/>
+  <text x="804" y="410" class="yes">yes</text>
+  <rect x="656" y="420" width="280" height="50" rx="10" class="end"/>
+  <text x="672" y="442" class="accent">standing pull</text>
+  <text x="672" y="460" class="note">attack_yank, then dragged</text>
+  <path d="M656,361 H644 V298 H300 V308" class="arrow" marker-end="url(#next)"/>
+  <text x="560" y="292" class="no">no → faded</text>
+
+  <!-- ===== notes ===== -->
+  <rect x="24" y="486" width="912" height="134" rx="10" class="panel"/>
+  <text x="40" y="508" class="stage">THROUGHOUT</text>
+  <text x="40" y="530" class="note">· Their topple is fitted as it plans, before it stands in their way, and played as planned (setHurt's death).</text>
+  <text x="40" y="550" class="note">· It glides in as its clip reaches, its hands landing as it arrives. It stays pinned till its clip ends.</text>
+  <text x="40" y="570" class="note">· Pulled back, its step and turn are taken up as the clip ends, which ends on breathe's first frame: nothing moves.</text>
+  <text x="40" y="590" class="note">· Its shadow, ring and label follow its body meanwhile (bodyAt).</text>
+  <text x="40" y="610" class="note">· An SCP's onStand, which moves it on, is told only once it has let go: never two moves at once.</text>
+</svg>

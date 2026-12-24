@@ -377,7 +377,7 @@
       "meta": {
         "skinKey": "ra-0",
         "prefix": "ra",
-        "eyes": {"open": [1, 6, 2, 1], "pupil": [2, 6, 1, 1]}
+        "eyes": {"open": [1, 5, 2, 1], "pupil": [2, 5, 1, 1]}
       },
       "url": "https://namemc.com/skin/86403319024aa40f",
       "svgPath": "skin/ra-0.svg"
@@ -630,8 +630,11 @@
         "prefix": "scp",
         "noEyes": true,
         "body": 0.75,
-        "limbs": 0.75,
-        "fx": "embers",
+        "limbs": 0.55,
+        "taper": 0.6,
+        "head": 0.85,
+        "fx": "burning",
+        "fxDitherSkin": 0,
         "clips": "scp_457",
         "agentRadius": 1.5
       },

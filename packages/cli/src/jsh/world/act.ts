@@ -1,4 +1,5 @@
-import { standUp } from "@npc-cli/ui__world/actions";
+import { scare, standUp } from "@npc-cli/ui__world/actions";
+import { npcFxKinds } from "@npc-cli/ui__world/const.npc";
 import { type GraphEntry, GraphEntrySchema, type GraphNode } from "@npc-cli/ui__world/scenario.schema";
 import { spotKeyRe } from "@npc-cli/ui__world/spot.schema";
 import { Task } from "@npc-cli/util";
@@ -13,6 +14,12 @@ import * as scp035 from "./scp/scp-035";
 import * as scp049 from "./scp/scp-049";
 import * as scp096 from "./scp/scp-096";
 import * as scp106 from "./scp/scp-106";
+import * as scp173 from "./scp/scp-173";
+import * as scp457 from "./scp/scp-457";
+import * as scp610 from "./scp/scp-610";
+import * as scp650 from "./scp/scp-650";
+import * as scp682 from "./scp/scp-682";
+import * as scp1000 from "./scp/scp-1000";
 
 /**
  * An npc acting on the spots about them, until done or killed — see `docs/acts.md`.
@@ -46,14 +53,24 @@ import * as scp106 from "./scp/scp-106";
  * act scp-049-2a attack:kate
  * act scp-096 attack:kate
  * act scp-106 attack:kate
+ * act scp-173 attack:kate
+ * act scp-457 attack:kate
+ * act scp-610 attack:kate
+ * act scp-650 attack:kate
+ * act scp-1000 attack:kate
+ * act scp-682 attack:kate
  * act mtf-0 mimic:mtf-2
+ * act as:ghost scp-1471
+ * act as:phantom scp-1471
  * act mtf-0 mimic:scp-1000 secs:0.5
  * act scp-682 push:d-0
  * act scp-682 push:d-0 wait
  * act scp-682 push:d-0 by:2
  * act scp-682 deck:d-0
+ * act kate scare:rob
  * act scp-106 pull:kate
  * act scp-106 pull:kate smooth
+ * act kate pull:rob carefully
  * act rob touch:kate
  * act patrol test-patrol npc:guard-0 watch:rob
  * act patrol cycle:$( pick 4 ) npcs:$( [] guard-{0..1} ) say:""
@@ -98,9 +115,15 @@ export async function act(ct: JshCli.RunArg) {
   }
 }
 
-/** `act <verb> <npc> …`, else `act <npc> <verb>:<value> …` as the args that verb takes */
+/** `act <verb> <npc> …` or `act <verb>:<value> <npc> …`, else `act <npc> <verb>:<value> …`, as the args that verb takes */
 function parseAct([first, ...rest]: string[]) {
   if (first !== undefined && npclessVerbs.has(first)) return { verb: first, npcKey: undefined, args: rest };
+  // as `act as:ghost rob`: the verb with its value, then the doer
+  if (first?.includes(":") === true) {
+    const [verb, value] = [verbOf(first.slice(0, first.indexOf(":"))), first.slice(first.indexOf(":") + 1)];
+    if (Object.hasOwn(shorthands, verb))
+      return { verb, npcKey: rest[0], args: [...shorthands[verb](value), ...rest.slice(1)] };
+  }
   if (first !== undefined && Object.hasOwn(verbs, verbOf(first)))
     return { verb: verbOf(first), npcKey: rest[0], args: rest.slice(1) };
   // as `act scp-682 push d-0`: the doer, then the verb
@@ -125,10 +148,12 @@ const verbAliases: Record<string, string> = { oust: "pull", shove: "push" };
 
 /** `act <npc> <verb>:<value>`: the args each verb takes `value` as */
 const shorthands: Record<string, (value: string) => string[]> = {
+  as: (value) => [`as:${value}`],
   attack: (value) => [`at:${value}`],
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
   deck: (value) => [`at:${value}`],
+  scare: (value) => [`at:${value}`],
   enter: (value) => [`at:${value}`],
   exit: (value) => [`at:${value}`],
   face: (value) => [value],
@@ -231,6 +256,32 @@ const verbs: Record<string, Verb> = {
     await goTo(ctx, to);
   },
   /**
+   * `as:ghost` or `as:phantom`, e.g. `act as:ghost rob`: until killed, they look a ghost, which shots pass through.
+   * A phantom is crowdless too: the crowd, `sidestep`, `separate` and `dodgem` ignore it, and it them
+   */
+  async as(ctx, opts) {
+    const kind = String(opts.as ?? "");
+    if (kind !== "ghost" && kind !== "phantom") throw Error("expected as:ghost or as:phantom");
+    const { w } = ctx.ct;
+    const npc = w.npc.get(ctx.npcKey);
+    /** Their own look and crowd, given back once killed */
+    const own = {
+      fx: npcFxKinds[npc.fxKind?.value ?? 0] ?? "none",
+      amount: npc.fxAmount.value,
+      crowdless: npc.crowdless,
+    };
+    npc.setFx("ghost");
+    npc.setCrowdless(own.crowdless || kind === "phantom");
+    try {
+      await ctx.task.until(() => false);
+    } finally {
+      if (w.n[npc.key] === npc) {
+        npc.setFx(own.fx, own.amount);
+        npc.setCrowdless(own.crowdless);
+      }
+    }
+  },
+  /**
    * `as:<npc or skin> [secs:<s>]`: a disguise. They take on its look over `secs` (1), and from halfway its clips.
    * Killed, they ease back. No npc need wear the skin
    */
@@ -313,6 +364,11 @@ const verbs: Record<string, Verb> = {
    * - scp-049-2 claws them.
    * - scp-096 screams, sprints at them and mauls them dead.
    * - scp-106 slashes them, shoves them into a portal and follows, then comes out of another.
+   * - scp-173 is at once before them, their neck snapped: held up dead, they drop once it moves or `act` is killed.
+   * - scp-457 seizes them by the arms, setting them alight: they run flailing, fall dead and are left charred.
+   * - scp-610 holds them and breathes into their face: they break free, stagger clawing at themselves, then become as it is.
+   * - scp-650 is at once behind them, frozen in the wind-up of an attack it never makes.
+   * - scp-1000 and scp-682 grip them and lay a palm on their forehead: they shudder, then it shoves them off.
    *
    * Paused before it lands, they let go, and begin again once resumed. The engulf runs on
    */
@@ -333,7 +389,8 @@ const verbs: Record<string, Verb> = {
   },
   /**
    * `at:<npcKey> [by:<m>] [smooth]`: walks up and pulls `at` its way, else off their seat, bed or doable onto the floor, stumbling.
-   * Standing, `by` metres (0.7). Sat or lying, `by` more once up. Lying, `smooth` gets them up without flailing.
+   * Standing, `by` metres (0.7). Sat or lying, `by` more once up. `smooth` (alias `careful`, `carefully`) never pulls them onto the floor:
+   * lying, it gets them up without flailing, and sat it fades them off rather than tip them.
    * Paused or killed as it walks up, it stops. The pull plays out
    */
   async pull(ctx, opts) {
@@ -341,7 +398,7 @@ const verbs: Record<string, Verb> = {
     const { w } = ctx.ct;
     const at = w.npc.get(opts.at).key;
     ctx.npcKeys.push(at); // so a pause or kill stops them too
-    const smooth = opts.smooth === true;
+    const smooth = opts.smooth === true || opts.careful === true || opts.carefully === true;
     const by = opts.by === undefined ? undefined : Number(opts.by);
     if (by !== undefined && !(by > 0)) throw Error("expected by:<metres>");
     await resumable(ctx, (signal) => w.e.pull({ npcKey: ctx.npcKey, at, by, smooth, signal }));
@@ -353,6 +410,15 @@ const verbs: Record<string, Verb> = {
   /** `at:<npcKey> [by:<m>] [wait]`: as `push`, but knocks `at` over alive, decked */
   async deck(ctx, opts) {
     await shoveAt(ctx, opts, true);
+  },
+  /** `at:<npcKey>`: scares them. Sat or lying they fade to stand off it, then they face it and cower a while. Paused, it begins again once resumed */
+  async scare(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const { w } = ctx.ct;
+    const victim = w.npc.get(opts.at);
+    ctx.npcKeys.push(victim.key); // so a pause or kill stops them too
+    const by = w.npc.get(ctx.npcKey);
+    await resumable(ctx, (signal) => scare(w, by, victim, { signal }));
   },
   /** `at:<npcKey>`: walks up to `at`, or beside them sat or lying, and lays a palm on their face, harmlessly. scp-049's touch is its attack */
   async touch(ctx, opts, args) {
@@ -683,6 +749,12 @@ const attacks: Record<string, (w: JshCli.WorldState, opts: JshCli.TouchOpts) => 
   "scp-049-2b": scp049.claw,
   "scp-096": scp096.maul,
   "scp-106": scp106.pocketAttack,
+  "scp-173": scp173.snap,
+  "scp-457": scp457.ignite,
+  "scp-610": scp610.infect,
+  "scp-650": scp650.loom,
+  "scp-1000": scp1000.transmit,
+  "scp-682": scp682.transmit,
 };
 
 /** `push` or `deck`: walks up and shoves `opts.at` away, with `deck` knocking them over alive */

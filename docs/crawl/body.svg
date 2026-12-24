@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 900" width="760" height="900" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="13">
+  <style>
+    .panel { fill: #22252b; stroke: #3a404a; }
+    .title { fill: #e6e6e6; font-size: 16px; font-weight: 600; }
+    .note { fill: #9aa0a6; font-size: 13px; }
+    .label { fill: #c8ccd2; font-size: 13px; }
+    .body { fill: #4a505a; stroke: #6a717c; stroke-width: 1.5; }
+    .head { fill: #7a6a58; stroke: #9a8a76; stroke-width: 1.5; }
+    .line { stroke: #4ade80; stroke-width: 3; }
+    .stop { fill: #4ade80; }
+    .strip { fill: none; stroke: #fbbf24; stroke-width: 2; stroke-dasharray: 8 5; }
+    .agent { fill: none; stroke: #5aa0f0; stroke-width: 2; stroke-dasharray: 6 4; }
+    .box { fill: #f472b6; fill-opacity: 0.08; stroke: #f472b6; stroke-width: 2; stroke-dasharray: 9 5; }
+    .clear { fill: #c8ccd2; fill-opacity: 0.05; stroke: #c8ccd2; stroke-width: 1.5; stroke-dasharray: 3 4; }
+    .dim { stroke: #9aa0a6; stroke-width: 1.5; }
+  </style>
+  <rect width="760" height="900" rx="10" fill="#1b1d22"/>
+  <text x="20" y="32" fill="#e6e6e6" font-size="18" font-weight="600">A crawler from above, to scale (240px a metre), facing left</text>
+
+  <!-- room for their body: head at (220,210) -->
+  <rect x="20" y="48" width="720" height="360" rx="8" class="panel"/>
+  <text x="38" y="76" class="title">Room for their body</text>
+  <text x="38" y="96" class="note">Lines cast from their head each checkSecs (0.3s)</text>
+  <rect x="112" y="158" width="128" height="20" rx="3" class="body"/>
+  <rect x="112" y="242" width="128" height="20" rx="3" class="body"/>
+  <rect x="250" y="168" width="130" height="84" rx="6" class="body"/>
+  <rect x="380" y="174" width="128" height="32" rx="4" class="body"/>
+  <rect x="380" y="214" width="128" height="32" rx="4" class="body"/>
+  <rect x="190" y="180" width="60" height="60" rx="5" class="head"/>
+  <rect x="136" y="186" width="348" height="48" class="strip"/>
+  <line x1="220" y1="210" x2="112" y2="210" class="line"/>
+  <line x1="220" y1="210" x2="508" y2="210" class="line"/>
+  <line x1="220" y1="210" x2="508" y2="174" class="line"/>
+  <line x1="220" y1="210" x2="508" y2="246" class="line"/>
+  <circle cx="112" cy="210" r="6" class="stop"/>
+  <circle cx="508" cy="210" r="6" class="stop"/>
+  <circle cx="508" cy="174" r="6" class="stop"/>
+  <circle cx="508" cy="246" r="6" class="stop"/>
+  <circle cx="220" cy="210" r="5" fill="#e6e6e6"/>
+  <line x1="412" y1="130" x2="508" y2="130" class="dim"/>
+  <line x1="412" y1="123" x2="412" y2="137" class="dim"/>
+  <line x1="508" y1="123" x2="508" y2="137" class="dim"/>
+  <text x="460" y="118" text-anchor="middle" class="label">lineSlack 0.4m</text>
+  <text x="526" y="188" class="label">feetSide</text>
+  <text x="526" y="205" class="note">0.15m either side</text>
+  <line x1="112" y1="306" x2="220" y2="306" class="dim"/>
+  <line x1="112" y1="299" x2="112" y2="313" class="dim"/>
+  <line x1="220" y1="299" x2="220" y2="313" class="dim"/>
+  <line x1="220" y1="306" x2="508" y2="306" class="dim"/>
+  <line x1="508" y1="299" x2="508" y2="313" class="dim"/>
+  <text x="166" y="328" text-anchor="middle" class="label">headAhead</text>
+  <text x="166" y="345" text-anchor="middle" class="note">0.45m to their hands</text>
+  <text x="364" y="328" text-anchor="middle" class="label">length − headAhead</text>
+  <text x="364" y="345" text-anchor="middle" class="note">1.2m to their feet</text>
+  <text x="38" y="376" class="note">Before going down, all four. Crawling, only those the way they move, each reaching on as far as they crawl.</text>
+  <text x="38" y="396" fill="#fbbf24" font-size="13">corpse strip: a corpse in it counts as no room</text>
+
+  <!-- walked over: head at (300,640) -->
+  <rect x="20" y="424" width="720" height="456" rx="8" class="panel"/>
+  <text x="38" y="452" class="title">Walked over</text>
+  <text x="38" y="472" class="note">Measured once flat, placed where they are each tick</text>
+  <rect x="108" y="504" width="564" height="272" rx="3" class="box"/>
+  <circle cx="300" cy="640" r="144" class="clear"/>
+  <rect x="192" y="588" width="128" height="20" rx="3" class="body"/>
+  <rect x="192" y="672" width="128" height="20" rx="3" class="body"/>
+  <rect x="330" y="598" width="130" height="84" rx="6" class="body"/>
+  <rect x="460" y="604" width="128" height="32" rx="4" class="body"/>
+  <rect x="460" y="644" width="128" height="32" rx="4" class="body"/>
+  <rect x="270" y="610" width="60" height="60" rx="5" class="head"/>
+  <circle cx="300" cy="640" r="48" class="agent"/>
+  <text x="300" y="490" text-anchor="middle" class="label">lowered.clear 0.6m</text>
+  <line x1="588" y1="640" x2="672" y2="640" class="dim"/>
+  <line x1="588" y1="633" x2="588" y2="647" class="dim"/>
+  <line x1="672" y1="633" x2="672" y2="647" class="dim"/>
+  <text x="672" y="490" text-anchor="end" class="label">overMargin 0.35m</text>
+  <line x1="630" y1="496" x2="630" y2="634" class="dim" stroke-dasharray="3 3"/>
+  <text x="38" y="808" fill="#5aa0f0" font-size="13">crowd agent at the head: walkers steer round it</text>
+  <text x="38" y="828" fill="#f472b6" font-size="13">within the body box and overMargin: their feet lift</text>
+  <text x="38" y="848" class="note">Lowered, the head leaves the crowd, and comes up once no one has been within</text>
+  <text x="38" y="866" class="note">lowered.clear (0.6m) for upSecs (1s)</text>
+</svg>

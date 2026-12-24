@@ -80,3 +80,7 @@ A walk fails `stuck` once it has made little headway for `stuckDuration` (0.8s) 
 
 - Headway is measured over `stuckWindow` (0.1s), not a frame: under `maxSpeed.walkStill` there is still, `shuffleStill` for a shuffle. So a jitter back and forth, e.g. caught on a navmesh vertex, is still.
 - Within `circling` of the target, getting no nearer for as long is circling. It fails only whilst another npc stands on the target (`isTargetOccupied`).
+
+**An occupied target.** Someone stood on their target, within their two radii, keeps them off it, and the crowd's separation slides them away. So a walk past `stuckGrace`, within 0.5m of its target on each axis and under 0.2m/s of headway, arrives once `isTargetOccupied` (`blockedAtTarget` in `npc-arrive.ts`). It is tested at most every 0.1s.
+
+**A stall.** Under `stallBelow` (0.1m/s) of headway their idle shows, the move still pending, until it rises over `stallAbove` (0.15m/s), so no stride freezes (`syncStall` in `npc-animation.ts`). Not whilst setting off, within `stuckGrace`.

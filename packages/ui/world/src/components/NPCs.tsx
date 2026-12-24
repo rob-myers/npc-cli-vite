@@ -66,7 +66,9 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { clipKeyOf, type Death, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { clipKeyOf, type Death, emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
+import { hasArrived, isTargetOccupied } from "./npc-arrive";
+import { tickCrawlMode } from "./npc-crawl";
 import { flinch } from "./npc-flinch";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
@@ -99,6 +101,7 @@ export default function NPCs() {
       dimNode: uniform(w.npcBrightness),
       ambientNode: uniform(w.getTheme().npcs.ambient),
       sameRoomNode: uniform(w.getTheme().npcs.sameRoom),
+      gameSecsNode: uniform(0),
       skinCellParts: uniformArray(skinCellPartIds, "float"),
       skinWorn: uniformArray(new Array<number>(maxSkinLayers).fill(0), "float"),
       playerRoom: neverShownSlot,
@@ -157,7 +160,7 @@ export default function NPCs() {
         state.crowd.quickSearchIterations = crowdConfig.quickSearchIterations;
       },
       createMaterials(pickId, skinIndex) {
-        const { ambientNode: ambient, dimNode: dim, sameRoomNode: sameRoom } = state;
+        const { ambientNode: ambient, dimNode: dim, sameRoomNode: sameRoom, gameSecsNode: gameSecs } = state;
         const fxMap = (kind: FxMapKind) => state.fxMaps.node(kind);
         const fxReady = (kind: FxMapKind) => state.fxMaps.ready(kind);
         const { skinCellParts, skinWorn } = state;
@@ -165,6 +168,7 @@ export default function NPCs() {
           ambient,
           dim,
           sameRoom,
+          gameSecs,
           fxMap,
           fxReady,
           skinCellParts,
@@ -396,6 +400,7 @@ export default function NPCs() {
         if (w.client === false) crowdApi.update(state.crowd, w.nav.navMesh, delta);
         const { positions } = state.physics;
         const worldSeconds = w.gameTime.now();
+        state.gameSecsNode.value = worldSeconds;
 
         /** Those held, ticked after their holders, whose place and clip they take — see `tickHeld` */
         let held: undefined | Npc[];
@@ -414,6 +419,8 @@ export default function NPCs() {
           }
 
           const agent = state.crowd.agents[npc.agentId];
+          const { crawl } = npc.anim;
+          if (npc.anim.inCrawl === true || crawl.pending === true) tickCrawlMode(npc, delta);
           if (npc.leans != null) state.syncWallAhead(npc); // turning or pinned too, for `tickLean`
           if (npc.hardPinned === true) {
             agent.updateFlags = 0; // neither steered nor separated: see `setHardPin`
@@ -435,7 +442,10 @@ export default function NPCs() {
           npc.position.z = agent.position[2];
           const [vx, , vz] = agent.velocity;
           const speed = Math.hypot(vx, vz);
-          npc.anim.speed = speed; // paces the gait — after arriving too, whilst it fades out
+          // paces the gait, after arriving too whilst it fades out
+          // moving, by their headway: the navmesh's edges and the crowd's pushes hold back some of `speed`
+          const moving = npc.isMoving();
+          npc.anim.speed = moving === true ? Math.min(speed, updateHeadway(npc, worldSeconds)) : speed;
 
           if (npc.isLooking() === true) {
             continue;
@@ -443,7 +453,7 @@ export default function NPCs() {
 
           state.lowerNearWalls(npc); // half crouched, a wall close ahead
 
-          if (!npc.isMoving()) {
+          if (!moving) {
             if (speed < 0.05) {
               // cannot immediately else walk -> idle slides
               agent.maxAcceleration = agentConfig.maxAcceleration.idleSeparating;
@@ -496,17 +506,7 @@ export default function NPCs() {
           // circling is stuck when another npc stands on the target — see `docs/npc-debug-notes.md`
           if (stuck === "still" || (stuck === "circling" && isTargetOccupied(agent, state.crowd))) {
             npc.rejectAll(new Error("stuck"));
-          } else if (
-            npc.via == null &&
-            (crowdApi.isAgentAtTarget(state.crowd, npc.agentId, getArriveDistance(npc)) === true ||
-              // ...or settled close by: past the grace, else a short move starts arrived
-              // a shuffle, slowed by the crowd all the way, arrives on the spot or not at all
-              (arriving === true &&
-                npc.anim.shuffling === false &&
-                speed < agentConfig.settleSpeed &&
-                worldSeconds - npc.last.moveTime > npcConfig.time.stuckGrace)) &&
-            moveClipFadedIn(npc) === true // last: it sums every gait's weight
-          ) {
+          } else if (hasArrived(npc, state.crowd, arriving === true, speed, worldSeconds)) {
             // arrived
             npc.anim.startIdle();
             state.postCrowdTickEvents.push({ key: "stopped-moving", npcKey: npc.key });
@@ -572,6 +572,7 @@ export default function NPCs() {
         });
         state.byAgentId[npc.agentId] = npc;
         npc.agent = state.crowd.agents[npc.agentId];
+        npc.agent.crowdless = npc.crowdless === true; // a new agent, e.g. teleported: undefined before hmr
 
         npc.pinTo(closePolyResult, groundPoint);
 
@@ -602,6 +603,7 @@ export default function NPCs() {
         let npc = w.n[opts.npcKey];
         // a respawn undoes death and hurt at once
         if (npc?.anim.hurt != null) npc.anim.setHurt(null, undefined, { snap: true });
+        npc?.reviveFx?.();
 
         // a doable's own point, not where it was picked: one on the navmesh keeps their agent
         const closePolyResult =
@@ -774,6 +776,8 @@ export default function NPCs() {
         mat.eyesUniform.value = npc.eyesUniform.value;
         mat.fxKind.value = npc.fxKind?.value ?? 0; // undefined on an npc from before hmr
         mat.fxAmount.value = npc.fxAmount?.value ?? 1;
+        mat.fxDitherSkin.value = npc.fxDitherSkin?.value ?? 0;
+        if (npc.fxOrigin !== undefined) mat.fxOrigin.value.copy(npc.fxOrigin.value);
         Object.assign(npc, mat);
         npc.syncSkinPatches?.(); // fresh uniforms, but their patches stay
         npc.epochMs = Date.now(); // invalidate React.Memo
@@ -883,7 +887,7 @@ export default function NPCs() {
       },
       lowerFor(npc) {
         if (npc.anim.crouchLevel !== 1 && !state.loweredFor.has(npc.key)) return;
-        npc.anim.setCrouch(2);
+        npc.anim.requestCrouch(2);
         state.loweredFor.set(npc.key, w.gameTime.now());
       },
       lowerNearWalls(npc) {
@@ -894,18 +898,20 @@ export default function NPCs() {
         if (lastSeen === undefined && anim.crouchLevel !== 1) return;
         const now = w.gameTime.now();
         if (state.wallAhead(npc)) {
-          anim.setCrouch(2);
+          anim.requestCrouch(2);
           state.loweredFor.set(key, lastSeen ?? -Infinity); // a wall holds them only whilst there
         } else if (lastSeen !== undefined && now - lastSeen > passerConfig.backSecs) {
           state.loweredFor.delete(key);
-          anim.setCrouch(1);
+          anim.requestCrouch(1);
         }
       },
       whoStandsInBox(npc, kind) {
-        // the dead and those lying are below any lean
+        if (npc.crowdless === true) return undefined;
+        // the dead, those lying and crawlers are below any lean, and the crowdless pass through
         for (const otherKey of w.physics.boxHits.get(`${kind} ${npc.key}`) ?? noKeys) {
           const o = state.npc[otherKey];
-          if (o !== undefined && o.anim.dead !== true && o.anim.posture !== "lie") return o;
+          if (o === undefined || o.anim.dead === true || o.anim.posture === "lie" || o.anim.inCrawl) continue;
+          if (o.crowdless !== true) return o;
         }
       },
       wallAhead(npc) {
@@ -1200,6 +1206,8 @@ export type State = {
   ambientNode: THREE.UniformNode<"float", number>;
   /** The exposure added to those in the player's room, from `theme.npcs.sameRoom` */
   sameRoomNode: THREE.UniformNode<"float", number>;
+  /** Seconds of game time, set each tick, so a shader animating by it holds whilst paused, e.g. flames, embers */
+  gameSecsNode: THREE.UniformNode<"float", number>;
   /** Each 4px cell of the skin layout's part, shared by every npc material — see `skinCellPartIds` */
   skinCellParts: ReturnType<typeof uniformArray<"float">>;
   /** Each skin layer's worn parts, not flesh — see `wornBits` */
@@ -1410,33 +1418,42 @@ export type State = {
 };
 
 /** Capped by the initial distance, so a short move need not start arrived */
-function getArriveDistance(npc: Npc) {
-  const { arrive, glide, arriveMin, arriveFraction } = npcConfig.dist;
-  if (npc.anim.shuffling === true) return arriveMin; // a shuffle is short, and settles them on the spot
-  const base = npc.anim.arrive ? arrive : glide[npc.running ? "run" : "walk"];
-  return Math.min(base, Math.max(arriveMin, arriveFraction * npc.last.targetDistance));
-}
-
 /**
  * `"still"` once barely moving for `stuckDuration`; `"circling"` once close to the target yet no
  * nearer for as long — given once per such spell, so the caller tests why only then
  */
-function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: number): false | "still" | "circling" {
+/**
+ * A walker's headway, `last.headway`, measured over each `stuckWindow` of game time since `last.pointSecs`, not each frame.
+ * So a jitter back and forth, e.g. on a navmesh vertex, is still. Past `stuckGrace`, still windows add up.
+ */
+function updateHeadway(npc: Npc, worldSeconds: number) {
   const { position, last } = npc;
-  const { stuckEpsilon, circling } = npcConfig.dist;
-  const { stuckGrace, stuckDuration, stuckWindow } = npcConfig.time;
+  const { stuckGrace, stuckWindow } = npcConfig.time;
+  const secs = worldSeconds - last.pointSecs;
+  if (secs >= stuckWindow) {
+    last.headway = Math.hypot(position.x - last.point.x, position.z - last.point.y) / secs;
+    [last.point.x, last.point.y, last.pointSecs] = [position.x, position.z, worldSeconds];
+    const { shuffleStill, walkStill } = agentConfig.maxSpeed;
+    // grace whilst accelerating away from standstill
+    const graced = worldSeconds - last.moveTime < stuckGrace;
+    if (!graced && last.headway < (npc.anim.shuffling ? shuffleStill : walkStill)) last.stuckAccum += secs;
+  }
+  return last.headway;
+}
 
+function updateStuck(npc: Npc, delta: number, worldSeconds: number, targetDist: number): false | "still" | "circling" {
+  const { last } = npc;
+  const { stuckEpsilon, circling } = npcConfig.dist;
+  const { stuckGrace, stuckDuration } = npcConfig.time;
+
+  // held still going down or up: the grace starts once done
+  if (npc.anim.crawl.transition !== null) {
+    last.moveTime = worldSeconds;
+    return false;
+  }
   // grace whilst accelerating away from standstill
   if (worldSeconds - last.moveTime < stuckGrace) {
     return false;
-  }
-
-  // headway each `stuckWindow` of game time, not each frame: so a jitter back and forth, e.g. on a navmesh vertex, is still
-  if (Math.floor(worldSeconds / stuckWindow) !== Math.floor((worldSeconds - delta) / stuckWindow)) {
-    const dist = Math.hypot(position.x - last.point.x, position.z - last.point.y);
-    const { shuffleStill, walkStill } = agentConfig.maxSpeed;
-    if (dist < (npc.anim.shuffling ? shuffleStill : walkStill) * stuckWindow) last.stuckAccum += stuckWindow;
-    [last.point.x, last.point.y] = [position.x, position.z];
   }
   if (last.stuckAccum > stuckDuration) return "still";
 
@@ -1578,23 +1595,6 @@ const tmpCrownQuat = new THREE.Quaternion();
  * Has the gait finished fading in? Arriving before then would cut it off, looking jerky. Walk and
  * run together, so a crossfade between them near the target does not hold the arrival up
  */
-function moveClipFadedIn(npc: Npc) {
-  let sum = 0;
-  for (const key of gaitClipKeys) sum += npc.anim.mixer.existingAction(npc.clips[key])?.getEffectiveWeight() ?? 0;
-  return sum >= 0.99;
-}
-
-/** Whether another agent stands on `agent`'s target — its neighbours are unsorted, so each is tested */
-function isTargetOccupied(agent: crowd.Agent, agents: crowd.Crowd) {
-  const [tx, , tz] = agent.targetPosition;
-  return agent.neis.some(({ agentId }) => {
-    const other = agents.agents[agentId];
-    return (
-      other !== undefined && Math.hypot(other.position[0] - tx, other.position[2] - tz) < agent.radius + other.radius
-    );
-  });
-}
-
 /**
  * Avoidance is what makes npcs part around each other, and what spoils an arrival.
  * No separation whilst walking: with one neighbour in range it is a fixed 1 m/s shove, on or off at

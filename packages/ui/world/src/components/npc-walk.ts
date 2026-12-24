@@ -49,10 +49,11 @@ export async function setOff(
   if (strafe !== true && anim.face.aim?.untilRest === true) anim.face.aim = null;
   // collapsed, they scoot back-first and turn as they go. Else aiming, they strafe unless told not to
   const { dragged } = anim;
-  anim.strafe.asked = dragged ? false : (strafe ?? null);
+  anim.strafe.asked = dragged ? false : anim.crawling ? true : (strafe ?? null);
   anim.strafe.on = anim.strafe.asked ?? (anim.strafe.always || anim.face.aim !== null);
-  anim.backwards =
-    dragged || (anim.strafe.on === false && (backwards ?? (backstep === true && isBackStep(npc, to, w.npc.config))));
+  // crawling, they never back away: they rise to turn — see `tickCrawlMode`
+  const backs = anim.crawling === false && backstep === true && isBackStep(npc, to, w.npc.config);
+  anim.backwards = dragged || (anim.strafe.on === false && anim.crawling === false && (backwards ?? backs));
   // `fast` holds for this move alone: a plain move, or coming to rest, gives back their own pace
   if (fast !== undefined) [anim.wasHurry, anim.hurry] = [anim.wasHurry ?? anim.hurry, fast];
   else anim.endFast();

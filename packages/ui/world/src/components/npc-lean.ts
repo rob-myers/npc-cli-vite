@@ -10,6 +10,8 @@ export function newLean() {
     duck: { on: false, weight: 0 },
     /** A leaning skin drawn up: how far, and by which clip (`leans.upright`) */
     upright: { weight: 0, clip: null as null | THREE.AnimationClip },
+    /** Whether a leaning skin keeps the lean its clip was keyed with, drawn up by none, e.g. attacking in a clip keyed for its body */
+    keyed: false,
   };
 }
 
@@ -60,6 +62,7 @@ function syncUprightIdle(anim: NpcAnimation, leans: NonNullable<Npc["leans"]>) {
  */
 function uprightShare(anim: NpcAnimation, leans: NonNullable<Npc["leans"]>) {
   if (anim.pose === defaultIdleAnimationClipKey && anim.idleClip === leans.drawn) return 0;
+  if (anim.lean.keyed === true) return 0;
   if (anim.attack.acting !== null) return 1;
   if (leans.until > anim.w.gameTime.now()) return 1; // someone close ahead lately, e.g. stopping or turning: `syncWallAhead`, jsh `dodgem`
   const { npc, pose } = anim;

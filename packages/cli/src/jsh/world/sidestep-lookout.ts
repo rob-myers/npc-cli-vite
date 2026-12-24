@@ -1,6 +1,7 @@
-import { straighten } from "@npc-cli/ui__world/actions";
+import { lowerHead, straighten } from "@npc-cli/ui__world/actions";
 import { geomService } from "@npc-cli/util/geom-service";
 import { ansi } from "../../shell/const";
+import { bodyOf, bodyOffPath, crawls } from "./redirect";
 import { getRoomDoorKeys } from "./worker.main";
 
 /**
@@ -20,14 +21,14 @@ export class SidestepLookout {
   bent = new Map<string, string>();
   /** When `bendable` next looks, in world seconds */
   private nextBend = 0;
-  /** What `coming` tested since the last `status` */
+  /** What `coming` tested since the last report */
   tally: Tally;
   /** The moving npcs, by npcKey */
   walkers = new Map<string, Walker>();
 
   constructor(w: JshCli.WorldState) {
     this.tally = { since: w.gameTime.now(), looks: new Map(), tested: new Map() };
-    for (const key of w.e.moving) if (w.n[key]?.isMoving() === true) this.walkers.set(key, this.place(w, key));
+    for (const key of w.e.moving) if (isWalking(w.n[key])) this.walkers.set(key, this.place(w, key));
   }
 
   /**
@@ -69,8 +70,12 @@ export class SidestepLookout {
         const eta = Math.max(0, between - agent.radius - (npc.agent?.radius ?? 0)) / Math.max(speed, c.headingMin);
         // a wounded one straightens for whoever is on course for them, soon, free to make way or not
         const radii = agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin;
-        if (npc.anim.wounded && eta <= c.anticipateSecs && offPath(npc.point, path) <= radii)
-          straighten(npc, eta + c.straightenSecs);
+        /** How near their body, a crawler's all along it, comes to the walker's path */
+        const off = bodyOffPath(bodyOf(npc), path);
+        if (npc.anim.wounded && eta <= c.anticipateSecs && off <= radii) straighten(npc, eta + c.straightenSecs);
+        // an idle crawler whose head is on their way soon lowers it, so they walk over them — see `lowerHead`
+        if (crawls(npc) && npc.isMoving() === false && eta <= c.anticipateSecs && offPath(npc.point, path) <= radii)
+          lowerHead(npc);
         // 5. free, and not yet asked this approach. Hemmed in by another idle npc, they need not have settled
         const hem = hemmed(w, by, npc, path);
         if (this.asked.get(npc.key)?.walker === key || isFree(npc, hem) !== null) {
@@ -78,7 +83,7 @@ export class SidestepLookout {
           continue;
         }
         // 6. on course: the walker's body would meet theirs
-        if (offPath(npc.point, path) > radii) {
+        if (off > radii) {
           this.note(npc.key, "failed-course");
           continue;
         }
@@ -120,7 +125,7 @@ export class SidestepLookout {
       if (Math.abs(door.centre.x - at.x) > reach || Math.abs(door.centre.y - at.y) > reach) continue;
       if (crossesWithin(path, door, reach) === true) rooms.push(door.beyond);
     }
-    yield* w.npc.near.inRooms(rooms, self);
+    for (const npc of w.npc.near.inRooms(rooms, self)) if (npc.crowdless !== true) yield npc;
   }
 
   /**
@@ -149,7 +154,7 @@ export class SidestepLookout {
         const [dx, dy, pair] = [npc.position.x - by.position.x, npc.position.z - by.position.z, `${npc.key} ${key}`];
         if (npc.isMoving() || Math.hypot(dx, dy) > ahead || heading.x * dx + heading.y * dy <= 0) continue;
         if (this.bent.has(pair) || this.asked.get(npc.key)?.walker === key) continue;
-        if (offPath(npc.point, path) > by.agent.radius + (npc.agent?.radius ?? 0) + pass || isFree(npc) !== null)
+        if (bodyOffPath(bodyOf(npc), path) > by.agent.radius + (npc.agent?.radius ?? 0) + pass || isFree(npc) !== null)
           continue;
         this.bent.set(pair, key);
         yield { walker: by, npc };
@@ -226,14 +231,16 @@ export class SidestepLookout {
     for (const npcKey of this.beside.keys()) if (seen.has(npcKey) === false) this.beside.delete(npcKey);
   }
 
-  /** Each idle npc a walker's arms pass into by `brushDepth`, as they first do. Again only once parted by `brushApart` */
+  /** Each idle npc a walker's arms pass into by `brushDepth` within `brushLeadSecs`, as they first do. Again only once parted by `brushApart` */
   *brushed(near: Beside[]): Generator<Brush> {
-    const { armHalf, brushDepth, brushApart } = lookoutConfig;
+    const { armHalf, brushDepth, brushApart, brushLeadSecs } = lookoutConfig;
     const still = new Set<string>();
     for (const { by, beside } of near) {
       const idle = beside.filter(({ npc }) => npc.isMoving() === false);
       if (idle.length === 0) continue;
-      const [key, arms] = [by.key, armsOf(by)];
+      const [vx, , vz] = by.agent?.velocity ?? [0, 0, 0];
+      const arms = armsOf(by).map(({ x, y }) => ({ x: x + vx * brushLeadSecs, y: y + vz * brushLeadSecs }));
+      const key = by.key;
       for (const { npc } of idle) {
         const pair = `${npc.key} ${key}`;
         const gap = linesDist(arms, armsOf(npc)) - 2 * armHalf;
@@ -247,7 +254,7 @@ export class SidestepLookout {
     for (const pair of this.touching) if (still.has(pair) === false) this.touching.delete(pair);
   }
 
-  /** Counts `npcKey`'s `outcome` in `coming`, for `status` */
+  /** Counts `npcKey`'s `outcome` in `coming`, for the report */
   note(npcKey: string, outcome: ComingOutcome) {
     const outcomes = this.tally.tested.get(npcKey) ?? new Map<ComingOutcome, number>();
     this.tally.tested.set(npcKey, outcomes);
@@ -263,7 +270,7 @@ export class SidestepLookout {
   onEvent(e: JshCli.Event, w: JshCli.WorldState) {
     switch (e.key) {
       case "started-moving":
-        this.walkers.set(e.npcKey, this.place(w, e.npcKey));
+        if (w.n[e.npcKey]?.crowdless !== true) this.walkers.set(e.npcKey, this.place(w, e.npcKey));
         break;
       case "enter-room":
         if (this.walkers.has(e.npcKey)) this.walkers.set(e.npcKey, this.place(w, e.npcKey));
@@ -383,7 +390,7 @@ type LookoutDoor = {
   beyond: null | { gmId: number; roomId: number };
 };
 
-/** Each outcome, in the order `coming` tests: its columns in `status` */
+/** Each outcome, in the order `coming` tests: its columns in the report */
 const comingOutcomes = [
   "failed-box",
   "failed-ahead",
@@ -393,7 +400,7 @@ const comingOutcomes = [
   "passed-coming",
 ] as const satisfies readonly ComingOutcome[];
 
-/** A `sidestep status` section's title */
+/** A report section's title — see `sidestep --report` */
 export const heading = (title: string) => `${ansi.Cyan}${title}${ansi.Reset}`;
 
 /**
@@ -418,7 +425,7 @@ export function* table(header: string[], rows: (string | number)[][], lastColor 
 }
 
 /**
- * An npc's outcome in one run of `coming`'s tests, tallied by name for `sidestep status`: the test they failed,
+ * An npc's outcome in one run of `coming`'s tests, tallied by name for `sidestep --report`: the test they failed,
  * else `passed-coming` once all pass.
  * Each test, in order, and what failing it means:
  * - `failed-box`: within `reach` of the walker in both x and z? Else too far to matter yet
@@ -453,6 +460,8 @@ export const lookoutConfig = {
   armHalf: 0.06,
   /** Arms brush once they pass this far into each other */
   brushDepth: 0.03,
+  /** Seconds ahead a walker's arms are tested, so the brushed turn in time */
+  brushLeadSecs: 0.3,
   /** Arms that brushed are said to brush again only once this far apart */
   brushApart: 0.05,
   /** Below this speed, desired or actual, a walker's heading is unknown */
@@ -594,4 +603,9 @@ const side = (a: Geom.VectJson, b: Geom.VectJson, p: Geom.VectJson) =>
 
 function bump<K>(counts: Map<K, number>, key: K) {
   counts.set(key, (counts.get(key) ?? 0) + 1);
+}
+
+/** Whether `npc` walks as the crowd sees it: moving, not crowdless */
+function isWalking(npc: undefined | JshCli.Npc) {
+  return npc?.isMoving() === true && npc.crowdless !== true;
 }

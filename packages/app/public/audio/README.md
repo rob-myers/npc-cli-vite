@@ -104,6 +104,16 @@ ragged breathing.
 - `breath-f-4..6`: "woman heavily breathing in pain" by Barboo, https://freesound.org/s/845822/, at 0.30, 7.30 and
   15.00 s.
 
+Screams of pain, someone on fire, from Freesound (CC0), via each sound's high-quality mp3 preview. Cut as the groans, from
+5 ms before the onset (found at -40 dB), else a long one's loudest 2.5 s, at most 2.5 s, mono at 48 kHz, a 3 ms fade in
+and a 120 ms fade out, a peak at -3 dB, 128 kbps mp3. A man's (`-m-`) and a woman's (`-f-`):
+
+- `scream-m-0`: "Pain 4" by Peter_Scream, https://freesound.org/s/720760/, at 0.27 s.
+- `scream-m-1`: "Pain man scream" by Piement_infernal, https://freesound.org/s/724173/, at 1.90 s.
+- `scream-f-0`: "The_pain_scream_woman" by JivyNaYlitse, https://freesound.org/s/879834/, at 0.28 s.
+- `scream-f-1`: "Pain scream girl" by annatabernero, https://freesound.org/s/219659/, at 0.38 s.
+- `scream-f-2`: "Woman Screaming" by DanJFilms, https://freesound.org/s/845164/, at 0.32 s.
+
 Grunts and groans, from Freesound (CC0), via each sound's high-quality mp3 preview. Cut as the gasps, from 5 ms before
 the onset (found at -40 dB), trailing silence dropped, mono at 48 kHz, a 3 ms fade in, a peak at -3 dB, 128 kbps mp3.
 Grunts are at most 0.7 s with a 40 ms fade out, groans at most 2 s with a 0.5 s fade out.

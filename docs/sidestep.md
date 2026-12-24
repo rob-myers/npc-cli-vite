@@ -15,7 +15,7 @@ The diagrams are in `docs/sidestep/`. `diagrams.py` there regenerates heldUp's s
 
 ## lookout
 
-`SidestepLookout` (`sidestep-lookout.ts`) decides who is in whose way, from its two methods' numbered stages. It is jsh's alone: `sidestep status` is the way in.
+`SidestepLookout` (`sidestep-lookout.ts`) decides who is in whose way, from its two methods' numbered stages. It is jsh's alone: `sidestep --report` is the way in.
 
 **Walkers.** Only moving npcs look. The lookout keeps them from `started-moving`, `stopped-moving` and `removed-npcs`. Each holds cached candidates: their room, and its doors with the room beyond each. Those are placed when they start and on `enter-room`, never per look. Npcs in a room come from the live `w.npc.roomToNpcs`, and a door's `open` from `w.door.byKey`. Sidestep's own movers, stepping aside or going back, look too by default (`chain`), so one npc's step may set others off through a crowd. Untick `chain` in its pane, or `sidestep chain:false`, and they are passed over (`ownMove`): they make way, never ask for it.
 
@@ -26,7 +26,7 @@ Not yet: a victim unaware of their attacker, e.g. coming from behind, should kee
 
 ![coming, from above](sidestep/coming-box.svg)
 
-Each npc goes through the stages in turn, and their outcome is tallied for `sidestep status` (`ComingOutcome`): the test they failed, e.g. `failed-box`, else `passed-coming`.
+Each npc goes through the stages in turn, and their outcome is tallied for the report (`ComingOutcome`): the test they failed, e.g. `failed-box`, else `passed-coming`.
 
 A wounded npc the walker is on course for, due within `anticipateSecs`, straightens for them (`straighten`, `docs/combat.md`, Wounded), whether or not they are free to make way: until `straightenSecs` (0.5s) past the walker's arrival.
 
@@ -60,7 +60,7 @@ Like `coming`, it asks each npc once per approach. They are asked again once tha
 
 **A paused move** (`w.e.pausedMoves`, e.g. `separate`'s yield) is their own way of giving way. The lookout never asks them (`askable`): separate steps a yielder aside itself, else one still braking would be stepped aside for whoever comes up behind. A walker may still bend past them. They skip settling, so may step aside at once, and `returnBack` never walks them home whilst their move is under way, paused or resumed (`w.e.hasPendingMove`): their move takes them on. Other jsh asks for a step at once by `sidestepApi.makeWayNow(w, npcKey, walkerKey, cause, ownSide, only)`, as the lookout would, which says why not when refused, e.g. `stepping` or `sidestep is off`. With `ownSide`, their step keeps to their side of their room's doors, as if shut (the op's `ownSide`), e.g. as `separate` asks of a yielder. With `only`, the step is that kind, e.g. `separate`'s `turn` for a yielder who could not stop in time.
 
-`sidestep status` tables what `coming` tested: see sidestep status.
+The report tables what `coming` tested: see sidestep --report.
 
 **Bend** (`bendable`): a walker bends round an idle npc on their way via one corner, as one walk (`w.e.redirect`, `docs/npc-moves.md`), so the npc need not step aside. Each walker's own `bend` says whether (`corner`, else `none`, the default), from the pane's **bend** picker or `sidestep bend:corner ahead:2.5`, per npc by `for:`.
 
@@ -74,7 +74,7 @@ A slow npc (`anim.pace` under 1, e.g. brain dead) is always bent round, whatever
 - **Meanwhile** the npc counts as asked, so `coming` leaves them be. Refused, sidestep goes on as it would.
 - **Once** a walk for each npc. `--debug` says `rob bends past hazmat-2: 0.08m further`, else why not, e.g. `doesn't bend past hazmat-0: their way on passes 0.45m off`.
 
-**Brushed** (`brushed`), each tick, whatever the kind: a walker's arm passing at least `brushDepth` (3cm) into an idle npc's. Each npc's arms are a line on the floor, hand, elbow, shoulder, across to the other shoulder and down the other arm, from their bones as drawn last frame. Arms are `armHalf` (6cm) either side of it. Each brush is noted once, as it begins, and again only once they part by `brushApart` (5cm). `--debug` says `rob's arm brushed hazmat-0`. The pane's **brushed** picker, or `sidestep brush:turn`, has one not stepping aside at that moment, asked or not, turn towards side-on to their way, the shorter way round, by at most `angle` (π/4, `sidestep angle:0.5`), unless busy or the player. A look under way, e.g. a step's last, gives way to it. One just setting off may be brushed mid-way through their opening turn: their walk ends the brush's turn as it starts (`docs/npc-moves.md`, The opening turn). That is the default: `brush:none` leaves them be.
+**Brushed** (`brushed`), each tick, whatever the kind: a walker's arm passing at least `brushDepth` (3cm) into an idle npc's, its arms tested where they will be in `brushLeadSecs` (0.3s) at its velocity, so the brushed turn before contact. Each npc's arms are a line on the floor, hand, elbow, shoulder, across to the other shoulder and down the other arm, from their bones as drawn last frame. Arms are `armHalf` (6cm) either side of it. Each brush is noted once, as it begins, and again only once they part by `brushApart` (5cm). `--debug` says `rob's arm brushed hazmat-0`. The pane's **brushed** picker, or `sidestep brush:turn`, has one not stepping aside at that moment, asked or not, turn towards side-on to the walker's facing, the shorter way round, by at most `angle` (π/4, `sidestep angle:0.5`), unless busy. Their facing, not their velocity, which folds round whom they touch: so the two heads are squared, whose corners meet otherwise. The player turns too. A step still being planned does not stop it, as it may find no room: a step taken overrides the turn. A look under way, e.g. a step's last, gives way to it. One just setting off may be brushed mid-way through their opening turn: their walk ends the brush's turn as it starts (`docs/npc-moves.md`, The opening turn). That is the default: `brush:none` leaves them be.
 
 ## makeWay
 
@@ -180,7 +180,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 - They walk back (`returnTo`). A walk stops short, so a second move to the spot shuffles the rest, if more than `returnExact` (3cm) off. A return broken off keeps home, to try again, but only `returnTries` (2) in a row. One taken over by another move, e.g. a jsh `move`, forgets it (`npc-6 forgets home: moved on`), else the next tick would walk them back over that move, before it had them moving: then they give it up, said as `npc-6 forgets home: gave up after 2 tries`. A step aside starts the count afresh. So a shuffle into place that sticks, e.g. along an edge with someone close, stops retrying.
 - A return gives way: returning counts as free, neither `moving` nor `settling` between its walk and shuffle, so a walker coming at them is avoided as usual. A step that interrupts it keeps home's `prev`.
 - Whilst `last` or `home` is on, home is kept however far their steps take them, through doorways too. They forget it only on going back, or on being moved off their last step by anything else (`returnSlack`, 0.3m), e.g. a jsh `move`. `stay` clears it.
-- `--debug` says when and why they forget it, as `npc-0 forgets home: pushed 0.42m off` in faint yellow. `sidestep status` lists each home, how far off, after how many steps, and why they have not gone back yet (`due`, `returning`, `settling`, `rob 0.9m from it`...).
+- `--debug` says when and why they forget it, as `npc-0 forgets home: pushed 0.42m off` in faint yellow. The report lists each home, how far off, after how many steps, and why they have not gone back yet (`due`, `returning`, `settling`, `rob 0.9m from it`...).
 
 ## Config and its SkipNet pane
 
@@ -213,7 +213,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 - **Each tick**, on the main thread: `coming` for each walker due a look, at most every 0.1s and once a second with no one near, over their rooms' npcs; held-up for each walker with crowd neighbours, over those within 0.7m; `returnBack` over the homes kept. Sidestep's own movers are not walkers here, unless `chain`.
 - **Once per approach**, per npc asked: one plan op on the `fast` nav worker, usually 1 to 3ms. Its boundary query reaches 2m, further only for `wall` and `back`. A route is path-searched once per step tried, `aside` trying at most 4 spots.
 - **Debug only**: `skip`'s words and lines, and the drawing. The worker's `draw` lines and `coming`'s tally are built regardless, but are small.
-- `sidestep status` ends with what it cost since last asked (`perfStatus`): worker requests per second, the mean and longest plan, from asking to its arrival, so including any queue on the worker, and the mean and longest tick, in real milliseconds.
+- The report ends with what it cost meanwhile (`perfStatus`): worker requests per second, the mean and longest plan, from asking to its arrival, so including any queue on the worker, and the mean and longest tick, in real milliseconds.
 
 ## Examples
 
@@ -264,9 +264,9 @@ open --release g0d21
 
 `back` needs a way under 1.4m wide, which `101-only` lacks. Not yet set up.
 
-## sidestep status
+## sidestep --report
 
-What sidestep did since `status` was last run, then forgotten, as coloured tables: titles cyan, headers grey, zeros dimmed, the `coming` count green. An empty table says `none`. For example:
+`sidestep --debug`, which, as it ends (killed, replaced by another, or `sidestep off`), adds what sidestep did since it began, as coloured tables, written to its tty though the process has ended (`api.writeInfo`): titles cyan, headers grey, zeros dimmed, the `coming` count green. An empty table says `none`. For example:
 
 ```
 over 102.7s
@@ -311,6 +311,18 @@ cost (real ms)
 - teal: their way back, said as `kate returns: last 0.8m, rob 1.6m off` or `kate returns: home 1.2m after 2 steps, rob stopped 1.1m off`, else `kate didn't return: …` in red
 
 Each plan's lines replace that npc's last, all of a tick's drawn together in one redraw (`flush`, `w.debug.setPolylines`, where `null` removes a line). It asks only for a frame (`w.r3f.invalidate`). `w.view.forceUpdate` would run a tick, whose events queue another `flush`, freezing the page. With `chain`, skips whose walker is sidestep's own mover go unsaid and undrawn: in a crowd there are too many. For a big crowd, `sidestep --debug:rob` keeps it to what involves rob, and `--debug:rob,kate` to either. Choices are World events (`key: "sidestep"`), so `events` shows them too. One `--debug` runs at a time: a new one ends the last (`endDebug`), whose cleanup leaves the new one's listener be.
+
+## Hot reloads
+
+Saving `sidestep.ts` swaps in the new module without reloading the page. Sidestep's tick and listener stay, running the code they were made with. The module's own variables start afresh.
+
+So the running watcher, its lookout and state (`Watcher`), is kept on its tick, and every caller finds it there (`watcherOf`). Kept in a module variable, it would be forgotten by a reload whilst the tick ran on. Then, until the next `sidestep`:
+- `separate` would yield to someone mid-step aside, as `sidestepApi.isStepping` would say they are not.
+- `separate`'s paused yielder would stay where they are, as `sidestepApi.makeWayNow` would answer `sidestep is off`.
+- `sidestep for:rob` and `sidestep config` would show the defaults, not the running choices.
+- A `sidestep --report` started then would table nothing.
+
+To run the new code, run `sidestep` again. It installs a fresh tick and listener from the current module, and carries the running state on, so steps under way and homes are kept. Only the lookout starts afresh.
 
 ## Auto-exit
 

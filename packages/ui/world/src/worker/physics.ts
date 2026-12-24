@@ -119,6 +119,8 @@ export function createRigidBody({
 export function createRuntimeCollider(def: WW.PhysicsColliderDef) {
   const { colliderKey, x, y: z, angle, userData, ...geomDef } = def;
   const bodyKey = getColliderDefBodyKey(def);
+  /** Rapier's turn about +y takes +x towards -z, where a rect's `angle` takes it towards +z */
+  const turn = -(angle ?? 0);
 
   return createRigidBody({
     type: RAPIER.RigidBodyType.Fixed,
@@ -133,11 +135,11 @@ export function createRuntimeCollider(def: WW.PhysicsColliderDef) {
             y: wallHeight / 2,
             z: z + (geomDef.width / 2) * Math.sin(angle ?? 0) + (geomDef.height / 2) * Math.cos(angle ?? 0),
           },
-    angle,
+    angle: turn,
     userData: {
       ...(geomDef.type === "circle"
         ? { type: "cylinder", radius: geomDef.radius }
-        : { type: "cuboid", width: geomDef.width, depth: geomDef.height, angle: angle ?? 0 }),
+        : { type: "cuboid", width: geomDef.width, depth: geomDef.height, angle: turn }),
       bodyKey,
       bodyUid: addBodyKeyUidRelation(bodyKey, workerStore.getState()),
       custom: userData,

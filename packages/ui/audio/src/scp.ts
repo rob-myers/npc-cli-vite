@@ -171,6 +171,56 @@ export function ghoulVoice(ctx: AudioContext, dest: AudioNode, params: HoldParam
 }
 
 /**
+ * scp-610 near: ragged breathing without pause, a man's breath slowed, through a gritty drive.
+ * Quicker as it moves (`level`). `pick` 1 is one wearing its clips, quieter
+ */
+export function fleshVoice(ctx: AudioContext, dest: AudioNode, params: HoldParams, sample: Sample): HeldVoice {
+  const v = voiceOf(ctx, dest);
+  sample("breathM"); // fetched before its first breath
+  const grit = ctx.createWaveShaper();
+  grit.curve = softClip(flesh.drive);
+  grit.oversample = "2x";
+  // squeezed, so a loud breath never stands out
+  const even = ctx.createDynamicsCompressor();
+  even.threshold.value = flesh.squeeze.threshold;
+  even.ratio.value = flesh.squeeze.ratio;
+  grit
+    .connect(filter(ctx, "lowpass", flesh.muffleHz, 0.5))
+    .connect(even)
+    .connect(v.out);
+  let moving = params.level;
+  let wait = 0;
+  const loud = flesh.level * (params.pick === 1 ? flesh.worn : 1);
+  /** A breath at once, and the seconds till the next: as it ends, so they follow without pause */
+  const breathe = () => {
+    const buffer = sample("breathM");
+    if (buffer === null) return 0.2;
+    const at = ctx.currentTime;
+    const rate = between(flesh.rate, Math.random()) * mix(flesh.quicken, moving);
+    layer(ctx, buffer, at, grit, flesh.breath, rate);
+    return (buffer.duration / rate) * flesh.overlap;
+  };
+  v.recur(
+    () => wait,
+    () => (wait = breathe()),
+  );
+  return {
+    set({ level, pan, gain: heard }, at) {
+      moving = level;
+      v.place(pan, heard * loud, at);
+    },
+    stop: v.stop,
+  };
+}
+
+/** A soft clipping curve, `drive` how hard */
+function softClip(drive: number) {
+  const curve = new Float32Array(1024);
+  for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((drive * (2 * i - curve.length)) / curve.length);
+  return curve;
+}
+
+/**
  * A 049-2 clawing, `pick` as `ghoulVoice`'s, `level` how far through `attack_claw`:
  * a roar as it rears, a swipe, and its hands landing, the left a moment after the right
  */
@@ -397,7 +447,7 @@ export function voiceOf(ctx: AudioContext, dest: AudioNode) {
 }
 
 /** Pink noise, looped */
-function loopNoise(ctx: AudioContext) {
+export function loopNoise(ctx: AudioContext) {
   const source = ctx.createBufferSource();
   source.buffer = getPinkNoise(ctx);
   source.loop = true;
@@ -640,15 +690,16 @@ const echoes = new WeakMap<BaseAudioContext, AudioBuffer>();
 
 /** A sample of `bank`, loading it whole the first time, else `null` until it has */
 export type Sample = (bank: SampleBank, pick?: number) => null | AudioBuffer;
-const ease = (param: AudioParam, value: number, at: number, secs = 0.08) => param.setTargetAtTime(value, at, secs);
+export const ease = (param: AudioParam, value: number, at: number, secs = 0.08) =>
+  param.setTargetAtTime(value, at, secs);
 /** From `low` to `high` by `level`, evenly in pitch */
-const between = ([low, high]: readonly [number, number], level: number) => low * (high / low) ** level;
+export const between = ([low, high]: readonly [number, number], level: number) => low * (high / low) ** level;
 /** A random wait averaging `secs`, as between drops of rain, so a timer wakes only when something sounds */
-const about = (secs: number) => -Math.log(1 - Math.random()) * secs;
+export const about = (secs: number) => -Math.log(1 - Math.random()) * secs;
 /** From `a` to `b` by `level` */
-const mix = ([a, b]: readonly [number, number], level: number) => a + (b - a) * level;
+export const mix = ([a, b]: readonly [number, number], level: number) => a + (b - a) * level;
 /** How far `t` is through `[from, to]`, `0` to `1` */
-const through = (t: number, [from, to]: readonly [number, number]) =>
+export const through = (t: number, [from, to]: readonly [number, number]) =>
   Math.min(1, Math.max(0, (t - from) / (to - from)));
 
 /**
@@ -680,6 +731,21 @@ const doctor = { waitSecs: [5, 3], creaks: 0.6, burst: 3, ponder: 0.7, rate: [0.
  * The 049-2s': each kind's groan in Hz, how often it rattles and its scream's rate as a roar.
  * Then seconds between groans still then moving, and the vowel's bands
  */
+/**
+ * scp-610's breathing: each breath's rate (so its pitch), quickened moving, its share played before the next,
+ * its level (`worn` of it for one wearing its clips), the drive's grit, the muffle, and the squeeze (dB, ratio)
+ */
+const flesh = {
+  rate: [0.72, 0.8],
+  quicken: [1, 1.25],
+  overlap: 0.95,
+  breath: 1,
+  drive: 1.6,
+  muffleHz: 2600,
+  squeeze: { threshold: -24, ratio: 4 },
+  level: 0.35,
+  worn: 0.4,
+} as const;
 const ghoul = {
   kinds: [
     { hz: 55, rattle: 0.5, roarRate: 0.8 },

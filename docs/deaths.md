@@ -9,7 +9,7 @@ up again. The ONLY doc for it. The shot that kills them is in `docs/combat.md`.
 | --- | --- |
 | `ui/world/src/components/npc-fall.ts` | falling over and getting up, for the dead and the knocked down alike: fitting a fall (`fitDeath`, `fallOf`), staggering (`withDeath`), making way (`inTheWay`), falling and lying (`startFall`, `tickFall`, `rebindFall`), getting up (`startRise`, `finishRise`, `tickSettle`) |
 | `ui/world/src/components/lie-floor.ts` | where a body may lie: floor in their room, an open doorway or the room beyond, clear of obstacles (`lieRoom`, `nearBlockers`, `hullBlocker`) |
-| `ui/world/src/components/Falls.tsx` | the **falls** overlay, and `w.debug.falls.fit` |
+| `ui/world/src/components/Falls.tsx` | the **low npcs** overlay, and `w.debug.falls.fit` |
 | `ui/world/src/components/npc-death.ts` | the dead restored, e.g. from a save (`restoreDead`) |
 | `ui/world/src/components/npc-animation.ts` | `setHurt`, which starts a death or a get-up, `holdStill`, and the state: `fall` (`fall.rising` whilst getting up), `settle`, `staggering` |
 | `ui/world/src/service/corpse-body.ts` | a corpse's body: its hull and sensor (`addCorpseCollider`, `postCorpseCollider`), `bodyCrosses`, `upRamp` |
@@ -44,9 +44,7 @@ flowchart TD
   push{"seatPushOf:<br/>the push's biggest share"}
   push -->|back| back{"seatFallSpot:<br/>floor past the seat's back,<br/>the body fits?"}
   back -->|yes| sitBack[sit_die_back over the seat]
-  back -->|no| knock{"room behind to stand?<br/>knockBack"}
-  knock -->|yes| crouch[sit_knock_back into a crouch] --> here
-  knock -->|no| slouch[slouched back in the seat,<br/>against a wall behind if near]
+  back -->|no| slouch[slouched back in the seat,<br/>against a wall behind if near]
   push -->|forward| fwd{"seatForwardSpot fits?"}
   fwd -->|yes| sitFwd[sit_die_forward off the seat]
   fwd -->|no| ahead{"no one, nor a seat,<br/>close in front?"}
@@ -67,8 +65,7 @@ flowchart TD
 - **Turns** tried for a stood fall: along the shot, then their own facing, then `fitTurns` about the shot. Never back towards the shooter.
 - **A stagger** goes only where a fall fits. Behind them they stumble there first; ahead, the fall slides them there under its stumble.
 - **Off a seat** they slide just clear of it (`offSeat`), the slide eased in once they tip (`sitSlide`). Only the one topple the push picks is tried.
-- **Knocked back off a seat** they are crouched, so the stood path fits their fall, starting from as low as the crouch (`fromCrouch`).
-- **Already dead**, a shot only jolts them: never sprung off a seat, nor knocked back.
+- **Already dead**, a shot only jolts them: never sprung off a seat.
 - Every fall lands as a stood death's does, so it gets up by that death's get-up (`deathConfig.getUp`).
 
 ## Killed
@@ -101,7 +98,7 @@ A `kill` holds them still once its clip ends (`anim.dead`, `holdStill`).
   - Each slides off as it falls, just clear of the seat (`offSeat`): the seat's edge that way (`seatEdge`, cast across the obstacle they sit on), plus how far the lying body reaches back towards it (`reachBack`, off its footprint), plus `sitClear`. Back over a seat, `sitSlide.back.further` more.
   - The slide waits till they tip: it eases in over `sitSlide.over` of the clip from `sitSlide.from` (`fall.begin`, `fall.over`). Back over a seat, sooner and quicker (`sitSlide.back`), as it goes further. Back over a seat, they drop from its height only once slid off it (`sitSlide.back.drop`), so their legs clear its back. Their turn along the shot starts at once, done as the slide is, so they twist as they tip, not after leaving the seat. Their height eases from the seat's to the floor, but never lets the body below where its clip comes to rest (`floorLift`, by the clip's lowest point measured at load, `footprint.lifts`).
   - The body is fitted from there (`bodyFits`), its own seat counting, and the strip it slides through must hold no corpse. They leave the seat, so it is free, their height eased from the seat's to the floor. They get up as that death's landing does.
-- Pushed back with room behind the seat to stand but not to fall flat, they are knocked back off it into a half crouch (`knockBack`, `sit_knock_back`), carried there without turning, along the shot within `sitShotTurn` of straight back, on to a wall within `springConfig.knockBy`. Against the wall, if they could only fall on a side there but could fall back short of it, they stop short. Killed, they look hurt as they go (hunched, a hand to the wound). Then they fall from it as a stood death is fitted. The death starts where its hips are as low as the crouch (`deathConfig.fromCrouch`), so they never rise, the fall's turn and slide eased from there (`fall.begin`).
+- Only `sit_die_back` leaves a seat by its back. With no room to fall flat, they slouch back in it: a slide back off it, legs still bent, would carry them through the seat.
 - **No topple fits:** they slump the way the shot pushed them, if no one sat or stood, nor another seat or doable, is within `slump.room` (0.8m) that way, within 45° (`roomTowards` in `npc-slump.ts`, `deathConfig.slump`). A seat counts though empty: someone may sit there later. Forwards, the head hung onto the chest (`slump.forward`). Forwards or back, they lean a touch to a side with room, at random if both have, else not at all. To a side, leaning over it, the head further, barely bent forwards, so it never reaches over anyone in front (`slump.side`). Either way their hips slide back a little, so they take up less room ahead. A robot holds `robot_sit_pacified`.
 - **Slouched back** is the fallback: pushed back, or with someone close the way they were pushed. The seat stays taken: no one can walk there. A wall within reach behind (cast as the jolt is held), the shot slams them back against it at once (`slump.kick`, `slump.wall`), their whole body slid back on the seat (`skeleton-root`) until their back meets it, never further than the seat goes behind them (`onSeat`), a window counting as a wall, their legs coming up off its front. Nearer, they recline less instead: the pelvis tipped back under them and the back rounded over it, the head dropped forwards, leaning only a little, and only to a side with room, so neighbours on a sofa never meet (`slump.back`). Their hips stay put: the thighs hang from the root, so sliding the hips would push the torso into them.
 - Each death's amounts (the back, the head, the lean, the legs, how unevenly the knees part) vary by up to `vary` (25%), drawn from `w.gameTime.random()`, so a `lockstep` replay repeats them.
@@ -153,7 +150,7 @@ A fall must fit (`fitDeath`).
   corpse body to step over.
 - **Shot together.** A shot's fall is reserved where it will lie as soon as it is worked out (`anim.landing`), before
   it begins. So others felled by the same shot, e.g. a shotgun's spread, fall clear of it.
-- **Seen.** The **falls** overlay (World menu, debug, **overlay**) draws each lying body's hull, and a fall's three
+- **Seen.** The **low npcs** overlay (World menu, debug, **overlay**) draws each lying body's hull, and a fall's three
   fitted bodies dashed, each at its height. `w.debug.falls.fit(npcKey, dir)` gives the fall a shot would take.
 - **Making way.** Whoever living stands where a body will lie steps out of its strip, quickly, to the nearer side
   (`anim.inTheWay`, `w.e.makeWayFor`), far enough that it passes beside them, the player too. Those by the same doors count

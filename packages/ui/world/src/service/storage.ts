@@ -269,8 +269,8 @@ export type PersistedNpc = {
   drawn?: { kind: string; state: GunState };
   /** An older save's `drawn.state`, from when the phaser was the only gun */
   phaser?: GunState;
-  /** Set whilst they crouched */
-  crouch?: "half" | "full";
+  /** Set whilst they crouched, or crawled */
+  crouch?: "half" | "full" | "crawl";
   /** Their skin remap, if any, e.g. `head:medic-1` — see `npc.remapSkin` */
   skinRemap?: string;
   /** Whose skin's clips they play, if not their own, e.g. `scp-035` — see `npc.setClipsOf` */

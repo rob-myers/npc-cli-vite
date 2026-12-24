@@ -9,48 +9,8 @@
   - in similar style with link to wiki
   - 🚧 scp-173
 
-- refine mocked psi actions
+- ❌ refine mocked psi actions
   - tell them to crouch/walk-backwards/strafe-left/right
-
-- 🚧 easier to make an npc look/aim
-  - ✅ `look at:rob kate`
-  - ✅ `setPlayer kate`
-  - ✅ `look at:rob kate with:head`
-    - looks once with head
-  - ✅ `watch rob with:kate`
-    - looks continually with whole body
-  - ✅ `watch rob with:kate via:head`
-    - looks continually with head
-  - ✅ `aim at:rob kate with:hand`
-  - ✅ `point at:rob kate`
-    - ✅ BUG i.e. does not take length of phaser into account whilst equipped
-    - should rotate body too?
-  - ✅ `aim at:rob medic-{0..5}`
-  - ✅ `fire medic-1`
-  - 🚧 alt look ui
-
-- 🚧 SCP attacks, one each
-  - ✅ scp-017 (shadow, small): engulf, leaps on as them, see-through, then darkens and they are gone
-    - also `act kate mimic:mtf-1`
-  - ✅ scp-035 (mask): `act d-0 mask:d-1`, both hands to the victim's face, the mask passed face to face
-  - ✅ scp-049 (plague doctor): a touch to the chest, and the victim drops dead
-    - the victim morphs into one of 2a or 2b
-    - scp-049-2a / 2b (zombies): one shared clip, grab and claw or bite
-  - ✅ scp-096 (shy guy): maul, a frenzied flurry, the victim torn down
-  - ✅ scp-106 (old man): slash, shove into a portal, follow, come out of another
-    - ✅ attack a victim lying or sat: pulled off onto the navmesh first (`pullOff`): 035, 049-2, 096, 106
-      - the attacker's hands don't stay on the victim's arm (`tickGrasp` targets kept clear of its body)
-    - scp-017 should possess them where they sit or lie
-    - scp-049 should touch them where they sit or lie
-    - review 106 stepping over the victim lying in the portal (`anim.lying`, `overBody.on` by hand)
-    - audio: slash, portal open and shut, falling in, the haul
-  - scp-1000 (bigfoot): slam or crush
-  - scp-1471 (dog-like): ghost when line-of-sight
-  - scp-173 (statue): neck snap, held as one frame
-  - scp-650 (statue, uses 173's clips): harmless in lore, maybe a looming pose or none
-  - scp-457 (fire man): burning grab, the victim catching fire
-  - scp-610 (flesh): an infecting grab or spray
-  - scp-682 (reptile): already has shove, add a bite or maul
 
 - controls rethink:
   - caps lock for tethered mode
@@ -68,16 +28,13 @@
 - SkipNet avoidance ui: succinct tooltips
   - ideally discard some inputs
   - could try to remove some Phasers parameters
-- ✅ try extending physics bodies a bit
 - 🚧 fix for multiple tabs open overwriting saves
 - support basic multi-move: when multiple selected non-last-picked go to same room
 - support `spawn mtf-2 scp-106 at:$( pick 2 )`
-- ✅ light-theme needs to be darker?
 - wasd player doesn't intersect others but saw planned movement intersect heads
   - is player dynamic sensor only used by wasd?
 - player has key for resetting focal length to short
 - instability of many nearby npcs post-redirect-around-scp-1471-in-doorway-fix
-- ✅ support `act scp-035 attack:kate` e.g. via scrubbed face after
 - saw wasd avoidance oscillation against follower
 - can we absorb shuffle into move?
 - tethered mode click-to-shoot command
@@ -86,13 +43,20 @@
   - also when arrive from side
 - robots don't breathe, have own idle/walk/run
 - drop "prev pick" toast
-- improve scp-017 sit animation i.e. sink into chair
-
-- ✅ phaser -> phaser, pistol, shotgun, smg, rifle
-  - remove phaser attachments
-  - everything needs ammo
-  - no charge up for pistol
-- ✅ improve hitting animations i.e. can we eliminate "generic part"
+- player only picks up guns when standing next to them
+- prevent dropping a gun in a doorway, so guns don't intersect closed doors
+- toast "phaser suppressed" -> "weapon suppressed"
+  - phaser's can remain suppressed when move through shield
+  - other weapons aren't but are suppressed when inside shield
+- 301 bridge curved surface with sink needs refined walls behind it
+- clean up `Guns.tsx` (post guns-refactor PR)
+  - move a shot's flight, landings, avoidable tests, doors and rooms into a module of their own, e.g. `components/gun-flight.ts`
+  - keep `Guns.tsx` to arming, aiming, casting and drawing
+- smg bursts: keep earlier shots flying, rather than `landAll` on relaunch
+  - else hits beyond 15m land early, and earlier tracers vanish mid-flight
+- saw `fire rob at:npc-0 part:head` fail without non-zero exit code
+- `look` should support npcs in chairs or bed
+- saw bad sidestep when player was strafing and scp-610 pinned it to edge of navmesh
 
 After vid:
 

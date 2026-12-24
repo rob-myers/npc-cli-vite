@@ -38,6 +38,7 @@ import {
 import * as THREE from "three/webgpu";
 import { skinSliceDims } from "../const.both";
 import {
+  burningConfig,
   decayConfig,
   eyesConfig,
   ghostConfig,
@@ -66,6 +67,10 @@ export type NpcUniforms = {
   eyesUniform: THREE.UniformNode<"float", number>;
   /** How much of their effect shows, from `0` to `1` */
   fxAmount: THREE.UniformNode<"float", number>;
+  /** Where on them their fire spreads from, in bind-pose model units: their feet unless set — see `npc.setFx` */
+  fxOrigin: THREE.UniformNode<"vec3", THREE.Vector3>;
+  /** Burning, the share of their body dithered out wherever no flame shows, e.g. scp-457, made of fire */
+  fxDitherSkin: THREE.UniformNode<"float", number>;
   /** Their effect, an index of `npcFxKinds` */
   fxKind: THREE.UniformNode<"float", number>;
   labelRectUniform: THREE.UniformNode<"vec4", THREE.Vector4>;
@@ -112,6 +117,8 @@ type NpcShared = {
   ambient: THREE.Node<"float">;
   dim: THREE.Node<"float">;
   sameRoom: THREE.Node<"float">;
+  /** Seconds of game time, held whilst paused, e.g. for a flame's flicker */
+  gameSecs: THREE.Node<"float">;
   /** A baked effect's texture node — see `NpcFxMaps` */
   fxMap: (kind: FxMapKind) => THREE.Node<"vec4">;
   /** `1` once that map is baked, else its effect is skipped */
@@ -152,13 +159,14 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   const fx = fxMapped(u, shared, skinRgb, layer, at);
   const litRgb = shrouded(u, fx.rgb)
     .mul(exposure(w, litAmount, u.roomLit, shared, fold))
-    .add(vec3(...npcMaterialConfig.rim.color).mul(rim(fold)));
+    .add(vec3(...npcMaterialConfig.rim.color).mul(rim(fold)))
+    .add(flameGlow(u, fx.a));
   // `alphaTestNode` below gives way with this, or the body would be discarded whole the
   // moment its alpha started dropping
   const mainColor = vec4(
     mix(vec3(0).mul(positionLocal.y), mix(litRgb, dotScreen(litRgb), staticAmount(u)), u.colorScale),
-    skinTex.a
-      .mul(fx.a)
+    bodyAlpha(shared, isPickMode, at, skinTex.a, fx.a)
+      .mul(ditherSkin(u, isPickMode, fx.a))
       .mul(fold)
       .mul(shownFace(u))
       .mul(stippled(u, isPickMode, bodyTint.max(keepInDarkOf(w.view.fadeRoomsFx)))),
@@ -241,6 +249,8 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     eyesUniform: uniform(0),
     fxAmount: uniform(1),
     fxKind: uniform(0),
+    fxDitherSkin: uniform(0),
+    fxOrigin: uniform(new THREE.Vector3()),
     // the text's own box in the label's uv, set by `drawLabel`
     labelRectUniform: uniform(new THREE.Vector4(0, 0, 1, 1)),
     labelYShiftUniform: uniform(0, "float"),
@@ -379,7 +389,7 @@ function patched(u: NpcUniforms) {
   return { layer: out.x, at: out.yz };
 }
 
-/** Their skin as rgb and alpha, with an effect baked by `NpcFxMaps`: `decay` or `nerves`. A uniform branch */
+/** Their skin as rgb and alpha, with an effect baked by `NpcFxMaps`. A uniform branch. Burning, alpha over `1` is a flame's share */
 function fxMapped(
   u: NpcUniforms,
   shared: NpcShared,
@@ -387,7 +397,7 @@ function fxMapped(
   layer: THREE.Node<"float">,
   at: THREE.Node<"vec2">,
 ) {
-  const { fxMap, fxReady } = shared;
+  const { fxMap, fxReady, gameSecs } = shared;
   return Fn(() => {
     const out = vec4(rgb, 1).toVar();
     const t = u.fxAmount;
@@ -410,31 +420,98 @@ function fxMapped(
       aged.assign(mix(aged, vec3(...cracks.color), step(m.b, t.mul(0.5))));
       aged.assign(mix(aged, vec3(...holes.color), step(m.a, t.mul(holes.share + holes.rim))));
       out.assign(mix(vec4(aged, step(t.mul(holes.share), m.a)), vec4(rgb, 1), wornAt(shared, layer, at)));
-    }).ElseIf(u.fxKind.equal(nervesKind).and(fxReady("nerves").greaterThan(0)), () => {
-      const m = fxMap("nerves");
-      const { sheath, core, flesh } = nervesConfig;
-      const kind = m.b.mul(4);
-      const drawn = vec3(...sheath).toVar();
-      for (const [k, color] of [core, flesh[0], flesh[1]].entries())
-        drawn.assign(mix(drawn, vec3(...color), step(k + 1, kind)));
-      out.assign(
-        vec4(
-          mix(
-            rgb,
-            drawn,
-            step(m.r, t)
-              .mul(m.g)
-              .mul(wornAt(shared, layer, at).oneMinus()),
+    })
+      .ElseIf(u.fxKind.equal(burningKind).and(fxReady("burning").greaterThan(0)), () => {
+        const m = fxMap("burning");
+        const { edge, char, burn, height, ragged } = burningConfig;
+        /** How far out from where it started, as a share of their height, made ragged */
+        const spread = positionGeometry
+          .distance(u.fxOrigin)
+          .div(height)
+          .mul(1 - ragged)
+          .add(m.b.mul(ragged));
+        const reached = t
+          .min(1)
+          .mul(1 + edge)
+          .sub(spread)
+          .div(edge)
+          .clamp(0, 1);
+        const charred = mix(rgb.mul(char.keep), vec3(...char.color), step(m.g, char.cover));
+        const flicker = sin(
+          gameSecs
+            .mul(burn.speed)
+            .sub(positionGeometry.y.div(height).mul(burn.waves))
+            .add(m.a.mul(2 * Math.PI)),
+        ).mul(burn.flicker);
+        /** Past `1` the flames die down, shrinking, gone by `2` */
+        const dying = t.sub(1).clamp(0, 1);
+        const flame = smoothstep(burn.from, burn.to, m.r.add(flicker).sub(dying.mul(burn.die))).mul(reached);
+        const burnt = sepia(mix(rgb, charred, reached), reached.mul(burningConfig.sepia));
+        out.assign(vec4(burnt.mul(flame.oneMinus()), flame.add(1))); // its colour is its glow
+      })
+      .ElseIf(u.fxKind.equal(nervesKind).and(fxReady("nerves").greaterThan(0)), () => {
+        const m = fxMap("nerves");
+        const { sheath, core, flesh } = nervesConfig;
+        const kind = m.b.mul(4);
+        const drawn = vec3(...sheath).toVar();
+        for (const [k, color] of [core, flesh[0], flesh[1]].entries())
+          drawn.assign(mix(drawn, vec3(...color), step(k + 1, kind)));
+        out.assign(
+          vec4(
+            mix(
+              rgb,
+              drawn,
+              step(m.r, t)
+                .mul(m.g)
+                .mul(wornAt(shared, layer, at).oneMinus()),
+            ),
+            1,
           ),
-          1,
-        ),
-      );
-    });
+        );
+      })
+      .ElseIf(unbaked(u, fxReady), () => {
+        out.assign(vec4(rgb, 0)); // hidden till its map is baked, so never seen without it unless its bake failed
+      });
     return out;
   })();
 }
 
+/** Whether their effect is one baked by `NpcFxMaps`, not yet baked: `0`, where a failed bake is `-1` */
+function unbaked(u: NpcUniforms, fxReady: NpcShared["fxReady"]) {
+  return u.fxKind
+    .equal(decayKind)
+    .and(fxReady("decay").equal(0))
+    .or(u.fxKind.equal(burningKind).and(fxReady("burning").equal(0)))
+    .or(u.fxKind.equal(nervesKind).and(fxReady("nerves").equal(0)));
+}
+
 /** `1` where the skin shown names this part `worn`, e.g. scp-035's mask, own or remapped: not flesh, so a flesh effect leaves it */
+/**
+ * Their skin's alpha, times their effect's. Picked, their body is solid, so a hole, e.g. scp-457's rings or a rotted one,
+ * lets no click through. An overlay keeps its own shape
+ */
+function bodyAlpha(
+  { skinCellParts }: NpcShared,
+  isPickMode: THREE.Node<"bool">,
+  at: THREE.Node<"vec2">,
+  skinA: THREE.Node<"float">,
+  fxA: THREE.Node<"float">,
+) {
+  return Fn(() => {
+    const alpha = skinA.mul(fxA.min(1)).toVar();
+    // a uniform branch, so a frame drawn as usual never reads the cell
+    If(isPickMode, () => {
+      const cell = at.mul(16).floor().clamp(0, 15);
+      /** A cell's id is odd on a base layer: `1 + 2 × part + overlay` */
+      const base = int(skinCellParts.element(int(cell.y.mul(16).add(cell.x))))
+        .bitAnd(1)
+        .equal(1);
+      alpha.assign(selectAs<"float">(base, float(1), skinA));
+    });
+    return alpha;
+  })();
+}
+
 function wornAt({ skinCellParts, skinWorn }: NpcShared, layer: THREE.Node<"float">, at: THREE.Node<"vec2">) {
   const cell = at.mul(16).floor().clamp(0, 15);
   const id = skinCellParts.element(int(cell.y.mul(16).add(cell.x)));
@@ -466,6 +543,41 @@ function stippled(u: NpcUniforms, isPickMode: THREE.Node<"bool">, bodyTint: THRE
       shown.assign(step(dropped, bayer4()).mul(risen));
     });
     return shown;
+  })();
+}
+
+/** `1` shown, else `0`: burning, `fxDitherSkin` of their body is dithered out wherever no flame shows. `a` packs a flame's share over `1` */
+function ditherSkin(u: NpcUniforms, isPickMode: THREE.Node<"bool">, a: THREE.Node<"float">) {
+  return Fn(() => {
+    const shown = float(1).toVar();
+    If(isPickMode.not().and(u.fxDitherSkin.greaterThan(0)).and(u.fxKind.equal(burningKind)), () => {
+      shown.assign(step(u.fxDitherSkin.mul(a.sub(1).max(0).oneMinus()), bayer4()));
+    });
+    return shown;
+  })();
+}
+
+/** `rgb` toned `share` of the way to sepia, muting it */
+function sepia(rgb: THREE.Node<"vec3">, share: THREE.Node<"float">) {
+  const toned = vec3(
+    dot(rgb, vec3(0.393, 0.769, 0.189)),
+    dot(rgb, vec3(0.349, 0.686, 0.168)),
+    dot(rgb, vec3(0.272, 0.534, 0.131)),
+  );
+  return mix(rgb, toned, share);
+}
+
+/** A burning npc's flame light, whatever the light: red, then orange, then yellow at its hottest. `a` packs its share over `1` */
+function flameGlow(u: NpcUniforms, a: THREE.Node<"float">) {
+  return Fn(() => {
+    const glow = vec3(0).toVar();
+    If(u.fxKind.equal(burningKind), () => {
+      const share = a.sub(1).max(0);
+      const [red, orange, yellow] = burningConfig.colors.map((c) => vec3(...c));
+      const color = mix(mix(red, orange, smoothstep(0.2, 0.6, share)), yellow, smoothstep(0.6, 1, share));
+      glow.assign(sepia(color, float(burningConfig.sepia)).mul(share.mul(burningConfig.glow)));
+    });
+    return glow;
   })();
 }
 
@@ -535,6 +647,7 @@ const staticKind = npcFxKinds.indexOf("static");
 const noirKind = npcFxKinds.indexOf("noir");
 const ghostKind = npcFxKinds.indexOf("ghost");
 const shroudKind = npcFxKinds.indexOf("shroud");
+const burningKind = npcFxKinds.indexOf("burning");
 const decayKind = npcFxKinds.indexOf("decay");
 const nervesKind = npcFxKinds.indexOf("nerves");
 

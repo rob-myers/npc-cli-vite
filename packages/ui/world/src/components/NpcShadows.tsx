@@ -8,6 +8,7 @@ import { createXzQuad } from "../service/geometry";
 import { type Apertures, apertureNodes } from "../service/portal-aperture";
 import { selectAs, varyingAs } from "../service/tsl";
 import type { Npc } from "./npc";
+import { bodyCapsule, type Capsule } from "./npc-crawl";
 import { WorldContext } from "./world-context";
 
 export default function NpcShadows() {
@@ -25,7 +26,7 @@ export default function NpcShadows() {
         return state.chests.get(group);
       },
       onTick() {
-        const { xzoData, xzoAttr, geo, mesh } = state.shadow;
+        const { xzoData, xzoAttr, segData, segAttr, geo, mesh } = state.shadow;
 
         let [i, j] = [0, 0];
         const pocket = w.portals?.pocket;
@@ -36,14 +37,20 @@ export default function NpcShadows() {
           if (portalKey !== undefined) {
             const portal = w.portals.byKey.get(portalKey); // else shut on them: none
             const at = state.chestOf(npc)?.getWorldPosition(tmpChest) ?? npc.position; // e.g. lying ahead of it
-            if (portal !== undefined) state.pocket.xzoData.set([at.x, at.z, npc.widthScale, portal.index], j++ * 4);
+            if (portal !== undefined) {
+              state.pocket.segData.set([0, 0], j * 2);
+              state.pocket.xzoData.set([at.x, at.z, npc.widthScale, portal.index], j++ * 4);
+            }
             continue;
           }
           // held, under their chest: leant back from their holder, their hips are pressed against it. Pulled off a bed, under their body
           const chest = npc.anim.attack.pair?.role === "victim" ? state.chestOf(npc) : undefined;
           const at = npc.anim.bodyAt ?? chest?.getWorldPosition(tmpChest) ?? npc.position;
-          xzoData[i * 4] = at.x;
-          xzoData[i * 4 + 1] = at.z;
+          const body = bodyCapsule(npc, at, tmpCapsule);
+          xzoData[i * 4] = body.x;
+          xzoData[i * 4 + 1] = body.z;
+          segData[i * 2] = body.half;
+          segData[i * 2 + 1] = body.ry;
           // its size: a smaller npc casts a smaller one. Sat or lain, none, as the body no longer hides it
           xzoData[i * 4 + 2] = npc.isNotStanding() ? 0 : npc.widthScale;
           // a shadow goes where the npc casting it goes, faded room and all
@@ -53,9 +60,11 @@ export default function NpcShadows() {
         geo.instanceCount = i;
         mesh.visible = i > 0; // nobody to shade: no draw call at all
         xzoAttr.needsUpdate = true;
+        segAttr.needsUpdate = true;
         state.pocket.geo.instanceCount = j;
         state.pocket.mesh.visible = j > 0;
         state.pocket.xzoAttr.needsUpdate = j > 0;
+        state.pocket.segAttr.needsUpdate = j > 0;
       },
     }),
     { reset: { shadow: false } },
@@ -84,6 +93,7 @@ export default function NpcShadows() {
 }
 
 const tmpChest = new THREE.Vector3();
+const tmpCapsule: Capsule = { x: 0, z: 0, half: 0, ry: 0 };
 
 export type State = {
   /** Each npc mesh's chest bone, found once */
@@ -115,9 +125,14 @@ function createShadowResources(
   const xzoData = new Float32Array(MAX_NPCS * 4);
   const xzoAttr = new THREE.InstancedBufferAttribute(xzoData, 4);
   geo.setAttribute("shadowXZO", xzoAttr);
+  // per instance: half the capsule's straight length, and the facing it lies along
+  const segData = new Float32Array(MAX_NPCS * 2);
+  const segAttr = new THREE.InstancedBufferAttribute(segData, 2);
+  geo.setAttribute("shadowSeg", segAttr);
   geo.instanceCount = 0;
 
   const xzo = attribute<"vec4">("shadowXZO", "vec4");
+  const seg = attribute<"vec2">("shadowSeg", "vec2");
 
   const mat = new THREE.MeshBasicNodeMaterial({
     name: "npc-shadows",
@@ -143,7 +158,7 @@ function createShadowResources(
   mesh.frustumCulled = false;
   mesh.renderOrder = renderOrder;
 
-  return { geo, mat, mesh, xzoData, xzoAttr, xzo, objectPick, fold };
+  return { geo, mat, mesh, xzoData, xzoAttr, segData, segAttr, xzo, seg, objectPick, fold };
 }
 
 /** Metres off the floor: above a dropped point decor's top (0.01), which it darkens, and below the rings (0.02) */
@@ -156,12 +171,11 @@ const shadowY = 0.015;
  * rather than something settled once with the geometry
  */
 function shadowNodes(shadow: ReturnType<typeof createShadowResources>, fade: THREE.Node<"float">) {
-  const { xzo, objectPick, fold } = shadow;
-  const scale = xzo.z;
-  const worldPos = vec4(positionLocal.x.mul(scale).add(xzo.x), shadowY, positionLocal.z.mul(scale).add(xzo.y), 1.0);
+  const { objectPick, fold } = shadow;
+  const { world, dist: distToCenter } = shadowCapsule(shadow);
+  const worldPos = vec4(world, 1.0);
 
-  // plain circle, solid out to (radius - edgeSoftness) then a thin fade
-  const distToCenter = vec2(positionLocal.x, positionLocal.z).length();
+  // a circle stood, a capsule crawling: solid out to (radius - edgeSoftness) then a thin fade
   const edgeSoftness = npcShadowRadius * 0.2;
   const baseAlpha = float(1)
     .sub(distToCenter.sub(npcShadowRadius - edgeSoftness).div(edgeSoftness))
@@ -173,6 +187,21 @@ function shadowNodes(shadow: ReturnType<typeof createShadowResources>, fade: THR
     vertexNode: cameraProjectionMatrix.mul(cameraViewMatrix.mul(worldPos)),
     colorNode: vec4(0, 0, 0, alpha.mul(fold).mul(fade)),
   };
+}
+
+/**
+ * A shadow's quad stretched along its capsule, `world` on the floor, and `dist` from its straight part, unscaled.
+ * A capsule of no length is a circle
+ */
+function shadowCapsule({ xzo, seg }: ReturnType<typeof createShadowResources>) {
+  const [scale, half] = [xzo.z, seg.x];
+  const lx = positionLocal.x.mul(scale).add(positionLocal.x.sign().mul(half));
+  const lz = positionLocal.z.mul(scale);
+  const [sin, cos] = [seg.y.sin(), seg.y.cos()];
+  // its length lies behind their facing
+  const world = vec3(xzo.x.add(lx.mul(sin)).sub(lz.mul(cos)), shadowY, xzo.y.add(lx.mul(cos)).add(lz.mul(sin)));
+  const dist = vec2(lx.abs().sub(half).max(0), lz).length().div(scale);
+  return { world, dist };
 }
 
 /**
@@ -191,7 +220,7 @@ function pocketNodes(
   view: { fadeRoomsFx: { getVisiblity(slot: THREE.Node<"float">): THREE.Node<"float"> } },
 ) {
   const { xzo } = shadow;
-  const world = vec3(positionLocal.x.mul(xzo.z).add(xzo.x), shadowY, positionLocal.z.mul(xzo.z).add(xzo.y));
+  const { world } = shadowCapsule(shadow);
   const aperture = apertureNodes(
     ap,
     varyingAs<"float">(xzo.w, "vPocketShadowSlot"),

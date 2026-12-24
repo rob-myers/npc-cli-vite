@@ -323,7 +323,7 @@ export function WorldMenu() {
         return w.debug?.doPointsShown ?? false;
       case "rays":
         return w.debug?.raysShown ?? false;
-      case "falls":
+      case "low npcs":
         return w.debug?.falls?.shown ?? false;
       case "suppress lazy":
         return w.npc?.lazyClipsSuppressed ?? false;
@@ -344,13 +344,7 @@ export function WorldMenu() {
 
   const onDebugToggle = (item: string) => {
     if (item.startsWith(hudDebugPrefix)) {
-      const key = item.slice(hudDebugPrefix.length);
-      const shown = w.debug.hudDebugShown;
-      const next = shown.includes(key) ? shown.filter((k) => k !== key) : [...shown, key];
-      w.debug.set({ hudDebugShown: next });
-      if (key === "phaser" && next.includes(key) === false) w.debug.set({ forceShot: "hit" }); // hidden, back to hitting
-      store.patch({ hudDebugShown: next, forceShot: w.debug.forceShot });
-      w.hud?.update();
+      w.debug.toggleHudDebug(item.slice(hudDebugPrefix.length));
       state.update();
       return;
     }
@@ -473,7 +467,7 @@ export function WorldMenu() {
         w.npc?.suppressLazyClips(!w.npc.lazyClipsSuppressed);
         state.update();
         break;
-      case "falls":
+      case "low npcs":
         w.debug?.falls?.toggle();
         state.update();
         break;
@@ -1756,10 +1750,12 @@ const debugGroups = {
     { key: "lit", value: "lit npcs" },
     { key: "outline", value: "npc outline" },
   ],
-  overlay: ["colliders", "decor points", "door normals", "falls", "navmesh", "rays", "room outlines"].map((value) => ({
-    key: value,
-    value,
-  })),
+  overlay: ["colliders", "decor points", "door normals", "low npcs", "navmesh", "rays", "room outlines"].map(
+    (value) => ({
+      key: value,
+      value,
+    }),
+  ),
   hud: [
     { key: "bar", value: "hud bar", section: "layout" },
     { key: "left", value: "hud left", section: "layout" },

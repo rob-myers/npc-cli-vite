@@ -1508,7 +1508,7 @@ export function play({ api, w }: JshCli.RunArg) {
  * `aim` raises their phaser and aims once. `talk_left` gestures with the left arm, beside a right arm's pose.
  * `shake` is a one-off "no" of the head.
  * A clip's own name shows it whole, releasing one in pain or pacified. A crouch, `crouch_half` or `crouch_cover`, is
- * kept, moving too, until another clip is shown.
+ * kept, moving too, until another clip is shown. `crawl` takes them down on their belly, another pose back up first.
  * `head` turns their head alone to an npc or point once, their body left as it is, until a bare `pose` lets it go.
  * Several npcs are posed alike, skipping any who do not exist
  * ```sh
@@ -1518,6 +1518,7 @@ export function play({ api, w }: JshCli.RunArg) {
  * pose rob as:talk_left at:npc-0
  * pose rob as:shake
  * pose rob as:crouch_cover
+ * pose rob as:crawl
  * pose npc-0 as:breathe
  * pose rob head:npc-0
  * pose rob head:[3,0,4]
@@ -1606,6 +1607,7 @@ const heads = new Map<string, () => void>();
 /** `pose … as:`: a shake, their phaser aimed once, a clip shown whole, else an upper-body pose held — see `poseUpper` */
 async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshCli.Npc, as: string, at?: string) {
   if (as === "shake") return npc.anim.shakeHead(); // over any pose
+  if (as === "crawl") return npc.anim.setCrawlPending(true); // as a long `c`, else a shake of the head
   if (as === "aim") {
     needGun(w, npc.key);
     return aimOne({ api, w }, npc.key, { at }, false);

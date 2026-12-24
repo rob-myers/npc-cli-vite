@@ -16,6 +16,7 @@ doors' sounds, the Audio pane's desk, and the jsh commands that play them in the
 | `ui/audio/src/items.ts` | items put down and taken up |
 | `ui/audio/src/body.ts` | a body falling dead, and a foot coming down on one |
 | `ui/audio/src/scp.ts` | the SCPs' held voices: scp-017 and scp-035's host near, their attacks, scp-106's portals, and falling into one |
+| `ui/audio/src/fire.ts` | fire: someone burning, scp-457 setting them alight, and their screams |
 | `ui/audio/src/Audio.tsx` | the desk: a strip per channel, the help tour, the node graph |
 | `ui/audio/src/graph-data.ts` | the node graph's layout. Keep it in step with the engine |
 | `cli/src/jsh/world/audio.ts` | jsh `sounds` and `sfx`, and reading the player's footfalls |
@@ -187,6 +188,12 @@ A wounded npc within `woundHearMetres` (6m) of the player, the player too, breat
 meta), each its own length, rate and wait, quicker just after the wound, settling over `woundSettleSecs`, and whilst
 they move. The first comes as soon as the breaths load. Healed, dead or paused, it fades.
 
+A victim held in any attack (`pair.role` `victim`) cries out: the held voice `held` (`syncHeld` in jsh `sounds`,
+`heldVoice`). A gasp first, then screams or groans at random, each with a pause after (`gaspM/F`, `screamM/F`,
+`groanM/F`), muffled in a helmet. Robots, SCPs and the burning are skipped. It carries to `scpCarryMetres`.
+One clawing at themselves (`infected_claw`, e.g. scp-610's infected staggering) whimpers instead: `whimper`,
+gasps and groans pitched up into whines, quieter.
+
 Their gasp, grunts, groan, waking and breaths have traits, given as words in `kind` (`painKindOf` in jsh `sounds`, `traitsOf`), by who they are (`jsh/world/lib/skins.ts`, shared with `trauma`):
 
 - `female`: by their skin's `voice` meta.
@@ -218,20 +225,33 @@ On the `world` bus (`scp.ts`), synthesised, bar scp-096's sobs and screams and t
 | `doctor` | scp-049 heard | thinking aloud, a recorded "hmm" or "ahh" (`ponder`), slowed a little to sound older, and walking, its leather creaking in bursts |
 | `ghoul` | a 049-2 heard (`pick` 0 for 2a, 1 for 2b) | deep, slow groans at odd times, more often moving. 2a's higher, with a twitchy rattle; 2b's lower |
 | `sobs` | scp-096 heard, calm | a recorded sob every few seconds (`sob`), the first within a second of it being heard, more often moving, pitched down a little and muffled, as behind its hands, with a dark echo (`echoOf`). It fetches the scream and tear banks too, before it rages |
+| `flesh` | scp-610 heard | ragged breathing without pause: each breath a man's (`breathM`) slowed to about three quarters, the next as it ends, through a soft-clipping drive for grit, a gentle low-pass and a compressor, so no breath stands out. Quicker moving. One it infected, wearing its clips, breathes so too, quieter (`pick` 1, `wornPick`) |
 | `wail` | scp-096 raging, wearing `scp_096_rage` | a recorded scream (`scream`) as it starts, then again and again as it sprints, on a timer of its own, so it screams once the screams load |
 | `engulf` | scp-017 posed `attack_engulf` | a rush building as it leaps, a swallow as it lands, their struggle muffled until it darkens solid, a low closing as it shrinks back |
 | `claw` | a 049-2 posed `attack_claw` (`pick` as `ghoul`'s) | a scream pitched down as it rears (a synthesised roar until the screams load), a sharp swipe, and each hand landing in a heavy thud and a tear (`tear`), the left just after the right |
 | `maul` | scp-096 posed `attack_maul` | a scream pitched down as it seizes them, a flurry of blows, each a thud and a tear, and a last heavy tear as it drags them down |
 | `slash` | scp-106 posed `attack_slash` | a slow, low swipe, then a heavy thud and a tear as its hand lands |
 | `haul` | scp-106 posed `attack_haul_grab` (`pick` 0), then `attack_haul` (`pick` 1, `level` through its looped stride) | a soft thump and cloth gripped as it takes hold, then a body scraping over the floor, tugged as each stride comes round |
+| `ignite` | scp-457 posed `scp_457_grab` (`fire.ts`) | a hiss rising as it reaches, a whoomph as the flame catches at 0.35 s, then a roaring flare settling, crackling |
 | `portal` | each portal within `scpHearMetres`, whilst open (`syncPortals`, `level` how open) | a swell as it opens, a faint low hum and murk whilst open, and as it shuts a rush drawn in, then a dull thud as it closes |
 
 `fallIn` is a one-shot on `npc-pocketed`: a rush dropping away, and a distant thud.
 
 - **Heard.** Each fades with the square of its distance from the player, gone by `scpHearMetres` (8 m). A loud one carries, fading evenly to `scpCarryMetres` (10 m): scp-096's screams (`wail`), its maul, and portals.
 - **Level.** The idle voices' `level` is their speed over `scpFullSpeed` (1.5 m/s). The engulf's is how far through its clip, read off the mixer, so the sound follows the clip whatever stops it.
-- **Its moments** are seconds into `attack_engulf`, `attack_claw`, `attack_maul` and `attack_slash`, copied from `engulfConfig`, `clawConfig`, `maulConfig` and `slashConfig` in `jsh/world/scp`, as audio never imports jsh. A portal's shut is `portalConfig.closeSecs`. Change them together.
-- **The desk.** The world strip has a button for each: **scp-017**, **scp-035**, **scp-049**, **049-2a**, **049-2b**, **scp-096** and **wail** hold a while, shift moving. **engulf**, **claw**, **maul** and **slash** play their attacks through, **haul** grips then drags, and **portal** opens, stays open, then shuts. **fall in** is with the other one-shots.
+- **Its moments** are seconds into `attack_engulf`, `attack_claw`, `attack_maul` and `attack_slash`, copied from `engulfConfig`, `clawConfig`, `maulConfig` and `slashConfig` in `jsh/world/scp`, as audio never imports jsh. `scp_457_grab`'s are read off its clip (`ignite` in `fire.ts`). A portal's shut is `portalConfig.closeSecs`. Change them together.
+- **The desk.** The world strip has a button for each: **scp-017**, **scp-035**, **scp-049**, **049-2a**, **049-2b**, **scp-096**, **wail** and **scp-610** hold a while, shift moving. **engulf**, **claw**, **maul**, **slash** and **ignite** play their attacks through, **haul** grips then drags, and **portal** opens, stays open, then shuts. **fire** climbs, blazes, then dies down, **burning** and **burning f** scream, **held** and **held f** cry out, and **clawing** and **clawing f** whimper. **fall in** is with the other one-shots.
+
+## Fire
+
+On the `world` bus (`fire.ts`), held per npc by jsh `sounds` (`syncBurning`), for the player and the npcs whose feet it reads.
+
+| key (held) | when | sound |
+| --- | --- | --- |
+| `fire` | the `burning` effect (`npc.fx`), `level` its flame: `amount` up to 1, then `2 - amount` as it dies down. scp-457's is always 1 | a low roaring rumble wavering, a roar fluttering faster as it climbs, and crackling from a looped buffer of clicks and pops (`cracklesOf`), a second loop filling in denser. A louder pop now and then, more often ablaze |
+| `burnScream` | alive and burning, from the moment it catches, bar one whose skin burns, e.g. scp-457 | a recorded human scream of pain in their voice (`screamM`, `screamF`, `pick` 1 a woman's, by `painKindOf`), near its own pitch, then a gasp (`gaspM`, `gaspF`), again and again. Muffled in a helmet as the wounded's (`throughVisor`). A robot never screams |
+
+- **Heard.** The fire fades with the square of its distance, gone by `fireHearMetres` (8 m). A corpse still burning crackles until its flame is out. The screams carry, fading evenly to `scpCarryMetres`.
 
 ## Psi
 
