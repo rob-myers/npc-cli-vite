@@ -991,6 +991,7 @@ export class NpcAnimation {
    * `snap`: at once, e.g. as restored
    */
   requestCrouch(level: CrouchLevel, snap = false) {
+    if (level < 2) this.abortCrawlDown(); // going down, they rise again into what is asked
     if (level === 0) this.setCrawlPending(false); // standing up ends any crawl, rising first
     if (this.crawling === true) return; // flat, a crouch asked of them is ignored: they rise by `setCrawl` alone
     if (level === 0 && woundCrouches(this)) level = 1; // they stay crouched
@@ -1076,6 +1077,7 @@ export class NpcAnimation {
     const { crawl } = this;
     if (on === false) {
       crawl.pending = false;
+      this.abortCrawlDown(); // going down, they rise again
       if (this.crawling === true) this.setCrawl(false); // a clip under way plays out
       return;
     }
@@ -1534,9 +1536,10 @@ export class NpcAnimation {
     this.w.r3f?.invalidate();
   }
 
-  /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
   /** Down on their belly at once, pending, e.g. restored: no clip leads there */
   snapCrawl() {
+    // dead or hurt, held in that clip: crawling only to walkers, never posed live
+    if (this.dead === true || this.hurt !== null) return void (this.idleClip = this.npc.clips.crawl_low);
     if (this.crouchLevel !== 2) this.requestCrouch(2, true);
     if (this.crouchLevel !== 2) return; // e.g. at a doable
     this.crawl.pending = true;
@@ -1545,6 +1548,7 @@ export class NpcAnimation {
     this.setPose(this.restKey, { fade: 0, force: true });
   }
 
+  /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
   snapStill() {
     this.setPose(clipKeyOf(this.idleClip), { fade: 0, force: true });
     if (this.stance.held === true) letGo(this.stance);

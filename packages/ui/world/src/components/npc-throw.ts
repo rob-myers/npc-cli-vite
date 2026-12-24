@@ -97,7 +97,7 @@ function fallFrom(victim: Npc, dir: Geom.VectJson, gap: number, walkTo: WalkTo) 
 /**
  * `p.by` walks up beside `p.victim` and shoves or pulls them off their seat, falling as a deck does (`outcome`), up again at once.
  * Else it pulls them off, and they fade to stand before it, facing it. Whether it did: else they got up first, `still` false.
- * `onStand` is told where they will stand as soon as it is known: as they start to get up, else as its pull ends
+ * `onStand` is told where they will stand once it has let go of `p.by`, which it may then move: as they start to get up, else as its pull ends
  */
 export async function throwOff(
   w: UseStateRef<WorldState>,
@@ -126,6 +126,10 @@ export async function throwOff(
   if (w.e.isPsiRaised(by.key)) w.e.setPsi(false, by.key);
   const toThem = unit({ x: victim.position.x - stand.x, y: victim.position.z - stand.y });
   const [faded, pulled] = [p.kind === "fade", p.kind === "pull"];
+  /** Told once it has let go of `by`, so whatever `onStand` starts never moves `by` alongside it */
+  let letGo = () => {};
+  const free = new Promise<void>((resolve) => (letGo = resolve));
+  const tell = onStand === undefined ? undefined : (at: Geom.VectJson) => void free.then(() => onStand(at));
   /** Thrown, their fall from its shove on. Else their fade */
   let done = null as null | Promise<void>;
   try {
@@ -140,13 +144,13 @@ export async function throwOff(
       fadeAt !== null
         ? victim.fadeSpawn({ at: fadeAt, angle: Math.atan2(fadeAt.x - stand.x, fadeAt.y - stand.y) })
         : p.fall !== null
-          ? throwDown(w, victim, p.dir, p.fall, outcome, onStand)
+          ? throwDown(w, victim, p.dir, p.fall, outcome, tell)
           : null;
     // its hands follow them as they go, then it recovers. Stepping clear, its shadow and ring follow its body
     const follow = pulled ? () => bodyOver(by, (by.anim.bodyAt ??= new THREE.Vector3())) : undefined;
     await untilClipAt(w, by, clip, by.clips[clip].duration, signal, follow).catch(() => {});
     by.anim.bodyAt = null;
-    if (fadeAt !== null) onStand?.(fadeAt); // whilst they fade in
+    if (fadeAt !== null) tell?.(fadeAt); // whilst they fade in
     if (pulled) {
       // where its clip stepped it, at once, from where it took hold facing them: so nothing moves as its rest takes over
       const at = steppedTo(stand, toThem, throwConfig.pullStep);
@@ -164,6 +168,7 @@ export async function throwOff(
     }
   } finally {
     unpin(w, by); // the glide pins it
+    letGo();
   }
   await done;
   return true;

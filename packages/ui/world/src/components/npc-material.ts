@@ -470,13 +470,13 @@ function fxMapped(
         );
       })
       .ElseIf(unbaked(u, fxReady), () => {
-        out.assign(vec4(rgb, 0)); // hidden till its map is baked: never seen without its effect
+        out.assign(vec4(rgb, 0)); // hidden till its map is baked, so never seen without it unless its bake failed
       });
     return out;
   })();
 }
 
-/** Whether their effect is one baked by `NpcFxMaps`, not yet baked */
+/** Whether their effect is one baked by `NpcFxMaps`, not yet baked: `0`, where a failed bake is `-1` */
 function unbaked(u: NpcUniforms, fxReady: NpcShared["fxReady"]) {
   return u.fxKind
     .equal(decayKind)

@@ -49,6 +49,7 @@ import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijectio
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import { clipKeyOf, NpcAnimation } from "./npc-animation";
+import { endCrawl } from "./npc-crawl";
 import { isFxMapKind } from "./npc-fx-maps";
 import { type NpcUniforms, setOverlayBackfaces } from "./npc-material";
 
@@ -547,10 +548,7 @@ export class Npc {
         facing,
       });
       this.anim.faceAhead(); // unseen, else the follow swings round after their head
-      // a teleport ends any crawl, e.g. onto a bed: they never crawl again on leaving it
-      const { crawl } = this.anim;
-      if (crawl.lowered != null) this.setCrowdless(crawl.lowered.wasCrowdless);
-      [crawl.pending, crawl.transition, crawl.lowered] = [false, null, null];
+      endCrawl(this); // a teleport ends any crawl, e.g. onto a bed: they never crawl again on leaving it
       if (this.agent !== null) this.agent.speedScale = 1;
 
       if (!blink) {

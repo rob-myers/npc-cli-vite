@@ -264,16 +264,20 @@ const verbs: Record<string, Verb> = {
     if (kind !== "ghost" && kind !== "phantom") throw Error("expected as:ghost or as:phantom");
     const { w } = ctx.ct;
     const npc = w.npc.get(ctx.npcKey);
-    /** Their own look, given back once killed */
-    const own = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
+    /** Their own look and crowd, given back once killed */
+    const own = {
+      fx: npcFxKinds[npc.fxKind?.value ?? 0] ?? "none",
+      amount: npc.fxAmount.value,
+      crowdless: npc.crowdless,
+    };
     npc.setFx("ghost");
-    npc.setCrowdless(kind === "phantom");
+    npc.setCrowdless(own.crowdless || kind === "phantom");
     try {
       await ctx.task.until(() => false);
     } finally {
       if (w.n[npc.key] === npc) {
-        npc.setFx(own);
-        npc.setCrowdless(false);
+        npc.setFx(own.fx, own.amount);
+        npc.setCrowdless(own.crowdless);
       }
     }
   },

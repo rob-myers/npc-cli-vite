@@ -205,6 +205,14 @@ export function measureDipped(anim: NpcAnimation, was: number) {
   if (body !== null) crawl.body = body;
 }
 
+/** Their crawl ended at once, e.g. teleported: head raised, body let go, nothing pending */
+export function endCrawl(npc: Npc) {
+  raiseHead(npc);
+  releaseCrawlBody(npc);
+  const { crawl } = npc.anim;
+  [crawl.pending, crawl.transition] = [false, null];
+}
+
 /** Their head up again, back in the crowd unless they were out of it already */
 function raiseHead(npc: Npc) {
   const { lowered } = npc.anim.crawl;
