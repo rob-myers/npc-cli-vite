@@ -341,6 +341,10 @@ export class NpcAnimation {
   overBody = newOverBody();
   /** Seconds into a shake of the head, else `null` — see `shakeHead` */
   headShake = null as null | number;
+  /** Radians their head tips back over its pose this tick, renewed each tick by whoever holds them, e.g. `reachShoulders` */
+  headTilt = 0;
+  /** Whether it tipped back last tick: one more tick at none puts it back */
+  headTilted = false;
   /** Leans added over any pose: a stoop under a lintel, a leaning skin drawn up — see `tickLean` */
   lean = newLean();
   /** Whilst they speak: seconds left, seconds in, how far the head's motion is eased in, and whether `talk_left` is ours */
@@ -2057,13 +2061,21 @@ export class NpcAnimation {
     const { talking } = this;
     const was = easeHeadDip(this, delta); // a crawler's lowered head
     const dipping = was > 0 || this.crawl.dip > 0; // a last tick at none puts the head back
-    if ((this.headShake === null && talking.secs === 0 && talking.weight === 0 && !dipping) || entry === null) return;
+    const tilt = this.headTilt ?? 0; // undefined on an npc from before hmr
+    const tilting = tilt !== 0 || this.headTilted === true;
+    if (
+      (this.headShake === null && talking.secs === 0 && talking.weight === 0 && !dipping && !tilting) ||
+      entry === null
+    )
+      return;
     // only if `tickUpper` has not, else this would undo its look e.g. a lain one
     if (posed === false) this.headToPose(entry);
     const { bone } = entry;
     this.turnHeadShake(bone.quaternion, delta);
     this.turnHeadTalk(bone.quaternion, delta);
     dipHead(this, bone.quaternion);
+    if (tilt !== 0) bone.quaternion.multiply(tmpQuat.setFromAxisAngle(talkAxis, -tilt));
+    [this.headTilted, this.headTilt] = [tilt !== 0, 0];
     entry.written.copy(bone.quaternion);
     if (dipping) measureDipped(this, was);
   }
@@ -2471,6 +2483,11 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_yank",
   "attack_yank_low",
   "attack_yank_up",
+  "attack_yank_shoulders",
+  "attack_yank_shoulders_side",
+  "attack_yank_shoulders_side_mirror",
+  "attack_pulled_resist_victim",
+  "attack_pulled_resist_mirror_victim",
   "sit_spring_off",
   "sit_spring_up",
   "sit_knock_back",

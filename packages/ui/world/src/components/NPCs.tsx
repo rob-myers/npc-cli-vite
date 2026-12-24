@@ -66,7 +66,7 @@ import { isDoorAreaId } from "../worker/nav-util";
 import type { PhysicsBijection } from "../worker/physics.store";
 import { MemoNpcInstance } from "./NpcInstance";
 import { Npc, type NpcInit } from "./npc";
-import { clipKeyOf, type Death, emptyAnimationClip, gaitClipKeys, type HitOutcome, postureOf } from "./npc-animation";
+import { clipKeyOf, type Death, emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
 import { hasArrived, isTargetOccupied } from "./npc-arrive";
 import { tickCrawlMode } from "./npc-crawl";
 import { flinch } from "./npc-flinch";

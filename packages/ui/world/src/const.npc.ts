@@ -268,6 +268,9 @@ export const fromAnimationClipKey = {
   attack_slash: true,
   attack_yank: true,
   attack_yank_low: true,
+  attack_yank_shoulders: true,
+  attack_yank_shoulders_side: true,
+  attack_yank_shoulders_side_mirror: true,
   attack_yank_up: true,
   attack_pulled_off_victim: true,
   attack_pulled_off_right_victim: true,
@@ -278,6 +281,8 @@ export const fromAnimationClipKey = {
   attack_pulled_off_slip_victim: true,
   attack_pulled_off_slip_right_victim: true,
   attack_pulled_off_end_victim: true,
+  attack_pulled_resist_mirror_victim: true,
+  attack_pulled_resist_victim: true,
   attack_touch: true,
   attack_touch_left: true,
   attack_touch_low: true,
@@ -511,6 +516,8 @@ export const fromAnimationClipKey = {
 
 /** Clips made at load by mirroring another (`mirrorClip`), so not in the glTF: each by the clip it mirrors */
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
+  attack_pulled_resist_mirror_victim: "attack_pulled_resist_victim",
+  attack_yank_shoulders_side_mirror: "attack_yank_shoulders_side",
   attack_brace_right_victim: "attack_brace_left_victim",
   attack_grab_turn_mirror: "attack_grab_turn",
   attack_grab_turn_mirror_victim: "attack_grab_turn_victim",
@@ -1295,6 +1302,45 @@ export const pullConfig = {
 } as const;
 
 /** An attacker's hands on another's arm or ankles, e.g. pulling them off a bed — see `tickGrasp` */
+/** Pulling someone sat off their seat by both shoulders — see `npc-pull.ts` */
+export const shoulderConfig = {
+  /** Degrees off their facing within which it pulls from in front, or from behind */
+  frontDeg: 45,
+  /** Degrees off side-on within which it pulls from the side: elsewhere it is unproven, so not tried */
+  sideDeg: 20,
+  /** Share of an upper arm below its top that each hand holds */
+  downShare: 0.22,
+  /** Share of its arm's length its hands keep in hand when it chooses where to stand */
+  reachSlack: 0.08,
+  /** Metres more its clip's lean reaches at the hold, from in front or behind, and its far hand from the side */
+  leanReach: { front: 0.05, side: 0.2 },
+  /** From the side, metres out, ahead and up its far elbow leans, so that forearm passes in front of their chest */
+  farElbow: { out: 0.3, ahead: 0.15, up: 0.05 },
+  /** Metres at least between its head and theirs */
+  headGap: 0.24,
+  /** Metres at most it stands from their shoulders, and the step it searches by */
+  standMax: 1.2,
+  standStep: 0.02,
+  /** Metres at most it steps off the navmesh to reach them */
+  offMesh: 0.3,
+  /** From the side, degrees it faces past them, its chest turned back by its clip */
+  sideFaceDeg: 27,
+  /** From the side, metres it stands towards their front, so its far arm crosses in front of their chest */
+  sideShift: 0.32,
+  /** From the side, metres forward of their far shoulder's middle its far hand holds, scaled with them */
+  farFront: 0.07,
+  /** From the side, share of their far upper arm below its top its far hand holds: lower, so that forearm misses their chin */
+  farDown: 0.55,
+  /** From the side, radians their head tips back whilst held, so its far forearm misses their jaw */
+  headTilt: 0.35,
+  /**
+   * From the side, metres they slide off their seat still sat, forward with it beside them, else `slide` towards it.
+   * Then metres past where it stood it draws them as they stand. Seconds each takes, as its clip does from its hold.
+   * With their seat's outline known, they slide till `slideClear` past its edge, scaled with them, its seconds stretched to suit
+   */
+  side: { forward: 0.3, slide: 0.35, past: 0.1, secs: [0.25, 0.3], slideClear: 0.15 },
+} as const;
+
 export const graspConfig = {
   /** Seconds its hands take to reach them, and let go */
   secs: 0.3,
@@ -1398,6 +1444,9 @@ export const fadeSecs: Record<
   attack_slash: {},
   attack_yank: {},
   attack_yank_low: {},
+  attack_yank_shoulders: {},
+  attack_yank_shoulders_side: {},
+  attack_yank_shoulders_side_mirror: {},
   attack_yank_up: {},
   attack_pulled_off_victim: {},
   attack_pulled_off_right_victim: {},
@@ -1408,6 +1457,8 @@ export const fadeSecs: Record<
   attack_pulled_off_slip_victim: {},
   attack_pulled_off_slip_right_victim: {},
   attack_pulled_off_end_victim: {},
+  attack_pulled_resist_mirror_victim: {},
+  attack_pulled_resist_victim: {},
   attack_touch: {},
   attack_touch_left: {},
   attack_touch_low: {},
