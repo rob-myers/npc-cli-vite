@@ -273,6 +273,10 @@ export const fromAnimationClipKey = {
   attack_yank_shoulders_side_mirror: true,
   attack_yank_up: true,
   attack_pull_for_seated_fade: true,
+  attack_throw_back: true,
+  attack_throw_side: true,
+  attack_throw_side_mirror: true,
+  attack_pull_seated_back: true,
   attack_pull_for_seated_fade_mirror: true,
   attack_pulled_off_victim: true,
   attack_pulled_off_right_victim: true,
@@ -523,6 +527,7 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   attack_pulled_resist_mirror_victim: "attack_pulled_resist_victim",
   attack_yank_shoulders_side_mirror: "attack_yank_shoulders_side",
   attack_pull_for_seated_fade_mirror: "attack_pull_for_seated_fade",
+  attack_throw_side_mirror: "attack_throw_side",
   attack_brace_right_victim: "attack_brace_left_victim",
   attack_grab_turn_mirror: "attack_grab_turn",
   attack_grab_turn_mirror_victim: "attack_grab_turn_victim",
@@ -1357,19 +1362,25 @@ export const shoulderConfig = {
 
 /** Sat with no proven hold, thrown off their seat, else pulled and faded off it — see `npc-throw`. Metres at usual size */
 export const throwConfig = {
-  /** Its clips, by the way they go off: thrown off their back or a side, else pulled to its left or right */
+  /** Its clips: shoved off their back or a side (their right shoulder, else the mirror), pulled off their back, or faded */
   clips: {
-    back: "attack_yank",
-    side: "attack_yank",
-    pull: "attack_pull_for_seated_fade",
-    pullRight: "attack_pull_for_seated_fade_mirror",
+    shove: { back: "attack_throw_back", side: "attack_throw_side", sideMirror: "attack_throw_side_mirror" },
+    pull: "attack_pull_seated_back",
+    /** Pulled to its left as they fade, else its mirror to its right */
+    fade: "attack_pull_for_seated_fade",
+    fadeRight: "attack_pull_for_seated_fade_mirror",
   },
   /** Seconds into its clip they are thrown, or fade */
-  throwAt: 0.4,
+  throwAt: 0.35,
   pullAt: 0.55,
-  /** Where it stands from their centre: along the way they fall, and aside, clear of where they land */
-  ahead: 0.45,
-  aside: 0.75,
+  /** Metres it stands from their centre as its clip was keyed, shoving opposite the way they fall: before them, else beside them */
+  throwGap: { back: 0.82, side: 0.98 },
+  /** Metres it stands behind them pulling, as its clip was keyed */
+  pullGap: 0.82,
+  /** Metres its pull's clip steps it clear of where they land, in its own frame: to its right, and back. Radians it turns, to its left */
+  pullStep: { x: 0.68, z: 0, turn: Math.PI / 3 },
+  /** Metres a pull's stand may be off where its clip was keyed, so its hands meet them */
+  pullSlack: 0.05,
   /** Metres its pull's hands reach ahead, and from their centre to their near side: front-on, and side-on at the shoulder */
   pullReach: 0.72,
   pullBody: { front: 0.1, side: 0.28 },
@@ -1491,6 +1502,10 @@ export const fadeSecs: Record<
   attack_yank_shoulders_side_mirror: {},
   attack_yank_up: {},
   attack_pull_for_seated_fade: {},
+  attack_throw_back: {},
+  attack_throw_side: {},
+  attack_throw_side_mirror: {},
+  attack_pull_seated_back: {},
   attack_pull_for_seated_fade_mirror: {},
   attack_pulled_off_victim: {},
   attack_pulled_off_right_victim: {},

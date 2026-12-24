@@ -14,7 +14,7 @@ import type { HitImpact, NpcAnimation } from "./npc-animation";
 import { reachShoulders, type ShoulderHold, shoulderHoldOf, standForShoulders } from "./npc-pull";
 import { approach, canBeShoved, glide, stumble, stumbleWay, unpin } from "./npc-shove";
 import { pushSlump } from "./npc-slump";
-import { planThrow, throwOff } from "./npc-throw";
+import { planFade, planPull as planPullOff, planShove, throwOff } from "./npc-throw";
 import type { State as WorldState } from "./World";
 
 /** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
@@ -119,9 +119,10 @@ export async function pullOff(
   const still = () => (doable === null ? canBeShoved(victim) : w.npc.npcToDoable[victim.key] === doable);
   const p = await planPull(w, by, victim, doable, { smooth, by: pullBy });
   if (p === null) {
-    // no hold proven clear of them: thrown off their seat, else pulled and faded off it
-    const thrown = planThrow(by, victim, (at) => walkTo(w, by, victim, at));
-    if (thrown === null) throw Error(`${by.key}: cannot pull ${victim.key} off their seat from here`);
+    // sat with no hold proven clear of them, thrown off their seat, else pulled and faded
+    const to = (at: Geom.VectJson) => walkTo(w, by, victim, at);
+    const thrown = planPullOff(w, by, victim, to) ?? planFade(by, victim, to);
+    if (thrown === null) throw Error(`${by.key}: cannot pull ${victim.key} from here`);
     return throwOff(w, thrown, still, signal, onStand);
   }
   if (!(await takeHold(w, p, still, signal))) return false;
@@ -190,6 +191,23 @@ export async function overhangs(
   const [lo, hi] = pullConfig.lowSpan.map((y) => y * by.heightScale);
   const cast = await w.e.raycast(from, to).catch(() => null);
   return cast?.obstacles.some((o) => o.bottom > above && o.bottom < hi && o.top > lo) ?? false;
+}
+
+/**
+ * `by` shoves `victim` off `doable`, standing opposite the way they fall, where they have room: decked and up again at once,
+ * else with `kill` dead. Whether it did: else they got up first. Where they have no room to fall, it throws
+ */
+export async function shoveOff(
+  w: UseStateRef<WorldState>,
+  by: Npc,
+  victim: Npc,
+  doable: string,
+  { kill = false, signal }: { kill?: boolean; signal?: AbortSignal } = {},
+) {
+  const still = () => w.npc.npcToDoable[victim.key] === doable;
+  const thrown = planShove(by, victim, (at) => walkTo(w, by, victim, at));
+  if (thrown === null) throw Error(`${by.key}: cannot push ${victim.key} off their seat from here`);
+  return throwOff(w, thrown, still, signal, undefined, kill ? "kill" : "decked");
 }
 
 /**
@@ -502,7 +520,7 @@ function labelOver(npc: Npc, at: THREE.Vector3 | null) {
 }
 
 /** Where `npc`'s body is over the floor: their hips, as low as their lower sole if below their origin */
-function bodyOver(npc: Npc, out: THREE.Vector3) {
+export function bodyOver(npc: Npc, out: THREE.Vector3) {
   if (handOf(npc, "hips", out, 0.5) === null) return out.copy(npc.position);
   const feet = [handOf(npc, "leftfoot", tmpGrasp), handOf(npc, "rightfoot", tmpHand)];
   return out.setY(Math.min(npc.position.y, ...feet.map((f) => f?.y ?? Infinity)));
