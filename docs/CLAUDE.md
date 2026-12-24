@@ -5,7 +5,8 @@
 - **Never stage** (`git add`) unless asked. Once asked to stage a change, restage its files after each later edit to them. Committing is the user's.
 - **Make every edit whole.** The dev page hot-reloads every save, so a name used before it is imported or declared breaks the render at once.
   - Write a new file FIRST, then add its import and its use (e.g. a JSX mount) to the importer in ONE write.
-  - Then run `npx biome lint --only=correctness/noUndeclaredVariables <files>` on what was touched. It takes milliseconds; `pnpm typecheck` takes minutes.
+  - Then run `npx biome lint --only=correctness/noUndeclaredVariables <files>` on what was touched. It takes milliseconds.
+  - Typecheck with `pnpm types --force` from the root: `tsgo` over every package in seconds. Not `pnpm typecheck` or `npx tsc`, which take minutes.
   - The running dev server never sees a new `exports` subpath in a `package.json`: only a restart does. Export from a path it already resolves instead, e.g. the package's root.
   - Nor does it see an edit to a Vite plugin, `scripts/src/vite-plugin-*.ts`: restart `pnpm dev`. A service a plugin loads by `ssrLoadModule` reloads by itself, e.g. `service/gen-assets-json.ts`.
   - Avoid reloading the whole page: see [Full page reloads](#full-page-reloads).
