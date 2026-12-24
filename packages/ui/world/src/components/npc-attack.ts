@@ -585,7 +585,7 @@ function standFor(
 }
 
 /** `npc` steps to `to` over `secs` of game time, eased: hard pinned, else the crowd shuffles it */
-async function stepTo(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, secs: number) {
+export async function stepTo(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, secs: number) {
   const [x0, z0] = [npc.position.x, npc.position.z];
   const t0 = w.gameTime.now();
   for (let u = 0; u < 1; ) {

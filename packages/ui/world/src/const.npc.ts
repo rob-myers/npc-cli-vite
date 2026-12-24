@@ -1376,7 +1376,9 @@ export const throwConfig = {
   /** Where they appear, facing it: metres ahead of it and aside, nearest the pull's end first */
   fadeAhead: [0.6, 0.45, 0.3],
   fadeAside: [0.3, 0.45, 0.6],
-  /** Seconds it glides in, and metres short of its walk it may stop */
+  /** Seconds its clip reaches before its hands land, over which it glides in: thrown, else pulled */
+  reachSecs: { throw: 0.3, fade: 0.35 },
+  /** Seconds it eases back onto the navmesh, and metres short of its walk it may stop */
   glideSecs: 0.25,
   walkSlack: 0.35,
 } as const;

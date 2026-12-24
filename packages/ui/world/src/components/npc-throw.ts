@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 import { deathConfig, throwConfig } from "../const.npc";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
+import { stepTo } from "./npc-attack";
 import { seatTopple } from "./npc-fall";
 import { glide, unpin } from "./npc-shove";
 import type { State as WorldState } from "./World";
@@ -86,27 +87,30 @@ export async function throwOff(
   w.guns?.stow(by.key); // both hands to them
   if (w.e.isPsiRaised(by.key)) w.e.setPsi(false, by.key);
   const toThem = unit({ x: victim.position.x - stand.x, y: victim.position.z - stand.y });
+  /** Thrown, their fall from its shove on. Else their fade */
+  let done = null as null | Promise<void>;
   try {
     const contact = Math.hypot(stand.x - victim.position.x, stand.y - victim.position.z);
-    await glide(w, by, victim, contact, throwConfig.glideSecs, signal, toThem);
+    // it glides in whilst its clip leans in, so its hands land as it arrives
+    by.anim.setPose(clip, { force: true });
+    await glide(w, by, victim, contact, throwConfig.reachSecs[p.kind], signal, toThem);
     /** It faces them: an npc's ahead is `(-sin, -cos)` of its turn */
     [by.position.x, by.position.z, by.rotation.y] = [stand.x, stand.y, Math.atan2(-toThem.x, -toThem.y)];
-    by.anim.setPose(clip, { force: true });
     await untilClipAt(w, by, clip, p.kind === "throw" ? throwConfig.throwAt : throwConfig.pullAt, signal);
+    done =
+      fadeAt === null
+        ? throwDown(w, victim, p.dir, onStand)
+        : victim.fadeSpawn({ at: fadeAt, angle: Math.atan2(fadeAt.x - stand.x, fadeAt.y - stand.y) });
+    // its hands follow them as they go, then it recovers
+    await untilClipAt(w, by, clip, by.clips[clip].duration, signal).catch(() => {});
+    by.anim.setPose(by.anim.restKey, { fade: 0.3 }); // let go
+    if (fadeAt !== null) onStand?.(fadeAt); // whilst they fade in
+    // back onto the navmesh it glided off, eased: let go off it, the crowd would snap it back
+    await stepTo(w, by, walk, throwConfig.glideSecs);
   } finally {
     unpin(w, by); // the glide pins it
   }
-  if (fadeAt === null) {
-    by.anim.setPose(by.anim.restKey, { fade: 0.3 }); // let go
-    await throwDown(w, victim, p.dir, onStand);
-    return true;
-  }
-  // they fade as it heaves, which plays out
-  const faded = victim.fadeSpawn({ at: fadeAt, angle: Math.atan2(fadeAt.x - stand.x, fadeAt.y - stand.y) });
-  await untilClipAt(w, by, clip, by.clips[clip].duration, signal).catch(() => {});
-  by.anim.setPose(by.anim.restKey, { fade: 0.3 }); // let go
-  onStand?.(fadeAt); // whilst they fade in
-  await faded;
+  await done;
   return true;
 }
 
