@@ -213,22 +213,6 @@ scp-650, a statue, is at once behind them, facing their back, frozen in the wind
 - **The pose.** A frame of `scp_650_loom` at random (`poses`, `w.gameTime.random`). It holds it as a statue holds a shove's (`attack.statue`), softly pinned, until it next moves.
 - **Never seen to turn.** A statue's look snaps round at once, as it warps (`anim.lookAt`), so no turn replaces its frame.
 
-## The pound
-
-```sh
-act scp-1000 attack:d-0
-```
-
-It pounds them with both fists to their knees, knocks them back across in front of it, steps in beside their chest and pounds it, then steps back to where it stood (`jsh/world/scp/scp-1000.ts`, `poundConfig`). Its feet stay planted bar its steps, and its fists sink into them as each blow lands. `scp_1000_pound` is keyed at scp-1000's size (1.2 tall), so it is scp-1000's alone: a shorter attacker's blows would sink into them.
-
-- **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`).
-- **Which side.** It comes from away from any navmesh edge near them, e.g. a wall, else from where it is (`openSide`). Close in, it takes `scp_1000_pound` or its mirror, whichever has room for their fall from there (`lieFits`: walls, obstacles and corpses, not the living), the one they turn least for. They turn on their feet to be held side-on to it, then fall straight back. Neither fits, e.g. against a wall: it pulls them a step its way (`pullOff`, `free`) and tries once more, else `no room to pound`.
-- **Kept clear.** Before it strikes, those within `swingClear` of it, or `landClear` of where they land, walk off, a crawler getting up first in a hurry (`crawlConfig.hurryPace`), measured along their body. Whoever comes that near meanwhile is knocked away (`stumbleOff`).
-- **On the floor.** A taller holder lifts its victim to meet its arms (`tickHeld`), but not this one: it pairs them `grounded` (`attachPair`).
-- **Its own lean.** A leaning skin attacking is drawn up by its upright idle (`tickLean`), but the pound sets `anim.lean.keyed` meanwhile, so it keeps the lean `scp_1000_pound` was keyed with, else its fists stop short.
-- **The landing.** At `landSecs`, after the last blow, they are let go and laid down where the clip left them (`layDown`, hips kept, turned `land.turn`). Robots, the helmeted and SCPs are decked, coming round after `w.guns.deckedSecs`. Anyone else is dead.
-- **Cut short.** Before the first blow (`strikeSecs`), they stand back where they are, and a pause begins again once resumed. After, they fall from where they were, decked or dead as above.
-
 ## Techniques
 
 What the engulf does that other attacks may reuse.
@@ -240,7 +224,6 @@ What the engulf does that other attacks may reuse.
   - **A pin is always released.** `unpin` it in a `finally` that covers every throw after the pin, e.g. `glide`, or `pullUp` stepping it in. Else it stays pinned, and anyone it overlaps walks on the spot.
 - **See-through.** Ease `npc.stipple`, a ghost's dither. The material has no alpha blend.
 - **Stilled.** Ease a clip's `timeScale` to `0`, freezing them mid-motion.
-- **Laid down** (`npc-death.ts`). `layDown(npc, clip, { dead, rise, turn })` holds them at a fall's last frame, as a saved corpse is, their hips kept where they are: dead, else decked. `lieFits(npc, clip, ry, from, living?)` says whether such a body fits. E.g. the pound.
 - **Removed mid-clip.** `removeNpcs` hides the mesh before stopping its mixer, else a frame drawn before it unmounts shows it in its bind pose, e.g. paused.
 
 ## Knocked down

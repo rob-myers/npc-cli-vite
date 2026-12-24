@@ -908,7 +908,6 @@ const scpDemos = [
   { key: "haul", label: "haul", secs: 3, title: "scp-106 taking hold of someone, then hauling them" },
   { key: "portal", label: "portal", secs: 3, title: "a portal opening, open a while, then shutting" },
   { key: "ignite", label: "ignite", secs: 1.4, title: "scp-457 seizing someone, setting them alight" },
-  { key: "pound", label: "pound", secs: 3.1, title: "scp-1000 pounding someone" },
   { key: "fire", label: "fire", secs: 8, title: "someone catching fire, ablaze, then dying down" },
   { key: "burnScream", label: "burning", secs: 10, title: "a man on fire, flailing", pick: 0 },
   { key: "burnScream", label: "burning f", secs: 10, title: "a woman on fire, flailing", pick: 1 },
@@ -971,7 +970,7 @@ const pickerClass = tw("h-7 w-full justify-between text-[9px] tracking-wider upp
 const pickRowClass = tw("col-span-2 grid grid-cols-[1fr_1.75rem] gap-1.5");
 const playClass = tw("grid h-7 w-full place-items-center text-[10px]");
 /** The desk's attacks, played through once over their clip */
-const attackDemos = new Set<string>(["engulf", "claw", "maul", "slash", "ignite", "pound"]);
+const attackDemos = new Set<string>(["engulf", "claw", "maul", "slash", "ignite"]);
 /** Seconds of `attack_haul_grab`, before the desk's haul drags */
 const haulGripSecs = 0.6;
 /** Seconds the desk's fire takes to climb, and to die down */

@@ -1,7 +1,7 @@
 import { filter, gain, getPinkNoise, osc, panner } from "./nodes";
 import type { SampleBank } from "./samples";
 import type { HeldVoice, HoldParams, SfxBuilder } from "./sfx";
-import { envelope, layer, noise, sfxLevel, sweep } from "./synth";
+import { envelope, layer, sfxLevel, sweep } from "./synth";
 
 /**
  * scp-017 near: a slow beating drone, dark breathing noise and faint flickering whispers.
@@ -343,25 +343,6 @@ export function slashVoice(ctx: AudioContext, dest: AudioNode, _params: HoldPara
 }
 
 /**
- * scp-1000 pounding someone, `level` how far through `scp_1000_pound`:
- * a heavy body blow as each hand lands, the last into the floor the heaviest
- */
-export function poundVoice(ctx: AudioContext, dest: AudioNode, _params: HoldParams, sample: Sample): HeldVoice {
-  const v = voiceOf(ctx, dest);
-  sample("tear"); // fetched before its first blow
-  return {
-    set({ level, pan, gain: heard }, at) {
-      const t = level * pound.clipSecs;
-      pound.blows.forEach(({ secs, level: weight, floor }, i) => {
-        if (t >= secs) v.once(`blow${i}`, () => blow(ctx, v.out, at, weight, floor, sample));
-      });
-      v.place(pan, heard * pound.level, at);
-    },
-    stop: v.stop,
-  };
-}
-
-/**
  * scp-106 hauling someone by the wrists, `pick` `0` as it takes hold, else `1` as it drags them, `level` how far through its stride:
  * a grip, then a body scraping over the floor, tugged each stride
  */
@@ -646,28 +627,6 @@ function rend(ctx: AudioContext, out: AudioNode, at: number, level: number, tear
   grains(ctx, out, at + 0.01, { count: 5, hz: 900, q: 3, gap: 0.012, level: 2 * level });
 }
 
-/** A body blow by `level`: a deep thud, a fleshy smack and a little bone crunch. `floor` adds the deck under them */
-function blow(ctx: AudioContext, out: AudioNode, at: number, level: number, floor: boolean, sample: Sample) {
-  const body = osc(ctx, "sine", 85);
-  sweep(body.frequency, 85, 30, at, 0.25);
-  body.connect(envelope(ctx, at, 0.003, 0.4, 1.8 * level)).connect(out);
-  body.start(at);
-  body.stop(at + 0.5);
-  noise(ctx, at, 0.08, out, 1.2 * level, "bandpass", 1100);
-  layer(ctx, sample("thud"), at, out, 0.9 * level, 0.6 + Math.random() * 0.1);
-  layer(ctx, sample("tear"), at, out, 0.5 * level, 0.7 + Math.random() * 0.1);
-  grains(ctx, out, at + 0.015, {
-    count: 3 + Math.floor(Math.random() * 3),
-    hz: 2400,
-    q: 4,
-    gap: 0.008,
-    level: 1.4 * level,
-  });
-  if (!floor) return;
-  thud(ctx, out, at + 0.03, 1.3 * level);
-  layer(ctx, sample("armour"), at + 0.03, out, 0.5 * level, 0.45);
-}
-
 /** A recorded scream at `rate`, as a roar, else a synthesised one from `hz` before the screams load */
 function roarOf(ctx: AudioContext, out: AudioNode, at: number, scream: null | AudioBuffer, rate: number, hz: number) {
   if (scream === null) return roar(ctx, out, at, hz);
@@ -837,16 +796,6 @@ const engulf = {
 } as const;
 /** `attack_slash`'s seconds, its hand landing as `slashConfig.hitSecs` has it */
 const slash = { clipSecs: 1.7, swipeSecs: 0.62, hitSecs: 0.85, level: 0.9 } as const;
-/** `scp_1000_pound`'s seconds, each hand landing, as `poundConfig` has its clip: by how heavily, and whether into the floor */
-const pound = {
-  clipSecs: 3.1,
-  blows: [
-    { secs: 0.79, level: 0.8, floor: false },
-    { secs: 1.46, level: 0.9, floor: true },
-    { secs: 2.17, level: 1.3, floor: true },
-  ],
-  level: 0.8,
-} as const;
 /** A haul's dragged body: its scrape's band and level */
 const haul = { scrapeHz: 700, scrape: 0.5, level: 0.7 } as const;
 /** A portal's hum: its tone and murk, their level, and its seconds to shut, as `portalConfig.closeSecs` */

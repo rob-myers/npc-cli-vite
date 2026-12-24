@@ -411,7 +411,6 @@ const scpAttacks: Partial<Record<string, { key: HoldKey; pick?: number; loops?: 
   attack_slash: { key: "slash" },
   attack_haul_grab: { key: "haul", pick: 0 },
   attack_haul: { key: "haul", pick: 1, loops: true },
-  scp_1000_pound: { key: "pound", carries: true },
   scp_457_grab: { key: "ignite" },
 };
 
@@ -792,7 +791,6 @@ const soundRows: Record<string, [string, string, SampleBank[]][]> = {
     ["scp-610 near", "flesh (held)", ["breathM"]],
     ["scp-106 slashing, hauling", "slash, haul (held)", ["tear"]],
     ["scp-457 setting someone alight", "ignite (held)", []],
-    ["scp-1000 pounding someone", "pound (held)", ["thud", "tear", "armour"]],
     ["a portal open", "portal (held)", []],
     ["psi raised", "chant (held)", ["psi"]],
   ],

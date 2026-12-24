@@ -432,10 +432,6 @@ export const fromAnimationClipKey = {
   scp_096_walk: true,
   scp_1000_breathe: true,
   scp_1000_breathe_avoid: true,
-  scp_1000_pound: true,
-  scp_1000_pound_mirror: true,
-  scp_1000_pound_mirror_victim: true,
-  scp_1000_pound_victim: true,
   scp_1000_walk: true,
   scp_106_backwards: true,
   scp_106_breathe: true,
@@ -551,8 +547,6 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   pain_arm_right: "pain_arm_left",
   pain_leg_right: "pain_leg_left",
   pick_up_left: "pick_up",
-  scp_1000_pound_mirror: "scp_1000_pound",
-  scp_1000_pound_mirror_victim: "scp_1000_pound_victim",
 };
 
 /** A rest clip that breathes as its base: a fidget once a cycle, or a held idle such as `shower`. See `gen-clip-keys` */
@@ -1558,10 +1552,6 @@ export const fadeSecs: Record<
   scp_096_walk: {},
   scp_1000_breathe: {},
   scp_1000_breathe_avoid: {},
-  scp_1000_pound: {},
-  scp_1000_pound_mirror: {},
-  scp_1000_pound_mirror_victim: {},
-  scp_1000_pound_victim: {},
   scp_1000_walk: {},
   scp_106_backwards: {},
   scp_106_breathe: {},

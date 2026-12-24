@@ -975,16 +975,6 @@ function fallFits(
   return stripClear(anim, at, way, length, deathConfig.othersWidth, others === "all");
 }
 
-/** Whether `npc`'s body, lying as fall `clip` ends from `from` facing `ry`, fits the navmesh's floor, no corpse on it, nor anyone if `living` */
-export function lieFits(npc: Npc, clip: AnimationClipKey, ry: number, from: Geom.VectJson, living = true) {
-  const { anim } = npc;
-  if (npc.w.npc.getClosestPoly(from, 0.1).success !== true) return false;
-  if (!bodyFits(anim, nearBlockers(anim), clip, ry, from, false)) return false;
-  const way = fallWay(sideOf(clip), ry + liesOf(clip));
-  const length = reachOf(anim, clip) ?? deathConfig.lieLength[sideOf(clip)];
-  return stripClear(anim, from, way, length, deathConfig.othersWidth, living);
-}
-
 /**
  * Whether `clip`'s body, falling from `from` as they face `ry`, lies clear of walls and obstacles, its head never through
  * a chair or table on the way down. Under one if `under`. Measured at load — see `footprintsOf`
