@@ -14,6 +14,7 @@ import type { HitImpact, NpcAnimation } from "./npc-animation";
 import { reachShoulders, type ShoulderHold, shoulderHoldOf, standForShoulders } from "./npc-pull";
 import { approach, canBeShoved, glide, stumble, stumbleWay, unpin } from "./npc-shove";
 import { pushSlump } from "./npc-slump";
+import { planThrow, throwOff } from "./npc-throw";
 import type { State as WorldState } from "./World";
 
 /** An npc's part in an attack, as either side: a shove's stumble or fall, or a statue's held pose */
@@ -117,7 +118,12 @@ export async function pullOff(
   /** Whether they are still at the doable it set out for, else still free to pull */
   const still = () => (doable === null ? canBeShoved(victim) : w.npc.npcToDoable[victim.key] === doable);
   const p = await planPull(w, by, victim, doable, { smooth, by: pullBy });
-  if (p === null) throw Error(`${by.key}: cannot pull ${victim.key} off their seat from here`); // no hold proven clear of them
+  if (p === null) {
+    // no hold proven clear of them: thrown off their seat, else pulled and faded off it
+    const thrown = planThrow(by, victim, (at) => walkTo(w, by, victim, at));
+    if (thrown === null) throw Error(`${by.key}: cannot pull ${victim.key} off their seat from here`);
+    return throwOff(w, thrown, still, signal, onStand);
+  }
   if (!(await takeHold(w, p, still, signal))) return false;
   // from here it plays out, a pause or kill held till they land
   if (doable !== null) {
@@ -762,6 +768,18 @@ type ShoulderPlaced = {
   placed: NonNullable<ReturnType<typeof standForShoulders>>;
   walk: Geom.VectJson;
 };
+
+/** Where `by` walks to stand at `at` beside `victim`, at most `offMesh` off the navmesh, and how far. Else `null` */
+function walkTo(w: UseStateRef<WorldState>, by: Npc, victim: Npc, at: Geom.VectJson) {
+  const c = victim.point;
+  const d = Math.hypot(at.x - c.x, at.y - c.y) || 1;
+  const walk = walkFor(w, at, { x: (at.x - c.x) / d, y: (at.y - c.y) / d }, c);
+  if (Math.hypot(walk.x - at.x, walk.y - at.y) > shoulderConfig.offMesh) return null;
+  // never through a wall: a spot in the next room is near on the floor, far on foot
+  if (w.findRoomContaining(walk)?.grKey !== w.npc.npcToRoom.get(victim.key)?.grKey) return null;
+  const length = walkLength(w, by, walk);
+  return length === null ? null : { walk, length };
+}
 
 /** Metres `by` walks along the navmesh to `to`, else `null` where no path gets there */
 function walkLength(w: UseStateRef<WorldState>, by: Npc, to: Geom.VectJson) {

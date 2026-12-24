@@ -272,6 +272,8 @@ export const fromAnimationClipKey = {
   attack_yank_shoulders_side: true,
   attack_yank_shoulders_side_mirror: true,
   attack_yank_up: true,
+  attack_pull_for_seated_fade: true,
+  attack_pull_for_seated_fade_mirror: true,
   attack_pulled_off_victim: true,
   attack_pulled_off_right_victim: true,
   attack_pulled_off_high_victim: true,
@@ -518,6 +520,7 @@ export const fromAnimationClipKey = {
 export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   attack_pulled_resist_mirror_victim: "attack_pulled_resist_victim",
   attack_yank_shoulders_side_mirror: "attack_yank_shoulders_side",
+  attack_pull_for_seated_fade_mirror: "attack_pull_for_seated_fade",
   attack_brace_right_victim: "attack_brace_left_victim",
   attack_grab_turn_mirror: "attack_grab_turn",
   attack_grab_turn_mirror_victim: "attack_grab_turn_victim",
@@ -1341,6 +1344,32 @@ export const shoulderConfig = {
   side: { forward: 0.3, slide: 0.35, past: 0.1, secs: [0.25, 0.3], slideClear: 0.15 },
 } as const;
 
+/** Sat with no proven hold, thrown off their seat, else pulled and faded off it — see `npc-throw`. Metres at usual size */
+export const throwConfig = {
+  /** Its clips, by the way they go off: thrown off their back or a side, else pulled to its left or right */
+  clips: {
+    back: "attack_yank",
+    side: "attack_yank",
+    pull: "attack_pull_for_seated_fade",
+    pullRight: "attack_pull_for_seated_fade_mirror",
+  },
+  /** Seconds into its clip they are thrown, or fade */
+  throwAt: 0.4,
+  pullAt: 0.55,
+  /** Where it stands from their centre: along the way they fall, and aside, clear of where they land */
+  ahead: 0.45,
+  aside: 0.75,
+  /** Metres its pull's hands reach ahead, and from their centre to their near side: front-on, and side-on at the shoulder */
+  pullReach: 0.72,
+  pullBody: { front: 0.1, side: 0.28 },
+  /** Where they appear, facing it: metres ahead of it and aside, nearest the pull's end first */
+  fadeAhead: [0.6, 0.45, 0.3],
+  fadeAside: [0.3, 0.45, 0.6],
+  /** Seconds it glides in, and metres short of its walk it may stop */
+  glideSecs: 0.25,
+  walkSlack: 0.35,
+} as const;
+
 export const graspConfig = {
   /** Seconds its hands take to reach them, and let go */
   secs: 0.3,
@@ -1448,6 +1477,8 @@ export const fadeSecs: Record<
   attack_yank_shoulders_side: {},
   attack_yank_shoulders_side_mirror: {},
   attack_yank_up: {},
+  attack_pull_for_seated_fade: {},
+  attack_pull_for_seated_fade_mirror: {},
   attack_pulled_off_victim: {},
   attack_pulled_off_right_victim: {},
   attack_pulled_off_high_victim: {},
