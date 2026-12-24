@@ -432,6 +432,8 @@ export const fromAnimationClipKey = {
   scp_096_walk: true,
   scp_1000_breathe: true,
   scp_1000_breathe_avoid: true,
+  scp_1000_transmit: true,
+  scp_1000_transmit_victim: true,
   scp_1000_walk: true,
   scp_106_backwards: true,
   scp_106_breathe: true,
@@ -456,6 +458,8 @@ export const fromAnimationClipKey = {
   scp_610_run: true,
   scp_610_walk: true,
   scp_682_breathe: true,
+  scp_682_transmit: true,
+  scp_682_transmit_victim: true,
   scp_682_walk: true,
   shower: true,
   shrug: true,
@@ -699,6 +703,12 @@ export const killFlinchConfig: FlinchTune = { ...hitFlinchConfig, damping: 0.85,
 
 /** A foot landing on a corpse jolts it a little */
 export const stepFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.12, peakSecs: 0.05, secs: 0.3 };
+
+/** A shudder's kicks: small and quick, the arms barely turned */
+export const shudderFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.07, peakSecs: 0.03, secs: 0.2, arms: 0.3 };
+
+/** Seconds between a shudder's kicks */
+export const shudderSecs = 0.05;
 
 export type FlinchTune = {
   /** Radians a bone turns at its first peak, `peakSecs` after a hit */
@@ -1552,6 +1562,8 @@ export const fadeSecs: Record<
   scp_096_walk: {},
   scp_1000_breathe: {},
   scp_1000_breathe_avoid: {},
+  scp_1000_transmit: {},
+  scp_1000_transmit_victim: {},
   scp_1000_walk: {},
   scp_106_backwards: {},
   scp_106_breathe: {},
@@ -1576,6 +1588,8 @@ export const fadeSecs: Record<
   scp_610_run: {},
   scp_610_walk: {},
   scp_682_breathe: {},
+  scp_682_transmit: {},
+  scp_682_transmit_victim: {},
   scp_682_walk: {},
   shower: {},
   shrug: {},

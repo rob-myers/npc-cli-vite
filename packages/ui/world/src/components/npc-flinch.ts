@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { deathConfig, type FlinchTune, flinchConfig } from "../const.npc";
+import { deathConfig, type FlinchTune, flinchConfig, shudderFlinchConfig, shudderSecs } from "../const.npc";
 import type { NpcAnimation } from "./npc-animation";
 
 /** Springs jolted by shots, one per bone. A hit's hold leans them `level` of its `tune.hold` whilst they are hurt */
@@ -39,6 +39,25 @@ export function flinch(
   }
   anim.flinchAt = f.bones.length === 0 ? null : f;
   anim.w.r3f?.invalidate();
+}
+
+/** They shudder, kicked at random about the head and chest every `shudderSecs` of game time, until the returned stop is called */
+export function shudder(anim: NpcAnimation) {
+  const { npc, w } = anim;
+  let on = true;
+  void (async () => {
+    while (on && w.n[npc.key] === npc && anim.dead !== true) {
+      const part = shudderParts[Math.floor(w.gameTime.random() * shudderParts.length)];
+      const bone = npc.group?.getObjectByName(part);
+      if (bone !== undefined) {
+        const angle = w.gameTime.random() * 2 * Math.PI;
+        bone.getWorldPosition(tmpShudderAt).y += 0.1;
+        flinch(anim, part, tmpShudderAt, tmpShudderDir.set(Math.cos(angle), 0, Math.sin(angle)), shudderFlinchConfig);
+      }
+      await w.e.wait(shudderSecs);
+    }
+  })();
+  return () => void (on = false);
 }
 
 /** Each bone's spring, towards its hold whilst hurt, else rest. Once all are still and the hold gone, it ends */
@@ -129,6 +148,9 @@ const armBones = new Set(["leftarm", "leftforearm", "rightarm", "rightforearm"])
 /** Bones a flinch turns: the hips and legs stay, so the feet do */
 const flinchBones = new Set(["head", "chest", "stomach", "leftarm", "leftforearm", "rightarm", "rightforearm"]);
 
+/** Bones a shudder kicks */
+const shudderParts = ["head", "chest", "stomach"];
+
 const tmpAxis = new THREE.Vector3();
 const tmpGoal = new THREE.Vector3();
 const tmpLever = new THREE.Vector3();
@@ -137,3 +159,5 @@ const tmpParentQuat = new THREE.Quaternion();
 const tmpPivot = new THREE.Vector3();
 const tmpQuat = new THREE.Quaternion();
 const tmpSpin = new THREE.Vector3();
+const tmpShudderAt = new THREE.Vector3();
+const tmpShudderDir = new THREE.Vector3();

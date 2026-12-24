@@ -4,7 +4,7 @@ An npc attacks another by jsh `act`, e.g. an SCP shoving a D-class. Its clips ar
 
 The World's side: an attack's per-npc state and its per-frame work, statue holds included, is `components/npc-attack.ts`. Holding a victim in a paired clip is `components/npc-pair.ts`. The shove, deck and pull are `components/npc-shove.ts`, tuned by `shoveConfig` in `const.npc.ts`. `w.e.shove` routes to it, and each shove emits `npc-shoved` (`{ npcKey, by, down, way }`). jsh's side is each SCP's module, below.
 
-**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,173,457,610,650,1000}.ts`, and `act … attack:` picks it by skin.
+**The World holds no SCP.** It has the generic moves an attack is made of: walking up, gliding, pairing, shoving, pulling, morphing, a palm on the face, a portal's haul, a shudder. jsh imports them from `@npc-cli/ui__world/actions` (`src/actions.ts`). Each SCP's attack is jsh, with its own tuning, in `packages/cli/src/jsh/world/scp/scp-{017,035,049,096,106,173,457,610,650,682,1000}.ts`, and `act … attack:` picks it by skin.
 
 ## The shove
 
@@ -212,6 +212,22 @@ scp-650, a statue, is at once behind them, facing their back, frozen in the wind
 - **Where.** `gap` metres behind them, facing as they do, else the nearest way round that is on the navmesh. None: `no room behind them`.
 - **The pose.** A frame of `scp_650_loom` at random (`poses`, `w.gameTime.random`). It holds it as a statue holds a shove's (`attack.statue`), softly pinned, until it next moves.
 - **Never seen to turn.** A statue's look snaps round at once, as it warps (`anim.lookAt`), so no turn replaces its frame.
+
+## The transmission
+
+```sh
+act scp-1000 attack:d-0
+act scp-682 attack:d-0
+```
+
+scp-1000 and scp-682 each grip them by the arm and lay a palm on their forehead. They shudder as if something passes into them, then it shoves them off (`jsh/world/scp/transmit.ts`, `transmitConfig`). What it leaves in them is yet to come, different for each.
+
+- **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`).
+- **Its own clip.** `scp_1000_transmit` and `scp_682_transmit` are keyed at each one's size, with the same timing. Close in, the victim is pulled in beside it, a little to its left, so its palm has room past their heads. Its left hand takes their right upper arm.
+- **The shudder.** From `shudderSecs[0]` to `[1]`, small kicks of their flinch springs at random about the head and chest (`shudder`, `shudderFlinchConfig`), over their half of the clip.
+- **The shove.** At `letGoSecs`, as its hands land, they are let go and stumble `by` metres along its facing, as a shove's victim does. The stumble is their reaction, so their half's own keys after that are never seen. It recovers to its idle.
+- **Its own lean.** It sets `anim.lean.keyed` whilst it holds them, so a leaning skin keeps the lean its clip was keyed with.
+- **Cut short.** Paused or killed before the shove, it lets go and they stand where they are. A pause begins again once resumed.
 
 ## Techniques
 
