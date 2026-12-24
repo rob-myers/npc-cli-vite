@@ -56,7 +56,7 @@ export async function* sidestep(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
   powerOption(ct, "sidestep", "enable sidestepping", sidestep, () => w.e.keyedTick.has("sidestep")); // the tick outlives a hot reload
   if (args[0] === "off") return off(w);
-  if (args[0] === "config" || args[0] === "cfg") return yield* settings();
+  if (args[0] === "config" || args[0] === "cfg") return yield* settings(w);
   const quiet = args[0] === "on";
   const {
     debug,
@@ -65,12 +65,11 @@ export async function* sidestep(ct: JshCli.RunArg) {
     reset,
     ...picks
   } = api.jsArg(quiet ? args.slice(1) : args, { "--debug": "debug", "--report": "report" }) as Record<string, unknown>;
-  if (npcKeys !== undefined) return yield* forNpcs(listOf(npcKeys), picks, reset === true);
+  if (npcKeys !== undefined) return yield* forNpcs(w, listOf(npcKeys), picks, reset === true);
   if (reset !== undefined) throw Error("reset needs for:, e.g. sidestep for:rob reset");
   const choices = setChoices(picks);
-  // a running one is kept, so nothing it is doing is dropped
-  if (watcher === null || w.e.keyedTick.has("sidestep") === false) watchWalkers(w);
-  else watcher.s.choices = choices;
+  // afresh, so it runs this code: a running one's state is kept, so nothing it is doing is dropped
+  watchWalkers(w, watcherOf(w)?.s, choices);
   w.hud?.update();
   // a report is a debug run's, told as it ends
   if (debug !== undefined || report !== undefined)
@@ -82,15 +81,20 @@ function off(w: JshCli.WorldState) {
   w.e.keyedListener.delete("sidestep");
   w.e.keyedTick.delete("sidestep");
   removeProtocol(w, "sidestep");
-  watcher = null;
   w.npc.fold = true;
   endDebug?.();
   w.hud?.update();
 }
 
 /** `for:` npcs' own rules: `reset` drops them, then picks set them. With neither, each one's choices */
-function* forNpcs(npcKeys: string[], picks: Record<string, unknown>, reset: boolean): Generator<unknown> {
+function* forNpcs(
+  w: JshCli.WorldState,
+  npcKeys: string[],
+  picks: Record<string, unknown>,
+  reset: boolean,
+): Generator<unknown> {
   if (npcKeys.length === 0) throw Error("for: takes npcKeys, e.g. for:rob,kate");
+  const watcher = watcherOf(w);
   const rules = sidestepRules.get();
   const defaults = watcher?.s.choices ?? debugChoices();
   const setting = Object.keys(picks).length > 0;
@@ -117,8 +121,8 @@ function notifyRules(s: Sidestep) {
 }
 
 /** The defaults at `/shared/sidestep`, then any rules on this map as one object by npcKey */
-function* settings(): Generator<unknown> {
-  yield watcher?.s.choices ?? debugChoices();
+function* settings(w: JshCli.WorldState): Generator<unknown> {
+  yield watcherOf(w)?.s.choices ?? debugChoices();
   const rules = sidestepRules.get();
   if (rules.size > 0) yield Object.fromEntries(rules);
 }
@@ -131,7 +135,7 @@ function notFree(w: JshCli.WorldState, npc: JshCli.Npc, s: Sidestep, skipSettle 
 /** For other jsh, e.g. `separate`: an object, so no command */
 export const sidestepApi = {
   /** Whether `npcKey` is stepping aside, from planning it on */
-  isStepping: (npcKey: string) => watcher?.s.stepping.has(npcKey) === true,
+  isStepping: (w: JshCli.WorldState, npcKey: string) => watcherOf(w)?.s.stepping.has(npcKey) === true,
   /**
    * `npcKey` makes way for `walkerKey` now, as the lookout would: `null`, else why not, e.g. sidestep is off.
    * With `ownSide`, the step keeps to their side of their room's doors. With `only`, it is that kind, e.g. `turn`
@@ -145,6 +149,7 @@ export const sidestepApi = {
     only?: ReturnType<typeof choicesFor>["kind"],
   ): null | string {
     const [npc, walker] = [w.n[npcKey], w.n[walkerKey]];
+    const watcher = watcherOf(w);
     if (watcher === null) return "sidestep is off";
     if (npc === undefined || walker === undefined) return "gone";
     const { look, s } = watcher;
@@ -158,20 +163,28 @@ export const sidestepApi = {
   },
 };
 
-/** The running watcher's lookout and state, for `sidestep --report` */
-let watcher: null | { look: SidestepLookout; s: Sidestep } = null;
+/** The running watcher's lookout and state */
+type Watcher = { look: SidestepLookout; s: Sidestep };
+
+/** The running watcher, else `null`: kept on its tick, which outlives a hot reload as this module's own state would not */
+function watcherOf(w: JshCli.WorldState) {
+  return (w.e.keyedTick.get("sidestep") as undefined | { watcher?: Watcher })?.watcher ?? null;
+}
 
 /** Ends the running `sidestep --debug`, which a new one replaces */
 let endDebug: null | (() => void) = null;
 
-/** Keyed on the World: each tick, whom the lookout finds in a walker's way, and who steps back once a walker has gone */
-function watchWalkers(w: JshCli.WorldState) {
+/**
+ * Keyed on the World: each tick, whom the lookout finds in a walker's way, and who steps back once a walker has gone.
+ * `kept` is a running one's state, carried on by this code
+ */
+function watchWalkers(w: JshCli.WorldState, kept: undefined | Sidestep, choices: Sidestep["choices"]) {
   w.npc.fold = false; // it makes way itself: folding round whom they touch, walkers circle them
-  const s: Sidestep = {
+  const s: Sidestep = kept ?? {
     fell: new Map(),
     home: new Map(),
     ownIdle: new Map(),
-    choices: debugChoices(),
+    choices,
     skipped: new Map(),
     stepping: new Map(),
     brushing: new Set(),
@@ -179,8 +192,9 @@ function watchWalkers(w: JshCli.WorldState) {
     rulesChanged: new Set(),
     autoExit: autoExitsOf(w),
   };
+  s.choices = choices;
   const look = new SidestepLookout(w);
-  watcher = { look, s };
+  const watcher: Watcher = { look, s };
   const rules: SidestepRules = {
     list: () =>
       [...sidestepRules.get()].map(([npcKey, rule]) => ({
@@ -283,6 +297,7 @@ function watchWalkers(w: JshCli.WorldState) {
     returnBack(w, s);
     notePerf(s.perf, "tick", performance.now() - started);
   });
+  Object.assign(w.e.keyedTick.get("sidestep") ?? {}, { watcher }); // see `watcherOf`
 }
 
 /** `npcKey` stood still `secs`, in room `grKey` or its doorway, walks out of its nearest door */
@@ -1050,6 +1065,7 @@ async function* watchChoices({ api, w }: JshCli.RunArg, only: string[], report: 
 
 /** Starts the tallies `reportOf` reads afresh */
 function startReport(w: JshCli.WorldState) {
+  const watcher = watcherOf(w);
   if (watcher === null) return;
   watcher.look.tally = { since: w.gameTime.now(), looks: new Map(), tested: new Map() };
   watcher.s.perf = newPerf();
@@ -1057,6 +1073,7 @@ function startReport(w: JshCli.WorldState) {
 
 /** Whom the lookout tested and who was asked since `startReport`, each home, and what it cost, then forgotten */
 function* reportOf(w: JshCli.WorldState): Generator<string> {
+  const watcher = watcherOf(w);
   if (watcher === null) return;
   yield* watcher.look.status(w);
   yield* askedStatus(w, watcher.look, watcher.s);

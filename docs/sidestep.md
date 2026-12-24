@@ -312,6 +312,18 @@ cost (real ms)
 
 Each plan's lines replace that npc's last, all of a tick's drawn together in one redraw (`flush`, `w.debug.setPolylines`, where `null` removes a line). It asks only for a frame (`w.r3f.invalidate`). `w.view.forceUpdate` would run a tick, whose events queue another `flush`, freezing the page. With `chain`, skips whose walker is sidestep's own mover go unsaid and undrawn: in a crowd there are too many. For a big crowd, `sidestep --debug:rob` keeps it to what involves rob, and `--debug:rob,kate` to either. Choices are World events (`key: "sidestep"`), so `events` shows them too. One `--debug` runs at a time: a new one ends the last (`endDebug`), whose cleanup leaves the new one's listener be.
 
+## Hot reloads
+
+Saving `sidestep.ts` swaps in the new module without reloading the page. Sidestep's tick and listener stay, running the code they were made with. The module's own variables start afresh.
+
+So the running watcher, its lookout and state (`Watcher`), is kept on its tick, and every caller finds it there (`watcherOf`). Kept in a module variable, it would be forgotten by a reload whilst the tick ran on. Then, until the next `sidestep`:
+- `separate` would yield to someone mid-step aside, as `sidestepApi.isStepping` would say they are not.
+- `separate`'s paused yielder would stay where they are, as `sidestepApi.makeWayNow` would answer `sidestep is off`.
+- `sidestep for:rob` and `sidestep config` would show the defaults, not the running choices.
+- A `sidestep --report` started then would table nothing.
+
+To run the new code, run `sidestep` again. It installs a fresh tick and listener from the current module, and carries the running state on, so steps under way and homes are kept. Only the lookout starts afresh.
+
 ## Auto-exit
 
 `sidestep` also walks idle npcs out of rooms with `auto-exit`, by default (`leave`, `sidestep leave:false`). See Max walkers in `docs/npc-placement.md`.

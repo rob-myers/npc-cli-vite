@@ -238,6 +238,7 @@ See `docs/workers.md`.
 **`wasd_delta` stays pure.** It only turns held keys into points, with meta, for `move` to act on. Anything done to the npc, e.g. heeding walls, goes in `move`, as functions it calls (`heedWalls` in `core.ts`). Another module turns a step through `w.e.keyedStep`, e.g. `dodgem`, never by `core` importing it.
 
 **Watching every tick needs no process.** `w.e.addKeyedTick(key, tick)` runs after each npc tick, so only whilst unpaused. `w.e.keyedTick.delete(key)` stops it. See `sidestep.ts`.
+- Keep its state on the tick, not in a module variable. A hot reload keeps the tick but makes the module's variables afresh. See Hot reloads in `docs/sidestep.md`.
 
 **Pausing**: see `docs/jsh-pause.md`.
 
