@@ -16,7 +16,7 @@ act scp-682 deck:d-0          # knocked over, alive: decked
 ```
 
 1. **Clips.** It waits for the lazy clips (`w.npc.untilLazyClips`), loading them if need be. Suppressed, it fails `lazy clips suppressed`.
-2. **Who.** The victim must stand free: not hurt, dead, downed, stumbling or hard pinned, e.g. sat. Else `not shovable`.
+2. **Who.** The victim must stand free: not hurt, dead, downed, stumbling or hard pinned. Sat on a seat, they are shoved off it instead (see Off a seat). Else `not shovable`.
 3. **Reach.** Mid-attack from here (`whileActing`), its victim makes way for no one (`docs/sidestep.md`), and `separate` never has it yield. Both agents' radii plus `reachGap`, give or take `reachSlack`, so a big SCP stands off further. It needs a clear line to them too (`lineClear`): no wall, nor a door shut or shutting. Not ready, it walks straight up to them, else round by the navmesh, e.g. through a door, until ready. Failing that, `out of reach`.
 4. **Contact.** It turns to them, plays `attack_shove`, and glides hard pinned so its hands meet their chest `hitSecs` in (`glide`, ending `contactAt` apart, scaled by its width). The crowd neither pushes it off its line nor shuffles it off them. It follows through, then is pinned softly where it stands (`unpin`). Paused or killed before the hands land (`signal`, from jsh `act`), it stops, back at rest and unpinned, and a pause begins again once resumed. After, the push plays out.
 5. **The push** is the attacker's facing. The victim flinches at the chest (`pushFlinch`), less with a wall close behind.
@@ -129,7 +129,7 @@ act rob pull:kate by:2         # standing, dragged 2m; sat or lying, 2m more onc
 
 One sat, lying or at a doable, e.g. a shower or basin, is pulled off onto the floor first (`pullOff`, `npc-attack.ts`, `pullConfig`): by scp-035's mask, a 049-2's claw, scp-096 and scp-106 (`pairOf`'s `pull`), and by scp-049 out of reach. jsh `act … pull:` does it alone, and pulls one standing free too (`free`).
 
-- **Standing.** At a doable, they are hauled to `w.e.besideDoable`'s spot beside it, as when sat, with no drop. Free, they stay put till dragged. Still stumbling, e.g. just pushed, they are not pullable.
+- **Standing.** At a doable, they are hauled to `w.e.besideDoable`'s spot beside it, as when sat, with no drop. Free, they stay put till dragged, pulled only from their side or front, as from behind its arms would reach through them for theirs. With no way there that has room, they are faded instead (see Off a seat). Still stumbling, e.g. just pushed, they are not pullable.
 - **Dragged.** Standing, the rest of `by` (`pullConfig.by` unless told) past where they land: sat or lying, `by` more once up (`drag`). They stumble towards it as a push's victim does (`stumble`, with `leads`, so it is never met), and it walks backwards ahead of them, its hands still on them, as far as it has room behind.
 - **No wall nor shut door between.** Free, their way is the nearest to the puller's with 0.8m clear straight before them (`slidesTo`, the npc's `openDoorsFilter`). It steps in to where it pulls from only along a clear straight line, else it is out of reach, e.g. kept out of a full `max-walkers` room.
 - **Its walk up.** Within `strafeWithin` of where it pulls from, it faces them and strafes there, rather than turning round and back.
@@ -142,9 +142,19 @@ One sat, lying or at a doable, e.g. a shower or basin, is pulled off onto the fl
 - **A high bed**, e.g. a top bunk (`highBed`): it reaches up, upright (`attack_yank_up`), and they land with knees bent deeper (`attack_pulled_off_high_victim`).
 - **Under something low**, e.g. a top bunk over theirs, it crouches (`attack_yank_low`), its head over its feet. That is anything on its way to them above their bed or seat spanning part of `lowSpan`, scaled with it (`overhangs`). A table over a seat is too low to count.
 - **Off the end**, e.g. a double bed: it takes both their ankles and drags them on their back, feet first (`attack_pulled_off_end_victim`, no mirror, no `smooth`). Their hips lead, held still by the clip, to `reach.end` past their feet. It lets go as their legs drop over the end. They sit on it, then stand facing it.
-- **Smooth.** `act … pull:kate smooth` gets them up without flailing (`attack_pulled_off_smooth_victim`). Off a high bed they sit on its edge, then slide down feet first, lowered eased rather than dropped (`attack_pulled_off_slip_victim`). Each lying clip's timings are its own (`pullConfig.ways`).
+- **Smooth.** `act … pull:kate smooth` (alias `careful`, `carefully`) never puts them on the floor. Lying, it gets them up without flailing (`attack_pulled_off_smooth_victim`). Sat, it fades them off rather than tip them (see Off a seat). Off a high bed they sit on its edge, then slide down feet first, lowered eased rather than dropped (`attack_pulled_off_slip_victim`). Each lying clip's timings are its own (`pullConfig.ways`).
 - It steps back as it pulls, on the navmesh alone, never into a wall. Lying, as far as they are dragged to the edge, so its hands keep theirs. Sat, clear of them by both radii (`backGap`). Then they are back in the crowd, stood.
 - **Paused or killed** as it walks up, it stops, and `act` begins again once resumed. Once it yanks, the pull plays out.
+
+### Off a seat
+
+Sat, it takes them by both shoulders where that is proven clear of them: from in front within `shoulderConfig.frontDeg`, or squarely from the side within `sideDeg` of side-on, never behind it (`npc-pull.ts`). Else, in order (`npc-throw.ts`, `throwConfig`):
+
+- **Pulled back** (`planPull`). It stands behind them exactly as `attack_pull_seated_back` was keyed (`pullGap`, within `pullSlack`), so its hands meet their shoulders, gliding in as the clip reaches (`reachSecs`). At `throwAt` they topple onto their back, decked and up again at once, and its hands follow them a moment. Then it steps aside and turns to watch them pass (`pullStep`). As the clip ends, its place, facing and agent take up that step at once, the clip ending on `breathe`'s first frame, so nothing moves. Meanwhile its shadow, ring and label follow its body (`anim.bodyAt`). Only where that step lands on the navmesh.
+- **Faded** (`planFade`). Their topple does not fit, or `smooth`. It stands within reach of their near side (`pullReach`, `pullBody`), plays `attack_pull_for_seated_fade`, its hands on their near shoulder, sweeping to where they appear, else its mirror. At `pullAt` they fade to stand where the sweep ends (`fadeAhead`, `fadeAside`), facing it. One stood with no room is faded the same way.
+- **Shoved** (`planShove`, by `push`). It stands opposite the way they fall, back or a side, wherever their topple fits, the way whose far side is nearest it first: `attack_throw_back`, else `attack_throw_side` (their right shoulder), else its mirror. Its hands follow them a moment. Decked and up again at once, else dead with `kill`, e.g. by scp-035's mask.
+- **Their topple** is fitted as it plans (`seatTopple`), before it stands in their way, and played as planned (`setHurt`'s `death`).
+- **None fits**: `cannot pull … from here`.
 
 ## Scared
 
