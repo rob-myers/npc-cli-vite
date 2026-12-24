@@ -142,6 +142,8 @@ Each starts from `sit`'s first frame. The World glides them off the seat as each
 - `sit_die_forward`: 1.375s to `die_forward`'s last frame. Forward off the seat, landing on the front. Its mirror is made at load.
 - A seat topple keeps the body above the floor under the seat: in the clip, 8.2px (a 0.41m seat) below the seated root. Lower, the World cannot keep it out of the floor (`floorLift`). Measure it by the lowest corner of the feet and shins over the clip, as posed in Blockbench.
 - `sit_die_side`: 1.2s to `die_side`'s last frame. Sideways off the seat to their left, landing on the side. Its mirror, to the right, is made at load.
+- `sit_scared`: 0.5s, held. Recoils back in the seat, head barely tipped, hands up before the chest, never further forward than they rest, so never through a table.
+- `scared`: a 1.2s loop. Stood, leaning back slightly, knees bent, elbows tucked, hands up before the chin clear of the face, a shiver at 0.6s.
 
 ## Robots
 

@@ -7,6 +7,7 @@ import {
   letGoAt,
   nextTickOr,
   pairAtOf,
+  scare,
   settlePair,
   shudder,
   stumbleOff,
@@ -17,7 +18,7 @@ import { placedAt, pullUp } from "./pull-up";
 
 /**
  * `npcKey` grips `at` by the arm and lays its palm on their forehead by `clip`, keyed for its own body.
- * They shudder, then it shoves them off and they stumble. Sat or lying, it pulls them up first.
+ * They shudder, then it shoves them off and they stumble. Sat or lying, it pulls them up first, else scares them off their seat.
  * Paused or killed before the shove, it lets go and they stand
  */
 export async function transmitBy(w: JshCli.WorldState, { npcKey, at, signal }: JshCli.TouchOpts, clip: Clip) {
@@ -39,7 +40,12 @@ async function holdNow(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc,
   const at = pairAtOf(by, clip);
   if (at === null) throw Error(`${clip}: no victim half`);
   const gap = Math.hypot(at.x, at.z);
-  if (w.npc.npcToDoable[victim.key] != null) await pullUp(w, by, victim, gap, signal);
+  if (w.npc.npcToDoable[victim.key] != null)
+    await pullUp(w, by, victim, gap, signal).catch(async (e) => {
+      if (!/cannot pull/.test(e?.message)) throw e;
+      await scare(w, by, victim, { hold: false, signal }); // no way to pull them off from here
+      await approach(w, by, victim, gap);
+    });
   else await approach(w, by, victim, gap);
   if (signal?.aborted) throw Error("paused");
   if (!canBeShoved(victim)) throw Error("not transmittable"); // e.g. hit meanwhile

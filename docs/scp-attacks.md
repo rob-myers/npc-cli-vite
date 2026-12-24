@@ -146,6 +146,20 @@ One sat, lying or at a doable, e.g. a shower or basin, is pulled off onto the fl
 - It steps back as it pulls, on the navmesh alone, never into a wall. Lying, as far as they are dragged to the edge, so its hands keep theirs. Sat, clear of them by both radii (`backGap`). Then they are back in the crowd, stood.
 - **Paused or killed** as it walks up, it stops, and `act` begins again once resumed. Once it yanks, the pull plays out.
 
+## Scared
+
+```sh
+act kate scare:rob
+```
+
+Kate faces rob and scares him (`scare`, `npc-scare.ts`, `scareConfig`), from any posture. It ends once he has cowered `holdSecs`.
+
+- **Startled.** His eyes go to the `scared` slice and his head and chest jolt away from her (`scareFlinchConfig`). Sat, he recoils (`sit_scared`).
+- **Off it.** Sat, after `reactSecs` he fades to stand beside his seat, away from her (`w.e.stepOff`). Lying, at once. He jolts again as he appears.
+- **Cowering.** He faces her and cowers (`scared`), his eyes scared, then is calm again: eyes open, at rest, unless something took him meanwhile.
+- **Paused or killed.** Killed, he is calm at once. Paused, `act` begins it again once resumed.
+- **By an SCP.** scp-1000 and scp-682 scare one they cannot pull off their seat, then transmit (`hold: false`: they go on as he starts to cower).
+
 ## The pocket
 
 ```sh
@@ -222,7 +236,7 @@ act scp-682 attack:d-0
 
 scp-1000 and scp-682 each grip them by the arm and lay a palm on their forehead. They shudder as if something passes into them, then it shoves them off (`jsh/world/scp/transmit.ts`, `transmitConfig`). What it leaves in them is yet to come, different for each.
 
-- **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`).
+- **Who.** Anyone a shove could take. Sat or lying, they are pulled off first (`pullUp`). Where no pull can, they are scared off instead (see Scared), and it walks up.
 - **Its own clip.** `scp_1000_transmit` and `scp_682_transmit` are keyed at each one's size, with the same timing. Close in, the victim is pulled in beside it, a little to its left, so its palm has room past their heads. Its left hand takes their right upper arm.
 - **The shudder.** From `shudderSecs[0]` to `[1]`, small kicks of their flinch springs at random about the head and chest (`shudder`, `shudderFlinchConfig`), over their half of the clip.
 - **The shove.** At `letGoSecs`, as its hands land, they are let go and stumble `by` metres along its facing, as a shove's victim does. The stumble is their reaction, so their half's own keys after that are never seen. It recovers to its idle.

@@ -2484,6 +2484,7 @@ const onceClips = new Set<AnimationClipKey>([
   "attack_yank_low",
   "attack_yank_up",
   "attack_pull_for_seated_fade",
+  "sit_scared",
   "attack_pull_for_seated_fade_mirror",
   "attack_yank_shoulders",
   "attack_yank_shoulders_side",

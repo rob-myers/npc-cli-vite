@@ -1,4 +1,4 @@
-import { standUp } from "@npc-cli/ui__world/actions";
+import { scare, standUp } from "@npc-cli/ui__world/actions";
 import { npcFxKinds } from "@npc-cli/ui__world/const.npc";
 import { type GraphEntry, GraphEntrySchema, type GraphNode } from "@npc-cli/ui__world/scenario.schema";
 import { spotKeyRe } from "@npc-cli/ui__world/spot.schema";
@@ -67,6 +67,7 @@ import * as scp1000 from "./scp/scp-1000";
  * act scp-682 push:d-0 wait
  * act scp-682 push:d-0 by:2
  * act scp-682 deck:d-0
+ * act kate scare:rob
  * act scp-106 pull:kate
  * act scp-106 pull:kate smooth
  * act rob touch:kate
@@ -151,6 +152,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
   avoid: (value) => [`from:${value}`],
   count: (value) => [`to:${value}`],
   deck: (value) => [`at:${value}`],
+  scare: (value) => [`at:${value}`],
   enter: (value) => [`at:${value}`],
   exit: (value) => [`at:${value}`],
   face: (value) => [value],
@@ -402,6 +404,15 @@ const verbs: Record<string, Verb> = {
   /** `at:<npcKey> [by:<m>] [wait]`: as `push`, but knocks `at` over alive, decked */
   async deck(ctx, opts) {
     await shoveAt(ctx, opts, true);
+  },
+  /** `at:<npcKey>`: scares them. Sat or lying they fade to stand off it, then they face it and cower a while. Paused, it begins again once resumed */
+  async scare(ctx, opts) {
+    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const { w } = ctx.ct;
+    const victim = w.npc.get(opts.at);
+    ctx.npcKeys.push(victim.key); // so a pause or kill stops them too
+    const by = w.npc.get(ctx.npcKey);
+    await resumable(ctx, (signal) => scare(w, by, victim, { signal }));
   },
   /** `at:<npcKey>`: walks up to `at`, or beside them sat or lying, and lays a palm on their face, harmlessly. scp-049's touch is its attack */
   async touch(ctx, opts, args) {

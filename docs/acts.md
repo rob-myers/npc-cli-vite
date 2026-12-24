@@ -17,6 +17,7 @@ Npc first, a verb takes its main option as `<verb>:<value>`: `act kate avoid:rob
 | `patrol test-patrol [npc:guard-0] [npcs:$( [] g1 g2 )] [watch:$( [] rob kate )] [say:Stop!] [secs:2] [lookSecs:2] [lookDeg:60]` | Walks a graph until killed, stopping at each node to look either side, else `path:<points>` or `cycle:<points>`. See Patrolling in `docs/graphs.md` |
 | `push scp-682 at:d-0 [by:1] [wait]` | Walks up and pushes `at`, who stumbles `by` metres away. Done as the hands land, else with `wait` once its effect is over. Alias `shove`. See `docs/scp-attacks.md` |
 | `deck scp-682 at:d-0 [by:1] [wait]` | As `push`, but knocks `at` over alive: decked, coming round after `trauma`'s `rise`. See `docs/scp-attacks.md` |
+| `scare kate at:rob` | Faces `at` and scares them: sat or lying they fade to stand off it, then cower facing it a while. See Scared in `docs/scp-attacks.md` |
 | `pull rob at:kate [by:0.7] [smooth]` | Walks up and pulls `at`: off their seat, bed or doable, e.g. a shower, else `by` metres towards it. Sat or lying, `by` more once up. Alias `oust`. See Pulled in `docs/scp-attacks.md` |
 | `touch rob at:kate` | Walks up, or beside their seat or bed, and lays a palm on their face, harmlessly. Out of reach, e.g. on a top bunk, it says so. scp-049's touch is its attack. See A palm on the face in `docs/scp-attacks.md` |
 | `kill vic [clip:die_side]` | Falls dead at once, by `clip`, a death clip, else as if shot in the chest. See `docs/deaths.md` |

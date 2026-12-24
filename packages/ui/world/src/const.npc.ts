@@ -484,6 +484,8 @@ export const fromAnimationClipKey = {
   sit_reach: true,
   sit_rub_chin: true,
   sit_shrug: true,
+  sit_scared: true,
+  scared: true,
   sit_die_back: true,
   sit_die_back_mirror: true,
   sit_die_forward: true,
@@ -707,6 +709,12 @@ export const flinchConfig: FlinchTune = { rad: 0.3, peakSecs: 0.06, secs: 0.45, 
 
 /** A hit jolts them twice as hard, peaking later. Whilst hurt they stay turned `hold` of the way. An arm turns `arms` as far */
 export const hitFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.6, peakSecs: 0.1, hold: 0.3, arms: 0.4 };
+
+/** A scare's jolt, away from whoever scared them: sharp, the arms flung a little */
+export const scareFlinchConfig: FlinchTune = { ...flinchConfig, rad: 0.35, peakSecs: 0.07, arms: 0.6 };
+
+/** Scared off a seat — see `npc-scare.ts`. Seconds they sit startled before they go, and look scared after */
+export const scareConfig = { reactSecs: 0.4, holdSecs: 2.5 };
 
 /** A kill jolts as a hit does, damped so it barely swings back, held in a seat until they slump (`slump.holdSecs`) */
 export const killFlinchConfig: FlinchTune = { ...hitFlinchConfig, damping: 0.85, hold: 0.8, secs: 0.15 };
@@ -1691,6 +1699,8 @@ export const fadeSecs: Record<
   sit_reach: {},
   sit_rub_chin: {},
   sit_shrug: {},
+  sit_scared: {},
+  scared: {},
   sit_die_back: {},
   sit_die_back_mirror: {},
   sit_die_forward: {},

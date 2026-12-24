@@ -15,6 +15,7 @@ export {
   victimKeyOf,
 } from "./components/npc-pair";
 export { exitPortal, haulIn, portalEdge } from "./components/npc-portal";
+export { scare } from "./components/npc-scare";
 export { approach, canBeShoved, glide, lineClear, shoveNow, stumbleOff, unpin } from "./components/npc-shove";
 export { springOff, standUp } from "./components/npc-spring-up";
 export { touchFaceNow, walkBeside } from "./components/npc-touch-face";
