@@ -1729,6 +1729,9 @@ export default function Guns() {
           isGunPose(anim.upper.key) === false
         ) {
           arm.shielded = false;
+          // nothing is cast whilst lowered, so the last goes stale, e.g. cast sat at a table
+          if (arm.cast !== null)
+            [arm.cast, arm.reach, arm.holdUntil] = [null, { obstacles: [], wallHit: false, wallRoom: Infinity }, 0];
           return { avoid: false, swingHit: false };
         }
         if (armed === true) {

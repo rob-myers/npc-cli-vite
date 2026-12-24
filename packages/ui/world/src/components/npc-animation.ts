@@ -2779,11 +2779,12 @@ function putBack(b: null | UpperBone) {
   if (b?.bone.quaternion.equals(b.written) === true) b.bone.quaternion.copy(b.base);
 }
 
-/** An arm faded out of its clip goes back to the pose's own */
+/** An arm faded out of its clip goes back to the pose's own. A swap cut short goes too, else the next clip starts from it */
 function releaseUpper(u: Upper) {
   if (u.blend !== 0 || u.target !== 0) return;
   u.key = null;
   u.aim = null;
+  u.swap = 1;
 }
 const newUpper = () => ({
   key: null as null | AnimationClipKey,
