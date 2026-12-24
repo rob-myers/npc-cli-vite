@@ -129,7 +129,7 @@ act rob pull:kate by:2         # standing, dragged 2m; sat or lying, 2m more onc
 
 One sat, lying or at a doable, e.g. a shower or basin, is pulled off onto the floor first (`pullOff`, `npc-attack.ts`, `pullConfig`): by scp-035's mask, a 049-2's claw, scp-096 and scp-106 (`pairOf`'s `pull`), and by scp-049 out of reach. jsh `act … pull:` does it alone, and pulls one standing free too (`free`).
 
-- **Standing.** At a doable, they are hauled to `w.e.besideDoable`'s spot beside it, as when sat, with no drop. Free, they stay put till dragged, pulled only from their side or front, as from behind its arms would reach through them for theirs. With no way there that has room, they are faded instead (see Off a seat). Still stumbling, e.g. just pushed, they are not pullable.
+- **Standing.** At a doable, they are hauled to `w.e.besideDoable`'s spot beside it, as when sat, with no drop. Free, they stay put till dragged, pulled only from their front half, else faded (see Off a seat). Still stumbling, e.g. just pushed, they are not pullable.
 - **Dragged.** Standing, the rest of `by` (`pullConfig.by` unless told) past where they land: sat or lying, `by` more once up (`drag`). They stumble towards it as a push's victim does (`stumble`, with `leads`, so it is never met), and it walks backwards ahead of them, its hands still on them, as far as it has room behind.
 - **No wall nor shut door between.** Free, their way is the nearest to the puller's with 0.8m clear straight before them (`slidesTo`, the npc's `openDoorsFilter`). It steps in to where it pulls from only along a clear straight line, else it is out of reach, e.g. kept out of a full `max-walkers` room.
 - **Its walk up.** Within `strafeWithin` of where it pulls from, it faces them and strafes there, rather than turning round and back.
@@ -148,13 +148,9 @@ One sat, lying or at a doable, e.g. a shower or basin, is pulled off onto the fl
 
 ### Off a seat
 
-Sat, it takes them by both shoulders where that is proven clear of them: from in front within `shoulderConfig.frontDeg`, or squarely from the side within `sideDeg` of side-on, never behind it (`npc-pull.ts`). Else, in order (`npc-throw.ts`, `throwConfig`):
+![off a seat, or stood: which pull or shove, tried in order](scp-attacks/off-a-seat.svg)
 
-- **Pulled back** (`planPull`). It stands behind them exactly as `attack_pull_seated_back` was keyed (`pullGap`, within `pullSlack`), so its hands meet their shoulders, gliding in as the clip reaches (`reachSecs`). At `throwAt` they topple onto their back, decked and up again at once, and its hands follow them a moment. Then it steps aside and turns to watch them pass (`pullStep`). As the clip ends, its place, facing and agent take up that step at once, the clip ending on `breathe`'s first frame, so nothing moves. Meanwhile its shadow, ring and label follow its body (`anim.bodyAt`). Only where that step lands on the navmesh.
-- **Faded** (`planFade`). Their topple does not fit, or `smooth`. It stands within reach of their near side (`pullReach`, `pullBody`), plays `attack_pull_for_seated_fade`, its hands on their near shoulder, sweeping to where they appear, else its mirror. At `pullAt` they fade to stand where the sweep ends (`fadeAhead`, `fadeAside`), facing it. One stood with no room is faded the same way.
-- **Shoved** (`planShove`, by `push`). It stands opposite the way they fall, back or a side, wherever their topple fits, the way whose far side is nearest it first: `attack_throw_back`, else `attack_throw_side` (their right shoulder), else its mirror. Its hands follow them a moment. Decked and up again at once, else dead with `kill`, e.g. by scp-035's mask.
-- **Their topple** is fitted as it plans (`seatTopple`), before it stands in their way, and played as planned (`setHurt`'s `death`).
-- **None fits**: `cannot pull … from here`.
+`npc-pull.ts` holds the shoulder pulls (`shoulderConfig`), and `npc-throw.ts` the rest (`throwConfig`): `planPull`, `planFade`, `planShove`, then `throwOff` plays the plan. Its numbers are as its clips were keyed: re-key a clip, re-measure `pullGap`, `pullStep` or `throwGap`.
 
 ## Scared
 

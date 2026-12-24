@@ -35,11 +35,13 @@ Each one's share grows with `fxAmount`.
 
 An effect painted on the body is baked once into a 256px texture in the skin's uv layout (`NpcFxMaps`, `components/npc-fx-maps.ts`, `w.npc.fxMaps`). The material reads it at the mesh's own `uv()` in one fetch, and thresholds it by `fxAmount` (`fxMapped`). So dozens of noise samples a pixel are paid once, by the GPU, rather than every frame.
 
+![a baked effect, from first use: what its wearers show meanwhile](npc-fx/bake.svg)
+
 - **The bake** draws the model at its uvs, each fragment given its bind position. A kind's `paint` turns that into rgba: noise, a distance, e.g. from the spine, or what a drawing holds there.
   - `burning` is noise alone: flame tongues stretched upright, char, and height up the body made ragged. Its flames flicker in the material, by a wave rising with time, so the map stays still.
   - `decay` is noise alone: stain, grime and hole noise, and the distance to a crack.
   - `nerves` reads its drawing, packing each texel's kind (sheath, core, muscle, striation) into one channel, beside the spread from the spine.
-- **On first use.** Nothing is made at boot but a 1px placeholder for each. A kind bakes the first time an npc shows it (`npc.setFx`), its pipeline compiled asynchronously, and its node then points at its target for good. Until then the npc is hidden (`fxReady`, `unbaked`), so their skin is never seen without its effect, e.g. scp-457's.
+- **On first use.** Nothing is made at boot but a 1px placeholder for each. Until baked its wearers are hidden, e.g. scp-457. A failed bake shows them without it, never retried (`failed`).
 - **Pitfalls**, each met once.
   - A target is drawn into before any material reads it. Else three remakes its texture as an attachment, and the materials' binding goes stale: they show nothing, or noise.
   - A re-bake draws into the same target. Never dispose one a material is bound to.

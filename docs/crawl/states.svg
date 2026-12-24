@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12">
+  <style>
+    .stage { fill: #e6e6e6; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+    .panel { fill: #262a31; stroke: #3a404a; }
+    .ask { fill: #22282e; stroke: #4cc9e0; stroke-width: 1.5; }
+    .state { fill: #2e2a22; stroke: #f0a35a; stroke-width: 2; }
+    .clip { fill: #222a26; stroke: #7fd18b; stroke-width: 1.5; }
+    .fail { fill: #2e2224; stroke: #e05a5a; stroke-width: 1.5; }
+    .fn { fill: #e6e6e6; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
+    .accent { fill: #f0a35a; font-size: 13px; font-weight: 600; }
+    .green { fill: #7fd18b; font-size: 13px; font-weight: 600; font-family: ui-monospace, Menlo, monospace; }
+    .q { fill: #4cc9e0; font-size: 12px; font-weight: 600; }
+    .note { fill: #9aa0a6; font-size: 12px; }
+    .edge { fill: #c8ccd2; font-size: 11px; }
+    .arrow { fill: none; stroke: #7a8290; stroke-width: 1.5; }
+    .warn { fill: none; stroke: #e08a8a; stroke-width: 1.5; stroke-dasharray: 4 3; }
+  </style>
+  <defs>
+    <marker id="next" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7a8290"/></marker>
+    <marker id="wnext" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e08a8a"/></marker>
+  </defs>
+  <rect width="960" height="520" rx="10" fill="#1b1d22"/>
+  <text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">Getting down and up: states, clips, and what ends a crawl at once</text>
+
+  <!-- asked -->
+  <rect x="24" y="60" width="190" height="56" rx="10" class="ask"/>
+  <text x="40" y="82" class="q">asked to crawl</text>
+  <text x="40" y="100" class="note">setCrawlPending(true)</text>
+  <path d="M214,88 H254" class="arrow" marker-end="url(#next)"/>
+
+  <rect x="256" y="60" width="200" height="56" rx="10" class="ask"/>
+  <text x="272" y="82" class="q">room, and no one where</text>
+  <text x="272" y="100" class="q">they would lie?</text>
+  <path d="M356,116 V140" class="arrow" marker-end="url(#next)"/>
+  <text x="364" y="132" class="edge">no</text>
+  <rect x="256" y="142" width="200" height="34" rx="10" class="fail"/>
+  <text x="272" y="164" class="note">shakes their head</text>
+
+  <!-- down -->
+  <path d="M456,88 H496" class="arrow" marker-end="url(#next)"/>
+  <text x="464" y="82" class="edge">yes</text>
+  <rect x="498" y="60" width="200" height="56" rx="10" class="clip"/>
+  <text x="514" y="82" class="green">crawl_low_down</text>
+  <text x="514" y="100" class="note">held still, unturned</text>
+
+  <path d="M698,88 H738" class="arrow" marker-end="url(#next)"/>
+  <rect x="740" y="60" width="196" height="56" rx="10" class="state"/>
+  <text x="756" y="82" class="accent">crawling</text>
+  <text x="756" y="100" class="note">strafing, never turning</text>
+
+  <!-- up -->
+  <rect x="740" y="200" width="196" height="56" rx="10" class="clip"/>
+  <text x="756" y="222" class="green">crawl_low_up</text>
+  <text x="756" y="240" class="note">standers walk off first</text>
+  <path d="M838,116 V198" class="arrow" marker-end="url(#next)"/>
+  <text x="846" y="152" class="edge">turn, look, c,</text>
+  <text x="846" y="166" class="edge">no room, a fall</text>
+  <text x="846" y="180" class="edge">in their way</text>
+
+  <rect x="740" y="300" width="196" height="56" rx="10" class="state"/>
+  <text x="756" y="322" class="accent">risen</text>
+  <text x="756" y="340" class="note">into what was asked, else full</text>
+  <path d="M838,256 V298" class="arrow" marker-end="url(#next)"/>
+
+  <!-- reversed mid-descent -->
+  <path d="M512,116 C512,150 470,160 470,194" class="warn" marker-end="url(#wnext)"/>
+  <path d="M670,228 H738" class="warn" marker-end="url(#wnext)"/>
+  <rect x="440" y="196" width="230" height="64" rx="10" class="panel"/>
+  <text x="454" y="216" class="q">stand or half crouch asked,</text>
+  <text x="454" y="232" class="q">or stepped into, going down</text>
+  <text x="454" y="250" class="note">abortCrawlDown: up from as far as down</text>
+
+  <!-- lowered -->
+  <rect x="498" y="144" width="200" height="34" rx="10" class="panel"/>
+  <text x="514" y="166" class="note">head lowered for a walker</text>
+  <path d="M738,104 C720,140 712,158 698,161" class="arrow" marker-end="url(#next)"/>
+
+  <!-- ===== what ends at once ===== -->
+  <rect x="24" y="300" width="400" height="200" rx="10" class="panel"/>
+  <text x="40" y="324" class="stage">ENDED AT ONCE</text>
+  <text x="40" y="350" class="fn">a teleport · fadeSpawn</text>
+  <text x="40" y="368" class="note">endCrawl: head raised, body let go, nothing pending.</text>
+  <text x="40" y="384" class="note">Whoever stood over them stops lifting their feet,</text>
+  <text x="40" y="400" class="note">and a door they held open may shut.</text>
+  <text x="40" y="432" class="fn">restored dead or hurt</text>
+  <text x="40" y="450" class="note">snapCrawl: crawling to walkers alone (idleClip),</text>
+  <text x="40" y="466" class="note">held in their dead clip, never posed live.</text>
+  <text x="40" y="488" class="note">Shot crawling, they stay down hurt.</text>
+
+  <rect x="440" y="300" width="284" height="200" rx="10" class="panel"/>
+  <text x="456" y="324" class="stage">RULES</text>
+  <text x="456" y="350" class="note">· Only the full crouch has these clips:</text>
+  <text x="456" y="366" class="note">  asked from standing, they crouch first.</text>
+  <text x="456" y="390" class="note">· Rising for any reason ends the ask:</text>
+  <text x="456" y="406" class="note">  only a fresh one takes them down again.</text>
+  <text x="456" y="430" class="note">· Down or up plays at pace (0.65), or in</text>
+  <text x="456" y="446" class="note">  a falling body's way at hurryPace (1.6).</text>
+  <text x="456" y="470" class="note">· A move carries on once it ends.</text>
+</svg>

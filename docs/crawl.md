@@ -8,24 +8,16 @@ The World's side is `components/npc-crawl.ts`, with the crawl state, `setCrawl` 
 
 ## Getting down and up
 
-```mermaid
-flowchart TD
-  ask([asked to crawl]) --> room{"room, and no one<br/>where they'd lie?"}
-  room -->|no| shake[shakes their head]
-  room -->|yes| down[crawl_low_down]
-  down -->|stepped into early| up
-  down --> crawling[crawling]
-  crawling <-->|blocking a walker| lowered[head lowered]
-  crawling -->|shot| hurt[stays down hurt]
-  crawling -->|"turn, look, c, no room"| up["standers walk off,<br/>then crawl_low_up"]
-```
+![getting down and up: states, clips, and what ends a crawl at once](crawl/states.svg)
 
 - **Pending.** `anim.setCrawlPending(true)` crouches them fully, where `crawl_low_down` starts, and tests the room at once. With none, they shake their head. Else `crawl.pending` holds until they rise. jsh `pose rob as:crawl`, a long `c` and the npc menu all ask this way.
 - **Going down or up** plays `crawl_low_down` or `crawl_low_up` at `pace` (0.65), even mid-move. They are held still (`agent.speedScale` 0) and unturned till it ends, and a move then carries on. Only the full crouch has these clips.
 - **Rising for any reason ends it**: a look, a turn, `c`, or the navmesh short of their body. Only a fresh ask takes them down again.
+- **Asked to stand or half crouch going down**, they rise again at once from as far as they went (`abortCrawlDown`), into what was asked.
 - **Whoever stands over them walks off first** (`clearOffBody`), to `offSide` (0.6m) beside their body, the player too. The rise holds on its first frame meanwhile (`transition.off`), at most `clearSecs` (1.5s).
 - **In a falling body's way**, they rise in a hurry, `crawl_low_up` at `hurryPace` (1.6), then step aside (`makeWayFor`, scp-1000's `keepClear`). The fall's strip counts their whole body.
-- **A teleport ends any crawl** (`fadeSpawn`), e.g. onto a bed.
+- **A teleport ends any crawl at once** (`fadeSpawn`, `endCrawl`), e.g. onto a bed: their body is let go, so no one goes on stepping over it, nor holds a door open for it.
+- **Restored dead or hurt** they count as crawling to walkers, held in that clip, never posed live (`snapCrawl`).
 
 ## Room for their body
 
