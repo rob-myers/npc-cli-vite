@@ -16,7 +16,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import react from "@vitejs/plugin-react-swc";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { analyzer } from "vite-bundle-analyzer";
 
 // https://vite.dev/config/
@@ -45,6 +45,7 @@ export default defineConfig({
     audioDefaultsPlugin(),
     worldRtcPlugin(),
     buildIdPlugin(),
+    preloadWorldJsonPlugin(),
     buildSheetHashPlugin(),
     devMcpPlugin(),
     assetHistoryPlugin(),
@@ -121,3 +122,17 @@ export default defineConfig({
     },
   ],
 });
+
+/** Preloads the World's first fetches. A build only: dev busts their urls, so would fetch them twice */
+function preloadWorldJsonPlugin(): Plugin {
+  return {
+    name: "preload-world-json",
+    apply: "build",
+    transformIndexHtml: () =>
+      ["/assets.json", "/theme.json", "/sheets.json"].map((href) => ({
+        tag: "link",
+        attrs: { rel: "preload", href, as: "fetch", crossorigin: true },
+        injectTo: "head-prepend" as const,
+      })),
+  };
+}

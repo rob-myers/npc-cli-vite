@@ -100,8 +100,9 @@ created on the thread that also finishes frames).
 
 - **Umami's script is `async`** (`index.html`). As `defer` it ran before the app's module entry,
   in document order, so a slow umami server held up the whole app.
-- **`assets.json`, `theme.json` and `sheets.json` are preloaded** (`index.html`). They start during script
-  evaluation, not after the World mounts. The map's layouts (`layout/{gmKey}.json`) follow the index,
+- **`assets.json`, `theme.json` and `sheets.json` are preloaded** in a build (`preloadWorldJsonPlugin`,
+  `packages/app/vite.config.ts`). They start during script evaluation, not after the World mounts. Dev
+  fetches them with a cache bust, which a preload never matches. The map's layouts (`layout/{gmKey}.json`) follow the index,
   one round trip later, in parallel.
 - **`/assets/*` is immutable for a year** (`public/_headers`).
 - **`Tabs` isn't lazy** (`ui/tabs/src/index.ts`). Every pane's header shows on the first render,
