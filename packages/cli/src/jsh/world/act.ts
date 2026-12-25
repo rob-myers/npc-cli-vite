@@ -39,6 +39,8 @@ import * as scp1000 from "./scp/scp-1000";
  * act kate nudge:rob
  * act kate follow:rob
  * act kate follow:rob fast gap:2
+ * act kate will follow:rob to:$( pick 1 )
+ * pick | act kate will follow:rob
  * act kate enter:portal-0
  * act kate exit
  * act kate exit:portal-1
@@ -167,7 +169,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
 };
 
 /** Verbs taking several npcs, planned together */
-const severalVerbs = new Set(["park", "pad"]);
+const severalVerbs = new Set(["follow", "park", "pad"]);
 /** Verbs taking no npc first: their args are their own, and they add those they act with to `npcKeys` */
 const npclessVerbs = new Set(["link", "patrol", "unlink"]);
 
@@ -320,14 +322,55 @@ const verbs: Record<string, Verb> = {
     const at = typeof opts.at === "string" ? opts.at : undefined;
     await resumable(ctx, (signal) => ctx.ct.w.e.exitPortal({ npcKey: ctx.npcKey, at, signal }));
   },
-  /** `at:<npcKey> [fast] [gap:<m>]`: walks after them, knowing where they are, waiting `gap` off, until killed */
+  /**
+   * `at:<npcKey> [fast] [gap:<m>] [to:<point>]`: they walk after them in single file, each `gap` behind the one ahead, until killed.
+   * With `to` the leader walks there, ending as they arrive or fail.
+   * Piped, the leader walks to each point read, and they follow only till a walk ends with no newer point
+   */
   async follow(ctx, opts) {
     if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
     const gap = opts.gap === undefined ? undefined : Number(opts.gap);
     if (gap !== undefined && !(gap > 0)) throw Error("expected gap:<metres>");
-    const { w } = ctx.ct;
+    const { api, w } = ctx.ct;
     const at = w.npc.get(opts.at).key;
-    await resumable(ctx, (signal) => w.e.follow({ npcKey: ctx.npcKey, at, gap, fast: opts.fast === true, signal }));
+    const to = (Array.isArray(opts.to) ? opts.to.at(-1) : opts.to) as undefined | JshCli.PointAnyFormat;
+    const [followers, fast] = [[...new Set(ctx.npcKeys)], opts.fast === true];
+    if (followers.includes(at)) throw Error(`${at}: cannot follow themself`);
+    /** Each follows the one ahead until `until()` */
+    const followAll = (until: () => boolean) =>
+      allOrThrow(
+        followers.map((npcKey, i) =>
+          resumable(ctx, (signal) => w.e.follow({ npcKey, at: followers[i - 1] ?? at, gap, fast, until, signal })),
+        ),
+      );
+    if (to === undefined && api.isTtyAt(0)) return followAll(() => false);
+    ctx.npcKeys.push(at); // a kill stops the leader too
+    const lead = (point: JshCli.PointAnyFormat) => resumable(ctx, () => w.e.move({ npcKey: at, to: point }));
+    if (to !== undefined) {
+      let done = false;
+      return allOrThrow([lead(to).finally(() => (done = true)), followAll(() => done)]);
+    }
+    /** The leader's latest walk, whilst under way */
+    let walk: null | Promise<unknown> = null;
+    /** The followers' latest run, stopped once its `until` holds */
+    let run = { stopped: true };
+    /** Every run so far, chained: one promise however many */
+    let runs: Promise<void> = Promise.resolve();
+    try {
+      for (let next: JshCli.PointAnyFormat; (next = await settled(ctx, api.read())) !== api.eof; ) {
+        // a newer point overrides it, and a failed walk stops them by the leader
+        const own: Promise<unknown> = lead(next)
+          .catch(() => {})
+          .finally(() => walk === own && (walk = null));
+        walk = own;
+        if (run.stopped === false) continue;
+        const current = { stopped: false };
+        run = current;
+        runs = allOrThrow([runs, followAll(() => (current.stopped ||= walk === null))]);
+      }
+    } finally {
+      await runs;
+    }
   },
   /** `<portalKey> …`: links each portal to every other, both ways */
   async link(ctx, _opts, args) {
@@ -930,6 +973,12 @@ async function goTo(ctx: Ctx, at: Geom.VectJson, strafe?: boolean) {
       return (await move) === true;
     }
   }
+}
+
+/** Waits for every one, then throws the first failure */
+async function allOrThrow(promises: Promise<unknown>[]) {
+  const failed = (await Promise.allSettled(promises)).find((x) => x.status === "rejected");
+  if (failed !== undefined) throw failed.reason;
 }
 
 /** Waits game seconds, unless cancelled */
