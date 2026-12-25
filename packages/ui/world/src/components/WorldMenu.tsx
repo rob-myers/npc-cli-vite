@@ -45,6 +45,7 @@ import {
 import { FxMapsModal, GeomorphGraphsModal, GunsModal, RoomHitModal, SkinsModal, SkirtsModal } from "../service/debug";
 import { extraFxKeys } from "../service/extra-fx";
 import { mapGroupsOf } from "../service/geomorph";
+import { LockstepModal } from "../service/lockstep-modal";
 import { isRenamableMap } from "../service/map-rename";
 import { webRtcWorks } from "../service/net-signaling";
 import { queryClientApi } from "../service/query-client";
@@ -84,6 +85,7 @@ export function WorldMenu() {
       resizing: false,
       skinDebugOpen: false,
       skirtsOpen: false,
+      lockstepOpen: false,
       gunsOpen: false,
       fxMapsOpen: false,
       stateSelectOpen: false,
@@ -417,6 +419,9 @@ export function WorldMenu() {
         break;
       case "skirts":
         state.set({ skirtsOpen: true });
+        break;
+      case "lockstep":
+        state.set({ lockstepOpen: true });
         break;
       case "guns":
         state.set({ gunsOpen: true });
@@ -1140,6 +1145,11 @@ export function WorldMenu() {
         onOpenChange={(open) => state.set({ skirtsOpen: open })}
         container={w.rootEl}
       />
+      <LockstepModal
+        open={state.lockstepOpen}
+        onOpenChange={(open) => state.set({ lockstepOpen: open })}
+        container={w.rootEl}
+      />
       <GunsModal open={state.gunsOpen} onOpenChange={(open) => state.set({ gunsOpen: open })} container={w.rootEl} />
       <FxMapsModal
         open={state.fxMapsOpen}
@@ -1251,6 +1261,7 @@ function MenuShell({
           state.gmGraphsOpen ||
           state.skinDebugOpen ||
           state.skirtsOpen ||
+          state.lockstepOpen ||
           state.gunsOpen ||
           state.fxMapsOpen
         ) {
@@ -1653,6 +1664,8 @@ export type State = {
   skinDebugOpen: boolean;
   /** The obstacle skirts modal, from the "skirts" option */
   skirtsOpen: boolean;
+  /** The lockstep recordings modal, from the "lockstep" option */
+  lockstepOpen: boolean;
   /** The guns modal, from the "guns" option */
   gunsOpen: boolean;
   /** The baked npc fx modal, from the "fx maps" option */
@@ -1838,7 +1851,10 @@ const savePrefix = "save:";
 const deletePrefix = "delete:";
 
 /** Debug options that each open a modal, picked from "modals" */
-const modalItems = ["fx maps", "graphs", "guns", "room hit", "skins", "skirts"].map((value) => ({ key: value, value }));
+const modalItems = ["fx maps", "graphs", "guns", "lockstep", "room hit", "skins", "skirts"].map((value) => ({
+  key: value,
+  value,
+}));
 
 /** A section's label in a multiselect's popup, e.g. the "hud" select's "layout" */
 const sectionLabelClass = tw(

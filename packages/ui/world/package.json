@@ -31,7 +31,8 @@
     "./nav-worker-factory": "./src/service/nav-worker-factory.ts",
     "./gun-model": "./src/service/gun-model.ts",
     "./gun-icon": "./src/service/gun-icon.ts",
-    "./body-shape": "./src/service/body-shape.ts"
+    "./body-shape": "./src/service/body-shape.ts",
+    "./lockstep-store": "./src/service/lockstep-store.ts"
   },
   "scripts": {},
   "dependencies": {

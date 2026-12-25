@@ -4,6 +4,7 @@ import { audioDefaultsPlugin } from "@npc-cli/scripts/vite-plugin-audio-defaults
 import { buildIdPlugin } from "@npc-cli/scripts/vite-plugin-build-id";
 import { buildSheetHashPlugin } from "@npc-cli/scripts/vite-plugin-build-sheet-hash";
 import { devMcpPlugin } from "@npc-cli/scripts/vite-plugin-dev-mcp";
+import { lockstepPlugin } from "@npc-cli/scripts/vite-plugin-lockstep";
 import { mapEditApiPlugin } from "@npc-cli/scripts/vite-plugin-map-edit-api";
 import { scenarioPlugin } from "@npc-cli/scripts/vite-plugin-scenario";
 import { rehypeFenceMeta, skipNetArticlesPlugin } from "@npc-cli/scripts/vite-plugin-skip-net-articles";
@@ -40,6 +41,7 @@ export default defineConfig({
     spotsPlugin(),
     skipNetArticlesPlugin(),
     scenarioPlugin(),
+    lockstepPlugin(),
     audioDefaultsPlugin(),
     worldRtcPlugin(),
     buildIdPlugin(),

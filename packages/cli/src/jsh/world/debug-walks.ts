@@ -39,7 +39,7 @@ export async function* debugWalks(ct: JshCli.RunArg) {
       if (bad.length > 0) flagged.push(`${i} ${scs[i - 1].name}: ${bad.join(", ")}`);
       yield `${i}/${scs.length} ${scs[i - 1].name}: ${bad.length > 0 ? bad.join(", ") : "ok"}`;
     }
-    if (opts.record !== undefined && !s.killed) yield lockstepApi.saveAs(opts.record);
+    if (opts.record !== undefined && !s.killed) yield await lockstepApi.saveAs(opts.record);
     yield `flagged ${flagged.length} of ${to - from + 1}`;
     for (const line of flagged) yield `  ${line}`;
   } finally {

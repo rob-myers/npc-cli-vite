@@ -1,24 +1,25 @@
 # Lockstep
 
-jsh `lockstep` makes a run of the World repeatable, for debugging. Switched on, game time moves in fixed steps, so the same start and the same moves give the same run, step for step. A run can be recorded and replayed, and a replay says where it first differs from its recording. It is off by default and costs nothing whilst off (`packages/cli/src/jsh/world/lockstep.ts`).
+jsh `lockstep` makes a run of the World repeatable, for debugging and demos. Switched on, game time moves in fixed steps, so the same start and the same input give the same run, step for step. A run can be recorded and replayed, and a replay says where it first differs from its recording. A recording keeps its stage, so it replays on any World, e.g. from a SkipNet article in prod. It is off by default and costs nothing whilst off (`packages/cli/src/jsh/world/lockstep.ts`, `service/lockstep-store.ts`).
 
 ## Using it
 
 ```sh
 lockstep on        # fixed steps of 1/64s game time
-lockstep record    # switches it on if off, respawns everyone where they stand, then records
-# ... move npcs: jsh `move`, clicks, keys ...
+lockstep rec       # switches it on if off, keeps the stage, respawns everyone where they stand, then records
+lockstep rec foo   # the same, saved as foo too once stopped
+# ... move npcs: jsh `move`, clicks, keys; the player as they like ...
 lockstep stop      # optional: a replay ends a recording first
-lockstep replay    # as often as you like. `rec` and `play` are short for `record` and `replay`
-lockstep save foo  # keeps the last recording as foo
-lockstep play foo  # replays foo, which becomes the last recording
-lockstep saved     # lists those kept
+lockstep play      # the latest recording, as often as you like. `record` and `replay` are long for `rec` and `play`
+lockstep play foo  # foo, leaving the latest be
+lockstep save foo  # keeps the latest as foo
+lockstep saved     # lists them all, and where each is kept
 lockstep remove foo     # forgets foo
-lockstep remove latest  # forgets the last recording
+lockstep remove latest  # forgets the latest
 lockstep off
 ```
 
-**The player records poorly.** Only moves are recorded, so their walks replay, but not the rest of what they do: their looks (the pointer, gaze, arrow keys, right clicks), crouching, running, strafing, the phaser and psi. Drive npcs from jsh whilst recording, and leave the player be, or out of the way.
+**Every npc's actions record too**, the player's included: looks, crouching, running, strafing, the gun (raise, fire, reload, draw, stow, level), psi, drops, and door presses. See Npc actions.
 
 A replay ends with one of two results:
 
@@ -34,16 +35,15 @@ kate
   replayed  16.269150  6.091453  -0.168559  0.644311  -1.354571  0.644311  -1.354571
 ```
 
+- **The WorldMenu's "lockstep" modal** (debug, modals) lists every recording, shows one's npcs, stage and timeline, copies its play line, and removes it.
 - **Its hud-toast** stays over the bar from its first run until closed: `lockstep`, green whilst on, with a power button (`lockstep on` or `off`) and close (`lockstep off`, then gone). Record and replay from jsh.
 - **Ctrl-C** ends `lockstep record` or `lockstep replay` at once, even whilst the World is paused. A replay's npcs still moving stop.
 - **A replay plays to the end** of its recording, even once it differs, and says where it first did.
 - **To debug a bad case**, record it once, then replay it whilst changing code. A change that alters the run shows as a difference at the step it first takes effect.
 - **To check something is repeatable**, replay twice. Both replays should say `identical`.
-- The last recording is kept in localStorage (`lockstep:last`), so it outlives a hot reload or a page load. One over 2M characters as JSON (`maxSavedChars`) is kept in memory alone. A replay refuses one recorded on another map.
-- `lockstep save {name}` keeps it under `lockstep:saved:{name}` too, e.g. one repro per bug.
-- Other jsh records through `lockstepApi` (`record`, `saveAs`), e.g. `debug_walks run 41 record:walk-41` (`docs/sidestep.md`).
+- See Where recordings are kept.
 - Idle steps are trimmed as a recording stops: all but `leadSecs` (0.25s) before the first change, and all but `tailSecs` (0.5s) after the last. A restart has everyone long stood (see below), so nothing waits on the time since it.
-- A move asked for during a replay, e.g. a click, is counted and reported, as it may make the replay differ.
+- Live input during a replay: see Live input during a replay.
 
 ## Fixed steps
 
@@ -60,6 +60,7 @@ kate
 jsh behaviours, e.g. `sidestep` and `separate`, may stay on: a run with both replays exactly. Three things make it so.
 
 - **Worker requests hold game time.** Whilst on, no step runs until a jsh request to the nav worker is answered (`w.gameTime.hold`, in `ask`, `worker.main.ts`). So does a move's check that a door bars its way, between rooms (`requestUnreachable`). Else a click late in a frame set off a step later than its replay. So its answer comes at once in game time, however long it took. It costs a frame or two per request at most. Each run's stalls are logged by `lockstep stop`, each replay and a bare `lockstep`, e.g. `stalls: 97 worker requests held game time for 4 frames, 22ms real, longest 7ms` (`w.gameTime.stalls`).
+- **Physics replies land before the next step.** Each tick's positions are followed by a ping, and game time holds till its pong (`w.physics.settle`), so box hits and colliders come on the same step every run. A fresh map's worker answers later than a warm one's. It has cost no frames so far.
 - **Random numbers are seeded.** `w.gameTime.random()` is `Math.random()` whilst off, and a seeded generator whilst on, started afresh by each run's `restart`. A behaviour draws from it, e.g. sidestep's reaction time.
 - **A behaviour's moves are not input.** It marks them `auto: true`, so `lockstep record` leaves them out, and a replay has the behaviour ask them again. Else they would be asked twice. Sidestep's steps aside and back are.
 
@@ -69,16 +70,31 @@ A behaviour looking every so often waits whilst no one walks, and looks as the f
 
 ## Recording
 
-`lockstep record` first restarts everyone where they stand (see below). A move asked meanwhile, e.g. a click whilst paused, is deferred, then asked as recording begins, at step 0 (`deferInput`). Else the restart's second pass would end it. Then it keeps, per step:
+`lockstep rec` first keeps the stage (`w.e.mapState()`): the map's saved state, as `w.e.persistNpcs` and `persistDecor` write it, and what its npcs carry. It applies it at once, so its npcs are made afresh as a replay makes them: else what they were doing lingers, e.g. a head turn, or a gun arm's poll time. Then it restarts everyone where they stand (see below). A move asked meanwhile, e.g. a click whilst paused, is deferred, then asked as recording begins, at step 0 (`deferInput`). Else the restart's second pass would end it. Then it keeps, per step:
 
 - each npc's position, facing, velocity and desired velocity;
-- each move asked for between steps, and after which step. A move asked for outside a tick (`w.ticking`) is input: from jsh, a click or a key. Moves the World asks for within a tick are its own, and happen again by themselves.
+- each move asked for between steps, and after which step. A move asked for outside a tick (`w.ticking`) is input: from jsh, a click or a key. Moves the World asks for within a tick are its own, and happen again by themselves;
+- each of the player's actions, and after which step;
+- the player's per-tick input whenever it changes.
 
 It keeps each door's open ratio too.
 
+## Npc actions
+
+Whatever an npc does, or has done to the World, goes through `w.e.act(npcKey, action)` (`npc-act.ts`, `JshCli.NpcAction`): the player's controls once interpreted, the hud's gun menu, PickMenu's toggles, door presses (by no one, `null`, when keyless), and jsh commands (`look`, `fire`, `reload`, `wield`, `stow`, `lower`, `psi`, `drop`, `open`, `close`, `lock`, `unlock`). `act` asks `w.e.actHook`, then applies it (`w.e.applyAct`).
+
+- **A recording keeps each action asked outside a tick and not `auto`**, on a recorded npc or by no one, with its npc and step. A replay asks it again after the same step.
+- **Looks are any npc's** (`npc-look.ts`, `npc.looking`): a base kept till ended, e.g. gaze mode's pointer, and one over it, timed or till replaced, e.g. a tap's. Applied each tick by posture: sat or lain they turn their head. jsh `look` turns once (`at:pointer` is the pointer's point now): ongoing looks are `watch`'s.
+- **The player's controls are bindings.** Gaze mode and the arrow-key lock give the player's npc looks. The camera's frontier, the far look and the cursor stay with `w.player`.
+- **Per-tick input is sampled.** Looks at the pointer, `aimAtPointer` and `syncRun` read the move keys held and the pointer's floor point, whilst any npc looks at it. `w.player.syncInput()` reads them once a tick (`JshCli.PlayerSample`), and `w.player.inputHook` may replace them. A recording keeps each change. A replay sets it in the microtask after step N, before tick N+1 reads it.
+- **Look keys keep their heading.** The view's heading is taken as an arrow key goes down, so a held one keeps it if the view turns.
+- **The far look isn't recorded.** It moves only the view.
+
 ## Replaying
 
-`lockstep replay` restarts everyone as recorded, asks each move after the same step, and compares every step with the recording. It stops at the first difference. It switches lockstep on at the recording's hz, e.g. after a page load.
+`lockstep play` sets the stage, restarts everyone as recorded, asks each move and action after the same step, and compares every step with the recording. It plays to the end, saying where it first differed. It switches lockstep on at the recording's hz, e.g. after a page load.
+
+**The stage.** A recording on another map changes map first, as jsh `level` does. Then the map's state is saved as "pre-lockstep" (`w.e.saveMapState`, a map's named save in localStorage), and a hud-toast says `Current state saved as "pre-lockstep"`. The stage is applied (`w.e.applyMapState(stage, true)`), npcs not in the recording going with it. Its mark, `staged` (`w.e.isStaged`), keeps a second replay from overwriting the real "pre-lockstep". As the replay ends, a hud-toast asks `restore pre-lockstep?` (`w.e.restoreMapState`). The WorldMenu's **state** picker lists every named save of the map, beside **reset**. An older recording, without a stage, needs the same npcs present.
 
 Recording and replaying start the same way (`restart`):
 
@@ -87,12 +103,31 @@ Recording and replaying start the same way (`restart`):
 3. After `0.5`s for pushes to play out, steps 1 and 2 again, in place.
 4. Each is taken to have stood still `stoodSecs` (10s), as idle npcs mostly have (`last.idleTime`). So no behaviour waits out their settling, e.g. sidestep's `stillSecs`, and runs behave as in play.
 
+## Live input during a replay
+
+- **The player may take over, once confirmed.** Their first live move or action is dropped, and a hud-toast asks `take over player?`. Until then their live input is dropped and counted, and the replay drives them. Confirmed, the replay skips their recorded moves, actions and input from then on, and no longer compares them. A demo mostly about others then plays on round the player.
+- **A live move for another recorded npc is dropped**, e.g. from jsh. One for an npc not recorded goes through.
+- The report counts each, and says when the player was taken over. For debugging, leave the player be.
+- The lockstep hud-toast's close (`lockstep off`) stops a replay at any time.
+
+## Where recordings are kept
+
+One format everywhere: a gzipped buffer holding a u32 header length, the JSON header (map, hz, start, doors, stage, npcs, moves, actions, samples, stalls), then the steps. Each step has a byte per npc, set if they changed, then for each changed npc a 32-bit hash of their seven float64 fields and the fields as float32s. A replay compares hashes, so any difference shows at its step, bit for bit. The report shows the recorded fields as float32s. Idle npcs cost a byte a step. Version 1 recordings, which kept the float64s, are read and hashed exactly.
+
+- **The latest** is always IndexedDB's (database `lockstep`, store `recordings`, key `last`).
+- **A named one** is `packages/app/public/lockstep/{name}.lockstep` in DEV, written through the dev server (`vite-plugin-lockstep.ts`, `POST /api/lockstep/file/{name}`). `--indexedDb` keeps it in IndexedDB instead, to test that. In prod a named one goes to IndexedDB (`saved:{name}`).
+- **Listing**: IndexedDB's, then public ones, from `GET /api/lockstep` in DEV, else the build's `lockstep/index.json`.
+- **Playing a name** looks in IndexedDB first, then the public folder.
+- Recordings from before IndexedDB, in localStorage, move over once.
+- Other jsh records through `lockstepApi` (`record`, `saveAs`), e.g. `debug_walks run 41 record:walk-41` (`docs/sidestep.md`).
+
 ## Not covered yet
 
-- **The player's input** besides moves: looks, crouch, gait, strafe, phaser and psi (see Using it).
 - **`Math.random()` elsewhere**, e.g. a death's fall, and anything not yet drawing from `w.gameTime.random()`.
 - **Behaviours other than sidestep and separate**, e.g. `act patrol`, until their moves are marked `auto`.
-- **Seated npcs**, who are not respawned.
+- **Seated npcs** are staged seated, but not respawned or compared.
+- **jsh aiming**: `aim`, and `fire … at:`'s aim, track by sight in jsh and are not actions. Only the shots are.
+- **A play button in the modal**, e.g. through a World event jsh listens for.
 
 Delayed physics worker replies, moving `enter-collider` by a step or two, were tested and leave a walk unchanged.
 
