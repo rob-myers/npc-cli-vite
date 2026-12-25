@@ -30,12 +30,12 @@ import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
+import { npcAct } from "./npc-act";
 import * as npcAttack from "./npc-attack";
 import { saveWound } from "./npc-clutch";
 import { fells, withDeath } from "./npc-fall";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
-import { npcAct } from "./npc-act";
 import { setDoing, syncLooks } from "./npc-look";
 import * as npcMorph from "./npc-morph";
 import * as npcPortal from "./npc-portal";
@@ -52,6 +52,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       actHook: null,
       autofires: new Map(),
       bootedAt: 0,
+      bootstrappedMapKey: null,
       carried: persisted.readCarried(w.key),
       changingMap: false,
       handling: new Set(),
@@ -640,6 +641,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
         } finally {
           state.setBooted(); // a failed restore boots too
+          state.bootstrappedMapKey = w.mapKey; // before the veil lifts, so whoever waits can keep it up
           if (firstBootstrap === true) {
             if (unfolded === false) await unfold();
           } else {
@@ -660,6 +662,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       onChangeMap() {
         w.settledMapKey = null; // changing from here to "map-settled" — see `isMapChanging`
         state.changingMap = true;
+        state.bootstrappedMapKey = null;
         w.events.next({ key: "map-changing" });
         // whilst the outgoing map still exists
         state.persistNpcs();
@@ -1348,6 +1351,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           state.insideDoorways.delete(npc.key); // their exit colliders come too late
           state.forgetNpcAtDoors(npc.key); // ...else a door they were near stays open
           state.abortPausedMove(npc.key);
+          // at once, as a tick would find them gone: else one respawned before it keeps a stale arm, e.g. its poll time
+          w.guns?.arms.delete(npc.key);
           npc.rejectAll(new Error("removed npc"));
         }
 
@@ -1463,13 +1468,61 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       applyAct(npcKey, action) {
         return npcAct(w, npcKey, action);
       },
+      async applyMapState({ carried, ...saved }, staged = false) {
+        // ours from now on, so a reload keeps it
+        const stagedKeys = staged ? (saved.npcs?.npcs.map((npc) => npc.key).sort() ?? []) : null;
+        persisted.getWorldMapStore(w.key, w.mapKey).patch({ ...saved, staged: stagedKeys });
+        // before they spawn, so a gun drawn is theirs to draw
+        for (const { key } of carried === null ? [] : (saved.npcs?.npcs ?? [])) {
+          if (carried?.[key] === undefined) delete state.carried[key];
+          else state.carried[key] = structuredClone(carried[key]);
+        }
+        if (carried !== null) state.persistCarried();
+
+        w.door.applyLocks(saved.doorLocks ?? [], saved.doorHolds ?? [], saved.doorFlags ?? {});
+        w.view.setPostProcessingEnabled(true);
+
+        state.removeNpcs(...Object.keys(w.n));
+        w.decor.remove(...Object.keys(w.decor.runtime.byKey));
+        state.restoreDecor(saved.decor);
+        w.player.assign(saved.npcs?.playerKey ?? w.player.key);
+        // the player goes first, else a restored npc would be adopted as them
+        await w.player.ensure();
+        await state.restoreNpcs(saved.npcs);
+        await state.openDoorwaysWithNpcs();
+        w.hud?.update();
+        w.view.forceUpdate();
+      },
+      isStaged() {
+        // still the stage a replay left, unless its npcs have changed since
+        const { staged } = persisted.getWorldMapStore(w.key, w.mapKey).read();
+        return Array.isArray(staged) && staged.join() === Object.keys(w.n).sort().join();
+      },
+      mapSaves() {
+        return persisted.listWorldMapSaves(w.key, w.mapKey);
+      },
+      removeMapState(name) {
+        persisted.removeWorldMapSave(w.key, w.mapKey, name);
+      },
+      removeWorldMapState(worldKey) {
+        if (worldKey !== w.key) persisted.removeWorldMapStore(worldKey, w.mapKey); // never ours: reset is
+      },
+      mapState() {
+        state.persistNpcs();
+        state.persistDecor();
+        const saved = structuredClone(persisted.getWorldMapStore(w.key, w.mapKey).read());
+        const carried = Object.fromEntries(
+          Object.keys(w.n).flatMap((key) => (state.carried[key] ? [[key, structuredClone(state.carried[key])]] : [])),
+        );
+        return { ...saved, staged: null, carried };
+      },
       async resetWorldState() {
         w.door.resetLocks(); // back to the map's own `meta.locked`
         w.view.setPostProcessingEnabled(true);
 
         state.removeNpcs(...Object.keys(w.n));
         w.decor.remove(...Object.keys(w.decor.runtime.byKey));
-        persisted.getWorldMapStore(w.key, w.mapKey).patch({ npcs: null, decor: null, seeded: null });
+        persisted.getWorldMapStore(w.key, w.mapKey).patch({ npcs: null, decor: null, seeded: null, staged: null });
         state.seedItems();
         // nothing saved to restore now, so the player respawns near the camera
         await w.player.ensure();
@@ -1496,21 +1549,17 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       async restoreFromWorld(fromWorldKey) {
         // cloned, else both worlds would share the arrays we just adopted
         const saved = structuredClone(persisted.getWorldMapStore(fromWorldKey, w.mapKey).read());
-        // ours from now on, so a reload keeps it
-        persisted.getWorldMapStore(w.key, w.mapKey).patch(saved);
-
-        w.door.applyLocks(saved.doorLocks ?? [], saved.doorHolds ?? [], saved.doorFlags ?? {});
-        w.view.setPostProcessingEnabled(true);
-
-        state.removeNpcs(...Object.keys(w.n));
-        w.decor.remove(...Object.keys(w.decor.runtime.byKey));
-        state.restoreDecor(saved.decor);
-        w.player.assign(saved.npcs?.playerKey ?? w.player.key);
-        // the player goes first, else a restored npc would be adopted as them
-        await w.player.ensure();
-        await state.restoreNpcs(saved.npcs);
-        await state.openDoorwaysWithNpcs();
-        w.view.forceUpdate();
+        await state.applyMapState({ ...saved, carried: null });
+      },
+      async restoreMapState(name) {
+        if (state.mapSaves().includes(name) === false) return false;
+        await state.applyMapState(structuredClone(persisted.getWorldMapSave(w.key, w.mapKey, name).read()));
+        return true;
+      },
+      saveMapState(name) {
+        const store = persisted.getWorldMapSave(w.key, w.mapKey, name);
+        store.patch(state.mapState());
+        store.flush(); // listed at once
       },
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
         const npcs = saved?.npcs ?? [];
@@ -1520,7 +1569,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             continue;
           }
           const gunState = persisted.drawnStateOf(npc);
-          if (gunState === "stowed") w.guns?.stowed.add(key); // before they spawn, so no gun shows
+          // before they spawn, so no gun shows. Either way: a stowed key may linger from an earlier restore
+          if (gunState === "stowed") w.guns?.stowed.add(key);
+          else w.guns?.stowed.delete(key);
           try {
             // the decor meta re-establishes what they were doing e.g. sitting
             await w.npc.spawn({
@@ -2249,6 +2300,8 @@ export type State = {
   /** What ends each npc's automatic fire, by npcKey */
   autofires: Map<string, () => void>;
   bootedAt: number;
+  /** The map whose arrival has played out, its npcs restored, the veil about to lift. `null` whilst one arrives */
+  bootstrappedMapKey: null | string;
   /** Also probes WebRTC, once idle */
   setBooted(): void;
   /** Doable to the npc using it or null */
@@ -2534,6 +2587,22 @@ export type State = {
   seedItems(): void;
   /** Adopt another world's npcs, lit rooms and locked doors for `w.mapKey`, and apply them */
   restoreFromWorld(fromWorldKey: string): Promise<void>;
+  /** Puts this map in its state saved as `name`: `false` if none */
+  restoreMapState(name: string): Promise<boolean>;
+  /** Keeps this map's state as `name`, e.g. "pre-lockstep", for the menu's state picker */
+  saveMapState(name: string): void;
+  /** The names this map's states are kept under */
+  mapSaves(): string[];
+  /** Forgets this map's state saved as `name` */
+  removeMapState(name: string): void;
+  /** Forgets what another world left on this map */
+  removeWorldMapState(worldKey: string): void;
+  /** Whether this map's state is still the stage a lockstep replay left, the same npcs present */
+  isStaged(): boolean;
+  /** Puts this map in state `saved`, ours from then on. `staged` marks it a lockstep replay's. Its `carried` replaces its npcs' */
+  applyMapState(saved: persisted.MapStage, staged?: boolean): Promise<void>;
+  /** This map's state as saved now, with what its npcs carry */
+  mapState(): persisted.MapStage;
   /** Forget this map's saved state, leaving only the player, spawned near the camera */
   resetWorldState(): Promise<void>;
   /** Respawn the npcs persisted for `w.mapKey`, excluding the player */

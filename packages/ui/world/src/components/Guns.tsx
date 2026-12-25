@@ -1875,7 +1875,7 @@ export default function Guns() {
           freqs !== undefined && armEnds(npc, arm).some(({ from, to }) => w.shields.reaches(from, to, freqs));
         if (shielded && arm.shielded === false && npc.key === w.player.key) w.hud?.say("phaser suppressed");
         arm.shielded = shielded;
-        arm.npcPolledSecs = secs - Math.random() * pollSecs * 0.5; // jittered, so the armed do not all poll on one frame
+        arm.npcPolledSecs = secs - w.gameTime.random() * pollSecs * 0.5; // jittered, so the armed do not all poll on one frame
       },
       wieldPose(npc, arm, avoid, swingHit) {
         const { anim } = npc;

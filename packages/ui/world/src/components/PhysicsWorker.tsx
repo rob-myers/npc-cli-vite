@@ -1,5 +1,5 @@
 import { useStateRef } from "@npc-cli/util";
-import { debug, warn } from "@npc-cli/util/legacy/generic";
+import { debug, pause, warn } from "@npc-cli/util/legacy/generic";
 import { useContext, useEffect } from "react";
 import { npcBoxDims } from "../const.both";
 import { helper } from "../service/helper";
@@ -114,6 +114,8 @@ export default function PhysicsWorker() {
         state.worker.postMessage({ type: "send-npc-positions", positions: positions64 } satisfies WW.MsgToWorker, [
           positions64.buffer,
         ]);
+        // in lockstep, its replies land before the next step, e.g. box hits: a fresh map's worker may answer late
+        if (w.gameTime.step !== null) void w.gameTime.hold(Promise.race([state.settle(), pause(settleMaxMs)]));
       },
       settle() {
         if (state.worker === null) return Promise.resolve(); // asked before the worker was up
@@ -201,3 +203,6 @@ export type State = {
    */
   settle(): Promise<void>;
 };
+
+/** In lockstep, the longest real ms a step waits on the physics worker's replies, should a reload lose its pong */
+const settleMaxMs = 1000;
