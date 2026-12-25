@@ -8,6 +8,10 @@ const ourBuildId = getBuildInfo()?.id;
 /** A returning tab need not hammer the check */
 const minCheckMs = 60 * 1000;
 const touchDevice = isTouchDevice();
+/** Reload adds it so a phone cannot serve its cached html */
+const bustParam = "v";
+
+stripBustParam();
 
 /**
  * A tab left open across a deploy runs superseded code, which no cache header can fix.
@@ -17,13 +21,14 @@ export function NewVersionToast() {
   const state = useStateRef(() => ({
     stale: false,
     lastCheckMs: 0,
+    latestId: null as null | string,
 
     async check(force = false) {
       const now = Date.now();
       if (!ourBuildId || state.stale || (!force && now - state.lastCheckMs < minCheckMs)) return;
       state.lastCheckMs = now;
       const latest = await fetchLatestBuild();
-      if (latest && latest.id !== ourBuildId) state.set({ stale: true });
+      if (latest && latest.id !== ourBuildId) state.set({ stale: true, latestId: latest.id });
     },
     onVisible() {
       if (document.visibilityState === "visible") state.check();
@@ -32,8 +37,12 @@ export function NewVersionToast() {
     onPreloadError() {
       state.set({ stale: true });
     },
-    reload() {
-      window.location.reload();
+    /** Refetches the html, then loads it under a new url, since a phone's reload may reuse its cache */
+    async reload() {
+      await fetch(location.href, { cache: "reload" }).catch(() => {});
+      const url = new URL(location.href);
+      url.searchParams.set(bustParam, state.latestId ?? Date.now().toString(36));
+      location.replace(url);
     },
   }));
 
@@ -90,4 +99,11 @@ export function NewVersionToast() {
       )}
     </div>
   );
+}
+
+function stripBustParam() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has(bustParam)) return;
+  url.searchParams.delete(bustParam);
+  history.replaceState(history.state, "", url);
 }
