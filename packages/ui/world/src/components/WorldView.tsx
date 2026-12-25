@@ -5,7 +5,7 @@ import { getRelativePointer, isRMB, isTypingTarget } from "@npc-cli/util/legacy/
 import { pause, testNever } from "@npc-cli/util/legacy/generic";
 import { PlayIcon } from "@phosphor-icons/react";
 import { type MapControlsProps, PerspectiveCamera, Stats } from "@react-three/drei";
-import { Canvas, type RootState, useFrame } from "@react-three/fiber";
+import { Canvas, events as createPointerEvents, type RootState, useFrame } from "@react-three/fiber";
 import type { DefaultGLProps } from "@react-three/fiber/dist/declarations/src/core/renderer";
 import debounce from "debounce";
 import { deltaAngle } from "maath/misc";
@@ -1883,6 +1883,7 @@ export function WorldView(props: React.PropsWithChildren) {
         // `offsetSize`: measures with integers avoids rebuilding render target (`RenderTarget.setSize`),
         // which makes the doors flicker, their see-through being a fraction of the MSAA samples
         resize={{ debounce: 0, offsetSize: true }}
+        events={createWorldEvents}
         flat // 🔔 hopefully fix sporadic colorspace issues on refresh
         tabIndex={0}
       >
@@ -2655,3 +2656,9 @@ function initialCameraMode(saved: unknown, touch: boolean): CameraModeType {
 
 /** What a focused control in the World takes for its own: see `isControlKey`. Letters, e.g. wasd, are still the World's */
 const controlKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " ", "Home", "End", "Escape"]);
+
+/** R3F's pointer events, minus a connect to the div of a Canvas unmounted whilst its renderer was made */
+function createWorldEvents(store: Parameters<typeof createPointerEvents>[0]) {
+  const manager = createPointerEvents(store);
+  return { ...manager, connect: (target: HTMLElement | null) => target && manager.connect?.(target) };
+}
