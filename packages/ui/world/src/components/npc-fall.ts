@@ -195,10 +195,7 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted, seat
   if (slide !== null) shift.add(slide);
   Object.assign(anim.face, { rate: 0, turn: null, aim: null }); // they turn by `turn` alone
   // off the navmesh, e.g. sat on a sofa, they have no body: one now, so door sensors see them fall
-  if (npc.agentId === null && anim.w.client !== true) {
-    const npcs = [{ npcKey: npc.key, position: npc.position.clone() }];
-    anim.w.physics.worker.postMessage({ type: "add-physics-npcs", npcs } satisfies WW.MsgToWorker);
-  }
+  anim.w.npc.addBody(npc);
   anim.w.npc.removeAgents([npc], { keepPhysics: true });
   const start = new THREE.Vector2(npc.position.x, npc.position.z);
   const from = hipsOffset(anim, hips, new THREE.Vector2());

@@ -165,10 +165,12 @@ export default function PhysicsWorker() {
     state.worker.postMessage({
       type: "setup-physics",
       mapKey: w.mapKey,
-      npcs: Object.values(w.npc?.npc ?? {}).map((npc) => ({
-        npcKey: npc.key,
-        position: npc.position,
-      })),
+      npcs: Object.values(w.npc?.npc ?? {})
+        .filter((npc) => w.npc.bodies.has(npc.key))
+        .map((npc) => ({
+          npcKey: npc.key,
+          position: npc.position,
+        })),
       doors: getPhysicsDoorsPayload(w.gms),
       runtimeColliderDefs: getDecorCollidersPayload(Object.values(w.decor.runtime?.byKey ?? {})),
       boxSizes: npcBoxKinds.flatMap((kind) => {

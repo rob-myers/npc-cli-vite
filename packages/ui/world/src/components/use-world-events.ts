@@ -1018,16 +1018,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             break;
           }
           case "spawned": {
-            if (e.spawns === 1) {
-              if (w.client === false) {
-                const { x, y, z } = npc.position;
-                w.physics.worker.postMessage({
-                  type: "add-physics-npcs",
-                  npcs: [{ npcKey: e.npcKey, position: { x, y, z } }],
-                } satisfies WW.MsgToWorker);
-              }
-            } else {
-              // respawn
+            // `placeNpcAt` gave them a body if on the navmesh
+            if (e.spawns > 1) {
               const prevGrId = w.npc.npcToRoom.get(npc.key);
               if (prevGrId !== undefined) {
                 w.npc.roomToNpcs[prevGrId.gmId][prevGrId.roomId]?.delete(npc.key);

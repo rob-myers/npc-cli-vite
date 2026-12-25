@@ -94,6 +94,8 @@ export default function NPCs() {
       shapedBy: new Map(),
       fxMaps: new NpcFxMaps(),
       crowd: crowdApi.create(npcDims.maxAgentRadius),
+      // a hot reload adds it after spawns: those with an agent have a body
+      bodies: new Set(Object.values(w.n ?? {}).flatMap((npc) => (npc.agentId === null ? [] : npc.key))),
       fold: true,
       defaultSkinKey: "medic-0",
       breathTune: { ...defaultBreathTune, ...getWorldStore(w.key).read().breathTune },
@@ -176,6 +178,15 @@ export default function NPCs() {
         });
         setOverlayBackfaces(mat, state.getSkinMeta(state.getSkinKeyBySkinIndex(skinIndex) ?? ""));
         return mat;
+      },
+      addBody(npc, position = npc.position) {
+        if (w.client === true || state.bodies.has(npc.key)) return;
+        state.bodies.add(npc.key);
+        const { x, y, z } = position;
+        w.physics.worker.postMessage({
+          type: "add-physics-npcs",
+          npcs: [{ npcKey: npc.key, position: { x, y, z } }],
+        } satisfies WW.MsgToWorker);
       },
       buildNpcMesh() {
         // the clone brings its own skeleton; the label rides in the geometry
@@ -560,10 +571,7 @@ export default function NPCs() {
           // - re-adding changes the npc.agentId ATOW
           state.removeAgents([npc], { keepPhysics: true });
         } else {
-          w.physics.worker.postMessage({
-            type: "add-physics-npcs",
-            npcs: [{ npcKey: npc.key, position: helper.groundPointToVector3(groundPoint) }],
-          } satisfies WW.MsgToWorker);
+          state.addBody(npc, helper.groundPointToVector3(groundPoint));
         }
 
         npc.agentId = crowdApi.addAgent(state.crowd, w.nav.navMesh, helper.groundPointToTuple(groundPoint), {
@@ -592,7 +600,10 @@ export default function NPCs() {
 
         if (keepPhysics === true) return;
 
-        for (const npc of npcs) removeCorpseCollider(npc.anim);
+        for (const npc of npcs) {
+          removeCorpseCollider(npc.anim);
+          state.bodies.delete(npc.key);
+        }
         // physics worker will fire exit colliders
         w.physics.worker.postMessage({
           type: "remove-physics-bodies",
@@ -1196,6 +1207,8 @@ export type State = {
   /** Effects baked on first use, e.g. `decay` — see `NpcFxMaps` */
   fxMaps: NpcFxMaps;
   crowd: crowdApi.Crowd;
+  /** Keys of npcs with a physics body: a physics rebuild restores just these */
+  bodies: Set<string>;
   /** Whether walkers fold round whom they touch: jsh `sidestep` turns it off, making way itself (`docs/navcat.md`) */
   fold: boolean;
   /** The skin an npc wears unless given another */
@@ -1263,6 +1276,8 @@ export type State = {
   tickResolvers: (() => void)[];
 
   /** A fresh mesh cloned from `gltf`, with its own skeleton and the label quad merged in */
+  /** Gives them a physics body, unless they have one */
+  addBody(npc: Npc, position?: THREE.Vector3Like): void;
   buildNpcMesh(): Pick<NpcInit, "geometry" | "graph" | "skinnedMesh">;
   /** Leaves `npc` exactly where it is, at rest — a moving agent would otherwise slide on */
   clearMomentum(npc: Npc): void;

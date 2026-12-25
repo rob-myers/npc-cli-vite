@@ -7,7 +7,7 @@ catalog:
   '@atlaskit/pragmatic-drag-and-drop-hitbox': ^1.1.0
   '@base-ui/react': 1.1.0
   '@biomejs/biome': ^2.4.8
-  '@dimforge/rapier3d-compat': ^0.19.3
+  '@dimforge/rapier3d-compat': ^0.21.0
   '@dragdroptouch/drag-drop-touch': ^2.0.3
   '@giscus/react': ^3.1.0
   '@gltf-transform/core': 4.5.1
