@@ -24,7 +24,7 @@ export const npcBoxDims = {
 } as const;
 
 /** A skin's slices, in pixels: a `cell` is a grid of them, and `maxSkins` sizes `w.texSkinSlices` — see `docs/skin-slices.md` */
-export const skinSliceDims = { cell: 128, slice: 32, maxSkins: 32 } as const;
+export const skinSliceDims = { cell: 128, slice: 32, maxSkins: 64 } as const;
 
 /** What each slice holds, in order: a skin's eyes, whole, one way they can be. `open` is clear */
 export const eyeFrames = ["open", "half", "shut", "up", "left", "right", "scared", "none"] as const;

@@ -65,7 +65,7 @@ A new frame is a name appended to `eyeFrames` and a line in `drawEyes`.
 
 - `slice`: 32px, the face front at a skin's 256px.
 - `cell`: 128px, a skin's 4x4 grid of slices, so 16 of them.
-- `maxSkins`: 32, the layers of `w.texSkinSlices`.
+- `maxSkins`: 64, the layers of `w.texSkinSlices`. A skin beyond it has no slices, and the World warns.
 
 `gen-skin-sheets` has its own copy of the cell size (`npcSlicesCellSize`). Change both together.
 
@@ -84,7 +84,7 @@ This follows the skin sheets (`docs/skins.md`).
 ## The texture array and loading
 
 `w.texSkinSlices` is a `TexArray` of 128x128, nearest-filtered, with a layer per SKIN at the skin's
-index in `w.texSkin`. So a material's `skinIndexUniform` picks its slices too. It has a fixed 32
+index in `w.texSkin`. So a material's `skinIndexUniform` picks its slices too. It has a fixed `maxSkins`
 layers and is never resized, since the materials read the texture it was made with.
 
 The slices load with the skins, in the `["skins-and-gltf"]` query in `NPCs.tsx`, and the memo that

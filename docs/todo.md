@@ -19,9 +19,9 @@
   - space is fire
   - point-n-shoot command, something like:
     - `pick meta.npc as:'meta.npcKey meta.part' | aim $( playerKey )`
-- lockstep should support player better
+- ✅ lockstep should support player better
 - ❌ drop fast strafe?
-- go through console warns
+- 🚧 go through console warns
 - lie look puts head back down when look behind
 - icon to indicate stand/half-crouch/crouch also for mobile toggle
 - blue laser dot when not over someone?

@@ -1087,7 +1087,9 @@ export default function NPCs() {
     });
 
     // ...and each skin's slices into its layer of the slices' — see `docs/skin-slices.md`
-    const { cell, maxSkins } = skinSliceDims;
+    const { cell } = skinSliceDims;
+    /** The array's own layers, as a hot reload keeps the array made with an older `maxSkins` */
+    const maxSkins = w.texSkinSlices.opts.numTextures;
     const sliceCt = w.texSkinSlices.ct;
     sliceCt.imageSmoothingEnabled = false;
     Object.values(w.sheets.skin).forEach(({ key }, i) => {
