@@ -101,6 +101,7 @@ async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: stri
   const { at } = opts;
   if (at === npcKey) throw Error(`${npcKey}: cannot aim at themself`);
   const raised = w.guns.isArmed(npcKey) === false;
+  await untilDrawn({ api, w }, npcKey);
   w.npcFocus.target(npcKey);
   if (w.npcFocus.guns.has(npcKey) === false) throw Error(`${npcKey}: cannot aim`);
   if (opts.tilt !== undefined) w.guns.tilt(npcKey, tiltOf(opts.tilt));
@@ -115,6 +116,12 @@ async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: stri
     });
   if (at !== undefined)
     await w.npc.get(npcKey).look({ at: typeof at === "number" ? at : w.helper.parseGroundPoint(at) });
+}
+
+/** Draws a stowed phaser from the hip, raised once there. A kill throws */
+async function untilDrawn({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string) {
+  if (w.guns.isStowed(npcKey) || w.guns.holstering.has(npcKey)) w.guns.arm(npcKey);
+  await killable(api, (task) => task.until(() => w.guns.holstering.has(npcKey) === false));
 }
 
 /** A tilt by name, or as its detent: `-1`, `0` or `1` */
@@ -398,16 +405,9 @@ const burstOf: Partial<Record<"single" | "auto" | "continuous", number>> = { aut
 
 /** Waits until their phaser is all the way up, or drawn in. A kill throws */
 async function untilRaised({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string) {
-  const task = new Task();
-  const handlers = api.handleStatus({ cleanup: () => task.cancel() });
-  try {
-    await task.run(() =>
-      task.until(() => w.guns.isRaised(npcKey) || w.guns.isDrawnIn(npcKey) || w.guns.isArmed(npcKey) === false),
-    );
-  } finally {
-    handlers.dispose();
-  }
-  if (task.isCancelled === true) throw api.getKillError();
+  await killable(api, (task) =>
+    task.until(() => w.guns.isRaised(npcKey) || w.guns.isDrawnIn(npcKey) || w.guns.isArmed(npcKey) === false),
+  );
 }
 
 /**
