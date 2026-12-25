@@ -23,6 +23,7 @@ back, leant a little further. Its box is the stride's, bar 0.01 behind and below
 run. So does a raised phaser, as a half-crouch strafe never runs (`docs/npc-strafe.md`).
 Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of `halfSneak` and `halfStrafe` in
 `gen-clip-keys`). So a hand reaches 0.37m ahead at most, short of where low cover drops them to a full crouch.
+Fully crouched on the move, the arms are tucked in too (`crouch_walk`, `crouch_strafe_right`), the hands near the knees.
 
 - **The player's `c`.** Standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) toggles
   half and full crouch (`crouchKey`), but not whilst something in front holds them down.

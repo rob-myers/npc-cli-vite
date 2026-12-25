@@ -607,8 +607,9 @@ const crouchClips = {
     swing: 8,
     heel: 0,
     toe: 0,
-    armOut: 20,
-    foreX: 40,
+    /** Held in, the elbow bent: the hands stay near the knees, clear of passers */
+    armOut: -5,
+    foreX: 75,
     abduct: 0,
     kneeOut: 0,
   }),
@@ -625,8 +626,8 @@ const crouchClips = {
     bob: 0.3,
     abduct: 0,
     kneeOut: 0,
-    armOut: 20,
-    foreX: 40,
+    armOut: -5,
+    foreX: 75,
   }),
   /** Feet level, hips back: the knees keep within 0.2m ahead, so it fits by low cover at the navmesh's edge */
   crouch_half: crouchStill("crouch_half", {
