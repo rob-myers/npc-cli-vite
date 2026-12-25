@@ -14,6 +14,7 @@ import {
 } from "../const.env";
 import type { ExtraFxKey } from "./extra-fx";
 import type { GunKind } from "./gun-model";
+import { canSave } from "./tab-save-lock";
 
 /**
  * Everything a World persists lives under two keys, both scoped by `worldKey`
@@ -326,13 +327,16 @@ const worldStores = {} as Record<string, LocalStore<WorldSettings>>;
 const worldMapStores = {} as Record<string, LocalStore<WorldMapState>>;
 
 export function getWorldStore(worldKey: string) {
-  return (worldStores[worldKey] ??= createLocalStore(worldKeyOf(worldKey), defaultWorldSettings));
+  return (worldStores[worldKey] ??= createLocalStore(worldKeyOf(worldKey), defaultWorldSettings, savesOf(worldKey)));
 }
 
 export function getWorldMapStore(worldKey: string, mapKey: string) {
   const key = worldMapKeyOf(worldKey, mapKey);
-  return (worldMapStores[key] ??= createLocalStore(key, defaultWorldMapState));
+  return (worldMapStores[key] ??= createLocalStore(key, defaultWorldMapState, savesOf(worldKey)));
 }
+
+/** A World's stores write only whilst this tab saves it, see `service/tab-save-lock` */
+const savesOf = (worldKey: string) => ({ canWrite: () => canSave(worldKey) });
 
 /** Flush both stores' pending writes, e.g. on `beforeunload` */
 export function flushWorldStores(worldKey: string, mapKey: string) {
@@ -361,7 +365,11 @@ function worldKeysWithMap(mapKey: string) {
 /** Map `mapKey`'s state kept under `name`, e.g. "pre-lockstep" — see `w.e.saveMapState` */
 export function getWorldMapSave(worldKey: string, mapKey: string, name: string) {
   const key = worldMapKeyOf(`${worldKey}${saveSep}${name}`, mapKey);
-  return (worldMapSaves[key] ??= createLocalStore<MapStage>(key, { ...defaultWorldMapState, carried: null }));
+  return (worldMapSaves[key] ??= createLocalStore<MapStage>(
+    key,
+    { ...defaultWorldMapState, carried: null },
+    savesOf(worldKey),
+  ));
 }
 
 /** The names map `mapKey`'s states are kept under, for `worldKey` */

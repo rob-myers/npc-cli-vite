@@ -36,7 +36,8 @@ import { type AmmoKind, ammoCarry, type ItemKind, shotOutcomes } from "../const.
 import { type GunIconKey, gunIconConfig, gunIcons, gunStowedIcons } from "../service/gun-icon";
 import { beamStyles, defaultLook, type GunLook } from "../service/gun-look";
 import { type GunKind, gunColors, isGunKind } from "../service/gun-model";
-import { getWorldStore, type HudLayout } from "../service/storage";
+import { flushWorldStores, getWorldStore, type HudLayout } from "../service/storage";
+import { canSave, takeOverSaves } from "../service/tab-save-lock";
 import { WorldContext } from "./world-context";
 
 /**
@@ -262,6 +263,14 @@ export default function WorldHud() {
         el.querySelector("title")?.replaceChildren(`w heads ${letter}`);
         el.querySelector("text")?.replaceChildren(letter);
         el.querySelector("path")?.setAttribute("transform", `rotate(${(wasdSkew * 180) / Math.PI})`);
+      },
+      async takeOverSaves() {
+        if ((await takeOverSaves(w.key)) === false) return;
+        // this tab's World is saved over the other's
+        w.e.persistNpcs();
+        w.e.persistDecor();
+        flushWorldStores(w.key, w.mapKey);
+        w.view.focus();
       },
       watchFollow(el) {
         if (el === null || w.r3f == null) return;
@@ -739,6 +748,22 @@ export default function WorldHud() {
                   </Popover.Positioner>
                 </Popover.Portal>
               </Popover.Root>
+            </motion.div>
+          )}
+          {canSave(w.key) === false && (
+            <motion.div key="read-only" {...toastMotion}>
+              <div className="pointer-events-auto flex items-center gap-1 rounded bg-neutral-900/90 py-0.5 pr-0.5 pl-2 text-amber-300">
+                <span>read-only</span>
+                <Tip content="another tab saves this World: save here instead" side="bottom">
+                  <button
+                    type="button"
+                    className="cursor-pointer rounded px-1.5 text-neutral-300 hover:bg-neutral-700 hover:text-white"
+                    onClick={() => void state.takeOverSaves()}
+                  >
+                    take over
+                  </button>
+                </Tip>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -1984,6 +2009,8 @@ export type State = {
   say(notice: string): void;
   /** Redraws the compass from `w.view`, as the camera turns */
   syncCompass(): void;
+  /** This tab saves the World, in place of another */
+  takeOverSaves(): Promise<void>;
   /** What they carry, in slot order — their phaser has a slot of its own */
   getItems(): Geomorph.DecorDef[];
   /** The hud-toasts jsh added, keyed, on a line of their own */
