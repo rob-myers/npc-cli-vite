@@ -17,6 +17,7 @@ import {
   CaretLeftIcon,
   CaretRightIcon,
   CaretUpIcon,
+  CheckIcon,
   GearSixIcon,
   type Icon,
   LockIcon,
@@ -77,7 +78,7 @@ export default function WorldHud() {
       },
       drop(name) {
         if (w.client === true) return;
-        if (w.e.dropItem(w.player.key, name) === false) {
+        if (w.player.act({ type: "dropItem", name }) === false) {
           return state.say("cannot drop here"); // a quad needs a table
         }
         if (state.selected === name) state.selected = null;
@@ -201,9 +202,9 @@ export default function WorldHud() {
       pressGun(i) {
         const { key } = w.player;
         const def = w.e.gunsOf(key)[i];
-        if (def !== undefined && def.key !== w.e.gunOf(key)?.key) return void w.guns?.choose(key, def.key);
+        if (def !== undefined && def.key !== w.e.gunOf(key)?.key) return w.player.chooseGun(i);
         // stowed, a press draws it lowered
-        if (w.guns?.isStowed(key) === true) w.guns.unstow(key);
+        if (w.guns?.isStowed(key) === true) w.player.act({ type: "unstow" });
         else w.player.toggleArm();
       },
       persistY() {
@@ -620,7 +621,7 @@ export default function WorldHud() {
         plain: true,
         drop: def.key,
         menu: [
-          { label: "draw", run: () => w.guns?.choose(playerKey, def.key) },
+          { label: "draw", run: () => w.player.act({ type: "draw", gunKey: def.key }) },
           { label: "drop", run: () => state.drop(def.key) },
         ],
       },
@@ -811,17 +812,17 @@ export default function WorldHud() {
                 active: armed,
                 plain: true,
                 drop: gunDef?.key,
-                onLong: hasGun && !stowed ? () => w.guns?.stow(playerKey) : undefined,
+                onLong: hasGun && !stowed ? () => w.player.act({ type: "stow" }) : undefined,
                 // dropped without drawing it first, and with the phaser debug its look
                 menu:
                   gunKind !== undefined
                     ? [
                         stowed
-                          ? { label: "draw", run: () => w.guns?.unstow(playerKey) }
-                          : { label: "stow", run: () => w.guns?.stow(playerKey) },
+                          ? { label: "draw", run: () => w.player.act({ type: "unstow" }) }
+                          : { label: "stow", run: () => w.player.act({ type: "stow" }) },
                         {
                           label: "reload",
-                          run: () => w.guns?.reload(playerKey) === false && state.say("cannot reload"),
+                          run: () => w.player.act({ type: "reload" }) === false && state.say("cannot reload"),
                         },
                         { label: "drop", run: () => state.drop(gunDef?.key as string) },
                         ...(w.debug?.hudDebugShown.includes("phaser") === true ? state.lookMenu() : []),
@@ -918,7 +919,8 @@ export default function WorldHud() {
                       menu: [
                         {
                           label: `drop ${count} ${ammo}`,
-                          run: () => w.guns?.dropAmmo(playerKey, ammo) === false && state.say("cannot drop here"),
+                          run: () =>
+                            w.player.act({ type: "dropAmmo", ammo }) === false && state.say("cannot drop here"),
                         },
                       ],
                     },
@@ -1386,7 +1388,7 @@ const toastIconLitClass = tw(
   "border-green-400 bg-green-400/20 text-green-300 hover:border-green-300 hover:text-green-200",
 );
 /** A jsh hud-toast's icons by name, as jsh imports no React */
-const toastIcons = { power: PowerIcon, close: XIcon };
+const toastIcons = { power: PowerIcon, close: XIcon, check: CheckIcon };
 /** jsh's hud-toasts are green like a tty's text, with no box */
 const jshToastClass = tw("pointer-events-auto flex items-center gap-1 py-0.5 pr-0.5 pl-2 text-green-400");
 /** A hud-toast fades and scales in and out, the others sliding along: no sudden jumps */

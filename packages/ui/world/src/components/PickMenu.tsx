@@ -491,13 +491,13 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
       label: "hurry",
       title: npc.anim.hurry ? "walk" : "run",
       on: npc.anim.hurry,
-      toggle: () => npc.anim.setHurry(!npc.anim.hurry),
+      toggle: () => w.e.act(npcKey, { type: "hurry", on: !npc.anim.hurry }),
     },
     {
       label: "strafe",
       title: strafes ? "face their way as they move" : "keep their facing as they move",
       on: strafes,
-      toggle: () => (isPlayer ? w.player.toggleStrafe() : void (npc.anim.strafe.always = !strafes)),
+      toggle: () => w.e.act(npcKey, { type: "strafe", on: !strafes }),
     },
     {
       label: "breath",
@@ -726,10 +726,13 @@ function DoorRows({ gdKey, touch }: { gdKey: Geomorph.GmDoorKey; touch(): void }
   const w = useContext(WorldContext);
   const door = w.door.byKey[gdKey];
   if (door === undefined) return null;
+  /** A game master's press: keyless, through `act` so lockstep records it */
+  const doorAct = (op: Extract<JshCli.NpcAction, { type: "door" }>["op"]) =>
+    void w.e.act(null, { type: "door", gdKey, op, keyless: true });
   const rows: [string, boolean, () => void][] = [
-    ["open", door.open, () => w.e.toggleDoor(gdKey, door.open ? { close: true } : { open: true })],
-    ["held", door.held, () => w.door.setHeld(door, !door.held)],
-    ["locked", door.locked, () => w.e.toggleLock(gdKey, {})],
+    ["open", door.open, () => doorAct(door.open ? "close" : "open")],
+    ["held", door.held, () => doorAct(door.held ? "letGo" : "hold")],
+    ["locked", door.locked, () => doorAct("toggleLock")],
     ["auto", door.auto, () => w.door.setFlag(door, "auto", !door.auto)],
     ["proximity", door.proximity, () => w.door.setFlag(door, "proximity", !door.proximity)],
   ];

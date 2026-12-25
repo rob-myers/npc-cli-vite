@@ -267,10 +267,8 @@ function doorAction(
     if (!w.helper.isGmDoorKey(gdKey)) {
       throw Error(`invalid gdKey: ${gdKey}`);
     }
-    // biome-ignore format: succinct
-    const done = act === 'open' ? w.e.toggleDoor(gdKey, { open: true, npcKey, held })
-      : act === 'close' ? w.e.toggleDoor(gdKey, { close: true, npcKey, held })
-      : w.e.toggleLock(gdKey, { [act]: true });
+    const keyless = npcKey === undefined;
+    const done = w.e.act(npcKey ?? null, { type: "door", gdKey, op: act, held, keyless });
     if (done === false) refused.push(`${gdKey}: ${doorRefusal(w, gdKey, act, opts)}`);
   }
 
@@ -307,7 +305,8 @@ export async function drop({ api, args, w }: JshCli.RunArg, opts: { item?: strin
     throw Error("expected e.g. drop item:smg-1 kate");
   await killable(api, async (task) => {
     for (const npcKey of npcKeys) {
-      if (w.e.dropItem(npcKey, item) === false) throw Error(`${npcKey} has no ${item}, or nowhere to put it`);
+      if (w.e.act(npcKey, { type: "dropItem", name: item }) === false)
+        throw Error(`${npcKey} has no ${item}, or nowhere to put it`);
       await task.until(() => w.e.handling.has(npcKey) === false);
     }
   });
@@ -388,7 +387,7 @@ export async function fire(
         for (let i = 0; i < shots; i++) {
           if (i > 0 && (await Promise.race([w.e.wait(gun.everySecs).then(() => false), killed.then(() => true)])))
             throw api.getKillError();
-          if (w.npcFocus.fire(npcKey) === true) continue;
+          if (w.e.act(npcKey, { type: "fire", once: true }) === true) continue;
           const why = w.guns.whyNoShot(npcKey);
           const by = why === "blocked" ? w.guns.blockedBy(npcKey) : null;
           throw Error(`${npcKey}: cannot fire${why === null ? "" : `: ${why}`}${by === null ? "" : ` by ${by}`}`);
@@ -472,7 +471,7 @@ export function give(
   for (const fitting of fittings) if (fitting !== "scope") throw Error(`with: expected scope, not ${fitting}`);
   if (fittings.length > 0 && !items.includes("rifle")) throw Error("with:scope fits a rifle");
   for (const npcKey of npcKeys) {
-    if (ammo !== null) w.guns.addAmmo(npcKey, ammo, Number(opts.count ?? 10));
+    if (ammo !== null) w.e.act(npcKey, { type: "ammo", ammo, count: Number(opts.count ?? 10) });
     for (const name of items) {
       if (name === "laser") needGun(w, npcKey);
       if (name === "laser") w.npcFocus.setLaser(npcKey, true);
@@ -838,7 +837,9 @@ export function lock(
  * wasd_delta rob | look rob
  * look at:kate rob with:head
  * look at:kate rob,sue with:head
+ * look at:pointer kate
  * ```
+ * `at:pointer` is where the pointer meets the floor now.
  * `with:head` turns their head alone, once, their body left as it is. To keep it on an npc, `watch … via:head`.
  */
 export async function look(
@@ -852,6 +853,12 @@ export async function look(
 ) {
   if (opts.with === "head") return lookWithHead(ct, opts);
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
+  if (opts.at === "pointer") {
+    // where it is now, so a recording keeps the point. To keep facing it, `watch`
+    const at = ct.w.player.pointerPoint();
+    if (at === null) throw Error("look: the pointer is not on the floor");
+    opts.at = { x: at.x, y: at.z };
+  }
 
   const { pendingLooks, processHandled, lookPausable } = lookHandling(ct, {
     npcKey: opts.npcKey,
@@ -923,8 +930,10 @@ function lookHandling({ api, w }: JshCli.RunArg, opts: { npcKey: string; force?:
         throw Error("lookOpts.at must be a string, point or angle");
       }
 
-      await getNpcOrThrow()
-        .look(lookOpts)
+      const npc = getNpcOrThrow();
+      const target = typeof at === "string" || typeof at === "number" ? at : w.helper.parseGroundPoint(at);
+      // through `act`, so lockstep records it
+      await Promise.resolve(w.e.act(npc.key, { type: "look", at: target, rate: lookOpts.rate }))
         .catch(handleNamedErrors({ paused: () => api.awaitResume(), ...extra }))
         .catch((e) => {
           if (opts.force && !(e instanceof Error && e.message === "killed")) return;
@@ -1044,7 +1053,7 @@ function marksOf({ api, w }: Pick<JshCli.RunArg, "api" | "w">) {
  */
 export function lower({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
   api.setPausable("world", false);
-  w.guns.disarm(...namedNpcs({ api, args, w }, opts));
+  for (const npcKey of namedNpcs({ api, args, w }, opts)) w.e.act(npcKey, { type: "arm", on: false });
 }
 
 /**
@@ -1638,7 +1647,7 @@ const heads = new Map<string, () => void>();
 /** `pose … as:`: a shake, their phaser aimed once, a clip shown whole, else an upper-body pose held — see `poseUpper` */
 async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshCli.Npc, as: string, at?: string) {
   if (as === "shake") return npc.anim.shakeHead(); // over any pose
-  if (as === "crawl") return npc.anim.setCrawlPending(true); // as a long `c`, else a shake of the head
+  if (as === "crawl") return void w.e.act(npc.key, { type: "crawl", on: true }); // as a long `c`, else a shake of the head
   if (as === "aim") {
     needGun(w, npc.key);
     return aimOne({ api, w }, npc.key, { at }, false);
@@ -1863,7 +1872,7 @@ export function psi({ api, args, w }: JshCli.RunArg) {
   const on = args[0] !== "off";
   const npcKeys = on === true ? args : args.slice(1);
   if (npcKeys.length === 0) return w.player.psi(on);
-  w.e.setPsi(on, ...npcKeys.map((npcKey) => w.npc.get(npcKey).key));
+  for (const npcKey of npcKeys) w.e.act(w.npc.get(npcKey).key, { type: "psi", on });
 }
 
 /**
@@ -2229,7 +2238,7 @@ export async function spawn(
  */
 export function stow({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
   api.setPausable("world", false);
-  w.guns.stow(...namedNpcs({ api, args, w }, opts));
+  for (const npcKey of namedNpcs({ api, args, w }, opts)) w.e.act(npcKey, { type: "stow" });
 }
 
 /**
@@ -2279,7 +2288,7 @@ export async function take(
 export function reload({ api, args, w }: JshCli.RunArg, opts = api.jsArg(args, { npc: "npcKey" })) {
   api.setPausable("world", false);
   for (const npcKey of namedNpcs({ api, args, w }, opts, true)) {
-    if (w.guns.reload(npcKey) === false) throw Error(`${npcKey}: cannot reload`);
+    if (w.e.act(npcKey, { type: "reload" }) === false) throw Error(`${npcKey}: cannot reload`);
   }
 }
 
@@ -2303,7 +2312,7 @@ export function wield({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string }
     const kinds = guns.map((def) => def.meta?.item).join(", ") || "none";
     throw Error(`${key} carries no ${which ?? "gun named"}: ${kinds}`);
   }
-  w.guns.choose(key, def.key);
+  w.e.act(key, { type: "draw", gunKey: def.key });
 }
 
 /**
@@ -2315,7 +2324,8 @@ export function wield({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string }
  * ```
  */
 export function ammo({ args, w }: JshCli.RunArg): undefined | Record<string, string | number> {
-  if (args[0] === "infinite" || args[0] === "finite") return void w.guns.setInfiniteAmmo(args[0] === "infinite");
+  if (args[0] === "infinite" || args[0] === "finite")
+    return void w.e.act(null, { type: "infiniteAmmo", on: args[0] === "infinite" });
   const npcKey = w.npc.get(args[0] ?? w.player.key).key;
   const had = w.guns.roundsOf(npcKey);
   if (had === null) throw Error(`${npcKey} carries no gun`);
@@ -2647,11 +2657,12 @@ function namedNpcs(
 ) {
   const named = [...listOf(opts.npcKey), ...api.getJsOperands(args, opts).flatMap(listOf)];
   if (named.length === 0) throw Error("expected an npc, e.g. kate");
-  return named.map((name) => {
+  const keys = named.map((name) => {
     const { key } = w.npc.get(name);
     if (phaser === true) needGun(w, key);
     return key;
   });
+  return [...new Set(keys)]; // one named twice, e.g. by `npc:` and a bare word, acts once
 }
 
 /**

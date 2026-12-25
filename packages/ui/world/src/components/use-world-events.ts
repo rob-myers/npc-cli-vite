@@ -35,6 +35,8 @@ import { saveWound } from "./npc-clutch";
 import { fells, withDeath } from "./npc-fall";
 import * as npcFollow from "./npc-follow";
 import { aheadOf, headPointOf, pathCrosses, sideOfDoor } from "./npc-geometry";
+import { npcAct } from "./npc-act";
+import { setDoing, syncLooks } from "./npc-look";
 import * as npcMorph from "./npc-morph";
 import * as npcPortal from "./npc-portal";
 import * as npcReach from "./npc-reach";
@@ -47,6 +49,8 @@ import type { State as WorldState } from "./World";
 export default function useWorldEvents(w: UseStateRef<WorldState>) {
   const state = useStateRef(
     (): State => ({
+      actHook: null,
+      autofires: new Map(),
       bootedAt: 0,
       carried: persisted.readCarried(w.key),
       changingMap: false,
@@ -64,6 +68,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       keyedTick: new Map(),
       keyedStep: new Map(),
       litRooms: new Map(),
+      lookers: new Set(),
       movesBegun: new WeakMap(),
       moving: new Set(),
       pendingMoves: new WeakMap(),
@@ -790,6 +795,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "removed-npcs": {
             for (const npcKey of e.npcKeys) {
               state.moving.delete(npcKey);
+              state.lookers.delete(npcKey);
               const gmRoomId = w.npc.npcToRoom.get(npcKey);
               if (gmRoomId !== undefined) {
                 w.npc.npcToRoom.delete(npcKey);
@@ -1056,11 +1062,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
           case "npc-pre-do":
             if (w.guns?.isArmed(e.npcKey)) w.guns.disarm(e.npcKey);
-            if (w.player.is(e.npcKey)) w.player.setDoing(true);
+            setDoing(npc, w.gameTime.now(), true);
             break;
           case "npc-do":
             if (e.decorKey !== null && w.guns?.isArmed(e.npcKey)) w.guns.disarm(e.npcKey);
-            if (w.player.is(e.npcKey)) w.player.setDoing(false);
+            setDoing(npc, w.gameTime.now(), false);
             break;
           case "enter-doorway":
             // a doorway belongs to two rooms, and a lit npc standing in one lights both
@@ -1110,14 +1116,17 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       onPickDoor(e, gdKey) {
         const door = w.door.byKey[gdKey];
-        if (e.longDown !== true) return void state.toggleDoor(gdKey);
         if (door === undefined) return;
-        // a long press undoes a lock or a hold, keyless. Both: the hold if open, else the lock
-        if (door.locked && (door.held === false || door.open === false)) state.toggleLock(gdKey, {});
-        else if (door.held) w.door.setHeld(door, false);
+        /** Keyless, through `act` so lockstep records it */
+        const press = (op: Extract<JshCli.NpcAction, { type: "door" }>["op"]) =>
+          void state.act(w.player.key, { type: "door", gdKey, op, keyless: true });
+        if (e.longDown !== true) return press("toggle");
+        // a long press undoes a lock or a hold. Both: the hold if open, else the lock
+        if (door.locked && (door.held === false || door.open === false)) press("toggleLock");
+        else if (door.held) press("letGo");
         // neither: it locks a shut door, or the door itself. A switch or spot holds an open one
-        else if (e.meta.type === "door" || door.open === false) state.toggleLock(gdKey, {});
-        else w.door.setHeld(door, true);
+        else if (e.meta.type === "door" || door.open === false) press("toggleLock");
+        else press("hold");
       },
       async openDoorwaysWithNpcs() {
         await w.physics?.settle();
@@ -1220,6 +1229,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.shields?.onTick();
         w.portals?.onTick();
         w.debug?.falls?.onTick();
+        w.player?.syncInput();
+        syncLooks(w);
         w.player?.aimAtPointer();
         w.player?.syncRun();
         for (const tick of state.keyedTick.values()) tick(w);
@@ -1444,6 +1455,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             }
           }
         }
+      },
+      act(npcKey, action) {
+        if (state.actHook?.(npcKey, action) === false) return undefined; // e.g. a replay drives them
+        return npcAct(w, npcKey, action);
+      },
+      applyAct(npcKey, action) {
+        return npcAct(w, npcKey, action);
       },
       async resetWorldState() {
         w.door.resetLocks(); // back to the map's own `meta.locked`
@@ -2222,6 +2240,14 @@ export type State = {
   /** Set by `onChangeMap`, consumed by `onBootstrapMap`: this map is not the page's first */
   changingMap: boolean;
   /** When the first map was on screen, its shaders warmed, else `0`. Never reset */
+  /** Does `action` as `npcKey`, else as no one, unless `actHook` refuses it — see `npc-act` */
+  act(npcKey: null | string, action: JshCli.NpcAction): unknown;
+  /** The same, whatever `actHook` says, e.g. as a lockstep replay asks */
+  applyAct(npcKey: null | string, action: JshCli.NpcAction): unknown;
+  /** Lockstep's: sees each action, which applies unless it returns `false`. Kept over hmr */
+  actHook: null | ((npcKey: null | string, action: JshCli.NpcAction) => boolean);
+  /** What ends each npc's automatic fire, by npcKey */
+  autofires: Map<string, () => void>;
   bootedAt: number;
   /** Also probes WebRTC, once idle */
   setBooted(): void;
@@ -2265,6 +2291,8 @@ export type State = {
   movesBegun: WeakMap<Npc, number>;
   /** Those moving, by npcKey, as `started-moving` and `stopped-moving` go out: so none need look through every npc */
   moving: Set<string>;
+  /** Those with a look, by npcKey, kept by `npc-look`: so its tick visits them alone */
+  lookers: Set<string>;
   /**
    * Each npc's count of unsettled `move`s. A move onto a doable counts its walk up to it too.
    * A move outlasts `isMoving()`, e.g. through a fade or a look.

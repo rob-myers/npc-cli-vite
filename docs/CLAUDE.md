@@ -53,6 +53,7 @@ Pnpm monorepo. Key packages:
 **World**
 - `w.n` is `null` until `<NPCs>` mounts, after every other `<World>` child. Anything run from their own mount (e.g. `w.e.setPsi`) must guard it.
 - `WorldHud` and the other DOM siblings of `<WorldView>` can mount before `w.view` and `w.r3f` exist. Guard them in their effects, as `watchFollow` does. A fresh load shows this, where a hot reload never does.
+- **Npc actions go through `w.e.act(npcKey, action)`** (`npc-act.ts`): looks, crouching, running, strafing, the gun, psi, drops and doors. A control, menu or jsh command acting on an npc uses it, so lockstep records it. A behaviour's carry `auto`. Any npc's held look is `npc.looking` (`npc-look.ts`), applied each tick by posture.
 - **`use-world-events` is kept lean**, having been cleared out once. It routes World events and runs moves. Don't add helpers back into it.
   - A helper of its own concern goes in a module of its own, e.g. `npc-reach`, `beside-doable`, `item-drop`.
   - What only the player does goes in `use-world-player`, e.g. a right click's look (`lookAtPick`).
@@ -147,6 +148,7 @@ Three.js WebGPU renderer (`three/webgpu`) with TSL node materials throughout. Us
 
 ## Player input
 
+- **Every input acts through `w.e.act`** on the player's npc, once interpreted, so lockstep can record it (`JshCli.NpcAction`). Gaze mode and the arrow-key lock are bindings giving them looks. Per-tick input (move keys, the pointer) is read once a tick into `w.player.input` (`syncInput`). A new control goes through both. See `docs/lockstep.md`.
 - **Walking.** The w, a, s and d keys head as seen, snapped onto a world axis within 20°. See WASD heading in `docs/camera.md`.
   - The heading is kept whilst a move key is held. A fresh press of another takes it again from the view.
   - A held key stays held whilst another ui is clicked, and back in the World: its key-up is heard on the window. Leaving the window lets go of every key.
@@ -154,11 +156,10 @@ Three.js WebGPU renderer (`three/webgpu`) with TSL node materials throughout. Us
   - A step towards someone close in front turns to pass them, at most 35°, so held keys carry the player round them and heads never meet. A walk to a clicked point bends round them too. Any npc may heed, by default the player alone (jsh `dodgem heed`). See Heed in `docs/dodgem.md`.
 - **Crouching.** `c` crouches the player (`anim.requestCrouch`): standing, a half crouch. Crouched, a tap stands them, and a long press (its key repeat) crawls, else they shake their head where there is no room (`crouchKey`). Crawling, a tap rises into a full crouch, a long press a half one. Touch has no way yet.
   - Crouched they move slowly in that crouch's gaits, strafing too. Half crouched, a run goes straight ahead (`crouch_half_run`), never strafing. Fully crouched they never run. Half crouched they stride, sneaking only to shuffle, sidestep or when a move asks (`sneak`). Someone or a wall close ahead drops them to a full crouch (jsh `dodgem`, `lowerNearWalls`).
-- **Gait.** `x` held runs, once the key repeats, and a tap ends the run (`w.player.setGait`, `getGait`). A brief hud-toast names each.
 - **Strafing.** A double tap of Shift toggles it (`toggleStrafe`), whatever else is held, but not whilst aiming. Whilst on they keep their facing, so WASD strafes (`w.player.strafe`, `keepAim` in `aimAtPointer`). Standing only, never over another's aim. A raised phaser strafes them whatever is held. A strafe that ends mid-move (Shift twice, the phaser lowered) goes on until the move keys change, or until they stop once all are let go (`strafeLatch`), rather than turning them to walk off. See `docs/npc-strafe.md`.
 - **Running.** An npc runs whilst `anim.hurry`. Strafing, they walk, and run again once it stops.
   - A move's `fast` sets it either way for that move alone (`--fast`, `fast:false`). A plain move, or coming to rest, gives back their own pace (`setHurry`, e.g. the player's run).
-  - A double tap of the w, a, s or d key runs too (`w.player.setTapRun`), until those keys are let go or cancel out (`syncRun`).
+  - A double tap of the w, a, s or d key runs (`w.player.setTapRun`), until those keys are let go or cancel out (`syncRun`).
 - **Targeting.** A raised phaser targets whoever its line crosses (`w.npcFocus.target`). Its height is the muzzle's, so stand or crouch. A red dot marks where a shot would end, pulsing on whom it meets. Raised, stood or half crouched, the left hand steadies it unless psi or an item takes it, or `w.guns.steady(npcKey, false)`. A long press of `q` aims, until another: the view extends along the muzzle's line to the first wall or door (a far look). Raised, Space fires at once. So a click whilst aiming still picks, e.g. the floor or a switch. Touch has no way to fire yet. Lowered, Space does nothing, and a long press of `q` is a far look alone. Over an aim held, e.g. by jsh `aim`, a long press of `e` lets go of it and levels the gun, still raised, a tap toggling the gun as ever. See `docs/combat.md`.
 - **Weapon slots.** `1` to `9` (by `e.code`) draw that gun, holstering the one in hand, raised if it was (`chooseGun`, `w.guns.choose`). See Weapon slots in `docs/inventory.md`.
 - **Keyboard focus.** Tab on the World goes to the hud-toasts, Shift+Tab to the World menu (`docs/inventory.md`). A focused control keeps arrows, Enter, Space and Escape (`w.view.isControlKey`); letters still reach the World.

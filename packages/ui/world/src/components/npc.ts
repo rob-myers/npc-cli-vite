@@ -68,6 +68,8 @@ export class Npc {
 
   anim = new NpcAnimation(this);
   w: UseStateRef<import("./World").State>;
+  /** Their look, held or timed, applied each tick — see `npc-look` */
+  looking: null | import("./npc-look").NpcLook = null;
 
   agentId: string | null = null;
   /** Their crowd agent, set and cleared with `agentId` by `placeNpcAt` and `removeAgents` */

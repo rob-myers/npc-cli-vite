@@ -3,6 +3,8 @@
 One npc fighting another: crouching, holding and aiming the phaser, keeping the gun out of walls and people, and
 shooting. The ONLY doc for it. Carrying items and the bar are in `docs/inventory.md`, and deaths in `docs/deaths.md`.
 
+Raising, firing, reloading, drawing, stowing and levelling a gun go through `w.e.act` (`npc-act.ts`), for any npc, so lockstep records them.
+
 - [Crouching](#crouching): the two crouches, the `c` key, dropping for someone ahead, and heights.
 - [Holding the phaser](#holding-the-phaser): in hand, raised or not, and what runs each tick.
 - [Avoidance](#avoidance): what draws an arm in, and which clip it draws in to.

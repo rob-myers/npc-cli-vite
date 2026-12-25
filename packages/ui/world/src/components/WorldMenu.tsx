@@ -343,6 +343,12 @@ export function WorldMenu() {
   };
 
   const onDebugToggle = (item: string) => {
+    if (item === `${hudDebugPrefix}ammo`) {
+      // through `act`, so lockstep records it
+      w.e.act(null, { type: "infiniteAmmo", on: w.debug.hudDebugShown.includes("ammo") === false });
+      state.update();
+      return;
+    }
     if (item.startsWith(hudDebugPrefix)) {
       w.debug.toggleHudDebug(item.slice(hudDebugPrefix.length));
       state.update();
