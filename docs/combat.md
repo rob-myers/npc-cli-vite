@@ -286,13 +286,13 @@ turn eases too (`headTurn`), so it glides.
 
 | pose | aims | head |
 | --- | --- | --- |
-| `lie`, on their back | -45° to 0°: never to their left, where the arm would lie across them | lifts, never tips back |
+| `lie`, on their back | -45° to 0°: never to their left, where the arm would lie across them | lifts, or tips back |
 | `lie_left` | 20° to 120° | turns |
 | `lie_right` | -120° to -20° | turns |
 
 - They roll to the pose that reaches (`lieAimPoseFor`), at most once per `lieRoll.secs`.
-- The head lifts or turns towards the point, up to `lieHeadMaxRad` (30°). On their back, a look beyond the head
-  end looks straight up instead.
+- The head lifts or turns towards the point, up to `lieHeadMaxRad` (30°). A look no pose reaches, e.g. behind
+  them, rolls them onto their back, where the head tips back towards it.
 - Gaze mode points the arm there (`w.guns.pointAt`). With the phaser down, it looks the same way (`anim.lookLain`),
   and the look stays once let go, until they look elsewhere or get up.
 

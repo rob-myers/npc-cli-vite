@@ -618,9 +618,6 @@ export class NpcAnimation {
       : tmpFrom.set(-Math.sin(ry), 0, -Math.cos(ry));
     const neck = tmpShoulder.copy(entry.bone.position).applyMatrix4(chest.matrixWorld);
     const want = tmpWant.copy(aim.headAt ?? aim.at).sub(neck);
-    /** On their back, how far the look heads towards their feet: what heads the other way looks straight up instead */
-    const along = this.pose === "lie" ? -want.x * Math.sin(ry) - want.z * Math.cos(ry) : 0;
-    if (along < 0) want.set(want.x + Math.sin(ry) * along, want.y - along, want.z + Math.cos(ry) * along); // never tips back
     const maxRad = lain ? lieHeadMaxRad : headAimMaxRad;
     const turn = turnWithin(chest, from, want.normalize(), maxRad, weight);
     return turn === null ? tmpHeadGoal.identity() : tmpHeadGoal.copy(turn);
@@ -859,8 +856,9 @@ export class NpcAnimation {
   /** Lain, look towards `at` as a phaser aims: rolled to the pose that reaches it, the head lifting to it, and held there */
   lookLain(at: Geom.VectJson) {
     if (this.posture !== "lie" || this.dead === true) return; // a corpse never rolls to look
-    const pose = this.lieAimPoseFor(at);
-    if (pose !== null && this.isRolling() === false) this.rollOnto(pose); // a roll cut short by the next jerks them
+    /** None reaches it, e.g. behind them: onto their back, to look back */
+    const pose = this.lieAimPoseFor(at) ?? "lie";
+    if (this.isRolling() === false) this.rollOnto(pose); // a roll cut short by the next jerks them
     this.lieLook.on = true;
     this.lieLook.at.set(at.x, this.npc.position.y + this.headHeight.y, at.y);
     this.w.r3f?.invalidate();
