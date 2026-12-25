@@ -18,8 +18,8 @@ export async function follow(
   const { resumeBy, reaimBy, reaimSecs, retrySecs } = followConfig;
   /** Its own walk under way, else `null` */
   let walk: null | Promise<unknown> = null;
-  /** Where its walk was last aimed, and when */
-  let aimed = { x: Number.NaN, y: Number.NaN, at: -Infinity };
+  /** When its walk was last aimed */
+  let aimedAt = -Infinity;
   /** When it may set off again, after a walk was blocked */
   let retryAt = -Infinity;
   /** Whether it waits beside them, until they get `resumeBy` further off */
@@ -38,12 +38,14 @@ export async function follow(
     if (waiting && dist <= gap + resumeBy) continue;
     waiting = false;
     if (walk !== null) {
-      const due = Math.hypot(to.x - aimed.x, to.y - aimed.y) >= reaimBy && now - aimed.at >= reaimSecs;
-      if (due && retarget(w, npc, to)) aimed = { x: to.x, y: to.y, at: now };
+      // by where it heads now: a paused walk resumes towards its first target
+      const { dst } = npc.last;
+      const due = Math.hypot(to.x - dst.x, to.y - dst.y) >= reaimBy && now - aimedAt >= reaimSecs;
+      if (due && retarget(w, npc, to)) aimedAt = now;
       continue; // else its walk goes on, e.g. bending round someone
     }
     if (now < retryAt) continue;
-    aimed = { x: to.x, y: to.y, at: now };
+    aimedAt = now;
     const move = w.e.move({ npcKey, to: { x: to.x, y: to.y }, fast, near: true, auto: true });
     walk = move;
     void move
