@@ -277,7 +277,7 @@ function watchWalkers(w: JshCli.WorldState, kept: undefined | Sidestep, choices:
     }
     const besides = look.besides(w, ownMove);
     const near = new Set<string>();
-    for (const { walker, npc, why, seg } of look.heldUp(besides, now, (npc) => askable(npc, true))) {
+    for (const { walker, npc, why, seg } of look.heldUp(w, besides, now, (npc) => askable(npc, true))) {
       near.add(npc.key);
       if (why === null) {
         look.noteAsked(npc.key, walker.key, now);

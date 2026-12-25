@@ -82,8 +82,8 @@ export class SidestepLookout {
           this.note(npc.key, "failed-free");
           continue;
         }
-        // 6. on course: the walker's body would meet theirs
-        if (off > radii) {
+        // 6. on course: the walker's body would meet theirs, or they stand in a doorway on the way
+        if (off > radii && inDoorway(w, walker, npc, path) === false) {
           this.note(npc.key, "failed-course");
           continue;
         }
@@ -188,7 +188,7 @@ export class SidestepLookout {
    * The fallback, each tick: whom each walker is held up by, among their crowd neighbours (`besides`).
    * `why` says why a neighbour is not, else is `null`
    */
-  *heldUp(near: Beside[], now: number, isFree: IsFree): Generator<HeldUp> {
+  *heldUp(w: JshCli.WorldState, near: Beside[], now: number, isFree: IsFree): Generator<HeldUp> {
     const c = lookoutConfig;
     const seen = new Set<string>();
     // 1. near: the crowd's own neighbours
@@ -196,17 +196,20 @@ export class SidestepLookout {
       const key = by.key;
       const [heading, path] = [headingOf(by), pathOf(by)]; // once per walker with someone near
       const headway = headwayOf(agent, path);
+      const walker = this.walkers.get(key);
       for (const { npc } of beside) {
         seen.add(npc.key);
         const [dx, dy] = [npc.position.x - by.position.x, npc.position.z - by.position.z];
+        // stood in a doorway on their way, they are in it, however a jammed walker heads
+        const doorway = walker !== undefined && inDoorway(w, walker, npc, path);
         // 2. ahead
-        if (heading !== null && heading.x * dx + heading.y * dy <= 0) {
+        if (doorway === false && heading !== null && heading.x * dx + heading.y * dy <= 0) {
           yield { walker: by, npc, why: "passed", seg: [by.point, npc.point] };
           continue;
         }
         // 3. on their way: near enough that their bodies meet
         const onPath = nearestOnPath(npc.point, path);
-        if (dist(npc.point, onPath) > agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin) {
+        if (doorway === false && dist(npc.point, onPath) > agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin) {
           yield { walker: by, npc, why: "path clear", seg: [npc.point, onPath] };
           continue;
         }
@@ -587,6 +590,13 @@ function isBehind(npc: JshCli.Npc, walker: JshCli.Npc) {
 }
 
 /** Whether `path` crosses the door's line on a leg starting within `reach` of where it starts */
+/** `npc` stands inside a door of `walker`'s room that their path goes through: too narrow to pass them */
+function inDoorway(w: JshCli.WorldState, walker: Walker, npc: JshCli.Npc, path: Geom.VectJson[]) {
+  const gdKey = w.e.npcToDoors[npc.key]?.inside;
+  const door = gdKey == null ? undefined : walker.doors.find((d) => d.gdKey === gdKey);
+  return door !== undefined && crossesWithin(path, door, Infinity);
+}
+
 function crossesWithin(path: Geom.VectJson[], { src, dst }: LookoutDoor, reach: number) {
   const [at] = path;
   for (let i = 0; i + 1 < path.length; i++) {

@@ -38,6 +38,7 @@ A wounded npc the walker is on course for, due within `anticipateSecs`, straight
 4. **ahead** of them. Someone behind the walker never needs to move.
 5. **free**, and not yet made way for them this approach (`asked`, forgotten once that walker stops, goes or passes them, or after `askedSecs`). **Hemmed** (`hemmed`): the walker's path heads between them and another idle npc, too close together to pass: nearer their midpoint than half the distance between them. They need not have settled, as `heldUp`, so they make way as the walker comes, by a `turn` whatever their kind (`makeWay`'s `only`): a half-step widens the gap enough.
 6. **on course:** their path, not just their heading, within both radii and `pathMargin` (0.1m) of them, so their bodies meet. So a walker turning a corner is judged by where they will go. With the fold off (`sidestep on`), a walker grazing them is held up, so a graze counts too.
+   - **In a doorway** (`inDoorway`): stood inside a door of the walker's room that their path crosses (`w.e.npcToDoors[key].inside`), they are on course however far their body is from the path. The navmesh's gap through a door is about 0.8m, so one npc in it leaves no room to pass. The path may cross the door beyond that gap, and the crowd then slides the walker into them.
 7. **soon:** reached within `anticipateSecs` (0.7s), the gap between their bodies over the walker's speed, and before the walker arrives where they are going.
    - A walker passing through, not arriving (`anim.arrive` false, e.g. a wasd step), has no arrival test. Their path is carried on `reach` along their heading (`carriedOn`), as a wasd step's ends 0.6m ahead. Else stages 6 and 7 failed until they nearly met.
 8. **next look:** no sooner than they could reach the nearest candidate, measured as in the box, between `lookSecs` (0.1s) and `lookMaxSecs` (1s). An open door on their way counts as a candidate there, so they look again in time for whoever stands just beyond it. Anyone stopping or going has every walker look at once.
@@ -51,6 +52,7 @@ A wounded npc the walker is on course for, due within `anticipateSecs`, straight
 1. near: a crowd neighbour within `dist` (0.7m, the crowd's `collisionQueryRange`).
 2. ahead.
 3. on their way: within both agents' radii plus `pathMargin` (0.1m), so their bodies meet.
+   - In a doorway on the walker's way (`inDoorway`, as `coming`), they pass both 2 and 3. A jammed walker's heading wobbles, and their path may miss them whilst the doorway does not.
 4. free, and not yet asked by that walker this approach (`asked`, as `coming`).
 5. slowed: headway along their path below `slowShare` of their top speed for `lingerSecs` (`headwayOf`). Not their speed: folding round whom they touch, they slide sideways at nearly full speed.
 
