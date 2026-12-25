@@ -249,6 +249,8 @@ function heedWalk(w: JshCli.WorldState, npc: JshCli.Npc) {
   const heeded = heededOf(w, npc, next);
   if (heeded === null) return;
   const { other, side } = heeded;
+  const end = npc.last.dst;
+  if (Math.hypot(end.x - other.position.x, end.y - other.position.z) < heedConfig.pass) return; // walking up to them
   const [gx, gy] = [next.x - npc.position.x, next.y - npc.position.z];
   /** As far along their way as `other` is, short of their next corner */
   const along = Math.min(1, npc.distanceTo(other.point) / Math.hypot(gx, gy));
