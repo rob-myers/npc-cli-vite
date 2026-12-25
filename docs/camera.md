@@ -130,14 +130,15 @@ The HUD:
 
 ## Following the player
 
-The follow button toggles following in every mode. Held whilst not following, it pans to the player once (`w.view.lookAtPlayer`). On touch the compass, following alone, toggles a far look, and held whilst there is none, looks far until let go. Whilst any far look is on, Space's on desktop too, the compass's letter shrinks as if zoomed out, and the grey arc of their look on its circle (`CompassFov`, ±45°) thickens and turns green. A far look frames the frontier in any mode (`framesFrontier`), easing back once it ends.
+The follow button toggles following in every mode. Held whilst not following, it pans to the player once (`w.view.lookAtPlayer`). On touch the compass, following alone, toggles a far look, and held whilst there is none, looks far until let go. Whilst any far look is on, the desktop's too, the compass's letter shrinks as if zoomed out, and the grey arc of their look on its circle (`CompassFov`, ±45°) thickens and turns green. A far look frames the frontier in any mode (`framesFrontier`), easing back once it ends.
 
 ![following](camera/camera-follow.svg)
 
 Whilst following, the view frames the player and their frontier: the furthest point ahead that they can see.
 
 **Turning it on**
-- `follow` is on or off (`setFollow`). The button, or `v`, toggles it.
+- `follow` is on or off (`setFollow`). The button, or a tap of `f`, toggles it, but a tap whilst tethered goes back to followed. A long press of `f` tethers them too (gaze mode), which ending following ends. Tethered, it unlocks any arrow lock instead.
+- **Arrow lock.** Tethered, an arrow key locks their facing along that world axis, two held a diagonal, over the pointer (`w.player.aimLock`). It stays put as the view turns. A long press of `f`, or leaving tethered, unlocks. The "tethered" hud-toast shows its arrow. The cursor points its way on screen.
 - `holdFrontier` (MCP's way to show the player) frames them the same way without the follow. It is a `lookAt` tracking the goal, and `frontierHold` keeps it running until the camera is next touched (`onCameraStart`).
 
 **The frontier**
@@ -148,17 +149,17 @@ Whilst following, the view frames the player and their frontier: the furthest po
 **What changes it**
 - **A look caps it** (`w.player.look`, the distance in force `lookReach()`). The light still limits it: the frontier is the nearer of the two.
   - A right click or two-finger tap sets the distance (`base`). A right click on an obstacle or a doable is no look (`lookAtPick`). It stays as they walk and turn, until another tap or the hud-toast's "x".
-  - `r` held, or gaze mode, steers it to the pointer only whilst on (`steer`), then gives it back. `r` steers only once held `rCapMs`, so a tap of it shows nothing.
-- **A far look extends it**: Space held (`w.player.setFarLook`). Raised, it casts along the muzzle's line (`farBearing`). A look, e.g. an arrow key or the pointer, casts along itself at once, raised too: the muzzle's line will pass through it, so it never waits for the arm to come round.
-  - It casts to the first wall, door, or obstacle tall enough to hide someone stood, e.g. a cargo crate (`spanBlocksStood`, as the light takes them), up to `farLookMetres` (40m), past the light and the outer stop. The view reaches `frontierConfig.farPadMetres` beyond it, so the wall, and the red dot whilst aiming, keep clear of the canvas edge. A hull window ends it too, where the cast leaves the ship (`RaycastResult.out`), and the readout greys, keeping its last number. It follows their facing, or the pointer in gaze mode or whilst `r` is held.
+  - Tethered (gaze mode), it is held at `tetherFocusMetres` (1m) whilst on (`steer`), then given back. A far look still extends it.
+- **A far look extends it**: a long press of `q` (`longPressMs`) turns it on, and another off (`w.player.setFarLook`). A tap toggles psi. Raised, it casts along the muzzle's line (`farBearing`). A look, e.g. an arrow key or the pointer, casts along itself at once, raised too: the muzzle's line will pass through it, so it never waits for the arm to come round.
+  - It casts to the first wall, door, or obstacle tall enough to hide someone stood, e.g. a cargo crate (`spanBlocksStood`, as the light takes them), up to `farLookMetres` (40m), past the light and the outer stop. The view reaches `frontierConfig.farPadMetres` beyond it, so the wall, and the red dot whilst aiming, keep clear of the canvas edge. A hull window ends it too, where the cast leaves the ship (`RaycastResult.out`), and the readout greys, keeping its last number. It follows their facing, or the pointer in gaze mode.
   - Whilst they turn it holds still, and casts nothing. `recastFarLook` samples their bearing each `farRecastRad` of turn, each tick, and casts only once no sample for `frontierConfig.farSettleMs` has found them turning faster than `farTurnRate`. So nothing glimpsed mid-turn moves it, and a turn costs one cast. The cast shows as it lands, and the camera's own ease carries the view there in a straight line. So a 180° turn along a corridor pans straight along it. The first cast lands at once. Meanwhile the frontier is the far look's alone (`farAhead`), never swapped for the light's, whose readback stops.
   - It follows the head, except whilst in a gait, not a shuffle (`farFacing`). Every gait sways the head, and a cast a few degrees off a corridor's axis hits its side wall. So in a gait it follows where they head (`desiredVelocity`), which a turn on the move reaches at once. Strafing or backwards, it follows the body.
-  - It casts again (`castFarLook`) only once it swings `farRecastRad`, or a door that stopped it opens (`extendFarLook`). A door recasts along the line it holds, from where that was cast, and only a longer reach is taken. A door shut changes nothing: letting go of Space does.
-  - Moving, it holds its distance as long as Space is held. Walking along it shortens it (`farReach`), so its far end stays put. So passing doors or windows sideways changes nothing, and a fresh view needs a turn or a fresh press.
-  - It is the look's `far`, in force over `steer` and `base` whilst Space is held. Letting go gives them back.
-  - The debug **rays** overlay draws each far cast (key `{playerKey}/far`), and a line from the player's select ring to the frontier the camera frames, blue whilst Space is held, else white (`LightSweep`).
+  - It casts again (`castFarLook`) only once it swings `farRecastRad`, or a door that stopped it opens (`extendFarLook`). A door recasts along the line it holds, from where that was cast, and only a longer reach is taken. A door shut changes nothing: ending it does.
+  - Moving, it holds its distance whilst on. Walking along it shortens it (`farReach`), so its far end stays put. So passing doors or windows sideways changes nothing, and a fresh view needs a turn or a fresh press.
+  - It is the look's `far`, in force over `steer` and `base` whilst on. Ending it sets `base` to `farEndMetres` (1.5m), a near focus.
+  - The debug **rays** overlay draws each far cast (key `{playerKey}/far`), and a line from the player's select ring to the frontier the camera frames, blue whilst a far look is on, else white (`LightSweep`).
 - **Aiming frames the line, not the dot.** The dot stops at whoever the line meets, so sweeping past someone would leap the view. The far look along the muzzle reaches the first wall or door, past anyone, so it changes only as the walls do.
-- **The hud-toast.** Whilst a cap holds, the bar shows its reach: "focal 2m" (their focal distance), "gaze 2m" in gaze mode, "focal max" for a far look. A passing distance reads sky blue, steered by `r` or gaze mode, or a max look: only the tap's is lime. Its "x" drops the cap and ends gaze mode (`w.player.stopLooking`). With the phaser raised the hud-toast says "drawn" ("aim" whilst Space is held) and shows the dot's range instead.
+- **The hud-toast.** Whilst a cap holds, the bar shows its reach: "focal 2m" (their focal distance), in gaze mode too, "focal max" for a far look. It is joined to "followed" (or "tethered") beside it. A passing distance reads sky blue, steered by gaze mode, or a max look: only the tap's is lime. It has no "x". With the phaser raised the hud-toast says "drawn" ("aim" whilst a far look is on) and shows the dot's range instead.
 
 **How the view frames it** (`easeFrontier`, in `onCameraFrame`)
 - **The pan.** `followPlayer` holds the target `frontierConfig.panFrac` (0.5) of the way along `ahead`, at every zoom (`getFollowGoal`). The aimed zoom-in heads there too.

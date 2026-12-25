@@ -20,6 +20,10 @@ wasd_delta --nav $( lastPicked ) --force | move $( lastPicked ) --force
 # last picked looks via long press
 # @bootable
 pick --long meta.floor | look $( lastPicked ) --force
+
+# player aims at the part clicked, untethered
+# @bootable
+pick meta.npc as:'({ meta: { npcKey, bodyPart }}) => ({ npcKey, bodyPart })' | aim $( playerKey )
 ```
 
 ```sh title="control rob" rob=npc

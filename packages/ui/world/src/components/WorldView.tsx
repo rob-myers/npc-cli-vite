@@ -173,6 +173,7 @@ export function WorldView(props: React.PropsWithChildren) {
       loosePressed: false,
       keysDown: new Set(),
       lastKeyMs: 0,
+      fTimer: 0,
       compassPoint: 0,
       wasdSkew: 0,
       wasdHeading: null,
@@ -1050,7 +1051,7 @@ export function WorldView(props: React.PropsWithChildren) {
         w.speech?.onResize();
       }, 100),
       onBlur() {
-        if (state.keysDown.has(" ")) w.player?.setFarLook(false); // Space held, its far look ends too
+        [state.fTimer] = [0, window.clearTimeout(state.fTimer)];
         state.keysDown.clear();
       },
       onKeyDown(e) {
@@ -1083,8 +1084,15 @@ export function WorldView(props: React.PropsWithChildren) {
             state.setCameraView(getPresetCameraView(stepCameraPreset(state.cameraView, presetStep)));
             w.menu?.update();
           }
-        } else if (key === "v") {
-          if (e.repeat === false) state.setFollow(!state.follow);
+        } else if (key === "f") {
+          // a tap toggles following, a long press tethered: see `onKeyUp`
+          if (e.repeat === false) {
+            window.clearTimeout(state.fTimer);
+            state.fTimer = window.setTimeout(() => {
+              state.fTimer = 0;
+              w.player?.tether();
+            }, fHoldMs);
+          }
         } else if (timeScaleStepByCode[e.code] !== undefined && w.client === false) {
           // ] and [ step the time scale, held too. Not a client's, as the menu's slider
           w.gameTime.setScale(Math.round((w.gameTime.scale + (timeScaleStepByCode[e.code] ?? 0)) * 100) / 100);
@@ -1092,6 +1100,12 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       onKeyUp(e) {
         state.keysDown.delete(e.key.toLowerCase());
+        if (e.key.toLowerCase() === "f" && state.fTimer !== 0) {
+          [state.fTimer] = [0, window.clearTimeout(state.fTimer)];
+          // tethered, back to followed
+          if (state.follow === true && w.player?.gaze === true) w.player.toggleGaze();
+          else state.setFollow(!state.follow);
+        }
         if (state.wasdHeading !== null) w.r3f?.invalidate(); // a frame, for the compass to drop a held heading
       },
       onPointerCancel(e) {
@@ -1420,6 +1434,7 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       setFollow(follow) {
         state.frontierHold = false; // superseded either way
+        if (follow === false && w.player?.gaze === true) w.player.toggleGaze(); // tethered is followed too
         state.follow = follow; // before the look, whose goal is the follow's
         // to the player at once rather than waiting for them to move, though never in a rush
         if (follow === true) state.lookAtPlayer({ minMs: followTakeoverMs, softLanding: true });
@@ -2111,6 +2126,8 @@ export type State = {
   keysDown: Set<string>;
   /** When a key last went down over the world, epoch ms */
   lastKeyMs: number;
+  /** Pending whilst `f` is down but not yet long: let go before it, following toggles */
+  fTimer: number;
   /** The compass point nearest where the w-key heads: `0` north (-z), then west, south, east */
   compassPoint: number;
   /** The w-key's heading whilst a move key is down, as an azimuth, so a turn mid-walk does not swerve them */
@@ -2417,6 +2434,8 @@ const lookAtMaxMs = 2500;
 const respawnPanMinMs = 900;
 /** Metres within which a respawn, whilst unpaused, is left to the follow rather than panned to */
 const respawnPanSkipMetres = 2.5;
+/** How long `f` is held before it toggles tethered, rather than following */
+const fHoldMs = 250;
 /** The least a follow switched on takes to settle onto them, and the zoom with it */
 const followTakeoverMs = 1500;
 /** Warps time before the smootherstep, so it brakes over the last ~63% */

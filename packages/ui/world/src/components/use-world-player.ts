@@ -23,7 +23,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
     (): State => ({
       key: defaultPlayerKey,
       tap: null,
-      fireTouch: null,
       runTap: { code: "", ms: 0, on: false },
       stopAutofire: null,
       lookAt: null,
@@ -31,6 +30,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       look: { base: finiteOrNull(getWorldStore(w.key).read().lookBase), steer: null, far: null },
       lookMarked: true,
       lookCodes: new Set(),
+      aimLock: null,
+      lockCodes: new Set(),
       lookLetGo: { turn: undefined, ms: -Infinity },
       cancelLook: () => {},
       doingUntil: 0,
@@ -38,7 +39,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       gazeYieldUntil: 0,
       strafe: false,
       tapMs: {},
-      rDownMs: 0,
+      eTimer: 0,
+      qTimer: 0,
       crouchHold: null,
       farCasting: false,
       keepAim: { at: 0, rate: 0, untilRest: false },
@@ -47,25 +49,26 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       aimAtPointer() {
         const npc = state.get();
         if (npc === undefined) return;
+        state.syncLockCursor();
         const { face } = npc.anim;
         if (npc.anim.dead === true) return void (face.aim = null); // dead, nothing turns them
         if (npc.hardPinned === true && npc.posture === "stand") return void (face.aim = null); // stood at a doable, they face it
         // not whilst locked on: the phaser's target is whom they face
         const free = w.guns?.isLocked(state.key) !== true;
-        const lookAt = free ? state.lookAt : null;
-        /** Crawling, or about to: neither `r` nor gaze mode turns them */
+        // tethered, an arrow key's lock overrides the pointer
+        const locked = state.gaze && state.aimLock !== null ? { x: 0, y: 0, turn: state.aimLock.turn } : null;
+        const lookAt = free ? (state.lookAt ?? locked) : null;
+        /** Crawling, or about to: gaze mode never turns them */
         const crawls = npc.anim.crawling === true || npc.anim.crawl.pending === true;
-        const rHeld = crawls === false && w.view.keysDown.has("r") === true;
-        /** Gaze mode alone, which a held `r` overrides */
-        const auto = state.gaze === true && rHeld === false;
+        const auto = state.gaze === true;
         // it yields to what they do of their own accord: a reach, a turn, a fade onto a seat (not off one)
         if (
           auto &&
           (w.e.handling.has(state.key) || face.turn !== null || (w.gameTime.now() < state.doingUntil && npc.isFading()))
         )
           state.gazeYieldUntil = w.gameTime.now() + gazeYieldSecs;
-        /** `r` held, else gaze mode unless it yields */
-        const looking = rHeld || (crawls === false && state.gaze && state.isGazeYielding() === false);
+        /** Gaze mode, unless it yields */
+        const looking = crawls === false && state.gaze && state.isGazeYielding() === false;
         const held = lookAt !== null || (looking && free);
         const { posture } = npc;
         if ((held === false || posture !== "stand") && face.aim === state.pointerAim) face.aim = null;
@@ -82,7 +85,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         else if (keep === true && face.aim === null) face.aim = state.keepAim;
         if (held === false) {
           state.look.steer = null;
-          // Space held, it follows their facing. Raised, the muzzle's line
+          // a far look follows their facing. Raised, the muzzle's line
           if (state.look.far !== null) state.recastFarLook(state.farBearing(state.farFacing(npc)));
           return;
         }
@@ -94,7 +97,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           tmpHit.set(lookAt.x, 0, lookAt.y);
         } else {
           // gaze mode keeps their facing whilst the camera is dragged
-          if (rHeld === false && (w.view.controls?.pointers.length ?? 0) > 0) return;
+          if ((w.view.controls?.pointers.length ?? 0) > 0) return;
           // measured on resize, not here: a rect read each tick may force a layout
           const { raycaster, lastPointer, bounds } = w.view;
           const { width, height } = bounds;
@@ -111,14 +114,14 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (posture === "sit" && lookAt === null && Math.abs(deltaAngle(npc.rotation.y, bearing)) > sitLookMaxRad)
           return;
         const reach = Math.hypot(tmpLook.x - npc.position.x, tmpLook.y - npc.position.z);
-        // a tap's look sets the distance. `r` held a while, or gaze mode, steers it only whilst on
+        // a tap's look sets the distance. Gaze mode holds it near, unless a far look is on
         if (lookAt !== null) {
           // a max look follows it instead, the focal distance kept for after
           // raised too: the muzzle's line will pass through it, so no waiting for the arm
           if (state.look.far !== null) state.recastFarLook(bearing);
           else if (lookAt.turn === undefined) [state.look.base, state.look.steer] = [reach, null];
         } else {
-          if (state.gaze || performance.now() - state.rDownMs >= rCapMs) state.look.steer = reach;
+          state.look.steer = tetherFocusMetres;
           state.recastFarLook(bearing); // a max look follows the pointer too
         }
         w.r3f.invalidate(); // a held key draws nothing of itself
@@ -267,7 +270,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (Math.hypot(x - npc.position.x, z - npc.position.z) < lookMarkerDeadMetres) return;
         state.lookAt = { x, y: z };
         state.lookMarked = true;
-        // held as `r` would be, long enough to come round
+        // held long enough to come round
         state.cancelLook();
         state.cancelLook = w.e.after(lookHoldMs / 1000, () => {
           if (state.lookCodes.size > 0) return state.lookByKeys(); // a look key still held
@@ -277,16 +280,31 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         });
         w.r3f?.invalidate();
       },
+      lockAim(code) {
+        state.lockCodes.add(code);
+        const codes = [...state.lockCodes];
+        state.aimLock = { codes, turn: state.turnOfCodes(codes) };
+        w.hud?.update();
+        w.r3f?.invalidate();
+      },
       lookByKeys() {
-        const turns = [...state.lookCodes].map((code) => lookTurnByCode[code] ?? 0);
-        if (turns.length === 0) return;
+        if (state.lookCodes.size > 0) state.lookAlong(state.turnOfCodes([...state.lookCodes]));
+      },
+      turnOfCodes(codes) {
+        const turns = codes.map((code) => lookTurnByCode[code] ?? 0);
         // two held look between their axes. Opposite ones cancel, so the latest wins
         const sin = turns.reduce((sum, t) => sum + Math.sin(t), 0);
         const cos = turns.reduce((sum, t) => sum + Math.cos(t), 0);
         const turn = Math.hypot(sin, cos) < 1e-6 ? turns[turns.length - 1] : Math.atan2(sin, cos);
         // where the w-key heads, onto the nearest world axis
         const heading = w.view.syncWasdHeading() ?? w.view.controls.getAzimuthalAngle();
-        state.lookAlong(Math.round(heading / halfPi) * halfPi + turn);
+        return Math.round(heading / halfPi) * halfPi + turn;
+      },
+      unlockAim() {
+        if (state.aimLock === null) return;
+        state.aimLock = null;
+        w.hud?.update();
+        w.r3f?.invalidate();
       },
       lookReach() {
         const { base, steer, far } = state.look;
@@ -305,40 +323,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const reach = direction.y < -1e-3 ? -origin.y / direction.y : lookFarMetres;
         tmpHit.copy(origin).addScaledVector(direction, Math.min(reach, lookFarMetres));
         state.lookAtPoint(tmpHit.x, tmpHit.z);
-      },
-      onFireTouch(e) {
-        const fire = state.fireTouch;
-        if (e.type === "touchstart" && e.touches.length === 1) {
-          const { identifier, target } = e.touches[0];
-          state.fireTouch =
-            target === w.view.canvas ? { anchorId: identifier, downMs: e.timeStamp, shotId: null } : null;
-          return false; // as yet a press like any other
-        }
-        if (fire === null) return false;
-        if (e.type === "touchstart") {
-          // a pinch, a third finger, or no phaser raised
-          if (
-            e.touches.length !== 2 ||
-            e.timeStamp - fire.downMs < fireTouchDelayMs ||
-            w.guns?.isArmed(state.key) !== true
-          )
-            return false;
-          fire.shotId = e.changedTouches[0].identifier;
-          state.tap = null; // nor a look tap
-          w.view.controls.holdTouch = true;
-          state.pullTrigger(); // where they face
-          return true;
-        }
-        const ended = (id: null | number) =>
-          e.type === "touchcancel" || [...e.changedTouches].some((t) => t.identifier === id);
-        const firing = fire.shotId !== null;
-        // either finger let go stops an autofire
-        if ((firing && ended(fire.shotId)) || ended(fire.anchorId)) state.releaseTrigger();
-        else return false;
-        fire.shotId = null;
-        w.view.controls.holdTouch = false;
-        if (ended(fire.anchorId)) state.fireTouch = null;
-        return firing;
       },
       crouchKey(repeat) {
         const anim = state.get()?.anim;
@@ -360,27 +344,23 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.crouchHold = stood ? null : hold;
         if (stood) anim.requestCrouch(1);
       },
-      nKey(repeat) {
-        if (repeat === false) w.guns?.reload(state.key);
-        state.sayRounds(); // whilst held, climbing as it reloads
-      },
       onKeyDown(e) {
         if (isTypingTarget(e) || w.client === true || w.view.isControlKey(e)) return;
         // `c`'s repeat is its long press
         if (e.code === "KeyC" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.crouchKey(e.repeat);
-        // held, `n` keeps saying the rounds
-        if (e.code === "KeyN" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.nKey(e.repeat);
+        // held, `r` keeps saying the rounds
+        if (e.code === "KeyR" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.reloadKey(e.repeat);
         if (e.repeat === true) return;
         // twice quickly toggles strafing, whatever else is held
         if (e.key === "Shift") return void (state.isDoubleTap("Shift", e.timeStamp) && state.toggleStrafe());
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.code === "Space") {
-          if (isButtonTarget(e) || w.disabled === true) return; // a focused button's own, and no far look whilst paused
+          if (isButtonTarget(e)) return; // a focused button's own
           e.preventDefault();
-          return state.setFarLook(true); // raised, it aims too
+          // raised, it fires. An automatic or continuous gun fires on whilst it is held
+          return void (w.guns?.isArmed(state.key) === true && state.pullTrigger());
         }
-        // raised, `m` fires. An automatic or continuous gun fires on whilst it is held
-        if (e.code === "KeyM") return void (w.guns?.isArmed(state.key) === true && state.pullTrigger());
+        if (e.code === "KeyQ") return state.qKey(true);
         // a hand each: by `code`, so wherever a layout puts the letters
         if (moveCodes.has(e.code) === true) {
           // the same one twice, quickly, runs
@@ -388,13 +368,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           if (e.code === tap.code && e.timeStamp - tap.ms < doubleTapMs) state.setTapRun(true);
           return void Object.assign(tap, { code: e.code, ms: e.timeStamp });
         }
-        if (e.code === "KeyR") {
-          if (state.get()?.anim.crawl.pending === true) return; // crawlers ignore `r`
-          state.rDownMs = e.timeStamp;
-          // held: see `aimAtPointer`. Twice quickly starts gaze mode, and once ends it
-          if (state.gaze === true || state.isDoubleTap(e.code, e.timeStamp)) state.toggleGaze();
-          return void w.r3f?.invalidate();
-        }
+        // tethered, the arrow keys lock the way they face instead
+        if (lookTurnByCode[e.code] !== undefined && state.gaze === true) return state.lockAim(e.code);
         if (lookTurnByCode[e.code] !== undefined) {
           if (state.get()?.anim.crawl.pending === true) return; // crawlers ignore look keys
           // last in the set is the latest pressed
@@ -404,13 +379,10 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         }
         // a weapon slot: the gun in hand holsters, and theirs drawn
         if (gunSlotCodes.has(e.code)) return state.chooseGun(Number(e.code.slice(-1)) - 1);
-        if (e.code === "KeyQ") state.togglePsi();
-        else if (e.code === "KeyE") state.toggleArm();
-        else return;
-        w.hud?.update();
-        w.view.forceUpdate();
+        if (e.code === "KeyE") state.eKey(true);
       },
       onKeyUp(e) {
+        state.lockCodes.delete(e.code);
         if (state.lookCodes.delete(e.code) === true) {
           const { lookAt, lookLetGo: letGo } = state;
           // two let go together keep their diagonal
@@ -420,8 +392,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
             state.lookByKeys();
           } else if (turn !== undefined) state.lookAlong(turn); // held `lookHoldMs`
         }
-        if (e.code === "KeyM") return state.releaseTrigger();
-        if (e.code === "Space") state.setFarLook(false);
+        if (e.code === "Space") return state.releaseTrigger();
+        if (e.code === "KeyQ") return state.qKey(false);
+        if (e.code === "KeyE") return state.eKey(false);
         if (e.code === "KeyC") {
           // a tap, crouched, stands them. Crawling, it has already raised them
           const hold = state.crouchHold;
@@ -430,7 +403,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         }
       },
       onTouch(e) {
-        if (state.onFireTouch(e) === true) return; // the phaser's, not a look
         if (e.type === "touchstart") {
           const [a, b, c] = e.touches; // a second finger begins one, a third ends it
           const onCanvas = a?.target === w.view.canvas && b?.target === w.view.canvas;
@@ -476,13 +448,51 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       psi(on) {
         w.e.setPsi(on, state.key);
       },
+      eKey(down) {
+        const press = () => {
+          state.toggleArm();
+          w.hud?.update();
+          w.view.forceUpdate();
+        };
+        if (down) {
+          // an aim held, e.g. by jsh `aim`, waits to see if it is long: that lets go of it and levels, still raised
+          if (w.guns?.arms.get(state.key)?.aimAt?.held !== true) return press();
+          window.clearTimeout(state.eTimer);
+          state.eTimer = window.setTimeout(() => {
+            state.eTimer = 0;
+            w.guns.tilt(state.key, 0); // levelled, the aim let go
+            w.hud?.say("aim let go");
+          }, longPressMs);
+          return;
+        }
+        if (state.eTimer === 0) return; // was long, or acted on at once
+        [state.eTimer] = [0, window.clearTimeout(state.eTimer)];
+        press();
+      },
+      qKey(down) {
+        if (down) {
+          // a long press toggles the far look
+          window.clearTimeout(state.qTimer);
+          state.qTimer = window.setTimeout(() => {
+            state.qTimer = 0;
+            if (w.disabled === false) state.setFarLook(state.look.far === null);
+          }, longPressMs);
+          return;
+        }
+        if (state.qTimer === 0) return; // was long
+        // a tap toggles psi
+        window.clearTimeout(state.qTimer);
+        state.qTimer = 0;
+        state.togglePsi();
+        w.hud?.update();
+        w.view.forceUpdate();
+      },
       pullTrigger() {
         const raised = w.guns?.isArmed(state.key) === true;
         w.npcFocus?.target(state.key); // lowered, it is raised
         if (raised === false || w.disabled === true) return;
         if (gunConfig[w.guns.lookOf(state.key).kind].fire !== "single") return state.startAutofire();
-        if (w.npcFocus?.fire(state.key) === true) w.hud?.fireHint?.fired();
-        else state.sayNoShot();
+        if (w.npcFocus?.fire(state.key) !== true) state.sayNoShot();
       },
       recastFarLook(bearing) {
         const { far } = state.look;
@@ -501,6 +511,10 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       releaseTrigger() {
         state.stopAutofire?.();
         state.stopAutofire = null;
+      },
+      reloadKey(repeat) {
+        if (repeat === false) w.guns?.reload(state.key);
+        state.sayRounds(); // whilst held, climbing as it reloads
       },
       async restore() {
         const saved = getWorldMapStore(w.key, w.mapKey)
@@ -555,7 +569,11 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const was = state.look.far !== null;
         if (on === false || npc === undefined) {
           state.look.far = null;
-          if (was) w.hud?.update(); // the compass's arc thins
+          if (was) {
+            state.look.base = farEndMetres;
+            state.persistLook();
+            w.hud?.update(); // the compass's arc thins
+          }
           return void w.r3f?.invalidate();
         }
         if (was) return;
@@ -601,8 +619,15 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const el = w.rootEl;
         const onKeyDown = (e: KeyboardEvent) => state.onKeyDown(e); // the latest, over hmr
         const onKeyUp = (e: KeyboardEvent) => state.onKeyUp(e);
-        // a key released after focus has gone elsewhere never reaches `onKeyUp`. Space's is WorldView's (`keysDown`)
-        const onBlur = () => (state.releaseTrigger(), state.lookCodes.clear(), w.hud?.update());
+        // a key released after focus has gone elsewhere never reaches `onKeyUp`. A far look's end is WorldView's (`keysDown`)
+        const onBlur = () => {
+          [state.qTimer] = [0, window.clearTimeout(state.qTimer)];
+          [state.eTimer] = [0, window.clearTimeout(state.eTimer)];
+          state.releaseTrigger();
+          state.lookCodes.clear();
+          state.lockCodes.clear();
+          w.hud?.update();
+        };
         const onTouch = (e: TouchEvent) => state.onTouch(e);
         const touchTypes = ["touchstart", "touchend", "touchcancel"] as const;
         el.addEventListener("keydown", onKeyDown);
@@ -645,8 +670,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
             state.stopAutofire = null;
             return;
           }
-          if (w.npcFocus?.fire(state.key) === true) w.hud?.fireHint?.fired();
-          else if (state.sayNoShot() !== "blocked") return void (state.stopAutofire = null); // empty, or reloading
+          // empty or reloading, it stops
+          if (w.npcFocus?.fire(state.key) !== true && state.sayNoShot() !== "blocked")
+            return void (state.stopAutofire = null);
           // on game time: a pause holds it
           state.stopAutofire = w.e.after(gun.everySecs, fire);
         };
@@ -684,11 +710,15 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           );
         return why;
       },
-      stopLooking() {
-        if (state.gaze === true) state.toggleGaze();
-        state.look = { base: null, steer: null, far: null };
-        state.persistLook();
-        w.r3f?.invalidate(); // the frontier eases back out, and the bar's notice goes
+      syncLockCursor() {
+        const el = w.view.canvas;
+        if (el == null) return;
+        const lock = state.gaze ? state.aimLock : null;
+        /** The lock's way on screen, in eighths anticlockwise from up */
+        const eighth =
+          lock === null ? null : Math.round(deltaAngle(w.view.controls.getAzimuthalAngle(), lock.turn) / (Math.PI / 4));
+        const cursor = eighth === null ? "" : lockCursors[((eighth % 8) + 8) % 8];
+        if (el.style.cursor !== cursor) el.style.cursor = cursor;
       },
       syncRun() {
         // none held, or opposites: either way they are no longer going anywhere
@@ -713,9 +743,16 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       },
       toggleGaze() {
         state.gaze = !state.gaze;
+        if (state.gaze === false) state.unlockAim();
         w.hud?.update(); // on, the bar keeps a notice of it
         w.view.update(); // and the cursor is a crosshair
         w.r3f?.invalidate();
+      },
+      tether() {
+        // already tethered, it stays so, unlocked
+        if (state.gaze === true) return state.unlockAim();
+        if (w.view.follow === false) w.view.setFollow(true);
+        state.toggleGaze();
       },
       toggleRun() {
         const npc = state.get();
@@ -753,9 +790,7 @@ const lookTapMs = 300;
 const doubleTapMs = 300;
 const moveCodes = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const lookTapSlopPx = 20;
-/** On touch, a second finger this long after the first fires a raised phaser, rather than pinching */
-const fireTouchDelayMs = 300;
-/** How long a tap's look is held, as `r` would be */
+/** How long a tap's look is held */
 const lookHoldMs = 1200;
 const halfPi = Math.PI / 2;
 /** The arrow keys look as the w, s, a and d keys head: radians anticlockwise from above */
@@ -781,14 +816,29 @@ const lookFarMetres = 500;
 const sitLookMaxRad = (2 * Math.PI) / 3;
 /** Sat and armed, how far they may turn towards a corpse sat beside them, within `besideMetres` */
 const [sitBesideRad, besideMetres] = [Math.PI / 3, 0.9];
+/** Cursors by eighth of a turn, anticlockwise from screen up: a lock's way */
+const lockCursors = [
+  "n-resize",
+  "nw-resize",
+  "w-resize",
+  "sw-resize",
+  "s-resize",
+  "se-resize",
+  "e-resize",
+  "ne-resize",
+];
+/** Metres ahead tethered focuses at, unless a far look is on */
+const tetherFocusMetres = 1;
+/** Metres ahead a far look ending focuses at */
+const farEndMetres = 1.5;
 /** The furthest a far look casts */
 const farLookMetres = 40;
 /** How far a max look swings before it casts again. Moving, it never does */
 const farRecastRad = Math.PI / 90;
 /** Metres per second of desired velocity below which a walk's heading is not trusted */
 const farHeadingSpeed = 0.1;
-/** How long `r` is held before its look caps their frontier */
-const rCapMs = 300;
+/** How long `q` or `e` is held to be a long press */
+const longPressMs = 250;
 
 /** A max look: its last cast, the way they turn, and the doors that stopped it or let it through. `out` it left the ship by a hull window */
 type FarLook = {
@@ -816,9 +866,9 @@ export type State = {
 
   /** Place the player if absent, then track them. `false` if they are not where the save left them */
   ensure(): Promise<boolean>;
-  /** Whilst `r` is held, or `gaze` is on, they face where the pointer meets the floor: or `lookAt`, whilst it is set. Each tick */
+  /** Whilst `gaze` is on, they face where the pointer meets the floor: or `lookAt`, whilst it is set. Each tick */
   aimAtPointer(): void;
-  /** Gaze mode: they face the pointer without `r` held. A double tap of `r` starts it, and a press ends it */
+  /** Gaze mode: they face the pointer. Tethered, a long press of `f` toggles it */
   gaze: boolean;
   /** Game time until which they are about to sit or lie: gaze mode yields to their fade onto it */
   doingUntil: number;
@@ -837,8 +887,14 @@ export type State = {
   strafeLatch: null | string;
   /** When each key last went down, for its double tap */
   tapMs: Record<string, number>;
-  /** When `r` last went down: held a while, its look caps their frontier */
-  rDownMs: number;
+  /** Pending whilst `e` is down over a held aim, not yet long: let go before it, as a tap */
+  eTimer: number;
+  /** `e` toggles the gun. Over a held aim, a long press lets go of it instead, levelling the gun */
+  eKey(down: boolean): void;
+  /** Pending whilst `q` is down but not yet long: let go before it, psi toggles */
+  qTimer: number;
+  /** A long press of `q` toggles the far look. A tap toggles psi */
+  qKey(down: boolean): void;
   /**
    * `c` held down from crouched or crawling. Crouched, let go untoggled they stand, and a long press crawls.
    * Crawling, they rise into a full crouch at once, and a long press half
@@ -852,16 +908,23 @@ export type State = {
   pointerAim: { at: number; rate: number; untilRest: boolean };
   /** Two fingers down on the canvas that may yet be a look tap: since when, and where */
   tap: null | { startMs: number; downs: [Touch, Touch] };
-  /** On touch, a finger held down, and a second firing the player's phaser — see `onFireTouch` */
-  fireTouch: null | { anchorId: number; downMs: number; shotId: null | number };
-  /** Phaser raised, hold a finger, then a second fires. True if the phaser's */
-  onFireTouch(e: TouchEvent): boolean;
   /** The move key last pressed and when, and whether a double tap of one has them running */
   runTap: { code: string; ms: number; on: boolean };
   /** Starts or ends the run a double tap of `w`, `a`, `s` or `d` gives */
   setTapRun(on: boolean): void;
   /** Ends that run once its keys are let go, or cancel out. Each tick */
   syncRun(): void;
+  /** Tethered, the way an arrow key locked them to face, overriding the pointer: `codes` the arrows */
+  aimLock: null | { codes: string[]; turn: number };
+  /** Tethered, the arrow keys held, so two lock a diagonal */
+  lockCodes: Set<string>;
+  /** Tethered, an arrow key down locks their facing that way. A long press of `f` unlocks */
+  lockAim(code: string): void;
+  /** Locked, the cursor points the lock's way on screen, else the class's */
+  syncLockCursor(): void;
+  /** The world bearing look keys `codes` head: two between their axes */
+  turnOfCodes(codes: string[]): number;
+  unlockAim(): void;
   /**
    * The floor point a look is at, for `lookHoldMs` — see `LookMark`.
    * `turn` is a look key's bearing, faced whilst walking, keeping their look's reach
@@ -873,18 +936,16 @@ export type State = {
         turn?: number;
       });
   /**
-   * How far they look, which caps their frontier: `base` a tap's, kept; `steer` only whilst `r` or gaze mode is on;
-   * `far` only whilst Space is held, which extends it instead. The first of `far`, `steer` and `base` is in force
+   * How far they look, which caps their frontier: `base` a tap's, kept; `steer` only whilst gaze mode is on;
+   * `far` only whilst a far look is on, which extends it instead. The first of `far`, `steer` and `base` is in force
    */
   look: { base: null | number; steer: null | number; far: null | FarLook };
   /** The distance in force: see `look` */
   lookReach(): null | number;
   /** Casts the far look again along the line it holds, if door `gdKey` stopped it, e.g. once it opens. Only a longer reach is taken */
   extendFarLook(gdKey: Geomorph.GmDoorKey): void;
-  /** Casts the far look again along `bearing` once it swings far enough, and their turn has settled. Each tick whilst Space is held */
+  /** Casts the far look again along `bearing` once it swings far enough, and their turn has settled. Each tick whilst a far look is on */
   recastFarLook(bearing: number): void;
-  /** Gaze mode off and every look dropped: the "x" of the bar's look or gaze notice */
-  stopLooking(): void;
   /** Whether `LookMark` shows `lookAt`: not whilst a finger drags it */
   lookMarked: boolean;
   /** The look keys held (`lookTurnByCode`), latest last, so two at once look diagonally */
@@ -904,7 +965,7 @@ export type State = {
   exists(): boolean;
   /** Whether `npcKey` is the player */
   is(npcKey: string): boolean;
-  /** Has them look where a point of the viewport meets the floor, as `r` does the pointer */
+  /** Has them look where a point of the viewport meets the floor, as gaze mode does the pointer */
   lookTowards(clientX: number, clientY: number): void;
   /** The same, unmarked: a finger dragged whilst following is already on the spot */
   dragLookTowards(clientX: number, clientY: number): void;
@@ -919,13 +980,13 @@ export type State = {
   crouchKey(repeat: boolean): void;
   /** Their `i`th gun drawn in place of the one in hand, raised if it was */
   chooseGun(i: number): void;
-  /** `n` down reloads, and whilst held its repeat keeps saying the rounds */
-  nKey(repeat: boolean): void;
-  /** Says on the bar their gun's rounds and clip size, as `n` held does: climbing whilst it reloads */
+  /** `r` down reloads, and whilst held its repeat keeps saying the rounds */
+  reloadKey(repeat: boolean): void;
+  /** Says on the bar their gun's rounds and clip size, as `r` held does: climbing whilst it reloads */
   sayRounds(): void;
   /** Says on the bar why no shot left, and returns it: blocked, empty or reloading */
   sayNoShot(): null | "blocked" | "empty" | "reloading";
-  /** `m` let go ends an autofire. Space let go ends the aim and the far look. `c` let go untoggled stands them */
+  /** Space let go ends an autofire. `q` let go before long toggles psi. `c` let go untoggled stands them */
   onKeyUp(e: KeyboardEvent): void;
   /** Raised, fires at whom its line crosses, else along it. Lowered, raises it instead, e.g. from the bar's fire button */
   pullTrigger(): void;
@@ -937,7 +998,7 @@ export type State = {
   releaseTrigger(): void;
   /** Arms them, unlocks them if locked on, else disarms them — arming needs a phaser */
   toggleArm(): void;
-  /** Space held: a look as far as sight goes along their facing, which extends their frontier. In gaze mode along the pointer. Raised, along the muzzle's line, the cursor a crosshair */
+  /** A long press of `q`: a look as far as sight goes along their facing, which extends their frontier. In gaze mode along the pointer. Raised, along the muzzle's line, the cursor a crosshair */
   setFarLook(on: boolean): void;
   /** The bearing a far look casts along: raised, the muzzle's line, else `bearing` */
   farBearing(bearing: number): number;
@@ -951,10 +1012,12 @@ export type State = {
   farAhead(out: { x: number; z: number }): boolean;
   /** A far look's cast is under way */
   farCasting: boolean;
-  /** A far look on, else off: touch's compass, which has no Space */
+  /** A far look on, else off: touch's compass, which has no `q` */
   toggleFarLook(): void;
   /** Gaze mode on or off: the bar's notice shows it */
   toggleGaze(): void;
+  /** Tethered on, following too. Already tethered, it unlocks the arrow keys' lock: a long press of `f` */
+  tether(): void;
   /** Run or walk — their `anim.hurry` — saying so */
   toggleRun(): void;
   /** Psi off, else on — on needs psi */

@@ -12,8 +12,8 @@
 - ❌ refine mocked psi actions
   - tell them to crouch/walk-backwards/strafe-left/right
 
-- controls rethink:
-  - caps lock for tethered mode
+- ✅ controls rethink:
+  - free/follow/tethered via f key short/long
   - r would become reload
   - q is psi and also max-look
   - space is fire
@@ -57,6 +57,7 @@
 - saw `fire rob at:npc-0 part:head` fail without non-zero exit code
 - `look` should support npcs in chairs or bed
 - saw bad sidestep when player was strafing and scp-610 pinned it to edge of navmesh
+- can fire on mobile
 
 After vid:
 

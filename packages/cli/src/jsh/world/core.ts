@@ -30,9 +30,11 @@ import { inSight } from "./in-sight";
  * `at` an npc tracks their `part` (default chest) until killed, lowered or replaced, or until either dies.
  * `at` a point turns them to it once. `with:hand` points instead, as they walk too. `tilt` is down, level or up.
  * Several npcs aim alike. `pose … as:aim` aims once.
+ * Piped `{ npcKey, bodyPart? }` without `at`, each re-aims them, e.g. a pick of an npc.
  * See `docs/combat.md`
  * ```sh
  * aim kate
+ * pick meta.npc as:'({ meta: { npcKey, bodyPart } }) => ({ npcKey, bodyPart })' | aim $( playerKey )
  * aim at:rob kate &
  * aim at:rob kate part:head &
  * aim at:rob kate with:hand &
@@ -47,6 +49,8 @@ export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
   if (opts.with !== undefined && opts.with !== "gun" && opts.with !== "phaser" && opts.with !== "hand")
     throw Error("with: expected gun or hand");
   const npcKeys = namedNpcs({ api, args, w }, opts);
+  if (opts.at === undefined && opts.with === undefined && api.isTtyAt(0) === false)
+    return aimPiped({ api, w }, npcKeys, opts);
   if (opts.with === "hand") {
     if (typeof opts.at !== "string") throw Error("with:hand: expected at:npcKey");
     const target = w.npc.get(opts.at);
@@ -55,6 +59,33 @@ export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
   for (const key of npcKeys)
     if (w.e.gunOf(key) === undefined) throw Error(`${key} carries no gun: give phaser to:${key}, or with:hand`);
   await Promise.all(npcKeys.map((npcKey) => aimOne({ api, w }, npcKey, opts, true)));
+}
+
+/** Re-aims `npcKeys` at each `{ npcKey, bodyPart? }` read. An error is written, and reading goes on */
+async function aimPiped({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKeys: string[], opts: AimOpts) {
+  const aiming = new Set<Promise<void>>();
+  let killed = false;
+  const handlers = api.handleStatus({ cleanup: () => void (killed = true) });
+  try {
+    let datum: unknown;
+    while ((datum = await api.read()) !== api.eof) {
+      const { npcKey: at, bodyPart: part } = (datum ?? {}) as { npcKey?: unknown; bodyPart?: unknown };
+      if (typeof at !== "string") {
+        api.writeError("aim: expected { npcKey, bodyPart? }");
+        continue;
+      }
+      for (const npcKey of npcKeys) {
+        const aimAt = { ...opts, at, part: typeof part === "string" ? part : undefined };
+        const p = aimOne({ api, w }, npcKey, aimAt, true)
+          .catch((e) => void (killed || api.writeError(`aim: ${e instanceof Error ? e.message : e}`)))
+          .finally(() => aiming.delete(p));
+        aiming.add(p);
+      }
+    }
+    await Promise.all(aiming);
+  } finally {
+    handlers.dispose();
+  }
 }
 
 type AimOpts = {

@@ -290,14 +290,14 @@ turn eases too (`headTurn`), so it glides.
 - They roll to the pose that reaches (`lieAimPoseFor`), at most once per `lieRoll.secs`.
 - The head lifts or turns towards the point, up to `lieHeadMaxRad` (30°). On their back, a look beyond the head
   end looks straight up instead.
-- `r` points the arm there (`w.guns.pointAt`). With the phaser down, `r` looks the same way (`anim.lookLain`),
+- Gaze mode points the arm there (`w.guns.pointAt`). With the phaser down, it looks the same way (`anim.lookLain`),
   and the look stays once let go, until they look elsewhere or get up.
 
 ## Shooting
 
 ![a shot: fire, launch, strike, then what it meets lands as its front passes](combat/shot-flow.svg)
 
-1. **Fire.** The player's `m`, jsh `fire rob`, or `w.guns.fireAlong`. It emits `gun-fired` (`by`).
+1. **Fire.** The player's Space, jsh `fire rob`, or `w.guns.fireAlong`. It emits `gun-fired` (`by`).
 2. **Launch.** Once the raised gun's muzzle is on target, the beam locks on and a flight leaves the muzzle (`launch`). A shot at someone is given its **outcome** here (`shoot`). Its rooms, doors and the wall beyond come from the red dot's cast if current (`NpcTarget.along`), else from a cast of its own from the muzzle (`castThrough`).
 3. **Strike.** Its casts back, each hit and impact is queued at its distance along the line (`strike`, `landAt`).
 4. **Fly.** Its front moves on at its gun's speed (`fly`). Each queued hit lands as the front passes it: each npc met emits `npc-shot` (`by`, `npcKey`, `part`, `outcome`) and the outcome takes effect. Past them all, they let go (`letGoAfter`).
@@ -556,19 +556,19 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 
 - **The target** is the nearest npc in those rooms, through doors and windows alike, whose parts the live aim's ray meets (`npcOnRay` in `service/aim-target.ts`), short of where the cast stopped, or within `againstM` past it.
   - One it passes over or beside is not targeted, so whoever is behind them may be.
-  - It is found each frame on the main thread (`syncTarget`), so a strafe or `r` sweeps it. A wall between is never crossed.
+  - It is found each frame on the main thread (`syncTarget`), so a strafe or gaze mode sweeps it. A wall between is never crossed.
 - **Height.** The aim's ray (`w.guns.aimRay`) starts at the muzzle, so it follows stand, half crouch and full crouch.
   - jsh `aim rob tilt:down` tilts anyone a detent up or down (`tilt`: `down`, `level`, `up`): −8°, level, +8° (`tiltRad`). The arm pitches to suit, easing over `tiltSecs`, and aims fully along it past `pitchFullRad`. Lowering levels it.
   - The player has no key for it: detents were hard to aim with.
 - **The dot.** On someone, the red dot pulses, and is where that ray meets their parts (`placeOn`, the entry's `met`), by the same box test a shot makes (`partOnRay`), each frame. It culls first: missing a cylinder `cullRadius` about them in plan, nothing is tested, else only bones within reach of the ray's heights across them.
 - With no one met, a small red dot marks where a shot at no one would land (`placeEnd`), drawn along the live aim. The player's alone. None is drawn where nothing stops it (`what: "nothing"`), e.g. out of a hull window.
-- **Aiming.** Raised, Space held aims in earnest: the view extends along the gun's line to the first wall or door (a far look), and the cursor is a crosshair. Raised alone, the view keeps the look's own framing.
-- **Firing.** It spends a round, and none leaves an empty gun or one reloading: see Ammo in `docs/inventory.md`. `m` fires at once whilst raised, aiming or not (`fire`, from `w.player.pullTrigger`), so a click still picks. Nothing fires whilst paused.
+- **Aiming.** Raised, a long press of `q` aims in earnest, until another: the view extends along the gun's line to the first wall or door (a far look), and the cursor is a crosshair. Raised alone, the view keeps the look's own framing.
+- **Firing.** It spends a round, and none leaves an empty gun or one reloading: see Ammo in `docs/inventory.md`. Space fires at once whilst raised, aiming or not (`fire`, from `w.player.pullTrigger`), so a click still picks. Nothing fires whilst paused.
   - It is locked on the part the dot is on by `w.guns.arm`, as every shot is, landing where the dot is. That point is held in the part's bone frame (the target's `local`, read by `targetPoint`), so it moves with them.
   - As it locks on (`shoot`, `meetPart`), the line from the muzzle tip through the dot is tested against each hit region's bone, by the box round what it moves most (`partOnRay` in `gun-beam.ts`). The nearest met is the part hit, and its point: a forearm in the way takes it.
   - Meeting none, it has no outcome, and runs on through the dot to whom it meets beyond, else the wall. Only a shot aimed from the dot is tested: jsh `shoot:kate part:hips` is not.
-  - With no one met, it fires along the line ([A shot at no one](#a-shot-at-no-one)), at the dot's end if it was cast along this aim. The phaser stays raised, and so does the targeting. Space with the phaser lowered is a far look instead: see `docs/camera.md`.
-  - On touch, raised, hold a finger anywhere, then put a second down at least `fireTouchDelayMs` later: it fires where they face, without turning them (`onFireTouch`). Letting go of either ends an smg's autofire. The camera ignores both meanwhile, and a long press opens no menu whilst armed.
+  - With no one met, it fires along the line ([A shot at no one](#a-shot-at-no-one)), at the dot's end if it was cast along this aim. The phaser stays raised, and so does the targeting. Space with the phaser lowered does nothing. A long press of `q` is a far look: see `docs/camera.md`.
+  - Touch has no way to fire yet: the fire button and two-finger firing were dropped.
   - Focus leaving the World ends an autofire (`releaseTrigger`).
 - **Anyone may target**, through jsh: `aim rob` raises it and targets, `fire rob` fires (aiming first if need be; `burst:N` shots `everySecs` apart, by default 3 for an automatic and 7 for a continuous gun), `lower rob` and `stow rob` put it down or away. Each takes several npcs. An npc's ends when fired or lowered.
 - **Decor** stops a shot, as an obstacle does: a quad, bar a switch or a keycard, e.g. a screen or a box on a table (`stopsShots`). Its box is the cuboid drawn. A shot ending on one reports `what: "decor"` and its `decorKey`, in `gun-struck` too. So a box between hides whoever is behind it from a phaser's target.
@@ -576,6 +576,11 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (25°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it. jsh `aim` and `fire` refuse such a part at once, "too steep … step back" (`w.guns.tooSteep`).
   - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. Out of sight, it lets go and draws in, her facing held, until they are seen again (`docs/perception.md`, Trackers in sight). It pauses with the World. `pose kate as:aim at:rob` and `fire` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
   - `aim at:rob kate with:hand` points instead, as she walks too, drawn in by a neighbour or a wall.
+  - **Point and aim.** Piped `{ npcKey, bodyPart? }` without `at:`, `aim` re-aims at each, writing an error and reading on, e.g. the player at whatever part of an npc is clicked:
+    ```sh
+    pick meta.npc as:'({ meta: { npcKey, bodyPart }}) => ({ npcKey, bodyPart })' | aim $( playerKey )
+    ```
+    Untethered only: tethered, the pointer overrides it. A long press of `e` lets go of the aim and levels the gun (`eKey`), the next pick aiming again.
   - Her left hand steadies it, as anyone's does stood or half crouched. Drawn in, it keeps hold, its elbow led forward and down (`supportConfig.elbow`) so the arm crosses in front of her chest.
   - The ray still decides what is met, so a forearm in front takes it.
   - `fire at:rob kate` aims so, then fires once raised. Drawn in, e.g. by a neighbour, it refuses.

@@ -1,16 +1,24 @@
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import { itemIconUrl } from "@npc-cli/media/icon";
-import { cn, Tip, tw, type UseStateRef, useStateRef } from "@npc-cli/util";
+import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { soundMute } from "@npc-cli/util/sound-mute";
 import {
+  ArrowDownIcon,
+  ArrowDownLeftIcon,
+  ArrowDownRightIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
+  ArrowUpLeftIcon,
+  ArrowUpRightIcon,
   ArrowUUpLeftIcon,
   CaretDownIcon,
   CaretLeftIcon,
   CaretRightIcon,
   CaretUpIcon,
-  FingerprintIcon,
   GearSixIcon,
+  type Icon,
   LockIcon,
   PlugsIcon,
   PowerIcon,
@@ -47,10 +55,10 @@ export default function WorldHud() {
       colEl: null,
       compassEl: null,
       dragged: false,
-      fireHint: null,
       itemsEl: null,
       itemsWrapEl: null,
       keptEl: null,
+      keyless: true,
       menu: null,
       pressTimer: 0,
       longPressed: false,
@@ -125,18 +133,21 @@ export default function WorldHud() {
             title: doing === "stand" ? "step off" : "get up",
             end: () => void w.e.getUp(key).catch((e: Error) => state.say(e.message)),
           });
-        // one hud-toast for the look and the raised phaser's aim, so its number eases from one to the other: see `watchLook`
-        if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.guns?.disarm(key) });
-        else if (w.player.gaze || framed)
-          kept.push({ label: "look", title: "stop looking: r", end: () => w.player.stopLooking() });
         // aiming strafes them anyway: shown only if on before, its "x" greyed. Off, shown whilst latched: see `watchStrafe`
         if (armed && w.player.strafe) kept.push({ label: "strafe", title: "strafing whilst aiming" });
         else if (!armed && w.player.strafe)
           kept.push({ label: "strafe", title: "stop strafing: shift twice", end: () => w.player.toggleStrafe() });
         else if (!armed && stood) kept.push({ label: "strafe", title: "strafing on until the move keys change" });
-        if (w.view?.follow === true)
-          kept.push({ label: "follow", title: "stop following: v", end: () => w.view.setFollow(false) });
-        if (w.guns?.reloadOf(key) != null) kept.push({ label: "reloading", title: "reloading: n reloads" });
+        // one hud-toast for the look and the raised phaser's aim, so its number eases from one to the other: see `watchLook`
+        if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.guns?.disarm(key) });
+        else if (w.player.gaze || framed) kept.push({ label: "look", title: "far look: hold q" });
+        // free, followed or tethered. Tethered, its "x" ends gaze mode alone, leaving them followed
+        if (w.view?.follow === true && w.player.gaze)
+          kept.push({ label: "follow", title: "stop tethered", end: () => w.player.toggleGaze() });
+        else if (w.view?.follow === true)
+          kept.push({ label: "follow", title: "stop following", end: () => w.view.setFollow(false) });
+        else kept.push({ label: "follow", title: "" });
+        if (w.guns?.reloadOf(key) != null) kept.push({ label: "reloading", title: "reloading: r reloads" });
         return kept;
       },
       getLayout() {
@@ -226,6 +237,14 @@ export default function WorldHud() {
         wrap.toggleAttribute("data-more-start", at > 1);
         wrap.toggleAttribute("data-more-end", at + seen < size - 1);
       },
+      syncKeyless() {
+        const wrap = w.view?.canvas?.closest("[tabindex]");
+        const keyless = !(document.hasFocus() && document.activeElement === wrap);
+        if (keyless === state.keyless) return;
+        state.set({ keyless });
+        // focus gone elsewhere on the page flashes the bar. Leaving the window is plain enough
+        if (keyless && document.hasFocus()) state.barEl?.animate(keylessFlash, { duration: 400, easing: "ease-out" });
+      },
       removeToast(key) {
         if (state.toasts.delete(key)) state.update();
       },
@@ -248,8 +267,13 @@ export default function WorldHud() {
         const wordEl = el.querySelector("[data-follow-word]");
         return w.e.addFrameCallback(() => {
           // the view follows them, and they the pointer
-          const word = w.player.gaze || w.player.look.steer !== null ? "tethered" : "followed";
+          const word = w.view.follow === false ? "free" : w.player.gaze ? "tethered" : "followed";
           if (wordEl && wordEl.textContent !== word) wordEl.textContent = word;
+          if (wordEl === null) return;
+          const tethered = word === "tethered";
+          wordEl.classList.toggle("text-sky-300", tethered);
+          wordEl.classList.toggle("italic", tethered);
+          pulse(wordEl, tethered && w.disabled === false);
         });
       },
       watchLook(el) {
@@ -268,12 +292,8 @@ export default function WorldHud() {
           const blocked = armed ? w.guns.isDrawnIn(key) === true : gaze && w.player.isGazeYielding();
           el.classList.toggle("gone", !(armed || gaze || reach !== null));
           el.classList.toggle("blocked", blocked);
-          // raised: "aim" whilst Space is held, else "drawn". Lowered: "gaze" following the pointer, else the focal distance
-          const word = armed
-            ? w.player.look.far !== null
-              ? "aim"
-              : "drawn"
-            : `${gaze ? "gaze" : "focal"}${far !== null ? " max" : ""}`;
+          // raised: "aim" whilst a far look is on, else "drawn". Lowered: the focal distance
+          const word = armed ? (w.player.look.far !== null ? "aim" : "drawn") : `focal${far !== null ? " max" : ""}`;
           if (wordEl && wordEl.textContent !== word) wordEl.textContent = word;
           /** Out through a hull window: no range to read, so the last stays, greyed */
           const out = armed ? w.npcFocus?.endsInNothing(key) === true : far?.out === true;
@@ -288,7 +308,7 @@ export default function WorldHud() {
           lastMs = now;
           setReadout(reachEl, shown);
           reachEl?.classList.toggle("out", out);
-          /** Not the tap's distance but a passing one: steered by `r` or gaze mode, or a max look */
+          /** Not the tap's distance but a passing one: steered by gaze mode, or a max look */
           const steered = framed && !armed && (far !== null || w.player.look.steer !== null);
           reachEl?.classList.toggle("steer", steered && !out);
         });
@@ -380,6 +400,10 @@ export default function WorldHud() {
     );
     document.addEventListener("pointerup", onTouchEnd, { signal });
     document.addEventListener("pointercancel", onTouchEnd, { signal });
+    // greyed whilst the World misses keys
+    for (const type of ["focusin", "focusout"]) document.addEventListener(type, state.syncKeyless, { signal });
+    for (const type of ["focus", "blur"]) window.addEventListener(type, state.syncKeyless, { signal });
+    state.syncKeyless();
     return () => {
       sub.unsubscribe();
       ctrl.abort();
@@ -413,7 +437,7 @@ export default function WorldHud() {
     return (
       <div
         ref={(el) => void (state.barEl = el)}
-        className={outerClass}
+        className={cn(outerClass, state.keyless && "grayscale", "transition-[filter] duration-300")}
         onPointerDown={state.passRightPress}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -447,6 +471,8 @@ export default function WorldHud() {
   const stowed = w.guns?.isStowed(playerKey) === true;
   /** None before the canvas: their refs watch it each frame */
   const kept = w.threeReady === true ? state.getKept() : [];
+  /** The look and follow hud-toasts, side by side, joined as one */
+  const joined = kept.some((k) => k.label === "look") && kept.some((k) => k.label === "follow");
   const toasts = w.threeReady === true ? state.getToasts() : [];
   const muted = soundMute.get();
   const dead = w.shields?.isDead(playerKey) === true;
@@ -603,30 +629,62 @@ export default function WorldHud() {
   };
 
   /** A kept hud-toast: its word, then its "x" (or arrow) */
+  /** Tethered, the arrow keys' lock, shown in the follow hud-toast */
+  const LockArrow = w.player?.gaze === true && w.player.aimLock !== null ? arrowIconOf(w.player.aimLock.codes) : null;
   const keptToast = ({ label, title, end }: Kept) => (
-    <motion.div key={label} {...toastMotion} exit={label === "look" ? slowExit : toastMotion.exit}>
-      <Tip content={end === undefined ? title : undefined} side="bottom">
+    <motion.div
+      key={label}
+      {...toastMotion}
+      exit={label === "look" ? slowExit : toastMotion.exit}
+      className={cn(joined && label === "follow" && "-ml-0.5")}
+    >
+      <Tip content={end === undefined && label !== "follow" ? title : undefined} side="bottom">
         <div
           ref={watchOf[label]}
           // shown by a frame callback, so from `gone` until its first frame says otherwise
           className={cn(keptClass, (label === "look" || label === "strafe") && "gone")}
         >
-          <div className={keptInnerClass}>
+          <div
+            className={cn(
+              keptInnerClass,
+              joined && label === "look" && "rounded-r-none",
+              joined && label === "follow" && "rounded-l-none border-neutral-700 border-l",
+            )}
+          >
             {label === "look" ? (
               <>
                 <span data-look-word />
                 <span data-look-reach className={`${readoutClass} gone`} />
               </>
             ) : (
-              <span data-follow-word={label === "follow" ? "" : undefined}>
-                {label === "follow" ? "followed" : label}
-              </span>
+              <Tip content={label === "follow" ? followTip : undefined} side="bottom">
+                <span data-follow-word={label === "follow" ? "" : undefined}>
+                  {label === "follow" ? "followed" : label}
+                </span>
+              </Tip>
+            )}
+            {label === "follow" && LockArrow !== null && (
+              <Tip content="unlock facing: hold f" side="bottom">
+                <button
+                  type="button"
+                  className={toastButtonClass}
+                  onClick={() => {
+                    w.player.unlockAim();
+                    w.view.focus();
+                  }}
+                >
+                  <LockArrow className="size-3 text-sky-300" weight="bold" />
+                </button>
+              </Tip>
             )}
             <Tip content={end === undefined ? undefined : title} side="bottom">
               <button
                 type="button"
                 disabled={end === undefined}
-                className={toastButtonClass}
+                className={cn(
+                  toastButtonClass,
+                  (label === "look" || label === "follow") && end === undefined && "hidden",
+                )}
                 onClick={() => {
                   end?.();
                   state.update(); // e.g. the binoculars grey
@@ -646,7 +704,12 @@ export default function WorldHud() {
     <>
       {/* at the World's top, clear of the bar wherever it is dragged */}
       <div
-        className={cn(noticesClass, !w.e?.bootedAt && "opacity-0")}
+        className={cn(
+          noticesClass,
+          !w.e?.bootedAt && "opacity-0",
+          state.keyless && "grayscale",
+          "transition-[filter] duration-300",
+        )}
         onPointerDown={state.passRightPress}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -726,7 +789,7 @@ export default function WorldHud() {
       </div>
       <div
         ref={(el) => void (state.barEl = el)}
-        className={outerClass}
+        className={cn(outerClass, state.keyless && "grayscale", "transition-[filter] duration-300")}
         onPointerDown={state.passRightPress}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -892,11 +955,7 @@ export default function WorldHud() {
               </button>
             ))}
           </div>
-          {/* desktop's bar sets it in the player's buttons' group, else it stands alone */}
-          <PlayerButtons column={column} unframed={!column && !big && !armed}>
-            {!column && !big && <FireHint armed={armed} column={false} />}
-          </PlayerButtons>
-          {(column || big) && <FireHint armed={armed} column={column} />}
+          <PlayerButtons column={column} />
         </motion.div>
 
         <Menu.Root open={state.menu !== null} onOpenChange={(open) => open || state.set({ menu: null })} modal={false}>
@@ -935,16 +994,7 @@ export default function WorldHud() {
 }
 
 /** The player themself, after the slots or atop a column: where the camera stands by them, and how they go */
-/** `unframed` hides the group's outline, e.g. round the fire button's empty place whilst lowered */
-function PlayerButtons({
-  column,
-  unframed = false,
-  children,
-}: {
-  column: boolean;
-  unframed?: boolean;
-  children?: React.ReactNode;
-}) {
+function PlayerButtons({ column }: { column: boolean }) {
   const w = useContext(WorldContext);
   const tipSide = tipSideOf(w.hud?.getLayout() ?? "bar");
   const follow = w.view?.follow === true; // the view mounts after us
@@ -971,19 +1021,14 @@ function PlayerButtons({
 
   return (
     <div
-      className={cn(
-        playerGroupClass(big, column),
-        column ? "order-first mb-2 shrink-0 flex-col" : "ml-4 min-w-0",
-        "transition-[border-color] duration-300",
-        unframed && "border-transparent",
-      )}
+      className={cn(playerGroupClass(big, column), column ? "order-first mb-2 shrink-0 flex-col" : "ml-4 min-w-0")}
       // the canvas keeps the focus
       onMouseDown={(e) => e.preventDefault()}
     >
       {/* a narrow bar scrolls these after the carried items, never what follows, the fire button */}
       <div className={cn("flex min-w-0", column ? "flex-col" : "overflow-x-auto [scrollbar-width:none]")}>
-        {/* follow on (white) or off, as `v`. Held whilst off, a pan to the player */}
-        <Tip content={`follow ${follow ? "on" : "off"}: v${follow ? "" : ", held: to the player"}`} side={tipSide}>
+        {/* follow on (white) or off, as `f`. Held whilst off, a pan to the player */}
+        <Tip content={`follow ${follow ? "on" : "off"}: f${follow ? "" : ", held: to the player"}`} side={tipSide}>
           <div className={buttonClass} {...followPress}>
             <AnimatePresence>
               {w.view?.lookingAt === true && (
@@ -1028,91 +1073,9 @@ function PlayerButtons({
           iconClass={cn(buttonIcon(true), iconSize)}
         />
       </div>
-      {children}
     </div>
   );
 }
-
-/**
- * The fire button, hidden whilst lowered but keeping its place. A press fires, as `m` does.
- * Re-rendered alone as they fire (`w.hud.fireHint`), never the whole bar
- */
-const FireHint = memo(function FireHint({ armed, column }: { armed: boolean; column: boolean }) {
-  const w = useContext(WorldContext);
-  const tipSide = tipSideOf(w.hud?.getLayout() ?? "bar");
-  const hint = useStateRef(
-    (): FireHintState => ({
-      fireId: 0,
-      fired() {
-        hint.fireId++; // remounts the icon, which recoils
-        hint.update();
-      },
-    }),
-  );
-  w.hud.fireHint = hint;
-  const big = w.touchDevice;
-  return (
-    // desktop's, a group of its own at a column's foot. Touch's, a big fingerprint, unframed.
-    // Lowered, hidden but kept in place: nothing shifts as it is raised
-    <div
-      aria-hidden={!armed}
-      className={cn(
-        "flex shrink-0 self-center transition-[opacity,visibility] duration-300",
-        column ? "mt-2" : "ml-2",
-        column && !big && playerGroupClass(big, column),
-        !armed && "invisible opacity-0",
-      )}
-    >
-      <Tip content="fire: m" side={tipSide}>
-        <div
-          role="button"
-          onPointerDown={(e) => {
-            e.stopPropagation(); // not a press on the World, nor a drag of the bar
-            if (!armed) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            w.player.pullTrigger();
-          }}
-          onPointerUp={() => w.player.releaseTrigger()}
-          onPointerCancel={() => w.player.releaseTrigger()}
-          className={
-            big
-              ? "grid cursor-pointer touch-none place-items-center rounded-lg bg-black/50 p-1"
-              : cn(playerButtonClass(big), "rounded-md")
-          }
-        >
-          {/* fired, it recoils */}
-          <motion.span
-            key={hint.fireId}
-            className="block text-red-400"
-            initial={hint.fireId === 0 ? false : { scale: 1.45 }}
-            animate={{ scale: 1 }}
-            transition={{ type: "spring", stiffness: 520, damping: 11 }}
-          >
-            {big ? (
-              <FingerprintIcon className="size-12" weight="fill" />
-            ) : (
-              <span
-                className={cn(
-                  "grid place-items-center rounded border-[1.5px] border-current font-bold text-sm",
-                  playerIconSize(big),
-                )}
-              >
-                M
-              </span>
-            )}
-          </motion.span>
-        </div>
-      </Tip>
-    </div>
-  );
-});
-
-type FireHintState = {
-  /** Bumped by each shot the player fires: see `fired` */
-  fireId: number;
-  /** A shot has left: the icon recoils */
-  fired(): void;
-};
 
 /** The bar's options, each saved and highlighted whilst on: toggled in place, so the menu stays open */
 function PlayerMenu({ buttonClass, iconClass }: { buttonClass: string; iconClass: string }) {
@@ -1351,6 +1314,12 @@ const columnItemsClass = tw("pointer-events-none flex min-h-0 flex-col overflow-
  * The hud-toasts: top centre, clear of the bar. Across the whole width, else a narrow World squeezes them.
  * Hidden until the World arrives, then faded in by the compositor, which a busy boot cannot stall.
  */
+const keylessFlash: Keyframe[] = [
+  { filter: "grayscale(1) brightness(1)" },
+  { filter: "grayscale(1) brightness(1.5)" },
+  { filter: "grayscale(1) brightness(1)" },
+];
+
 const noticesClass = tw(
   "pointer-events-none absolute inset-x-0 top-5 z-10 flex select-none flex-col items-center gap-1 whitespace-nowrap text-xs text-amber-200 transition-opacity duration-500",
 );
@@ -1358,11 +1327,51 @@ const noticesClass = tw(
  * A kept hud-toast. `gone`, from a frame callback, fades and shrinks its contents and collapses its width, so the others
  * slide along. Inside motion's wrapper, which owns its own opacity and scale, and would take the frame callback's ref
  */
+const followTip = "free / followed: f, tethered: hold f";
+
+/** An arrow icon for arrow keys `codes`, two held a diagonal */
+function arrowIconOf(codes: string[]): Icon {
+  const has = (code: string) => (codes.includes(code) ? 1 : 0);
+  const up = has("ArrowUp") - has("ArrowDown");
+  const right = has("ArrowRight") - has("ArrowLeft");
+  return arrowIcons[`${up},${right}`] ?? arrowIcons[keyArrows[codes[codes.length - 1]] ?? ""] ?? ArrowUpIcon;
+}
+
+const arrowIcons: Record<string, Icon> = {
+  "1,0": ArrowUpIcon,
+  "-1,0": ArrowDownIcon,
+  "0,1": ArrowRightIcon,
+  "0,-1": ArrowLeftIcon,
+  "1,1": ArrowUpRightIcon,
+  "1,-1": ArrowUpLeftIcon,
+  "-1,1": ArrowDownRightIcon,
+  "-1,-1": ArrowDownLeftIcon,
+};
+/** Opposites cancel: the latest stands alone */
+const keyArrows: Record<string, string> = { ArrowUp: "1,0", ArrowDown: "-1,0", ArrowRight: "0,1", ArrowLeft: "0,-1" };
+
+/** Pulses `el` slowly whilst `on`, in step with any other: tethered mode */
+function pulse(el: Element, on: boolean) {
+  const anim = el.getAnimations().find((a) => a.id === pulseId);
+  if (on === (anim !== undefined)) return;
+  if (anim !== undefined) return anim.cancel();
+  const next = el.animate(pulseFrames, {
+    id: pulseId,
+    duration: 3000,
+    iterations: Number.POSITIVE_INFINITY,
+    easing: "ease-in-out",
+  });
+  next.startTime = 0;
+}
+
+const pulseId = "tether-pulse";
+const pulseFrames: Keyframe[] = [{ opacity: 1 }, { opacity: 0.3 }, { opacity: 1 }];
+
 const keptClass = tw(
   "grid grid-cols-[1fr] transition-[grid-template-columns,margin] duration-300 [&.blocked]:text-neutral-400 [&.gone]:-mr-0.5 [&.gone]:grid-cols-[0fr] [&.gone>*]:px-0 [&.gone]:duration-600 [&.gone>*]:pointer-events-none [&.gone>*]:duration-600 [&.gone>*]:scale-75 [&.gone>*]:opacity-0 [&.latched>*]:opacity-50",
 );
 const keptInnerClass = tw(
-  "group pointer-events-auto flex min-w-0 items-center gap-1 overflow-hidden rounded bg-neutral-900/90 py-0.5 pr-0.5 pl-2 transition-[opacity,scale] duration-300",
+  "group pointer-events-auto flex min-w-0 items-center gap-1 overflow-hidden rounded bg-neutral-900/90 py-0.5 pr-0.5 pl-2 transition-[opacity,scale] duration-300 has-[button.hidden]:pr-2",
 );
 /** A hud-toast's "x", or arrow */
 const toastButtonClass = tw(
@@ -1932,6 +1941,9 @@ export type State = {
   scrollItems(dir: number): void;
   /** Marks `itemsWrapEl` where more items are scrolled out of view, so that edge fades with a caret */
   syncItemsScroll(): void;
+  /** Whether the World misses some keys: its canvas lacks focus, e.g. a tty or button has it */
+  keyless: boolean;
+  syncKeyless(): void;
   /** The kept hud-toasts' row */
   keptEl: null | HTMLDivElement;
   /** Focuses the first kept hud-toast's button, unless one has focus already: Tab on the World */
@@ -1964,8 +1976,6 @@ export type State = {
   y: MotionValue<number>;
   /** Puts an item of the player's at their feet: the slot's "x" */
   drop(name: string): void;
-  /** The fire button, which re-renders alone: see `FireHint` */
-  fireHint: null | UseStateRef<FireHintState>;
   /** What the bar says above itself, a moment: something of theirs was refused */
   notice: null | string;
   noticeTimer: number;
@@ -1987,9 +1997,9 @@ export type State = {
   removeToast(key: string): void;
   /** Hud-toasts jsh added, by key: `null` hides one */
   toasts: Map<string, () => null | HudToast>;
-  /** The follow's hud-toast: "tethered" whilst gaze mode or a long `r` hold steers them to the pointer, else "followed" */
+  /** The follow's hud-toast: "tethered" whilst gaze mode steers them to the pointer, else "followed" */
   watchFollow(el: null | HTMLDivElement): undefined | (() => void);
-  /** The one hud-toast of looking: "drawn" (or "aim") and the red dot's range whilst raised, else "gaze" or "focal" and the cap's reach. Its number eases between them */
+  /** The one hud-toast of looking: "drawn" (or "aim") and the red dot's range whilst raised, else "focal" and the cap's reach. Its number eases between them */
   watchLook(el: null | HTMLDivElement): undefined | (() => void);
   /** The strafe hud-toast: half transparent whilst strafe mode is off but latched, a move key still held, else hidden whilst off. Greyed whilst sat or lain */
   watchStrafe(el: null | HTMLDivElement): undefined | (() => void);

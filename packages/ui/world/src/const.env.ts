@@ -273,7 +273,7 @@ export const frontierConfig = {
   smoothRate: 3,
   /** The same whilst the player is off the mesh or mid fade-spawn, so a facing set twice in quick succession glides */
   calmRate: 0.8,
-  /** The same whilst drawing back in, e.g. a phaser lowered or Space or `r` let go */
+  /** The same whilst drawing back in, e.g. a phaser lowered or a far look ended */
   backRate: 1.2,
   /** How fast the frontier's ease gathers speed, in metres per second per second */
   glideAccel: 40,

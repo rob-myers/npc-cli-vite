@@ -18,7 +18,7 @@ lockstep remove latest  # forgets the last recording
 lockstep off
 ```
 
-**The player records poorly.** Only moves are recorded, so their walks replay, but not the rest of what they do: their looks (the pointer, `r`, gaze, arrow keys, right clicks), crouching, running, strafing, the phaser and psi. Drive npcs from jsh whilst recording, and leave the player be, or out of the way.
+**The player records poorly.** Only moves are recorded, so their walks replay, but not the rest of what they do: their looks (the pointer, gaze, arrow keys, right clicks), crouching, running, strafing, the phaser and psi. Drive npcs from jsh whilst recording, and leave the player be, or out of the way.
 
 A replay ends with one of two results:
 
