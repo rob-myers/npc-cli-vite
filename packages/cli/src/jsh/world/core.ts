@@ -2150,7 +2150,12 @@ function describeSkinMeta(skinKey: string, meta: Meta) {
  * spawn npc:rob at:$( pick 1 )
  * spawn rob at:$( pick 1 )
  *
+ * # skinKey inherited from npcKey
+ * spawn mtf-0 scp-1000 at:$( pick 2 )
+ *
  * # spawn multiple
+ * spawn mtf-2 scp-106 at:$( pick 2 )
+ * spawn test-{1,2} at:$( pick 2 ) facing:$( pick 2 ) as:mtf
  * pick | spawn npc:rob-
  *
  * spawn npc:rob at:$( pick 1 ) angle:3.14
@@ -2191,11 +2196,24 @@ export async function spawn(
   if (booleanJsOptSomewhere.has(opts.npcKey)) throw Error(`${opts.npcKey}: an option's name, never an npc's`);
 
   /** prevent spawns into rooms where max-walkers is reached i.e. confined spaces */
-  const spawnUnderMax = async (o: JshCli.SpawnOpts) => (throwOnMaxWalkers(w, o), w.npc.spawn(o));
+  const spawnUnderMax = async (o: JshCli.SpawnOpts) => (
+    throwOnMaxWalkers(w, o), w.npc.spawn({ ...o, as: o.as ?? ownSkinOf(w, o.npcKey) })
+  );
   const skins = skinsOf(w, opts.as);
   /** The nth spawn's skin, cycling through `skins` */
   const nthSkin = (n: number) => skins?.[n % skins.length] ?? opts.as;
 
+  const npcKeys = getUnknownNakeds(opts);
+  if (api.isTtyAt(0) && npcKeys.length > 1) {
+    // several, each at its own point, e.g. `spawn mtf-2 scp-106 at:$( pick 2 )`
+    const ats = isArrayOfPoints(opts.at) ? opts.at : [];
+    if (ats.length !== npcKeys.length) throw Error(`expected at: ${npcKeys.length} points, one per npc`);
+    const facings = isArrayOfPoints(opts.facing) ? opts.facing : undefined;
+    for (const [i, npcKey] of npcKeys.entries()) {
+      await spawnUnderMax({ ...opts, npcKey, at: ats[i], facing: facings?.[i] ?? opts.facing, as: nthSkin(i) });
+    }
+    return;
+  }
   if (api.isTtyAt(0)) {
     return await spawnUnderMax({ ...opts, as: nthSkin(0) });
   }
@@ -2422,6 +2440,11 @@ export async function* w(ct: JshCli.RunArg) {
 }
 
 /** Skins to cycle through: those listed, else one by its exact key, else those starting with it, else `undefined` */
+/** The skin keyed `npcKey`, for an npc not yet spawned. A respawn keeps what they wear */
+function ownSkinOf(w: JshCli.WorldState, npcKey: string) {
+  return w.n[npcKey] === undefined && w.npc.skin.entries.some((e) => e.key === npcKey) ? npcKey : undefined;
+}
+
 function skinsOf(w: JshCli.WorldState, as: undefined | string | string[]): undefined | string[] {
   if (as === undefined) return undefined;
   if (Array.isArray(as) || /[\s,]/.test(as)) return listOf(as);

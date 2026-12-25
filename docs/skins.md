@@ -17,6 +17,8 @@ Its `meta.eyes` is where the skin's eyes are, found in the png: see `docs/skin-s
 `spawn` takes a skin by key or prefix, e.g. `spawn rob at:[2,0,3] as:r`: the first skin whose
 key begins with it (`w.npc.findSkinKey`), an exact key first, else `w.npc.defaultSkinKey`.
 A piped `spawn` takes each skin of a prefix in turn, e.g. `pick 3 | spawn npc:d- as:d`, or of a list, `as:d-0,medic-1`.
+Without `as`, a new npc whose key is a skin's wears it, e.g. `spawn mtf-0 scp-1000 at:$( pick 2 )` (`ownSkinOf`).
+A respawn keeps what they wear.
 
 ## Sheets
 
