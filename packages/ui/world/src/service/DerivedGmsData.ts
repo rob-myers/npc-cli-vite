@@ -208,16 +208,12 @@ export default class DerivedGmsData {
     }
 
     if (decoded.type === "door") {
-      if (includeDoors) {
-        // choose 1st roomId if exists
-        return gm.doors[decoded.doorId].roomIds.find((x) => typeof x === "number") ?? null;
-      }
+      if (includeDoors) return roomOnSide(gm.doors[decoded.doorId], localPoint);
     }
     if (decoded.type === "window") {
-      if (includeDoors) {
-        // choose 1st roomId if exists — same flag as doors, since a window is also just a connector
-        return gm.windows[decoded.windowId]?.roomIds.find((x) => typeof x === "number") ?? null;
-      }
+      // same flag as doors, since a window is also just a connector
+      const window = gm.windows[decoded.windowId];
+      if (includeDoors && window !== undefined) return roomOnSide(window, localPoint);
     }
     return null;
   }
@@ -304,3 +300,10 @@ const gmHitUtil = {
     return null;
   },
 } as const;
+
+/** In a door or window, the room on `localPoint`'s side of its middle line, else the other one if none, e.g. a hull door */
+function roomOnSide(connector: Geomorph.Connector, localPoint: Geom.VectJson) {
+  const { center, normal, roomIds } = connector;
+  const infront = (localPoint.x - center.x) * normal.x + (localPoint.y - center.y) * normal.y >= 0;
+  return (infront ? roomIds[0] : roomIds[1]) ?? roomIds[0] ?? roomIds[1];
+}
