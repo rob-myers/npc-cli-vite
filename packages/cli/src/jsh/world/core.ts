@@ -1,3 +1,4 @@
+import { bodyPartPoint } from "@npc-cli/ui__world/actions";
 import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both";
 import {
   type AmmoKind,
@@ -28,7 +29,8 @@ import { inSight } from "./in-sight";
 /**
  * Raises their phaser and targets whoever its line crosses, as the player's raised phaser does.
  * `at` an npc tracks their `part` (default chest) until killed, lowered or replaced, or until either dies.
- * `at` a point turns them to it once. `with:hand` points instead, as they walk too. `tilt` is down, level or up.
+ * `at` a point turns them to it once. `with:hand` points instead, as they walk too, as does one with no gun `at` an npc.
+ * `tilt` is down, level or up.
  * Several npcs aim alike. `pose … as:aim` aims once.
  * Piped `{ npcKey, bodyPart? }` without `at`, each re-aims them, e.g. a pick of an npc.
  * See `docs/combat.md`
@@ -51,19 +53,30 @@ export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
   const npcKeys = namedNpcs({ api, args, w }, opts);
   if (opts.at === undefined && opts.with === undefined && api.isTtyAt(0) === false)
     return aimPiped({ api, w }, npcKeys, opts);
-  if (opts.with === "hand") {
-    if (typeof opts.at !== "string") throw Error("with:hand: expected at:npcKey");
-    const target = w.npc.get(opts.at);
-    return void (await Promise.all(npcKeys.map((key) => poseUpper(api, w, w.npc.get(key), "point", target, true))));
-  }
-  for (const key of npcKeys)
-    if (w.e.gunOf(key) === undefined) throw Error(`${key} carries no gun: give phaser to:${key}, or with:hand`);
-  await Promise.all(npcKeys.map((npcKey) => aimOne({ api, w }, npcKey, opts, true)));
+  if (opts.with === "hand" && typeof opts.at !== "string") throw Error("with:hand: expected at:npcKey");
+  for (const key of npcKeys) if (pointsAt(w, key, opts) === null) assertGun(w, key);
+  await Promise.all(npcKeys.map((npcKey) => aimOrPoint({ api, w }, npcKey, opts)));
+}
+
+/** Tracks `opts.at` with their gun, else points at them by hand */
+async function aimOrPoint({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string, opts: AimOpts) {
+  const target = pointsAt(w, npcKey, opts);
+  if (target === null) return aimOne({ api, w }, npcKey, opts, true);
+  if (target === npcKey) throw Error(`${npcKey}: cannot aim at themself`);
+  await poseUpper(api, w, w.npc.get(npcKey), "point", w.npc.get(target), true, opts.part);
+}
+
+/** Whom they point at by hand: `with:hand`, or no gun, `at` an npc. Else `null` */
+function pointsAt(w: JshCli.RunArg["w"], npcKey: string, opts: AimOpts) {
+  if (typeof opts.at !== "string") return null;
+  return opts.with === "hand" || w.e.gunOf(npcKey) === undefined ? opts.at : null;
 }
 
 /** Re-aims `npcKeys` at each `{ npcKey, bodyPart? }` read. An error is written, and reading goes on */
 async function aimPiped({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKeys: string[], opts: AimOpts) {
   const aiming = new Set<Promise<void>>();
+  /** Lowered now: a kill puts their gun back down, though only the first aim raised it */
+  const lowered = npcKeys.filter((npcKey) => w.guns.isArmed(npcKey) === false);
   let killed = false;
   const handlers = api.handleStatus({ cleanup: () => void (killed = true) });
   try {
@@ -76,7 +89,7 @@ async function aimPiped({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKeys: s
       }
       for (const npcKey of npcKeys) {
         const aimAt = { ...opts, at, part: typeof part === "string" ? part : undefined };
-        const p = aimOne({ api, w }, npcKey, aimAt, true)
+        const p = aimOrPoint({ api, w }, npcKey, aimAt)
           .catch((e) => void (killed || api.writeError(`aim: ${e instanceof Error ? e.message : e}`)))
           .finally(() => aiming.delete(p));
         aiming.add(p);
@@ -85,6 +98,7 @@ async function aimPiped({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKeys: s
     await Promise.all(aiming);
   } finally {
     handlers.dispose();
+    if (killed) for (const npcKey of lowered) if (w.guns.isArmed(npcKey)) w.guns.disarm(npcKey);
   }
 }
 
@@ -100,6 +114,7 @@ type AimOpts = {
 async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string, opts: AimOpts, track: boolean) {
   const { at } = opts;
   if (at === npcKey) throw Error(`${npcKey}: cannot aim at themself`);
+  assertGun(w, npcKey);
   const raised = w.guns.isArmed(npcKey) === false;
   await untilDrawn({ api, w }, npcKey);
   w.npcFocus.target(npcKey);
@@ -117,6 +132,11 @@ async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: stri
     });
   if (at !== undefined)
     await w.npc.get(npcKey).look({ at: typeof at === "number" ? at : w.helper.parseGroundPoint(at) });
+}
+
+/** Throws unless they carry a gun */
+function assertGun(w: JshCli.RunArg["w"], npcKey: string) {
+  if (w.e.gunOf(npcKey) === undefined) throw Error(`${npcKey} carries no gun: give phaser to:${npcKey}, or with:hand`);
 }
 
 /** Draws a stowed phaser from the hip, raised once there. A kill throws */
@@ -1660,7 +1680,7 @@ async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshC
 }
 
 /**
- * An upper-body pose of one arm, facing and pointing at `target`: where they stand now, or wherever they go if `track`.
+ * An upper-body pose of one arm, facing and pointing at `target`'s `part`, else head: where they stand now, or wherever they go if `track`.
  * Held until they are armed, die, or it is killed or replaced. Untracked, until they move. Tracked, until `target` dies.
  * Drawn in by a neighbour or a wall
  */
@@ -1671,6 +1691,7 @@ async function poseUpper(
   as: PoseKey,
   target: undefined | JshCli.Npc,
   track: boolean,
+  part?: string,
 ) {
   const entry: PoseEntry = poseConfig.poses[as];
   const { side } = entry;
@@ -1679,9 +1700,17 @@ async function poseUpper(
   /** Its clips in any posture */
   const clips = new Set(postures.flatMap((p) => Object.values(poseClipsOf(entry, p))));
   const mine = () => upper.target === 1 && clips.has(upper.key);
-  /** Where they point: on `target`'s head, kept as it is now unless tracked */
-  const fixed =
-    target === undefined ? null : { point: { ...target.point }, y: target.position.y + target.anim.headHeight.y };
+  /** Scratch for `pointOn` */
+  const partAt = target?.position.clone();
+  /** Where on `t` they point: the middle of `part`, else their head */
+  const pointOn = (t: JshCli.Npc) => {
+    if (part === undefined || partAt === undefined)
+      return { point: { ...t.point }, y: t.position.y + t.anim.headHeight.y };
+    bodyPartPoint(t, part, partAt);
+    return { point: { x: partAt.x, y: partAt.z }, y: partAt.y };
+  };
+  /** Where they point on `target`, kept as it is now unless tracked */
+  const fixed = target === undefined ? null : pointOn(target);
   /** Tracked, whether they see `target`: out of sight, they point where it was last seen, drawn in */
   const followed = track === true && target !== undefined ? inSight.follow(w, npc.key, target.key) : null;
   /** A gun held up whilst crouched, not raised, gives way */
@@ -1692,7 +1721,7 @@ async function poseUpper(
   /** Each arm's pose is apart */
   const poseKey = `${npc.key}:${side}`;
   posing.get(poseKey)?.("replaced");
-  let ended: undefined | "died" | "killed" | "moved" | "replaced";
+  let ended: undefined | "armed" | "died" | "killed" | "moved" | "replaced";
   let end = (_why: NonNullable<typeof ended>) => {};
   const done = new Promise<void>((resolve) => {
     end = (why) => {
@@ -1712,15 +1741,21 @@ async function poseUpper(
       }
       if (e.key === "guns" && e.armed === true && e.npcKeys.includes(npc.key)) {
         if (mine()) npc.anim.setUpper(null, { side }); // at once, for theirs to take
-        end("replaced");
+        end("armed");
       }
     },
   });
   const handlers = api.handleStatus({ cleanup: () => end("killed") });
 
-  /** Ours alone to clear: where their arm points, and the facing behind it */
-  const armAim = { at: npc.position.clone(), from: npc.position.clone().fromArray(poseConfig.aimFrom), weight: 0 };
-  let ownAim: typeof face.aim = null;
+  /** Ours alone to clear: where their arm points, and the facing behind it. Taken over from a pose this replaces */
+  const armAim =
+    upper.aim !== null && poseAims.has(upper.aim)
+      ? (upper.aim as { at: typeof npc.position; from: typeof npc.position; weight: number })
+      : { at: npc.position.clone(), from: npc.position.clone().fromArray(poseConfig.aimFrom), weight: 0 };
+  poseAims.add(armAim);
+  let ownAim: typeof face.aim = face.aim !== null && poseAims.has(face.aim) ? face.aim : null;
+  /** Where the arm is headed, which a raised arm eases to */
+  const armGoal = npc.position.clone();
   let holdUntil = 0;
   let secs = w.gameTime.now();
   /** A wall along their arm: cast again only once they move, it turns, or a door changes, at most every `wallPollSecs` */
@@ -1768,15 +1803,22 @@ async function poseUpper(
       }
 
       if (track && target !== undefined && fixed !== null) {
-        Object.assign(fixed.point, unseen && followed !== null ? followed.sight.lastSeen : target.point);
-        if (unseen === false) fixed.y = target.position.y + target.anim.headHeight.y;
+        if (unseen && followed !== null) Object.assign(fixed.point, followed.sight.lastSeen);
+        else {
+          const on = pointOn(target);
+          Object.assign(fixed.point, on.point);
+          fixed.y = on.y;
+        }
       }
       if (fixed !== null && (face.aim === null || face.aim === ownAim)) {
         face.aim = ownAim = { at: fixed.point, rate: 1, untilRest: false };
+        poseAims.add(ownAim);
       }
       // the arm aims from the right forearm's frame
       if (fixed !== null && side === "right" && (upper.aim === null || upper.aim === armAim)) {
-        armAim.at.set(fixed.point.x, fixed.y, fixed.point.y);
+        armGoal.set(fixed.point.x, fixed.y, fixed.point.y);
+        // raised, e.g. taken over, it eases onto a new part
+        armAim.at.lerp(armGoal, armAim.weight > 0 ? 1 - Math.exp(-delta / poseConfig.aimSecs) : 1);
         const step = delta / poseConfig.aimSecs;
         armAim.weight = Math.max(0, Math.min(1, armAim.weight + (next === avoid ? -step : step)));
         upper.aim = armAim;
@@ -1784,9 +1826,10 @@ async function poseUpper(
       await Promise.race([w.npc.nextTick(), done]); // a tick never comes whilst paused
     }
   } finally {
-    if (ended !== "replaced" && mine()) npc.anim.setUpper(null, { side });
-    if (face.aim === ownAim) face.aim = null;
-    if (upper.aim === armAim) upper.aim = null;
+    if (ended !== "replaced" && ended !== "armed" && mine()) npc.anim.setUpper(null, { side });
+    // replaced, the next pose takes them over
+    if (ended !== "replaced" && face.aim === ownAim) face.aim = null;
+    if (ended !== "replaced" && upper.aim === armAim) upper.aim = null;
     if (posing.get(poseKey) === end) posing.delete(poseKey);
     followed?.stop();
     sub.unsubscribe();
@@ -1846,6 +1889,8 @@ const [armFrom, armTo] = [
 
 /** By npcKey and arm, how to end their pose: a new one replaces it */
 const posing = new Map<string, (why: "replaced") => void>();
+/** The arm and face aims poses set, which a pose replacing one takes over */
+const poseAims = new WeakSet<object>();
 
 /** A pose's clips as they stand, sit or lie */
 function poseClipsOf(entry: PoseEntry, posture: (typeof postures)[number]) {
