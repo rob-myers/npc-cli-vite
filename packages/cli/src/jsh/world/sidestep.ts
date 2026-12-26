@@ -849,9 +849,7 @@ const tuneDefaults: WW.SidestepTune = {
 
 /** Walks them back to `from`, then a move short enough to shuffle the little a walk stops short by */
 async function returnTo(w: JshCli.WorldState, npc: JshCli.Npc, from: Geom.VectJson) {
-  await w.e.moveOrThrow({ npcKey: npc.key, to: from, auto: true });
-  if (npc.distanceTo(from) > sidestepConfig.returnExact)
-    await w.e.moveOrThrow({ npcKey: npc.key, to: from, auto: true });
+  await w.e.moveOrThrow({ npcKey: npc.key, to: from, auto: true, exact: true });
 }
 
 /** Where `npc`'s neighbours stand, bar `walker`, and where others are stepping to */
@@ -1176,7 +1174,7 @@ const sidestepConfig = {
   ownSettleSecs: 0.3,
   /** Returning: moved this far off their last step by anything else, they forget home */
   returnSlack: 0.3,
-  /** Returning: further than this from where they stood, they shuffle the rest */
+  /** Returning: within this of where they stood, they are home */
   returnExact: 0.03,
   /** Returning: broken off this many times in a row, they give home up */
   returnTries: 2,

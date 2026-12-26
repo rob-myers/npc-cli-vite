@@ -619,6 +619,8 @@ declare namespace JshCli {
     shuffle?: boolean;
     /** Half crouched, sneak rather than stride: for this move alone */
     sneak?: boolean;
+    /** Walk onto the target, within `dist.arriveMin`, rather than stopping short */
+    exact?: boolean;
   };
   /** Whilst strafing, a look eases them round without stopping — see `npc.anim.face.aim` */
   type LookOpts = {

@@ -195,6 +195,8 @@ export class NpcAnimation {
   shuffling = false;
   /** This move sneaks, half crouched, rather than striding: a move's `sneak`, e.g. a sidestep's */
   sneak = false;
+  /** This move arrives within `dist.arriveMin`: a move's `exact`, e.g. a sidestep's return */
+  exact = false;
   /** Whilst shuffling, the rest clip's upper body played on, as the shuffle keys the legs alone */
   restUpper = null as null | { action: THREE.AnimationAction; clip: THREE.AnimationClip };
   /**
@@ -1668,17 +1670,21 @@ export class NpcAnimation {
   }
 
   /**
-   * A shuffle's top speed, `maxSpeed.shuffle` but for the crowd's slowdown within twice their radius of the target:
-   * there it scales speed by the distance, which this undoes to its root, so they ease in but arrive
+   * Shuffling or `exact`, undoes the crowd's slowdown within twice their radius of the target to its root.
+   * So they ease in but arrive. Else `1`
    */
-  shuffleSpeed() {
+  arriveScale() {
     const { agent, position } = this.npc;
-    const { shuffle, crouchShuffle } = agentConfig.maxSpeed;
-    const pace = this.pace * (this.crouched === true ? crouchShuffle : shuffle);
-    if (agent === null) return pace;
+    if (agent === null || (this.shuffling === false && this.exact === false)) return 1;
     const [tx, , tz] = agent.targetPosition;
     const [d, r] = [Math.hypot(tx - position.x, tz - position.z), 2 * agent.radius];
-    return pace * Math.sqrt(r / Math.min(r, Math.max(d, npcConfig.dist.arriveMin)));
+    return Math.sqrt(r / Math.min(r, Math.max(d, npcConfig.dist.arriveMin)));
+  }
+
+  /** A shuffle's top speed: `maxSpeed.shuffle`, eased in by `arriveScale` */
+  shuffleSpeed() {
+    const { shuffle, crouchShuffle } = agentConfig.maxSpeed;
+    return this.pace * (this.crouched === true ? crouchShuffle : shuffle) * this.arriveScale();
   }
 
   /** Whilst `fast` the gait follows `speed` — with hysteresis, and a least time on each — else walk. Strafing, by heading */
@@ -1737,11 +1743,11 @@ export class NpcAnimation {
     if (agent !== null && this.strafe.on === true)
       agent.maxSpeed = this.shuffling
         ? this.shuffleSpeed()
-        : this.fast === true
-          ? strafeTop.run
-          : this.pace *
-            blend(strafeSpeed) *
-            (this.hurry === true && this.crawling === true ? crawlConfig.fastScale : 1);
+        : (this.fast === true
+            ? strafeTop.run
+            : this.pace *
+              blend(strafeSpeed) *
+              (this.hurry === true && this.crawling === true ? crawlConfig.fastScale : 1)) * this.arriveScale();
 
     const [walk] = actions;
     // `tick`'s pace, a cycle per ground the blend covers

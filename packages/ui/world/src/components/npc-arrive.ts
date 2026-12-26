@@ -47,7 +47,7 @@ function blockedAtTarget(npc: Npc, agents: crowd.Crowd, now: number) {
 /** Metres from its target within which `npc` has arrived: a share of its move, within bounds */
 function arriveDistanceOf(npc: Npc) {
   const { arrive, glide, arriveMin, arriveFraction } = npcConfig.dist;
-  if (npc.anim.shuffling === true) return arriveMin; // a shuffle is short, and settles them on the spot
+  if (npc.anim.shuffling === true || npc.anim.exact === true) return arriveMin; // e.g. a shuffle settles them on the spot
   const base = npc.anim.arrive ? arrive : glide[npc.running ? "run" : "walk"];
   return Math.min(base, Math.max(arriveMin, arriveFraction * npc.last.targetDistance));
 }

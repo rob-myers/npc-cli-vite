@@ -511,7 +511,9 @@ export default function NPCs() {
             const strafing = npc.anim.strafe.shown === true;
             const walk = strafing ? npc.anim.strafe.top.walk : npc.anim.walkSpeed();
             const run = strafing ? npc.anim.strafe.top.run : npc.anim.runSpeed();
-            agent.maxSpeed = walk + (run - walk) * Math.max(0, Math.min(1, t));
+            agent.maxSpeed = (walk + (run - walk) * Math.max(0, Math.min(1, t))) * npc.anim.arriveScale();
+          } else if (npc.anim.exact === true && npc.anim.strafe.on === false) {
+            agent.maxSpeed = npc.anim.maxSpeedFor() * npc.anim.arriveScale();
           }
 
           // circling is stuck when another npc stands on the target — see `docs/npc-debug-notes.md`
