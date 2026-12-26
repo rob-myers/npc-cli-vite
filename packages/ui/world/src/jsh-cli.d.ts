@@ -539,6 +539,11 @@ declare namespace JshCli {
         type: "level";
       }
     | {
+        /** Moves their held aim onto another part of whom it is on */
+        type: "aimPart";
+        part: string;
+      }
+    | {
         /** Draws another gun of theirs, holstering the one in hand */
         type: "draw";
         gunKey: string;

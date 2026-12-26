@@ -48,6 +48,8 @@ export function npcAct(w: UseStateRef<WorldState>, npcKey: null | string, action
       return void w.e.autofires.delete(npcKey);
     case "reload":
       return w.guns?.reload(npcKey);
+    case "aimPart":
+      return w.guns?.aimPartOf(npcKey, action.part);
     case "level":
       w.guns?.tilt(npcKey, 0); // the aim let go
       return player ? w.hud?.say("aim let go") : undefined;

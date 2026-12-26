@@ -496,6 +496,13 @@ export default function Guns() {
         );
       },
 
+      aimPartOf(npcKey, part) {
+        const aimAt = state.arms.get(npcKey)?.aimAt;
+        if (aimAt == null || aimAt.held !== true || hitBones.includes(part) === false) return false;
+        aimAt.part = part; // in place, so whoever holds it still does
+        w.r3f?.invalidate();
+        return true;
+      },
       holdsAim(npcKey) {
         const arm = state.arms.get(npcKey);
         // drawn in by hand: a held aim's target out of sight, their facing kept till seen
@@ -765,6 +772,10 @@ export default function Guns() {
         if (state.isDrawnIn(npcKey)) return "blocked";
         if (state.reloading.has(npcKey)) return "reloading";
         return (roundsOf(w, npcKey)?.rounds ?? 1) <= 0 ? "empty" : null;
+      },
+      partAlong(npcKey, ray) {
+        const npc = w.n?.[npcKey];
+        return npc === undefined ? null : (partOnRay(npc, ray, hitBones)?.part ?? null);
       },
       spend(npcKey) {
         if (state.reloading.has(npcKey)) return false;
@@ -2373,6 +2384,8 @@ export type State = GunUniforms & {
   tooSteep(npcKey: string, targetKey: string, part: string): boolean;
   /** What keeps their gun drawn in, e.g. "someone in the way", else `null` */
   blockedBy(npcKey: string): null | string;
+  /** The part of `npcKey` that `ray` meets first, e.g. under the pointer: `null` if none */
+  partAlong(npcKey: string, ray: THREE.Ray): null | string;
   /** Spends a round, as a shot leaves: `false` if empty or reloading, when it emits `gun-empty` */
   spend(npcKey: string): boolean;
   tickedSecs: number;
@@ -2438,6 +2451,8 @@ export type State = GunUniforms & {
   hold(npcKey: string): void;
   /** Carries one, stands and has not stowed it, so has it in hand — raised or not */
   holds(npcKey: string): boolean;
+  /** Moves a held aim onto another `part` of whom it is on: `false` if none is held */
+  aimPartOf(npcKey: string, part: string): boolean;
   /** Raised and held on someone's part, e.g. by jsh `aim`, or awaiting them out of sight: it turns them, not their looks */
   holdsAim(npcKey: string): boolean;
   isArmed(npcKey: string): boolean;

@@ -53,6 +53,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const npc = state.get();
         if (npc === undefined) return;
         state.syncLockCursor();
+        state.syncLockPart();
         const { face } = npc.anim;
         // their look is their npc's, applied by `syncLooks`: here only the camera and strafing follow it
         const look = npc.looking;
@@ -631,6 +632,15 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           );
         return why;
       },
+      syncLockPart() {
+        // a replay plays the acts recorded
+        if (state.gaze === false || state.inputHook !== null || w.guns?.holdsAim(state.key) !== true) return;
+        const aimAt = w.guns.arms.get(state.key)?.aimAt;
+        const ray = aimAt == null ? null : state.pointerRay();
+        if (aimAt == null || ray === null) return;
+        const part = w.guns.partAlong(aimAt.npcKey, ray);
+        if (part !== null && part !== aimAt.part) state.act({ type: "aimPart", part });
+      },
       syncLockCursor() {
         const el = w.view.canvas;
         if (el == null) return;
@@ -654,16 +664,21 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.input = state.inputHook?.(live) ?? live;
       },
       pointerPoint() {
+        const ray = state.pointerRay();
+        if (ray === null) return null;
+        // armed, at the gun's height: on someone, the pointer then aims through them, not at the floor beyond
+        aimPlane.constant = w.guns?.isArmed(state.key) === true ? -w.guns.gunHeight(state.key) : 0;
+        const hit = ray.intersectPlane(aimPlane, tmpHit);
+        return hit === null ? null : { x: hit.x, z: hit.z };
+      },
+      pointerRay() {
         if ((w.view.controls?.pointers.length ?? 0) > 0) return null; // the camera is being dragged
         // measured on resize, not here: a rect read each tick may force a layout
         const { raycaster, lastPointer, bounds } = w.view;
         const { width, height } = bounds;
         tmpNdc.set((lastPointer.move.x / width) * 2 - 1, 1 - (lastPointer.move.y / height) * 2);
         raycaster.setFromCamera(tmpNdc, w.r3f.camera);
-        // armed, at the gun's height: on someone, the pointer then aims through them, not at the floor beyond
-        aimPlane.constant = w.guns?.isArmed(state.key) === true ? -w.guns.gunHeight(state.key) : 0;
-        const hit = raycaster.ray.intersectPlane(aimPlane, tmpHit);
-        return hit === null ? null : { x: hit.x, z: hit.z };
+        return raycaster.ray;
       },
       sampleInput() {
         const keys = [..."wasd"].filter((key) => w.view.keysDown.has(key)).join("");
@@ -811,6 +826,10 @@ export type State = {
   sampleInput(): JshCli.PlayerSample;
   /** Where the pointer meets the floor, or the gun's height whilst armed: `null` whilst the camera is dragged */
   pointerPoint(): null | { x: number; z: number };
+  /** The camera's ray through the pointer: `null` whilst the camera is dragged */
+  pointerRay(): null | THREE.Ray;
+  /** Tethered and locked on, the aim moves onto the part under the pointer. Each tick */
+  syncLockPart(): void;
   /** Sets `input` for this tick. Each tick, before `aimAtPointer` */
   syncInput(): void;
   /** The view's heading look keys snap from, as the w-key heads */
