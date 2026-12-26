@@ -548,6 +548,8 @@ export const wieldConfig = {
   /** Radians a detent tilts it, and seconds it eases there over */
   tiltRad: (8 * Math.PI) / 180,
   tiltSecs: 0.12,
+  /** Seconds a held aim leads its target's motion by, as the facing eases (`lockAim.rate`): so it keeps up */
+  aimLeadSecs: 0.2,
   /** Radians of pitch past which the arm aims fully along it: level, the pose's own */
   pitchFullRad: 0.02,
   /** Radians up or down a held aim pitches at most: a part further, e.g. someone close and crouched, draws the arm in */

@@ -1800,7 +1800,7 @@ export default function Guns() {
         // the aim — only ours, so a look still turns them: at the target, else held so a move strafes
         const { face } = anim;
         /** The middle of the part their aim is held on, untargeted */
-        const heldAt = target === undefined && free === null ? heldPoint(w, arm) : null;
+        const heldAt = target === undefined && free === null ? heldPoint(w, npc, arm) : null;
         /** Where they lock on, on the ground: their target's part, where a shot at no one ends, or the part held */
         const lockAt =
           target !== undefined
@@ -2693,11 +2693,17 @@ function roomSlotAt(w: import("./World").State, flight: undefined | null | Fligh
   return room === null ? null : slotOf(room.gmId, room.roomId);
 }
 
-/** The middle of the part their aim is held on: `null` for none, forgetting one whose npc has gone */
-function heldPoint(w: import("./World").State, arm: ArmEntry) {
+/** The middle of the part their aim is on, a held one led by its motion: `null` for none, forgetting one whose npc has gone */
+function heldPoint(w: import("./World").State, holder: Npc, arm: ArmEntry) {
   const npc = arm.aimAt == null ? undefined : w.n[arm.aimAt.npcKey];
   if (npc === undefined || arm.aimAt == null) return (arm.aimAt = null);
-  return bodyPartPoint(npc, arm.aimAt.part, tmpHeld);
+  const at = bodyPartPoint(npc, arm.aimAt.part, tmpHeld);
+  if (arm.aimAt.held !== true) return at;
+  // held, ahead by their motion relative to the holder: the facing eases, so it keeps up
+  const [vx, , vz] = npc.agent?.velocity ?? still;
+  const [hx, , hz] = holder.agent?.velocity ?? still;
+  const lead = wieldConfig.aimLeadSecs;
+  return at.set(at.x + (vx - hx) * lead, at.y, at.z + (vz - hz) * lead);
 }
 
 /**
