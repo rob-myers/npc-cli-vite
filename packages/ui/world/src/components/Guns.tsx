@@ -541,6 +541,8 @@ export default function Guns() {
         const raised = state.isArmed(npcKey);
         const holster = state.holstering.get(npcKey);
         state.reloading.delete(npcKey);
+        // in hand, raised or not, it is swapped there and then: their arm, and any aim held, as they were
+        if (holster === undefined && state.holds(npcKey)) return w.e.setHand(npcKey, decorKey);
         const draw = () => {
           w.e.setHand(npcKey, decorKey);
           state.unstow(npcKey, raised ? () => state.arm(npcKey) : undefined);
