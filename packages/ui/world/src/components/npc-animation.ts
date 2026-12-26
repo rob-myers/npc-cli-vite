@@ -619,7 +619,7 @@ export class NpcAnimation {
       ? tmpFrom.set(0, 0, -1).applyQuaternion(chest.getWorldQuaternion(tmpQuat).multiply(entry.bone.quaternion))
       : tmpFrom.set(-Math.sin(ry), 0, -Math.cos(ry));
     const neck = tmpShoulder.copy(entry.bone.position).applyMatrix4(chest.matrixWorld);
-    const want = tmpWant.copy(aim.headAt ?? aim.at).sub(neck);
+    const want = tmpWant.copy(aim.at).sub(neck);
     const maxRad = lain ? lieHeadMaxRad : headAimMaxRad;
     const turn = turnWithin(chest, from, want.normalize(), maxRad, weight);
     return turn === null ? tmpHeadGoal.identity() : tmpHeadGoal.copy(turn);
@@ -2983,12 +2983,10 @@ export type UpperAim = {
   maxRad?: number;
   /** Stood, the line its muzzle is held on, by `weight` — see `holdGun` */
   hold?: { line: THREE.Ray; weight: number };
-  /** Where the head looks, if not `at`: e.g. the face of whom the arm aims at */
-  headAt?: null | THREE.Vector3;
 };
 
-/** What a head looks at: `headAt` if given, else `at` */
-type HeadAim = { at: THREE.Vector3; headAt?: null | THREE.Vector3 };
+/** What a head looks at */
+type HeadAim = { at: THREE.Vector3 };
 
 /** A clip's key: the one a skin's clip stands in for, else its name — see `Npc.syncSkinClips` */
 export function clipKeyOf(clip: THREE.AnimationClip) {

@@ -76,8 +76,9 @@ has it in their right hand, raised or not (`w.guns.holds`). Sat or lain it shows
   own arm swings the gun forward through the obstacle. A raise from rest waits for the first cast, a frame or two, to
   know which way.
 - Lowered, their target is kept for the next raise (`Guns.toggle`), whilst the gun stays in hand.
-- Stood and aimed at someone (`arm.aimAt`), the head looks at their head, neck to neck, not at the part the arm aims
-  at (`UpperAim.headAt`). So someone close is looked in the face, not at the chest.
+- Aimed, the head looks down the gun, at `UpperAim.at`.
+- Stood, a pitch turns the gun's line about the shoulder (`pitchedMuzzle`), so the muzzle stays in reach. The arm then
+  reaches less far across the ground (`gunLine`), so it draws in later near someone.
 - **Steadied.** Raised, stood or half crouched, the left hand steadies the gun by default (`anim.support`,
   `supportConfig`), sat too if it takes two hands (`gunConfig[kind].hands`). It takes the gun at its kind's
   `supportGrips` point, e.g. the shotgun's pump. Psi raised or an item in that hand keeps it off. `w.guns.steady(npcKey, false)` makes them
@@ -245,7 +246,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   inside its outline, nearest first). The nav worker keeps their edges in its ray grid, beside the walls, bar those
   flat on the floor. One the ray starts inside, e.g. a seat, is inside from `0`. `bottom` is where its skirt ends
   (`obstacleBottom`), as `Obstacles` draws it.
-- Aimed at a part more than `pitchMaxRad` (25°) up or down, e.g. someone close and crouched, the arm draws in
+- Aimed at a part more than `pitchMaxRad` (40°) up or down, e.g. someone close and crouched, the arm draws in
   (`steep`) rather than bend.
 
 #### Walking by a wall
@@ -576,7 +577,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 - **Anyone may target**, through jsh: `aim rob` raises it and targets, `fire rob` fires (aiming first if need be; `burst:N` shots `everySecs` apart, by default 3 for an automatic and 7 for a continuous gun), `lower rob` and `stow rob` put it down or away. Each takes several npcs. An npc's ends when fired or lowered.
 - **Decor** stops a shot, as an obstacle does: a quad, bar a switch or a keycard, e.g. a screen or a box on a table (`stopsShots`). Its box is the cuboid drawn. A shot ending on one reports `what: "decor"` and its `decorKey`, in `gun-struck` too. So a box between hides whoever is behind it from a phaser's target.
 - **Aiming at a part.** jsh `aim at:rob kate part:leftarm` targets, and keeps kate aimed at the middle of that part (`w.guns.aimAt`). `at:` a point turns her to it once instead.
-  - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (25°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it. jsh `aim` and `fire` refuse such a part at once, "too steep … step back" (`w.guns.tooSteep`).
+  - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (40°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it. jsh `aim` still turns her to them and tracks, warning "too steep … step back" (`w.guns.tooSteep`).
   - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. Out of sight, it lets go and draws in, her facing held, until they are seen again (`docs/perception.md`, Trackers in sight). It pauses with the World. `pose kate as:aim at:rob` and `fire` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
   - `aim at:rob kate with:hand` points instead, as she walks too, drawn in by a neighbour or a wall.
   - **Point and aim.** Piped `{ npcKey, bodyPart? }` without `at:`, `aim` re-aims at each, writing an error and reading on, e.g. the player at whatever part of an npc is clicked:

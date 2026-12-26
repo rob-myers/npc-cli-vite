@@ -238,8 +238,10 @@ export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = wieldConfig.gun, ry
     const { ahead, from, right } = at;
     const lean = wieldConfig.crouchLean[npc.anim.crouchLevel];
     const [x, z] = [npc.position.x - fz * right + fx * lean, npc.position.z + fx * right + fz * lean];
-    const to = ahead + gunExtraOf(arm);
-    return [x + fx * from, z + fz * from, x + fx * to, z + fz * to];
+    /** Pitched, the arm reaches less far across the ground */
+    const cos = at === wieldConfig.hip ? 1 : Math.cos(arm.pitch ?? 0);
+    const to = (ahead + gunExtraOf(arm)) * cos;
+    return [x + fx * from * cos, z + fz * from * cos, x + fx * to, z + fz * to];
   }
   const { x, z } = npc.anim.upper.bones[0]?.bone.getWorldPosition(tmpShoulder) ?? npc.position;
   const to = wieldConfig.reach + gunExtraOf(arm);
@@ -250,8 +252,19 @@ export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = wieldConfig.gun, ry
 export function holdLineOf(npc: Npc, arm: ArmEntry, out: THREE.Ray) {
   const [ax, az, x, z] = gunLine(npc, arm);
   const bearing = geomService.getThreeRotationY(z - az, x - ax);
-  const y = gunY(npc);
-  return aimToRay({ from: { x, y: z }, bearing, y, pitch: arm.pitch ?? 0 }, out);
+  const at = pitchedMuzzle(npc, arm, tmpPitched);
+  return aimToRay({ from: { x: at.x, y: at.z }, bearing, y: at.y, pitch: arm.pitch ?? 0 }, out);
+}
+
+/** Stood, the line from their shoulder to the muzzle at full aim, on the ground: what a pitch turns about */
+export function shoulderLine(npc: Npc, arm: ArmEntry) {
+  return gunLine(npc, arm, shoulderGun);
+}
+
+/** Stood, the muzzle at full aim pitched about their shoulder, so it stays in reach */
+export function pitchedMuzzle(npc: Npc, arm: ArmEntry, out: THREE.Vector3) {
+  const [sx, sz, x, z] = shoulderLine(npc, arm);
+  return out.set(x, gunY(npc) + Math.hypot(x - sx, z - sz) * Math.tan(arm.pitch ?? 0), z);
 }
 
 /** Metres their gun reaches past the phaser's muzzle */
@@ -538,7 +551,7 @@ export const wieldConfig = {
   /** Radians of pitch past which the arm aims fully along it: level, the pose's own */
   pitchFullRad: 0.02,
   /** Radians up or down a held aim pitches at most: a part further, e.g. someone close and crouched, draws the arm in */
-  pitchMaxRad: (25 * Math.PI) / 180,
+  pitchMaxRad: (40 * Math.PI) / 180,
   /** Radians off a part an aim at it, not held, is let go of. Or after `aimSecs` */
   aimedRad: 0.005,
   /** Radians off its aim a body may face and still stand still: a tracking aim's sway */
@@ -589,6 +602,9 @@ export const wieldConfig = {
   recastMoved: 0.05,
   recastTurned: 0.05,
 } as const;
+
+/** As `wieldConfig.gun`, from their shoulder */
+const shoulderGun = { ...wieldConfig.gun, from: 0 };
 
 /**
  * Their phaser's clips as they stand, sit or lie: the pose they aim with, and the one drawn in to whenever the arm
@@ -703,6 +719,7 @@ export const muzzle = new THREE.Vector3(...wieldConfig.beamFrom);
 export const hitBones = Object.keys(hitConfig.region);
 
 const tmpShoulder = new THREE.Vector3();
+const tmpPitched = new THREE.Vector3();
 const tmpLock = new THREE.Vector3();
 const tmpLockAt = { x: 0, y: 0 };
 const tmpTip = new THREE.Vector3();

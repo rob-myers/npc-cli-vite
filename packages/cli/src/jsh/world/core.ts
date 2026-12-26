@@ -105,8 +105,9 @@ async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: stri
   w.npcFocus.target(npcKey);
   if (w.npcFocus.guns.has(npcKey) === false) throw Error(`${npcKey}: cannot aim`);
   if (opts.tilt !== undefined) w.guns.tilt(npcKey, tiltOf(opts.tilt));
+  // aimed anyway: turned to them, the arm drawn in until it can pitch there
   if (typeof at === "string" && w.guns.tooSteep(npcKey, w.npc.get(at).key, opts.part ?? "chest"))
-    throw Error(`${npcKey}: too steep to aim at ${at}'s ${opts.part ?? "chest"}: step back`);
+    api.writeError(`aim: ${npcKey}: too steep to aim at ${at}'s ${opts.part ?? "chest"}: step back`);
   if (typeof at === "string")
     return aimAtPart({ api, w }, npcKey, {
       npcKey: w.npc.get(at).key,

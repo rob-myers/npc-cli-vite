@@ -57,10 +57,12 @@ import {
   muzzle,
   muzzleAt,
   onLine,
+  pitchedMuzzle,
   rayNearSeg,
   type Seg,
   segsApart,
   shotPast,
+  shoulderLine,
   shouldersOf,
   type Tilt,
   tipOf,
@@ -190,14 +192,22 @@ export default function Guns() {
         const hand = anim.posture === "stand" && hip === false ? null : handOf(npc, arm);
         hand?.updateWorldMatrix(true, false);
         const tip = hand === null ? null : hand.localToWorld(tmpTip.fromArray(wieldConfig.beamFrom));
-        /** The muzzle's height: stood or crouched as `gunY`, sat, lain or at the hip the tip's */
-        const y = tip === null ? gunY(npc) : tip.y;
+        const pitch = hip ? 0 : (arm.pitch ?? 0);
+        /** Stood and aimed, the muzzle pitched about the shoulder */
+        const pitched = tip === null ? pitchedMuzzle(npc, arm, tmpPitched) : null;
+        /** The muzzle's height: stood or crouched pitched from `gunY`, sat, lain or at the hip the tip's */
+        const y = pitched?.y ?? tip?.y ?? gunY(npc);
         const bearing = geomService.getThreeRotationY(tz - az, tx - ax);
-        const from = hip && tip !== null ? { x: tip.x, y: tip.z } : { x, y: z };
+        const from =
+          pitched !== null
+            ? { x: pitched.x, y: pitched.z }
+            : hip && tip !== null
+              ? { x: tip.x, y: tip.z }
+              : { x, y: z };
         // undefined in an entry from before hmr
-        const back = hip ? 0 : Math.hypot(x - ax, z - az);
+        const back = hip ? 0 : Math.hypot(x - ax, z - az) / Math.cos(pitch);
         // steady: a kick is only for show
-        return { from, bearing, y, pitch: hip ? 0 : (arm.pitch ?? 0), back };
+        return { from, bearing, y, pitch, back };
       },
       aimRay(npcKey, out) {
         const aim = state.aimOf(npcKey);
@@ -742,8 +752,8 @@ export default function Guns() {
         const [npc, target] = [w.n?.[npcKey], w.n?.[targetKey]];
         if (npc === undefined || target === undefined || npc.anim.posture !== "stand") return false;
         const at = bodyPartPoint(target, part, tmpSteep);
-        const reach = wieldConfig.gun.ahead + wieldConfig.crouchLean[npc.anim.crouchLevel];
-        const across = Math.max(0.01, Math.hypot(at.x - npc.position.x, at.z - npc.position.z) - reach);
+        const [sx, sz] = shoulderLine(npc, state.ensure(npcKey));
+        const across = Math.max(0.01, Math.hypot(at.x - sx, at.z - sz));
         return Math.abs(Math.atan2(at.y - gunY(npc), across)) > wieldConfig.pitchMaxRad;
       },
       whyNoShot(npcKey) {
@@ -1663,11 +1673,6 @@ export default function Guns() {
         arm.armAim.head = sat === true ? 0 : undefined; // sat, their turn has the head on them already
         // stood, the muzzle held on the aim's line, as the red dot is
         const stood = sat === false && lain === false;
-        /** Stood, aimed at someone: the head looks at theirs, neck to neck, whatever part the arm aims at */
-        const faced =
-          stood && arm.aimAt !== null ? w.n[arm.aimAt.npcKey]?.skinnedMesh.skeleton.getBoneByName("head") : undefined;
-        arm.armAim.headAt =
-          faced === undefined ? null : faced.getWorldPosition((arm.armAim.headAt ??= new THREE.Vector3()));
         const holding = armed === true && stood && anim.upper.key !== aimClips(anim.posture).avoid; // not drawn in
         const hold = (arm.hold ??= { line: new THREE.Ray(), ramp: 0, weight: 0 });
         /** Drawn in by a wall, it lets go as quickly as the pose swaps in */
@@ -1815,7 +1820,9 @@ export default function Guns() {
         if (heldAt === null && arm.pitch === clampedPitch(arm)) return;
         const aimNow = heldAt === null ? null : state.aimOf(npc.key);
         if (aimNow !== null && heldAt !== null) {
-          const want = Math.atan2(heldAt.y - aimNow.y, Math.hypot(heldAt.x - aimNow.from.x, heldAt.z - aimNow.from.y));
+          // about the shoulder, which the line passes through
+          const [sx, sz] = shoulderLine(npc, arm);
+          const want = Math.atan2(heldAt.y - gunY(npc), Math.hypot(heldAt.x - sx, heldAt.z - sz));
           // too steep to aim at stood, e.g. someone close and crouched: capped, and drawn in
           arm.steep = Math.abs(want) > pitchMaxRad;
           arm.pitchAt = THREE.MathUtils.clamp(want, -pitchMaxRad, pitchMaxRad);
@@ -2820,6 +2827,7 @@ const tmpInverse = new THREE.Matrix4();
 const tmpRayEnd = new THREE.Vector3();
 const upAxis = new THREE.Vector3(0, 1, 0);
 const tmpSteep = new THREE.Vector3();
+const tmpPitched = new THREE.Vector3();
 const tmpMuzzle = new THREE.Vector3();
 const tmpPart = new THREE.Vector3();
 const tmpBody = new THREE.Vector3();
