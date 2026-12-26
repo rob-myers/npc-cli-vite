@@ -52,7 +52,7 @@ export function npcAct(w: UseStateRef<WorldState>, npcKey: null | string, action
       return w.guns?.aimPartOf(npcKey, action.part);
     case "level":
       w.guns?.tilt(npcKey, 0); // the aim let go
-      return player ? w.hud?.say("aim let go") : undefined;
+      return void w.hud?.update();
     case "draw": {
       const drawn = w.guns?.choose(npcKey, action.gunKey) === true;
       w.hud?.update();

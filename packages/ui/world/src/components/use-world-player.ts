@@ -408,12 +408,12 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       eKey(down) {
         const press = () => void state.act({ type: "arm" });
         if (down) {
-          // an aim held, e.g. by jsh `aim`, waits to see if it is long: that lets go of it and levels, still raised
-          if (w.guns?.arms.get(state.key)?.aimAt?.held !== true) return press();
+          // raised, it waits to see if it is long: that never lowers it, but lets go of any lock
+          if (w.guns?.isArmed(state.key) !== true) return press();
           window.clearTimeout(state.eTimer);
           state.eTimer = window.setTimeout(() => {
             state.eTimer = 0;
-            state.act({ type: "level" });
+            state.unlockAim(); // every lock let go, still raised
           }, longPressMs);
           return;
         }
