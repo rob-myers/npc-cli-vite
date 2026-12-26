@@ -4,13 +4,14 @@ import { Picker } from "@npc-cli/util/picker";
 import { CaretDownIcon, FireIcon, HeartIcon, PushPinIcon, SkullIcon, TrashIcon } from "@phosphor-icons/react";
 import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
-import { doorHeight } from "../const.env";
+import { doorHeight, gunConfig } from "../const.env";
 import { npcFxKinds } from "../const.npc";
 import { gunKinds } from "../service/gun-model";
 import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScreen } from "../service/overlay";
 import { slotOf } from "../service/room-slots";
 import BreathControls from "./BreathControls";
 import Fold from "./Fold";
+import { canReload, roundsOf } from "./gun-ammo";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import SkinParts from "./SkinParts";
@@ -81,7 +82,9 @@ export default function PickMenu() {
         for (const { menuKey, target } of state.menus.values()) {
           const concerned =
             "npcKey" in target
-              ? ("npcKey" in e && e.npcKey === target.npcKey && npcEvents.has(e.key)) || roomEvents.has(e.key)
+              ? (npcEvents.has(e.key) &&
+                  (("npcKey" in e && e.npcKey === target.npcKey) || ("by" in e && e.by === target.npcKey))) ||
+                roomEvents.has(e.key)
               : (e.key === "decor-created" && "decorKey" in target && e.decorKeys.includes(target.decorKey)) ||
                 ("gdKey" in e && doorEvents.has(e.key) && e.gdKey === target.gdKey);
           if (concerned === true) menuKeys.push(menuKey);
@@ -465,10 +468,10 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
       toggle: () => (had ? w.e.revokeItem(npcKey, name) : w.e.giveItem(npcKey, name)),
     };
   };
-  /** A gun given is drawn, so the last picked is in hand */
+  /** A gun given is drawn, so the last picked is in hand. Carried, its rounds show */
   const guns = gunKinds.map((kind): Badge => {
     const badge = itemBadge(kind);
-    if (badge.on === true) return badge;
+    if (badge.on === true) return { ...badge, title: `${roundsLabel(w, npcKey, kind)} rounds: ${badge.title}` };
     return {
       ...badge,
       toggle() {
@@ -480,8 +483,32 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
       },
     };
   });
-  const carried = guns.filter((badge) => badge.on).map((badge) => badge.label);
+  const carried = gunKinds.filter((kind) => w.e.hasItem(npcKey, kind));
   const hasGun = w.e.gunOf(npcKey) !== undefined;
+  /** The gun in hand's rounds, spares and reloading */
+  const inHand = roundsOf(w, npcKey);
+  /** Above their guns: reload, its spares in its tooltip, and more spares */
+  const reloadRow = inHand !== null && (
+    <div className="flex items-center gap-1 px-3 py-1">
+      <Tip content={`${inHand.spare} spare ${inHand.ammo}`} side="right">
+        <Button
+          className={cn(actionClass, "border border-white/20 opacity-100 disabled:cursor-default disabled:opacity-40")}
+          disabled={!canReload(w, npcKey)}
+          onClick={() => (w.e.act(npcKey, { type: "reload" }), touch())}
+        >
+          reload
+        </Button>
+      </Tip>
+      <Tip content={`give ${inHand.capacity} spare ${inHand.ammo}`} side="right">
+        <Button
+          className={cn(actionClass, "text-white/60 opacity-100 hover:text-white")}
+          onClick={() => (w.e.act(npcKey, { type: "ammo", ammo: inHand.ammo, count: inHand.capacity }), touch())}
+        >
+          +{inHand.capacity}
+        </Button>
+      </Tip>
+    </div>
+  );
   const { dead } = npc.anim;
   /** Revive undoes any other condition */
   const normal = npc.anim.condition === "normal";
@@ -577,7 +604,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
               aria-label="fire"
               disabled={!hasGun || dead}
               className={cn(actionClass, iconActionClass, "border-l")}
-              onClick={() => fireOnce(w, npcKey)}
+              onClick={() => (fireOnce(w, npcKey), touch())}
             >
               <FireIcon className="size-3.5" weight="duotone" />
             </Button>
@@ -616,7 +643,9 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
         <BadgeMenu
           menuKey={menuKey}
           label={carried.length === 0 ? "guns" : carried.join(" ")}
+          title={inHand === null ? undefined : `${inHand.kind} ${roundsLabel(w, npcKey, inHand.kind)} rounds`}
           dim={carried.length === 0}
+          header={reloadRow}
           badges={guns}
           touch={touch}
         />
@@ -653,13 +682,18 @@ function BadgeMenu({
   label,
   dim,
   className,
+  title,
+  header,
   badges,
   touch,
 }: {
   menuKey: string;
   label: string;
+  title?: string;
   dim?: boolean;
   className?: string;
+  /** Above the badges, set apart by a line */
+  header?: ReactNode;
   badges: Badge[];
   touch(): void;
 }) {
@@ -673,6 +707,7 @@ function BadgeMenu({
           <BaseMenu.Item
             className={menuItemClass}
             disabled={disabled}
+            closeOnClick={false}
             {...held(onLong)}
             onClick={() => press.long || (toggle(), touch())}
           >
@@ -700,27 +735,43 @@ function BadgeMenu({
         if (next === true || toWorld === false) setOpen(next);
       }}
     >
-      <BaseMenu.Trigger
-        className={cn(
-          actionClass,
-          "flex min-w-0 items-center gap-1 border border-white/20 opacity-100",
-          dim === true && "text-white/50",
-          className,
-        )}
-      >
-        <span className="truncate">{label}</span>
-        <CaretDownIcon className="size-3 shrink-0 text-white/50" />
-      </BaseMenu.Trigger>
+      <Tip content={open ? undefined : title}>
+        <BaseMenu.Trigger
+          className={cn(
+            actionClass,
+            "flex min-w-0 items-center gap-1 border border-white/20 opacity-100",
+            dim === true && "text-white/50",
+            className,
+          )}
+        >
+          <span className="truncate">{label}</span>
+          <CaretDownIcon className="size-3 shrink-0 text-white/50" />
+        </BaseMenu.Trigger>
+      </Tip>
       {/* inside its menu, so it moves with it */}
       <BaseMenu.Portal container={w.pickMenu.menus.get(menuKey)?.el ?? w.rootEl}>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
           <BaseMenu.Popup className="pointer-events-auto select-none rounded border border-white/20 bg-black/80 py-1 font-mono text-[11px] text-white shadow-lg outline-none">
+            {header && (
+              <>
+                {header}
+                <BaseMenu.Separator className="my-1 border-t border-white/20" />
+              </>
+            )}
             {badges.map(item)}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
   );
+}
+
+/** Their `kind` of gun's rounds of its capacity, e.g. `4/5`: blank if they carry none */
+function roundsLabel(w: WorldState, npcKey: string, kind: (typeof gunKinds)[number]) {
+  const def = w.e.gunsOf(npcKey).find((gun) => gun.meta?.item === kind);
+  if (def === undefined) return "";
+  const { capacity } = gunConfig[kind];
+  return `${typeof def.meta?.rounds === "number" ? Math.round(def.meta.rounds) : capacity}/${capacity}`;
 }
 
 /** Fires once, raised first if lowered. Gives up if drawn in, or not raised within `raiseTries` */
@@ -976,6 +1027,9 @@ const collapsedKeys = new Set<string>();
 const npcEvents = new Set<string>([
   "carried",
   "enter-room",
+  "gun-empty",
+  "gun-fired",
+  "gun-reload",
   "npc-hit",
   "npc-hurt",
   "npc-posed",
