@@ -186,7 +186,7 @@ export async function planSidestep(
         const to = slide(npc, add(npc.point, scale(across, sign * t.shuffle.by)), t.shuffle.by / 2);
         const route = to === null ? "no room" : tryStep(to);
         if (to !== null && typeof route !== "string")
-          return { ...still, to, shuffle: true, reason: `${side} side`, route };
+          return { ...still, to, exact: true, reason: `${side} side`, route };
         whys.push(`${side} side ${route}`);
       }
       return whys.join(", ");
@@ -269,8 +269,8 @@ export async function planSidestep(
     draw.push(line([from, add(from, scale(unit(sub(cand.face, from)), c.faceLine))], "face"));
   }
 
-  const { to, via, faceWalker, faceFirst, face, shuffle, reason } = cand;
-  return { kind: used, reason, to, via, faceWalker, faceFirst, face, shuffle, draw };
+  const { to, via, faceWalker, faceFirst, face, exact, reason } = cand;
+  return { kind: used, reason, to, via, faceWalker, faceFirst, face, exact, draw };
 }
 
 /** A way of making way, as found, and what it draws */
@@ -283,7 +283,7 @@ type Cand = Omit<WW.SidestepPlan, "kind" | "draw"> & {
 type Found = string | Cand;
 
 /** A cand's defaults: going nowhere, facing as they were */
-const still = { to: null, via: null, faceWalker: false, faceFirst: false, face: null, shuffle: false };
+const still = { to: null, via: null, faceWalker: false, faceFirst: false, face: null, exact: false };
 
 /** Across the walker's way: their own side, then the far side */
 const sides = [

@@ -98,7 +98,7 @@ steps. The sneak's (`crouch_half_walk`…), which keeps the left foot ahead, is 
 ahead, not strafing or sneaking (`anim.halfRuns`), the stride breaks into `crouch_half_run` as the standing walk does
 into `run`, at `maxSpeed.crouchRun` (1.2 m/s). A full crouch, or a wall close ahead, ends it. A half-crouch strafe never runs:
 not whilst a phaser is raised, nor in the strafe latched after it is lowered, until the move keys change. `hurry`
-is kept, so it runs again once the strafe ends. Crouched they shuffle too (`canShuffle`), in
+is kept, so it runs again once the strafe ends. Crouched they shuffle too (`isShuffle`), in
 the crouch's gaits at `maxSpeed.crouchShuffle`. Crouching or standing mid-move swaps the gaits at once (`requestCrouch`
 calls `showGait`). `moveClipFadedIn`, which holds up arrival until the gait has faded in, counts every gait
 (`gaitClipKeys`): crouched moves once never arrived, ending `stuck`.
@@ -159,14 +159,14 @@ and the clip's (`--name --length --swing --upper --axis`). It prints the keyfram
 - It keeps the torso and arms, unless `--upper` names a clip to take them from. Then the guard arms must be keyed
   again: each arm bone's rotation, a fixed pose plus the hips' bob, by hand in Blockbench's console.
 
-**The shuffle set** is a short move's subtle steps (see "A short move shuffles" in CLAUDE.md): `shuffle_step`,
+**The shuffle set** is a short move's subtle steps, the gait of a walk from rest under 0.25m (`docs/navcat.md`, Short moves): `shuffle_step`,
 `shuffle_step_right`, `shuffle_step_back` and `shuffle_step_left`. `syncStrafe` blends them by heading as it does the
 strafes, paced by their actual speed, which the crowd eases to nothing. `startShuffle` weighs them by the target's
 heading from the first step.
 
 - Small steps (`0.12` m a cycle), a low lift, little bob, each `0.8` s. They key the legs and `skeleton-root` alone.
 - Their pace is `maxSpeed.shuffle` (`0.25` m/s). Within twice their radius of the target the crowd scales speed by
-  the distance, which `shuffleSpeed` undoes to its root, so they ease in yet arrive. A shuffle is still for stuck
+  the distance, which `arriveScale` undoes to its root, as for an `exact` walk, so they ease in yet arrive. A shuffle is still for stuck
   detection only below `maxSpeed.shuffleStill`, a walker below `walkStill`, each over `time.stuckWindow`.
 - Above the hips, the clip they rest in plays on (`restUpper`: that clip's upper tracks, `upperOf`), from where it was.
   The shuffle ends in step with it, so the arms never jump, whatever they rest in: `breathe`, `idle`, `pacified`...

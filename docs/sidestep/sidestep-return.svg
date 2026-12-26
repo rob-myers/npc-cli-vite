@@ -41,7 +41,7 @@
 <rect x="60" y="376" width="400" height="58" rx="8" fill="#1f3a2c" stroke="#4ec98a"/>
 <text x="76" y="395" fill="#4ec98a" font-weight="600">return</text>
 <text x="76" y="412" fill="#9aa0a6" font-size="12">a returns event. Walk to prev (last) or to home&#x27;s</text>
-<text x="76" y="427" fill="#9aa0a6" font-size="12">at (home), then shuffle in if over 3cm off</text>
+<text x="76" y="427" fill="#9aa0a6" font-size="12">at (home), exactly, strafing if the step did</text>
 <line x1="260.0" y1="434" x2="260.0" y2="450" stroke="#7a8290" stroke-width="1.5" marker-end="url(#down)"/>
 <rect x="60" y="452" width="400" height="43" rx="8" fill="#262a31" stroke="#3a404a"/>
 <text x="76" y="471" fill="#e6e6e6" font-weight="600">after</text>

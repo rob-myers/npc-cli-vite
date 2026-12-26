@@ -1,6 +1,6 @@
 # Npc moves
 
-`w.e.move` moves an npc: onto a doable, a shuffle, a warp, else a walk (`walkTo`). Each move takes an id (`getMoveId`, `movesBegun`). A newer move overrides an older one (`moveOverridden`), which then settles without error. `pendingMoves` counts each npc's moves yet to settle (`hasPendingMove`, `hasNewerMove`).
+`w.e.move` moves an npc: onto a doable, a warp, else a walk (`walkTo`), a short one shuffling (`docs/navcat.md`, Short moves). Each move takes an id (`getMoveId`, `movesBegun`). A newer move overrides an older one (`moveOverridden`), which then settles without error. `pendingMoves` counts each npc's moves yet to settle (`hasPendingMove`, `hasNewerMove`).
 
 ## A walk
 
@@ -21,7 +21,8 @@
 
 - Navcat slows an agent within two radii of its target in proportion to the distance, so it would creep, then fail `stuck`.
 - `anim.arriveScale` undoes that to its root, raising `maxSpeed` by `√(r / d)`. So they ease in yet arrive.
-- A short move from rest still shuffles (`canShuffle`): `exact` only shapes a walk.
+- A short move from rest still shuffles, landing as close (`isShuffle`).
+- With `strafe` it keeps their facing, as `clearOverlap` and sidestep's `shuffle` kind do.
 - Sidestep's return is one (`docs/sidestep.md`, returnBack).
 
 ## Pausing

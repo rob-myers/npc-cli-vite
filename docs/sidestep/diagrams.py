@@ -106,7 +106,7 @@ if __name__ == "__main__":
             "Staying put, --debug says why in red: kate didn't avoid rob: wall, held up, against the wall.",
             "The walker's path is carried on 2m along their way, so a spot further along their line isn't clear.",
             "aside: a clear spot within 2m, not within 45° of the way ahead, else 0.8m across.",
-            "turn: a 0.2m half-step, turned side-on.   shuffle: a 0.3m shuffle across.   wall: an edge within 1m.",
+            "turn: a 0.2m half-step, turned side-on.   shuffle: a 0.3m strafe across.   wall: an edge within 1m.",
             "doorway: an open door within 2m, 0.5m through.   back: in a way under 1.4m wide, on to where it is 2m.",
             "stand: they hold their ground.   Collapsed and dragged: they scoot along a wall, whatever the kind.",
             "Each limit is tuned per kind in the hud's debug item, or by jsh, e.g. sidestep kind:wall reach:2.",
@@ -123,7 +123,7 @@ if __name__ == "__main__":
             {"title": "already there?", "lines": ["within 3cm of the spot"], "fail": ("home dropped", "yellow")},
             {"title": "walker gone, and free?", "lines": ["their walker clear (1.5m) of the spot, or idle (1m)", "of it once stopped, or gone. And whyNot is null"], "fail": "wait"},
             {"title": "return", "style": "green",
-             "lines": ["a returns event. Walk to prev (last) or to home's", "at (home), then shuffle in if over 3cm off"]},
+             "lines": ["a returns event. Walk to prev (last) or to home's", "at (home), exactly, strafing if the step did"]},
             {"title": "after", "lines": ["there: home dropped, settle 0.3s"], "fail": "broken off: retried, twice"},
         ],
         notes=[

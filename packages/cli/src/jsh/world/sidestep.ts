@@ -413,6 +413,8 @@ type Home = {
   returning: boolean;
   /** Returns broken off in a row since their last step: home is given up at `returnTries` */
   fails: number;
+  /** Their latest step kept their facing, so the return strafes too */
+  strafe: boolean;
 };
 
 /**
@@ -510,7 +512,7 @@ async function perform(
   w: JshCli.WorldState,
   npc: JshCli.Npc,
   walker: JshCli.Npc,
-  { kind, to, via, face, faceWalker, faceFirst, shuffle }: WW.SidestepPlan,
+  { kind, to, via, face, faceWalker, faceFirst, exact }: WW.SidestepPlan,
   s: Sidestep,
   back: SidestepBack,
 ) {
@@ -528,6 +530,7 @@ async function perform(
     walker: walker.key,
     returning: false,
     fails: 0,
+    strafe: exact,
   };
   // the player is never walked back: where they go is theirs
   if (to !== null && back !== "stay" && npc.key !== w.player.key) s.home.set(npc.key, home);
@@ -545,7 +548,7 @@ async function perform(
         to: at,
         strafe: true,
         shove: true,
-        shuffle: shuffle || undefined,
+        exact: exact || undefined,
         sneak: true, // half crouched, a sidestep sneaks
         auto: true,
       });
@@ -601,7 +604,7 @@ function returnBack(w: JshCli.WorldState, s: Sidestep) {
     emit(w, npcKey, home.walker, "return", true, `${away}, ${home.walker} ${where}`, [
       { points: [npc.point, to].map(drawPoint), role: "back" },
     ]);
-    void returnTo(w, npc, to)
+    void returnTo(w, npc, to, home.strafe)
       .then(() => {
         s.ownIdle.set(npcKey, npc.last.idleTime);
         if (s.home.get(npcKey) === home) s.home.delete(npcKey);
@@ -616,7 +619,7 @@ function returnBack(w: JshCli.WorldState, s: Sidestep) {
         // kept, to try again: where they stopped is theirs
         Object.assign(home, { returning: false, last: npc.point, fails: home.fails + 1 });
         if (home.fails < sidestepConfig.returnTries) return;
-        s.home.delete(npcKey); // e.g. a shuffle into place stuck against an edge, again and again
+        s.home.delete(npcKey); // e.g. a step into place stuck against an edge, again and again
         emit(w, npcKey, home.walker, "forget", false, `gave up after ${home.fails} tries`);
       });
   }
@@ -847,9 +850,9 @@ const tuneDefaults: WW.SidestepTune = {
   stand: {},
 };
 
-/** Walks them back to `from`, then a move short enough to shuffle the little a walk stops short by */
-async function returnTo(w: JshCli.WorldState, npc: JshCli.Npc, from: Geom.VectJson) {
-  await w.e.moveOrThrow({ npcKey: npc.key, to: from, auto: true, exact: true });
+/** Walks them back onto `from`, exactly. `strafe` keeps their facing */
+async function returnTo(w: JshCli.WorldState, npc: JshCli.Npc, from: Geom.VectJson, strafe: boolean) {
+  await w.e.moveOrThrow({ npcKey: npc.key, to: from, auto: true, exact: true, strafe: strafe || undefined });
 }
 
 /** Where `npc`'s neighbours stand, bar `walker`, and where others are stepping to */

@@ -157,16 +157,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               cast.hit === null && cast.hitDoor === null && cast.windows === 0 && passesOther(cast, passable) === false,
           );
       },
-      canShuffle(npc, groundPoint, { backwards, shuffle }) {
-        const { anim, position } = npc;
-        // crouched, a shuffle steps in the crouch's gaits: half crouched, a sneak
-        if (shuffle === false || npc.agent === null || anim.dragged === true) return false;
-        if (shuffle === true) return true;
-        const manhattan = Math.abs(groundPoint.x - position.x) + Math.abs(groundPoint.y - position.z);
-        // from rest: one walking walks on, e.g. wasd's steps clamped short by a wall
-        if (npc.isMoving() === true || manhattan >= w.npc.config.dist.shuffleTarget) return false;
-        return backwards !== true; // so short, a fast move shuffles too, e.g. making way for a body
-      },
       chainKey(npcKey, itemKey) {
         const had = state.carried[npcKey];
         const index = had?.items.findIndex((def) => def.key === itemKey) ?? -1;
@@ -442,9 +432,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if ((await state.stepOff(npc, groundPoint)) || state.moveOverridden(npc, moveId)) return;
           }
 
-          if (state.canShuffle(npc, groundPoint, opts)) return state.shuffleTo(npc, groundPoint, result);
-          if (import.meta.env.DEV && npc.distanceTo(groundPoint) < 0.15)
-            console.warn(`[on the spot] ${npc.key}: walks under 0.15m`);
           await state.walkTo(npc, groundPoint, result, { ...opts, turnFirst }, moveId);
         } catch (e) {
           // failed before its own move began: at rest, else a stale `moving` fails every later move as stuck
@@ -1037,7 +1024,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             break;
           }
           case "npc-overlap":
-            state.shuffleClear(e.npcKey, e.otherKey);
+            state.clearOverlap(e.npcKey, e.otherKey);
             break;
           case "stopped-moving":
             state.moving.delete(e.npcKey);
@@ -1795,7 +1782,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       shove(opts) {
         return npcShove.shove(w, opts);
       },
-      shuffleClear(npcKey, otherKey) {
+      clearOverlap(npcKey, otherKey) {
         const [npc, other] = [w.n[npcKey], w.n[otherKey]];
         if (npc === undefined || other === undefined) return;
         // never over a move of theirs, e.g. between its fade off a doable and its walk
@@ -1809,20 +1796,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const on = state.navNear(to);
         if (on !== null && Math.hypot(on.x - npc.position.x, on.y - npc.position.z) < overlapSkip) return;
         // any move overrides it, e.g. sidestep's
-        void state.move({ npcKey, to, near: true, shuffle: true }).catch(() => {});
-      },
-      async shuffleTo(npc, groundPoint, result) {
-        try {
-          npc.anim.aimAt({ groundPoint, result });
-          npc.anim.startShuffle(groundPoint);
-          w.npc.postCrowdTickEvents.push({ key: "started-moving", npcKey: npc.key });
-          await new Promise<string>((resolve, reject) => {
-            npc.resolve.move = resolve;
-            npc.reject.move = reject;
-          });
-        } catch (e) {
-          state.moveFailed(npc, e);
-        }
+        void state.move({ npcKey, to, near: true, strafe: true, exact: true }).catch(() => {});
       },
       async stepOff(npc, toward) {
         const grKey = w.npc.npcToRoom.get(npc.key)?.grKey;
@@ -2411,8 +2385,6 @@ export type State = {
     doResult: JshCli.FindDoMetaResult,
     far?: boolean,
   ): boolean | Promise<boolean>;
-  /** A move short of `dist.shuffleTarget`, from rest and stood, else any with `shuffle`: it shuffles rather than walks */
-  canShuffle(npc: Npc, groundPoint: Geom.VectJson, opts: JshCli.MoveOpts): boolean;
   /** `findPath`, spread over as many turns of the event loop as it takes — see `AStar.searchAsync` */
   findPathAsync(
     srcGrKey: Geomorph.GmRoomKey,
@@ -2494,14 +2466,8 @@ export type State = {
   obstacleKeyOf(decorKey: undefined | null | string): null | string;
   /** `npcKey` walks up to `at` and shoves them: they stumble away, or `down` are knocked over — see `npc-shove` */
   shove(opts: JshCli.ShoveOpts): Promise<void>;
-  /** Shuffles `npcKey` off `otherKey` to `dist.overlapClear` from them. A failure leaves them be */
-  shuffleClear(npcKey: string, otherKey: string): void;
-  /** Steps them on the spot to `groundPoint`, a short way, keeping their facing — see `canShuffle` */
-  shuffleTo(
-    npc: Npc,
-    groundPoint: Geom.VectJson,
-    result: ReturnType<WorldState["npc"]["getClosestPoly"]>,
-  ): Promise<void>;
+  /** Strafes `npcKey` off `otherKey` to `dist.overlapClear` from them, keeping their facing. A failure leaves them be */
+  clearOverlap(npcKey: string, otherKey: string): void;
   /**
    * Takes `npc` off their doable: out of a full room's door, else let go on the navmesh, else faded beside it on the way
    * to `toward` (straight out of its front, if `meta.front-only`). True if faded there, or just past its doorway: no walk follows

@@ -1081,8 +1081,6 @@ export function lower({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string }
  * move rob --fast to:$( pick 1 )
  * # fade onto or off a doable however far, rather than walking up to it
  * move rob --far to:$( pick 1 )
- * # shuffle however far: a short move from rest does anyway, unless `shuffle:false`
- * move rob --shuffle to:$( pick 1 )
  * # walk onto the target rather than stopping short
  * move rob --exact to:$( pick 1 )
  * ```
@@ -1103,7 +1101,6 @@ export async function move(
     "--strafe": "strafe",
     "--backstep": "backstep",
     "--far": "far",
-    "--shuffle": "shuffle",
     "--sneak": "sneak",
     "--exact": "exact",
   }),
@@ -2667,18 +2664,8 @@ const wasdConfig = {
 } as const;
 
 /** How each move is made, as the command line gave it */
-function moveFlags({
-  fast,
-  backwards,
-  backstep,
-  strafe,
-  near,
-  far,
-  shuffle,
-  sneak,
-  exact,
-}: Omit<JshCli.MoveOpts, "to">) {
-  return { fast, backwards, backstep, strafe, near, far, shuffle, sneak, exact };
+function moveFlags({ fast, backwards, backstep, strafe, near, far, sneak, exact }: Omit<JshCli.MoveOpts, "to">) {
+  return { fast, backwards, backstep, strafe, near, far, sneak, exact };
 }
 
 function isArrayOfPoints(x: unknown): x is JshCli.PointAnyFormat[] {
@@ -2749,6 +2736,5 @@ const booleanJsOptSomewhere = new Set([
   "nav",
   "near",
   "point",
-  "shuffle",
   "strafe",
 ]);

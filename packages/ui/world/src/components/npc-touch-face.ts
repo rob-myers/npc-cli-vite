@@ -141,7 +141,7 @@ export async function walkBeside(
   if (beside == null) throw Error("no room beside them");
   if (!(await reaches(beside))) throw Error("out of reach");
   if (by.distanceTo(beside) <= slack) return; // already there: no walk on the spot
-  await w.e.move({ npcKey: by.key, to: beside, shuffle: false }).catch((e) => {
+  await w.e.move({ npcKey: by.key, to: beside }).catch((e) => {
     if (e instanceof Error && e.message === "paused") throw e; // begun again once resumed
   });
   if (by.distanceTo(beside) > slack) throw Error("out of reach");

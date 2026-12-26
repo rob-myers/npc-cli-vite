@@ -348,7 +348,7 @@ const tuneTitles: Partial<Record<WW.SidestepYield, Record<string, string>>> = {
     detour: "the most a route to a spot may add to the straight line, in metres",
   },
   turn: { by: "how far their half-step goes, in metres" },
-  shuffle: { by: "how far they shuffle across, in metres" },
+  shuffle: { by: "how far they step across, in metres" },
   back: {
     narrow: "they back away only where the way is narrower than this, in metres",
     max: "the furthest they back along it, looking for where it widens, in metres",

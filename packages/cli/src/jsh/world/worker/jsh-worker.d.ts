@@ -274,8 +274,8 @@ declare namespace WW {
     faceWalker: boolean;
     /** Turn to `face` as the step begins, then strafe there, rather than turn once there */
     faceFirst: boolean;
-    /** Shuffle there, keeping their facing */
-    shuffle: boolean;
+    /** Land on `to` exactly, keeping their facing */
+    exact: boolean;
     /** What they face once there, else as they were */
     face: null | Geom.VectJson;
     /** What `sidestep --debug` draws: `[x, y, height]` on the xz plane, coloured by `role` for the theme */

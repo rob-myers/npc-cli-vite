@@ -113,7 +113,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 | --- | --- | --- | --- |
 | `aside` | a spot within 2m clear of the way (`MapSpots.clearOf`), within 45° of the way to step, else room along it | strafe there, facing the walker | `by` (0.8): the step across. `detour` (0.5): the most a route to a spot may add to the straight line |
 | `turn` | room for a half-step | a half-step off the way, turned side-on | `by` (0.2) |
-| `shuffle` | room for a short step across, own side else far side | shuffle there (`move`'s `shuffle: true`), keeping their facing | `by` (0.3) |
+| `shuffle` | room for a short step across, own side else far side | a strafing `exact` walk there, keeping their facing | `by` (0.3) |
 | `back` | narrow across the way, and wider within `max` | on along the walker's way, slid along the navmesh `backStep` at a time so it follows the passage, to where it widens, then `aside`'s `by` across | `narrow` (1.4), `max` (3) |
 | `wall` | a wall within `reach`, not toward the way | step to it, face out | `reach` (1) |
 | `doorway` | an open door of their room within `reach` they may pass, clear of the way | step `through` it, face back | `reach` (2), `through` (0.5) |
@@ -135,7 +135,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 **shuffle**
 - A `by` step across `way`, on their own side, else the far side, each passing the route test. Failing, it says why for each side, e.g. `own side ends 0.36m from rob, far side no room`.
-- They shuffle there with `move`'s `shuffle: true`, keeping their facing: the shuffle-strafe clips, however far.
+- They walk there with `move`'s `exact`, strafing, so keeping their facing. Under 0.25m it shuffles, as any short move from rest does.
 
 **back** is meant for corridors: in a narrow way, retreat along it to where it widens, then step aside.
 - It needs `width` under `narrow`, else `not narrow (Xm)`.
@@ -167,7 +167,7 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 
 `perform` takes the planned step, maybe saying a line first (`says`).
 - Home is noted before the step (unless `stay`), so one cut short keeps it. See returnBack.
-- They strafe to `via`, then `to`, with `shove`, eased round as they go: to face the walker if the plan says (`faceWalker`), else to its `face` from the start (`faceFirst`, `turn`'s). A `shuffle` plan moves with `move`'s `shuffle: true` instead, keeping their facing. Then they look the way the plan faces (`face`).
+- They strafe to `via`, then `to`, with `shove`, eased round as they go: to face the walker if the plan says (`faceWalker`), else to its `face` from the start (`faceFirst`, `turn`'s). A `shuffle` plan's move is `exact` too, and aims nowhere, keeping their facing. Then they look the way the plan faces (`face`).
 - A jsh `pose`, e.g. `as:point at:rob`, is kept through the step and the return, as both are `auto` (`docs/npc-moves.md`, Behaviour moves).
 - After the step, home's `last` is where they stopped, and its `steps` one more. They settle only `ownSettleSecs` (0.3s) before they may make way again (`ownIdle`). Any other arrival settles `stillSecs` (2s).
 - A step cut short says so in red, e.g. `npc-0 didn't avoid rob: turn, step cut short: stuck`. Cut short by `stuck` it still counts: where they stopped is its end. One taken over by another move (`move again`) leaves `last`, so home is forgotten as for any push.
@@ -179,8 +179,8 @@ Tuning is in metres, its defaults (`tuneDefaults`) in brackets:
 `returnBack` runs each tick, sending them back as its pane's back picker says. Their first step aside notes where they stood: home. Each later step keeps it, noting where it began (`prev`) and ended (`last`), for whom, and how many. So `last` takes them back to where their latest step began, and `home` to where they first stood, however many steps aside they took. `stay` leaves them where they are.
 
 - They go back once their latest walker has gone (`walkerGone`): `clear` (1.5m) of that spot, or `idle` (1m) of it once the walker has stopped, or sat at a doable off the navmesh, e.g. a sofa, or gone from the World. Both are tuned in its pane, under the back picker, or `sidestep clear:2 idle:1`.
-- They walk back (`returnTo`), an `exact` walk landing on the spot (`docs/npc-moves.md`, Exact). One within `returnExact` (3cm) of it is home already. A return broken off keeps home, to try again, but only `returnTries` (2) in a row. One taken over by another move, e.g. a jsh `move`, forgets it (`npc-6 forgets home: moved on`), else the next tick would walk them back over that move, before it had them moving: then they give it up, said as `npc-6 forgets home: gave up after 2 tries`. A step aside starts the count afresh. So a shuffle into place that sticks, e.g. along an edge with someone close, stops retrying.
-- A return gives way: returning counts as free, neither `moving` nor `settling` between its walk and shuffle, so a walker coming at them is avoided as usual. A step that interrupts it keeps home's `prev`.
+- They walk back (`returnTo`), an `exact` walk landing on the spot (`docs/npc-moves.md`, Exact). After a step keeping their facing (`shuffle`'s), it strafes, keeping it too. One within `returnExact` (3cm) of it is home already. A return broken off keeps home, to try again, but only `returnTries` (2) in a row. One taken over by another move, e.g. a jsh `move`, forgets it (`npc-6 forgets home: moved on`), else the next tick would walk them back over that move, before it had them moving: then they give it up, said as `npc-6 forgets home: gave up after 2 tries`. A step aside starts the count afresh. So a shuffle into place that sticks, e.g. along an edge with someone close, stops retrying.
+- A return gives way: returning counts as free, neither `moving` nor `settling`, so a walker coming at them is avoided as usual. A step that interrupts it keeps home's `prev`.
 - Whilst `last` or `home` is on, home is kept however far their steps take them, through doorways too. They forget it only on going back, or on being moved off their last step by anything else (`returnSlack`, 0.3m), e.g. a jsh `move`. `stay` clears it.
 - `--debug` says when and why they forget it, as `npc-0 forgets home: pushed 0.42m off` in faint yellow. The report lists each home, how far off, after how many steps, and why they have not gone back yet (`due`, `returning`, `settling`, `rob 0.9m from it`...).
 
@@ -236,7 +236,7 @@ move rob to:[15.95,0,18.08]
 # kate avoided rob: stand, coming 0.4s, holds their ground
 ```
 
-`shuffle`: the same, with `kind:shuffle`. She shuffles 0.3m across, keeping her facing.
+`shuffle`: the same, with `kind:shuffle`. She strafes 0.3m across, keeping her facing, and back.
 ```sh
 # kate avoided rob: shuffle, coming 0.7s, own side
 ```

@@ -33,9 +33,9 @@ export const agentConfig = {
     runLeast: 2,
     /** Backing away — see `w.e.move`'s `backwards` */
     backwards: 0.8,
-    /** A shuffle's steady pace: near the target it eases as the root of the distance — see `NpcAnimation.shuffleSpeed` */
+    /** A shuffle's steady pace, a short walk's gait. Near the target it eases as the root of the distance (`arriveScale`) */
     shuffle: 0.25,
-    /** Crouched, a shuffle's steady pace, quicker: it is how a sidestep sneaks */
+    /** Crouched, a shuffle's steady pace, quicker */
     crouchShuffle: 0.45,
     /** Half crouched, the stride quickened straight ahead */
     crouchRun: 1.2,
@@ -90,7 +90,7 @@ export const npcConfig = {
     arriveMin: 0.02,
     /** Arrival radius is also capped at this fraction of `npc.last.targetDistance` */
     arriveFraction: 0.4,
-    /** Manhattan distance below which a move from rest uses `shuffle_step` rather than `walk` */
+    /** Manhattan distance below which a walk from rest shuffles, in `shuffle_step` gaits */
     shuffleTarget: 0.25,
     /** Within this of the closest reachable point we look rather than walk */
     blockedLook: 0.3,
@@ -127,7 +127,7 @@ export const npcConfig = {
     circling: 0.6,
     /** Idle centres nearer than this intersect. A body is wider than its crowd agent, which keeps them 0.4m apart */
     overlap: 0.5,
-    /** How far from the other a shuffle off them aims, centre to centre */
+    /** How far from the other a step off them aims, centre to centre */
     overlapClear: 0.55,
     /** A shift off another shorter than this is skipped, as the navmesh allows no more, e.g. in a corner */
     overlapSkip: 0.1,
@@ -140,7 +140,7 @@ export const npcConfig = {
     /** How long an npc must stay motionless to count as stuck */
     /** try fix choke point slow down */
     stuckDuration: 0.8,
-    /** How long two idle npcs overlap before one shuffles off */
+    /** How long two idle npcs overlap before one steps off */
     overlapDuration: 0.5,
     /** Minimum look duration before teleporting onto a nearby doable */
     look: 0.5,

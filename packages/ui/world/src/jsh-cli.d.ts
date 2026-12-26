@@ -124,7 +124,7 @@ declare namespace JshCli {
     /** `auto` when a behaviour asked for the move, e.g. sidestep */
     | { key: "started-moving"; npcKey: string; auto?: boolean }
     | {
-        /** `npcKey`, idle, overlaps `otherKey`, so shuffles off them */
+        /** `npcKey`, idle, overlaps `otherKey`, so steps off them */
         key: "npc-overlap";
         npcKey: string;
         otherKey: string;
@@ -615,8 +615,6 @@ declare namespace JshCli {
     auto?: boolean;
     /** Fade onto or off a doable however far. Else only within `doableLook`, walking the rest */
     far?: boolean;
-    /** Shuffle however far, walking or not: else only a short move from rest does. `false` never — see `w.e.canShuffle` */
-    shuffle?: boolean;
     /** Half crouched, sneak rather than stride: for this move alone */
     sneak?: boolean;
     /** Walk onto the target, within `dist.arriveMin`, rather than stopping short */
@@ -707,7 +705,7 @@ declare namespace JshCli {
     nearestAccum: number;
     /** Seconds idle overlapping another — see `updateIdleOverlap` */
     overlapAccum: number;
-    /** Where they last shuffled off another, until the overlap ends or they move away */
+    /** Where they last stepped off another, until the overlap ends or they move away */
     overlapAt: null | Geom.VectJson;
     /** Distance to `dst` when the current move started */
     targetDistance: number;
