@@ -33,6 +33,7 @@ import { inSight } from "./in-sight";
  * `tilt` is down, level or up.
  * Several npcs aim alike. `pose … as:aim` aims once.
  * Piped `{ npcKey, bodyPart? }` without `at`, each re-aims them, e.g. a pick of an npc.
+ * Tethered, the player locks on to each, until a long press of `e` or `f`.
  * See `docs/combat.md`
  * ```sh
  * aim kate
@@ -1526,11 +1527,18 @@ async function aimAtPart(
   const target = w.n[at.npcKey];
   const gone = () => w.n[at.npcKey] !== target || target.anim.dead === true;
   const followed = at.held === true ? inSight.follow(w, npcKey, at.npcKey) : null;
-  /** Lowered, or aimed elsewhere by another */
+  /** Lowered, aimed elsewhere by another, or let go of whilst awaiting them, e.g. a level */
   const replaced = () => {
     const arm = w.guns.arms.get(npcKey);
-    return arm?.armed !== true || arm.aimAt !== aimed;
+    return arm?.armed !== true || arm.aimAt !== aimed || (aimed === null && arm.drawnIn !== true);
   };
+  /** The player tethered locks on: let go once untethered */
+  const lockOn = npcKey === w.player.key && w.player.gaze;
+  let lost = false;
+  if (lockOn) {
+    w.player.unlockArrows(); // it replaces any arrow lock
+    w.hud?.update(); // the follow hud-toast shows the lock
+  }
   const task = new Task();
   const handlers = api.handleStatus({ cleanup: () => task.cancel() });
   try {
@@ -1539,6 +1547,8 @@ async function aimAtPart(
         if (w.disabled === true) return false; // paused: nothing moves, so nothing to look at
         if (gone() || replaced()) return true;
         const sees = followed === null || followed.sight.sees;
+        lost = lockOn && w.player.gaze === false;
+        if (lost) return true;
         if (sees === (aimed !== null)) return false; // as it should be
         if (sees === false) w.guns.aimAt(npcKey, null);
         aimed = sees ? set() : null;
@@ -1550,9 +1560,10 @@ async function aimAtPart(
     handlers.dispose();
     followed?.stop();
     if (aimed === null) w.guns.drawIn(npcKey, false);
+    if (lockOn) w.hud?.update();
   }
   const ours = w.guns.arms.get(npcKey)?.aimAt === aimed;
-  if (ours && aimed !== null && (task.isCancelled || gone())) w.guns.aimAt(npcKey, null);
+  if (ours && aimed !== null && (task.isCancelled || gone() || lost)) w.guns.aimAt(npcKey, null);
   if (task.isCancelled && ours && at.raised) w.guns.disarm(npcKey); // put back as found
   if (task.isCancelled) throw api.getKillError();
 }

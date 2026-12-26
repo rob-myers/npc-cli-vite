@@ -45,7 +45,8 @@ function syncLook(w: UseStateRef<WorldState>, npc: Npc, look: NpcLook) {
   const release = () => void (face.aim === look.aim && (face.aim = null));
   if (look.base === null && look.over === null) return release(); // none left
   if (npc.anim.dead === true || (npc.hardPinned === true && npc.posture === "stand")) return release();
-  if (w.guns?.isLocked(npc.key) === true) return release(); // their gun's target is whom they face
+  // their gun's target is whom they face, as is a held aim's
+  if (w.guns?.isLocked(npc.key) === true || w.guns?.holdsAim(npc.key) === true) return release();
   /** Crawling, or about to: a base look never turns them */
   const crawls = npc.anim.crawling === true || npc.anim.crawl.pending === true;
   // a base look yields to their own doings: a reach, a turn, a fade onto a seat (not off one)

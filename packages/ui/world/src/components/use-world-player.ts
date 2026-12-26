@@ -67,7 +67,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.lookAt = tapped ? tapSpot : null;
         if (state.lookWasOver === true && applied?.over !== true) state.persistLook(); // the distance it set
         state.lookWasOver = applied?.over === true;
-        const free = w.guns?.isLocked(state.key) !== true;
+        const free = w.guns?.isLocked(state.key) !== true && w.guns?.holdsAim(state.key) !== true;
         const { posture } = npc;
         // a strafe that ends mid-move goes on until the move keys change, else they turn and walk off
         const { keys } = state.input;
@@ -223,6 +223,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.act({ type: "look", at: { x, y: z }, hold: lookHoldMs / 1000 });
       },
       lockAim(code) {
+        if (w.guns?.holdsAim(state.key) === true) state.act({ type: "level" }); // it takes over from a lock on an npc
         state.lockCodes.add(code);
         const codes = [...state.lockCodes];
         const turn = state.turnOfCodes(codes, state.viewHeading());
@@ -248,6 +249,11 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         return w.view.syncWasdHeading() ?? w.view.controls.getAzimuthalAngle();
       },
       unlockAim() {
+        // a held aim too, e.g. a jsh `aim` locked on
+        if (w.guns?.holdsAim(state.key) === true) state.act({ type: "level" });
+        state.unlockArrows();
+      },
+      unlockArrows() {
         if (state.aimLock === null) return;
         state.aimLock = null;
         if (state.gaze === true) state.act({ type: "look", at: "pointer", hold: "on" });
@@ -628,11 +634,12 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       syncLockCursor() {
         const el = w.view.canvas;
         if (el == null) return;
-        const lock = state.gaze ? state.aimLock : null;
+        const lockedOn = state.gaze && w.guns?.holdsAim(state.key) === true;
+        const lock = state.gaze && lockedOn === false ? state.aimLock : null;
         /** The lock's way on screen, in eighths anticlockwise from up */
         const eighth =
           lock === null ? null : Math.round(deltaAngle(w.view.controls.getAzimuthalAngle(), lock.turn) / (Math.PI / 4));
-        const cursor = eighth === null ? "" : lockCursors[((eighth % 8) + 8) % 8];
+        const cursor = lockedOn ? lockOnCursor : eighth === null ? "" : lockCursors[((eighth % 8) + 8) % 8];
         if (el.style.cursor !== cursor) el.style.cursor = cursor;
       },
       syncRun() {
@@ -750,6 +757,13 @@ const lockCursors = [
   "e-resize",
   "ne-resize",
 ];
+/** Tethered and locked on to an npc: tethered's crosshair, its dark lines tinted orange */
+const lockOnCursor = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="21" height="21">' +
+    '<path d="M10.5 0v21M0 10.5h21" stroke="white" stroke-width="3"/>' +
+    '<path d="M10.5 0v21M0 10.5h21" stroke="#9a3412" stroke-width="1"/>' +
+    "</svg>",
+)}") 10 10, crosshair`;
 /** Metres ahead tethered focuses at, unless a far look is on */
 const tetherFocusMetres = 1;
 /** Metres ahead a far look ending focuses at */
@@ -854,11 +868,13 @@ export type State = {
   lockCodes: Set<string>;
   /** Tethered, an arrow key down locks their facing that way. A long press of `f` unlocks */
   lockAim(code: string): void;
-  /** Locked, the cursor points the lock's way on screen, else the class's */
+  /** Locked on to an npc, the cursor is tethered's crosshair, tinted orange. An arrow lock points its way on screen. Else the class's */
   syncLockCursor(): void;
   /** The world bearing look keys `codes` head from view `heading`: two between their axes */
   turnOfCodes(codes: string[], heading: number): number;
   unlockAim(): void;
+  /** Tethered, lets go of the arrow keys' lock alone, e.g. as a held aim locks on */
+  unlockArrows(): void;
   /** The floor point a tap's look is at, whilst it lasts — see `LookMark`. Read off their npc's look each tick */
   lookAt: null | Geom.VectJson;
   /**

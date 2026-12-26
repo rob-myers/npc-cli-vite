@@ -496,6 +496,11 @@ export default function Guns() {
         );
       },
 
+      holdsAim(npcKey) {
+        const arm = state.arms.get(npcKey);
+        // drawn in by hand: a held aim's target out of sight, their facing kept till seen
+        return arm?.armed === true && (arm.aimAt?.held === true || arm.drawnIn === true);
+      },
       isArmed(npcKey) {
         return state.arms.get(npcKey)?.armed === true;
       },
@@ -794,7 +799,7 @@ export default function Guns() {
         w.r3f?.invalidate();
       },
       tilt(npcKey, tilt) {
-        Object.assign(state.ensure(npcKey), { tilt, aimAt: null, pitchAt: null });
+        Object.assign(state.ensure(npcKey), { tilt, aimAt: null, pitchAt: null, drawnIn: false });
         w.r3f?.invalidate();
       },
       toggle(npcKey) {
@@ -2433,6 +2438,8 @@ export type State = GunUniforms & {
   hold(npcKey: string): void;
   /** Carries one, stands and has not stowed it, so has it in hand — raised or not */
   holds(npcKey: string): boolean;
+  /** Raised and held on someone's part, e.g. by jsh `aim`, or awaiting them out of sight: it turns them, not their looks */
+  holdsAim(npcKey: string): boolean;
   isArmed(npcKey: string): boolean;
   /** Lets the left hand steady it, as by default stood or half crouched, or never: kept until changed */
   steady(npcKey: string, on: boolean): void;

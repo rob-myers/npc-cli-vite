@@ -18,6 +18,7 @@ import {
   CaretRightIcon,
   CaretUpIcon,
   CheckIcon,
+  CrosshairSimpleIcon,
   GearSixIcon,
   type Icon,
   LockIcon,
@@ -641,6 +642,8 @@ export default function WorldHud() {
   /** A kept hud-toast: its word, then its "x" (or arrow) */
   /** Tethered, the arrow keys' lock, shown in the follow hud-toast */
   const LockArrow = w.player?.gaze === true && w.player.aimLock !== null ? arrowIconOf(w.player.aimLock.codes) : null;
+  /** Tethered, whom a held aim locks on to, e.g. a piped jsh `aim`: shown in the follow hud-toast */
+  const lockedOn = w.player?.gaze === true && w.guns?.holdsAim(w.player.key) === true;
   const keptToast = ({ label, title, end }: Kept) => (
     <motion.div
       key={label}
@@ -684,6 +687,20 @@ export default function WorldHud() {
                   }}
                 >
                   <LockArrow className="size-3 text-sky-300" weight="bold" />
+                </button>
+              </Tip>
+            )}
+            {label === "follow" && lockedOn && (
+              <Tip content="let go of the lock: hold e or f" side="bottom">
+                <button
+                  type="button"
+                  className={toastButtonClass}
+                  onClick={() => {
+                    w.player.act({ type: "level" });
+                    w.view.focus();
+                  }}
+                >
+                  <CrosshairSimpleIcon className="size-3 text-orange-400" weight="bold" />
                 </button>
               </Tip>
             )}

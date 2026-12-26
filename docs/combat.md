@@ -580,6 +580,8 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (40°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it. jsh `aim` still turns her to them and tracks, warning "too steep … step back" (`w.guns.tooSteep`).
   - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. Out of sight, it lets go and draws in, her facing held, until they are seen again (`docs/perception.md`, Trackers in sight). It pauses with the World. `pose kate as:aim at:rob` and `fire` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
   - `aim at:rob kate with:hand` points instead, as she walks too, drawn in by a neighbour or a wall.
+  - A held aim turns them, not their looks (`w.guns.holdsAim`), so it wins over gaze mode's pointer.
+  - **Lock-on.** With `pick meta.npc as:meta | aim $( playerKey )` running, a tethered player's pick locks on, and another moves the lock. Restrict which picks reach `aim` to restrict it, e.g. `pick --long`. A long press of `e` or `f` lets go, as does the hud-toast's orange crosshair, leaving tethered or a kill. Out of sight, it holds their facing till seen again. It and an arrow key's lock replace each other. Locked on, the cursor is tethered's crosshair, tinted orange.
   - **Point and aim.** Piped `{ npcKey, bodyPart? }` without `at:`, `aim` re-aims at each, writing an error and reading on, e.g. the player at whatever part of an npc is clicked:
     ```sh
     pick meta.npc as:'({ meta: { npcKey, bodyPart }}) => ({ npcKey, bodyPart })' | aim $( playerKey )
