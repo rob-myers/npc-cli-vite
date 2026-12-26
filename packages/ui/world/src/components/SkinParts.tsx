@@ -2,7 +2,7 @@ import { cn, tw } from "@npc-cli/util";
 import { tryLocalStorageGetParsed, tryLocalStorageSet } from "@npc-cli/util/legacy/generic";
 import { Picker } from "@npc-cli/util/picker";
 import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretRightIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
-import { useContext, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import {
   defaultIdleAnimationClipKey,
   fromAnimationClipKey,
@@ -18,7 +18,7 @@ import { WorldContext } from "./world-context";
  * An npc's skin remap in their menu, folded as `BreathControls` is: a humanoid outline, each part's skin picked beside it.
  * Its code shows above, to copy or edit — see `npc.remapSkin`
  */
-export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): void }) {
+export default function SkinParts({ npc, onChange, after }: { npc: Npc; onChange(): void; after?: ReactNode }) {
   const w = useContext(WorldContext);
   const [hover, setHover] = useState<Hover>(null);
   const [error, setError] = useState<null | string>(null);
@@ -83,6 +83,7 @@ export default function SkinParts({ npc, onChange }: { npc: Npc; onChange(): voi
             </span>
           </span>
         )}
+        {after !== undefined && <span className="ml-auto">{after}</span>}
       </div>
       {/* their remap's code, e.g. `head:medic-1 face+:scp-035`: copied by its icon, edited by a click */}
       {(npc.skinRemap !== "" || editing || open) && (

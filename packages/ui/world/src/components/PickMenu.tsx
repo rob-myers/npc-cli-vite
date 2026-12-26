@@ -1,15 +1,16 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { Picker } from "@npc-cli/util/picker";
-import { CaretDownIcon, HeartIcon, PushPinIcon, SkullIcon, TrashIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, FireIcon, HeartIcon, PushPinIcon, SkullIcon, TrashIcon } from "@phosphor-icons/react";
 import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import * as THREE from "three/webgpu";
 import { doorHeight } from "../const.env";
 import { npcFxKinds } from "../const.npc";
-import type { GunKind } from "../service/gun-model";
+import { gunKinds } from "../service/gun-model";
 import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScreen } from "../service/overlay";
 import { slotOf } from "../service/room-slots";
 import BreathControls from "./BreathControls";
+import Fold from "./Fold";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import SkinParts from "./SkinParts";
@@ -258,8 +259,6 @@ export default function PickMenu() {
       setCollapsed(menuKey, next = !collapsedKeys.has(menuKey)) {
         if (next === true) collapsedKeys.add(menuKey);
         else collapsedKeys.delete(menuKey);
-        const entry = state.menus.get(menuKey);
-        if (entry !== undefined) state.settle(entry);
         state.update();
       },
       settle(entry) {
@@ -379,9 +378,9 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
         style={{ opacity: 0 }} // until placed
         className={cn(
           markClass,
-          "flex w-max max-w-72 touch-none flex-col items-start gap-1 rounded font-mono text-[11px] text-white outline-none focus:ring-1 focus:ring-sky-300/60",
+          "flex w-max max-w-72 touch-none flex-col items-start rounded font-mono text-[11px] text-white outline-none focus:ring-1 focus:ring-sky-300/60",
           "pointer-events-auto cursor-grab bg-black/40 p-1 active:cursor-grabbing", // dragged by its background
-          // eased into place for a moment, e.g. having collapsed, else it lags whom it follows
+          // eased into place for a moment, e.g. unpinned, else it lags whom it follows
           "data-settling:transition-[opacity,transform] data-settling:duration-150",
         )}
         onPointerDown={(e) => {
@@ -422,6 +421,9 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
               {condition}
             </span>
           )}
+          {npcMenu && (
+            <DeleteButton label="remove" onDelete={() => (w.e.removeNpcs(target.npcKey), w.r3f?.invalidate())} />
+          )}
           <span className="flex-1" />
           <Tip content={collapsed ? "expand" : "collapse"}>
             <Button className={actionClass} onClick={() => state.setCollapsed(menuKey)}>
@@ -435,13 +437,12 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
           </Tip>
           {npcMenu && close}
         </div>
-        {collapsed === false && (
-          <div className="flex flex-col items-start gap-1">
-            {npcMenu && <NpcRows menuKey={menuKey} npcKey={target.npcKey} touch={touch} />}
-            {"decorKey" in target && <DecorRows decorKey={target.decorKey} />}
-            {"gdKey" in target && target.gdKey !== undefined && <DoorRows gdKey={target.gdKey} touch={touch} />}
-          </div>
-        )}
+        {/* eased shut by its height, so its placement follows each frame */}
+        <Fold open={collapsed === false} className="flex flex-col items-start gap-1 pt-1">
+          {npcMenu && <NpcRows menuKey={menuKey} npcKey={target.npcKey} touch={touch} />}
+          {"decorKey" in target && <DecorRows decorKey={target.decorKey} />}
+          {"gdKey" in target && target.gdKey !== undefined && <DoorRows gdKey={target.gdKey} touch={touch} />}
+        </Fold>
       </div>
     </>
   );
@@ -454,9 +455,8 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
   const npc = w.n?.[npcKey];
   if (npc === undefined) return null;
   const isPlayer = npcKey === w.player?.key;
-  /** `psi`, else their gun: on, the kind they carry, and off, a phaser to give */
-  const itemBadge = (item: "psi" | "gun"): Badge => {
-    const name = item === "psi" ? item : ((w.e.gunOf(npcKey)?.meta?.item as undefined | GunKind) ?? "phaser");
+  /** An item they carry or not, given or taken away */
+  const itemBadge = (name: "psi" | (typeof gunKinds)[number]): Badge => {
     const had = w.e.hasItem(npcKey, name);
     return {
       label: name,
@@ -465,6 +465,22 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
       toggle: () => (had ? w.e.revokeItem(npcKey, name) : w.e.giveItem(npcKey, name)),
     };
   };
+  /** A gun given is drawn, so the last picked is in hand */
+  const guns = gunKinds.map((kind): Badge => {
+    const badge = itemBadge(kind);
+    if (badge.on === true) return badge;
+    return {
+      ...badge,
+      toggle() {
+        if (w.e.giveItem(npcKey, kind) === false) return;
+        const def = w.e.gunsOf(npcKey).find((gun) => gun.meta?.item === kind);
+        const drawn = def !== undefined && w.e.act(npcKey, { type: "draw", gunKey: def.key }) === true;
+        // already the one in hand, e.g. their only gun: out of its holster
+        if (drawn === false && w.guns.isStowed(npcKey)) w.e.act(npcKey, { type: "unstow" });
+      },
+    };
+  });
+  const carried = guns.filter((badge) => badge.on).map((badge) => badge.label);
   const hasGun = w.e.gunOf(npcKey) !== undefined;
   const { dead } = npc.anim;
   /** Revive undoes any other condition */
@@ -478,7 +494,6 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
   };
   const badges: Badge[] = [
     itemBadge("psi"),
-    itemBadge("gun"),
     {
       label: "sight",
       title: "their gun's laser dot",
@@ -520,12 +535,12 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
   return (
     <>
       {/* one row that never wraps: their pose, and what to do to them */}
-      <div className="flex max-w-56 items-center gap-1">
+      <div className="flex max-w-64 items-center gap-1">
         <Picker
           value={npc.anim.pose}
           options={sortedClipKeys(npc.clips)}
           title={played === npc.anim.pose ? "anim" : `anim: ${played}`}
-          className="pointer-events-auto border-white/20 bg-black/60 text-white"
+          className="pointer-events-auto min-w-0 border-white/20 bg-black/60 text-white"
           popupClassName="font-mono"
           onChange={(next) => {
             if (w.n[npcKey] === undefined) return;
@@ -533,30 +548,43 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
             touch();
           }}
         />
-        <NpcActions menuKey={menuKey} badges={badges} touch={touch} />
-        <Tip content="revive, held: respawn" side="left">
-          <Button
-            aria-label="revive"
-            disabled={normal}
-            className={cn(actionClass, iconActionClass)}
-            {...held(respawn)}
-            onClick={() => press.long || (npc.revive(), touch())}
-          >
-            <HeartIcon className="size-4" />
-          </Button>
-        </Tip>
-        <Tip content="kill" side="left">
-          <Button
-            aria-label="kill"
-            disabled={dead}
-            className={cn(actionClass, iconActionClass)}
-            onClick={() => (void npc.kill(), touch())}
-          >
-            <SkullIcon className="size-4" weight="duotone" />
-          </Button>
-        </Tip>
+        <BadgeMenu menuKey={menuKey} label="prop" className="shrink-0" badges={badges} touch={touch} />
+        {/* revive, kill and fire, as one */}
+        <div className="flex shrink-0 overflow-hidden rounded border border-white/20">
+          <Tip content="revive, held: respawn" side="left">
+            <Button
+              aria-label="revive"
+              disabled={normal}
+              className={cn(actionClass, iconActionClass)}
+              {...held(respawn)}
+              onClick={() => press.long || (npc.revive(), touch())}
+            >
+              <HeartIcon className="size-3.5" />
+            </Button>
+          </Tip>
+          <Tip content="kill" side="left">
+            <Button
+              aria-label="kill"
+              disabled={dead}
+              className={cn(actionClass, iconActionClass, "border-l")}
+              onClick={() => (void npc.kill(), touch())}
+            >
+              <SkullIcon className="size-3.5" weight="duotone" />
+            </Button>
+          </Tip>
+          <Tip content="fire" side="left">
+            <Button
+              aria-label="fire"
+              disabled={!hasGun || dead}
+              className={cn(actionClass, iconActionClass, "border-l")}
+              onClick={() => fireOnce(w, npcKey)}
+            >
+              <FireIcon className="size-3.5" weight="duotone" />
+            </Button>
+          </Tip>
+        </div>
       </div>
-      {/* one row: their skin, their effect, and removing them */}
+      {/* one row: their skin, how low they are, and their guns */}
       <div className="flex max-w-56 items-center gap-1">
         <Picker
           value={npc.skinKey ?? ""}
@@ -585,33 +613,56 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
             touch();
           }}
         />
-        <Picker
-          value={fxKind}
-          options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "fx" } : kind))}
-          title="fx"
-          titleSide="right"
-          // looks off until chosen
-          className={cn(
-            "pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white",
-            fxKind === "none" && "opacity-50",
-          )}
-          popupClassName="font-mono"
-          onChange={(next) => {
-            w.n[npcKey]?.setFx(next);
-            w.r3f?.invalidate(); // shown even paused
-            touch();
-          }}
+        <BadgeMenu
+          menuKey={menuKey}
+          label={carried.length === 0 ? "guns" : carried.join(" ")}
+          dim={carried.length === 0}
+          badges={guns}
+          touch={touch}
         />
-        <DeleteButton label="remove" onDelete={() => (w.e.removeNpcs(npcKey), w.r3f?.invalidate())} />
       </div>
-      <SkinParts npc={npc} onChange={touch} />
+      <SkinParts
+        npc={npc}
+        onChange={touch}
+        after={
+          <Picker
+            value={fxKind}
+            options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "fx" } : kind))}
+            // looks off until chosen
+            className={cn(
+              "pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white",
+              fxKind === "none" && "opacity-50",
+            )}
+            popupClassName="font-mono"
+            onChange={(next) => {
+              w.n[npcKey]?.setFx(next);
+              w.r3f?.invalidate(); // shown even paused
+              touch();
+            }}
+          />
+        }
+      />
       {npcKey === w.player?.key && <BreathControls w={w} />}
     </>
   );
 }
 
-/** Their props, badges that toggle, the popup kept open for them */
-function NpcActions({ menuKey, badges, touch }: { menuKey: string; badges: Badge[]; touch(): void }) {
+/** Badges that toggle under `label`, the popup kept open for them, e.g. their props or guns */
+function BadgeMenu({
+  menuKey,
+  label,
+  dim,
+  className,
+  badges,
+  touch,
+}: {
+  menuKey: string;
+  label: string;
+  dim?: boolean;
+  className?: string;
+  badges: Badge[];
+  touch(): void;
+}) {
   const w = useContext(WorldContext);
   const [open, setOpen] = useState(false);
   const { press, held } = useHeld(touch);
@@ -650,10 +701,15 @@ function NpcActions({ menuKey, badges, touch }: { menuKey: string; badges: Badge
       }}
     >
       <BaseMenu.Trigger
-        className={cn(actionClass, "flex shrink-0 items-center gap-1 border border-white/20 opacity-100")}
+        className={cn(
+          actionClass,
+          "flex min-w-0 items-center gap-1 border border-white/20 opacity-100",
+          dim === true && "text-white/50",
+          className,
+        )}
       >
-        prop
-        <CaretDownIcon className="size-3 text-white/50" />
+        <span className="truncate">{label}</span>
+        <CaretDownIcon className="size-3 shrink-0 text-white/50" />
       </BaseMenu.Trigger>
       {/* inside its menu, so it moves with it */}
       <BaseMenu.Portal container={w.pickMenu.menus.get(menuKey)?.el ?? w.rootEl}>
@@ -665,6 +721,14 @@ function NpcActions({ menuKey, badges, touch }: { menuKey: string; badges: Badge
       </BaseMenu.Portal>
     </BaseMenu.Root>
   );
+}
+
+/** Fires once, raised first if lowered. Gives up if drawn in, or not raised within `raiseTries` */
+function fireOnce(w: WorldState, npcKey: string, tries = raiseTries) {
+  if (w.guns.isRaised(npcKey)) return void w.e.act(npcKey, { type: "fire", once: true });
+  if (w.guns.isDrawnIn(npcKey) || tries <= 0) return;
+  if (tries === raiseTries) w.npcFocus.target(npcKey); // raises it
+  w.e.after(raisePollSecs, () => fireOnce(w, npcKey, tries - 1));
 }
 
 /** A press held `longPressMs` runs `onLong` in place of a click, which checks `press.long` */
@@ -776,7 +840,7 @@ function Toggle({ on, className, ...props }: ButtonHTMLAttributes<HTMLButtonElem
   );
 }
 
-/** A trash can deleting on a second press, made within `confirmMs`. Its border is red between them */
+/** A trash can deleting on a second press, made within `confirmMs`. Grey, it is red between them */
 function DeleteButton({ label = "delete", onDelete }: { label?: string; onDelete(): void }) {
   const [confirming, setConfirming] = useState(false);
 
@@ -792,8 +856,8 @@ function DeleteButton({ label = "delete", onDelete }: { label?: string; onDelete
         aria-label={label}
         className={cn(
           actionClass,
-          "flex items-center border border-red-400/50 px-2 py-1 text-red-300 hover:border-red-300",
-          confirming && "ring-1 ring-red-500",
+          "flex items-center px-1 py-1 opacity-100",
+          confirming ? "text-red-400" : "text-white/50 hover:text-white/80",
         )}
         onClick={() => (confirming ? onDelete() : setConfirming(true))}
       >
@@ -946,7 +1010,7 @@ const pickMenuConfig = {
   offPx: 28,
   /** Metres from its anchor a drag may take where its lines meet it, at its anchor's depth */
   maxDragM: 1.5,
-  /** Milliseconds a menu eases into place, e.g. having collapsed */
+  /** Milliseconds a menu eases into place, e.g. unpinned */
   settleMs: 200,
 } as const;
 
@@ -1037,7 +1101,7 @@ export type State = {
   /** Back beside its anchor, e.g. on a double click of its grip */
   resetOffset(menuKey: string): void;
   setCollapsed(menuKey: string, next?: boolean): void;
-  /** Eases it and its marks into place for `settleMs`, e.g. having collapsed */
+  /** Eases it and its marks into place for `settleMs`, e.g. unpinned */
   settle(entry: Entry): void;
   toggle(target: PickMenuTarget): void;
   /** Renders these menus again */
@@ -1081,12 +1145,16 @@ type Badge = {
   onLong?(): void;
 };
 
+/** Game seconds between checks that a gun is raised, and how many before giving up */
+const raisePollSecs = 0.05;
+const raiseTries = 40;
+
 /** Milliseconds an action is held for its `onLong` */
 const longPressMs = 500;
 
-/** An icon button, as tall as the trash can */
+/** An icon button in a group of them, as tall as a picker */
 const iconActionClass = tw(
-  "flex shrink-0 items-center border border-white/20 px-2 py-[3px] opacity-100 disabled:cursor-default disabled:opacity-40",
+  "flex shrink-0 items-center rounded-none border-white/20 px-1.5 py-[3px] opacity-100 disabled:cursor-default disabled:opacity-40",
 );
 
 const menuItemClass = tw(
