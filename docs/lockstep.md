@@ -81,7 +81,7 @@ It keeps each door's open ratio too.
 
 ## Npc actions
 
-Whatever an npc does, or has done to the World, goes through `w.e.act(npcKey, action)` (`npc-act.ts`, `JshCli.NpcAction`): the player's controls once interpreted, the hud's gun menu, PickMenu's toggles, door presses (by no one, `null`, when keyless), and jsh commands (`look`, `fire`, `reload`, `wield`, `stow`, `lower`, `psi`, `drop`, `open`, `close`, `lock`, `unlock`). `act` asks `w.e.actHook`, then applies it (`w.e.applyAct`).
+Whatever an npc does, or has done to the World, goes through `w.e.act(npcKey, action)` (`npc-act.ts`, `JshCli.NpcAction`): the player's controls once interpreted, the hud's gun menu, PickMenu's toggles, door presses (by no one, `null`, when keyless), and jsh commands (`look`, `shoot`, `reload`, `wield`, `stow`, `lower`, `psi`, `drop`, `open`, `close`, `lock`, `unlock`). `act` asks `w.e.actHook`, then applies it (`w.e.applyAct`).
 
 - **A recording keeps each action asked outside a tick and not `auto`**, on a recorded npc or by no one, with its npc and step. A replay asks it again after the same step.
 - **Looks are any npc's** (`npc-look.ts`, `npc.looking`): a base kept till ended, e.g. gaze mode's pointer, and one over it, timed or till replaced, e.g. a tap's. Applied each tick by posture: sat or lain they turn their head. jsh `look` turns once (`at:pointer` is the pointer's point now): ongoing looks are `watch`'s.
@@ -126,7 +126,7 @@ One format everywhere: a gzipped buffer holding a u32 header length, the JSON he
 - **`Math.random()` elsewhere**, e.g. a death's fall, and anything not yet drawing from `w.gameTime.random()`.
 - **Behaviours other than sidestep and separate**, e.g. `act patrol`, until their moves are marked `auto`.
 - **Seated npcs** are staged seated, but not respawned or compared.
-- **jsh aiming**: `aim`, and `fire … at:`'s aim, track by sight in jsh and are not actions. Only the shots are.
+- **jsh aiming**: `aim`, and `shoot … at:`'s aim, track by sight in jsh and are not actions. Only the shots are.
 - **A play button in the modal**, e.g. through a World event jsh listens for.
 
 Delayed physics worker replies, moving `enter-collider` by a step or two, were tested and leave a walk unchanged.

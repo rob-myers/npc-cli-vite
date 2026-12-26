@@ -163,7 +163,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 ![what draws an arm in, from above](combat/what-meets.svg)
 
 - **No shot leaves a drawn-in arm** (`isDrawnIn`): `fireAlong`, `arm` at a target and `npcFocus.fire` refuse, so jsh
-  `fire` fails `cannot fire: blocked by …`, naming what drew it in (`w.guns.blockedBy`). The player is told "gun blocked
+  `shoot` fails `cannot shoot: blocked by …`, naming what drew it in (`w.guns.blockedBy`). The player is told "gun blocked
   by …". At the hip it may.
 - **Their left arm** is drawn in too, hanging as in `phaser_aim_avoid`, else a run's guard puts that fist into the
   wall. Not whilst it has psi or a reach, nor whilst tucked.
@@ -301,7 +301,7 @@ turn eases too (`headTurn`), so it glides.
 
 ![a shot: fire, launch, strike, then what it meets lands as its front passes](combat/shot-flow.svg)
 
-1. **Fire.** The player's Space, jsh `fire rob`, or `w.guns.fireAlong`. It emits `gun-fired` (`by`).
+1. **Fire.** The player's Space, jsh `shoot rob`, or `w.guns.fireAlong`. It emits `gun-fired` (`by`).
 2. **Launch.** Once the raised gun's muzzle is on target, the beam locks on and a flight leaves the muzzle (`launch`). A shot at someone is given its **outcome** here (`shoot`). Its rooms, doors and the wall beyond come from the red dot's cast if current (`NpcTarget.along`), else from a cast of its own from the muzzle (`castThrough`).
 3. **Strike.** Its casts back, each hit and impact is queued at its distance along the line (`strike`, `landAt`).
 4. **Fly.** Its front moves on at its gun's speed (`fly`). Each queued hit lands as the front passes it: each npc met emits `npc-shot` (`by`, `npcKey`, `part`, `outcome`) and the outcome takes effect. Past them all, they let go (`letGoAfter`).
@@ -574,11 +574,11 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - With no one met, it fires along the line ([A shot at no one](#a-shot-at-no-one)), at the dot's end if it was cast along this aim. The phaser stays raised, and so does the targeting. Space with the phaser lowered does nothing. A long press of `q` is a far look: see `docs/camera.md`.
   - Touch has no way to fire yet: the fire button and two-finger firing were dropped.
   - Focus leaving the World ends an autofire (`releaseTrigger`).
-- **Anyone may target**, through jsh: `aim rob` raises it and targets, `fire rob` fires (aiming first if need be; `burst:N` shots `everySecs` apart, by default 3 for an automatic and 7 for a continuous gun), `lower rob` and `stow rob` put it down or away. Each takes several npcs. An npc's ends when fired or lowered.
+- **Anyone may target**, through jsh: `aim rob` raises it and targets, `shoot rob` fires (aiming first if need be; `burst:N` shots `everySecs` apart, by default 3 for an automatic and 7 for a continuous gun; `at:` an npc fails unless a shot meets them, saying what it struck instead), `lower rob` and `stow rob` put it down or away. Each takes several npcs, and naming none means the player, as for `reload`, e.g. `shoot at:kate`. An npc's ends when fired or lowered.
 - **Decor** stops a shot, as an obstacle does: a quad, bar a switch or a keycard, e.g. a screen or a box on a table (`stopsShots`). Its box is the cuboid drawn. A shot ending on one reports `what: "decor"` and its `decorKey`, in `gun-struck` too. So a box between hides whoever is behind it from a phaser's target.
 - **Aiming at a part.** jsh `aim at:rob kate part:leftarm` targets, and keeps kate aimed at the middle of that part (`w.guns.aimAt`). `at:` a point turns her to it once instead.
-  - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (40°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it. jsh `aim` still turns her to them and tracks, warning "too steep … step back" (`w.guns.tooSteep`).
-  - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. Out of sight, it lets go and draws in, her facing held, until they are seen again (`docs/perception.md`, Trackers in sight). It pauses with the World. `pose kate as:aim at:rob` and `fire` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
+  - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (40°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it. jsh `aim` still turns her to them and tracks, warning "too steep … step back" (`w.guns.tooSteep`). `shoot` and `pose … as:aim` refuse such a part, exiting non-zero, as a shot would miss.
+  - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. Out of sight, it lets go and draws in, her facing held, until they are seen again (`docs/perception.md`, Trackers in sight). It pauses with the World. `pose kate as:aim at:rob` and `shoot` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
   - `aim at:rob kate with:hand` points instead, as she walks too, drawn in by a neighbour or a wall.
   - A held aim turns them, not their looks (`w.guns.holdsAim`), so it wins over gaze mode's pointer. It leads a moving target by `aimLeadSecs` (0.2s), as long as the facing takes to ease, so it stays on them.
   - **Lock-on.** With `pick meta.npc as:meta | aim $( playerKey )` running, a tethered player's pick locks on, and another moves the lock. Restrict which picks reach `aim` to restrict it, e.g. `pick --long`, or `pick --long --drift` to long-press whilst dragging the camera. A long press of `e` or `f` lets go, as does the hud-toast's orange crosshair, leaving tethered or a kill. Out of sight, it holds their facing till seen again. It and an arrow key's lock replace each other. Locked on, the cursor is a small crosshair, tinted orange.
@@ -589,7 +589,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
     Untethered only: tethered, the pointer overrides it. A long press of `e` lets go of the aim and levels the gun (`eKey`), the next pick aiming again.
   - Her left hand steadies it, as anyone's does stood or half crouched. Drawn in, it keeps hold, its elbow led forward and down (`supportConfig.elbow`) so the arm crosses in front of her chest.
   - The ray still decides what is met, so a forearm in front takes it.
-  - `fire at:rob kate` aims so, then fires once raised. Drawn in, e.g. by a neighbour, it refuses.
+  - `shoot at:rob kate` aims so, then fires once raised. Drawn in, e.g. by a neighbour, it refuses. A miss fails, e.g. `kate missed rob: struck a wall`.
 - **A laser** gives an npc the player's laser dot (`showsDot`): a target icon in their menu (`PickMenu`, joined to "phaser") or "sight" in their speech menu, disabled without a phaser. Or jsh `give laser to:kate` (`take laser from:kate`). Theirs then targets whilst raised, and stays after firing, as the player's does (`w.npcFocus.setLaser`, `lasers`). It is not saved.
 
 ## Beam looks
@@ -702,7 +702,7 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 | `ui/world/src/components/npc.ts` | `muzzleAvoid`, `setAvoidClip` |
 | `ui/world/src/components/use-world-player.ts` | the player's `c` (`crouchKey`) |
 | `ui/world/src/components/use-nearby-npcs.ts` | `w.npc.near`: whom an arm is tested against |
-| `cli/src/jsh/world/core.ts` | jsh `aim`, `fire`, `lower`, `stow`, and a pointing arm's draw-in (`poseUpper`, `isNpcAlong`, `isWallAlong`) |
+| `cli/src/jsh/world/core.ts` | jsh `aim`, `shoot`, `lower`, `stow`, and a pointing arm's draw-in (`poseUpper`, `isNpcAlong`, `isWallAlong`) |
 | `ui/world/src/components/npc-animation.ts` | crouching (`requestCrouch`, `crouchLevel`, `rising`), `headHeight`, the upper clips (`setUpper`, `reswapUpper`, `support`), hurt clips (`setHurt`, `hitDown`). The dead are in `docs/deaths.md` |
 | `ui/world/src/components/npc-flinch.ts` | a spring per bone a shot kicks, and a hit's held lean (`flinch`, `tickFlinch`) |
 | `ui/world/src/components/npc-clutch.ts` | a hand on the wound (`takeClutch`, `tickClutch`) |

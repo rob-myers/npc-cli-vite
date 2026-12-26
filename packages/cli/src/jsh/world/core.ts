@@ -31,7 +31,7 @@ import { inSight } from "./in-sight";
  * `at` an npc tracks their `part` (default chest) until killed, lowered or replaced, or until either dies.
  * `at` a point turns them to it once. `with:hand` points instead, as they walk too, as does one with no gun `at` an npc.
  * `tilt` is down, level or up.
- * Several npcs aim alike. `pose … as:aim` aims once.
+ * Several npcs aim alike, the player if none is named. `pose … as:aim` aims once.
  * Piped `{ npcKey, bodyPart? }` without `at`, each re-aims them, e.g. a pick of an npc.
  * Tethered, the player locks on to each, until a long press of `e` or `f`.
  * See `docs/combat.md`
@@ -51,7 +51,7 @@ export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
   if (opts.at === undefined) api.setPausable("world", false); // raises whilst paused
   if (opts.with !== undefined && opts.with !== "gun" && opts.with !== "phaser" && opts.with !== "hand")
     throw Error("with: expected gun or hand");
-  const npcKeys = namedNpcs({ api, args, w }, opts);
+  const npcKeys = namedNpcs({ api, args, w }, opts, { orPlayer: true });
   if (opts.at === undefined && opts.with === undefined && api.isTtyAt(0) === false)
     return aimPiped({ api, w }, npcKeys, opts);
   if (opts.with === "hand" && typeof opts.at !== "string") throw Error("with:hand: expected at:npcKey");
@@ -121,9 +121,11 @@ async function aimOne({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: stri
   w.npcFocus.target(npcKey);
   if (w.npcFocus.guns.has(npcKey) === false) throw Error(`${npcKey}: cannot aim`);
   if (opts.tilt !== undefined) w.guns.tilt(npcKey, tiltOf(opts.tilt));
-  // aimed anyway: turned to them, the arm drawn in until it can pitch there
-  if (typeof at === "string" && w.guns.tooSteep(npcKey, w.npc.get(at).key, opts.part ?? "chest"))
-    api.writeError(`aim: ${npcKey}: too steep to aim at ${at}'s ${opts.part ?? "chest"}: step back`);
+  if (typeof at === "string" && w.guns.tooSteep(npcKey, w.npc.get(at).key, opts.part ?? "chest")) {
+    const steep = `${npcKey}: too steep to aim at ${at}'s ${opts.part ?? "chest"}: step back`;
+    if (track === false) throw Error(steep); // aimed once, e.g. to shoot: it would miss
+    api.writeError(`aim: ${steep}`); // tracked anyway: turned to them, the arm drawn in until it can pitch there
+  }
   if (typeof at === "string")
     return aimAtPart({ api, w }, npcKey, {
       npcKey: w.npc.get(at).key,
@@ -381,21 +383,23 @@ export async function* events<T extends JshCli.Event = JshCli.Event>(
 }
 
 /**
- * Fires their gun, raised and targeting first if need be: at whom its line crosses, else along it.
- * `at` aims first, as `aim` does. It stays raised after. `burst` shots, `everySecs` apart: by default 3 for an
- * automatic, a second's beam for a continuous gun, else 1. See `docs/combat.md`
+ * Shoots their gun, raised and targeting first if need be: at whom its line crosses, else along it.
+ * `at` aims first, as `aim` does, and fails unless a shot meets them. It stays raised after.
+ * `burst` shots, `everySecs` apart: by default 3 for an automatic, a second's beam for a continuous gun, else 1.
+ * See `docs/combat.md`
  * ```sh
- * fire kate
- * fire at:rob kate
- * fire at:rob kate part:head
- * fire kate burst:10
+ * shoot kate
+ * shoot at:kate # the player shoots
+ * shoot at:rob kate
+ * shoot at:rob kate part:head
+ * shoot kate burst:10
  * ```
  */
-export async function fire(
+export async function shoot(
   { api, args, w }: JshCli.RunArg,
   opts: AimOpts & { burst?: number } = api.jsArg(args, { npc: "npcKey" }),
 ) {
-  const npcKeys = namedNpcs({ api, args, w }, opts, true);
+  const npcKeys = namedNpcs({ api, args, w }, opts, { gun: true, orPlayer: true });
   let stop = () => {};
   const killed = new Promise<void>((resolve) => void (stop = resolve));
   const handlers = api.handleStatus({ cleanup: () => stop() });
@@ -406,13 +410,26 @@ export async function fire(
         await untilRaised({ api, w }, npcKey);
         const gun = gunConfig[w.guns.lookOf(npcKey).kind];
         const shots = Number(opts.burst ?? burstOf[gun.fire] ?? 1);
-        for (let i = 0; i < shots; i++) {
-          if (i > 0 && (await Promise.race([w.e.wait(gun.everySecs).then(() => false), killed.then(() => true)])))
-            throw api.getKillError();
-          if (w.e.act(npcKey, { type: "fire", once: true }) === true) continue;
-          const why = w.guns.whyNoShot(npcKey);
-          const by = why === "blocked" ? w.guns.blockedBy(npcKey) : null;
-          throw Error(`${npcKey}: cannot fire${why === null ? "" : `: ${why}`}${by === null ? "" : ` by ${by}`}`);
+        const target = typeof opts.at === "string" ? w.npc.get(opts.at).key : null;
+        const landed = target === null ? null : watchShots(w, npcKey, target);
+        try {
+          for (let i = 0; i < shots; i++) {
+            if (i > 0 && (await Promise.race([w.e.wait(gun.everySecs).then(() => false), killed.then(() => true)])))
+              throw api.getKillError();
+            if (w.e.act(npcKey, { type: "fire", once: true }) === true) continue;
+            const why = w.guns.whyNoShot(npcKey);
+            const by = why === "blocked" ? w.guns.blockedBy(npcKey) : null;
+            throw Error(`${npcKey}: cannot shoot${why === null ? "" : `: ${why}`}${by === null ? "" : ` by ${by}`}`);
+          }
+          if (landed === null) return;
+          // each shot met someone or something, else a while passed
+          const until = w.gameTime.now() + shotLandSecs;
+          await killable(api, (task) =>
+            task.until(() => landed.hit || landed.count >= shots || w.gameTime.now() >= until),
+          );
+          if (landed.hit === false) throw Error(`${npcKey} missed ${target}: struck ${landed.last}`);
+        } finally {
+          landed?.stop();
         }
       }),
     );
@@ -421,8 +438,29 @@ export async function fire(
   }
 }
 
-/** Shots a `fire` gives by default, by fire mode: a continuous gun's about a second of beam */
+/** Shots a `shoot` gives by default, by fire mode: a continuous gun's about a second of beam */
 const burstOf: Partial<Record<"single" | "auto" | "continuous", number>> = { auto: 3, continuous: 7 };
+
+/** Game seconds `shoot` waits for its shots to land */
+const shotLandSecs = 1;
+
+/** Follows where `by`'s shots land, until `stop`: whether one met `target`, how many landed, and what last did */
+function watchShots(w: JshCli.RunArg["w"], by: string, target: string) {
+  const landed = { hit: false, count: 0, last: "nothing", stop: () => sub.unsubscribe() };
+  const sub = w.events.subscribe({
+    next(e) {
+      if (e.key === "npc-shot" && e.by === by) {
+        landed.count++;
+        if (e.npcKey === target) landed.hit = true;
+        else landed.last = e.npcKey;
+      } else if (e.key === "gun-struck" && e.by === by) {
+        landed.count++;
+        landed.last = e.what === "nothing" ? "nothing" : `a ${e.what}`;
+      }
+    },
+  });
+  return landed;
+}
 
 /** Waits until their phaser is all the way up, or drawn in. A kill throws */
 async function untilRaised({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: string) {
@@ -592,7 +630,7 @@ function setAccess({ api, args, w }: Pick<JshCli.RunArg, "api" | "args" | "w">, 
 /**
  * Succeeds if they carry everything named, else fails quietly, for `&&`. A fitting counts: a gun kind, or `laser`
  * ```sh
- * has kate phaser && fire at:rob kate
+ * has kate phaser && shoot at:rob kate
  * has kate psi
  * has kate phaser shotgun
  * ```
@@ -1075,7 +1113,8 @@ function marksOf({ api, w }: Pick<JshCli.RunArg, "api" | "w">) {
  */
 export function lower({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
   api.setPausable("world", false);
-  for (const npcKey of namedNpcs({ api, args, w }, opts)) w.e.act(npcKey, { type: "arm", on: false });
+  for (const npcKey of namedNpcs({ api, args, w }, opts, { orPlayer: true }))
+    w.e.act(npcKey, { type: "arm", on: false });
 }
 
 /**
@@ -2318,7 +2357,7 @@ export async function spawn(
  */
 export function stow({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string } = api.jsArg(args, { npc: "npcKey" })) {
   api.setPausable("world", false);
-  for (const npcKey of namedNpcs({ api, args, w }, opts)) w.e.act(npcKey, { type: "stow" });
+  for (const npcKey of namedNpcs({ api, args, w }, opts, { orPlayer: true })) w.e.act(npcKey, { type: "stow" });
 }
 
 /**
@@ -2367,7 +2406,7 @@ export async function take(
  */
 export function reload({ api, args, w }: JshCli.RunArg, opts = api.jsArg(args, { npc: "npcKey" })) {
   api.setPausable("world", false);
-  for (const npcKey of namedNpcs({ api, args, w }, opts, true)) {
+  for (const npcKey of namedNpcs({ api, args, w }, opts, { gun: true, orPlayer: true })) {
     if (w.e.act(npcKey, { type: "reload" }) === false) throw Error(`${npcKey}: cannot reload`);
   }
 }
@@ -2734,17 +2773,21 @@ function isArrayOfPoints(x: unknown): x is JshCli.PointAnyFormat[] {
   return Array.isArray(x) && typeof x[0] !== "number";
 }
 
-/** The npcs named, by `npc:` or as words, each a list, e.g. `kate,rob`. With `phaser`, each must carry one */
+/**
+ * The npcs named, by `npc:` or as words, each a list, e.g. `kate,rob`. With `gun`, each must carry one.
+ * With `orPlayer`, naming none means the player, as the gun commands do
+ */
 function namedNpcs(
   { api, args, w }: Pick<JshCli.RunArg, "api" | "args" | "w">,
   opts: { npcKey?: string | string[] },
-  phaser = false,
+  { gun = false, orPlayer = false } = {},
 ) {
   const named = [...listOf(opts.npcKey), ...api.getJsOperands(args, opts).flatMap(listOf)];
+  if (named.length === 0 && orPlayer) named.push(w.player.key);
   if (named.length === 0) throw Error("expected an npc, e.g. kate");
   const keys = named.map((name) => {
     const { key } = w.npc.get(name);
-    if (phaser === true) needGun(w, key);
+    if (gun === true) needGun(w, key);
     return key;
   });
   return [...new Set(keys)]; // one named twice, e.g. by `npc:` and a bare word, acts once

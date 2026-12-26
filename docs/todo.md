@@ -21,23 +21,33 @@
     - `pick meta.npc as:'meta.npcKey meta.part' | aim $( playerKey )`
 - ✅ lockstep should support player better
 - ❌ drop fast strafe?
-- 🚧 go through console warns
-- lie look puts head back down when look behind
-- icon to indicate stand/half-crouch/crouch also for mobile toggle
-- blue laser dot when not over someone?
-- SkipNet avoidance ui: succinct tooltips
-  - ideally discard some inputs
-  - could try to remove some Phasers parameters
-- 🚧 fix for multiple tabs open overwriting saves
-- support basic multi-move: when multiple selected non-last-picked go to same room
-- support `spawn mtf-2 scp-106 at:$( pick 2 )`
-- wasd player doesn't intersect others but saw planned movement intersect heads
+- ✅ go through console warns
+- ✅ lie look puts head back down when look behind
+- ✅ icon to indicate stand/half-crouch/crouch also for mobile toggle
+ - via npc contextmenu
+- ❌ blue/hollow laser dot when not over someone
+- ✅ fix for multiple tabs open overwriting saves
+- 🚧 support basic multi-move
+  - ✅ `act will kate follow:rob`
+  - ✅ `act will kate follow:rob to:$( pick 1 )`
+  - ✅ `act will kate follow:rob to:$( pick 2 )`
+  - ✅ `pick --long | act will kate follow:rob`
+  - using multi-select
+- ✅ support `spawn mtf-2 scp-106 at:$( pick 2 )`
+- ❌ wasd player doesn't intersect others but saw planned movement intersect heads
   - is player dynamic sensor only used by wasd?
-- player has key for resetting focal length to short
+- ❌ player has key for resetting focal length to short
+- ❌ saw wasd avoidance oscillation against follower
 - instability of many nearby npcs post-redirect-around-scp-1471-in-doorway-fix
-- saw wasd avoidance oscillation against follower
-- can we absorb shuffle into move?
-- tethered mode click-to-shoot command
+- ✅ can we absorb shuffle into move?
+  - ✅ sidestep return uses `exact` instead of `shuffle`
+- ✅ non-tethered mode click-to-shoot command
+  - ✅ `pick meta.npc as:meta | aim $( playerKey )` since meta extends `{ npcKey, bodyPart }`
+  - ✅ can fire via context-menu
+- ✅ tethered mode lock-on aim
+  - player + tethered only
+  - `pick --long --drift meta.npc as:meta | aim $( playerKey )`
+- 🚧 saw `fire rob at:npc-0 part:head` fail without non-zero exit code
 - partial drop shadows on chair
 - when close enough to chair not to walk don't bother turning
   - also when arrive from side
@@ -54,10 +64,13 @@
   - keep `Guns.tsx` to arming, aiming, casting and drawing
 - smg bursts: keep earlier shots flying, rather than `landAll` on relaunch
   - else hits beyond 15m land early, and earlier tracers vanish mid-flight
-- saw `fire rob at:npc-0 part:head` fail without non-zero exit code
-- `look` should support npcs in chairs or bed
+- ✅ `look` should support npcs in chairs or bed
 - saw bad sidestep when player was strafing and scp-610 pinned it to edge of navmesh
 - can fire on mobile
+- SkipNet protocols ui
+  - succinct tooltips
+  - discard some inputs
+  - try to remove some Phasers parameters
 
 After vid:
 

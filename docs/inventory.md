@@ -55,7 +55,7 @@ After the slots come buttons for the player themself. A client gets only these. 
 
 Rules:
 
-- Turning psi or the gun ON needs it. So do jsh `aim` and `fire`, which throw without one. Turning either off never does.
+- Turning psi or the gun ON needs it. So do jsh `aim` and `shoot`, which throw without one. Turning either off never does.
 - A phaser can be DEAD, and then cannot be raised: see `docs/shields.md`.
 - The first three slots are grouped apart from the items, and stay in view: only the items scroll, never narrower than one slot. An edge with more beyond fades, with a caret that scrolls a slot (`syncItemsScroll`, `scrollItems`). Only psi and the gun have keys (`q`, `e`). The rest are clicked.
 - **Ammo and reloading.** See [Ammo](#ammo).
