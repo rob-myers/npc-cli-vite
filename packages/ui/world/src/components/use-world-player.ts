@@ -645,11 +645,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const el = w.view.canvas;
         if (el == null) return;
         const lockedOn = state.gaze && w.guns?.holdsAim(state.key) === true;
-        const lock = state.gaze && lockedOn === false ? state.aimLock : null;
-        /** The lock's way on screen, in eighths anticlockwise from up */
-        const eighth =
-          lock === null ? null : Math.round(deltaAngle(w.view.controls.getAzimuthalAngle(), lock.turn) / (Math.PI / 4));
-        const cursor = lockedOn ? lockOnCursor : eighth === null ? "" : lockCursors[((eighth % 8) + 8) % 8];
+        const cursor = lockedOn ? lockOnCursor : state.gaze && state.aimLock !== null ? lockCursor : "";
         if (el.style.cursor !== cursor) el.style.cursor = cursor;
       },
       syncRun() {
@@ -761,24 +757,22 @@ const lookLetGoMs = 150;
 const lookMarkerDeadMetres = 0.05;
 /** Metres off that a tap past the horizon is taken to be */
 const lookFarMetres = 500;
-/** Cursors by eighth of a turn, anticlockwise from screen up: a lock's way */
-const lockCursors = [
-  "n-resize",
-  "nw-resize",
-  "w-resize",
-  "sw-resize",
-  "s-resize",
-  "se-resize",
-  "e-resize",
-  "ne-resize",
-];
-/** Tethered and locked on to an npc: tethered's crosshair, its dark lines tinted orange */
+/** Four short arrows out from the middle of a 24px square */
+const fourArrows = [0, 90, 180, 270]
+  .map((deg) => `<path transform="rotate(${deg} 12 12)" d="M12 9V2M10 4l2-2 2 2"/>`)
+  .join("");
+/** Tethered and locked by an arrow key: four white arrows, outlined in black */
+const lockCursor = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+    `<g stroke="black" stroke-width="3">${fourArrows}</g><g stroke="white" stroke-width="1.25">${fourArrows}</g></svg>`,
+)}") 12 12, crosshair`;
+/** Tethered and locked on to an npc: tethered's crosshair, smaller, its dark lines tinted orange */
 const lockOnCursor = `url("data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="21" height="21">' +
-    '<path d="M10.5 0v21M0 10.5h21" stroke="white" stroke-width="3"/>' +
-    '<path d="M10.5 0v21M0 10.5h21" stroke="#9a3412" stroke-width="1"/>' +
+  '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11">' +
+    '<path d="M5.5 0v11M0 5.5h11" stroke="white" stroke-width="3"/>' +
+    '<path d="M5.5 0v11M0 5.5h11" stroke="#9a3412" stroke-width="1"/>' +
     "</svg>",
-)}") 10 10, crosshair`;
+)}") 5 5, crosshair`;
 /** Metres ahead tethered focuses at, unless a far look is on */
 const tetherFocusMetres = 1;
 /** Metres ahead a far look ending focuses at */
@@ -887,7 +881,7 @@ export type State = {
   lockCodes: Set<string>;
   /** Tethered, an arrow key down locks their facing that way. A long press of `f` unlocks */
   lockAim(code: string): void;
-  /** Locked on to an npc, the cursor is tethered's crosshair, tinted orange. An arrow lock points its way on screen. Else the class's */
+  /** Locked on to an npc, the cursor is tethered's crosshair, tinted orange. Locked by an arrow, four arrows. Else the class's */
   syncLockCursor(): void;
   /** The world bearing look keys `codes` head from view `heading`: two between their axes */
   turnOfCodes(codes: string[], heading: number): number;
