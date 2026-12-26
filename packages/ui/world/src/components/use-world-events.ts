@@ -844,6 +844,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             w.npc?.warmCrowd();
             break;
           case "picked": {
+            if (e.drifted === true) break; // for `pick --drift` alone
             /** Not a client's, forwarded */
             const ours = e.srcWorld === w.key;
             /** A right click, or a long press on touch */

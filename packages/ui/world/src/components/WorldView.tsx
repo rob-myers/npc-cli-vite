@@ -1133,10 +1133,7 @@ export function WorldView(props: React.PropsWithChildren) {
 
         last.longPressTimer = window.setTimeout(() => {
           last.longPress = true;
-          if (state.isPointDiffDrag(last.down, last.move) === true) {
-            return; // drag is not long press
-          }
-          state.pickObject(e);
+          state.pickObject(e, state.isPointDiffDrag(last.down, last.move)); // a drag's is marked `drifted`
         }, 500);
       },
       onPointerLeave(_e) {
@@ -1168,14 +1165,12 @@ export function WorldView(props: React.PropsWithChildren) {
         if (last.longPress === true) {
           return; // already picked
         }
-        if (state.isPointDiffDrag(last.down, getRelativePointer(e)) === true) {
-          return; // drag is not a pick
-        }
-        if (state.showsPaused() === true && state.isOverPaused(e.nativeEvent) === true) {
+        const drifted = state.isPointDiffDrag(last.down, getRelativePointer(e)); // a drag
+        if (drifted === false && state.showsPaused() === true && state.isOverPaused(e.nativeEvent) === true) {
           w.setDisabled(false); // the pill passes its presses to the camera — see `forwardPointer`
           return;
         }
-        state.pickObject(e); // a right click's look is the pick's — see `use-world-events`
+        state.pickObject(e, drifted); // a right click's look is the pick's — see `use-world-events`
       },
       isCameraNear(point) {
         const target = state.controls?.target;
@@ -1296,15 +1291,15 @@ export function WorldView(props: React.PropsWithChildren) {
         const intersection = state.getRaycastIntersection(e, picked);
         return intersection === null ? null : { picked, intersection };
       },
-      async pickObject(e) {
+      async pickObject(e, drifted = false) {
         const found = await (state.lastPointer.pick ?? state.pickAt(e.nativeEvent));
         if (found === null) return;
         const { picked, intersection } = found;
         const { distance, point } = intersection;
         state.pickedAt = point;
         w.r3f?.invalidate(); // a frame to show it in, see `LookMark`
-        // always take 1st -- see `pick` for execution order
-        const clickId = state.clickIds.shift();
+        // always take 1st -- see `pick` for execution order. Not drifted: only `pick --drift` takes those
+        const clickId = drifted ? undefined : state.clickIds.shift();
 
         // npc might lack gmId
         const gmRoomId = "gmId" in picked ? w.findRoomContaining(point, true) : null;
@@ -1336,6 +1331,7 @@ export function WorldView(props: React.PropsWithChildren) {
           longDown: state.lastPointer.longPress,
           rightDown: state.lastPointer.rightPress,
           shiftKey: e.shiftKey,
+          drifted,
 
           ...point, // can provide as point with meta
         };
@@ -2199,7 +2195,8 @@ export type State = {
   runBusy(text: string, task: () => void | Promise<void>): Promise<void>;
   /** Whether a pointer OTHER than `e`'s is down, i.e. the gesture belongs to the camera */
   otherPointerDown(e: React.PointerEvent<HTMLDivElement>): boolean;
-  pickObject(e: React.PointerEvent<HTMLDivElement>): void;
+  /** Emits a pick of the press, marked `drifted` if the pointer moved: only `pick --drift` takes those */
+  pickObject(e: React.PointerEvent<HTMLDivElement>, drifted?: boolean): void;
   /** What is under `e`: picked by colour, then raycast for the point */
   pickAt(e: PointerEvent): Promise<null | PickFound>;
   onCreated(rootState: RootState): void;

@@ -671,7 +671,7 @@ const takeTurns = [0, 1, -1, 2, -2, 3, -3, 4].map((n) => (n * Math.PI) / 4);
 let takePress = 0;
 
 function onInventoryEvent(e: JshCli.Event, w: JshCli.WorldState) {
-  if (e.key !== "picked" || e.longDown === true || e.rightDown === true || e.clickId !== undefined) return;
+  if (e.key !== "picked" || e.longDown === true || e.rightDown === true || e.clickId !== undefined || e.drifted) return;
   const press = ++takePress;
   const { key: playerKey } = w.player;
   if (w.client === true || w.player.exists() === false) return;
@@ -1370,6 +1370,9 @@ export function pause({ api, w }: JshCli.RunArg) {
  * pick meta.{nav,do}
  *
  * pick --long
+ * # the pointer may drift, e.g. a long press whilst dragging the camera
+ * pick --long --drift meta.npc as:meta | aim $( playerKey )
+ * pick --drift
  * ```
  *
  * Priority:
@@ -1389,6 +1392,7 @@ export async function* pick(ct: JshCli.RunArg) {
     "--long": "long", // long press only
     "--any": "any", // left or right permitted
     "--fifo": "fifo", // default lifo: new picks take priority over old ones
+    "--drift": "drift", // the pointer may drift between down and up, e.g. dragging the camera
   });
   const operands = ct.api.getJsOperands(args, opts);
 
@@ -1479,7 +1483,8 @@ export async function* pick(ct: JshCli.RunArg) {
       if (
         (opts.left === true && output.rightDown === true) ||
         (opts.right === true && output.rightDown === false) ||
-        opts.long !== output.longDown
+        opts.long !== output.longDown ||
+        (output.drifted === true && opts.drift !== true)
       ) {
         continue;
       }

@@ -366,6 +366,8 @@ declare namespace JshCli {
     rightDown: boolean;
     /** Was shift key being pressed?  */
     shiftKey: boolean;
+    /** The pointer drifted between down and up, e.g. dragging the camera: only `pick --drift` takes it */
+    drifted?: boolean;
   } & ({ x: number; y: number; z: number } & Pick<import("three").Intersection, "distance" | "faceIndex" | "normal"> & {
       point: import("three").Vector3Tuple;
     });

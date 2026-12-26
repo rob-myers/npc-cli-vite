@@ -56,7 +56,7 @@ pred.setHandler(function onWorldEvent(e, w) {
   const p = pred.get();
   switch (e.key) {
     case "picked":
-      if (w.helper.isNpcPickEvent(e) === false || isReading(w) === true) break;
+      if (w.helper.isNpcPickEvent(e) === false || e.drifted === true || isReading(w) === true) break;
       if (e.longDown === true) {
         makeLastPicked(w, e.meta.npcKey); // their menu opens too
       } else if (e.rightDown === false) {
