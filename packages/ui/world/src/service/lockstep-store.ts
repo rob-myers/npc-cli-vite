@@ -345,7 +345,8 @@ export type LockstepRecording = {
   infiniteAmmo?: boolean;
   npcKeys: string[];
   /** Each move asked for, after how many steps */
-  moves: { step: number; opts: JshCli.MoveOpts }[];
+  /** `late`: asked whilst paused, so it set off after that step's actions */
+  moves: { step: number; opts: JshCli.MoveOpts; late?: true }[];
   /** Each of the player's actions, after how many steps */
   /** Each action asked for, by whom (`null`: no one, e.g. a game master's door), after how many steps */
   acts: { step: number; npcKey: null | string; action: JshCli.NpcAction }[];

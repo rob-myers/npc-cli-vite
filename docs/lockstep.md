@@ -70,7 +70,11 @@ A behaviour looking every so often waits whilst no one walks, and looks as the f
 
 ## Recording
 
-`lockstep rec` first keeps the stage (`w.e.mapState()`): the map's saved state, as `w.e.persistNpcs` and `persistDecor` write it, and what its npcs carry. It applies it at once, so its npcs are made afresh as a replay makes them: else what they were doing lingers, e.g. a head turn, or a gun arm's poll time. Then it restarts everyone where they stand (see below). A move asked meanwhile, e.g. a click whilst paused, is deferred, then asked as recording begins, at step 0 (`deferInput`). Else the restart's second pass would end it. Then it keeps, per step:
+`lockstep rec` first keeps the stage (`w.e.mapState()`): the map's saved state, as `w.e.persistNpcs` and `persistDecor` write it, and what its npcs carry. It applies it at once, so its npcs are made afresh as a replay makes them: else what they were doing lingers, e.g. a head turn, or a gun arm's poll time. Then it restarts everyone where they stand (see below). A move or action asked meanwhile is deferred, then asked as recording begins, at step 0 (`deferInput`). Else the restart's second pass would end it.
+
+**Whilst the World is paused**, `rec` records at once, skipping the `0.5`s for pushes to play out. It refuses, saying why, if anyone is moving, turning, fading or touching another, or a door is moving (`unsettled`). An action asked whilst paused is recorded and shows at once. A move is recorded at once, and sets off on unpausing, after those actions (`late`). A redraw whilst paused is no step, and moves no one in the crowd.
+
+It keeps, per step:
 
 - each npc's position, facing, velocity and desired velocity;
 - each move asked for between steps, and after which step. A move asked for outside a tick (`w.ticking`) is input: from jsh, a click or a key. Moves the World asks for within a tick are its own, and happen again by themselves;
@@ -123,6 +127,7 @@ One format everywhere: a gzipped buffer holding a u32 header length, the JSON he
 
 ## Not covered yet
 
+- **An action asked in a pause mid-walk**, e.g. lowering the gun: its redraw is an extra tick of their body, so a replay's facing may differ from there. One asked whilst all are still, e.g. as a paused recording starts, replays exactly.
 - **`Math.random()` elsewhere**, e.g. a death's fall, and anything not yet drawing from `w.gameTime.random()`.
 - **Behaviours other than sidestep and separate**, e.g. `act patrol`, until their moves are marked `auto`.
 - **Seated npcs** are staged seated, but not respawned or compared.

@@ -131,6 +131,8 @@ export const lockstepApi = {
  * then keeps each step's state, the moves asked for and the player's actions. `as` saves it by name too, once stopped
  */
 async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording_["as"]) {
+  const busy = w.disabled === true ? unsettled(w) : [];
+  if (busy.length > 0) throw Error(`lockstep record: unpause first, not settled: ${busy.join(", ")}`);
   if (w.gameTime.step === null) {
     w.gameTime.setStep(1 / defaultHz);
     w.hud?.update();
@@ -142,7 +144,7 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
     Object.values(w.door.byKey).map((d) => [d.gdKey, w.door.openRatioArray[d.instanceId]]),
   );
   const stage = w.e.mapState();
-  /** Asks the moves made whilst they are put at their start, e.g. clicks whilst paused, which its second pass would end */
+  /** Asks what was asked whilst they are put at their start, which would undo it */
   const askDeferred = deferInput(w);
   try {
     // made afresh from the stage, as a replay makes them: else what they were doing lingers, e.g. a head turn
@@ -150,7 +152,8 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
     const start = Object.values(w.n)
       .filter((n) => n.agent !== null)
       .map((n) => ({ npcKey: n.key, x: n.position.x, y: n.position.z, angle: n.rotation.y }));
-    if ((await restart(w, { start, doors }, killed)) === false) return null; // killed
+    // paused, no game time passes for pushes to play out, so it records at once
+    if ((await restart(w, { start, doors }, killed, w.disabled === false)) === false) return null; // killed
     if (w.gameTime.step === null) throw Error("lockstep record: switched off whilst starting");
 
     const rec: Recording = {
@@ -162,9 +165,18 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
     };
     w.gameTime.resetStalls();
     recorded = rec;
+    /** Whilst paused, recorded moves set off on unpausing, as a replay asks them: a redraw would start them early */
+    let unpaused: null | PromiseWithResolvers<void> = null;
+    const release = () => {
+      unpaused?.resolve();
+      unpaused = null;
+    };
+    const pauses = w.events.subscribe({ next: (e) => e.key === "enabled" && release() });
     const input = gateInput(w, (opts) => {
-      if (rec.npcKeys.includes(opts.npcKey)) rec.moves.push({ step: rec.steps.length, opts: copyOf(opts) });
-      return true;
+      if (rec.npcKeys.includes(opts.npcKey) === false) return true;
+      const move = { step: rec.steps.length, opts: copyOf(opts) };
+      rec.moves.push(w.disabled === true ? { ...move, late: true } : move);
+      return w.disabled === true ? (unpaused ??= Promise.withResolvers<void>()).promise : true;
     });
     let lastSample = "";
     // input acts on a recorded npc, or on the World by no one: none a tick or a behaviour asks (`auto`)
@@ -179,13 +191,18 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
       lastSample = json;
       return live;
     };
-    w.e.addKeyedTick(lockstepKey, () => rec.steps.push(lockstepStepOf(stateOf(w, rec.npcKeys))));
+    w.e.addKeyedTick(lockstepKey, () => {
+      if (w.ticking === false) return; // a redraw whilst paused is no step
+      rec.steps.push(lockstepStepOf(stateOf(w, rec.npcKeys)));
+    });
     recording = {
       rec,
       as,
       w,
       stop() {
         input.unwrap();
+        pauses.unsubscribe();
+        release();
         w.e.keyedTick.delete(lockstepKey);
         [w.e.actHook, w.player.inputHook] = [null, null];
       },
@@ -195,6 +212,23 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
   }
   const named = as === null ? "" : `, to save as ${as.name}`;
   return `lockstep recording ${recorded?.npcKeys.length ?? 0} npcs${named}, until lockstep stop or play`;
+}
+
+/** What is mid-way, so a recording begun whilst paused would not replay the same */
+function unsettled(w: JshCli.WorldState) {
+  const out: string[] = [];
+  for (const npc of Object.values(w.n)) {
+    const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
+    const touched = w.npc.near
+      .beside(npc.key, 2 * npc.agentRadius)
+      .find((x) => npc.distanceTo(x.npc.point) < npc.agentRadius + x.npc.agentRadius);
+    if (npc.isMoving() || Math.hypot(vx, vz) > stillSpeed) out.push(`${npc.key} moving`);
+    else if (npc.isLooking()) out.push(`${npc.key} turning`);
+    else if (npc.isFading()) out.push(`${npc.key} fading`);
+    else if (touched !== undefined) out.push(`${npc.key} touching ${touched.npc.key}`);
+  }
+  if (w.door.animTargets.size > 0) out.push("a door moving");
+  return out;
 }
 
 /** Ends a recording, trims and saves it, saying what it kept, else `null` */
@@ -336,10 +370,12 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
   const ask = (step: number) => {
     const ours = s.takenOver === null;
     for (const sample of due.samples.get(step) ?? []) s.sample = sample.sample;
-    for (const { opts } of due.moves.get(step) ?? [])
-      if (ours || opts.npcKey !== playerKey) void input.move(copyOf(opts)).catch(() => {});
+    const moves = (due.moves.get(step) ?? []).filter(({ opts }) => ours || opts.npcKey !== playerKey);
+    const move = ({ opts }: (typeof moves)[number]) => void input.move(copyOf(opts)).catch(() => {});
+    moves.filter((m) => m.late !== true).forEach(move);
     for (const { npcKey, action } of due.acts.get(step) ?? [])
       if (ours || npcKey !== playerKey) w.e.applyAct(npcKey, structuredClone(action));
+    moves.filter((m) => m.late === true).forEach(move);
   };
   try {
     const restarted = await restart(w, rec, killed);
@@ -348,8 +384,9 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
     w.gameTime.resetStalls();
     ask(0);
     w.e.addKeyedTick(lockstepKey, () => {
-      s.steps++;
       if (w.gameTime.step === null) return finished.resolve(); // switched off, e.g. by its hud-toast
+      if (w.ticking === false) return; // a redraw whilst paused is no step
+      s.steps++;
       // the first, played on to the end. Once handed over, the player's own is theirs
       s.diff ??= divergenceOf(rec, s.steps, stateOf(w, rec.npcKeys), s.takenOver === null ? -1 : playerIndex);
       const step = s.steps;
@@ -482,8 +519,8 @@ function orphans(w: JshCli.WorldState) {
 const isInput = (w: JshCli.WorldState, action: JshCli.NpcAction) => w.ticking === false && action.auto !== true;
 
 /**
- * Defers each input move, asked outside a tick and not by a behaviour (`auto`).
- * Returns what asks them, through `w.e.move` as it then is
+ * Defers each input move and action, asked outside a tick and not by a behaviour (`auto`).
+ * Returns what asks them, through `w.e.move` and `w.e.act` as they then are
  */
 function deferInput(w: JshCli.WorldState) {
   const move = baseMove(w);
@@ -493,8 +530,15 @@ function deferInput(w: JshCli.WorldState) {
       ? move(opts)
       : new Promise<void>((resolve, reject) => void deferred.push(() => void w.e.move(opts).then(resolve, reject)));
   w.e.move = Object.assign(wrapped, { base: move });
+  const actHook: JshCli.WorldState["e"]["actHook"] = (npcKey, action) => {
+    if (isInput(w, action) === false) return true;
+    deferred.push(() => void w.e.act(npcKey, action));
+    return false;
+  };
+  w.e.actHook = actHook;
   return () => {
     if (w.e.move === wrapped) w.e.move = move;
+    if (w.e.actHook === actHook) w.e.actHook = null;
     for (const ask of deferred.splice(0)) ask();
   };
 }
@@ -504,13 +548,13 @@ const baseMove = (w: JshCli.WorldState): JshCli.WorldState["e"]["move"] => (w.e.
 
 /**
  * Wraps `w.e.move` to pass each input move to `allow`: asked outside a tick, the outermost only, not by a behaviour (`auto`).
- * One it refuses resolves at once, unmoved. Returns the unwrapped move, for our own
+ * One it refuses resolves at once, unmoved. One given a promise sets off once that resolves.
+ * Returns the unwrapped move, for our own
  */
-function gateInput(w: JshCli.WorldState, allow: (opts: JshCli.MoveOpts) => boolean) {
+function gateInput(w: JshCli.WorldState, allow: (opts: JshCli.MoveOpts) => boolean | Promise<void>) {
   const move = baseMove(w);
   let depth = 0;
-  const wrapped: Wrapped = (opts) => {
-    if (depth === 0 && w.ticking === false && opts.auto !== true && allow(opts) === false) return Promise.resolve();
+  const run: Wrapped = (opts) => {
     depth++;
     try {
       return move(opts);
@@ -518,29 +562,35 @@ function gateInput(w: JshCli.WorldState, allow: (opts: JshCli.MoveOpts) => boole
       depth--;
     }
   };
+  const wrapped: Wrapped = (opts) => {
+    const allowed = depth > 0 || w.ticking === true || opts.auto === true || allow(opts);
+    if (allowed === false) return Promise.resolve();
+    return allowed === true ? run(opts) : allowed.then(() => run(opts));
+  };
   w.e.move = Object.assign(wrapped, { base: move });
   return { move, unwrap: () => (w.e.move = move) };
 }
 
 /**
  * Puts everyone at their start, settled, and starts random numbers afresh: `false` if killed meanwhile.
- * Respawned one by one, they may push each other, so once that plays out they are respawned again in place
+ * Respawned one by one, they may push each other, so if `settle` that plays out, then they are respawned again in place
  */
 async function restart(
   w: JshCli.WorldState,
   { start, doors }: Pick<Recording, "start" | "doors">,
   killed: Promise<void>,
+  settle = true,
 ) {
   let stopped = false;
   void killed.then(() => (stopped = true));
-  for (const settle of [true, false]) {
+  for (const settling of settle ? [true, false] : [false]) {
     for (const { npcKey } of start) w.n[npcKey]?.rejectAll(new Error("lockstep"));
     for (const { npcKey, x, y, angle } of start) {
       await Promise.race([w.npc.spawn({ npcKey, at: { x, y }, angle }), killed]);
       if (stopped) return false;
     }
     w.door.setRatios(doors);
-    if (settle) await Promise.race([w.e.wait(settleSecs), killed]);
+    if (settling) await Promise.race([w.e.wait(settleSecs), killed]);
     if (stopped) return false;
   }
   // as if long stood, as idle npcs mostly are: no behaviour waits out their settling, so idle steps can be trimmed
@@ -663,6 +713,8 @@ const defaultHz = 64;
 const leadSecs = 0.25;
 /** How long ago a restart has each have stopped, in game seconds: longer than any settling, e.g. sidestep's 3s */
 const stoodSecs = 10;
+/** Slower than this, in m/s, an npc is still */
+const stillSpeed = 0.05;
 /** Kept after the last change */
 const tailSecs = 0.5;
 

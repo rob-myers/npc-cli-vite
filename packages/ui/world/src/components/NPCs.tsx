@@ -408,7 +408,9 @@ export default function NPCs() {
         return new Promise<void>((resolve) => state.tickResolvers.push(resolve));
       },
       onTick(delta) {
-        if (w.client === false) crowdApi.update(state.crowd, w.nav.navMesh, delta);
+        // in lockstep, a redraw whilst paused moves no one: the crowd parts those touching whatever `delta` is
+        const redraw = w.gameTime.step !== null && w.disabled === true;
+        if (w.client === false && redraw === false) crowdApi.update(state.crowd, w.nav.navMesh, delta);
         const { positions } = state.physics;
         const worldSeconds = w.gameTime.now();
         state.gameSecsNode.value = worldSeconds;
