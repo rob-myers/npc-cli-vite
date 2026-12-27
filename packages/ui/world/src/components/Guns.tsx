@@ -219,7 +219,7 @@ export default function Guns() {
         if (w.npc.npcToDoable[npcKey] != null && anim?.posture === "stand") return; // sat or lain alone
         if (w.e.gunOf(npcKey) === undefined) return; // nor without one
         if (w.shields?.isDead(npcKey) === true) {
-          if (npcKey === w.player.key) w.hud?.say("phaser deactivated");
+          if (npcKey === w.player.key) w.hud?.say("weapon deactivated");
           return;
         }
         if (anim?.hurt != null) return; // nor in pain, or pacified
@@ -1027,7 +1027,7 @@ export default function Guns() {
           gunKinds.indexOf(look.kind),
           item?.scope === true ? 1 : 0,
         );
-        const sign = (item?.dead?.length ?? 0) > 0 ? -1 : 1; // negative: dead, see `gunNodes`
+        const sign = w.shields?.isDead(npc.key) === true ? -1 : 1; // negative: dead, see `gunNodes`
         put(gun.gunData, i, tmpAt.x, tmpAt.y, tmpAt.z, tmpScale.x * present * sign);
         const flip = arm.armed === tmpQuat.w > 0 ? 1 : -1; // so `w > 0` says armed, see `gunNodes`
         put(gun.quatData, i, tmpQuat.x * flip, tmpQuat.y * flip, tmpQuat.z * flip, tmpQuat.w * flip);
@@ -1898,7 +1898,7 @@ export default function Guns() {
         const freqs = w.shields?.freqsOf(npc.key);
         const shielded =
           freqs !== undefined && armEnds(npc, arm).some(({ from, to }) => w.shields.reaches(from, to, freqs));
-        if (shielded && arm.shielded === false && npc.key === w.player.key) w.hud?.say("phaser suppressed");
+        if (shielded && npc.key === w.player.key) w.hud?.say("weapon suppressed"); // each poll, so it stays whilst so
         arm.shielded = shielded;
         arm.npcPolledSecs = secs - w.gameTime.random() * pollSecs * 0.5; // jittered, so the armed do not all poll on one frame
       },

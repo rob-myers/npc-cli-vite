@@ -3,7 +3,8 @@ import { geomService } from "@npc-cli/util/geom-service";
 import { warn } from "@npc-cli/util/legacy/generic";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
-import { wallHeight } from "../const.env";
+import { gunConfig, wallHeight } from "../const.env";
+import { isGunKind } from "../service/gun-model";
 import { alwaysShownSlot, slotOf } from "../service/room-slots";
 import {
   addedBlending,
@@ -134,7 +135,10 @@ export default function Shields() {
         return state.gunOf(npcKey)?.meta?.freqs ?? noFreqs;
       },
       isDead(npcKey) {
-        return (state.gunOf(npcKey)?.meta?.dead?.length ?? 0) > 0;
+        return state.deadTo(state.gunOf(npcKey)).length > 0;
+      },
+      deadTo(gun) {
+        return isEnergyGun(gun) ? (gun?.meta?.dead ?? noFreqs) : noFreqs;
       },
       tune(npcKey, freqs) {
         const meta = state.gunOf(npcKey)?.meta;
@@ -152,15 +156,16 @@ export default function Shields() {
         meta.dead = dead;
         const now = dead.length > 0;
         if (now === true) w.guns?.disarm(npcKey);
-        if (now !== was && npcKey === w.player.key) w.hud?.say(now ? "phaser deactivated" : "phaser reactivated");
+        if (now !== was && npcKey === w.player.key) w.hud?.say(now ? "weapon deactivated" : "weapon reactivated");
         w.e.onCarriedChange(npcKey);
         w.r3f?.invalidate();
       },
       onCross(npcKey, seg) {
-        const meta = state.gunOf(npcKey)?.meta;
+        const gun = state.gunOf(npcKey);
+        const meta = gun?.meta;
         if (seg.on === false || passes(meta?.freqs, seg)) return;
         w.guns?.disarm(npcKey); // none is carried through raised
-        if (meta === undefined || seg.freq === null) return;
+        if (meta === undefined || seg.freq === null || isEnergyGun(gun) === false) return;
         const { freq } = seg;
         const dead: number[] = meta.dead ?? [];
         state.setDead(npcKey, meta, dead.includes(freq) ? dead.filter((f) => f !== freq) : [...dead, freq]);
@@ -291,7 +296,13 @@ const noFreqs: readonly number[] = [];
 const offOf = (seg: Seg, { position: { x, z } }: { position: THREE.Vector3 }) =>
   (x - seg.a.x) * seg.front.x + (z - seg.a.y) * seg.front.y;
 
-/** Whether a phaser knowing `freqs` is let through: never, by a shield of no frequency */
+/** Whether a shield may deactivate `gun`: one fed by cells, e.g. a phaser. Any other is only suppressed within one */
+const isEnergyGun = (gun: undefined | Geomorph.DecorDef) => {
+  const kind = gun?.meta?.item;
+  return isGunKind(kind) && gunConfig[kind].ammo === "cell";
+};
+
+/** Whether a gun knowing `freqs` is let through: never, by a shield of no frequency */
 const passes = (freqs: undefined | readonly number[], seg: Seg) =>
   seg.freq !== null && (freqs ?? noFreqs).includes(seg.freq);
 
@@ -381,12 +392,14 @@ export type State = ShieldResources & {
   /** The gun they carry, whose `meta` has the `freqs` it knows and those it went `dead` to */
   gunOf(npcKey: string): undefined | Geomorph.DecorDef;
   freqsOf(npcKey: string): readonly number[];
-  /** Whether their phaser cannot be raised */
+  /** Whether their gun is deactivated, so cannot be raised */
   isDead(npcKey: string): boolean;
+  /** The frequencies `gun` is deactivated by: none unless an energy gun */
+  deadTo(gun: undefined | Geomorph.DecorDef): readonly number[];
   /** Sets the frequencies their phaser knows, which revives it of those */
   tune(npcKey: string, freqs: number[]): void;
   setDead(npcKey: string, meta: Meta, dead: number[]): void;
-  /** They crossed a shield, which kills their phaser or revives it */
+  /** They crossed a shield, which lowers their gun, and kills or revives an energy gun */
   onCross(npcKey: string, seg: Seg): void;
   /** Reads the shields off the decor, and writes them all */
   sync(): void;
