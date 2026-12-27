@@ -146,8 +146,11 @@ Each starts from `sit`'s first frame. The World glides them off the seat as each
 
 ## Robots
 
-A robot's death and get-up, each mirrored at load. Their keys are linear, so the joints read as locked.
+A robot's own idle and gaits, then its death and get-up, each of those mirrored at load. Their keys are linear, so the joints read as locked.
 
+- `bot_breathe`, `bot_walk`, `bot_run`: worn by `clips=bot` in a robot skin's meta. Not `clips=robot`, which would also swap in `robot_die_back` and the rest, which the World picks itself (`deathConfig.robotDie`).
+  - `bot_breathe`: 5s, still, with no breath. The head snaps to either side and nods, the torso following a beat later, and the right forearm flexes once.
+  - `bot_walk`, `bot_run`: the legs and root of `walk` and `run`, key for key, so `gaitStride` holds: copy them again after editing those. The elbows are locked, the arms swing like pistons, pausing at each end, and the chest jolts at each footfall.
 - `robot_die_back`, `robot_die_forward`: 1.625s from `breathe`'s first frame to `die_back`'s or `die_forward`'s last. A jolt, the joints locking with a tremble, then a stiff topple pivoting at the heels (forward, after one stiff step), a clank with a rebound, one twitch, and slack.
 - `robot_sit_die_back` (0.83s), `robot_sit_die_forward` (1.375s), `robot_sit_die_side` (1.2s): the seated topples, stiff, from `sit`'s first frame to the landing of `die_back`, `die_forward` or `die_side`.
 - `robot_sit_pacified`: 3s, held: a robot dead in its seat with no room to topple.
