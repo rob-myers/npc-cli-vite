@@ -282,6 +282,8 @@ turn eases too (`headTurn`), so it glides.
 - Whilst an arm aims, the torso keeps still, so it never turns into the gun. Past `aimTorsoFrom` (45°) to their left
   it turns with the gun instead, so the right arm never crosses their chest. The head turns on top of it, but no more
   than 90° on the neck.
+- With both hands on the gun, the torso turns right to keep it `gripTorsoFrom` (35°) to its left, by 120° at most. Else the
+  left hand falls short, its arm crossing the right.
 
 **Lain** (`lieAim` in `const.npc`, radians off their facing, which is towards their feet):
 

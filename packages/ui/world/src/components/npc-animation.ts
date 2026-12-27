@@ -226,9 +226,19 @@ export class NpcAnimation {
   /**
    * A turn towards a point whilst sat, radians off their facing: eased to `target`, over stomach, chest and head.
    * `want` is the turn asked for, unclamped, and `aim` the phaser's — see `tickTurnAim`. `head`: stood, the head's alone.
-   * `held` is the torso's share for a hand at their head, eased — see `tickTurn`
+   * `held` is the torso's share for a hand at their head, eased — see `tickTurn`. `grip`: both hands on a gun, eased
    */
-  turn = { target: 0, value: 0, bones: [] as UpperBone[], written: false, want: 0, aim: 0, head: false, held: 0 };
+  turn = {
+    target: 0,
+    value: 0,
+    bones: [] as UpperBone[],
+    written: false,
+    want: 0,
+    aim: 0,
+    head: false,
+    held: 0,
+    grip: 0,
+  };
   /** Stood still, how far the hips and legs take an upper clip's torso turn: `value` radians, eased — see `tickBlade` */
   blade = { value: 0, root: null as null | UpperBone, stomach: null as null | UpperBone };
   /** Moving whilst steadying a gun, the stomach turns back the gait's turn of the chest by `weight` — see `tickSquare` */
@@ -2188,8 +2198,13 @@ export class NpcAnimation {
     this.tickTurnAim(delta);
     /** How far an arm aims them: the torso then turns with the gun, not with their look */
     const aiming = this.posture === "sit" && this.upper.aim !== null ? this.upper.eased : 0;
-    /** Radians the torso turns with the gun past `aimTorsoFrom` to their left */
-    const torsoAim = aiming * Math.max(0, turn.aim - sitTurn.aimTorsoFrom);
+    const gripping = this.support.on === true && this.posture === "sit";
+    turn.grip = THREE.MathUtils.clamp(turn.grip + (gripping ? delta : -delta) / supportConfig.secs, 0, 1);
+    /** Radians the torso turns right for both hands on the gun */
+    const torsoGrip = THREE.MathUtils.clamp(turn.aim - sitTurn.gripTorsoFrom, sitTurn.aimFrom, 0);
+    /** Radians the torso turns with the gun, past `aimTorsoFrom` to their left or gripped */
+    const torsoAim =
+      aiming * (Math.max(0, turn.aim - sitTurn.aimTorsoFrom) + THREE.MathUtils.smoothstep(turn.grip, 0, 1) * torsoGrip);
     if (turn.target === 0 && turn.value === 0 && torsoAim === 0) return void (turn.held = 0); // nearly everyone, nearly always
     const ease = 1 - Math.exp(-sitTurn.rate * delta);
     turn.value += (turn.target - turn.value) * ease;

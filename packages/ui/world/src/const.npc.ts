@@ -623,6 +623,8 @@ export const sitTurn = {
   aimTo: (2 * Math.PI) / 3,
   /** Past this to their left, the torso turns with the gun: the arm aiming, their right, would cross their chest */
   aimTorsoFrom: Math.PI / 4,
+  /** Both hands on the gun, the torso turns to keep it this far to its left: else the left arm falls short, crossing the right */
+  gripTorsoFrom: (35 * Math.PI) / 180,
   body: 0.25,
   /** The most the neck turns towards a hand at their head, e.g. psi: past it the arm would cross the head, so the torso turns */
   heldNeckRad: Math.PI / 6,
