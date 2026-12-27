@@ -142,7 +142,7 @@ export const npcConfig = {
     stuckDuration: 0.8,
     /** How long two idle npcs overlap before one steps off */
     overlapDuration: 0.5,
-    /** Minimum look duration before teleporting onto a nearby doable */
+    /** Minimum duration of a look at a door they may not pass */
     look: 0.5,
     /** A wall's draw-in of the right arm holds at least this, else taps at a wall shake it in and out */
     armInHold: 0.5,

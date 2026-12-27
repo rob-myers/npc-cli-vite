@@ -456,7 +456,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         npc.anim.moving = false;
         if (doResult.type === "use-current") return void (await w.npc.spawn({ npcKey: npc.key, at: dst })); // respawn
 
-        const { dist, time } = w.npc.config;
+        const { dist } = w.npc.config;
         const grKey = helper.maybeGmRoomId(doResult.meta)?.grKey;
         const inRoom = grKey !== undefined && w.npc.npcToRoom.get(npc.key)?.grKey === grKey;
         const room = inRoom ? w.gmRoomGraph.getNode(grKey) : null;
@@ -499,11 +499,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (refused) throw state.roomFull(npc);
         w.events.next({ key: "npc-pre-do", npcKey: npc.key });
 
-        if (w.npc.npcToDoable[npc.key] === null && npc.distanceTo(dst) < dist.doableLook) {
-          // look when standing nearby
-          // else an npc interrupted mid-move keeps its momentum and slides through the look
+        if (w.npc.npcToDoable[npc.key] == null) {
+          // interrupted mid-move, they would slide or walk on the spot through the fade
           w.npc.clearMomentum(npc);
-          await npc.look({ at: dst, minMs: time.look * 1000 });
+          npc.anim.startIdle({ force: true });
         }
         await npc.fadeSpawn({ at: dst });
       },
@@ -1806,26 +1805,22 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           const at = state.closestExitFrom(grKey, npc, npc.point);
           if (at === null) throw state.roomFull(npc);
           // a target just outside is faded onto at once rather than walked back to
-          const ahead = { x: 2 * toward.x - npc.point.x, y: 2 * toward.y - npc.point.y };
           if (
             w.findRoomContaining(toward)?.grKey !== grKey &&
             Math.hypot(toward.x - at.x, toward.y - at.y) < 2 * doorConfig.doorwayOut
           ) {
             // one in its doorway, just past it: a door's area is refused to walkers whilst the room is full
-            await npc.fadeSpawn({ at: w.npc.inDoorArea(toward) ? at : toward, facing: ahead });
+            await npc.fadeSpawn({ at: w.npc.inDoorArea(toward) ? at : toward, facingTarget: true });
             return true;
           }
-          return void (await npc.fadeSpawn({ at, facing: toward }));
+          return void (await npc.fadeSpawn({ at, facingTarget: true }));
         }
         if (npc.agentId !== null) return void w.npc.setNpcDo(npc.key, null); // on the navmesh already: they walk off
         const beside =
           (await state.besideDoable(npc.point, toward, grKey, w.npc.npcToDoable[npc.key], bodyOf(npc), npc.key)) ??
           (grKey === undefined ? null : state.closestExitFrom(grKey, npc)); // nowhere in the room: out of its door
         if (beside === null) throw Error("not navigable");
-        const front = state.frontOf(w.npc.npcToDoable[npc.key]);
-        /** Straight out of a front-only doable's front */
-        const facing = front === null ? toward : { x: beside.x + front.x, y: beside.y + front.y };
-        await npc.fadeSpawn({ at: beside, facing });
+        await npc.fadeSpawn({ at: beside, facingTarget: true });
       },
       strandNpc(npc) {
         // nowhere to stand, and no "map-settled" follows an edit to put the player back
@@ -2471,7 +2466,7 @@ export type State = {
   clearOverlap(npcKey: string, otherKey: string): void;
   /**
    * Takes `npc` off their doable: out of a full room's door, else let go on the navmesh, else faded beside it on the way
-   * to `toward` (straight out of its front, if `meta.front-only`). True if faded there, or just past its doorway: no walk follows
+   * to `toward`, facing the way they went. True if faded there, or just past its doorway: no walk follows
    */
   stepOff(npc: Npc, toward: Geom.VectJson): Promise<void | true>;
   /** Walks them to `groundPoint`, else as near a locked door in the way as they can. Interruptible by the next move */
