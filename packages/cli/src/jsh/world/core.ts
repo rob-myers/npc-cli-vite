@@ -650,8 +650,8 @@ function carries(w: JshCli.WorldState, npcKey: string, name: string) {
 
 /**
  * Given an npc, what they carry: items, door keys, spare ammo, and their gun's look, rounds, laser and frequencies.
- * Bare, what the player's presses do: an item is walked to and taken, whilst their phaser is out an npc
- * is its target, and whilst psi is raised an npc's thought is read. Idempotent, as `predicates` — see `docs/inventory.md`
+ * Bare, what the player's presses do: an item is walked to and taken, a gun only if beside them. Whilst their phaser
+ * is out an npc is its target, and whilst psi is raised an npc's thought is read. Idempotent — see `docs/inventory.md`
  * ```sh
  * inventory kate
  * inventory
@@ -731,8 +731,21 @@ function onInventoryEvent(e: JshCli.Event, w: JshCli.WorldState) {
 
 async function takeOnPress(w: JshCli.WorldState, npcKey: string, decorKey: string, press: number) {
   await null; // out of the dispatch: a move pushes events
+  if (isGunKind(w.decor.byKey[decorKey]?.meta.item)) {
+    if (isBesideGun(w, npcKey, decorKey)) w.e.takeItem(npcKey, decorKey);
+    else w.hud?.say("too far away");
+    return;
+  }
   const why = await walkUpAndTake(w, npcKey, decorKey, new Task(), () => press === takePress);
   if (why === "nowhere to reach it from") w.n[npcKey]?.anim.shakeHead(); // e.g. far up a bed
+}
+
+/** Whether they touch the collider of a gun on the floor. One on a table has none, so within their reach */
+function isBesideGun(w: JshCli.WorldState, npcKey: string, decorKey: string) {
+  const npc = w.npc.get(npcKey);
+  if (w.decor.itemBodies.has(decorKey)) return npc.anim.overBody.items.has(decorKey);
+  const { bounds, meta } = w.decor.byKey[decorKey];
+  return npc.distanceTo(bounds.center) <= takeReach(w, npcKey, meta.y ?? 0) + takeSlack;
 }
 
 /** They walk up to an item on the map and start taking it: why not, else `null`. `still` false gives up */

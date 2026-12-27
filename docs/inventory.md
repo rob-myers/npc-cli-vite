@@ -75,7 +75,8 @@ Rules:
   buttons in an npc's debug bubble, lit whilst they have it.
 - `takeItem(npcKey, decorKey)` takes a runtime decor off the map: one in their own room only, never through a
   wall. With no room for it the bar says "inventory full" (`w.hud.say`), and a click does not walk them over.
-- A click on an item in reach (`takeReach`, plus `takeSlack`) and in their room takes it where they stand
+- A click on a gun takes it only if they stand beside it (`isBesideGun` in `core.ts`), never walking them over: see [The `inventory` command](#the-inventory-command).
+- A click on any other item in reach (`takeReach`, plus `takeSlack`) and in their room takes it where they stand
   (`takeOnPress` in `core.ts`). Else they walk to the nearest floor of its room in reach (`findTakeSpot`), which may
   be across a table.
 
@@ -233,7 +234,10 @@ Holding, raising and aiming it, crouching, what draws it in, and shooting are in
 
 `inventory` decides what a short press does. It is in the default profile, and `inventory off` stops it.
 
-- **On an item**, the player walks up to it, stopping `standOff` short, or as near as the navmesh allows, e.g.
+- **On a gun**, the player takes it only if beside it, else the bar says "too far away". On the floor, they must touch
+  its collider (`npc.anim.overBody.items`), which reaches `corpseConfig.itemMargin` past it. On a table it has none, so
+  it must be within `inventoryConfig.reach`. jsh `take item:smg-1 kate` still walks up to one.
+- **On any other item**, the player walks up to it, stopping `standOff` short, or as near as the navmesh allows, e.g.
   beside its table. They take it if then within `inventoryConfig.reach`: tight for one on the floor, looser for one
   whose top (`y3d`) is higher. Sat or lain in reach, they take it from there. A newer press abandons it.
 - **On the player's own right arm**, a raised phaser is lowered, its target forgotten. A press elsewhere on them does
