@@ -4110,7 +4110,7 @@
         "obstacle": true,
         "toilet": true,
         "inset": 0.05,
-        "nav-outset": 6,
+        "nav-outset": 8,
         "symKey": "extra--002--fresher",
         "origObstacleId": 0,
         "decorIds": [22]
@@ -4783,7 +4783,7 @@
         "obstacle": true,
         "toilet": true,
         "inset": 0.05,
-        "nav-outset": 6,
+        "nav-outset": 8,
         "symKey": "extra--002--fresher",
         "origObstacleId": 0,
         "decorIds": [58]
@@ -6087,7 +6087,7 @@
         "obstacle": true,
         "toilet": true,
         "inset": 0.05,
-        "nav-outset": 6,
+        "nav-outset": 4.5,
         "symKey": "extra--002--fresher",
         "origObstacleId": 0,
         "decorIds": [109]
@@ -6127,7 +6127,7 @@
         "obstacle": true,
         "toilet": true,
         "inset": 0.05,
-        "nav-outset": 6,
+        "nav-outset": 5,
         "symKey": "extra--002--fresher",
         "origObstacleId": 0,
         "decorIds": [110]
@@ -6440,7 +6440,7 @@
         "obstacle": true,
         "toilet": true,
         "inset": 0.05,
-        "nav-outset": 6,
+        "nav-outset": 8,
         "symKey": "extra--002--fresher",
         "origObstacleId": 0,
         "decorIds": [129]

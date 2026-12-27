@@ -1417,7 +1417,7 @@
             "e": 1.1375,
             "f": 1.1125
           },
-          "meta": {"console--051": true, "y": 0.6}
+          "meta": {"console--051": true, "y": 0.6, "obs:alcove": true}
         },
         {
           "symbolKey": "extra--019--table",
@@ -11852,7 +11852,7 @@
             "e": 1.1175,
             "f": 0.3925
           },
-          "meta": {"console--051": true, "y": 0.4}
+          "meta": {"console--051": true, "y": 0.4, "obs:alcove": true}
         },
         {
           "symbolKey": "console--051",
@@ -11866,7 +11866,7 @@
             "e": 1.1175,
             "f": 1.8925
           },
-          "meta": {"console--051": true, "y": 0.4}
+          "meta": {"console--051": true, "y": 0.4, "obs:alcove": true}
         }
       ]
     },
@@ -23853,6 +23853,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [1, 0, 0, 1, 1.1375, 1.1125]
           }
@@ -32118,6 +32120,7 @@
             "nav-outset": 4.5,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 4.5},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 10.225, 7.6125]
           }
@@ -32144,6 +32147,7 @@
             "nav-outset": 5,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 5},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 11.1, 7.6125]
           }
@@ -32817,6 +32821,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [1, 0, 0, 1, 1.1375, 1.125]
           }
@@ -34540,6 +34546,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [1, 0, 0, 1, 1.2125, -0.0625]
           }
@@ -39251,6 +39258,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [0, 1, -1, 0, 12.332368, 17.665637]
           }
@@ -39319,6 +39328,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [0, 1, 1, 0, 17.6625, 17.668775]
           }
@@ -39387,6 +39398,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [0, -1, -1, 0, 12.332368, 25.884362]
           }
@@ -39455,6 +39468,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [0, -1, 1, 0, 17.6625, 25.875]
           }
@@ -41212,6 +41227,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [0, -1, -1, 0, 16.137500000000003, 21.4125]
           }
@@ -41233,6 +41250,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [0, -1, -1, 0, 14.637500000000001, 21.4125]
           }
@@ -45814,6 +45833,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [1, 0, 0, 1, 1.2125, -0.0625]
           }
@@ -46206,6 +46226,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [0, -1, 1, 0, -0.0625, 13.7875]
           }
@@ -47059,6 +47080,7 @@
             "nav-outset": 4.5,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 4.5},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 19.237499999999997, 9.125]
           }
@@ -47085,6 +47107,7 @@
             "nav-outset": 5,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 5},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 20.112499999999997, 9.125]
           }
@@ -47248,6 +47271,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [-1, 0, 0, 1, 28.7875, -0.0625]
           }
@@ -48552,6 +48576,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [1, 0, 0, 1, 1.1175, 0.3925]
           }
@@ -48568,6 +48594,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [1, 0, 0, 1, 1.1175, 1.8925]
           }
@@ -66158,6 +66186,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 10.2125, 15.0625]
           }
@@ -66296,6 +66325,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 13.2125, 15.0625]
           }
@@ -66436,6 +66466,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [-1, 0, 0, -1, 16.7875, 15.0625]
           }
@@ -66576,6 +66607,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [-1, 0, 0, -1, 19.7875, 15.0625]
           }

@@ -29,7 +29,7 @@
     },
     {
       "id": "a5b0312a-014c-4aa0-b787-cf575ee22f4a",
-      "name": "console--051 y=0.4",
+      "name": "console--051 y=0.4 obs:alcove",
       "locked": true,
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 44.7, "f": 15.7},
@@ -41,7 +41,7 @@
     },
     {
       "id": "91856f91-065f-4b59-a5f1-a4cd143ace1e",
-      "name": "console--051 y=0.4",
+      "name": "console--051 y=0.4 obs:alcove",
       "locked": true,
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 44.7, "f": 75.7},

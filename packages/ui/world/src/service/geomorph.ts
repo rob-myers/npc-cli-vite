@@ -262,7 +262,7 @@ export function createLayout(
 
     // cloning `o.meta` would include flattening bookkeeping the fields above already
     // carry, and `decorIds` below writes here — which would reach the source symbol if shared
-    const meta = deepClone(origPoly.meta);
+    const meta = Object.assign(deepClone(origPoly.meta), o.meta.obs);
     // can set heightAsDimension to be heightOffFloor
     if (o.meta["max-h"] === true) meta.h = heightOffFloor;
     if (typeof o.meta.windowId === "number") meta.windowId = o.meta.windowId;
@@ -798,6 +798,8 @@ export function instantiateFlatSymbol(
     obstacles: src.obstacles.map((poly) =>
       poly.cleanClone(mat, {
         ...obsMeta,
+        // kept apart too, for `createLayout` to give its obstacle
+        ...(Object.keys(obsMeta).length > 0 && { obs: { ...poly.meta.obs, ...obsMeta } }),
         // a plant's look, unless it has its own
         ...(typeof meta.seed === "number" && poly.meta.seed === undefined && { seed: meta.seed }),
         // aggregate height-off-floor from MapEdit symbols
