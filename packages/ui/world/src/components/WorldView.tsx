@@ -1085,12 +1085,12 @@ export function WorldView(props: React.PropsWithChildren) {
             w.menu?.update();
           }
         } else if (key === "f") {
-          // a tap toggles following, a long press tethered: see `onKeyUp`
+          // a tap toggles following, a long press follow.aim: see `onKeyUp`
           if (e.repeat === false) {
             window.clearTimeout(state.fTimer);
             state.fTimer = window.setTimeout(() => {
               state.fTimer = 0;
-              w.player?.tether();
+              w.player?.followAim();
             }, fHoldMs);
           }
         } else if (timeScaleStepByCode[e.code] !== undefined && w.client === false) {
@@ -1102,7 +1102,7 @@ export function WorldView(props: React.PropsWithChildren) {
         state.keysDown.delete(e.key.toLowerCase());
         if (e.key.toLowerCase() === "f" && state.fTimer !== 0) {
           [state.fTimer] = [0, window.clearTimeout(state.fTimer)];
-          // tethered, back to followed
+          // in follow.aim, back to followed
           if (state.follow === true && w.player?.gaze === true) w.player.toggleGaze();
           else state.setFollow(!state.follow);
         }
@@ -1430,7 +1430,7 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       setFollow(follow) {
         state.frontierHold = false; // superseded either way
-        if (follow === false && w.player?.gaze === true) w.player.toggleGaze(); // tethered is followed too
+        if (follow === false && w.player?.gaze === true) w.player.toggleGaze(); // follow.aim is followed too
         state.follow = follow; // before the look, whose goal is the follow's
         // to the player at once rather than waiting for them to move, though never in a rush
         if (follow === true) state.lookAtPlayer({ minMs: followTakeoverMs, softLanding: true });
@@ -2432,7 +2432,7 @@ const lookAtMaxMs = 2500;
 const respawnPanMinMs = 900;
 /** Metres within which a respawn, whilst unpaused, is left to the follow rather than panned to */
 const respawnPanSkipMetres = 2.5;
-/** How long `f` is held before it toggles tethered, rather than following */
+/** How long `f` is held before it toggles follow.aim, rather than following */
 const fHoldMs = 250;
 /** The least a follow switched on takes to settle onto them, and the zoom with it */
 const followTakeoverMs = 1500;

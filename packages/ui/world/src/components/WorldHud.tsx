@@ -144,9 +144,9 @@ export default function WorldHud() {
         // one hud-toast for the look and the raised phaser's aim, so its number eases from one to the other: see `watchLook`
         if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.guns?.disarm(key) });
         else if (w.player.gaze || framed) kept.push({ label: "look", title: "far look: hold q" });
-        // free, followed or tethered. Tethered, its "x" ends gaze mode alone, leaving them followed
+        // free, followed or follow.aim. In follow.aim, its "x" ends gaze mode alone, leaving them followed
         if (w.view?.follow === true && w.player.gaze)
-          kept.push({ label: "follow", title: "stop tethered", end: () => w.player.toggleGaze() });
+          kept.push({ label: "follow", title: "stop follow.aim", end: () => w.player.toggleGaze() });
         else if (w.view?.follow === true)
           kept.push({ label: "follow", title: "stop following", end: () => w.view.setFollow(false) });
         else kept.push({ label: "follow", title: "" });
@@ -278,13 +278,13 @@ export default function WorldHud() {
         const wordEl = el.querySelector("[data-follow-word]");
         return w.e.addFrameCallback(() => {
           // the view follows them, and they the pointer
-          const word = w.view.follow === false ? "free" : w.player.gaze ? "tethered" : "followed";
+          const word = w.view.follow === false ? "free" : w.player.gaze ? "follow.aim" : "followed";
           if (wordEl && wordEl.textContent !== word) wordEl.textContent = word;
           if (wordEl === null) return;
-          const tethered = word === "tethered";
-          wordEl.classList.toggle("text-sky-300", tethered);
-          wordEl.classList.toggle("italic", tethered);
-          pulse(wordEl, tethered && w.disabled === false);
+          const followAim = word === "follow.aim";
+          wordEl.classList.toggle("text-sky-300", followAim);
+          wordEl.classList.toggle("italic", followAim);
+          pulse(wordEl, followAim && w.disabled === false);
         });
       },
       watchLook(el) {
@@ -640,9 +640,9 @@ export default function WorldHud() {
   };
 
   /** A kept hud-toast: its word, then its "x" (or arrow) */
-  /** Tethered, the arrow keys' lock, shown in the follow hud-toast */
+  /** In follow.aim, the arrow keys' lock, shown in the follow hud-toast */
   const LockArrow = w.player?.gaze === true && w.player.aimLock !== null ? arrowIconOf(w.player.aimLock.codes) : null;
-  /** Tethered, whom a held aim locks on to, e.g. a piped jsh `aim`: shown in the follow hud-toast */
+  /** In follow.aim, whom a held aim locks on to, e.g. a piped jsh `aim`: shown in the follow hud-toast */
   const lockedOn = w.player?.gaze === true && w.guns?.holdsAim(w.player.key) === true;
   const keptToast = ({ label, title, end }: Kept) => (
     <motion.div
@@ -1371,7 +1371,7 @@ const noticesClass = tw(
  * A kept hud-toast. `gone`, from a frame callback, fades and shrinks its contents and collapses its width, so the others
  * slide along. Inside motion's wrapper, which owns its own opacity and scale, and would take the frame callback's ref
  */
-const followTip = "free / followed: f, tethered: hold f";
+const followTip = "free / followed: f, follow.aim: hold f";
 
 /** An arrow icon for arrow keys `codes`, two held a diagonal */
 function arrowIconOf(codes: string[]): Icon {
@@ -1394,7 +1394,7 @@ const arrowIcons: Record<string, Icon> = {
 /** Opposites cancel: the latest stands alone */
 const keyArrows: Record<string, string> = { ArrowUp: "1,0", ArrowDown: "-1,0", ArrowRight: "0,1", ArrowLeft: "0,-1" };
 
-/** Pulses `el` slowly whilst `on`, in step with any other: tethered mode */
+/** Pulses `el` slowly whilst `on`, in step with any other: follow.aim mode */
 function pulse(el: Element, on: boolean) {
   const anim = el.getAnimations().find((a) => a.id === pulseId);
   if (on === (anim !== undefined)) return;
@@ -1408,7 +1408,7 @@ function pulse(el: Element, on: boolean) {
   next.startTime = 0;
 }
 
-const pulseId = "tether-pulse";
+const pulseId = "follow-aim-pulse";
 const pulseFrames: Keyframe[] = [{ opacity: 1 }, { opacity: 0.3 }, { opacity: 1 }];
 
 const keptClass = tw(
@@ -2043,7 +2043,7 @@ export type State = {
   removeToast(key: string): void;
   /** Hud-toasts jsh added, by key: `null` hides one */
   toasts: Map<string, () => null | HudToast>;
-  /** The follow's hud-toast: "tethered" whilst gaze mode steers them to the pointer, else "followed" */
+  /** The follow's hud-toast: "follow.aim" whilst gaze mode steers them to the pointer, else "followed" */
   watchFollow(el: null | HTMLDivElement): undefined | (() => void);
   /** The one hud-toast of looking: "drawn" (or "aim") and the red dot's range whilst raised, else "focal" and the cap's reach. Its number eases between them */
   watchLook(el: null | HTMLDivElement): undefined | (() => void);

@@ -92,7 +92,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const reach = Math.hypot(applied.x - npc.position.x, applied.y - npc.position.z);
         if (applied.target === "pointer") {
           // gaze mode holds the focus near, unless a far look is on, which follows the pointer too
-          state.look.steer = tetherFocusMetres;
+          state.look.steer = followAimMetres;
           state.recastFarLook(bearing);
         } else if (state.look.far !== null) {
           state.recastFarLook(bearing); // a max look follows it instead, the focal distance kept for after
@@ -192,6 +192,12 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const come =
           -(npc.position.x - far.from.x) * Math.sin(far.angle) - (npc.position.z - far.from.z) * Math.cos(far.angle);
         return Math.max(0, far.reach - come);
+      },
+      followAim() {
+        // already in follow.aim, it stays so, unlocked
+        if (state.gaze === true) return state.unlockAim();
+        if (w.view.follow === false) w.view.setFollow(true);
+        state.flipGaze();
       },
       get() {
         return w.n?.[state.key];
@@ -324,7 +330,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
             state.act({ type: "hurry", on: true, tap: true });
           return void Object.assign(tap, { code: e.code, ms: e.timeStamp });
         }
-        // tethered, the arrow keys lock the way they face instead
+        // in follow.aim, the arrow keys lock the way they face instead
         if (lookTurnByCode[e.code] !== undefined && state.gaze === true) return state.lockAim(e.code);
         if (lookTurnByCode[e.code] !== undefined) {
           if (state.get()?.anim.crawl.pending === true) return; // crawlers ignore look keys
@@ -703,12 +709,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         w.view.update(); // and the cursor is a crosshair
         w.r3f?.invalidate();
       },
-      tether() {
-        // already tethered, it stays so, unlocked
-        if (state.gaze === true) return state.unlockAim();
-        if (w.view.follow === false) w.view.setFollow(true);
-        state.flipGaze();
-      },
       toggleStrafe() {
         state.act({ type: "strafe" });
       },
@@ -761,20 +761,20 @@ const lookFarMetres = 500;
 const fourArrows = [0, 90, 180, 270]
   .map((deg) => `<path transform="rotate(${deg} 12 12)" d="M12 9V2M10 4l2-2 2 2"/>`)
   .join("");
-/** Tethered and locked by an arrow key: four white arrows, outlined in black */
+/** In follow.aim and locked by an arrow key: four white arrows, outlined in black */
 const lockCursor = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
     `<g stroke="black" stroke-width="3">${fourArrows}</g><g stroke="white" stroke-width="1.25">${fourArrows}</g></svg>`,
 )}") 12 12, crosshair`;
-/** Tethered and locked on to an npc: tethered's crosshair, smaller, its dark lines tinted orange */
+/** In follow.aim and locked on to an npc: follow.aim's crosshair, smaller, its dark lines tinted orange */
 const lockOnCursor = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11">' +
     '<path d="M5.5 0v11M0 5.5h11" stroke="white" stroke-width="3"/>' +
     '<path d="M5.5 0v11M0 5.5h11" stroke="#9a3412" stroke-width="1"/>' +
     "</svg>",
 )}") 5 5, crosshair`;
-/** Metres ahead tethered focuses at, unless a far look is on */
-const tetherFocusMetres = 1;
+/** Metres ahead follow.aim focuses at, unless a far look is on */
+const followAimMetres = 1;
 /** Metres ahead a far look ending focuses at */
 const farEndMetres = 1.5;
 /** The furthest a far look casts */
@@ -822,7 +822,7 @@ export type State = {
   pointerPoint(): null | { x: number; z: number };
   /** The camera's ray through the pointer: `null` whilst the camera is dragged */
   pointerRay(): null | THREE.Ray;
-  /** Tethered and locked on, the aim moves onto the part under the pointer. Each tick */
+  /** In follow.aim and locked on, the aim moves onto the part under the pointer. Each tick */
   syncLockPart(): void;
   /** Sets `input` for this tick. Each tick, before `aimAtPointer` */
   syncInput(): void;
@@ -839,7 +839,7 @@ export type State = {
   ensure(): Promise<boolean>;
   /** The camera and strafing follow their npc's look, applied by `syncLooks`. Each tick, after it */
   aimAtPointer(): void;
-  /** Gaze mode: their npc looks at the pointer. Tethered, a long press of `f` toggles it */
+  /** Gaze mode: their npc looks at the pointer. In follow.aim, a long press of `f` toggles it */
   gaze: boolean;
   /** Their npc's base look yields to what they do themselves, e.g. putting a box down — see `npc-look` */
   isGazeYielding(): boolean;
@@ -875,18 +875,18 @@ export type State = {
   runTap: { code: string; ms: number; on: boolean };
   /** Ends that run once its keys are let go, or cancel out. Each tick */
   syncRun(): void;
-  /** Tethered, the way an arrow key locked them to face, overriding the pointer: `codes` the arrows */
+  /** In follow.aim, the way an arrow key locked them to face, overriding the pointer: `codes` the arrows */
   aimLock: null | { codes: string[]; turn: number };
-  /** Tethered, the arrow keys held, so two lock a diagonal */
+  /** In follow.aim, the arrow keys held, so two lock a diagonal */
   lockCodes: Set<string>;
-  /** Tethered, an arrow key down locks their facing that way. A long press of `f` unlocks */
+  /** In follow.aim, an arrow key down locks their facing that way. A long press of `f` unlocks */
   lockAim(code: string): void;
-  /** Locked on to an npc, the cursor is tethered's crosshair, tinted orange. Locked by an arrow, four arrows. Else the class's */
+  /** Locked on to an npc, the cursor is follow.aim's crosshair, tinted orange. Locked by an arrow, four arrows. Else the class's */
   syncLockCursor(): void;
   /** The world bearing look keys `codes` head from view `heading`: two between their axes */
   turnOfCodes(codes: string[], heading: number): number;
   unlockAim(): void;
-  /** Tethered, lets go of the arrow keys' lock alone, e.g. as a held aim locks on */
+  /** In follow.aim, lets go of the arrow keys' lock alone, e.g. as a held aim locks on */
   unlockArrows(): void;
   /** The floor point a tap's look is at, whilst it lasts — see `LookMark`. Read off their npc's look each tick */
   lookAt: null | Geom.VectJson;
@@ -967,8 +967,8 @@ export type State = {
   toggleGaze(): void;
   /** Gaze mode flipped: their npc looks at the pointer, else stops */
   flipGaze(): void;
-  /** Tethered on, following too. Already tethered, it unlocks the arrow keys' lock: a long press of `f` */
-  tether(): void;
+  /** `follow.aim` on, following too. Already on, it unlocks the arrow keys' lock: a long press of `f` */
+  followAim(): void;
   /** Psi off, else on — on needs psi */
   togglePsi(): void;
   /** Strafing or not, saying so. Not whilst aiming, which strafes them */

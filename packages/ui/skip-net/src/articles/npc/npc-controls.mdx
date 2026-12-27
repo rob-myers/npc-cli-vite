@@ -22,8 +22,8 @@ wasd_delta --nav $( lastPicked ) --force | move $( lastPicked ) --force
 pick --long meta.floor | look $( lastPicked ) --force
 
 # long press
-# - player aims at npc part (untethered)
-# - player locks on to npc (tethered)
+# - player aims at npc part (not follow.aim)
+# - player locks on to npc (follow.aim)
 # @bootable
 pick --long --drift meta.npc as:meta | aim $( playerKey )
 ```

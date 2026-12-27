@@ -33,7 +33,7 @@ import { inSight } from "./in-sight";
  * `tilt` is down, level or up.
  * Several npcs aim alike, the player if none is named. `pose … as:aim` aims once.
  * Piped `{ npcKey, bodyPart? }` without `at`, each re-aims them, e.g. a pick of an npc.
- * Tethered, the player locks on to each, until a long press of `e` or `f`.
+ * In follow.aim, the player locks on to each, until a long press of `e` or `f`.
  * See `docs/combat.md`
  * ```sh
  * aim kate
@@ -1576,7 +1576,7 @@ async function aimAtPart(
     const arm = w.guns.arms.get(npcKey);
     return arm?.armed !== true || arm.aimAt !== aimed || (aimed === null && arm.drawnIn !== true);
   };
-  /** The player tethered locks on: let go once untethered */
+  /** The player in follow.aim locks on: let go once out of it */
   const lockOn = npcKey === w.player.key && w.player.gaze;
   let lost = false;
   if (lockOn) {
