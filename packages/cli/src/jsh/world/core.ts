@@ -674,7 +674,7 @@ function carriedBy(w: JshCli.WorldState, npcKey: string) {
     rounds: w.guns.roundsOf(npcKey)?.rounds,
     laser: w.npcFocus.lasers.has(npcKey),
     freqs: [...w.shields.freqsOf(npcKey)],
-    dead: [...w.shields.deadTo(w.shields.gunOf(npcKey))],
+    dead: [...w.shields.deadTo(w.shields.gunOf(npcKey)?.meta)],
   };
   return {
     items: w.e.hasItem(npcKey, "psi") ? ["psi", ...items] : items,

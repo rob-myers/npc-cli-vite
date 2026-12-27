@@ -135,10 +135,10 @@ export default function Shields() {
         return state.gunOf(npcKey)?.meta?.freqs ?? noFreqs;
       },
       isDead(npcKey) {
-        return state.deadTo(state.gunOf(npcKey)).length > 0;
+        return state.deadTo(state.gunOf(npcKey)?.meta).length > 0;
       },
-      deadTo(gun) {
-        return isEnergyGun(gun) ? (gun?.meta?.dead ?? noFreqs) : noFreqs;
+      deadTo(meta) {
+        return isEnergyGun(meta) ? (meta?.dead ?? noFreqs) : noFreqs;
       },
       tune(npcKey, freqs) {
         const meta = state.gunOf(npcKey)?.meta;
@@ -161,11 +161,10 @@ export default function Shields() {
         w.r3f?.invalidate();
       },
       onCross(npcKey, seg) {
-        const gun = state.gunOf(npcKey);
-        const meta = gun?.meta;
+        const meta = state.gunOf(npcKey)?.meta;
         if (seg.on === false || passes(meta?.freqs, seg)) return;
         w.guns?.disarm(npcKey); // none is carried through raised
-        if (meta === undefined || seg.freq === null || isEnergyGun(gun) === false) return;
+        if (meta === undefined || seg.freq === null || isEnergyGun(meta) === false) return;
         const { freq } = seg;
         const dead: number[] = meta.dead ?? [];
         state.setDead(npcKey, meta, dead.includes(freq) ? dead.filter((f) => f !== freq) : [...dead, freq]);
@@ -296,11 +295,8 @@ const noFreqs: readonly number[] = [];
 const offOf = (seg: Seg, { position: { x, z } }: { position: THREE.Vector3 }) =>
   (x - seg.a.x) * seg.front.x + (z - seg.a.y) * seg.front.y;
 
-/** Whether a shield may deactivate `gun`: one fed by cells, e.g. a phaser. Any other is only suppressed within one */
-const isEnergyGun = (gun: undefined | Geomorph.DecorDef) => {
-  const kind = gun?.meta?.item;
-  return isGunKind(kind) && gunConfig[kind].ammo === "cell";
-};
+/** Whether a shield may deactivate the gun with this `meta`: one fed by cells, e.g. a phaser. Any other is only suppressed within one */
+const isEnergyGun = (meta: undefined | Meta) => isGunKind(meta?.item) && gunConfig[meta.item].ammo === "cell";
 
 /** Whether a gun knowing `freqs` is let through: never, by a shield of no frequency */
 const passes = (freqs: undefined | readonly number[], seg: Seg) =>
@@ -394,8 +390,8 @@ export type State = ShieldResources & {
   freqsOf(npcKey: string): readonly number[];
   /** Whether their gun is deactivated, so cannot be raised */
   isDead(npcKey: string): boolean;
-  /** The frequencies `gun` is deactivated by: none unless an energy gun */
-  deadTo(gun: undefined | Geomorph.DecorDef): readonly number[];
+  /** The frequencies the gun with this `meta` is deactivated by: none unless an energy gun */
+  deadTo(meta: undefined | Meta): readonly number[];
   /** Sets the frequencies their phaser knows, which revives it of those */
   tune(npcKey: string, freqs: number[]): void;
   setDead(npcKey: string, meta: Meta, dead: number[]): void;

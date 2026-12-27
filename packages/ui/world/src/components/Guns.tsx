@@ -1027,7 +1027,7 @@ export default function Guns() {
           gunKinds.indexOf(look.kind),
           item?.scope === true ? 1 : 0,
         );
-        const sign = w.shields?.isDead(npc.key) === true ? -1 : 1; // negative: dead, see `gunNodes`
+        const sign = (w.shields?.deadTo(item).length ?? 0) > 0 ? -1 : 1; // negative: dead, see `gunNodes`
         put(gun.gunData, i, tmpAt.x, tmpAt.y, tmpAt.z, tmpScale.x * present * sign);
         const flip = arm.armed === tmpQuat.w > 0 ? 1 : -1; // so `w > 0` says armed, see `gunNodes`
         put(gun.quatData, i, tmpQuat.x * flip, tmpQuat.y * flip, tmpQuat.z * flip, tmpQuat.w * flip);
