@@ -12,7 +12,6 @@ import {
   ArrowUpIcon,
   ArrowUpLeftIcon,
   ArrowUpRightIcon,
-  ArrowUUpLeftIcon,
   CaretDownIcon,
   CaretLeftIcon,
   CaretRightIcon,
@@ -1851,8 +1850,8 @@ const noticeMs = 1500;
 /** `keep`: the menu stays open once it is pressed */
 type SlotMenuItem = { label: string; run(): void; keep?: boolean };
 
-/** A hud-toast jsh added: its word, then its button, else its icon buttons. A "back" arrow leads */
-function JshToast({ toast: { label, title, end, icon, external, buttons, on } }: { toast: HudToast }) {
+/** A hud-toast jsh added: its word, then its button, else its icon buttons. */
+function JshToast({ toast: { label, title, end, buttons, on } }: { toast: HudToast }) {
   const w = useContext(WorldContext);
   /** Runs `act`. A key keeps its focus, its tooltip open on what changed. A click, or gone: the World's */
   const press =
@@ -1883,16 +1882,10 @@ function JshToast({ toast: { label, title, end, icon, external, buttons, on } }:
   }
   return (
     <Tip content={withCode(title)} side="bottom" keepOnPress>
-      <div
-        className={cn(jshToastClass, icon === "back" && "flex-row-reverse pr-2 pl-0.5", external && "text-neutral-300")}
-      >
+      <div className={jshToastClass}>
         <span>{label}</span>
         <button type="button" disabled={end === undefined} className={toastButtonClass} onClick={press(end)}>
-          {icon === "back" ? (
-            <ArrowUUpLeftIcon className="size-3" weight="bold" />
-          ) : (
-            <XIcon className="size-3" weight="bold" />
-          )}
+          <XIcon className="size-3" weight="bold" />
         </button>
       </div>
     </Tip>
@@ -1923,14 +1916,11 @@ const debugColors = [defaultLook.color, "#4cf", "lime", "magenta", "gold", "whit
 /** A hud-toast kept over the bar, its `end` the "x", greyed without one */
 type Kept = { label: string; title: string; end?: () => void };
 
-/** A hud-toast jsh adds, e.g. a bounded pick's (`addToast`): its word, then its "x", or an arrow. Its `title`'s backticks are code */
+/** A hud-toast jsh adds, e.g. a bounded pick's (`addToast`): its word, then its "x". Its `title`'s backticks are code */
 export type HudToast = {
   label: string;
   title: string;
   end?: () => void;
-  icon?: "x" | "back";
-  /** Grey, not a tty's green, as is one with `buttons` */
-  external?: boolean;
   /** Icon buttons in place of the "x", e.g. `lockstep`'s */
   buttons?: HudToastButton[];
   /** With `buttons`: its label is green whilst on, else grey */
