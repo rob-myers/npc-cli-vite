@@ -25,8 +25,9 @@ import { probeWebRtcWhenIdle } from "../service/net-signaling";
 import { rayPolyline, raysDebug, type ShownRay } from "../service/rays-overlay";
 import { alwaysShownSlot, neverShownSlot, slotOf } from "../service/room-slots";
 import * as persisted from "../service/storage";
-import { backOff, besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
+import { besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
+import { doableSidesOf, isBeside, nearestStand, stopBeside } from "./doable-sides";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
@@ -472,27 +473,31 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const doorway = full && !inRoom ? state.closestExitFrom(grKey, npc, dst) : null;
         /** Too far in from its door: they walk up to it, then refuse */
         const refused = full && doorway === null;
+        const sides = fades || across || full ? null : doableSidesOf(w, doResult.meta);
         const beside =
           fades || across || full
             ? null
-            : ((await state.besideDoable(dst, npc.point, grKey, doResult.meta.decorKey, null, npc.key)) ??
-              // nowhere beside it: from outside its room's door, rather than from wherever they are
-              (inRoom || grKey === undefined ? null : state.closestExitFrom(grKey, npc)));
-        /** Up to it first, on their side short of the navmesh's edge, else to its room's doorway */
-        const via =
-          doorway ??
-          (refused && !inRoom
-            ? state.closestExitFrom(grKey, npc)
-            : beside && (await backOff(w, beside, npc.point, dst, dist.doableFade)));
-        if (npc.last.dst !== dst) return;
+            : sides !== null
+              ? nearestStand(w, npc, sides, grKey)
+              : // nowhere beside it: from outside its room's door, rather than from wherever they are
+                inRoom || grKey === undefined
+                ? null
+                : state.closestExitFrom(grKey, npc);
+        /** Up to it first, by the side they reach first, else to its room's doorway */
+        const via = doorway ?? (refused && !inRoom ? state.closestExitFrom(grKey, npc) : beside);
         if (via !== null) {
           if (w.npc.npcToDoable[npc.key] != null) await state.stepOff(npc, via); // off their own first, so they walk
           if (npc.last.dst !== dst) return;
           // already there, e.g. stepped off a chair beside the next: a walk that short never arrives
-          if (npc.distanceTo(via) > dist.arrive) {
+          if (npc.distanceTo(via) > dist.arrive && (sides === null || isBeside(w, npc, sides, grKey) === false)) {
             const walk = state.move({ npcKey: npc.key, to: via, fast, strafe, src: "moveOntoDoable" });
             npc.last.dst = dst; // set by the walk: a pause resumes this move
-            await walk;
+            const unwatch = sides === null ? null : stopBeside(w, npc, sides, dst, grKey);
+            try {
+              await walk;
+            } finally {
+              unwatch?.();
+            }
             if (npc.last.dst !== dst) return;
           }
         }

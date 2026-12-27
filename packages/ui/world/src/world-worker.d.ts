@@ -12,6 +12,8 @@ declare namespace WW {
         /** The layout it is for, sent back with the navmesh */
         gmsHash: number;
         gmGeoms: WW.GmGeomForNav[];
+        /** Each doable, whose sides are sent back too */
+        doables: NavDoable[];
       }
     | {
         /** A navmesh made already: bulk's to fast, or main's to a respawned pair. Nothing is sent back */
@@ -19,7 +21,7 @@ declare namespace WW {
         navMesh: import("navcat").NavMesh;
       }
     | {
-        /** The walls and obstacles rays meet, per map: to fast, at once */
+        /** The walls and obstacles rays meet, per map: to both, before bulk makes the navmesh */
         type: "set-raycast-statics";
         gmGeoms: WW.GmGeomForNav[];
         rayCast: RaycastSetupData;
@@ -187,6 +189,7 @@ declare namespace WW {
         toNavTris: import("./worker/nav-util").GmFloorNavTris;
         /** DEV only, else empty */
         smallIslands: NavIsland[];
+        doableSides: DoableSides;
       } & import("navcat/blocks").TiledNavMeshResult)
     | {
         type: "unreachable-result";
@@ -225,6 +228,27 @@ declare namespace WW {
   type WorldSetupResponse = Extract<MsgFromWorker, { type: "world-setup-response" }>;
   type PhysicsDebugDataResponse = Extract<MsgFromWorker, { type: "physics-debug-data-response" }>;
   type TiledNavMeshResponse = Extract<MsgFromNavWorker, { type: "tiled-navmesh-response" }>;
+  /** A doable in world coords. `front` if only got onto from there */
+  type NavDoable = Geom.VectJson & {
+    /** `{gmId}:{decorId}` */
+    key: string;
+    gmId: number;
+    /** What it stands on, e.g. its chair */
+    obstacleId: null | number;
+    front: null | Geom.VectJson;
+    /** Lain on, so measured from its bed's edge */
+    lying: boolean;
+  };
+  /** Where a doable may be got onto from. One borrowed has the `at` and `refs` of the doable it is from */
+  type DoableSide = {
+    at: Geom.VectJson;
+    /** A point to walk to each way round it, evenly from +x, and how near `at` a walker stops. `null` where something is between */
+    stands: (null | (Geom.VectJson & { reach: number }))[];
+    /** The polygons near enough to it with nothing between */
+    refs: Set<import("navcat").NodeRef>;
+  };
+  /** By `NavDoable` key */
+  type DoableSides = { [key: string]: DoableSide };
   /** A navmesh island no npc can walk out of, by its area in m² and its centre */
   type NavIsland = { area: number; at: Geom.VectJson };
   /** Which copy of the nav worker: `bulk` makes the navmesh and runs long ops, `fast` answers rays and quick queries */

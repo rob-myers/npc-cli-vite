@@ -1,6 +1,7 @@
 import { ExhaustiveError } from "@npc-cli/util/exhaustive-error";
 import { debug, warn } from "@npc-cli/util/legacy/generic";
 import type { NavMesh } from "navcat";
+import { computeDoableSides } from "./doable-sides";
 import { generateTiledNavMeshResult } from "./generate-tiled-navmesh";
 import { findSmallIslands, navForFloorDraw } from "./nav-util";
 import {
@@ -53,12 +54,16 @@ export const onMessage = async (e: MessageEvent<WW.MsgToNavWorker>) => {
     case "request-tiled-navmesh": {
       const tiledNavMeshResult = await generateTiledNavMeshResult(msg.gmGeoms);
       navMesh = tiledNavMeshResult.navMesh;
+      const began = performance.now();
+      const doableSides = computeDoableSides(navMesh, msg.doables, msg.gmGeoms);
+      debug(`🤖 nav worker: sides of ${msg.doables.length} doables in ${(performance.now() - began).toFixed(1)}ms`);
       self.postMessage({
         type: "tiled-navmesh-response",
         gmsHash: msg.gmsHash,
         ...tiledNavMeshResult,
         toNavTris: navForFloorDraw(msg.gmGeoms, tiledNavMeshResult.navMesh),
         smallIslands: import.meta.env.DEV ? findSmallIslands(tiledNavMeshResult.navMesh) : [],
+        doableSides,
       } satisfies WW.MsgFromNavWorker);
       break;
     }

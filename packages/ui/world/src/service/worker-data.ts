@@ -28,6 +28,25 @@ export function getNavmeshPayload(gms: Geomorph.LayoutInstance[], gmGraph: GmGra
   }));
 }
 
+/** Each doable of the layouts, whose decor is in world coords already */
+export function getNavDoables(gms: Geomorph.LayoutInstance[]): WW.NavDoable[] {
+  return gms.flatMap(({ decor }, gmId) =>
+    decor.flatMap((d, decorId) => {
+      if (d.type !== "point" || typeof d.meta.do !== "string") return [];
+      const rad = (d.orient * Math.PI) / 180;
+      return {
+        key: `${gmId}:${decorId}`,
+        gmId,
+        x: d.x,
+        y: d.y,
+        obstacleId: typeof d.meta.obstacleId === "number" ? d.meta.obstacleId : null,
+        lying: d.meta.do === "lie",
+        front: d.meta["front-only"] === true ? { x: Math.cos(rad), y: Math.sin(rad) } : null,
+      };
+    }),
+  );
+}
+
 export function getRoomGraphPayload(gmRoomGraph: Graph.GmRoomGraph): Graph.GmRoomGraphJson {
   // not `plainJson()`: mid-search `astar.parent` points at another node, which cannot be cloned
   return {

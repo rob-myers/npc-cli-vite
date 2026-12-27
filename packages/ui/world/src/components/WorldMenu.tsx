@@ -338,6 +338,8 @@ export function WorldMenu() {
         return w.debug?.raysShown ?? false;
       case "low npcs":
         return w.debug?.falls?.shown ?? false;
+      case "doable polys":
+        return w.debug?.doablePolys?.shown ?? false;
       case "suppress lazy":
         return w.npc?.lazyClipsSuppressed ?? false;
       case "context menu":
@@ -491,6 +493,10 @@ export function WorldMenu() {
         break;
       case "low npcs":
         w.debug?.falls?.toggle();
+        state.update();
+        break;
+      case "doable polys":
+        w.debug?.doablePolys?.toggle();
         state.update();
         break;
       case "rays": {
@@ -1812,12 +1818,19 @@ const debugGroups = {
     { key: "lit", value: "lit npcs" },
     { key: "outline", value: "npc outline" },
   ],
-  overlay: ["colliders", "decor points", "door normals", "low npcs", "navmesh", "rays", "room outlines"].map(
-    (value) => ({
-      key: value,
-      value,
-    }),
-  ),
+  overlay: [
+    "colliders",
+    "decor points",
+    "door normals",
+    "low npcs",
+    "navmesh",
+    "rays",
+    "room outlines",
+    "doable polys",
+  ].map((value) => ({
+    key: value,
+    value,
+  })),
   hud: [
     { key: "bar", value: "hud bar", section: "layout" },
     { key: "left", value: "hud left", section: "layout" },

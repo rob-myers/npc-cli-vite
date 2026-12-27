@@ -25,7 +25,8 @@ reply from one. jsh's `ask` picks the role (`roleOf` in `worker.main.ts`).
 
 - **Both get** the room graph, door changes (`perception-door`), and jsh's setup, each on its first
   request.
-- **Only `fast` gets** the ray statics (`set-raycast-statics`), doors and their ratios, and shields.
+- **Both get** the ray statics (`set-raycast-statics`), which `bulk` needs for each doable's sides (`doable-sides.ts`), sent back with the navmesh.
+- **Only `fast` gets** doors and their ratios, and shields.
 - **The navmesh.** `bulk` makes it. Main sends it on to `fast` (`set-navmesh`) as it arrives. Rays
   answer meanwhile: generating one for `101+edges` takes about 670 ms, whilst a ray answers in about
   50 ms of `fast` starting (it waited about 690 ms with one worker).
