@@ -22,7 +22,7 @@ Either is their rest clip (`anim.requestCrouch(level)`: `0` stood, `1` half, `2`
 that crouch's gaits (`docs/npc-strafe.md`): half crouched, long strides, or a sneak to shuffle or sidestep. Half
 crouched and `fast`, straight ahead, they run (`crouch_half_run`, 1.2 m/s): the stride's steps quickened, hips further
 back, leant a little further. Its box is the stride's, bar 0.01 behind and below. A drop to a full crouch ends the
-run. So does a raised phaser, as a half-crouch strafe never runs (`docs/npc-strafe.md`).
+run. So does a lock-on or held aim, as a half-crouch strafe never runs (`docs/npc-strafe.md`).
 Half crouched, the arms are held back with the elbows bent (`armOut`, `foreX` of `halfSneak` and `halfStrafe` in
 `gen-clip-keys`). So a hand reaches 0.37m ahead at most, short of where low cover drops them to a full crouch.
 Fully crouched on the move, the arms are tucked in too (`crouch_walk`, `crouch_strafe_right`), the hands near the knees.
@@ -97,7 +97,7 @@ has it in their right hand, raised or not (`w.guns.holds`). Sat or lain it shows
    Armed, `wieldPoll` checks for someone in the way and shields, every 0.1s for the player and 0.3s for npcs.
    `meetObstacles` reads walls and obstacles off the last cast.
 5. `wieldPose`: the right arm's pose, and the left drawn in with it. Then `wieldStance`: the idle they stand in once the arm is up.
-6. `wieldFacing`: their facing, at whom or where they lock on, else held so a move strafes.
+6. `wieldFacing`: their facing, at whom or where they lock on. Else a move turns them to its way.
 7. `wieldPitch`: the tilt, eased.
 8. `wieldAim`: where the arm points, sat or lain, tilted or after the beam, and the muzzle held on the aim's line.
 9. `wieldBeam`: the gun in hand, and the beam's lock.

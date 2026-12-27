@@ -679,9 +679,6 @@ export const isGunPose = (key: null | string) => key !== null && gunPoses.has(ke
 /** Every posture's aim clips */
 const gunPoses = new Set<string>((["stand", "sit", "lie"] as const).flatMap((p) => Object.values(aimClips(p))));
 
-/** Turns them not at all, at `rate` `0`, but is an aim: a move strafes */
-export const heldAim = { at: 0, rate: 0, untilRest: false };
-
 /** Their right forearm, found once per model: by name it is a search of their whole skeleton */
 export function handOf(npc: Npc, arm: ArmEntry) {
   if (arm.hand?.of !== npc.group) {

@@ -11,8 +11,8 @@ separate, simpler rule, covered at the end.
 - `asked` is the move's `strafe`, else `null`. `on` is `asked`, else `always` or an aim:
   `asked ?? (always || face.aim !== null)`.
 - **Left to that default (`asked` `null`), it follows mid-move**: `NpcAnimation.tick`
-  calls `setStrafe` as `face.aim` or `always` changes, so an npc armed whilst moving strafes at once and a
-  disarmed one lets go. A move told `strafe` either way keeps it. Letting go restores the move's own
+  calls `setStrafe` as `face.aim` or `always` changes, so an npc locking on whilst moving strafes at once and one
+  letting go of it turns to their way. A move told `strafe` either way keeps it. Letting go restores the move's own
   `fast` (`hurry`), so they run again.
 - Strafing rules out `backwards` and `fast`: one gait blend, never running.
 - `turnBeforeMoving` returns at once: they set off without turning.
@@ -34,9 +34,8 @@ turning to it is the usual exponential ease.
   they may arrive before the ease lands. Otherwise a look is the usual timed turn on the spot.
 - **jsh `watch kate with:rob`** keeps rob facing kate as either moves, until killed.
 - An armed npc (`w.guns`, jsh `aim`, the bar's slot `2` for the player) aims at their target every tick, but
-  replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it holds their
-  facing with an aim at `rate` `0`, which turns them not at all, so every move strafes — bar one told
-  not to, which it leaves to face its path, else its forward gait would slide.
+  replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it sets no aim,
+  so they turn to face their path, the gun still raised.
 - Psi sets no aim: the phaser's is the only one.
 - **The player strafing** (a double tap of Shift toggles it) gets an aim at `rate` `0` (`keepAim`, set and cleared each tick by
   `w.player.aimAtPointer`), so WASD strafes, armed or not, at a walk. Only whilst standing, and only
@@ -97,7 +96,7 @@ steps. The sneak's (`crouch_half_walk`…), which keeps the left foot ahead, is 
 (jsh `move --sneak`), as a sidestep's does (`anim.sneak`, set per move). Whilst `fast`, half crouched and straight
 ahead, not strafing or sneaking (`anim.halfRuns`), the stride breaks into `crouch_half_run` as the standing walk does
 into `run`, at `maxSpeed.crouchRun` (1.2 m/s). A full crouch, or a wall close ahead, ends it. A half-crouch strafe never runs:
-not whilst a phaser is raised, nor in the strafe latched after it is lowered, until the move keys change. `hurry`
+not whilst locked on, nor in the strafe latched after the gun is lowered, until the move keys change. `hurry`
 is kept, so it runs again once the strafe ends. Crouched they shuffle too (`isShuffle`), in
 the crouch's gaits at `maxSpeed.crouchShuffle`. Crouching or standing mid-move swaps the gaits at once (`requestCrouch`
 calls `showGait`). `moveClipFadedIn`, which holds up arrival until the gait has faded in, counts every gait

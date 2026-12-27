@@ -43,7 +43,6 @@ import {
   gunWrist,
   gunY,
   handOf,
-  heldAim,
   hitBones,
   holdLineOf,
   isCastCurrent,
@@ -1288,7 +1287,7 @@ export default function Guns() {
         const held = armed === true || state.swapping.has(npc.key);
         const sat = anim.posture === "sit";
         const lain = anim.posture === "lie";
-        // the aim — only ours, so a look still turns them: at the target, else held so a move strafes
+        // the aim — only ours, so a look still turns them: at the target
         const { face } = anim;
         /** The middle of the part their aim is held on, untargeted */
         const heldAt = target === undefined && free === null ? heldPoint(w, npc, arm) : null;
@@ -1313,10 +1312,8 @@ export default function Guns() {
           // lain they do not turn: their arm and head do
           if (face.aim !== null && face.aim === arm.ownAim) face.aim = arm.ownAim = null;
         } else if (face.aim === null || face.aim === arm.ownAim) {
-          /** On a move told not to strafe, whose forward gait a held aim would slide */
-          const forwardOnly = npc.isMoving() && anim.strafe.on !== true && anim.strafe.asked !== null;
           if (lockAt !== null) arm.lockAim.at = bearingPast(npc, lockAt, arm.muzzleRight);
-          face.aim = arm.ownAim = lockAt !== null ? arm.lockAim : held && forwardOnly === false ? heldAim : null;
+          face.aim = arm.ownAim = lockAt !== null ? arm.lockAim : null;
         }
         return heldAt;
       },

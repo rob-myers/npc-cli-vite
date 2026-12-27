@@ -135,11 +135,10 @@ export default function WorldHud() {
             title: doing === "stand" ? "step off" : "get up",
             end: () => void w.e.getUp(key).catch((e: Error) => state.say(e.message)),
           });
-        // aiming strafes them anyway: shown only if on before, its "x" greyed. Off, shown whilst latched: see `watchStrafe`
-        if (armed && w.player.strafe) kept.push({ label: "strafe", title: "strafing whilst aiming" });
-        else if (!armed && w.player.strafe)
+        // off, shown whilst latched: see `watchStrafe`
+        if (w.player.strafe)
           kept.push({ label: "strafe", title: "stop strafing: shift twice", end: () => w.player.toggleStrafe() });
-        else if (!armed && stood) kept.push({ label: "strafe", title: "strafing on until the move keys change" });
+        else if (stood) kept.push({ label: "strafe", title: "strafing on until the move keys change" });
         // one hud-toast for the look and the raised phaser's aim, so its number eases from one to the other: see `watchLook`
         if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.guns?.disarm(key) });
         else if (w.player.gaze || framed) kept.push({ label: "look", title: "far look: hold q" });
@@ -329,7 +328,7 @@ export default function WorldHud() {
         let shown = false;
         return w.e.addFrameCallback(() => {
           const { strafe, strafeLatch } = w.player;
-          const latched = strafe === false && w.guns?.isArmed(w.player.key) !== true && !!strafeLatch;
+          const latched = strafe === false && !!strafeLatch;
           shown = strafe || (latched && shown);
           el.classList.toggle("gone", !shown);
           el.classList.toggle("latched", latched && shown);

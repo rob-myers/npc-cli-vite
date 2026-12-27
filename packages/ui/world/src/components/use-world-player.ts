@@ -72,8 +72,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const { posture } = npc;
         // a strafe that ends mid-move goes on until the move keys change, else they turn and walk off
         const { keys } = state.input;
-        const raised = w.guns?.isArmed(state.key) === true || w.guns?.swapping.has(state.key) === true;
-        if (raised || (state.strafe && free && posture === "stand")) state.strafeLatch = keys || null;
+        if (free === false || (state.strafe && posture === "stand")) state.strafeLatch = keys || null;
         // let go, it holds only whilst they come to a stop (`""`): any press then ends it, the same key too
         else if (keys === "" && state.strafeLatch !== null) state.strafeLatch = npc.isMoving() ? "" : null;
         else if (state.strafeLatch !== keys) state.strafeLatch = null;
@@ -713,8 +712,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.act({ type: "strafe" });
       },
       flipStrafe(on = !state.strafe) {
-        // aiming strafes them regardless. Sat or lain they never do, so it may be turned off but not on
-        if (w.guns?.isArmed(state.key) === true) return;
+        // sat or lain they never strafe, so it may be turned off but not on
         if (on === true && state.get()?.posture !== "stand") return;
         state.strafe = on;
         w.hud?.update(); // its hud-toast shows it
