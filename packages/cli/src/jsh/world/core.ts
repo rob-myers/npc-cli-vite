@@ -32,7 +32,7 @@ import { inSight } from "./in-sight";
  * `at` a point turns them to it once. `with:hand` points instead, as they walk too, as does one with no gun `at` an npc.
  * `tilt` is down, level or up.
  * Several npcs aim alike, the player if none is named. `pose … as:aim` aims once.
- * Piped `{ npcKey, bodyPart? }` without `at`, each re-aims them, e.g. a pick of an npc.
+ * Piped `{ npcKey, bodyPart? }` without `at`, each re-aims them, e.g. a pick of an npc. Themself is ignored.
  * In follow.aim, the player locks on to each, until a long press of `e` or `f`.
  * See `docs/combat.md`
  * ```sh
@@ -89,6 +89,7 @@ async function aimPiped({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKeys: s
         continue;
       }
       for (const npcKey of npcKeys) {
+        if (at === npcKey) continue; // e.g. a pick of themself
         const aimAt = { ...opts, at, part: typeof part === "string" ? part : undefined };
         const p = aimOrPoint({ api, w }, npcKey, aimAt)
           .catch((e) => void (killed || api.writeError(`aim: ${e instanceof Error ? e.message : e}`)))
