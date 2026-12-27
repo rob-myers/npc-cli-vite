@@ -393,11 +393,15 @@ function doorwaysUnder(w: NpcAnimation["w"], npcKey: string, body: BodyHull) {
   return w.gms[room.gmId].doors.flatMap(({ roomIds }, doorId) => {
     const door = w.door.byKey[`g${room.gmId}d${doorId}`];
     if (door === undefined || roomIds.includes(room.roomId) === false) return [];
-    const { src, dst } = door;
-    const length = Math.hypot(dst.x - src.x, dst.y - src.y);
-    const way = { x: (dst.x - src.x) / length, y: (dst.y - src.y) / length };
-    return bodyCrosses(body, src, way, length, doorwayHalf) ? [door.gdKey, ...door.partners] : [];
+    return crossesDoorway(body, door) ? [door.gdKey, ...door.partners] : [];
   });
+}
+
+/** Whether `body` lies across `door`'s doorway, `half` either side of its line */
+export function crossesDoorway(body: BodyHull, { src, dst }: Geomorph.DoorState, half = doorwayHalf) {
+  const length = Math.hypot(dst.x - src.x, dst.y - src.y);
+  const way = { x: (dst.x - src.x) / length, y: (dst.y - src.y) / length };
+  return bodyCrosses(body, src, way, length, half);
 }
 
 /** Metres either side of a door's line a body must keep clear of for it to shut */

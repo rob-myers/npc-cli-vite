@@ -2,8 +2,10 @@ import type { UseStateRef } from "@npc-cli/util";
 import { Rect } from "@npc-cli/util/geom";
 import { geomService } from "@npc-cli/util/geom-service";
 import { decorCuboidHeight, type ItemKind, inventoryConfig, sguToWorldScale } from "../const.env";
+import { boxBody } from "../service/corpse-body";
 import { isGunKind } from "../service/gun-model";
 import { addAmmo, ammoOf, roomForAmmo } from "./gun-ammo";
+import { crossesDoorway } from "./npc-over-body";
 import { onTopAt, type Surface, type SurfaceEdge, surfacesIn } from "./surfaces";
 import type { State as WorldState } from "./World";
 
@@ -153,7 +155,7 @@ export function dropItem(
   /** A gun's barrel: as `at` says, else the way they face, turned to the spot */
   const lie = at?.lie ?? (gun ? Math.atan2(spot.y - npc.point.y, spot.x - npc.point.x) : undefined);
   /** Where it appears: a gun put down, by the right hand */
-  const laid = gun && at === undefined ? byRightHand(w, npcKey, spot) : spot;
+  const laid = gun && lie !== undefined && at === undefined ? byRightHand(w, npcKey, spot, def, lie) : spot;
   const { lie: _, ...meta } = def.meta ?? {};
   const put = { ...def, meta: lie === undefined ? meta : { ...meta, lie } } as Geomorph.DecorDef;
   /** As it will stand, keyed as it will be */
@@ -255,7 +257,7 @@ function itemsNear(w: UseStateRef<WorldState>, p: Geom.VectJson): Rect[] {
 }
 
 /**
- * The floor nearest ahead of them in their room, on the navmesh, clear of their body and of other items: tried round them, then further.
+ * The floor nearest ahead of them in their room, on the navmesh, clear of their body, other items and doorways: tried round them, then further.
  * A quad lies square to them, its image the right way up for them
  */
 function floorSpot(w: UseStateRef<WorldState>, npc: Npc, def: Geomorph.DecorDef, items: Rect[]): null | DropSpot {
@@ -268,7 +270,9 @@ function floorSpot(w: UseStateRef<WorldState>, npc: Npc, def: Geomorph.DecorDef,
       const ry = npc.rotation.y + turn;
       const [nx, ny] = [-Math.sin(ry), -Math.cos(ry)];
       const spot = floorFits(w, room, items, px + nx * dist, py + ny * dist, [halfW, halfH], ry);
-      if (spot !== null) return spot;
+      if (spot === null) continue;
+      if (inDoorway(w, npc.key, spot, [halfW, halfH], isGunKind(def.meta?.item) ? Math.atan2(ny, nx) : -ry) === false)
+        return spot;
     }
   return null;
 }
@@ -298,12 +302,12 @@ function floorFits(
   return { x, y, y3d: 0, linear: [-tx, -ty, -nx, -ny] };
 }
 
-/** The floor nearest `at` in their room, clear of other items, e.g. where a dead hand lets go. Square to them */
+/** The floor nearest `at` in their room, clear of other items and doorways, e.g. where a dead hand lets go. Square to them */
 function getSpotNear(
   w: UseStateRef<WorldState>,
   npcKey: string,
   def: Geomorph.DecorDef,
-  at: Geom.VectJson,
+  at: Geom.VectJson & { lie?: number },
 ): null | DropSpot {
   const [npc, room] = [w.n?.[npcKey], w.npc.npcToRoom.get(npcKey)?.grKey];
   if (npc === undefined || room === undefined) return null;
@@ -313,26 +317,55 @@ function getSpotNear(
     for (const turn of dist === 0 ? [0] : floorTurns) {
       const [x, y] = [at.x + Math.cos(turn) * dist, at.y + Math.sin(turn) * dist];
       const spot = floorFits(w, room, items, x, y, half, npc.rotation.y);
-      if (spot !== null) return spot;
+      if (spot === null) continue;
+      const lie = at.lie ?? Math.atan2(y - npc.point.y, x - npc.point.x); // as `dropItem` lays it
+      if (inDoorway(w, npcKey, spot, half, isGunKind(def.meta?.item) ? lie : -npc.rotation.y) === false) return spot;
     }
   return null;
 }
 
-/** A floor spot shifted `reachAside` to their right, by the hand putting it down, if still in their room */
-function byRightHand(w: UseStateRef<WorldState>, npcKey: string, spot: DropSpot): DropSpot {
+/**
+ * Whether an item at `x, y` meets a doorway `npcKey` is near or lies across, so its door would close on it.
+ * It is `halfW` either way along world angle `along`, a gun's barrel, and `halfH` across that
+ */
+function inDoorway(
+  w: UseStateRef<WorldState>,
+  npcKey: string,
+  { x, y }: Geom.VectJson,
+  [halfW, halfH]: number[],
+  along: number,
+) {
+  const doors = w.e.npcToDoors[npcKey];
+  const body = boxBody(x, y, -along, halfW, halfH, 0);
+  return [...(doors?.nearby ?? []), ...(doors?.lying ?? [])].some((gdKey) => {
+    const door = w.door.byKey[gdKey]; // none once gone in a map edit
+    return door !== undefined && crossesDoorway(body, door, door.connector.baseRect.height / 2);
+  });
+}
+
+/** A floor spot shifted `reachAside` to their right, by the hand putting `gun` down, if still in their room and no doorway */
+function byRightHand(
+  w: UseStateRef<WorldState>,
+  npcKey: string,
+  spot: DropSpot,
+  gun: Geomorph.DecorDef,
+  lie: number,
+): DropSpot {
   const [npc, room] = [w.n?.[npcKey], w.npc.npcToRoom.get(npcKey)?.grKey];
   if (npc === undefined || spot.y3d !== 0) return spot;
   const [dx, dy] = [spot.x - npc.point.x, spot.y - npc.point.y];
   const by = inventoryConfig.reachAside / (Math.hypot(dx, dy) || 1);
   const at = { ...spot, x: spot.x - dy * by, y: spot.y + dx * by };
-  return w.findRoomContaining(at, true)?.grKey === room ? at : spot;
+  return w.findRoomContaining(at, true)?.grKey === room && !inDoorway(w, npcKey, at, halfSizeOf(w.sheets, gun), lie)
+    ? at
+    : spot;
 }
 
 /** Metres from them other items are looked for: beyond what any spot tried could meet */
 const itemsWithin = 2;
 
-/** Metres from a point a spot near it is tried, outwards */
-const nearSteps = [0, 0.15, 0.3, 0.45, 0.6];
+/** Metres from a point a spot near it is tried, outwards: far enough to leave a hull door's doorway */
+const nearSteps = [0, 0.15, 0.3, 0.45, 0.6, 0.8, 1, 1.25];
 
 /** Ways round them a floor spot is tried, ahead first; metres clear of their body, and further out a second time */
 const floorTurns = [0, 1, -1, 2, -2, 3, -3, 4].map((n) => (n * Math.PI) / 4);

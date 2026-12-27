@@ -85,7 +85,7 @@ Rules:
 An item goes onto a table if one is in reach: an obstacle with `meta.surface` in their room, no further than
 `inventoryConfig.reach.raised` (`seated` whilst sat, a little more). That is as far as it could be taken back from.
 
-- Else any item goes on the floor before them (`floorSpot` in `item-drop.ts`): in their room, on the navmesh, clear of their body (`standOff`, else their radius and half its depth) and of other items. Ahead first, then round them, then a step further. A quad lies square to them, its image the right way up for them.
+- Else any item goes on the floor before them (`floorSpot` in `item-drop.ts`): in their room, on the navmesh, clear of their body (`standOff`, else their radius and half its depth), of other items and of the doorways they are near (`inDoorway`, off `w.e.npcToDoors`), so no door shuts on it. Ahead first, then round them, then a step further. A quad lies square to them, its image the right way up for them.
 - Sat or lain they are off the floor, so it goes on a table or not at all.
 - On the floor, an item is a box stepped over as a corpse is: feet lift onto it, and the body with them (`Decor`'s `itemBodies`, see Walking over a corpse in `docs/deaths.md`). A gun's box is fitted to it: see Guns lying about.
 
@@ -222,7 +222,8 @@ A gun put down, on the floor or a table, is drawn by the gun mesh, not its decor
 - It lies on its side, its barrel along `meta.lie`: put down, the way they face; let go of by the dead, along their forearm. Without one, at an angle seeded by its decor key.
 - Its quad stays, to be taken and saved, but is a ghost: drawn only by the pick pass (`isPoint` 2 in `Decor`).
 - On the floor (below `floorItemAbove`) it has one cuboid fitted to it as it lies, stepped over as any item (`w.decor.addItemBody`). Its `inventoryConfig.height` is its thickness on its side.
-- Put down on the floor, it appears `reachAside` to the right of the spot they turned to, by the hand it came from (`byRightHand`).
+- Put down on the floor, it appears `reachAside` to the right of the spot they turned to, by the hand it came from (`byRightHand`), unless that is in a doorway.
+- Let go of in a doorway, by the dead or swapped at their feet, it lands on the nearest floor out of it (`getSpotNear`).
 - Being put down, it turns in the hand about the grip to lie as it will (`w.guns.place`, `placing`), so its barrel never goes into the floor.
 - The dead let go of theirs: see Killed in `docs/deaths.md`.
 
