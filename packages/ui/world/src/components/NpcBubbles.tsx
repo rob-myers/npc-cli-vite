@@ -4,14 +4,13 @@ import { memo, useCallback, useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { OverlayBounds, toScreen } from "../service/overlay";
 import { pageSecs, type Utterance } from "../service/speech";
-import { type ThoughtTag, thoughtConfig } from "../service/thoughts";
 import { relayDecor, relayKey, speakerPoint, speakerShown } from "./speakers";
 import { Glyphed } from "./TalkThread";
 import { WorldContext } from "./world-context";
 
 import "./npc-bubbles.css";
 
-/** One bubble over an npc, following them: the line they last said, for a few seconds, and a thought read off them */
+/** One bubble over an npc, following them: the line they last said, for a few seconds, and what they think */
 export default function NpcBubbles() {
   const w = useContext(WorldContext);
 
@@ -185,9 +184,9 @@ export default function NpcBubbles() {
           el.style.opacity = `${Math.max(w.view.fadeRoomsFx.visibilityOf(npc.roomSlot.value), lit)}`;
         }
       },
-      think(npcKey, words, tag) {
+      think(npcKey, words, secs = pageSecs(words)) {
         if (!(npcKey in w.n)) return;
-        state.thoughts.set(npcKey, { words, tag, secs: thoughtConfig.shownSecs });
+        state.thoughts.set(npcKey, { words, secs });
         state.sync(npcKey);
       },
     }),
@@ -272,7 +271,7 @@ const NpcBubble = memo(function NpcBubble({
   );
   return (
     <div ref={ref} className={cn("absolute top-0 left-0 flex flex-col items-center", hidden && "invisible")}>
-      {thought !== undefined && <ThoughtBubble words={thought.words} tag={thought.tag} />}
+      {thought !== undefined && <ThoughtBubble words={thought.words} />}
       {/* a line of its own, so no word is shown as said by the last */}
       {line !== undefined && <SaidBubble key={line.id} line={line} elRef={lineRef} />}
     </div>
@@ -328,14 +327,10 @@ function showPage(line: Line) {
   if (count !== null) count.textContent = `${line.page + 1}/${line.utt.pages.length}`;
 }
 
-/** A thought read off them, click-through: outlined in its khandha's colour, which it names */
-function ThoughtBubble({ words, tag }: { words: string; tag: ThoughtTag }) {
+/** What they think and do not say, click-through: a dashed outline */
+function ThoughtBubble({ words }: { words: string }) {
   return (
-    <div
-      className="mb-1.5 w-max max-w-64 rounded-xl border border-dashed bg-black/60 px-2.5 py-1 text-[13px] italic"
-      style={{ borderColor: tag.color, color: tag.color }}
-    >
-      <div className="text-[10px] uppercase not-italic opacity-70">{tag.khandha}</div>
+    <div className="mb-1.5 w-max max-w-64 rounded-xl border border-dashed border-zinc-400 bg-black/60 px-2.5 py-1 text-[13px] text-zinc-300 italic">
       <Glyphed text={words} />
     </div>
   );
@@ -367,7 +362,7 @@ export type State = {
   nextId: number;
   /** The bubble keys of the speakers each npc last spoke through, e.g. `@speaker-box-3` */
   relays: Map<string, string[]>;
-  /** The thought last read off each, and the seconds it has left */
+  /** What each thought last, and the seconds it has left */
   thoughts: Map<string, Thought>;
   /** Where bubble `key` sits: over an npc's head, or a speaker */
   anchor(key: string, out: THREE.Vector3): THREE.Vector3 | null;
@@ -402,12 +397,12 @@ export type State = {
   sync(npcKey: string): void;
   /** Each bubble's opacity is their body's, or `only` theirs: their room's fade, unless they are lit. Written to the DOM */
   syncRoomFades(only?: string): void;
-  /** Over them as a thought, above anything they are saying, for `thoughtConfig.shownSecs` */
-  think(npcKey: string, words: string, tag: ThoughtTag): void;
+  /** Over them as a thought, above anything they are saying, for `secs`: by default as long as it takes to read */
+  think(npcKey: string, words: string, secs?: number): void;
 };
 
-/** A thought read off them, and the seconds it has left */
-type Thought = { words: string; tag: ThoughtTag; secs: number };
+/** What they think, and the seconds it has left */
+type Thought = { words: string; secs: number };
 
 /** A line said, shown a page at a time: `t` is seconds into it, and it goes at `end` */
 type Line = {

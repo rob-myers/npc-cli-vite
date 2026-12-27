@@ -651,7 +651,7 @@ function carries(w: JshCli.WorldState, npcKey: string, name: string) {
 /**
  * Given an npc, what they carry: items, door keys, spare ammo, and their gun's look, rounds, laser and frequencies.
  * Bare, what the player's presses do: an item is walked to and taken, a gun only if beside them. Whilst their phaser
- * is out an npc is its target, and whilst psi is raised an npc's thought is read. Idempotent — see `docs/inventory.md`
+ * is out an npc is its target. Idempotent — see `docs/inventory.md`
  * ```sh
  * inventory kate
  * inventory
@@ -2462,6 +2462,39 @@ export function ammo({ args, w }: JshCli.RunArg): undefined | Record<string, str
   const had = w.guns.roundsOf(npcKey);
   if (had === null) throw Error(`${npcKey} carries no gun`);
   return had;
+}
+
+/**
+ * The player thinks something, or `as:` does: shown over their head and in the speech history, and heard by no one.
+ * Without `as:`, a last word naming an npc is who thinks the rest. Else the player thinks it all
+ * ```sh
+ * think "Where did I put my keys"
+ * think "Hmmm that looks dangerous" rob
+ * think Hmm that\'s dangerous rob  # rob thinks it, if an npc
+ * think as:kate I trust rob  # kate thinks "I trust rob"
+ * think as:rob "Hmmm that looks dangerous"
+ * think as:rob "Not one of ours" secs:10
+ * ```
+ */
+export function think(
+  { api, args, w }: JshCli.RunArg,
+  opts: { npcKey?: string; words?: string; secs?: number } = api.jsArg(args, {
+    as: "npcKey",
+    npc: "npcKey",
+    for: "secs",
+  }),
+) {
+  const operands = api.getJsOperands(args, opts);
+  /** Who thinks it, if the last word names an npc */
+  const named =
+    opts.npcKey === undefined && operands.length > 1 && operands[operands.length - 1] in w.n
+      ? operands.pop()
+      : undefined;
+  const npcKey = opts.npcKey ?? named ?? w.player?.key;
+  if (npcKey === undefined) throw Error("no player");
+  const words = opts.words ?? operands.join(" ");
+  if (!words) throw Error("think: words required");
+  w.speech.think(w.npc.get(`${npcKey}`).key, words, opts.secs);
 }
 
 /**

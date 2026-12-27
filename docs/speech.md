@@ -45,7 +45,7 @@ A talk (`w.speech.talks`, by thread) is its last ask: who asked (`npcKey`), who 
 
 A thread is drawn by `TalkThread` (`TalkThread.tsx`, styled by `talk-thread.css`): speech bubbles, the player's on the right, an npc's tinted by topic (`topicHue`) with a rule naming each topic turned to. A reply and its answer share a row. Only the latest row and the one before, dimmed, show. The rest fold into an ellipsis until clicked, and a click on the latest folds them again.
 
-A thread may also hold THOUGHTS, an npc's and not said: see `docs/psi.md`.
+A thread may also hold THOUGHTS, an npc's and not said: jsh `think as:rob "Hmmm that looks dangerous"` (`w.speech.think`). One shows in a dashed outline in their thread with the player, and over their head (`w.bubble.think`), above anything they are saying, for as long as it takes to read or `secs:`. It raises no `speech` event, so no one hears it, nor does a net client.
 
 ### Over their heads
 

@@ -1750,17 +1750,6 @@ export const fadeSecs: Record<
   wash_hands: {},
 };
 
-/** The aggregates a mind is modelled on, and the colour a thought of each is marked with — see `docs/psi.md` */
-export const psiKhandhas = {
-  form: { color: "#e8a15a" },
-  sensation: { color: "#ff6b81" },
-  perception: { color: "#7be08a" },
-  formations: { color: "#b48cff" },
-  consciousness: { color: "#9fe8ff" },
-} as const;
-
-export type KhandhaKey = keyof typeof psiKhandhas;
-
 /** How an npc breathes: the player's is adjusted in their bubble, persisted — see `docs/npc-breath.md` */
 export type BreathTune = {
   /** Breaths a minute */
