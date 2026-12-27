@@ -8,6 +8,7 @@ import * as THREE from "three/webgpu";
 import type { AnimationClipKey } from "../components/NPCs";
 import type { Npc } from "../components/npc";
 import type { NpcAnimation, UpperAim } from "../components/npc-animation";
+import { wallHeight } from "../const.env";
 import { hitConfig, npcScale, type PoseEntry, poseConfig } from "../const.npc";
 import { aimToRay } from "./aim-target";
 import { eased } from "./fade";
@@ -214,7 +215,7 @@ export function tipOf(npc: Npc, arm: ArmEntry, out: THREE.Vector3) {
   return hand?.localToWorld(out.copy(muzzle)) ?? null;
 }
 
-/** Where a shot passing them ends: on through them to the wall or floor beyond. `null` for any other shot */
+/** Where a shot passing them ends: on through them to the wall, floor or ceiling beyond. `null` for any other shot */
 export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3) {
   const { shot } = arm;
   if (shot === null || shot.through === null || shot.to !== arm.beam.to) return null;
@@ -224,7 +225,9 @@ export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3)
     past === null
       ? 1 + wieldConfig.passStub / run // not found yet
       : Math.max(1, Math.hypot(past.x - from.x, past.y - from.z) / run);
-  if (through.y < from.y) s = Math.min(s, from.y / (from.y - through.y)); // the floor first
+  if (through.y < from.y)
+    s = Math.min(s, from.y / (from.y - through.y)); // the floor first
+  else if (through.y > from.y) s = Math.min(s, Math.max(1, (wallHeight - from.y) / (through.y - from.y))); // or the ceiling
   return out.lerpVectors(from, through, s);
 }
 

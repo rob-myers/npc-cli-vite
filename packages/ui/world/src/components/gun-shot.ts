@@ -525,14 +525,15 @@ export function strike(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry): voi
   const part = targetPoint(dst, to, tmpPart);
   roomsAlong(arm, to, arm.shot?.to === to ? (arm.shot.rooms ?? null) : null, part);
   const from = tmpBody.set(npc.position.x, part.y, npc.position.z);
-  const end = shotPast(arm, from, tmpPast) ?? part;
+  const end = shotPast(arm, f?.from ?? from, tmpPast) ?? part; // from the muzzle, else it veers off them
   if (w.shields?.stop(arm.sight.shields, from, from, end, w.shields.gunOf(npc.key)?.meta?.freqs) != null) return;
   const tip = tipOf(npc, arm, tmpTip);
   // as drawn: it lands on the wall or door in the way
   const across = tip === null ? null : acrossStop(arm, tip, end, tmpAcross);
   const shot = arm.shot?.to === to ? arm.shot : null;
-  /** On past them to what stops it, if anything does: the floor, or what its cast met */
-  const pastHit = end !== part && (shot?.pastHit === true || end.y <= 1e-3);
+  /** On past them to what stops it, if anything does: the floor or ceiling, or what its cast met */
+  const level = end.y > 1e-3 && end.y < wallHeight - 1e-3;
+  const pastHit = end !== part && (shot?.pastHit === true || level === false);
   if (gunConfig[arm.look.kind].avoidable) {
     const bare = across === null && end !== part && pastHit === false;
     strikeTested(w, npc, arm, f, (across ?? end).clone(), dst, shot?.doors, 0, bare);
@@ -560,7 +561,7 @@ export function strike(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry): voi
   }
   if (pastHit) {
     const [hit, src] = [end.clone(), (tip ?? from).clone()];
-    const door = end.y > 1e-3 ? (shot?.doors?.stop ?? undefined) : undefined;
+    const door = level ? (shot?.doors?.stop ?? undefined) : undefined;
     landAt(f, flownTo(f, hit), () => w.guns.impact(npc, hit, src, null, { door, flight: f }));
   }
   letGoAfter(w, arm, f);
