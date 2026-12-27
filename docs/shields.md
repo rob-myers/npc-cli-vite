@@ -6,7 +6,7 @@ A shield is a see-through panel that stops phaser fire. Anyone can walk through 
 | --- | --- |
 | `ui/world/src/components/Shields.tsx` | the shields, `w.shields`: which exist, who stands in one, what a crossing does |
 | `ui/world/src/service/shield-shader.ts` | how one is drawn, and `shaderConfig`, its look |
-| `ui/world/src/components/Guns.tsx` | where a beam asks the shields to stop it |
+| `ui/world/src/components/{Guns.tsx,gun-shot.ts}` | where a beam, and a shot, ask the shields to stop them |
 | `ui/world/src/worker/ray-cast.ts` | the nav worker's raycast, which reports the shields a ray passes (`docs/workers.md`) |
 | `ui/world/src/service/worker-data.ts` | `isColliderDecor`: a shield is a collider without being tagged one |
 | `cli/src/jsh/world/core.ts` | `shield`, `grant`, `revoke`, `inventory` |

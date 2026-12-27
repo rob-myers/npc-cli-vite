@@ -690,7 +690,8 @@ The debug **overlay** select's **rays** draws each raycast for 2 game seconds (`
 
 | file | what |
 | --- | --- |
-| `ui/world/src/components/Guns.tsx` | a shot: `shoot` locks on, `strike` lands it. `decide` and `outcomeFor` give outcomes, `landRay` lands each ray, `shieldStop` stops one at a shield. `wield` holds and aims the arm each tick: `wieldBlock`, `wieldPoll` (`armMeetsNpc`, `roomAhead`, `hipMeetsNpc`), `wieldPose` (which clip) |
+| `ui/world/src/components/gun-shot.ts` | a shot: `shoot` locks on, `strike` lands it. `w.guns.decide` and `outcomeFor` give outcomes, `landRay` lands each ray, `shieldStop` stops one at a shield |
+| `ui/world/src/components/Guns.tsx` | `w.guns`: its state, its tick and what it draws. `wield` holds and aims the arm each tick: `wieldBlock`, `wieldPoll` (`armMeetsNpc`, `roomAhead`, `hipMeetsNpc`), `wieldPose` (which clip) |
 | `ui/world/src/service/gun-arm.ts` | the arm's pure geometry: the gun's line and tip, the hold, its reach to walls and obstacles, the bearing and lock point (`ArmEntry`) |
 | `ui/world/src/service/gun-beam.ts` | where a part is (`bodyPartPoint`), where the beam ends, and a bounce (`reflect`, `Leg`, `legMeets`) |
 | `ui/world/src/service/gun-look.ts` | the look, and the segments drawn from it (`beamSegments`, one `SpreadRay` per shotgun ray) |
