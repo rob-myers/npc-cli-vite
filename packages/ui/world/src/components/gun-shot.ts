@@ -33,7 +33,7 @@ import {
   sameTarget,
   targetPoint,
 } from "../service/gun-beam";
-import { type SpreadRay, shotgunRays } from "../service/gun-look";
+import { type SpreadRay, shotgunRays, toLevel } from "../service/gun-look";
 import { type GunKind, muzzleOf } from "../service/gun-model";
 import { helper } from "../service/helper";
 import { slotOf } from "../service/room-slots";
@@ -553,7 +553,7 @@ export function strike(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry): voi
   };
   // one passing them, unless a ghost, has no outcome
   if (passesThrough(outcome) || end === part) landOn(dst, to, outcome, part);
-  if (passesThrough(outcome) === false && end === part && tip !== null) spreadOn(w, npc, arm, tip, part);
+  if (tip !== null) spreadOn(w, npc, arm, tip, end); // whether its own line meets or passes them
   // on through whoever it meets beyond, to the one it lands on
   for (const next of shot?.beyond ?? []) {
     const on = w.n[next.npcKey];
@@ -690,12 +690,16 @@ function strikeLeg(w: UseStateRef<WorldState>, npc: Npc, shot: FreeShot): void {
 function spreadOn(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry, tip: THREE.Vector3, end: THREE.Vector3): void {
   if (arm.look?.kind !== "shotgun") return;
   const f = arm.flight;
-  // its rays go to their own walls or shields
-  const wall = (i: number) => arm.spread?.[i]?.dist ?? Number.POSITIVE_INFINITY;
+  const way = tmpRayEnd.subVectors(end, tip);
+  const slope = way.length() / (Math.hypot(way.x, way.z) || 1);
+  /** Metres on the ground to the floor or ceiling */
+  const level = toLevel(tip, way.normalize()) / slope;
+  // its rays go to their own walls or shields, else the floor or ceiling first
+  const wall = (i: number) => Math.min(arm.spread?.[i]?.dist ?? Number.POSITIVE_INFINITY, level);
   const others = w.npc.near.inReach(npc.key).filter((o) => o.key !== npc.key);
   const met = raysMeet("shotgun", tip, end, others, hitBones, wall).map((m) => m && { ...m, from: tip });
   // a ray meeting no one bounces on off a reflecting shield: whom its leg meets
-  const legs = (arm.spread ?? []).map((ray) => ray.leg);
+  const legs = (arm.spread ?? []).map((ray) => (ray.dist > level ? null : ray.leg));
   const all = [npc, ...others]; // a bounce may meet its shooter too
   const legMet = legs.map((leg, i) => {
     if (leg === null || met[i] !== null) return null;
@@ -717,9 +721,6 @@ function spreadOn(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry, tip: THRE
       landAt(f, dist, () => landRay(w, npc, f, m.on, m.part, outcome, at, src));
     }
   // a side ray meeting no one, nor bouncing, has an impact where it ends on its wall
-  const way = tmpRayEnd.subVectors(end, tip);
-  const slope = way.length() / (Math.hypot(way.x, way.z) || 1);
-  way.normalize();
   for (const [i, angle] of shotgunRays.angles.entries()) {
     const dist = wall(i);
     if (angle === 0 || solid(met[i]) || legs[i] != null || Number.isFinite(dist) === false) continue;

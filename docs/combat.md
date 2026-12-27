@@ -632,7 +632,7 @@ Six kinds, each an item: `phaser`, `pistol`, `smg`, `shotgun`, `rifle`, `lightni
 | `phaser` | blocky, a lit strip down its side | 1 | one ray |
 | `pistol` | a slide over the frame | 1 | one ray |
 | `smg` | its long mag forward of the grip | 2 | `bolts`. Held, its fire repeats every `everySecs` (0.125 game seconds) (`startAutofire`, `use-world-player.ts`) |
-| `shotgun` | sawn off: a fat barrel over a wooden pump | 2 | 5 rays fanned out about 4° apart, ±8.6° in all (`shotgunRays.angles`). The middle one is the shot. The others go on, each to its own wall (`castSpread`, in `recast`, `arm.spread`), or the floor if pitched down |
+| `shotgun` | sawn off: a fat barrel over a wooden pump | 2 | 5 rays fanned out about 4° apart, ±8.6° in all (`shotgunRays.angles`). The middle one is the shot. The others go on, each to its own wall (`castSpread`, in `recast`, `arm.spread`), or the floor or ceiling if pitched (`toLevel`). They land too when the middle one passes a ghost |
 | `rifle` | a bullpup: the mag behind the grip, a carry handle, a scope if `meta.scope` | 2 | one ray |
 | `lightning` | two prongs past a coil ring, an arc lit between their tips | 1 | `lightning`. Continuous: held, it fires every `everySecs` (0.15), each shot spending that many of its 10 seconds and re-aimed, so the beam follows whom it touches. It crackles whilst firing (the `arc` voice, `humWhilst` in jsh `sounds`). An npc's burst keeps its target throughout, as an automatic's does. The bar shows seconds, e.g. `7.4s` |
 
