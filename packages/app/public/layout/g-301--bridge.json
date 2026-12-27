@@ -4391,6 +4391,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [31]
       }
     },
@@ -6591,6 +6592,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [132]
       }
     },
@@ -6629,6 +6631,7 @@
           "table": true,
           "surface": true,
           "y": 0.7,
+          "curved": true,
           "symKey": "misc-stellar-cartography--023",
           "origObstacleId": 0
         }
@@ -6640,6 +6643,7 @@
         "table": true,
         "surface": true,
         "y": 0.7,
+        "curved": true,
         "symKey": "misc-stellar-cartography--023",
         "origObstacleId": 0
       }

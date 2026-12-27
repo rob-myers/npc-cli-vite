@@ -27,7 +27,7 @@
       "children": [
         {
           "id": "95336403-c92f-40f4-b6b9-5f6d88e446f0",
-          "name": "console--051 y=0.5",
+          "name": "console--051 y=0.5 obs:alcove",
           "locked": true,
           "visible": true,
           "transform": {"a": 0, "b": 1, "c": -1, "d": 0, "e": 63, "f": 25.9},
@@ -39,7 +39,7 @@
         },
         {
           "id": "4cd9fe9c-b979-40ba-9836-1fc8cbc8b9da",
-          "name": "console--051 y=0.5",
+          "name": "console--051 y=0.5 obs:alcove",
           "locked": true,
           "visible": true,
           "transform": {"a": 0, "b": -1, "c": 1, "d": 0, "e": 33, "f": 214.3},
@@ -51,7 +51,7 @@
         },
         {
           "id": "de3d0410-6553-4815-8b19-447cab3ca103",
-          "name": "console--051 y=0.5",
+          "name": "console--051 y=0.5 obs:alcove",
           "locked": true,
           "visible": true,
           "transform": {
@@ -70,7 +70,7 @@
         },
         {
           "id": "5a339413-9839-4926-b69f-c6f2a410815e",
-          "name": "console--051 y=0.5",
+          "name": "console--051 y=0.5 obs:alcove",
           "locked": true,
           "visible": true,
           "transform": {
