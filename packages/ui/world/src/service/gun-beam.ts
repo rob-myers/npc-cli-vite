@@ -141,7 +141,8 @@ export function beamEnd(
   return end;
 }
 
-const sameTarget = (a: null | BeamTarget, b: null | BeamTarget) =>
+/** One shot's target, or an equal one */
+export const sameTarget = (a: null | BeamTarget, b: null | BeamTarget) =>
   a === b ||
   (a !== null &&
     b !== null &&

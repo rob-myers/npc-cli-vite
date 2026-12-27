@@ -191,7 +191,7 @@ export type Flight = {
   far: number;
   /** Metres its tail is behind its front */
   trail: number;
-  /** Whom it met, from its strike: their `met`, which their next shot replaces */
+  /** Whom it met: their `met` as it left, which their next shot replaces */
   met?: ArmEntry["met"];
   /** A shotgun's rays once struck, kept as it is fired over — see `ArmEntry.spreadHit` */
   spread?: null | SpreadRay[];

@@ -125,6 +125,7 @@ import {
   shoot,
   shotWaits,
   strike,
+  strikeFiredOver,
 } from "./gun-shot";
 import type { Npc } from "./npc";
 import { clipKeyOf } from "./npc-animation";
@@ -704,8 +705,10 @@ export default function Guns() {
             state.arms.delete(srcKey);
             continue;
           }
+          const casting = strikeFiredOver(w, npc, arm);
           state.wield(npc, arm, delta);
           const { beam } = arm;
+          if (casting) beam.next = beam.to;
           advanceBeam(beam, step, w.n, instant);
           // no object made, most ticks
           if (beam.locked.presence === 0) {
