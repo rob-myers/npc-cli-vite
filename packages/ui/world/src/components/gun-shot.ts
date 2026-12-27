@@ -7,6 +7,7 @@ import {
   type ArmShot,
   acrossStop,
   armBearingOf,
+  type Flight,
   hitBones,
   lower,
   muzzleAt,
@@ -221,10 +222,11 @@ function outcomeFor(
   on: Npc,
   ray: ShotRay,
   part: null | string,
+  met = w.guns.arms.get(npc.key)?.met,
 ): JshCli.ShotOutcome {
   if (on.ghost === true) return "ghost"; // passes through, whatever decides
   const arm = w.guns.arms.get(npc.key);
-  const known = arm?.met?.get(on.key)?.outcome;
+  const known = met?.get(on.key)?.outcome;
   if (known !== undefined) return known;
   /** Shown and not on auto, the debug badge overrides `decide` */
   const forced = w.debug?.hudDebugShown.includes("phaser") === true && w.debug.shotAuto !== true;
@@ -235,7 +237,7 @@ function outcomeFor(
     console.warn("w.guns.decide threw", e);
   }
   const outcome = decided ?? w.debug?.forceShot ?? "hit";
-  arm?.met?.set(on.key, { outcome, landed: false });
+  met?.set(on.key, { outcome, landed: false });
   return outcome;
 }
 
@@ -383,54 +385,78 @@ function shieldStop(
   return { at, reflect: face?.reflect === true ? { a: face.a, b: face.b } : null };
 }
 
-/** Their shot leaves for `to`, from their muzzle as it is now */
+/** Their shot leaves for `to`, from their muzzle as it is now. The last, still in flight, flies on */
 export function launch(npc: Npc, arm: ArmEntry, to: BeamTarget): void {
   const kind = arm.look?.kind ?? "phaser";
+  const last = arm.flight;
+  const held = gunConfig[kind].fire === "continuous";
   /** Held, a continuous beam's next shot is as far out as its last */
-  const dist = gunConfig[kind].fire === "continuous" ? (arm.flight?.dist ?? 0) : 0;
-  if (arm.flight != null) landAll(arm); // the last shot, still in flight, lands at once
+  const dist = held ? (last?.dist ?? 0) : 0;
+  if (held) landAll(arm);
+  else if (last != null && isSpent(last) === false) {
+    last.spread = arm.spreadHit;
+    (arm.earlier ??= []).push(last);
+  }
   const hand = arm.hand?.bone;
   hand?.updateWorldMatrix(true, false);
   const from = hand?.localToWorld(new THREE.Vector3().fromArray(muzzleOf(kind))) ?? npc.position.clone();
-  arm.flight = { to, from, end: null, dist, speed: gunLooks[kind].speed, landings: [] };
+  const { speed, trail } = gunLooks[kind];
+  arm.flight = { to, from, end: null, dist, speed, landings: [], far: 0, trail };
 }
 
-/** Their shot's front `delta` game seconds on, landing what it has passed */
+/** Their shots' fronts `delta` game seconds on, landing what they have passed. Earlier ones go once spent */
 export function fly(arm: ArmEntry, delta: number): void {
-  const f = arm.flight;
-  if (f == null) return;
+  const { earlier } = arm;
+  if (earlier !== undefined) {
+    for (let i = 0; i < earlier.length; ) {
+      const f = earlier[i];
+      flyOn(f, delta);
+      if (earlier[i] === f && isSpent(f)) earlier.splice(i, 1);
+      else i++;
+    }
+  }
+  if (arm.flight != null) flyOn(arm.flight, delta);
+}
+
+function flyOn(f: Flight, delta: number) {
   f.dist += f.speed * delta;
   while (f.landings.length > 0 && f.landings[0].dist <= f.dist) f.landings.shift()?.land();
 }
 
-/** Metres their shot's front goes from where it left to `at`, via `via` if it bounced there */
-function flownTo(arm: ArmEntry, at: THREE.Vector3, via?: THREE.Vector3): number {
-  const from = arm.flight?.from;
-  if (from == null) return 0;
-  return via === undefined ? from.distanceTo(at) : from.distanceTo(via) + via.distanceTo(at);
+/** It has landed all it will, and its tail has reached its end */
+function isSpent(f: Flight) {
+  if (f.landings.length > 0 || f.hold === true) return false;
+  return f.dist - f.trail >= Math.max(f.far, f.end === null ? 0 : f.from.distanceTo(f.end));
 }
 
-/** `land` runs as their shot's front passes `dist` metres, else now */
-function landAt(arm: ArmEntry, dist: number, land: () => void): void {
-  const f = arm.flight;
+/** Metres a shot's front goes from where it left to `at`, via `via` if it bounced there */
+function flownTo(f: null | Flight, at: THREE.Vector3, via?: THREE.Vector3): number {
+  if (f == null) return 0;
+  return via === undefined ? f.from.distanceTo(at) : f.from.distanceTo(via) + via.distanceTo(at);
+}
+
+/** `land` runs as the shot's front passes `dist` metres, else now */
+function landAt(f: null | Flight, dist: number, land: () => void): void {
   if (f == null || f.dist >= dist) return void land();
+  f.far = Math.max(f.far, dist);
   f.landings.push({ dist, land });
   f.landings.sort((a, b) => a.dist - b.dist); // nearest first
 }
 
-/** Their shot in flight lands all it has yet to, at once, and is gone */
+/** Their latest shot lands all it has yet to, at once, and is gone */
 export function landAll(arm: ArmEntry): void {
   const f = arm.flight;
   arm.flight = null;
   for (const { land } of f?.landings ?? []) land();
 }
 
-/** They let go of their target once the front has passed all it lands */
-function letGoAfter(w: UseStateRef<WorldState>, arm: ArmEntry): void {
-  const { flight, target } = arm;
-  const last = Math.max(0, ...(flight?.landings.map((l) => l.dist) ?? []));
-  landAt(arm, last, () => {
-    if (arm.target !== target || arm.flight?.hold === true) return; // fired again, or cast on meanwhile
+/** They let go of their target once the shot's front has passed all it lands, unless it was fired over */
+function letGoAfter(w: UseStateRef<WorldState>, arm: ArmEntry, f: null | Flight): void {
+  if (arm.flight !== f) return;
+  const { target } = arm;
+  const last = Math.max(0, ...(f?.landings.map((l) => l.dist) ?? []));
+  landAt(f, last, () => {
+    if (arm.target !== target || f?.hold === true) return; // fired again, or cast on meanwhile
     arm.target = arm.firedSecs = null;
     w.hud?.update();
   });
@@ -445,6 +471,8 @@ function roomsAlong(arm: ArmEntry, to: BeamTarget, rooms: null | ShotRooms, towa
 /** Their beam has reached its end: its effect on whom it was at, unless a shield stops it */
 export function strike(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry): void {
   const to = (arm.struck = arm.beam.to);
+  const f = arm.flight;
+  if (f != null) f.met = arm.met;
   if (isFreeShot(to)) {
     if (to.at !== null && to.what !== null) {
       const at = freeEndOf(w, npc, arm, to, tmpFree) ?? to.at;
@@ -461,17 +489,17 @@ export function strike(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry): voi
       const tip = tipOf(npc, arm, tmpTip);
       /** Nothing stops it: it runs out, with no impact */
       const bare = to.what === "nothing";
-      if (gunConfig[arm.look.kind].avoidable) strikeTested(w, npc, arm, at.clone(), null, to.doors, 0, bare);
+      if (gunConfig[arm.look.kind].avoidable) strikeTested(w, npc, arm, f, at.clone(), null, to.doors, 0, bare);
       else {
         const [hit, src] = [at.clone(), (tip ?? npc.position).clone()];
         const door = to.what === "door" ? (to.doors?.stop ?? undefined) : undefined;
-        if (!bare) landAt(arm, flownTo(arm, hit), () => w.guns.impact(npc, hit, src, null, { door }));
+        if (!bare) landAt(f, flownTo(f, hit), () => w.guns.impact(npc, hit, src, null, { door, flight: f }));
         // its own line met no one: a shotgun's other rays may, else what it reflects on to
         if (tip !== null) spreadOn(w, npc, arm, tip, at);
       }
       strikeLeg(w, npc, to);
     }
-    return void letGoAfter(w, arm);
+    return void letGoAfter(w, arm, f);
   }
   const dst = to === null ? undefined : w.n[to.npcKey];
   if (to === null || dst === undefined) return;
@@ -488,18 +516,18 @@ export function strike(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry): voi
   const pastHit = end !== part && (shot?.pastHit === true || end.y <= 1e-3);
   if (gunConfig[arm.look.kind].avoidable) {
     const bare = across === null && end !== part && pastHit === false;
-    strikeTested(w, npc, arm, (across ?? end).clone(), dst, shot?.doors, 0, bare);
-    return void letGoAfter(w, arm);
+    strikeTested(w, npc, arm, f, (across ?? end).clone(), dst, shot?.doors, 0, bare);
+    return void letGoAfter(w, arm, f);
   }
   if (tip !== null && across !== null) {
     const [hit, src] = [across.clone(), tip.clone()];
-    return void landAt(arm, flownTo(arm, hit), () => w.guns.impact(npc, hit, src, null));
+    return void landAt(f, flownTo(f, hit), () => w.guns.impact(npc, hit, src, null, { flight: f }));
   }
   const outcome = shot?.outcome ?? "hit";
   /** A ghost passes it on. Anyone else is where the burst ends, rather than following them as they writhe */
   const landOn = (on: Npc, target: NpcTarget, outcome: JshCli.ShotOutcome, at: THREE.Vector3) => {
     const [hit, src] = [at.clone(), (tip ?? from).clone()];
-    landAt(arm, flownTo(arm, hit), () => landRay(w, npc, on, target.part, outcome, targetPoint(on, target, hit), src));
+    landAt(f, flownTo(f, hit), () => landRay(w, npc, f, on, target.part, outcome, targetPoint(on, target, hit), src));
     if (passesThrough(outcome) === false) arm.hitAt = (arm.hitAt ?? new THREE.Vector3()).copy(at);
   };
   // one passing them, unless a ghost, has no outcome
@@ -513,9 +541,9 @@ export function strike(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry): voi
   if (pastHit) {
     const [hit, src] = [end.clone(), (tip ?? from).clone()];
     const door = end.y > 1e-3 ? (shot?.doors?.stop ?? undefined) : undefined;
-    landAt(arm, flownTo(arm, hit), () => w.guns.impact(npc, hit, src, null, { door }));
+    landAt(f, flownTo(f, hit), () => w.guns.impact(npc, hit, src, null, { door, flight: f }));
   }
-  letGoAfter(w, arm);
+  letGoAfter(w, arm, f);
 }
 
 /**
@@ -526,13 +554,13 @@ function strikeTested(
   w: UseStateRef<WorldState>,
   npc: Npc,
   arm: ArmEntry,
+  f: null | Flight,
   far: THREE.Vector3,
   own: null | Npc,
   doors: undefined | null | ShotDoors,
   beyond = 0,
   bare = false,
 ): void {
-  const f = arm.flight;
   if (f == null) return;
   f.end = far;
   const ray = new THREE.Ray(f.from.clone(), new THREE.Vector3().subVectors(far, f.from).normalize());
@@ -549,71 +577,74 @@ function strikeTested(
     const aside = Math.abs(rx * dz - rz * dx) / flat;
     if (along < Math.max(-avoidReach, beyond) || along > length + avoidReach) continue;
     if (aside > avoidReach + (avoidSpeed * Math.max(0, along - f.dist)) / f.speed) continue;
-    landAt(arm, Math.max(0, along - avoidReach), () => meetTested(w, npc, arm, on, ray, on === own));
+    landAt(f, Math.max(0, along - avoidReach), () => meetTested(w, npc, arm, f, on, ray, on === own));
   }
   // a door it passed through, shut by the time the front gets there, stops it there
   for (const gdKey of doors?.passed ?? []) {
     const cross = crossingOf(w, gdKey, ray);
     if (cross === null || cross.dist <= beyond || cross.dist >= length) continue;
-    landAt(arm, cross.dist, () => {
+    landAt(f, cross.dist, () => {
       if (doorShut(w, gdKey, cross.at) === false) return;
-      w.guns.impact(npc, cross.at, f.from, null, { door: gdKey });
-      stopShot(w, arm, cross.at, cross.dist);
+      w.guns.impact(npc, cross.at, f.from, null, { door: gdKey, flight: f });
+      stopShot(w, arm, f, cross.at, cross.dist);
     });
   }
   // the door it stops at, open by then, lets it on
   const stop = doors?.stop ?? null;
-  landAt(arm, length, () => {
+  landAt(f, length, () => {
     if (f.end !== far) return; // stopped short
-    if (stop !== null && doorShut(w, stop, far) === false) return void extendShot(w, npc, arm, far);
-    if (!bare) w.guns.impact(npc, far, f.from, null, { door: stop ?? undefined });
+    if (stop !== null && doorShut(w, stop, far) === false) return void extendShot(w, npc, arm, f, far);
+    if (!bare) w.guns.impact(npc, far, f.from, null, { door: stop ?? undefined, flight: f });
   });
 }
 
 /** Whether `on` is on an avoidable shot's `ray` as its front reaches them: hit, it stops there, unless it passes them */
-function meetTested(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry, on: Npc, ray: THREE.Ray, own: boolean): void {
-  const f = arm.flight;
-  if (f == null || f.end === null) return;
+function meetTested(
+  w: UseStateRef<WorldState>,
+  npc: Npc,
+  arm: ArmEntry,
+  f: Flight,
+  on: Npc,
+  ray: THREE.Ray,
+  own: boolean,
+): void {
+  if (f.end === null) return;
   const hit = partOnRay(on, ray, hitBones);
   if (hit === null || hit.dist > ray.origin.distanceTo(f.end)) return; // dodged, or past where it stops
   const [at, part, dist] = [hit.point.clone(), hit.part, hit.dist]; // shared, so copied
-  const outcome = outcomeFor(w, npc, on, own ? "own" : "beyond", part);
+  const outcome = outcomeFor(w, npc, on, own ? "own" : "beyond", part, f.met);
   const passes = passesThrough(outcome) ? outcome : null;
   if (passes !== null) w.npcGhost?.ghost(on, passes);
-  landRay(w, npc, on, part, outcome, at, ray.origin);
+  landRay(w, npc, f, on, part, outcome, at, ray.origin);
   if (passes !== null) return;
-  stopShot(w, arm, at, dist); // drawn to them, nothing beyond lands
+  stopShot(w, arm, f, at, dist); // drawn to them, nothing beyond lands
 }
 
 /** Their avoidable shot's line, stopped `at` a door now open, cast on from there, holding their target till it is */
-function extendShot(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry, at: THREE.Vector3): void {
-  const f = arm.flight;
-  if (f == null) return;
+function extendShot(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry, f: Flight, at: THREE.Vector3): void {
   f.hold = true;
   const way3 = new THREE.Vector3().subVectors(at, f.from).normalize();
   const flat = Math.hypot(way3.x, way3.z) || 1;
   const way = { x: way3.x / flat, y: way3.z / flat };
   const src = { x: at.x + way.x * 0.05, y: at.z + way.y * 0.05 }; // just through the doorway
   void castThrough(w, src, way, wieldConfig.passMax).then((cast) => {
-    if (arm.flight !== f) return;
+    if (arm.flight !== f && arm.earlier?.includes(f) !== true) return;
     f.hold = false;
     if (cast !== null) {
       const ground = Math.hypot(cast.past.x - f.from.x, cast.past.y - f.from.z);
       const far = f.from.clone().addScaledVector(way3, ground / flat);
-      strikeTested(w, npc, arm, far, null, cast.doors, f.from.distanceTo(at), !cast.hit);
+      strikeTested(w, npc, arm, f, far, null, cast.doors, f.from.distanceTo(at), !cast.hit);
       f.rooms = [...(f.rooms ?? []), ...spansOf(at, far, cast.rooms, f.from.distanceTo(at))];
     }
-    letGoAfter(w, arm);
+    letGoAfter(w, arm, f);
   });
 }
 
 /** Their avoidable shot stops `at`, `dist` metres on: drawn to there, nothing beyond lands */
-function stopShot(w: UseStateRef<WorldState>, arm: ArmEntry, at: THREE.Vector3, dist: number): void {
-  const f = arm.flight;
-  if (f == null) return;
+function stopShot(w: UseStateRef<WorldState>, arm: ArmEntry, f: Flight, at: THREE.Vector3, dist: number): void {
   f.end = at;
   f.landings = f.landings.filter((l) => l.dist <= dist);
-  letGoAfter(w, arm);
+  letGoAfter(w, arm, f);
 }
 
 /** A struck shot's bounce lands: on whom it met, unless another ray took its hit, a ring there */
@@ -623,11 +654,12 @@ function strikeLeg(w: UseStateRef<WorldState>, npc: Npc, shot: FreeShot): void {
   const met = shot.legHit ?? null;
   const arm = w.guns.arms.get(npc.key);
   if (arm === undefined) return;
+  const f = arm.flight;
   const [at, src] = [leg.clone(), shot.at.clone()];
-  const dist = flownTo(arm, at, src);
-  if (met === null) return void landAt(arm, dist, () => w.guns.impact(npc, at, src, null));
+  const dist = flownTo(f, at, src);
+  if (met === null) return void landAt(f, dist, () => w.guns.impact(npc, at, src, null, { flight: f }));
   const outcome = outcomeFor(w, npc, met.on, "bounce", met.part);
-  landAt(arm, dist, () => landRay(w, npc, met.on, met.part, outcome, at, src));
+  landAt(f, dist, () => landRay(w, npc, f, met.on, met.part, outcome, at, src));
 }
 
 /**
@@ -636,6 +668,7 @@ function strikeLeg(w: UseStateRef<WorldState>, npc: Npc, shot: FreeShot): void {
  */
 function spreadOn(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry, tip: THREE.Vector3, end: THREE.Vector3): void {
   if (arm.look?.kind !== "shotgun") return;
+  const f = arm.flight;
   // its rays go to their own walls or shields
   const wall = (i: number) => arm.spread?.[i]?.dist ?? Number.POSITIVE_INFINITY;
   const others = w.npc.near.inReach(npc.key).filter((o) => o.key !== npc.key);
@@ -659,8 +692,8 @@ function spreadOn(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry, tip: THRE
     for (const m of byDist(ms)) {
       const outcome = outcomeFor(w, npc, m.on, ray, m.part);
       const [at, src] = [m.at.clone(), m.from.clone()];
-      const dist = flownTo(arm, at, ray === "bounce" ? src : undefined);
-      landAt(arm, dist, () => landRay(w, npc, m.on, m.part, outcome, at, src));
+      const dist = flownTo(f, at, ray === "bounce" ? src : undefined);
+      landAt(f, dist, () => landRay(w, npc, f, m.on, m.part, outcome, at, src));
     }
   // a side ray meeting no one, nor bouncing, has an impact where it ends on its wall
   const way = tmpRayEnd.subVectors(end, tip);
@@ -675,7 +708,7 @@ function spreadOn(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry, tip: THRE
       .multiplyScalar(dist * slope)
       .add(tip);
     const src = tip.clone();
-    landAt(arm, flownTo(arm, at), () => w.guns.impact(npc, at, src, null));
+    landAt(f, flownTo(f, at), () => w.guns.impact(npc, at, src, null, { flight: f }));
   }
   // each ending on whom it meets, bar a ghost: a bounce drawn only after it met no one
   arm.spreadHit = met.map((m, i) => {
@@ -692,21 +725,22 @@ function spreadOn(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEntry, tip: THRE
 function landRay(
   w: UseStateRef<WorldState>,
   npc: Npc,
+  f: null | Flight,
   on: Npc,
   part: null | string,
   outcome: JshCli.ShotOutcome,
   at: THREE.Vector3,
   from: THREE.Vector3,
 ): void {
-  const arm = w.guns.arms.get(npc.key);
-  const hits = arm?.met?.get(on.key)?.landed !== true; // once a shot each
-  arm?.met?.set(on.key, { outcome, landed: true });
+  const met = f?.met ?? w.guns.arms.get(npc.key)?.met;
+  const hits = met?.get(on.key)?.landed !== true; // once a shot each
+  met?.set(on.key, { outcome, landed: true });
   if (hits) {
     if (passesThrough(outcome)) w.npcGhost?.struck(on);
     land(w, npc, on, part, outcome, at, from);
   }
   if (passesThrough(outcome)) return;
-  w.guns.impact(npc, at, from, on, { part });
+  w.guns.impact(npc, at, from, on, { part, flight: f });
   if (outcome === "armour") w.npcArmour?.flash(on, part, at, from);
 }
 

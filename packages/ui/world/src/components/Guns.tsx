@@ -723,10 +723,11 @@ export default function Guns() {
             beam.locked.presence = Math.min(beam.locked.presence, 1e-3);
           }
           if (beam.locked.presence === 1 && beam.to !== arm.struck) strike(w, npc, arm);
-          if (arm.flight != null) fly(arm, instant ? Number.POSITIVE_INFINITY : delta);
+          fly(arm, instant ? Number.POSITIVE_INFINITY : delta);
           const hidden = beam.shown.presence === 0 && beam.gun.presence === 0;
           if (arm.armed === false && hidden && state.holds(srcKey) === false) {
             state.arms.delete(srcKey); // no longer held
+            fly(arm, Number.POSITIVE_INFINITY); // what is still in flight lands
             // its poses and aims too, else they outlive it: e.g. raised as it was put down, or the next gun's never aiming
             const { anim } = npc;
             if (isGunPose(anim.upper.key)) anim.setUpper(null);
@@ -740,9 +741,7 @@ export default function Guns() {
           // out of sight at both ends nothing of it is drawn, so nothing is worked out: `wield` above still ran
           if (npc.hidden === true && dst?.hidden !== false) continue;
 
-          // segments only whilst shown: its end is still worked out, as `beamEnd` glides it
-          const room = beam.shown.presence > 0 ? MAX_BEAM_SEGMENTS - beams : 0;
-          const drawn = state.draw(npc, arm, dst, guns, beams, room);
+          const drawn = state.draw(npc, arm, dst, guns, beams, MAX_BEAM_SEGMENTS - beams);
           if (drawn === -1) continue;
           guns++;
           beams += drawn;
@@ -828,36 +827,54 @@ export default function Guns() {
         const look = resolveLook(item, state.looks.get(npc.key), (arm.look ??= { ...defaultLook })); // undefined from before hmr
         const rgb = beamRgb(look.color, state.pale);
         let drawn = 0;
-        if (room > 0) {
-          const { roomSlot, npcLit } = dst ?? npc;
+        const { earlier = noFlights } = arm;
+        // only whilst one is shown: its end is still worked out, as `beamEnd` glides it
+        if (beam.shown.presence > 0 || earlier.length > 0) {
           const { beams } = state;
-          const style = beamStyles.indexOf(look.style);
-          const flight = arm.flight?.to === beam.to ? arm.flight : null;
-          // fixed where it left, and where it ends once struck: the shooter may move on meanwhile
-          if (flight !== null && flight.end === null && arm.struck === beam.to) flight.end = end.clone();
-          /** A continuous beam is held: from their gun to their target, however they move */
-          const held = gunConfig[look.kind].fire === "continuous";
-          const muzzle =
-            held || flight === null ? hand.localToWorld(tmpMuzzle.fromArray(muzzleOf(look.kind))) : flight.from;
-          const spread = arm.spreadHit ?? arm.spread ?? null;
           const { width, dash, trail } = gunLooks[look.kind];
-          const to = held ? end : (flight?.end ?? end);
-          const legs = beamSegments(look, muzzle, to, spread, free?.leg, flight?.dist, held ? undefined : trail);
-          /** A tracer's head is the front, held there as it fades: `2` says so */
-          const reached = look.style !== "tracer" ? locked : beam.locked.target === 0 ? 2 : 1;
-          for (const seg of legs) {
-            if (drawn === room) break;
-            const k = j + drawn;
-            put(beams.srcData, k, seg.from.x, seg.from.y, seg.from.z, shown);
-            put(beams.dstData, k, seg.to.x, seg.to.y, seg.to.z, reached);
-            const [near, far, share] =
-              flight?.rooms == null || flight.rooms.length === 0
-                ? [npc.roomSlot.value, roomSlot.value, 0.5]
-                : roomsOn(flight.rooms, flight.from, seg);
-            put(beams.roomData, k, near, far, share, Math.max(npc.npcLit.value, npcLit.value));
-            // seeded per gun, so no two guns' lightning matches
-            put(beams.lookData, k, style, 16 * i + drawn++, dash, seg.ball ? 1 : 0);
-            put(beams.colorData, k, rgb.r, rgb.g, rgb.b, seg.width * width);
+          const style = beamStyles.indexOf(look.style);
+          /** Writes a shot's segments, as far as there is room: `on` is whom it is at, else its shooter */
+          const write = (
+            segs: readonly BeamSegment[],
+            flight: null | Flight,
+            on: Npc,
+            shown: number,
+            reached: number,
+          ) => {
+            for (const seg of segs) {
+              if (drawn >= room) break;
+              const k = j + drawn;
+              put(beams.srcData, k, seg.from.x, seg.from.y, seg.from.z, shown);
+              put(beams.dstData, k, seg.to.x, seg.to.y, seg.to.z, reached);
+              const [near, far, share] =
+                flight?.rooms == null || flight.rooms.length === 0
+                  ? [npc.roomSlot.value, on.roomSlot.value, 0.5]
+                  : roomsOn(flight.rooms, flight.from, seg);
+              put(beams.roomData, k, near, far, share, Math.max(npc.npcLit.value, on.npcLit.value));
+              // seeded per gun, so no two guns' lightning matches
+              put(beams.lookData, k, style, 16 * i + drawn++, dash, seg.ball ? 1 : 0);
+              put(beams.colorData, k, rgb.r, rgb.g, rgb.b, seg.width * width);
+            }
+          };
+          if (beam.shown.presence > 0) {
+            const flight = arm.flight?.to === beam.to ? arm.flight : null;
+            // fixed where it left, and where it ends once struck: the shooter may move on meanwhile
+            if (flight !== null && flight.end === null && arm.struck === beam.to) flight.end = end.clone();
+            /** A continuous beam is held: from their gun to their target, however they move */
+            const held = gunConfig[look.kind].fire === "continuous";
+            const muzzle =
+              held || flight === null ? hand.localToWorld(tmpMuzzle.fromArray(muzzleOf(look.kind))) : flight.from;
+            const spread = arm.spreadHit ?? arm.spread ?? null;
+            const to = held ? end : (flight?.end ?? end);
+            const legs = beamSegments(look, muzzle, to, spread, free?.leg, flight?.dist, held ? undefined : trail);
+            /** A tracer's head is the front, held there as it fades: `2` says so */
+            const reached = look.style !== "tracer" ? locked : beam.locked.target === 0 ? 2 : 1;
+            write(legs, flight, dst ?? npc, shown, reached);
+          }
+          for (const f of earlier) {
+            if (f.end === null) continue; // never drawn
+            const leg = isFreeShot(f.to) ? f.to.leg : null;
+            write(beamSegments(look, f.from, f.end, f.spread ?? null, leg, f.dist, f.trail), f, npc, 1, 1);
           }
         }
 
@@ -911,11 +928,11 @@ export default function Guns() {
         if (state.flashed.length > MAX_FLASHES) state.flashed.shift();
         state.writeFlashes();
       },
-      impact(npc, at, _from, on, { door, part } = {}) {
+      impact(npc, at, _from, on, { door, part, flight } = {}) {
         const arm = state.arms.get(npc.key);
         const rgb = beamRgb(arm?.look?.color ?? defaultLook.color, state.pale);
         /** On someone, theirs. Else the room it is in, along its shot, else where it is */
-        const room = on?.roomSlot.value ?? roomSlotAt(w, arm?.flight, at) ?? npc.roomSlot.value;
+        const room = on?.roomSlot.value ?? roomSlotAt(w, flight ?? arm?.flight, at) ?? npc.roomSlot.value;
         /** On someone, it keeps to their part as they move — see `writeImpacts` */
         const bone = on === null ? undefined : bodyPart(on, part ?? null)?.bone;
         bone?.updateWorldMatrix(true, false);
@@ -1647,7 +1664,7 @@ export type State = GunUniforms & {
     at: THREE.Vector3,
     from: THREE.Vector3,
     on: null | Npc,
-    more?: { door?: Geomorph.GmDoorKey; part?: null | string },
+    more?: { door?: Geomorph.GmDoorKey; part?: null | string; flight?: null | Flight },
   ): void;
   /** Impacts on door `gdKey` go, e.g. as it opens: else they hang in the doorway */
   dropImpacts(gdKey: Geomorph.GmDoorKey): void;
@@ -2062,6 +2079,9 @@ function raisedArmMeets(ours: Seg, other: Npc, theirs: undefined | ArmEntry, sec
   if (Math.abs(x - (ours[0] + ours[2]) / 2) > far || Math.abs(z - (ours[1] + ours[3]) / 2) > far) return false;
   return segsApart(ours, gunLine(other, theirs)) < 2 * armWidth;
 }
+
+/** No earlier shots, for one who has fired over none */
+const noFlights: readonly Flight[] = [];
 
 /** No velocity, for one without an agent */
 const still = [0, 0, 0] as const;

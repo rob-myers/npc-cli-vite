@@ -86,6 +86,8 @@ export type ArmEntry = {
   met: Map<string, { outcome: JshCli.ShotOutcome; landed: boolean }>;
   /** Their shot in flight, else `null` — see `Flight` */
   flight: null | Flight;
+  /** Shots still in flight that a later one was fired over, oldest first */
+  earlier?: Flight[];
   /** The aim at their target, kept: its bearing is rewritten each tick */
   lockAim: { at: number; rate: number; untilRest: boolean };
   /** World seconds a one-off shot is lowered by at the latest, whilst there is one */
@@ -185,6 +187,14 @@ export type Flight = {
   dist: number;
   speed: number;
   landings: { dist: number; land: () => void }[];
+  /** Metres to the furthest thing it lands */
+  far: number;
+  /** Metres its tail is behind its front */
+  trail: number;
+  /** Whom it met, from its strike: their `met`, which their next shot replaces */
+  met?: ArmEntry["met"];
+  /** A shotgun's rays once struck, kept as it is fired over — see `ArmEntry.spreadHit` */
+  spread?: null | SpreadRay[];
   /** Cast on past a door that opened as it got there: they keep hold of their target meanwhile — see `extendShot` */
   hold?: boolean;
   /** The rooms along it, by slot, and metres along it to where each begins: it fades with each — see `roomsOn` */
