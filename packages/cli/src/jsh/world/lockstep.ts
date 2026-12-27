@@ -1,4 +1,5 @@
 import {
+  isLockstepInput,
   latestName,
   lockstepHash,
   lockstepStepOf,
@@ -172,12 +173,18 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
       unpaused = null;
     };
     const pauses = w.events.subscribe({ next: (e) => e.key === "enabled" && release() });
-    const input = gateInput(w, (opts) => {
-      if (rec.npcKeys.includes(opts.npcKey) === false) return true;
-      const move = { step: rec.steps.length, opts: copyOf(opts) };
-      rec.moves.push(w.disabled === true ? { ...move, late: true } : move);
-      return w.disabled === true ? (unpaused ??= Promise.withResolvers<void>()).promise : true;
-    });
+    const input = gateInput(
+      w,
+      (opts) => {
+        if (rec.npcKeys.includes(opts.npcKey) === false) return true;
+        const move = { step: rec.steps.length, opts: copyOf(opts) };
+        rec.moves.push(w.disabled === true ? { ...move, late: true } : move);
+        return w.disabled === true ? (unpaused ??= Promise.withResolvers<void>()).promise : true;
+      },
+      (opts) => {
+        if (rec.npcKeys.includes(opts.npcKey)) rec.moves.push({ step: rec.steps.length, opts: copyOf(opts) });
+      },
+    );
     let lastSample = "";
     // input acts on a recorded npc, or on the World by no one: none a tick or a behaviour asks (`auto`)
     w.e.actHook = (npcKey, action) => {
@@ -370,7 +377,9 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
   const ask = (step: number) => {
     const ours = s.takenOver === null;
     for (const sample of due.samples.get(step) ?? []) s.sample = sample.sample;
-    const moves = (due.moves.get(step) ?? []).filter(({ opts }) => ours || opts.npcKey !== playerKey);
+    const moves = (due.moves.get(step) ?? []).filter(
+      ({ opts }) => isLockstepInput(opts) && (ours || opts.npcKey !== playerKey),
+    );
     const move = ({ opts }: (typeof moves)[number]) => void input.move(copyOf(opts)).catch(() => {});
     moves.filter((m) => m.late !== true).forEach(move);
     for (const { npcKey, action } of due.acts.get(step) ?? [])
@@ -416,7 +425,7 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
     out.push(
       `${ansi.Yellow}player taken over at step ${s.takenOver} (${(s.takenOver / rec.hz).toFixed(2)}s)${ansi.Reset}`,
     );
-  const asked = `${rec.moves.length} moves, ${rec.acts.length} actions`;
+  const asked = `${inputMoves(rec.moves)} moves, ${rec.acts.length} actions`;
   if (s.diff === null)
     return [...out, `lockstep play ${ansi.GreenBright}identical${ansi.Reset} over ${s.steps} steps, ${asked}`];
   const { step, npcKey, was, now } = s.diff;
@@ -515,18 +524,19 @@ function orphans(w: JshCli.WorldState) {
   [w.e.actHook, w.player.inputHook] = [null, null];
 }
 
-/** An action that is input: asked outside a tick, and not by a behaviour (`auto`) */
-const isInput = (w: JshCli.WorldState, action: JshCli.NpcAction) => w.ticking === false && action.auto !== true;
+/** An action or move that is input: asked outside a tick, not by a behaviour (`auto`), nor by the World (`src`) */
+const isInput = (w: JshCli.WorldState, asked: { auto?: boolean; src?: JshCli.MoveOpts["src"] }) =>
+  w.ticking === false && asked.auto !== true && isLockstepInput(asked);
 
 /**
- * Defers each input move and action, asked outside a tick and not by a behaviour (`auto`).
+ * Defers each input move and action (`isInput`).
  * Returns what asks them, through `w.e.move` and `w.e.act` as they then are
  */
 function deferInput(w: JshCli.WorldState) {
   const move = baseMove(w);
   const deferred: (() => void)[] = [];
   const wrapped: Wrapped = (opts) =>
-    w.ticking === true || opts.auto === true
+    isInput(w, opts) === false
       ? move(opts)
       : new Promise<void>((resolve, reject) => void deferred.push(() => void w.e.move(opts).then(resolve, reject)));
   w.e.move = Object.assign(wrapped, { base: move });
@@ -547,11 +557,15 @@ function deferInput(w: JshCli.WorldState) {
 const baseMove = (w: JshCli.WorldState): JshCli.WorldState["e"]["move"] => (w.e.move as Wrapped).base ?? w.e.move;
 
 /**
- * Wraps `w.e.move` to pass each input move to `allow`: asked outside a tick, the outermost only, not by a behaviour (`auto`).
+ * Wraps `w.e.move` to pass each input move (`isInput`) to `allow`, the outermost only.
  * One it refuses resolves at once, unmoved. One given a promise sets off once that resolves.
- * Returns the unwrapped move, for our own
+ * `onOwn` hears of each the World asks itself (`src`), even within another. Returns the unwrapped move, for our own
  */
-function gateInput(w: JshCli.WorldState, allow: (opts: JshCli.MoveOpts) => boolean | Promise<void>) {
+function gateInput(
+  w: JshCli.WorldState,
+  allow: (opts: JshCli.MoveOpts) => boolean | Promise<void>,
+  onOwn?: (opts: JshCli.MoveOpts) => void,
+) {
   const move = baseMove(w);
   let depth = 0;
   const run: Wrapped = (opts) => {
@@ -563,7 +577,8 @@ function gateInput(w: JshCli.WorldState, allow: (opts: JshCli.MoveOpts) => boole
     }
   };
   const wrapped: Wrapped = (opts) => {
-    const allowed = depth > 0 || w.ticking === true || opts.auto === true || allow(opts);
+    if (isLockstepInput(opts) === false) onOwn?.(opts);
+    const allowed = depth > 0 || isInput(w, opts) === false || allow(opts);
     if (allowed === false) return Promise.resolve();
     return allowed === true ? run(opts) : allowed.then(() => run(opts));
   };
@@ -669,13 +684,16 @@ function stallsOf(stalls: null | NonNullable<Recording["stalls"]>) {
 function summaryOf(rec: {
   hz: number;
   steps: number | unknown[];
-  moves: number | unknown[];
+  moves: number | Recording["moves"];
   acts: number | unknown[];
 }) {
   const count = (x: number | unknown[]) => (typeof x === "number" ? x : x.length);
   const steps = count(rec.steps);
-  return `${steps} steps (${(steps / rec.hz).toFixed(1)}s), ${count(rec.moves)} moves, ${count(rec.acts)} actions`;
+  const moves = typeof rec.moves === "number" ? rec.moves : inputMoves(rec.moves);
+  return `${steps} steps (${(steps / rec.hz).toFixed(1)}s), ${moves} moves, ${count(rec.acts)} actions`;
 }
+/** How many of `moves` a replay asks */
+const inputMoves = (moves: Recording["moves"]) => moves.filter(({ opts }) => isLockstepInput(opts)).length;
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 const fixed = (x: number) => (Number.isNaN(x) ? "-" : x.toFixed(6));
 

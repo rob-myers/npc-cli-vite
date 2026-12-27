@@ -61,6 +61,9 @@ export const lockstepStore = {
 /** Whether `name` may name a recording, e.g. as a file */
 export const isLockstepName = (name: string) => /^[\w-]+$/.test(name);
 
+/** Whether a move is one of its own, which a replay asks. Else the World asked it, and will again (`src`) */
+export const isLockstepInput = ({ src = "move" }: Pick<JshCli.MoveOpts, "src">) => src === "move";
+
 /** Its size and length, as listed: from its header alone */
 export function infoOf(rec: Omit<LockstepRecording, "steps"> & { stepCount: number }, bytes: number): LockstepInfo;
 export function infoOf(rec: LockstepRecording, bytes: number): LockstepInfo;
@@ -74,7 +77,7 @@ export function infoOf(
     hz: rec.hz,
     steps: stepCount,
     npcs: rec.npcKeys.length,
-    moves: rec.moves.length,
+    moves: rec.moves.filter(({ opts }) => isLockstepInput(opts)).length,
     acts: rec.acts.length,
     bytes,
   } satisfies LockstepInfo;
@@ -344,8 +347,10 @@ export type LockstepRecording = {
   /** Whether firing spent nothing, as recording began: a World setting, not the stage's. Absent in an older one */
   infiniteAmmo?: boolean;
   npcKeys: string[];
-  /** Each move asked for, after how many steps */
-  /** `late`: asked whilst paused, so it set off after that step's actions */
+  /**
+   * Each move, after how many steps: the World's own too, told by `src`, which a replay skips.
+   * `late`: asked whilst paused, so it set off after that step's actions
+   */
   moves: { step: number; opts: JshCli.MoveOpts; late?: true }[];
   /** Each of the player's actions, after how many steps */
   /** Each action asked for, by whom (`null`: no one, e.g. a game master's door), after how many steps */

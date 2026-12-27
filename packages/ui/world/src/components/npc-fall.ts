@@ -80,7 +80,7 @@ export async function withDeath(anim: NpcAnimation, part: null | string, impact:
   // ahead of them, the fall slides them there instead, hidden by its stumble
   if (to === null || (to.x - from.x) * Math.sin(ry) + (to.y - from.z) * Math.cos(ry) <= 0) return { ...impact, death };
   anim.staggering = true;
-  await w.e.move({ npcKey: npc.key, to, backwards: true }).catch(() => {}); // stopped short, they fall where they are
+  await w.e.move({ npcKey: npc.key, to, backwards: true, src: "withDeath" }).catch(() => {}); // stopped short, they fall where they are
   anim.staggering = false;
   if (w.n[npc.key] !== npc) return null;
   const moved = npc.position.clone().sub(from);

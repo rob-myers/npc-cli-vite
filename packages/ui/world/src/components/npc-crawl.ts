@@ -89,7 +89,7 @@ export function clearOffBody(npc: Npc) {
   for (const npcKey of npcKeys) {
     const other = npc.w.npc.npc[npcKey];
     const to = other === undefined ? null : besideBody(npc, other.position);
-    if (to !== null) npc.w.e.move({ npcKey, to, fast: true, near: true }).catch(() => {});
+    if (to !== null) npc.w.e.move({ npcKey, to, fast: true, near: true, src: "clearOffBody" }).catch(() => {});
   }
   return npcKeys.length === 0 ? null : { npcKeys, secs: 0 };
 }

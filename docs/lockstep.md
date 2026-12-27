@@ -59,7 +59,7 @@ kate
 
 jsh behaviours, e.g. `sidestep` and `separate`, may stay on: a run with both replays exactly. Three things make it so.
 
-- **Worker requests hold game time.** Whilst on, no step runs until a jsh request to the nav worker is answered (`w.gameTime.hold`, in `ask`, `worker.main.ts`). So does a move's check that a door bars its way, between rooms (`requestUnreachable`). Else a click late in a frame set off a step later than its replay. So its answer comes at once in game time, however long it took. It costs a frame or two per request at most. Each run's stalls are logged by `lockstep stop`, each replay and a bare `lockstep`, e.g. `stalls: 97 worker requests held game time for 4 frames, 22ms real, longest 7ms` (`w.gameTime.stalls`).
+- **Worker requests hold game time.** Whilst on, no step runs until a jsh request to the nav worker is answered (`w.gameTime.hold`, in `ask`, `worker.main.ts`). So does a move's check that a door bars its way, between rooms (`requestUnreachable`), and any raycast (`w.e.raycast`, `raycasts`), e.g. for where to stand beside a chair. Else a click late in a frame set off a step later than its replay. So its answer comes at once in game time, however long it took. A stall of up to two steps is caught up on after, a step a frame, so short ones do not slow the game. Each run's stalls are logged by `lockstep stop`, each replay and a bare `lockstep`, e.g. `stalls: 97 worker requests held game time for 4 frames, 22ms real, longest 7ms` (`w.gameTime.stalls`).
 - **Physics replies land before the next step.** Each tick's positions are followed by a ping, and game time holds till its pong (`w.physics.settle`), so box hits and colliders come on the same step every run. A fresh map's worker answers later than a warm one's. It has cost no frames so far.
 - **Random numbers are seeded.** `w.gameTime.random()` is `Math.random()` whilst off, and a seeded generator whilst on, started afresh by each run's `restart`. A behaviour draws from it, e.g. sidestep's reaction time.
 - **A behaviour's moves are not input.** It marks them `auto: true`, so `lockstep record` leaves them out, and a replay has the behaviour ask them again. Else they would be asked twice. Sidestep's steps aside and back are.
@@ -77,7 +77,7 @@ A behaviour looking every so often waits whilst no one walks, and looks as the f
 It keeps, per step:
 
 - each npc's position, facing, velocity and desired velocity;
-- each move asked for between steps, and after which step. A move asked for outside a tick (`w.ticking`) is input: from jsh, a click or a key. Moves the World asks for within a tick are its own, and happen again by themselves;
+- each move asked for between steps, and after which step. A move asked for outside a tick (`w.ticking`) is input: from jsh, a click or a key. Moves the World asks for within a tick are its own, and happen again by themselves. Those with a `src` other than `move`, e.g. the walk up to a chair before sitting (`moveOntoDoable`), a stagger before a fall (`withDeath`), or bystanders making way (`makeWayFor`, `clearOffBody`), are recorded with it. The lockstep modal's timeline shows them, no count of moves includes them, and a replay skips them, as the World asks them again. One set off by an unrecorded `act` is not repeated;
 - each of the player's actions, and after which step;
 - the player's per-tick input whenever it changes.
 
@@ -127,7 +127,7 @@ One format everywhere: a gzipped buffer holding a u32 header length, the JSON he
 
 ## Not covered yet
 
-- **An action asked in a pause mid-walk**, e.g. lowering the gun: its redraw is an extra tick of their body, so a replay's facing may differ from there. One asked whilst all are still, e.g. as a paused recording starts, replays exactly.
+- **An action asked in a pause mid-walk**, e.g. lowering the gun: its redraw is an extra tick of their body, so a replay's facing may differ from there. One asked whilst all are still, e.g. as a paused recording starts, replays exactly, bar a look with a gun raised, whose turn may differ slightly.
 - **`Math.random()` elsewhere**, e.g. a death's fall, and anything not yet drawing from `w.gameTime.random()`.
 - **Behaviours other than sidestep and separate**, e.g. `act patrol`, until their moves are marked `auto`.
 - **Seated npcs** are staged seated, but not respawned or compared.

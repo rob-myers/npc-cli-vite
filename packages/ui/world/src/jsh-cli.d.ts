@@ -620,6 +620,8 @@ declare namespace JshCli {
     shove?: boolean;
     /** Asked by a behaviour, e.g. sidestep, not by input: `lockstep record` leaves it out, as the behaviour asks again */
     auto?: boolean;
+    /** What asked for it: by default `move`, a move of its own. Else the World's own code, which a lockstep replay leaves to ask again */
+    src?: "move" | "moveOntoDoable" | "withDeath" | "makeWayFor" | "clearOffBody";
     /** Fade onto or off a doable however far. Else only within `doableLook`, walking the rest */
     far?: boolean;
     /** Half crouched, sneak rather than stride: for this move alone */

@@ -352,7 +352,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const lain = npc.anim.fall?.landed === true;
         const moves = npc.anim.inTheWay().map(({ npc: other, to }) => {
           if (other.anim.crawling) other.anim.setCrawl(false, true); // up off the floor first, in a hurry
-          const walk = () => state.move({ npcKey: other.key, to, fast: true, near: true });
+          const walk = () => state.move({ npcKey: other.key, to, fast: true, near: true, src: "makeWayFor" });
           return (lain ? npcShove.stumbleOff(w, other, to, npc.key).catch(walk) : walk()).catch(() => {}); // else they stay put
         });
         return moves.length === 0 ? null : Promise.all(moves).then(() => {});
@@ -490,7 +490,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           if (npc.last.dst !== dst) return;
           // already there, e.g. stepped off a chair beside the next: a walk that short never arrives
           if (npc.distanceTo(via) > dist.arrive) {
-            const walk = state.move({ npcKey: npc.key, to: via, fast, strafe });
+            const walk = state.move({ npcKey: npc.key, to: via, fast, strafe, src: "moveOntoDoable" });
             npc.last.dst = dst; // set by the walk: a pause resumes this move
             await walk;
             if (npc.last.dst !== dst) return;
@@ -1261,7 +1261,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           ...(debug && { debug }),
         };
         const signal = new AbortController().signal;
-        const result = (await w.navWorker.request(msg, signal, "fast")) as JshCli.RaycastResult;
+        const result = (await w.gameTime.hold(w.navWorker.request(msg, signal, "fast"))) as JshCli.RaycastResult;
         if (debug) state.showRays(key, [{ src, dst, result }]);
         return result;
       },
@@ -1278,7 +1278,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         if (casts.length === 0 || w.navWorker.workers === null) return segs.map(() => null);
         const msg: WW.GetRaycasts = { type: "get-raycasts", uid: shortUuid.generate(), casts };
         const signal = new AbortController().signal;
-        const output = (await w.navWorker.request(msg, signal, "fast")) as (null | JshCli.RaycastResult)[];
+        const request = w.navWorker.request(msg, signal, "fast");
+        const output = (await w.gameTime.hold(request)) as (null | JshCli.RaycastResult)[];
         const results = sent.map((i) => (i === -1 ? null : output[i]));
         if (debug)
           state.showRays(

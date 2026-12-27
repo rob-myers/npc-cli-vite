@@ -4,6 +4,7 @@ import { CopyIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import type { DebugModalProps } from "./debug";
 import {
+  isLockstepInput,
   type LockstepEntry,
   type LockstepRecording,
   type LockstepSource,
@@ -140,12 +141,17 @@ export function LockstepModal({ open, onOpenChange, container }: DebugModalProps
 function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: LockstepEntry; actions: React.ReactNode }) {
   const secs = (step: number) => (step / rec.hz).toFixed(2);
   const timeline = [
-    ...rec.moves.map(({ step, opts }) => ({ step, who: opts.npcKey, what: `move to ${pointOf(opts.to)}` })),
+    ...rec.moves.map(({ step, opts }) => ({
+      step,
+      who: opts.npcKey,
+      what: `move to ${pointOf(opts.to)}${isLockstepInput(opts) ? "" : ` (${opts.src})`}`,
+    })),
     ...rec.acts.map(({ step, npcKey, action }) => ({ step, who: npcKey ?? "no one", what: actOf(action) })),
   ].sort((a, b) => a.step - b.step);
   const seated = rec.stage?.npcs?.npcs.filter((npc) => npc.decorKey !== undefined) ?? [];
   const carriers = Object.entries(rec.stage?.carried ?? {}).filter(([, had]) => had.items.length > 0);
   const { stalls } = rec;
+  const asked = rec.moves.filter(({ opts }) => isLockstepInput(opts)).length;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -163,7 +169,8 @@ function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: Lock
         </dd>
         <dt className="text-slate-500">asked</dt>
         <dd>
-          {rec.moves.length} moves, {rec.acts.length} actions, {rec.samples.length} input samples
+          {asked} moves, {rec.moves.length - asked} by the World, {rec.acts.length} actions, {rec.samples.length} input
+          samples
         </dd>
         <dt className="text-slate-500">player</dt>
         <dd>{rec.playerKey ?? "none"}</dd>
