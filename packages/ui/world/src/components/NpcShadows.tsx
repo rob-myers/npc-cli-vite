@@ -1,12 +1,16 @@
 import { useStateRef } from "@npc-cli/util";
+import { Mat, Poly, Vect } from "@npc-cli/util/geom";
+import { geomService } from "@npc-cli/util/geom-service";
 import { useContext, useMemo } from "react";
-import { attribute, cameraProjectionMatrix, cameraViewMatrix, float, positionLocal, vec2, vec3, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
-import { MAX_NPCS } from "../const.env";
 import { npcShadowRadius } from "../const.npc";
-import { createXzQuad } from "../service/geometry";
-import { type Apertures, apertureNodes } from "../service/portal-aperture";
-import { selectAs, varyingAs } from "../service/tsl";
+import {
+  createShadowResources,
+  pocketShadowNodes,
+  type ShadowCut,
+  type ShadowResources,
+  shadowNodes,
+} from "../service/npc-shadow.shader";
 import type { Npc } from "./npc";
 import { bodyCapsule, type Capsule } from "./npc-crawl";
 import { WorldContext } from "./world-context";
@@ -17,17 +21,26 @@ export default function NpcShadows() {
   const state = useStateRef(
     (): State => ({
       chests: new WeakMap(),
-      shadow: createShadowResources(w.view.objectPick, w.view.foldNode),
-      pocket: createShadowResources(w.view.objectPick, w.view.foldNode, pocketRenderOrder),
+      pocket: createShadowResources(pocketRenderOrder),
+      seats: new WeakMap(),
+      shadow: createShadowResources(),
       chestOf(npc) {
         const { group } = npc;
         if (group === null) return undefined;
         if (!state.chests.has(group)) state.chests.set(group, group.getObjectByName("chest"));
         return state.chests.get(group);
       },
+      cutsOf(npc) {
+        const { x, z } = npc.position;
+        const ry = npc.rotation.y;
+        const was = state.seats.get(npc);
+        if (was?.x === x && was.z === z && was.ry === ry && was.gmsHash === w.gmsHash) return was.cuts;
+        const gmId = w.findGmIdContaining({ x, y: z });
+        const cuts = gmId === null ? [] : cutsAt(w.gms[gmId], { x, y: z }, ry, npc.widthScale);
+        state.seats.set(npc, { x, z, ry, gmsHash: w.gmsHash, cuts });
+        return cuts;
+      },
       onTick() {
-        const { xzoData, xzoAttr, segData, segAttr, geo, mesh } = state.shadow;
-
         let [i, j] = [0, 0];
         const pocket = w.portals?.pocket;
         for (const npc of Object.values(w.n)) {
@@ -36,52 +49,41 @@ export default function NpcShadows() {
           const portalKey = pocket?.size ? pocket.get(npc.key) : undefined;
           if (portalKey !== undefined) {
             const portal = w.portals.byKey.get(portalKey); // else shut on them: none
-            const at = state.chestOf(npc)?.getWorldPosition(tmpChest) ?? npc.position; // e.g. lying ahead of it
-            if (portal !== undefined) {
-              state.pocket.segData.set([0, 0], j * 2);
-              state.pocket.xzoData.set([at.x, at.z, npc.widthScale, portal.index], j++ * 4);
-            }
+            const { x, z } = state.chestOf(npc)?.getWorldPosition(tmpChest) ?? npc.position; // e.g. lying ahead of it
+            if (portal !== undefined) state.pocket.write(j++, { x, z, half: 0, ry: 0 }, npc.widthScale, portal.index);
             continue;
           }
           // held, under their chest: leant back from their holder, their hips are pressed against it. Pulled off a bed, under their body
           const chest = npc.anim.attack.pair?.role === "victim" ? state.chestOf(npc) : undefined;
           const at = npc.anim.bodyAt ?? chest?.getWorldPosition(tmpChest) ?? npc.position;
           const body = bodyCapsule(npc, at, tmpCapsule);
-          xzoData[i * 4] = body.x;
-          xzoData[i * 4 + 1] = body.z;
-          segData[i * 2] = body.half;
-          segData[i * 2 + 1] = body.ry;
-          // its size: a smaller npc casts a smaller one. Sat or lain, none, as the body no longer hides it
-          xzoData[i * 4 + 2] = npc.isNotStanding() ? 0 : npc.widthScale;
-          // a shadow goes where the npc casting it goes, faded room and all
-          xzoData[i * 4 + 3] = npc.roomSlot.value;
-          i++;
+          const seated = npc.anim.posture === "sit" && npc.anim.bodyAt === null;
+          if (seated) {
+            // from their hips to past their feet
+            body.half = seatedHalf * npc.widthScale;
+            body.x -= Math.sin(body.ry) * body.half;
+            body.z -= Math.cos(body.ry) * body.half;
+          }
+          // lain, none, as the body no longer hides it
+          const scale = seated || !npc.isNotStanding() ? npc.widthScale : 0;
+          state.shadow.write(i++, body, scale, npc.roomSlot.value, seated ? state.cutsOf(npc) : undefined);
         }
-        geo.instanceCount = i;
-        mesh.visible = i > 0; // nobody to shade: no draw call at all
-        xzoAttr.needsUpdate = true;
-        segAttr.needsUpdate = true;
-        state.pocket.geo.instanceCount = j;
-        state.pocket.mesh.visible = j > 0;
-        state.pocket.xzoAttr.needsUpdate = j > 0;
-        state.pocket.segAttr.needsUpdate = j > 0;
+        state.shadow.show(i);
+        state.pocket.show(j);
       },
     }),
-    { reset: { shadow: false } },
+    { reset: { pocket: true, seats: true, shadow: true } },
   );
 
   w.shadows = state;
 
   useMemo(() => {
-    // the same fade the npc casting it reads, so the two keep step — except in `sense`, where the npc
-    // stays blacked out rather than going, and a shadowless figure reads as floating
-    const fade = w.view.fadeRoomsFx.getVisiblity(state.shadow.xzo.w).max(w.view.fadeRoomsFx.sightNode.oneMinus());
-    const { vertexNode, colorNode } = shadowNodes(state.shadow, fade);
-    state.shadow.mat.vertexNode = vertexNode;
-    state.shadow.mat.colorNode = colorNode;
-    state.shadow.mat.needsUpdate = true;
+    Object.assign(state.shadow.mat, shadowNodes(state.shadow, w.view), { needsUpdate: true });
     if (w.portals != null)
-      Object.assign(state.pocket.mat, pocketNodes(state.pocket, w.portals.apertures, w.view), { needsUpdate: true });
+      Object.assign(state.pocket.mat, pocketShadowNodes(state.pocket, w.view, w.portals.apertures), {
+        needsUpdate: true,
+      });
+    if (w.n !== null) state.onTick(); // a hot reload's are empty, and whilst paused nothing else fills them
   }, [w.view.fadeRoomsFx.uid]);
 
   return (
@@ -92,145 +94,137 @@ export default function NpcShadows() {
   );
 }
 
-const tmpChest = new THREE.Vector3();
-const tmpCapsule: Capsule = { x: 0, z: 0, half: 0, ry: 0 };
-
 export type State = {
   /** Each npc mesh's chest bone, found once */
   chests: WeakMap<THREE.Object3D, THREE.Object3D | undefined>;
-  shadow: ReturnType<typeof createShadowResources>;
-  /** Those of npcs in a pocket, `xzo.w` their portal's index, drawn over it — see `npc-portal` */
-  pocket: ReturnType<typeof createShadowResources>;
+  /** Those of npcs in a pocket, drawn over their portal — see `npc-portal` */
+  pocket: ShadowResources;
+  /** What cut each npc's shadow when last sat, and where they were */
+  seats: WeakMap<Npc, { x: number; z: number; ry: number; gmsHash: number; cuts: ShadowCut[] }>;
+  shadow: ShadowResources;
   chestOf(npc: Npc): THREE.Object3D | undefined;
+  /** The drop shadows of their seat and the nearest table, which theirs must not darken twice */
+  cutsOf(npc: Npc): ShadowCut[];
   onTick(): void;
 };
 
-function createShadowResources(
-  objectPick: THREE.UniformNode<"float", number>,
-  fold: THREE.UniformNode<"float", number>,
-  renderOrder = 0,
-) {
-  const base = createXzQuad();
-  const pos = base.getAttribute("position") as THREE.BufferAttribute;
-  const quadSide = npcShadowRadius * 2;
-  for (let i = 0; i < pos.count; i++) {
-    pos.setX(i, (pos.getX(i) - 0.5) * quadSide);
-    pos.setZ(i, (pos.getZ(i) - 0.5) * quadSide);
+/**
+ * Their seat, then the nearest table their shadow reaches. No rectangle fits a `curved` table, which is ignored.
+ * A seat with `meta.alcove` has no table, as it stands in a dent of it.
+ */
+function cutsAt(gm: Geomorph.LayoutInstance, hips: Geom.VectJson, ry: number, scale: number): ShadowCut[] {
+  const ahead = seatedHalf * scale;
+  const middle = { x: hips.x - Math.sin(ry) * ahead, y: hips.y - Math.cos(ry) * ahead };
+  const [localHips, localMiddle] = [hips, middle].map((p) => gm.inverseMatrix.transformPoint({ ...p }));
+
+  const shadowed = gm.obstacles.flatMap(({ origPoly, transform, meta }) =>
+    meta["no-shadow"] ? [] : [{ meta, poly: origPoly.clone().applyMatrix(tmpMat.setMatrixValue(transform)) }],
+  );
+  const under = shadowed.filter(({ poly }) => poly.contains(localHips));
+  const seat = under.find((o) => !isTable(o.meta)) ?? under[0]; // a table may reach over their seat
+  /** Metres from its middle to its furthest */
+  const reach = (seatedHalf + npcShadowRadius) * scale;
+  let table: Geom.Poly | undefined;
+  if (seat?.meta.alcove !== true) {
+    let nearest = reach;
+    for (const o of shadowed) {
+      if (o === seat || !isTable(o.meta) || o.meta.curved === true) continue;
+      const dist = distToPoly(localMiddle, o.poly);
+      if (dist < nearest) [table, nearest] = [o.poly, dist];
+    }
   }
-  const geo = new THREE.InstancedBufferGeometry();
-  geo.setAttribute("position", pos);
-  geo.setAttribute("uv", base.getAttribute("uv"));
-  geo.setIndex(base.getIndex());
-  // per instance: world `xz`, its size (`0` hides it), then the slot of the room its npc stands in
-  const xzoData = new Float32Array(MAX_NPCS * 4);
-  const xzoAttr = new THREE.InstancedBufferAttribute(xzoData, 4);
-  geo.setAttribute("shadowXZO", xzoAttr);
-  // per instance: half the capsule's straight length, and the facing it lies along
-  const segData = new Float32Array(MAX_NPCS * 2);
-  const segAttr = new THREE.InstancedBufferAttribute(segData, 2);
-  geo.setAttribute("shadowSeg", segAttr);
-  geo.instanceCount = 0;
+  // a box round the whole of e.g. a U-shaped desk would cover their chair too
+  if (table !== undefined && !isConvex(table.outline)) table = partWithin(table, localMiddle, reach);
+  return [seat?.poly, table].flatMap((poly) =>
+    poly === undefined ? [] : [cutOf(poly.outline.map((p) => gm.matrix.transformPoint(Vect.from(p))))],
+  );
+}
 
-  const xzo = attribute<"vec4">("shadowXZO", "vec4");
-  const seg = attribute<"vec2">("shadowSeg", "vec2");
-
-  const mat = new THREE.MeshBasicNodeMaterial({
-    name: "npc-shadows",
-    transparent: true,
-    depthWrite: false,
-    side: THREE.FrontSide,
-    // A shadow DARKENS what is already there and contributes nothing of its own. Normal blending
-    // over black does the darkening well enough — `dst * (1 - a)` — but it writes the ALPHA channel
-    // too, and the floor is only part opaque (`floor.hullFill` carries its own alpha). The shadow
-    // would then fill that transparency in, reading as a solid disc laid on a see-through floor
-    // rather than a shadow cast upon it.
-    //
-    // So: rgb multiplied down by the coverage, and the destination's alpha left exactly as it was.
-    // Where nothing was drawn at all, `dst` is already nought and this leaves it there — the
-    // shadow cannot stain the backdrop beyond the hull
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.ZeroFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
+function isConvex(outline: Geom.Vect[]) {
+  return outline.every((a, i) => {
+    const normal = Vect.from(outline[(i + 1) % outline.length])
+      .sub(a)
+      .rotate(Math.PI / 2)
+      .normalize();
+    const outs = outline.map((p) => normal.x * (p.x - a.x) + normal.y * (p.y - a.y));
+    return Math.max(...outs) < onLine || Math.min(...outs) > -onLine;
   });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = renderOrder;
-
-  return { geo, mat, mesh, xzoData, xzoAttr, segData, segAttr, xzo, seg, objectPick, fold };
 }
 
-/** Metres off the floor: above a dropped point decor's top (0.01), which it darkens, and below the rings (0.02) */
-const shadowY = 0.015;
-
-/**
- * What the shadow draws, given how much of its npc's room is shown — it simply goes with them.
- *
- * Rebuilt whenever `fade-rooms` is, since it captures that service's nodes — hence a function
- * rather than something settled once with the geometry
- */
-function shadowNodes(shadow: ReturnType<typeof createShadowResources>, fade: THREE.Node<"float">) {
-  const { objectPick, fold } = shadow;
-  const { world, dist: distToCenter } = shadowCapsule(shadow);
-  const worldPos = vec4(world, 1.0);
-
-  // a circle stood, a capsule crawling: solid out to (radius - edgeSoftness) then a thin fade
-  const edgeSoftness = npcShadowRadius * 0.2;
-  const baseAlpha = float(1)
-    .sub(distToCenter.sub(npcShadowRadius - edgeSoftness).div(edgeSoftness))
-    .clamp(0, 1)
-    .mul(npcShadowAlphaFactor);
-  const alpha = selectAs<"float">(objectPick.notEqual(0), float(0), baseAlpha);
-
-  return {
-    vertexNode: cameraProjectionMatrix.mul(cameraViewMatrix.mul(worldPos)),
-    colorNode: vec4(0, 0, 0, alpha.mul(fold).mul(fade)),
-  };
+/** The part of `poly` nearest `p`, within a square about `p` lined up with its longest edge */
+function partWithin(poly: Geom.Poly, p: Geom.VectJson, reach: number): Geom.Poly | undefined {
+  const angle = longestEdgeAngle(poly.outline);
+  const square = [
+    [1, 1],
+    [-1, 1],
+    [-1, -1],
+    [1, -1],
+  ].map(([x, y]) => new Vect(x * reach, y * reach).rotate(angle).translate(p.x, p.y));
+  const parts = Poly.intersect([poly], [new Poly(square)]);
+  return parts.sort((a, b) => distToPoly(p, a) - distToPoly(p, b))[0]?.cleanFinalReps();
 }
 
-/**
- * A shadow's quad stretched along its capsule, `world` on the floor, and `dist` from its straight part, unscaled.
- * A capsule of no length is a circle
- */
-function shadowCapsule({ xzo, seg }: ReturnType<typeof createShadowResources>) {
-  const [scale, half] = [xzo.z, seg.x];
-  const lx = positionLocal.x.mul(scale).add(positionLocal.x.sign().mul(half));
-  const lz = positionLocal.z.mul(scale);
-  const [sin, cos] = [seg.y.sin(), seg.y.cos()];
-  // its length lies behind their facing
-  const world = vec3(xzo.x.add(lx.mul(sin)).sub(lz.mul(cos)), shadowY, xzo.y.add(lx.mul(cos)).add(lz.mul(sin)));
-  const dist = vec2(lx.abs().sub(half).max(0), lz).length().div(scale);
-  return { world, dist };
+function longestEdgeAngle(outline: Geom.Vect[]) {
+  const edges = outline.map((p, i) => Vect.from(outline[(i + 1) % outline.length]).sub(p));
+  return edges.reduce((long, edge) => (edge.length > long.length ? edge : long)).angle;
+}
+
+/** Metres from `p` to `poly`, `0` if inside */
+function distToPoly(p: Geom.VectJson, poly: Geom.Poly) {
+  if (poly.contains(p)) return 0;
+  const { outline } = poly;
+  return Math.min(
+    ...outline.map((a, i) => geomService.getDistanceToSeg(p.x, p.y, a, outline[(i + 1) % outline.length])),
+  );
+}
+
+/** A counter to sit at has `surface` alone */
+function isTable(meta: Meta) {
+  return meta.table === true || meta.surface === true;
 }
 
 /**
- * How much of what lies beneath a shadow it takes away — see the blending above, which makes this
- * a share of what is there rather than an amount of black laid over it
+ * Encodes `outline` as the box round it, lined up with its longest edge, less its corners.
+ * The edge that slices most off a corner stands for all four, e.g. a toilet's front, as no shadow reaches its back.
  */
-const npcShadowAlphaFactor = 0.5;
+function cutOf(outline: Geom.Vect[]): ShadowCut {
+  const edges = outline.map((p, i) => Vect.from(outline[(i + 1) % outline.length]).sub(p));
+  const angle = longestEdgeAngle(outline);
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const us = outline.map((p) => p.x * cos + p.y * sin);
+  const vs = outline.map((p) => p.y * cos - p.x * sin);
+  const [u0, u1, v0, v1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+  const [u, v, halfW, halfD] = [(u0 + u1) / 2, (v0 + v1) / 2, (u1 - u0) / 2, (v1 - v0) / 2];
+
+  let [sliceW, sliceD] = [minSlice, minSlice];
+  for (const [i, edge] of edges.entries()) {
+    /** Across the edge, along the box's axes */
+    const normal = new Vect(edge.y * cos - edge.x * sin, -edge.x * cos - edge.y * sin).normalize();
+    const outs = us.map((_, k) => normal.x * (us[k] - us[i]) + normal.y * (vs[k] - vs[i]));
+    // an edge of its hull alone, with the whole outline to one side
+    if (Math.max(...outs) > onLine && Math.min(...outs) < -onLine) continue;
+    const [nu, nv] = [Math.abs(normal.x), Math.abs(normal.y)];
+    if (Math.min(nu, nv) < onLine) continue; // along a side
+    /** From the edge's line to the corner of the box it faces */
+    const by = nu * halfW + nv * halfD - Math.abs(normal.x * (us[i] - u) + normal.y * (vs[i] - v));
+    const [w, d] = [by / nu, by / nv];
+    if (w * d > sliceW * sliceD) [sliceW, sliceD] = [w, d];
+  }
+  return { x: u * cos - v * sin, z: u * sin + v * cos, halfW, halfD, angle, sliceW, sliceD };
+}
+
+/** Metres within which a point is on a line */
+const onLine = 0.01;
+
+/** Metres sliced off a square corner: too little to see */
+const minSlice = 0.001;
+
+/** Half the straight length of a default npc's shadow, sat */
+const seatedHalf = 0.09;
 
 /** After portals, which they are seen through, and before the npcs in them */
 const pocketRenderOrder = 4.55;
 
-/** A pocketed npc's shadow: on the corridor's floor through its portal, and nowhere else */
-function pocketNodes(
-  shadow: ReturnType<typeof createShadowResources>,
-  ap: Apertures,
-  view: { fadeRoomsFx: { getVisiblity(slot: THREE.Node<"float">): THREE.Node<"float"> } },
-) {
-  const { xzo } = shadow;
-  const { world } = shadowCapsule(shadow);
-  const aperture = apertureNodes(
-    ap,
-    varyingAs<"float">(xzo.w, "vPocketShadowSlot"),
-    varyingAs<"vec3">(world, "vPocketShadowWorld"),
-    varyingAs<"float">(cameraViewMatrix.mul(vec4(world, 1)).z, "vPocketShadowViewZ"),
-  );
-  const { vertexNode, colorNode } = shadowNodes(shadow, view.fadeRoomsFx.getVisiblity(aperture.roomSlot));
-  return {
-    vertexNode,
-    colorNode: colorNode.mul(vec4(1, 1, 1, selectAs<"float">(aperture.hidden, float(0), float(1)))),
-    depthNode: aperture.depth,
-  };
-}
+const tmpCapsule: Capsule = { x: 0, z: 0, half: 0, ry: 0 };
+const tmpChest = new THREE.Vector3();
+const tmpMat = new Mat();
