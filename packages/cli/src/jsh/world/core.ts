@@ -1610,7 +1610,7 @@ async function aimAtPart(
         if (sees === (aimed !== null)) return false; // as it should be
         if (sees === false) w.guns.aimAt(npcKey, null);
         aimed = sees ? set() : null;
-        w.guns.drawIn(npcKey, sees === false);
+        w.guns.drawIn(npcKey, sees === false, followed?.sight.lastSeen); // faced till seen again
         return false;
       }),
     );

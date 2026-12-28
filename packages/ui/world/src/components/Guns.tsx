@@ -337,6 +337,7 @@ export default function Guns() {
             struck: null,
             target: null,
             toward: null,
+            seenAt: null,
           };
           state.arms.set(npcKey, arm);
         }
@@ -680,7 +681,7 @@ export default function Guns() {
         w.r3f?.invalidate();
       },
       tilt(npcKey, tilt) {
-        Object.assign(state.ensure(npcKey), { tilt, aimAt: null, pitchAt: null, drawnIn: false });
+        Object.assign(state.ensure(npcKey), { tilt, aimAt: null, pitchAt: null, drawnIn: false, seenAt: null });
         w.r3f?.invalidate();
       },
       toggle(npcKey) {
@@ -781,10 +782,10 @@ export default function Guns() {
           w.r3f?.invalidate();
         }
       },
-      drawIn(npcKey, on) {
+      drawIn(npcKey, on, seenAt = null) {
         const arm = state.arms.get(npcKey);
-        if (arm === undefined || arm.drawnIn === on) return;
-        arm.drawnIn = on;
+        if (arm === undefined) return;
+        [arm.drawnIn, arm.seenAt] = [on, on ? seenAt : null];
         w.r3f?.invalidate();
       },
       draw(npc, arm, dst, i, j, room) {
@@ -1291,15 +1292,7 @@ export default function Guns() {
         const { face } = anim;
         /** The middle of the part their aim is held on, untargeted */
         const heldAt = target === undefined && free === null ? heldPoint(w, npc, arm) : null;
-        /** Where they lock on, on the ground: their target's part, where a shot at no one ends, or the part held */
-        const lockAt =
-          target !== undefined
-            ? lockPoint(target, arm)
-            : free?.at != null
-              ? { x: free.at.x, y: free.at.z }
-              : heldAt === null
-                ? null
-                : { x: heldAt.x, y: heldAt.z };
+        const lockAt = lockAtOf(arm, target, free, heldAt);
         // lowered, on no one: no aim nor turn of ours to keep or let go
         if (held === false && lockAt === null && arm.ownAim == null && arm.ownTurn !== true) return heldAt;
         if (sat === true) {
@@ -1785,8 +1778,11 @@ export type State = GunUniforms & {
   disarm(...npcKeys: string[]): void;
   /** Writes their gun as instance `i`, and up to `room` of their beam's segments from instance `j`, to `dst` if any. The segments written, else `-1` with no forearm to hold it */
   draw(npc: Npc, arm: ArmEntry, dst: undefined | Npc, i: number, j: number, room: number): number;
-  /** Holds their phaser drawn in, or lets it go: e.g. jsh `aim` losing sight of whom it follows. Lowering lets go */
-  drawIn(npcKey: string, on: boolean): void;
+  /**
+   * Holds their phaser drawn in, or lets it go: e.g. jsh `aim` losing sight of whom it follows. Lowering lets go.
+   * Stood, they face `seenAt`, so strafe
+   */
+  drawIn(npcKey: string, on: boolean, seenAt?: null | Geom.VectJson): void;
   /** Their phaser's look: its item's meta, overridden by `setLook` */
   lookOf(npcKey: string): GunLook;
   /** Overrides their phaser's look, field by field, until the page reloads. `null` clears it. Throws on a bad field */
@@ -1953,6 +1949,17 @@ function roomSlotAt(w: import("./World").State, flight: undefined | null | Fligh
     return slotAlong(flight.rooms, flight.from.distanceTo(at) - 0.05);
   const room = w.findRoomContaining({ x: at.x, y: at.z }, true);
   return room === null ? null : slotOf(room.gmId, room.roomId);
+}
+
+/**
+ * Where they lock on, on the ground: their target's part, where a shot at no one ends, the part held,
+ * else where whom it followed was last seen
+ */
+function lockAtOf(arm: ArmEntry, target: undefined | Npc, free: null | FreeShot, heldAt: null | THREE.Vector3) {
+  if (target !== undefined) return lockPoint(target, arm);
+  if (free?.at != null) return { x: free.at.x, y: free.at.z };
+  if (heldAt !== null) return { x: heldAt.x, y: heldAt.z };
+  return arm.seenAt ?? null; // undefined from before hmr
 }
 
 /** The middle of the part their aim is on, a held one led by its motion: `null` for none, forgetting one whose npc has gone */

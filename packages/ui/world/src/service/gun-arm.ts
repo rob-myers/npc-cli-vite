@@ -53,6 +53,8 @@ export type ArmEntry = {
   armHit: boolean;
   /** Drawn in from outside, e.g. jsh `aim` losing sight of whom it follows — see `drawIn` */
   drawnIn: boolean;
+  /** Drawn in so, where whom it followed was last seen, on the ground: faced till seen again */
+  seenAt: null | Geom.VectJson;
   /** The part held is past `pitchMaxRad`, so the arm is drawn in */
   steep: boolean;
   beam: Beam;
@@ -661,6 +663,7 @@ export function lower(arm: ArmEntry) {
     aimAt: null,
     pitchAt: null,
     drawnIn: false,
+    seenAt: null,
     steep: false,
     npcSoon: false,
     drawsIn: false,
