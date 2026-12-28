@@ -158,12 +158,13 @@ export function WorldMenu() {
         if (open === false) {
           state.clearUnconfirmed(); // dismissed rather than confirmed
         }
-        if (open === true) state.syncStateItems(); // read only as it opens, not each render
+        if (open === true) void state.syncStateItems(); // read only as it opens, not each render
         state.set({ stateSelectOpen: open });
       },
-      syncStateItems() {
-        const saves = w.e.mapSaves().map((name) => `${savePrefix}${name}`);
-        state.set({ stateItems: [...saves, ...listWorldKeysWithMap(w.mapKey, w.key)] });
+      async syncStateItems() {
+        const saves = await w.e.mapSaves();
+        const names = new Set(saves.map(({ name }) => `${savePrefix}${name}`)); // one may be in both places
+        state.set({ stateItems: [...names, ...listWorldKeysWithMap(w.mapKey, w.key)] });
       },
       onResetCamera() {
         if (state.confirm("reset-camera") === true) {
@@ -674,11 +675,11 @@ export function WorldMenu() {
                       icon: <TrashIcon className="size-3" />,
                       shown: (value) => value !== "reset-world-state",
                       confirming: (value) => state.unconfirmed === `${deletePrefix}${value}`,
-                      onAction: (value) => {
+                      onAction: async (value) => {
                         if (state.confirm(`${deletePrefix}${value}`) === false) return;
-                        if (value.startsWith(savePrefix)) w.e.removeMapState(value.slice(savePrefix.length));
+                        if (value.startsWith(savePrefix)) await w.e.removeMapState(value.slice(savePrefix.length));
                         else w.e.removeWorldMapState(value);
-                        state.syncStateItems();
+                        await state.syncStateItems();
                       },
                     }}
                     side="bottom"
@@ -1712,7 +1713,7 @@ export type State = {
   /** The state picker's saves and other worlds, read from storage as it opens */
   stateItems: string[];
   /** Reads `stateItems` afresh, e.g. as the picker opens, or once one is deleted */
-  syncStateItems(): void;
+  syncStateItems(): Promise<void>;
   timeSliderOpen: boolean;
   /** Shows or hides the time scale slider, keeping its number */
   toggleTimeSlider(): void;

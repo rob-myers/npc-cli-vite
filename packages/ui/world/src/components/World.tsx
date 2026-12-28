@@ -45,6 +45,7 @@ import { createLayoutInstance } from "../service/geomorph";
 import { GmGraph } from "../service/gm-graph";
 import { GmRoomGraph } from "../service/gm-room-graph";
 import { helper } from "../service/helper";
+import { levelStore } from "../service/level-store";
 import { mapRenameError, retireMapFile, saveMapFileAs } from "../service/map-rename";
 import { queryClientApi } from "../service/query-client";
 import { recomputeAssetsViaDrafts } from "../service/recompute-assets";
@@ -366,6 +367,7 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
 
         await saveMapFileAs(from, to);
         renameWorldMapStores(from, to);
+        await levelStore.renameMap(from, to);
         state.events.next({ key: "map-renamed", from, to });
         await retireMapFile(from, to);
       },

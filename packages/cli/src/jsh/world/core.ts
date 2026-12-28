@@ -839,17 +839,31 @@ export function label(
 }
 
 /**
- * Change the World's map, returning once it has settled. With no key, lists the maps, the current one marked.
+ * `load` changes the World's map, returning once it has settled, or loads a save of the current map. It may be left out.
+ * `list` lists the maps, the current one marked.
+ * `save` keeps the current map's state by name: its npcs, what they carry, doors and decor.
+ * It is a public file in DEV, unless `--db`, else in IndexedDB.
  * ```sh
- * level
+ * level list
+ * level load 301-303
  * level 301-303
+ * level foo
+ * level save foo
+ * level save foo --db
+ * level load foo
+ * level saved
+ * level rm foo
  * ```
  */
 export async function* level({ api, args, w }: JshCli.RunArg) {
   // else it waits out its own map change, which pauses world commands
   api.setPausable("world", false);
-  const [mapKey] = args;
-  if (mapKey === undefined) {
+  const opts = api.jsArg(args, { "--db": "db" }) as { db?: boolean };
+  const [first, second] = api.getJsOperands(args, opts);
+  if (first === undefined)
+    throw Error("usage: level [list|[load] {map}|[load] {name}|save {name} [--db]|saved|remove {name}]");
+  const [cmd, name] = isLevelCmd(first) ? [first, second] : ["load" as const, first];
+  if (cmd === "list") {
     const keys = mapGroupsOf(w.assets.map).flatMap((group) => group.keys);
     const keyWidth = Math.max(...keys.map((key) => key.length));
     for (const key of keys) {
@@ -861,17 +875,59 @@ export async function* level({ api, args, w }: JshCli.RunArg) {
     return;
   }
 
+  const loads = cmd === "load" || cmd === "restore";
+  if (loads === false || name === undefined || w.assets.map[name] === undefined)
+    return yield* levelSaves({ api, w }, cmd, name, opts.db === true);
+
   const task = new Task();
   const handlers = api.handleStatus({ cleanup: () => task.cancel() });
   try {
     await task.run(async () => {
-      await task.wait(w.changeMap(mapKey));
-      await task.until(() => w.settledMapKey === mapKey);
+      await task.wait(w.changeMap(name));
+      await task.until(() => w.settledMapKey === name);
     });
   } finally {
     handlers.dispose();
   }
   if (task.isCancelled === true) throw api.getKillError();
+}
+
+const levelCmds = ["list", "save", "load", "restore", "saved", "remove", "rm"] as const;
+
+const isLevelCmd = (cmd?: string): cmd is (typeof levelCmds)[number] =>
+  (levelCmds as readonly (undefined | string)[]).includes(cmd);
+
+/** `level`'s named saves of the current map, which the World menu's state picker lists too */
+async function* levelSaves(
+  { api, w }: Pick<JshCli.RunArg, "api" | "w">,
+  cmd: (typeof levelCmds)[number],
+  name?: string,
+  toDb?: boolean,
+) {
+  if (cmd === "saved") {
+    // a heading per source, as `lockstep saved`
+    const { Grey, Reset } = api.ansi;
+    let heading = "";
+    for (const { name, source, info } of await w.e.mapSaves()) {
+      if (source !== heading) yield `${Grey}${(heading = source)}${Reset}`;
+      yield `  ${name} ${Grey}${info.npcs} npcs ${Math.ceil(info.bytes / 1024)}K${Reset}`;
+    }
+    return;
+  }
+  if (name === undefined) throw Error(`usage: level ${cmd} {name}`);
+  if (cmd === "save") {
+    if (/^[\w-]+$/.test(name) === false) throw Error("save: a name has only letters, digits, _ and -");
+    if (w.assets.map[name] !== undefined) throw Error(`save: ${name} is a map, which load would change to`);
+    if (isLevelCmd(name)) throw Error(`save: ${name} is a command of level`);
+    yield `level: saved ${name}, on ${w.mapKey}, to ${await w.e.saveMapState(name, toDb)}`;
+    return;
+  }
+  const loads = cmd === "load" || cmd === "restore";
+  let found = false;
+  if (loads) await killable(api, async (task) => (found = (await task.wait(w.e.restoreMapState(name))) === true));
+  else found = await w.e.removeMapState(name);
+  if (found === false) throw Error(`${cmd}: ${loads ? "no map, and " : ""}none saved as ${name} on ${w.mapKey}`);
+  yield `level: ${loads ? "loaded" : "removed"} ${name}`;
 }
 
 /** A map's geomorphs by number, e.g. `301 x2, 101` */

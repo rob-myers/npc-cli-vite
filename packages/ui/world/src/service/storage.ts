@@ -230,11 +230,9 @@ export type WorldMapState = {
   decor: null | Geomorph.DecorDef[];
   /** Keys of the layout items already made runtime decor, so one taken is not made again — see `w.e.seedItems` */
   seeded: null | string[];
-  /** The npc keys of the stage a lockstep replay left, so another replay keeps the real "pre-lockstep" whilst they are the same */
-  staged: null | string[];
 };
 
-/** A map's state with what its npcs carry: a lockstep's stage, or what a replay replaced */
+/** A map's state with what its npcs carry: a lockstep's stage, or a named save */
 export type MapStage = WorldMapState & { carried: null | Record<string, Carried> };
 
 const defaultWorldMapState: WorldMapState = {
@@ -245,7 +243,6 @@ const defaultWorldMapState: WorldMapState = {
   doorFlags: null,
   decor: null,
   seeded: null,
-  staged: null,
 };
 
 /** A door's own `auto` and `proximity`, set apart from its map's */
@@ -354,7 +351,7 @@ export function listWorldKeysWithMap(mapKey: string, exceptWorldKey: string): st
     .sort();
 }
 
-/** Every world key with something saved for `mapKey`, named saves' included, e.g. `world-0~pre-lockstep` */
+/** Every world key with something saved for `mapKey`, named saves' included, e.g. `world-0~foo` */
 function worldKeysWithMap(mapKey: string) {
   const suffix = `:map:${mapKey}`;
   return listLocalStorageKeys(worldPrefix).flatMap((key) =>
@@ -362,26 +359,21 @@ function worldKeysWithMap(mapKey: string) {
   );
 }
 
-/** Map `mapKey`'s state kept under `name`, e.g. "pre-lockstep" — see `w.e.saveMapState` */
-export function getWorldMapSave(worldKey: string, mapKey: string, name: string) {
-  const key = worldMapKeyOf(`${worldKey}${saveSep}${name}`, mapKey);
-  return (worldMapSaves[key] ??= createLocalStore<MapStage>(
-    key,
-    { ...defaultWorldMapState, carried: null },
-    savesOf(worldKey),
-  ));
-}
-
-/** The names map `mapKey`'s states are kept under, for `worldKey` */
-export function listWorldMapSaves(worldKey: string, mapKey: string): string[] {
-  const prefix = `${worldKey}${saveSep}`;
-  return worldKeysWithMap(mapKey)
-    .flatMap((key) => (key.startsWith(prefix) ? key.slice(prefix.length) : []))
-    .sort();
-}
-
-export function removeWorldMapSave(worldKey: string, mapKey: string, name: string) {
-  getWorldMapSave(worldKey, mapKey, name).remove();
+/** Hands over each named save localStorage kept, from before `service/level-store`, forgetting each once `keep` has it */
+export async function takeLegacyMapSaves(keep: (mapKey: string, name: string, stage: MapStage) => Promise<unknown>) {
+  for (const key of listLocalStorageKeys(worldPrefix)) {
+    const [, name, mapKey] = key.slice(worldPrefix.length).match(/^[^:~]*~(.+?):map:(.+)$/) ?? [];
+    if (name === undefined) continue;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (saved === null) continue;
+      const { v: _v, staged: _staged, ...stage } = saved;
+      await keep(mapKey, name, { ...defaultWorldMapState, carried: null, ...stage });
+      localStorage.removeItem(key);
+    } catch (e) {
+      console.warn(`level: could not migrate ${key}`, e);
+    }
+  }
 }
 
 /** Forgets what world `worldKey` left on map `mapKey` */
@@ -389,15 +381,13 @@ export function removeWorldMapStore(worldKey: string, mapKey: string) {
   getWorldMapStore(worldKey, mapKey).remove();
 }
 
-const worldMapSaves = {} as Record<string, LocalStore<MapStage>>;
-
-/** Between a world key and a save's name, so a save is apart from the worlds `listWorldKeysWithMap` lists */
+/** Between a world key and a save's name, in localStorage's old named saves: see `takeLegacyMapSaves` */
 const saveSep = "~";
 
 /** Moves every world's saved state for map `from` to `to`, e.g. on renaming the map */
 export function renameWorldMapStores(from: string, to: string) {
   // else one never yet written is missed
-  for (const store of [...Object.values(worldMapStores), ...Object.values(worldMapSaves)]) store.flush();
+  for (const store of Object.values(worldMapStores)) store.flush();
   for (const worldKey of worldKeysWithMap(from).filter((key) => key !== "")) {
     const [fromKey, toKey] = [worldMapKeyOf(worldKey, from), worldMapKeyOf(worldKey, to)];
     try {
@@ -407,10 +397,8 @@ export function renameWorldMapStores(from: string, to: string) {
     } catch {
       // e.g. storage disabled
     }
-    for (const stores of [worldMapStores, worldMapSaves]) {
-      delete stores[fromKey];
-      delete stores[toKey];
-    }
+    delete worldMapStores[fromKey];
+    delete worldMapStores[toKey];
   }
 }
 

@@ -187,7 +187,8 @@ prompts for the new key, and an alert gives any refusal. `w.renameMap(from, to)`
    `emptyMapKey` and playground maps keep their keys (`isRenamableMap`);
 2. refuses a map any World is on, this one included, since its live state would be saved under the old key;
 3. saves the file as `to` through the map-edit API;
-4. moves the saved state: every World's `world:{worldKey}:map:{from}` (`renameWorldMapStores`), and
+4. moves the saved state: every World's `world:{worldKey}:map:{from}` (`renameWorldMapStores`), its named saves
+   (`levelStore.renameMap`), and
    jsh's `/shared/map/{from}`, through a `map-renamed` event that `pred.ts` handles;
 5. points the graphs on `from` at `to`, then deletes the old file, its thumbnail and index entries.
 

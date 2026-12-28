@@ -21,6 +21,7 @@ import { bodyOf, type CorpseBody } from "../service/corpse-body";
 import { pipelinesSettled } from "../service/defer-pipelines";
 import { type GunKind, gunKinds, isGunKind } from "../service/gun-model";
 import { helper } from "../service/helper";
+import { type LevelSave, levelStore } from "../service/level-store";
 import { probeWebRtcWhenIdle } from "../service/net-signaling";
 import { rayPolyline, raysDebug, type ShownRay } from "../service/rays-overlay";
 import { alwaysShownSlot, neverShownSlot, slotOf } from "../service/room-slots";
@@ -1453,10 +1454,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       applyAct(npcKey, action) {
         return npcAct(w, npcKey, action);
       },
-      async applyMapState({ carried, ...saved }, staged = false) {
+      async applyMapState({ carried, ...saved }) {
         // ours from now on, so a reload keeps it
-        const stagedKeys = staged ? (saved.npcs?.npcs.map((npc) => npc.key).sort() ?? []) : null;
-        persisted.getWorldMapStore(w.key, w.mapKey).patch({ ...saved, staged: stagedKeys });
+        persisted.getWorldMapStore(w.key, w.mapKey).patch(saved);
         // before they spawn, so a gun drawn is theirs to draw
         for (const { key } of carried === null ? [] : (saved.npcs?.npcs ?? [])) {
           if (carried?.[key] === undefined) delete state.carried[key];
@@ -1478,16 +1478,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         w.hud?.update();
         w.view.forceUpdate();
       },
-      isStaged() {
-        // still the stage a replay left, unless its npcs have changed since
-        const { staged } = persisted.getWorldMapStore(w.key, w.mapKey).read();
-        return Array.isArray(staged) && staged.join() === Object.keys(w.n).sort().join();
-      },
       mapSaves() {
-        return persisted.listWorldMapSaves(w.key, w.mapKey);
+        return levelStore.list(w.mapKey);
       },
       removeMapState(name) {
-        persisted.removeWorldMapSave(w.key, w.mapKey, name);
+        return levelStore.remove(w.mapKey, name);
       },
       removeWorldMapState(worldKey) {
         if (worldKey !== w.key) persisted.removeWorldMapStore(worldKey, w.mapKey); // never ours: reset is
@@ -1499,7 +1494,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         const carried = Object.fromEntries(
           Object.keys(w.n).flatMap((key) => (state.carried[key] ? [[key, structuredClone(state.carried[key])]] : [])),
         );
-        return { ...saved, staged: null, carried };
+        return { ...saved, carried };
       },
       async resetWorldState() {
         w.door.resetLocks(); // back to the map's own `meta.locked`
@@ -1507,7 +1502,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
 
         state.removeNpcs(...Object.keys(w.n));
         w.decor.remove(...Object.keys(w.decor.runtime.byKey));
-        persisted.getWorldMapStore(w.key, w.mapKey).patch({ npcs: null, decor: null, seeded: null, staged: null });
+        persisted.getWorldMapStore(w.key, w.mapKey).patch({ npcs: null, decor: null, seeded: null });
         state.seedItems();
         // nothing saved to restore now, so the player respawns near the camera
         await w.player.ensure();
@@ -1537,14 +1532,14 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         await state.applyMapState({ ...saved, carried: null });
       },
       async restoreMapState(name) {
-        if (state.mapSaves().includes(name) === false) return false;
-        await state.applyMapState(structuredClone(persisted.getWorldMapSave(w.key, w.mapKey, name).read()));
+        const { mapKey } = w;
+        const stage = await levelStore.load(mapKey, name);
+        if (stage === null || w.mapKey !== mapKey) return false;
+        await state.applyMapState(stage);
         return true;
       },
-      saveMapState(name) {
-        const store = persisted.getWorldMapSave(w.key, w.mapKey, name);
-        store.patch(state.mapState());
-        store.flush(); // listed at once
+      saveMapState(name, toDb) {
+        return levelStore.save(w.mapKey, name, state.mapState(), toDb);
       },
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
         const npcs = saved?.npcs ?? [];
@@ -2549,18 +2544,16 @@ export type State = {
   restoreFromWorld(fromWorldKey: string): Promise<void>;
   /** Puts this map in its state saved as `name`: `false` if none */
   restoreMapState(name: string): Promise<boolean>;
-  /** Keeps this map's state as `name`, e.g. "pre-lockstep", for the menu's state picker */
-  saveMapState(name: string): void;
-  /** The names this map's states are kept under */
-  mapSaves(): string[];
-  /** Forgets this map's state saved as `name` */
-  removeMapState(name: string): void;
+  /** Keeps this map's state as `name`: a public file in DEV unless `toDb`, else in IndexedDB. Returns where */
+  saveMapState(name: string, toDb?: boolean): Promise<string>;
+  /** This map's named states */
+  mapSaves(): Promise<LevelSave[]>;
+  /** Forgets this map's state saved as `name`: whether there was one */
+  removeMapState(name: string): Promise<boolean>;
   /** Forgets what another world left on this map */
   removeWorldMapState(worldKey: string): void;
-  /** Whether this map's state is still the stage a lockstep replay left, the same npcs present */
-  isStaged(): boolean;
-  /** Puts this map in state `saved`, ours from then on. `staged` marks it a lockstep replay's. Its `carried` replaces its npcs' */
-  applyMapState(saved: persisted.MapStage, staged?: boolean): Promise<void>;
+  /** Puts this map in state `saved`, ours from then on. Its `carried` replaces its npcs' */
+  applyMapState(saved: persisted.MapStage): Promise<void>;
   /** This map's state as saved now, with what its npcs carry */
   mapState(): persisted.MapStage;
   /** Forget this map's saved state, leaving only the player, spawned near the camera */

@@ -51,3 +51,23 @@ How a jsh command of the World is written.
 - Keep its state on the tick, not in a module variable. A hot reload keeps the tick but makes the module's variables afresh. See Hot reloads in `docs/sidestep.md`.
 
 **Pausing**: see `docs/jsh-pause.md`.
+
+## Saving a level
+
+jsh `level save` keeps the current map's state by name: its npcs, what they carry, its doors and decor (`w.e.saveMapState`, `restoreMapState`).
+
+```sh
+level save foo     # replaces any earlier foo
+level save foo --db
+level load foo     # or restore
+level saved
+level remove foo   # or rm
+```
+
+- A save belongs to its map, whichever World saved it (`service/level-store.ts`).
+- In DEV it is `packages/app/public/level/{mapKey}/{name}.json`, written through the dev server, so it may be committed and ships with the build. `--db` keeps it in IndexedDB instead, as prod always does.
+- `level load` takes a map's key too, changing map (`level list` lists them), and `load` may be left out: `level foo`, `level 301-303`. So a save can't be named as a map or a subcommand is.
+- Loading a name looks in IndexedDB first, then the public folder.
+- Lockstep recordings share the store (`service/saved-files.ts`, `vite-plugin-saved-files.ts`).
+- Named saves from before, in localStorage, move to IndexedDB once.
+- The WorldMenu's **state** picker lists the same saves, beside **reset**.
