@@ -15,12 +15,10 @@ import {
   type SeparateBack,
   SeparateDebug,
   type SeparateSettings,
-  type SeparateWatch,
-  type StepSide,
-  type StepWhen,
   type TooCloseAct,
   type Yielder,
 } from "./separate-debug";
+import { keepKnown, settingError } from "./settings";
 import { sidestepApi } from "./sidestep";
 import { heading, pathOf, table } from "./sidestep-lookout";
 
@@ -87,8 +85,6 @@ function start(w: JshCli.WorldState) {
         acts: headOnActs,
         yielders,
         backs,
-        steps: stepWhens,
-        sides: stepSides,
         slows: tooCloseActs,
         redirects: redirectPicks,
       }),
@@ -239,7 +235,7 @@ function act(w: JshCli.WorldState, s: Separate, now: number, walkers: JshCli.Npc
       route,
       speed,
       dst: { x: yielder.last.dst.x, y: yielder.last.dst.y },
-      stepNow: r.step === "now",
+      stepNow: true,
       turn: canStop(yielder) === false,
     });
     seen.actedAt = now;
@@ -285,14 +281,14 @@ function redirectPast(w: JshCli.WorldState, s: Separate) {
       say(s, `${ansi.Orange}${walker.key} not redirected${ansi.Reset} past ${other.key}: ${why}`);
     };
     if (byWasd(w, walker) || crawls(walker)) continue; // a crawler never bends
-    if (x.inSecs !== undefined && x.inSecs < r.soonest) {
+    if (x.inSecs !== undefined && x.inSecs < separateConfig.redirect.soonest) {
       refuse(`meeting in ${x.inSecs.toFixed(1)}s`);
       continue;
     }
     const stop = routeOf(other).at(-1);
     /** Where they stop: at rest all along their body, a crawler's */
     const body = other.isMoving() === false ? bodyOf(other) : stop && { a: stop, b: stop, radius: radiusOf(other) };
-    const corner = body === undefined ? "no route" : cornerPast(walker, routeOf(walker), body, r);
+    const corner = body === undefined ? "no route" : cornerPast(walker, routeOf(walker), body, separateConfig.redirect);
     if (typeof corner === "string") {
       refuse(corner);
       continue;
@@ -320,14 +316,7 @@ function endPause(w: JshCli.WorldState, s: Separate, npcKey: string, pause: Paus
   if (npc === undefined || w.e.pausedMoves.has(npcKey) === false) return void s.paused.delete(npcKey); // ended elsewhere
   // sidestep steps them aside once the other's corners reach them, rather than once near: retried until it takes it
   if (pause.stepNow && other?.isMoving() === true && cornersReach(other, npc)) {
-    const why = sidestepApi.makeWayNow(
-      w,
-      npcKey,
-      pause.for,
-      "yields",
-      settings.headOn.side === "own",
-      pause.turn ? "turn" : undefined,
-    );
+    const why = sidestepApi.makeWayNow(w, npcKey, pause.for, "yields", true, pause.turn ? "turn" : undefined);
     if (why === null) pause.stepNow = false;
     else if (why !== pause.stepWhy) say(s, `${ansi.Orange}${npcKey} not stepped aside yet${ansi.Reset}: ${why}`);
     pause.stepWhy = why;
@@ -378,7 +367,7 @@ function slowFollowers(w: JshCli.WorldState, s: Separate) {
     const mutual = behind.some((y) => y.npcs[0] === leader && y.npcs[1] === follower);
     if (byWasd(w, follower) || attacking(follower) || crawls(follower)) continue;
     if (mutual && whoYields(w, follower, leader) !== follower) continue;
-    const share = Math.max(0, Math.min(1, (x.gap ?? 0) / settings.watch.closeGap));
+    const share = Math.max(0, Math.min(1, (x.gap ?? 0) / separateConfig.watch.closeGap));
     targets.set(follower.key, r.least + (1 - r.least) * share);
     const seen = s.seen.get(x.key);
     if (seen !== undefined) seen.acted = true;
@@ -386,7 +375,7 @@ function slowFollowers(w: JshCli.WorldState, s: Separate) {
       say(s, `${ansi.Yellow}${follower.key} slows${ansi.Reset} behind ${leader.key}`);
   }
 
-  const ease = 1 - Math.exp(-separateConfig.lookEverySecs / r.easeSecs);
+  const ease = 1 - Math.exp(-separateConfig.lookEverySecs / separateConfig.easeSecs);
   for (const npcKey of new Set([...s.slowed.keys(), ...targets.keys()])) {
     const [npc, to] = [w.n[npcKey], targets.get(npcKey) ?? 1];
     const was = s.slowed.get(npcKey) ?? 1;
@@ -438,7 +427,7 @@ function cornersReach(walker: JshCli.Npc, npc: JshCli.Npc) {
 function meetsWalkingOn(npc: JshCli.Npc, mine: Leg[], other: Going) {
   if (mine.length === 0 || other.legs.length === 0) return Infinity;
   const { d, t } = nearestOf(mine, other.legs);
-  const clear = d >= clearance(npc, other.npc) + settings.headOn.slack;
+  const clear = d >= clearance(npc, other.npc) + separateConfig.slack;
   return t === 0 || clear || goingAlong(stateAt(mine, t), stateAt(other.legs, t)) ? Infinity : t;
 }
 
@@ -467,7 +456,7 @@ function headOns(w: JshCli.WorldState, walkers: JshCli.Npc[]): Sighting[] {
   const found: Sighting[] = [];
   for (const [a, b] of pairsOf(walkers)) {
     // further for a pair closing fast, so a yield is seen in time: 0.85s ahead
-    const range = Math.max(settings.watch.range, (a.anim.speed + b.anim.speed) * 0.85);
+    const range = Math.max(separateConfig.watch.range, (a.anim.speed + b.anim.speed) * 0.85);
     if (a.distanceTo(b.point) > range) continue;
     const meet = meetingOf(a, b, legs.get(a) ?? [], legs.get(b) ?? []);
     if (meet === null) continue;
@@ -496,7 +485,7 @@ function meetingOf(a: JshCli.Npc, b: JshCli.Npc, la: Leg[], lb: Leg[]): null | {
 
 /** How near two walkers' legs come within `lookSecs`, and when. Exact, a span at a time, as each goes straight */
 function nearestOf(la: Leg[], lb: Leg[]) {
-  const { lookSecs } = settings.watch;
+  const { lookSecs } = separateConfig.watch;
   const ts = [0, lookSecs, ...[...la, ...lb].map((l) => l.t1)].filter((t) => t <= lookSecs).sort((x, y) => x - y);
   let best = { d: Infinity, t: 0 };
   for (let i = 0; i < ts.length - 1; i++) {
@@ -515,12 +504,12 @@ function nearestOf(la: Leg[], lb: Leg[]) {
 
 /** Whether two velocities are over 120° apart (`facing`) */
 function comingAt(u: { vx: number; vy: number }, v: { vx: number; vy: number }) {
-  return u.vx * v.vx + u.vy * v.vy < settings.watch.facing * Math.hypot(u.vx, u.vy) * Math.hypot(v.vx, v.vy);
+  return u.vx * v.vx + u.vy * v.vy < separateConfig.watch.facing * Math.hypot(u.vx, u.vy) * Math.hypot(v.vx, v.vy);
 }
 
 /** Whether two velocities go one way, their dot product over `sameWay` */
 function goingAlong(u: { vx: number; vy: number }, v: { vx: number; vy: number }) {
-  return u.vx * v.vx + u.vy * v.vy > settings.watch.sameWay * Math.hypot(u.vx, u.vy) * Math.hypot(v.vx, v.vy);
+  return u.vx * v.vx + u.vy * v.vy > separateConfig.watch.sameWay * Math.hypot(u.vx, u.vy) * Math.hypot(v.vx, v.vy);
 }
 
 /** Along their route at their current speed. They stand still after the last corner */
@@ -566,7 +555,7 @@ function wayAt(legs: Leg[], t: number) {
 function speedOf(npc: JshCli.Npc) {
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
   const speed = Math.hypot(vx, vz);
-  return speed < settings.watch.speedMin ? null : speed;
+  return speed < separateConfig.watch.speedMin ? null : speed;
 }
 
 /** As `settings.headOn.who` says, but never a player walking by wasd, whose walks never arrive so cannot pause, nor an attacker */
@@ -615,7 +604,7 @@ function tooClose(walkers: JshCli.Npc[]): Sighting[] {
 
 /** The nearest walker less than `closeGap` ahead of `follower`, on their route and going their way along it */
 function leaderOf(follower: JshCli.Npc, walkers: JshCli.Npc[], routes: Map<JshCli.Npc, Geom.VectJson[]>) {
-  const c = settings.watch;
+  const c = separateConfig.watch;
   const route = routes.get(follower) ?? [];
   let nearest: null | { leader: JshCli.Npc; gap: number } = null;
   for (const leader of walkers) {
@@ -661,11 +650,11 @@ function wayOf([a, b]: Geom.VectJson[]) {
 function jams(walkers: JshCli.Npc[]): Sighting[] {
   const found: Sighting[] = [];
   for (const [a, b] of pairsOf(walkers)) {
-    if (a.distanceTo(b.point) > radiusOf(a) + radiusOf(b) + settings.watch.jamMargin) continue;
+    if (a.distanceTo(b.point) > radiusOf(a) + radiusOf(b) + separateConfig.watch.jamMargin) continue;
     const toB = unit(b.position.x - a.position.x, b.position.z - a.position.z);
     const [wa, wb] = [wantsOf(a), wantsOf(b)];
     if (toB === null || wa === null || wb === null) continue;
-    if (dot(wa, toB) < settings.watch.into || -dot(wb, toB) < settings.watch.into) continue;
+    if (dot(wa, toB) < separateConfig.watch.into || -dot(wb, toB) < separateConfig.watch.into) continue;
     found.push({ kind: "jam", key: pairKey("jam", a, b), npcs: [a, b], at: centreOf([a, b]) });
   }
   return found;
@@ -683,7 +672,7 @@ function wantsOf(npc: JshCli.Npc) {
 
 /** Clusters of `busyCount` or more walkers, each within `busyWithin` of another */
 function busySpots(walkers: JshCli.Npc[]): Sighting[] {
-  const c = settings.watch;
+  const c = separateConfig.watch;
   const found: Sighting[] = [];
   const unclustered = new Set(walkers);
   for (const first of walkers) {
@@ -759,7 +748,7 @@ function linesOf(x: Sighting, meetAt: Geom.VectJson): [string, Polyline][] {
     case "jam":
       return [[x.key, ringLine(centreOf(x.npcs), touching, c.jamLift, c.colors.jam, 0.04)]];
     case "busy":
-      return [[x.key, ringLine(centreOf(x.npcs), settings.watch.busyWithin, c.lineLift, c.colors.busy)]];
+      return [[x.key, ringLine(centreOf(x.npcs), separateConfig.watch.busyWithin, c.lineLift, c.colors.busy)]];
   }
 }
 
@@ -872,7 +861,7 @@ function* pairsOf(walkers: JshCli.Npc[]) {
 
 const pairKey = (kind: Sighting["kind"], a: JshCli.Npc, b: JshCli.Npc) => `${kind} ${[a.key, b.key].sort().join("/")}`;
 /** Both bodies and `margin`: nearer, two would touch */
-const clearance = (a: JshCli.Npc, b: JshCli.Npc) => radiusOf(a) + radiusOf(b) + settings.watch.margin;
+const clearance = (a: JshCli.Npc, b: JshCli.Npc) => radiusOf(a) + radiusOf(b) + separateConfig.watch.margin;
 const mean = (xs: number[]) => xs.reduce((sum, x) => sum + x, 0) / xs.length;
 /** Where they stand, on average */
 const centreOf = (npcs: JshCli.Npc[]) => ({
@@ -881,7 +870,7 @@ const centreOf = (npcs: JshCli.Npc[]) => ({
 });
 const dot = (u: Geom.VectJson, v: Geom.VectJson) => u.x * v.x + u.y * v.y;
 /** Whether their route left is under the redirect's `stillWithin`: about to stop */
-const aboutToStop = (npc: JshCli.Npc) => lengthOf(routeOf(npc)) < settings.redirect.stillWithin;
+const aboutToStop = (npc: JshCli.Npc) => lengthOf(routeOf(npc)) < separateConfig.redirect.stillWithin;
 /** Where they stand, then their corners, past any bend. */
 const routeOf = pathOf;
 
@@ -962,7 +951,7 @@ type Paused = {
   /** Their route as they paused, and their move's top speed: a paused npc's corners lead nowhere */
   route: Geom.VectJson[];
   speed: number;
-  /** Still to ask sidestep to step them aside, as `step: "now"` says, and why it last would not */
+  /** Still to ask sidestep to step them aside, and why it last would not */
   stepNow: boolean;
   stepWhy?: null | string;
   /** Neither could stop before the meeting, so their step is a `turn`, side-on */
@@ -982,57 +971,52 @@ const separateKey = "separate";
 
 /** Its pane's settings at `/shared/separate`, so a hot reload or a page reload keeps them: else the defaults */
 function settingsOf(): SeparateSettings {
-  const saved = sharedFolder.separate as undefined | Partial<SeparateSettings>;
-  const out: SeparateSettings = {
-    headOn: { ...settingsDefaults.headOn, ...saved?.headOn },
-    redirect: { ...settingsDefaults.redirect, ...saved?.redirect },
-    tooClose: { ...settingsDefaults.tooClose, ...saved?.tooClose },
-    watch: { ...settingsDefaults.watch, ...saved?.watch },
-    open: { ...settingsDefaults.open, ...saved?.open },
-  };
-  if (headOnActs.includes(out.headOn.act) === false) out.headOn.act = settingsDefaults.headOn.act; // e.g. saved before a rename
-  if (tooCloseActs.includes(out.tooClose.act) === false) out.tooClose.act = "none";
-  out.redirect.acts = redirectsOf(out.redirect.acts) ?? [...settingsDefaults.redirect.acts]; // e.g. saved as one `act`
+  const out = settingsFrom(sharedFolder.separate as undefined | Partial<SeparateSettings>);
   sharedFolder.separate = out; // the pane writes to it in place
   return out;
 }
 
-/** Sets settings from jsh's `key:value`s, e.g. `head-on:yield who:key too-close:slow range:3`. Only its own keys */
+/** Those `saved`, else the defaults */
+function settingsFrom(saved?: Partial<SeparateSettings>) {
+  const out: SeparateSettings = {
+    headOn: keepKnown(settingsDefaults.headOn, saved?.headOn),
+    redirect: keepKnown(settingsDefaults.redirect, saved?.redirect),
+    tooClose: keepKnown(settingsDefaults.tooClose, saved?.tooClose),
+    open: keepKnown(settingsDefaults.open, saved?.open),
+  };
+  if (headOnActs.includes(out.headOn.act) === false) out.headOn.act = settingsDefaults.headOn.act; // e.g. saved before a rename
+  if (tooCloseActs.includes(out.tooClose.act) === false) out.tooClose.act = "none";
+  out.redirect.acts = redirectsOf(out.redirect.acts) ?? [...settingsDefaults.redirect.acts]; // e.g. saved as one `act`
+  return out;
+}
+
+/** Sets settings from jsh's `key:value`s, e.g. `head-on:yield who:key too-close:slow least:0.5`. Only its own keys */
 function setSettings(picks: Record<string, unknown>) {
   const [h, c, r] = [settings.headOn, settings.tooClose, settings.redirect];
   for (const [key, value] of Object.entries(picks)) {
     if (key === "head-on" && headOnActs.includes(value as never)) h.act = value as typeof h.act;
     else if (key === "too-close" && tooCloseActs.includes(value as never)) c.act = value as typeof c.act;
     else if (key === "redirect" && redirectsOf(value) !== null) r.acts = redirectsOf(value) ?? [];
-    else if (key in r && key !== "acts" && typeof value === "number") r[key as Exclude<keyof typeof r, "acts">] = value;
-    else if ((key === "least" || key === "easeSecs") && typeof value === "number") c[key] = value;
+    else if (key === "least" && typeof value === "number") c.least = value;
     else if (key === "who" && yielders.includes(value as never)) h.who = value as typeof h.who;
     else if (key === "back" && backs.includes(value as never)) h.back = value as typeof h.back;
-    else if (key === "step" && stepWhens.includes(value as never)) h.step = value as typeof h.step;
-    else if (key === "side" && stepSides.includes(value as never)) h.side = value as typeof h.side;
-    else if ((key === "within" || key === "maxSecs" || key === "slack") && typeof value === "number") h[key] = value;
-    else if (key in settings.watch && typeof value === "number") settings.watch[key as keyof SeparateWatch] = value;
+    else if ((key === "within" || key === "maxSecs") && typeof value === "number") h[key] = value;
     else {
-      const takes = [
-        `head-on:{${headOnActs}}`,
-        `who:{${yielders}}`,
-        `back:{${backs}}`,
-        `step:{${stepWhens}}`,
-        `side:{${stepSides}}`,
-        "within:",
-        "maxSecs:",
-        "slack:",
-        `redirect:{none,${redirectActs}} (comma-separated)`,
-        "stillWithin:",
-        "pass:",
-        "detour:",
-        "soonest:",
-        `too-close:{${tooCloseActs}}`,
-        "least:",
-        "easeSecs:",
-        ...Object.keys(settings.watch).map((k) => `${k}:`),
-      ];
-      throw Error(`${key}:${value}? It takes ${takes.join(" ")}`);
+      throw settingError({
+        key,
+        value,
+        commands: ["on", "off", "log", "reset", "--debug"],
+        takes: {
+          "head-on": headOnActs,
+          who: yielders,
+          back: backs,
+          within: "<seconds>",
+          maxSecs: "<seconds>",
+          redirect: redirectPicks,
+          "too-close": tooCloseActs,
+          least: "<share of top speed>",
+        },
+      });
     }
   }
 }
@@ -1040,8 +1024,6 @@ function setSettings(picks: Record<string, unknown>) {
 const headOnActs: HeadOnAct[] = ["none", "yield"];
 const yielders: Yielder[] = ["further", "closer", "key"];
 const backs: SeparateBack[] = ["stay", "home"];
-const stepWhens: StepWhen[] = ["now", "near"];
-const stepSides: StepSide[] = ["own", "any"];
 const tooCloseActs: TooCloseAct[] = ["none", "slow"];
 const redirectActs: RedirectAct[] = ["head-on", "stopper"];
 /** The pane's redirect choices */
@@ -1054,23 +1036,10 @@ function redirectsOf(value: unknown) {
 }
 
 const settingsDefaults: SeparateSettings = {
-  headOn: { act: "yield", who: "further", step: "now", side: "own", back: "stay", within: 1, maxSecs: 3, slack: 0.2 },
-  redirect: { acts: ["head-on", "stopper"], stillWithin: 0.3, pass: 0.15, detour: 1, soonest: 0.3 },
-  tooClose: { act: "none", least: 0.4, easeSecs: 0.3 },
-  watch: {
-    range: 2.5,
-    margin: 0.3,
-    lookSecs: 2,
-    facing: -0.5,
-    sameWay: 0.5,
-    closeGap: 1,
-    jamMargin: 0.1,
-    into: 0.5,
-    busyCount: 3,
-    busyWithin: 1.5,
-    speedMin: 0.1,
-  },
-  open: { headOn: true, tooClose: true, watch: false },
+  headOn: { act: "yield", who: "further", back: "stay", within: 1, maxSecs: 3 },
+  redirect: { acts: ["head-on", "stopper"] },
+  tooClose: { act: "none", least: 0.4 },
+  open: { headOn: true, tooClose: true },
 };
 
 /** The pane's settings, read live by the tick */
@@ -1089,6 +1058,44 @@ const routeSlack = 0.1;
 const slowDone = 0.01;
 
 const separateConfig = {
+  /** The limits it watches walkers by: see `docs/separate.md` */
+  watch: {
+    /** Metres apart beyond which walkers are not paired */
+    range: 2.5,
+    /** Metres between bodies: a head-on under it, or a leader this near their follower's route */
+    margin: 0.3,
+    /** Game seconds ahead a head-on is looked for */
+    lookSecs: 2,
+    /** Head-on: their ways' dot product is below this, over 120° apart */
+    facing: -0.5,
+    /** Too close: the leader's way's dot product with the route is above this */
+    sameWay: 0.5,
+    /** Too close: metres between their bodies */
+    closeGap: 1,
+    /** Jam: metres between their bodies */
+    jamMargin: 0.1,
+    /** Jam: each steers into the other, their dot product above this */
+    into: 0.5,
+    /** Busy: this many walkers, each within `busyWithin` metres of another */
+    busyCount: 3,
+    busyWithin: 1.5,
+    /** Slower, in m/s, a walker is not going anywhere */
+    speedMin: 0.1,
+  },
+  redirect: {
+    /** Metres of route left under which someone is about to stop */
+    stillWithin: 0.3,
+    /** Metres the corner clears their bodies by */
+    pass: 0.15,
+    /** Metres the corner may add to the walker's way */
+    detour: 1,
+    /** Not redirected if meeting sooner than this, in game seconds */
+    soonest: 0.3,
+  },
+  /** Metres more than `margin` a yielder needs to walk on, so a borderline gap keeps them waiting */
+  slack: 0.2,
+  /** A slowed walker's speed eases to its target with this time constant, in game seconds */
+  easeSecs: 0.3,
   /** Game seconds between looks */
   lookEverySecs: 0.1,
   /** A leader stopped this long before a follower gets there is stood still, so not bent round */
