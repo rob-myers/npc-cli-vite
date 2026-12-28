@@ -76,7 +76,7 @@ function start(w: JshCli.WorldState) {
   w.e.addKeyedListener(separateKey, (e) => e.key === "spawned" && forget(w, s, e.npcKey));
   addProtocol(w, {
     key: "separate",
-    title: "separate: how walkers respond to head-ons and followers too close",
+    title: "walkers in each other's way",
     reset: () => {
       Object.assign(settings, settingsFrom({ open: settings.open }));
       w.view.focus();

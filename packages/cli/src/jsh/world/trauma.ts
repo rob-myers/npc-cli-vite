@@ -57,7 +57,7 @@ function start(w: JshCli.WorldState) {
   });
   addProtocol(w, {
     key: "trauma",
-    title: "trauma: how a shot hurts whom",
+    title: "what a shot does",
     reset: () => {
       Object.assign(settings, settingsFrom());
       apply(w);

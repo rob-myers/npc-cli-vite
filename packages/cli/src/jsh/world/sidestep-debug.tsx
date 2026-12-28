@@ -31,7 +31,7 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
       <button
         type="button"
         className={cn(headingClass, "cursor-pointer hover:text-mac-text")}
-        title={`debug: ${sectionTitles[name]}. Click to ${s.open[opens] ? "hide" : "show"} its fields`}
+        title={sectionTitles[name]}
         onClick={() => {
           s.open[opens] = !s.open[opens];
           touch();
@@ -41,7 +41,7 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
         {label}
       </button>
     ) : (
-      <div className={headingClass} title={`debug: ${sectionTitles[name]}`}>
+      <div className={headingClass} title={sectionTitles[name]}>
         <span className="w-2" />
         {label}
       </div>
@@ -86,13 +86,13 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
         <div className={sectionClass}>
           {heading("tune", "make way", hasTune ? "tune" : undefined)}
           <div className={gridClass}>
-            <span className={labelClass} title={kindTitle}>
+            <span className={labelClass} title={kindTitles[s.kind]}>
               kind
             </span>
             <Picker
               value={s.kind}
               options={kinds}
-              title={kindTitle}
+              title={kindTitles[s.kind]}
               className={pickerClass}
               popupClassName={pickerPopupClass}
               onChange={(kind) => {
@@ -103,13 +103,13 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
             {hasTune && s.open.tune && fields(tune, s.kind, (key) => tuneTitle(s.kind, key))}
             {hasElse && (
               <div className={elseClass}>
-                <span className={labelClass} title={`debug: what ${s.kind} tries when it finds no room`}>
+                <span className={labelClass} title="if there is no room">
                   else
                 </span>
                 <Picker
                   value={orElse}
                   options={["none" as const, ...elses.filter((k) => k !== s.kind)]}
-                  title={`debug: what ${s.kind} tries when it finds no room`}
+                  title="if there is no room"
                   className={pickerClass}
                   popupClassName={pickerPopupClass}
                   onChange={(k) => {
@@ -127,13 +127,13 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
         <div className={sectionClass}>
           {heading("returns", "go back")}
           <div className={gridClass}>
-            <span className={labelClass} title={backTitle}>
+            <span className={labelClass} title={backTitles[s.back]}>
               to
             </span>
             <Picker
               value={s.back}
               options={backs}
-              title={backTitle}
+              title={backTitles[s.back]}
               className={pickerClass}
               popupClassName={pickerPopupClass}
               onChange={(back) => {
@@ -147,13 +147,13 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
         <div className={sectionClass}>
           {heading("brush", "brushed")}
           <div className={gridClass}>
-            <span className={labelClass} title={brushTitle}>
+            <span className={labelClass} title={brushTitles[s.brush]}>
               then
             </span>
             <Picker
               value={s.brush}
               options={brushes}
-              title={brushTitle}
+              title={brushTitles[s.brush]}
               className={pickerClass}
               popupClassName={pickerPopupClass}
               onChange={(brush) => {
@@ -167,13 +167,13 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
         <div className={sectionClass}>
           {heading("bend", "bend")}
           <div className={gridClass}>
-            <span className={labelClass} title={bendTitle}>
+            <span className={labelClass} title={bendTitles[s.bend]}>
               walker
             </span>
             <Picker
               value={s.bend}
               options={bends}
-              title={bendTitle}
+              title={bendTitles[s.bend]}
               className={pickerClass}
               popupClassName={pickerPopupClass}
               onChange={(bend) => {
@@ -184,10 +184,7 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
           </div>
         </div>
 
-        <label
-          className={chainClass}
-          title="debug: npcs stepping aside or going back look too, so one's step may set others off"
-        >
+        <label className={chainClass} title="one step may set off others">
           <input
             type="checkbox"
             defaultChecked={s.chain}
@@ -212,14 +209,14 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
                 <Fragment key={npcKey}>
                   <span
                     className={cn(ruleClass, spawned === false && "opacity-50")}
-                    title={`debug: sidestep for:${npcKey}`}
+                    title={spawned ? "own settings" : "not spawned"}
                   >
                     {npcKey} <span className={labelClass}>{text}</span>
                   </span>
                   <button
                     type="button"
                     className={removeClass}
-                    title={`debug: remove ${npcKey}'s rule`}
+                    title="remove"
                     onClick={() => {
                       rules.remove(npcKey);
                       touch();
@@ -296,39 +293,43 @@ export type SidestepBrush = "none" | "turn";
 /** Once the walker has gone: back to where their latest step began, to where they stood before the first, or stay */
 export type SidestepBack = "last" | "home" | "stay";
 
-const kindTitle =
-  "debug: how an idle npc makes way for a walker coming at them. aside: to a clear spot, else across. " +
-  "turn: a half-step, side-on. shuffle: a short step across, keeping their facing. " +
-  "back: on along a narrow way to where it widens. wall: to a wall, facing out. " +
-  "doorway: through an open door of their room. stand: nothing";
-const backTitle =
-  "debug: once the walker has gone: back to where their latest step began (last), " +
-  "to where they stood before the first (home), or not at all (stay)";
-const brushTitle =
-  "debug: when a walker's arm brushes an idle npc not stepping aside: turn towards side-on to their way (turn), or nothing";
-const bendTitle =
-  "debug: a walker coming at an idle npc on their way bends round them via one corner (corner), " +
-  "so they need not step aside, or doesn't (none)";
+/** What each choice does, for its picker's tooltip whilst chosen */
+const kindTitles: Record<WW.SidestepYield, string> = {
+  aside: "step to a clear spot",
+  turn: "half-step, side-on",
+  shuffle: "short step across",
+  back: "back up to where it widens",
+  wall: "step to a wall",
+  doorway: "step through an open door",
+  stand: "do nothing",
+};
+const backTitles: Record<SidestepBack, string> = {
+  last: "undo the last step",
+  home: "return to where they began",
+  stay: "stay there",
+};
+const brushTitles: Record<SidestepBrush, string> = { none: "do nothing", turn: "turn side-on" };
+const bendTitles: Record<SidestepBend, string> = { none: "walk straight on", corner: "bend round idle npcs" };
 
 /** What each section is for, for its heading's tooltip */
 const sectionTitles = {
-  tune: "how an idle npc makes way for a walker coming at them, and its limits",
-  returns: "where they go once the walker has gone, and when",
-  brush: "what an idle npc does when a walker's arm brushes them",
-  bend: "whether a walker bends round an idle npc rather than it stepping aside",
-  rules: "each npc's own choices over these, set by sidestep for:{npc}",
+  tune: "when a walker comes at them",
+  returns: "once the walker has gone",
+  brush: "when a walker's arm touches them",
+  bend: "when an idle npc is ahead",
+  rules: "their own settings",
 };
 
 /** Each kind's tuning, as its tooltip says it */
 const tuneTitles: Partial<Record<WW.SidestepYield, Record<string, string>>> = {
-  aside: { by: "how far they step across, if no clear spot, in metres" },
-  turn: { by: "how far their half-step goes, in metres" },
-  shuffle: { by: "how far they step across, in metres" },
-  back: { max: "the furthest they back along it, looking for where it widens, in metres" },
-  wall: { reach: "how far they look for a wall to step to, in metres" },
-  doorway: { reach: "how far they look for an open door of their room, in metres" },
+  aside: { by: "step, if no clear spot" },
+  turn: { by: "step length" },
+  shuffle: { by: "step length" },
+  back: { max: "furthest back" },
+  wall: { reach: "furthest wall" },
+  doorway: { reach: "furthest door" },
 };
-const tuneTitle = (kind: WW.SidestepYield, key: string) => `debug: ${kind}: ${tuneTitles[kind]?.[key] ?? key}`;
+const tuneTitle = (kind: WW.SidestepYield, key: string) => tuneTitles[kind]?.[key] ?? key;
 
 /** One column, else side by side in a wide enough container, e.g. SkipNet stacked */
 const generalClass = tw("bg-mac-text/[0.07] @sm:grid @sm:grid-cols-2 @sm:items-start @sm:gap-x-5");

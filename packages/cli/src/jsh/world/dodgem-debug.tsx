@@ -35,7 +35,7 @@ export function DodgemDebug({ w, heeders, setHeed, boxes }: Props) {
     <div className={rootClass}>
       <div className={cn(boxClass, "bg-mac-text/[0.07]")}>
         <div className={sectionClass}>
-          <div className={headingClass} title={`debug: ${heedTitle}`}>
+          <div className={headingClass} title={heedTitle}>
             <span className="w-2" />
             heed
           </div>
@@ -44,7 +44,7 @@ export function DodgemDebug({ w, heeders, setHeed, boxes }: Props) {
               <Fragment key={npcKey}>
                 <label
                   className={cn(rowClass, spawned === false && "opacity-50")}
-                  title={`debug: ${npcKey} ${heeds ? "walks round" : "ignores"} those close ahead${own ? "" : ", by default"}`}
+                  title={heeds ? "walks round others" : "ignores others"}
                 >
                   <input
                     type="checkbox"
@@ -62,7 +62,7 @@ export function DodgemDebug({ w, heeders, setHeed, boxes }: Props) {
                   <button
                     type="button"
                     className={removeClass}
-                    title={`debug: ${npcKey} back to the default`}
+                    title="back to default"
                     onClick={() => {
                       setHeed(npcKey, null);
                       touch();
@@ -79,7 +79,7 @@ export function DodgemDebug({ w, heeders, setHeed, boxes }: Props) {
               <Picker
                 value={addKey}
                 options={[{ value: addKey, label: "add…" }, ...unlisted]}
-                title="debug: another npc who heeds"
+                title="add an npc"
                 className={cn(pickerClass, "col-span-2 justify-self-start")}
                 popupClassName={pickerPopupClass}
                 onChange={(npcKey) => {
@@ -94,7 +94,7 @@ export function DodgemDebug({ w, heeders, setHeed, boxes }: Props) {
       </div>
       <div className={boxClass}>
         <div className={sectionClass}>
-          <div className={headingClass} title={`debug: ${boxesTitle}`}>
+          <div className={headingClass} title={boxesTitle}>
             <span className="w-2" />
             boxes
           </div>
@@ -123,8 +123,8 @@ type Props = {
   boxes(): { npcKey: string; boxes: string[] }[];
 };
 
-const heedTitle = "who walks round those close ahead: by default the player alone";
-const boxesTitle = "who has a box in front, by kind: upright (leaners), passer (half crouchers), heed";
+const heedTitle = "who walks round others";
+const boxesTitle = "who looks ahead, and why";
 const addKey = "";
 const refreshMs = 500;
 

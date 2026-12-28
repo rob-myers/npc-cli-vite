@@ -49,7 +49,7 @@ export async function* dodgem(ct: JshCli.RunArg) {
   w.e.addKeyedListener(dodgemKey, live.listener);
   addProtocol(w, {
     key: "dodgem",
-    title: "dodgem: who heeds those close ahead, and who has which box",
+    title: "walking round those ahead",
     reset: () => {
       resetHeed(w);
       w.view.focus();

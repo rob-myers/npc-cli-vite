@@ -32,7 +32,7 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, slows, redi
     <button
       type="button"
       className={cn(headingClass, "cursor-pointer hover:text-mac-text")}
-      title={`debug: ${sectionTitles[name]}. Click to ${s.open[name] ? "hide" : "show"} it`}
+      title={sectionTitles[name]}
       onClick={() => {
         s.open[name] = !s.open[name];
         touch();
@@ -53,7 +53,7 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, slows, redi
       .map((key) => [key, values[key]] as const)
       .map(([key, value]) => (
         <Fragment key={`${scope}.${key}`}>
-          <span className={labelClass} title={`debug: ${titles[key] ?? key}`}>
+          <span className={labelClass} title={titles[key]}>
             {key}
           </span>
           <input
@@ -86,13 +86,13 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, slows, redi
     set: (v: T) => void,
   ) => (
     <>
-      <span className={labelClass} title={`debug: ${title}`}>
+      <span className={labelClass} title={title}>
         {label}
       </span>
       <Picker
         value={value}
         options={options}
-        title={`debug: ${title}`}
+        title={title}
         className={pickerClass}
         popupClassName={pickerPopupClass}
         onChange={(v) => {
@@ -112,29 +112,11 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, slows, redi
           {heading("headOn", "head-on")}
           {s.open.headOn && (
             <div className={gridClass}>
-              {pick(
-                "act",
-                h.act,
-                acts,
-                "what one of two meeting head-on does: nothing (none), or one pauses until clear (yield)",
-                (v) => (h.act = v),
-              )}
+              {pick("act", h.act, acts, actTitles[h.act], (v) => (h.act = v))}
               {h.act === "yield" && (
                 <>
-                  {pick(
-                    "who",
-                    h.who,
-                    yielders,
-                    "who yields: further from where they go (further), closer to it (closer), or the later npcKey (key)",
-                    (v) => (h.who = v),
-                  )}
-                  {pick(
-                    "back",
-                    h.back,
-                    backs,
-                    "stepped aside whilst yielding: walk on from there (stay), or go back to where they paused first (home)",
-                    (v) => (h.back = v),
-                  )}
+                  {pick("who", h.who, yielders, whoTitles[h.who], (v) => (h.who = v))}
+                  {pick("back", h.back, backs, backTitles[h.back], (v) => (h.back = v))}
                   {fields(h, ["within", "maxSecs"], "headOn", headOnTitles)}
                 </>
               )}
@@ -142,7 +124,7 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, slows, redi
                 "redirect",
                 s.redirect.acts.join(",") || "none",
                 redirects,
-                "before the act: a walker bends via one corner round one about to stop, met head-on (head-on), or ahead of a follower (stopper)",
+                "bend round whoever is stopping",
                 (v) => (s.redirect.acts = v === "none" ? [] : (v.split(",") as RedirectAct[])),
               )}
             </div>
@@ -154,13 +136,7 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, slows, redi
           {heading("tooClose", "too close")}
           {s.open.tooClose && (
             <div className={gridClass}>
-              {pick(
-                "act",
-                c.act,
-                slows,
-                "what a walker too close behind another going their way does: nothing (none), or slows (slow)",
-                (v) => (c.act = v),
-              )}
+              {pick("act", c.act, slows, slowTitles[c.act], (v) => (c.act = v))}
               {c.act === "slow" && fields(c, ["least"], "tooClose", tooCloseTitles)}
             </div>
           )}
@@ -168,19 +144,15 @@ export function SeparateDebug({ w, s, counts, acts, yielders, backs, slows, redi
       </div>
       <div className={boxClass}>
         <div className={sectionClass}>
-          <div className={headingClass} title={`debug: ${countsTitle}`}>
+          <div className={headingClass} title={countsTitle}>
             <span className="w-2" />
             {`seen, acted${w.gameTime.step === null ? "" : " (lockstep)"}`}
           </div>
           <div className={gridClass}>
             {seen.map(({ kind, seen, acted }) => (
               <Fragment key={kind}>
-                <span className={labelClass} title={`debug: ${kind}: seen ${seen} times, acted on ${acted}`}>
-                  {kind}
-                </span>
-                <span className="justify-self-end" title={`debug: ${kind}: seen ${seen} times, acted on ${acted}`}>
-                  {`${seen}, ${acted}`}
-                </span>
+                <span className={labelClass}>{kind}</span>
+                <span className="justify-self-end">{`${seen}, ${acted}`}</span>
               </Fragment>
             ))}
           </div>
@@ -237,18 +209,28 @@ export type SeparateOpen = { headOn: boolean; tooClose: boolean };
 
 /** What each section is for, for its heading's tooltip */
 const sectionTitles: Record<keyof SeparateOpen, string> = {
-  headOn: "two walkers about to meet, coming at each other: who yields, how, and a redirect round one stopping",
-  tooClose: "a walker too close behind another going their way",
+  headOn: "two walkers about to meet",
+  tooClose: "a walker close behind another",
 };
-const countsTitle = "each kind of sighting since the last separate reset: how many began, and how many were acted on";
+const countsTitle = "times seen, times acted on";
+
+/** What each choice does, for its picker's tooltip whilst chosen */
+const actTitles: Record<HeadOnAct, string> = { none: "do nothing", yield: "one pauses until clear" };
+const whoTitles: Record<Yielder, string> = {
+  further: "furthest from their goal",
+  closer: "nearest to their goal",
+  key: "later by name",
+};
+const backTitles: Record<SeparateBack, string> = { stay: "walk on from there", home: "return to where they paused" };
+const slowTitles: Record<TooCloseAct, string> = { none: "do nothing", slow: "slow down" };
 
 const headOnTitles = {
-  within: "they yield once they would meet within this, in game seconds",
-  maxSecs: "the longest they yield, in game seconds",
+  within: "seconds before they would meet",
+  maxSecs: "longest pause, in seconds",
 };
 
 const tooCloseTitles = {
-  least: "their slowest, a share of top speed, at no gap",
+  least: "slowest, as a share of top speed",
 };
 
 /** How often the pane redraws its counts, in real milliseconds */

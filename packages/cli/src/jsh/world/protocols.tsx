@@ -61,7 +61,7 @@ function ProtocolsPane({ store }: { store: Store }) {
             role="tab"
             aria-selected={key === part.key}
             className={cn(tabClass, key === part.key && tabOnClass)}
-            title={`debug: ${title}`}
+            title={title}
             onClick={() => {
               setTab((lastTab = key));
               setAsked(null);
