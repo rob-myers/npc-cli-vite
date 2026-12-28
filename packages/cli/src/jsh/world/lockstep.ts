@@ -22,7 +22,7 @@ import { heading, table } from "./sidestep-lookout";
  * lockstep on hz:128
  * lockstep rec
  * lockstep rec demo-1
- * lockstep rec demo-1 --indexedDb
+ * lockstep rec demo-1 --db
  * lockstep stop
  * lockstep play
  * lockstep play demo-1
@@ -35,9 +35,9 @@ import { heading, table } from "./sidestep-lookout";
 export async function* lockstep(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
   powerToast(ct, lockstepKey, lockstep, () => w.gameTime.step !== null, true);
-  const opts = api.jsArg(args, { "--indexedDb": "indexedDb" }) as { hz?: number; indexedDb?: boolean };
+  const opts = api.jsArg(args, { "--db": "db" }) as { hz?: number; db?: boolean };
   const [cmd, name] = getUnknownNakeds(opts);
-  const indexedDb = opts.indexedDb === true;
+  const toDb = opts.db === true;
   switch (cmd) {
     case undefined:
       break;
@@ -55,7 +55,7 @@ export async function* lockstep(ct: JshCli.RunArg) {
     case "rec":
       if (name === latestName) throw Error(`lockstep ${cmd}: ${latestName} is the last recording`);
       api.setPausable("world", false); // else it waits out a pause
-      yield await killable(api, (killed) => record(w, killed, name === undefined ? null : { name, indexedDb }));
+      yield await killable(api, (killed) => record(w, killed, name === undefined ? null : { name, toDb }));
       return;
     case "stop": {
       const said = await stopRecording(w);
@@ -68,13 +68,13 @@ export async function* lockstep(ct: JshCli.RunArg) {
       yield* await killable(api, (killed) => replay(w, killed, name));
       return;
     case "save": {
-      if (name === undefined) throw Error("usage: lockstep save {name} [--indexedDb]");
+      if (name === undefined) throw Error("usage: lockstep save {name} [--db]");
       if (name === latestName) throw Error(`lockstep save: ${latestName} is the last recording`);
       const said = await stopRecording(w);
       if (said !== null) yield* said;
       const rec = await lastRecording();
       if (rec === null) throw Error("lockstep save: nothing recorded");
-      yield await saveAs(rec, name, indexedDb);
+      yield await saveAs(rec, name, toDb);
       return;
     }
     case "saved": {
@@ -104,7 +104,7 @@ export async function* lockstep(ct: JshCli.RunArg) {
     }
     default:
       throw Error(
-        "usage: lockstep [on [hz:64]|off|rec [{name}] [--indexedDb]|stop|play [{name}]|save {name} [--indexedDb]|saved|remove {name}]",
+        "usage: lockstep [on [hz:64]|off|rec [{name}] [--db]|stop|play [{name}]|save {name} [--db]|saved|remove {name}]",
       );
   }
   const { step } = w.gameTime;
@@ -248,7 +248,7 @@ async function stopRecording(w: JshCli.WorldState) {
   const [lead, tail] = trim(rec);
   const cut = lead + tail === 0 ? "" : `, trimmed ${(lead / rec.hz).toFixed(1)}s + ${(tail / rec.hz).toFixed(1)}s idle`;
   const out = [`lockstep recorded ${summaryOf(rec)}${cut}, ${await saveLatest(rec)}`, stallsOf(rec.stalls)];
-  if (as !== null) out.push(await saveAs(rec, as.name, as.indexedDb));
+  if (as !== null) out.push(await saveAs(rec, as.name, as.toDb));
   return out;
 }
 
@@ -280,16 +280,15 @@ function trim(rec: Recording) {
 /** Keeps `rec` as the latest, saying so */
 async function saveLatest(rec: Recording) {
   try {
-    return `saved, ${kb(await lockstepStore.save(rec))}`;
+    return `saved, ${kb((await lockstepStore.save(rec)).bytes)}`;
   } catch (e) {
     return `${ansi.Yellow}not saved: ${e instanceof Error ? e.message : e}${ansi.Reset}`;
   }
 }
 
 /** Keeps `rec` as `name`, saying where */
-async function saveAs(rec: Recording, name: string, indexedDb: boolean) {
-  const bytes = await lockstepStore.save(rec, name, indexedDb);
-  const where = import.meta.env.DEV && indexedDb === false ? `public/lockstep/${name}.lockstep` : "IndexedDB";
+async function saveAs(rec: Recording, name: string, toDb: boolean) {
+  const { bytes, where } = await lockstepStore.save(rec, name, toDb);
   return `lockstep ${name}: ${summaryOf(rec)}, saved to ${where}, ${kb(bytes)}`;
 }
 
@@ -308,16 +307,15 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
   const rec = name === undefined ? await lastRecording() : ((await lockstepStore.load(name))?.rec ?? null);
   if (rec === null) throw Error(name === undefined ? "lockstep play: nothing recorded" : `lockstep play: no ${name}`);
 
-  w.hud?.removeToast(restoreKey); // an earlier replay's, whose "pre-lockstep" this one may replace
   const lift = await veilWhilst(w, name ?? latestName);
   void killed.then(lift); // a kill mid-stage leaves its wait hanging, e.g. paused, so never reaching a finally
-  let staged: null | boolean = null;
+  let staged = false;
   try {
     staged = await stageOf(w, rec, killed);
   } finally {
-    if (staged === null) void lift(); // killed or failed: the World shown again
+    if (staged === false) void lift(); // killed or failed: the World shown again
   }
-  if (staged === null) return out; // killed
+  if (staged === false) return out; // killed
   if (w.gameTime.step !== 1 / rec.hz) {
     w.gameTime.setStep(1 / rec.hz); // on at the recording's hz, as `record` switches it on
     w.hud?.update();
@@ -413,7 +411,6 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
     w.e.keyedTick.delete(lockstepKey);
     [w.e.actHook, w.player.inputHook] = [null, null];
     w.hud?.removeToast(takeoverKey);
-    if (staged === true) offerRestore(w);
   }
   if (w.gameTime.step === null) return [...out, "lockstep play: lockstep was switched off"];
 
@@ -444,8 +441,8 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
 }
 
 /**
- * Takes the World to `rec`'s map and puts its stage there, keeping what it replaces as "pre-lockstep".
- * `true` if it set a stage, `false` for an older recording without one, `null` if killed
+ * Takes the World to `rec`'s map and puts its stage there, if it has one, returning `false` if killed.
+ * What it replaces is lost, unless saved by jsh `level save`
  */
 async function stageOf(w: JshCli.WorldState, rec: Recording, killed: Promise<void>) {
   if (rec.mapKey !== w.mapKey) {
@@ -457,19 +454,13 @@ async function stageOf(w: JshCli.WorldState, rec: Recording, killed: Promise<voi
       // its arrival played out: else the stage would remove npcs from under it
       await task.until(() => w.e.bootstrappedMapKey === rec.mapKey);
     });
-    if (task.isCancelled === true) return null;
+    if (task.isCancelled === true) return false;
     void w.view.veilCanvas(true, 0); // kept up as the arrival lifts it, till the stage is set
   }
   // a World setting the stage lacks, so firing spends as it did
   if (rec.infiniteAmmo !== undefined && rec.infiniteAmmo !== w.debug.hudDebugShown.includes("ammo"))
     w.guns.setInfiniteAmmo(rec.infiniteAmmo);
-  if (rec.stage === null) return false;
-  // unless it is still a replay's stage: that would lose the real one
-  if (w.e.isStaged() === false) {
-    w.e.saveMapState(preLockstepName);
-    w.hud?.say(`Current state saved as "${preLockstepName}"`);
-  }
-  await w.e.applyMapState(structuredClone(rec.stage), true);
+  if (rec.stage !== null) await w.e.applyMapState(structuredClone(rec.stage));
   return true;
 }
 
@@ -493,19 +484,6 @@ async function veilWhilst(w: JshCli.WorldState, name: string) {
     await w.player.panTo({ animate: false }).catch(() => {});
     await w.view.veilCanvas(false, stageVeilMs);
   };
-}
-
-/** A kept hud-toast offering to put back what the replay replaced */
-function offerRestore(w: JshCli.WorldState) {
-  const close = () => w.hud?.removeToast(restoreKey);
-  w.hud?.addToast(restoreKey, () => ({
-    label: "restore pre-lockstep?",
-    title: "the state the replay replaced, also in the menu's state picker",
-    buttons: [
-      { icon: "check", title: "restore it", run: () => void w.e.restoreMapState(preLockstepName).finally(close) },
-      { icon: "close", title: "keep the replay's", run: close },
-    ],
-  }));
 }
 
 /** Ends any recording, and game time runs as it would */
@@ -705,7 +683,7 @@ let recorded: undefined | null | Recording;
 /** A recording under way: what ends it, and the name it is to be saved as */
 type Recording_ = {
   rec: Recording;
-  as: null | { name: string; indexedDb: boolean };
+  as: null | { name: string; toDb: boolean };
   w: JshCli.WorldState;
   stop(): void;
 };
@@ -717,10 +695,8 @@ type Wrapped = JshCli.WorldState["e"]["move"] & { base?: JshCli.WorldState["e"][
 type Divergence = { step: number; npcKey: string; was: Float32Array; now: Float64Array };
 
 const lockstepKey = "lockstep";
-/** The save a replay keeps the map's state under, before setting its stage */
-const preLockstepName = "pre-lockstep";
-/** Hud-toasts: taking over the player mid-replay, and restoring what a replay replaced */
-const [takeoverKey, restoreKey, stagingKey] = ["lockstep-player", "lockstep-restore", "lockstep-staging"];
+/** Hud-toasts: taking over the player mid-replay, and its stage being set */
+const [takeoverKey, stagingKey] = ["lockstep-player", "lockstep-staging"];
 /** Real ms the World fades out and in over, whilst a replay sets its stage */
 const stageVeilMs = 400;
 

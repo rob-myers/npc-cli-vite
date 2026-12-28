@@ -98,7 +98,7 @@ Whatever an npc does, or has done to the World, goes through `w.e.act(npcKey, ac
 
 `lockstep play` sets the stage, restarts everyone as recorded, asks each move and action after the same step, and compares every step with the recording. It plays to the end, saying where it first differed. It switches lockstep on at the recording's hz, e.g. after a page load.
 
-**The stage.** A recording on another map changes map first, as jsh `level` does. Then the map's state is saved as "pre-lockstep" (`w.e.saveMapState`, a map's named save in localStorage), and a hud-toast says `Current state saved as "pre-lockstep"`. The stage is applied (`w.e.applyMapState(stage, true)`), npcs not in the recording going with it. Its mark, `staged` (`w.e.isStaged`), keeps a second replay from overwriting the real "pre-lockstep". As the replay ends, a hud-toast asks `restore pre-lockstep?` (`w.e.restoreMapState`). The WorldMenu's **state** picker lists every named save of the map, beside **reset**. An older recording, without a stage, needs the same npcs present.
+**The stage.** A recording on another map changes map first, as jsh `level` does. The stage is then applied (`w.e.applyMapState`), npcs not in the recording going with it. **What it replaces is lost**, so first save it by hand: `level save foo`, then `level load foo` after (`docs/jsh-commands.md`, Saving a level). An older recording, without a stage, needs the same npcs present.
 
 Recording and replaying start the same way (`restart`):
 
@@ -119,9 +119,11 @@ Recording and replaying start the same way (`restart`):
 One format everywhere: a gzipped buffer holding a u32 header length, the JSON header (map, hz, start, doors, stage, npcs, moves, actions, samples, stalls), then the steps. Each step has a byte per npc, set if they changed, then for each changed npc a 32-bit hash of their seven float64 fields and the fields as float32s. A replay compares hashes, so any difference shows at its step, bit for bit. The report shows the recorded fields as float32s. Idle npcs cost a byte a step. Version 1 recordings, which kept the float64s, are read and hashed exactly.
 
 - **The latest** is always IndexedDB's (database `lockstep`, store `recordings`, key `last`).
-- **A named one** is `packages/app/public/lockstep/{name}.lockstep` in DEV, written through the dev server (`vite-plugin-lockstep.ts`, `POST /api/lockstep/file/{name}`). `--indexedDb` keeps it in IndexedDB instead, to test that. In prod a named one goes to IndexedDB (`saved:{name}`).
+- **A named one** is `packages/app/public/lockstep/{name}.lockstep` in DEV, written through the dev server (`vite-plugin-saved-files.ts`, `POST /api/lockstep/file/{name}`). `--db` keeps it in IndexedDB instead, to test that. In prod a named one goes to IndexedDB (`saved:{name}`).
 - **Listing**: IndexedDB's, then public ones, from `GET /api/lockstep` in DEV, else the build's `lockstep/index.json`.
 - **Playing a name** looks in IndexedDB first, then the public folder.
+- **Saving a name** to the public folder drops IndexedDB's of that name, which would be played instead.
+- Levels are kept the same way, through the same store (`service/saved-files.ts`): see `docs/jsh-commands.md`, Saving a level.
 - Recordings from before IndexedDB, in localStorage, move over once.
 - Other jsh records through `lockstepApi` (`record`, `saveAs`), e.g. `debug_walks run 41 record:walk-41` (`docs/sidestep.md`).
 

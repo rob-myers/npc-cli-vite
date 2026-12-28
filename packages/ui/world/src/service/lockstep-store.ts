@@ -1,3 +1,4 @@
+import { createSavedFiles, type SavedSource } from "./saved-files";
 import type { MapStage } from "./storage";
 
 /**
@@ -7,59 +8,38 @@ import type { MapStage } from "./storage";
 export const lockstepStore = {
   /** Every recording: the latest, IndexedDB's named ones, then public ones */
   async list(): Promise<LockstepEntry[]> {
-    await migrated();
-    const out: LockstepEntry[] = [];
-    const latest = await idbGet(latestKey);
-    if (latest !== undefined) out.push({ name: latestName, source: "latest", info: latest.info });
-    const keys = (await idbKeys()).filter((k) => k.startsWith(savedPrefix)).sort();
-    const kept = await Promise.all(keys.map(idbGet)); // asked together, not one after another
-    keys.forEach((key, i) => {
-      const info = kept[i]?.info;
-      if (info !== undefined) out.push({ name: key.slice(savedPrefix.length), source: "indexedDb", info });
-    });
-    const listed = await listPublic();
-    for (const name of Object.keys(listed).sort()) out.push({ name, source: "public", info: listed[name] });
-    return out;
+    const named = await files.list();
+    const latest = await files.db.get(latestKey);
+    return latest === undefined ? named : [{ name: latestName, source: "latest", info: latest.info }, ...named];
   },
   /** `name`'s recording, IndexedDB's before a public one's, else `null`. Without a name, the latest */
   async load(name: string = latestName): Promise<null | { rec: LockstepRecording; source: LockstepSource }> {
-    await migrated();
     if (name === latestName) {
-      const latest = await idbGet(latestKey);
+      await files.migrated();
+      const latest = await files.db.get(latestKey);
       return latest === undefined ? null : { rec: await decodeRecording(latest.bytes), source: "latest" };
     }
-    const kept = await idbGet(`${savedPrefix}${name}`);
-    if (kept !== undefined) return { rec: await decodeRecording(kept.bytes), source: "indexedDb" };
-    const bytes = await fetchPublic(name);
-    return bytes === null ? null : { rec: await decodeRecording(bytes), source: "public" };
+    const found = await files.load(name);
+    return found === null ? null : { rec: await decodeRecording(found.bytes), source: found.source };
   },
   /** Forgets `name`: IndexedDB's, else in DEV its public file. Whether there was one */
   async remove(name: string): Promise<boolean> {
-    await migrated();
-    const key = name === latestName ? latestKey : `${savedPrefix}${name}`;
-    if ((await idbGet(key)) !== undefined) {
-      await idbDelete(key);
-      return true;
-    }
-    if (name === latestName || import.meta.env.DEV === false) return false;
-    const res = await fetch(`${apiFilePrefix}${encodeURIComponent(name)}`, { method: "DELETE" });
-    return res.ok;
+    if (name !== latestName) return files.remove(name);
+    await files.migrated();
+    if ((await files.db.get(latestKey)) === undefined) return false;
+    await files.db.delete(latestKey);
+    return true;
   },
-  /** Keeps `rec` as the latest, or as `name`: a public file in DEV unless `indexedDb`. Its size in bytes */
-  async save(rec: LockstepRecording, name: string = latestName, indexedDb = false): Promise<number> {
-    await migrated();
-    if (name !== latestName && isLockstepName(name) === false) throw Error(`lockstep: bad name: ${name}`);
+  /** Keeps `rec` as the latest, or as `name`: a public file in DEV unless `toDb`. Its size in bytes, and where */
+  async save(rec: LockstepRecording, name: string = latestName, toDb = false) {
     const bytes = await encodeRecording(rec);
-    const info = infoOf(rec, bytes.length);
-    if (name === latestName) await idbPut(latestKey, { bytes, info });
-    else if (import.meta.env.DEV && indexedDb === false) await savePublic(name, bytes);
-    else await idbPut(`${savedPrefix}${name}`, { bytes, info });
-    return bytes.length;
+    const kept = { bytes, info: infoOf(rec, bytes.length) };
+    if (name !== latestName) return { bytes: bytes.length, where: await files.save(name, kept, toDb) };
+    await files.migrated();
+    await files.db.put(latestKey, kept);
+    return { bytes: bytes.length, where: "IndexedDB" };
   },
 };
-
-/** Whether `name` may name a recording, e.g. as a file */
-export const isLockstepName = (name: string) => /^[\w-]+$/.test(name);
 
 /** Whether a move is one of its own, which a replay asks. Else the World asked it, and will again (`src`) */
 export const isLockstepInput = ({ src = "move" }: Pick<JshCli.MoveOpts, "src">) => src === "move";
@@ -217,72 +197,23 @@ async function gunzip(bytes: Uint8Array<ArrayBuffer>) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** The public recordings by name: the dev server's, else the build's index */
-async function listPublic(): Promise<Record<string, LockstepInfo>> {
-  try {
-    const res = await fetch(import.meta.env.DEV ? lockstepApiPath : `${publicDir}index.json`, { cache: "no-store" });
-    return res.ok ? ((await res.json()) as Record<string, LockstepInfo>) : {};
-  } catch {
-    return {};
-  }
-}
-
-async function fetchPublic(name: string) {
-  if (isLockstepName(name) === false) return null;
-  const res = await fetch(`${publicDir}${name}.lockstep`, { cache: "no-store" }).catch(() => null);
-  // a dev server answers a missing public file with the app's html
-  if (res?.ok !== true || res.headers.get("content-type")?.includes("text/html") === true) return null;
-  return new Uint8Array(await res.arrayBuffer());
-}
-
-async function savePublic(name: string, bytes: Uint8Array<ArrayBuffer>) {
-  const res = await fetch(`${apiFilePrefix}${encodeURIComponent(name)}`, { method: "POST", body: bytes });
-  if (res.ok === false) throw Error(`lockstep: save ${name}: ${(await res.text()) || res.status}`);
-}
-
-function idb() {
-  return (dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(dbName, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(storeName);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  }));
-}
-
-/** Runs `run` on the store in one transaction, resolving with its request's result */
-async function idbRequest<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>) {
-  const db = await idb();
-  return new Promise<T>((resolve, reject) => {
-    const req = run(db.transaction(storeName, mode).objectStore(storeName));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-const idbGet = (key: string) => idbRequest<undefined | Kept>("readonly", (s) => s.get(key));
-const idbPut = (key: string, kept: Kept) => idbRequest("readwrite", (s) => s.put(kept, key));
-const idbDelete = (key: string) => idbRequest("readwrite", (s) => s.delete(key));
-const idbKeys = async () => (await idbRequest("readonly", (s) => s.getAllKeys())).map(String);
-
-/** Moves localStorage's recordings, from before IndexedDB, once per page load */
-function migrated() {
-  return (migration ??= (async () => {
-    for (const key of Object.keys(localStorage).filter((k) => k.startsWith(legacyPrefix))) {
-      try {
-        const json = localStorage.getItem(key);
-        if (json !== null) {
-          const rec = fromLegacy(json);
-          const name = key === `${legacyPrefix}last` ? latestName : key.slice(`${legacyPrefix}saved:`.length);
-          const bytes = await encodeRecording(rec);
-          const info = infoOf(rec, bytes.length);
-          await idbPut(name === latestName ? latestKey : `${savedPrefix}${name}`, { bytes, info });
-        }
-      } catch (e) {
-        console.warn(`lockstep: could not migrate ${key}`, e);
+/** Moves localStorage's recordings in, from before IndexedDB */
+async function migrate(putNamed: PutRecording, put: PutRecording) {
+  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(legacyPrefix))) {
+    try {
+      const json = localStorage.getItem(key);
+      if (json !== null) {
+        const rec = fromLegacy(json);
+        const bytes = await encodeRecording(rec);
+        const kept = { bytes, info: infoOf(rec, bytes.length) };
+        if (key === `${legacyPrefix}last`) await put(latestKey, kept);
+        else await putNamed(key.slice(`${legacyPrefix}saved:`.length), kept);
       }
-      localStorage.removeItem(key);
+    } catch (e) {
+      console.warn(`lockstep: could not migrate ${key}`, e);
     }
-  })());
+    localStorage.removeItem(key);
+  }
 }
 
 /** A recording as localStorage kept it: its steps base64, Float64s `width` to a step */
@@ -304,14 +235,7 @@ export const lockstepStateFields = ["x", "z", "angle", "vx", "vz", "want x", "wa
 /** The name the latest recording goes by */
 export const latestName = "latest";
 
-/** The dev server's list of public recordings, and its prefix for one file */
-export const lockstepApiPath = "/api/lockstep";
-const apiFilePrefix = `${lockstepApiPath}/file/`;
-const publicDir = `${import.meta.env.BASE_URL}lockstep/`;
-
-const [dbName, storeName] = ["lockstep", "recordings"];
 const latestKey = "last";
-const savedPrefix = "saved:";
 /** localStorage's keys, before IndexedDB */
 const legacyPrefix = "lockstep:";
 const version = 2;
@@ -327,11 +251,13 @@ const emptyParts = {
   stalls: null,
 } satisfies Partial<LockstepRecording>;
 
-let dbPromise: undefined | Promise<IDBDatabase>;
-let migration: undefined | Promise<void>;
+const files = createSavedFiles<LockstepInfo>({
+  ...{ kind: "lockstep", dbName: "lockstep", storeName: "recordings", extension: ".lockstep" },
+  nameRegex: /^[\w-]+$/,
+  migrate,
+});
 
-/** As kept in IndexedDB: its bytes, and what `list` shows */
-type Kept = { bytes: Uint8Array<ArrayBuffer>; info: LockstepInfo };
+type PutRecording = (key: string, kept: { bytes: Uint8Array<ArrayBuffer>; info: LockstepInfo }) => Promise<unknown>;
 
 export type LockstepRecording = {
   mapKey: string;
@@ -376,6 +302,6 @@ export type LockstepInfo = {
   bytes: number;
 };
 
-export type LockstepSource = "latest" | "indexedDb" | "public";
+export type LockstepSource = "latest" | SavedSource;
 
 export type LockstepEntry = { name: string; source: LockstepSource; info: LockstepInfo };

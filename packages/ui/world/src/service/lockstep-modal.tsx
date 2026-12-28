@@ -243,7 +243,7 @@ function actOf(action: JshCli.NpcAction) {
 
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
-const sources: LockstepSource[] = ["latest", "public", "indexedDb"];
+const sources: LockstepSource[] = ["latest", "public", "db"];
 
 const groupClass = tw("mt-2 mb-1 px-1 text-[0.6rem] uppercase tracking-wider text-slate-500");
 const rowClass = tw(
