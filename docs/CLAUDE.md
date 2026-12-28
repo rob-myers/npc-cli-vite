@@ -94,6 +94,7 @@ The `npc-cli` MCP drives the `pnpm dev` page. The rest of its rules are in `docs
 - Count down before spawning or moving npcs: `await __devMcp.getState().countdown(3, "...")`.
 - A result ending `[user input since last call: …]`: wait and retry twice at most, then ask.
 - **Keep results small.** They fill the context. Return only the fields needed from `query`, pass `since` to `console`, and take a `shot` only when the look is in question.
+- Keep `query` scripts short too. One used twice becomes an export of `jsh/world/*_mcp.ts`.
 
 ## Full page reloads
 
