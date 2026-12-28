@@ -70,22 +70,22 @@ function ProtocolsPane({ store }: { store: Store }) {
             {key}
           </button>
         ))}
-        <button
-          type="button"
-          className={cn(resetClass, confirming && resetAskedClass)}
-          title={`${part.key} back to defaults`}
-          onBlur={() => setAsked(null)}
-          onClick={() => {
-            if (!confirming) return setAsked(part.key);
-            part.reset();
-            setAsked(null);
-            setResets((n) => n + 1);
-          }}
-        >
-          {confirming ? "sure?" : "reset"}
-        </button>
       </div>
       <part.Component key={`${part.key} ${resets}`} />
+      <button
+        type="button"
+        className={cn(resetClass, confirming && resetAskedClass)}
+        title={confirming ? "press again to reset" : "back to defaults"}
+        onBlur={() => setAsked(null)}
+        onClick={() => {
+          if (!confirming) return setAsked(part.key);
+          part.reset();
+          setAsked(null);
+          setResets((n) => n + 1);
+        }}
+      >
+        {`reset ${part.key}`}
+      </button>
     </div>
   );
 }
@@ -121,6 +121,6 @@ const tabsClass = tw("flex gap-1 border-b border-mac-edge px-1 font-mono text-xs
 const tabClass = tw("cursor-pointer rounded-t px-2 py-0.5 text-mac-muted hover:text-mac-text");
 const tabOnClass = tw("bg-mac-text/[0.07] text-mac-text");
 const resetClass = tw(
-  "ml-auto mb-1 cursor-pointer rounded border border-mac-edge px-1.5 text-mac-muted hover:bg-mac-select/15 hover:text-mac-text",
+  "mx-1 mb-1 cursor-pointer self-end rounded border border-mac-edge px-2 py-0.5 font-mono text-xs text-mac-muted hover:bg-mac-select/15 hover:text-mac-text",
 );
-const resetAskedClass = tw("border-mac-text bg-mac-select/15 text-mac-text");
+const resetAskedClass = tw("border-red-600 bg-red-600 text-white hover:bg-red-600 hover:text-white");
