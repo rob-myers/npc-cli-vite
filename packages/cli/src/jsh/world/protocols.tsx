@@ -117,10 +117,10 @@ const order = ["sidestep", "separate", "dodgem", "trauma"] as const;
 let lastTab: string = order[0];
 
 const paneClass = tw("flex flex-col gap-2");
-const tabsClass = tw("flex gap-1 border-b border-mac-edge px-1 font-mono text-xs");
+const tabsClass = tw("flex flex-wrap gap-x-1 border-b border-mac-edge px-1 font-mono text-xs");
 const tabClass = tw("cursor-pointer rounded-t px-2 py-0.5 text-mac-muted hover:text-mac-text");
 const tabOnClass = tw("bg-mac-text/[0.07] text-mac-text");
 const resetClass = tw(
   "mx-1 mb-1 cursor-pointer self-end rounded border border-mac-edge px-2 py-0.5 font-mono text-xs text-mac-muted hover:bg-mac-select/15 hover:text-mac-text",
 );
-const resetAskedClass = tw("border-red-600 bg-red-600 text-white hover:bg-red-600 hover:text-white");
+const resetAskedClass = tw("text-red-500 hover:text-red-500 dark:text-red-300 dark:hover:text-red-300");

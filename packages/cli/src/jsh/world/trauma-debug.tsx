@@ -31,7 +31,7 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
             rules
           </div>
           <div className={rulesClass}>
-            <span />
+            <span className="@max-[17rem]:hidden" />
             {wheres.map((where) => (
               <span key={where} className={labelClass} title={whereTitles[where]}>
                 {where}
@@ -39,7 +39,7 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
             ))}
             {whos.map((who) => (
               <Fragment key={who}>
-                <span className={cn(labelClass, "whitespace-nowrap")} title={whoTitles[who]}>
+                <span className={cn(labelClass, "whitespace-nowrap @max-[17rem]:col-span-3")} title={whoTitles[who]}>
                   {who === "robot" ? "robot (energy)" : who}
                 </span>
                 {wheres.map((where) => (
@@ -149,5 +149,8 @@ const whereTitles: Record<TraumaWhere, string> = {
 const getUpTitle = "leave a seat or bed when shot";
 const riseTitle = "seconds decked";
 
-const rulesClass = tw("grid grid-cols-[auto_repeat(3,auto)] items-center gap-x-2 gap-y-1 pl-3 mb-1");
+/** Narrow, each who is a line above its outcomes */
+const rulesClass = tw(
+  "grid grid-cols-[auto_repeat(3,auto)] items-center gap-x-2 gap-y-1 pl-3 mb-1 @max-[17rem]:grid-cols-[repeat(3,auto)] @max-[17rem]:pl-0",
+);
 const checkClass = tw("justify-self-end cursor-pointer accent-mac-select");
