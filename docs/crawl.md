@@ -26,6 +26,7 @@ Each `checkSecs` (0.3s), as perception is, lines are cast from their head along 
 - **Before going down**, all four: back to their feet, to either side of their feet (`feetSide`, 0.15m), and ahead to their hands (`headAhead`, 0.45m).
 - **Crawling**, only those the way they move, each reaching on by how far they crawl before the next cast. Lying still, none.
 - **A corpse** under their body counts as no room (`corpseUnder`). Their strip is `corpseGap` (0.1m) smaller all round, so they may come a little into one.
+- **An item on the floor** under their body, e.g. a box or a gun, counts as no room too (`itemUnder`, over `w.decor.itemBodies`). Their strip is whole. Crawling, it is tested where they will be by the next cast.
 
 Short, they rise at once. The **low npcs** overlay (`Falls.tsx`) draws each line as last cast, a dot where the navmesh stopped it, and the corpse strip, redrawn each tick whilst they move.
 

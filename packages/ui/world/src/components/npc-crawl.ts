@@ -94,17 +94,17 @@ export function clearOffBody(npc: Npc) {
   return npcKeys.length === 0 ? null : { npcKeys, secs: 0 };
 }
 
-/** The strip their body covers crawling, from their hands back, less `corpseGap` all round */
-function corpseStrip(npc: Npc) {
+/** The strip their body covers crawling, from their hands back, less `gap` all round */
+function bodyStrip(npc: Npc, gap: number) {
   const [bx, bz] = [Math.sin(npc.rotation.y), Math.cos(npc.rotation.y)];
-  const { corpseGap: gap, headAhead } = crawlConfig;
+  const { headAhead } = crawlConfig;
   const from = { x: npc.position.x - bx * (headAhead - gap), y: npc.position.z - bz * (headAhead - gap) };
   return { from, way: { x: bx, y: bz }, length: npc.crawlLength - 2 * gap, half: Math.max(0, npc.agentRadius - gap) };
 }
 
 /** Whether a corpse lies under their body crawling: they rise, or never go down */
 function corpseUnder(npc: Npc) {
-  const { from, way, length, half } = corpseStrip(npc);
+  const { from, way, length, half } = bodyStrip(npc, crawlConfig.corpseGap);
   return npc.w.npc.near.inReach(npc.key, 0).some((other) => {
     const body = other.anim.fall?.body ?? other.anim.lying;
     return body != null && bodyCrosses(body, from, way, length, half);
@@ -120,7 +120,10 @@ export function crawlChecks(npc: Npc) {
     const [tx, tz] = [x + bx * length + bz * side, z + bz * length - bx * side];
     return { name, from: { x, y: z }, to: { x: tx, y: tz }, t, clear };
   });
-  return { lines, strip: { ...corpseStrip(npc), crossed: tested?.corpse === true } };
+  return {
+    lines,
+    strip: { ...bodyStrip(npc, crawlConfig.corpseGap), crossed: tested?.corpse === true || tested?.item === true },
+  };
 }
 
 /** How far into a crawl their pose is blended, `0..1` */
@@ -154,11 +157,24 @@ export function easeHeadDip(anim: NpcAnimation, delta: number) {
   return was;
 }
 
-/** Whether the navmesh is under their body and no corpse: the lines the way they crawl, else all before going down */
+/** Whether the navmesh is under their body, and no corpse or item: the lines the way they crawl, else all before going down */
 export function hasRoom(npc: Npc) {
   const tested = testBody(npc);
   npc.anim.crawl.tested = tested; // kept for the low npcs overlay
-  return tested.corpse === false && tested.lines.every((line) => line.clear);
+  return tested.corpse === false && tested.item === false && tested.lines.every((line) => line.clear);
+}
+
+/** Whether an item on the floor, e.g. a box, lies under their body, or will by the next test as they crawl */
+function itemUnder(npc: Npc) {
+  const { from, way, length, half } = bodyStrip(npc, 0);
+  if (npc.anim.crawling === true) {
+    // where they steer: their velocity is still low as they set off
+    const [vx, , vz] = npc.agent?.desiredVelocity ?? [0, 0, 0];
+    from.x += vx * crawlConfig.checkSecs;
+    from.y += vz * crawlConfig.checkSecs;
+  }
+  for (const body of npc.w.decor.itemBodies.values()) if (bodyCrosses(body, from, way, length, half)) return true;
+  return false;
 }
 
 /** The lines on the side they crawl towards, by their velocity against their facing */
@@ -302,14 +318,15 @@ function syncCrawlBody(npc: Npc, delta: number) {
   if (lowered.clearSecs >= crawlConfig.lowered.upSecs) raiseHead(npc);
 }
 
-/** Their body's lines the way they crawl, else all before going down, and whether a corpse lies under them */
+/** Their body's lines the way they crawl, else all before going down, and whether a corpse or item lies under them */
 function testBody(npc: Npc): BodyTest {
   const lines =
     npc.anim.crawling === true
       ? bodyLines(npc, linesTowards(npc), npc.anim.speed * crawlConfig.checkSecs)
       : bodyLines(npc, allLines);
-  // a corpse is looked for once the navmesh is clear
-  return { lines, corpse: lines.every((line) => line.clear) && corpseUnder(npc) };
+  // the rest is looked for once the navmesh is clear
+  const clear = lines.every((line) => line.clear);
+  return { lines, corpse: clear && corpseUnder(npc), item: clear && itemUnder(npc) };
 }
 
 /**
@@ -368,8 +385,8 @@ type LineName = "back" | "left" | "right" | "ahead";
 /** One of their body's lines as tested: its aim from their head, and how far along it the navmesh went */
 type BodyLineTest = { name: LineName; length: number; side: number; t: number; clear: boolean };
 
-/** Their body's lines as last tested, and whether a corpse lay under them */
-export type BodyTest = { lines: BodyLineTest[]; corpse: boolean };
+/** Their body's lines as last tested, and whether a corpse or item lay under them */
+export type BodyTest = { lines: BodyLineTest[]; corpse: boolean; item: boolean };
 
 /** A capsule on the floor: its middle, half its straight length, and the facing it lies along */
 export type Capsule = { x: number; z: number; half: number; ry: number };
