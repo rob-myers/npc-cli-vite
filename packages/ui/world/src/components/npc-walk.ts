@@ -47,12 +47,13 @@ export async function setOff(
   npc: Npc,
   to: Geom.VectJson,
   result: ReturnType<WorldState["npc"]["getClosestPoly"]>,
-  { arrive = true, auto, fast, backwards, backstep, strafe, sneak, exact }: JshCli.MoveOpts,
+  { arrive = true, auto, fast, backwards, backstep, strafe, sneak, exact, src }: JshCli.MoveOpts,
   id: number,
   turn?: boolean,
 ) {
   const { anim } = npc;
-  const shuffle = isShuffle(w, npc, to, backwards);
+  // up to a doable a short move is an `exact` walk, as a shuffle is slow
+  const shuffle = src !== "moveOntoDoable" && isShuffle(w, npc, to, backwards);
   // an aim held until rest, e.g. a sidestep's, gives way to a new move
   if (strafe !== true && anim.face.aim?.untilRest === true) anim.face.aim = null;
   // collapsed, they scoot back-first and turn as they go. Else aiming, they strafe unless told not to

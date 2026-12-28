@@ -21,7 +21,7 @@
 
 - Navcat slows an agent within two radii of its target in proportion to the distance, so it would creep, then fail `stuck`.
 - `anim.arriveScale` undoes that to its root, raising `maxSpeed` by `√(r / d)`. So they ease in yet arrive.
-- A short move from rest still shuffles, landing as close (`isShuffle`).
+- A short move from rest still shuffles, landing as close (`isShuffle`), except up to a doable.
 - With `strafe` it keeps their facing, as `clearOverlap` and sidestep's `shuffle` kind do.
 - Sidestep's return is one (`docs/sidestep.md`, returnBack).
 

@@ -28,7 +28,7 @@ import { alwaysShownSlot, neverShownSlot, slotOf } from "../service/room-slots";
 import * as persisted from "../service/storage";
 import { besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
-import { doableSidesOf, isBeside, nearestStand, stopBeside } from "./doable-sides";
+import { doableSidesOf, isBeside, nearestStand, stopBeside, turnForDoable } from "./doable-sides";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
@@ -458,6 +458,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         npc.anim.moving = false;
         if (doResult.type === "use-current") return void (await w.npc.spawn({ npcKey: npc.key, at: dst })); // respawn
 
+        /** From the floor, they turn as they will face on it, before a short step or a fade. Never off another doable, nor walked up */
+        let turns = npc.agentId !== null && w.npc.npcToDoable[npc.key] == null;
         const { dist } = w.npc.config;
         const grKey = helper.maybeGmRoomId(doResult.meta)?.grKey;
         const inRoom = grKey !== undefined && w.npc.npcToRoom.get(npc.key)?.grKey === grKey;
@@ -491,9 +493,14 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           if (npc.last.dst !== dst) return;
           // already there, e.g. stepped off a chair beside the next: a walk that short never arrives
           if (npc.distanceTo(via) > dist.arrive && (sides === null || isBeside(w, npc, sides, grKey) === false)) {
-            const walk = state.move({ npcKey: npc.key, to: via, fast, strafe, src: "moveOntoDoable" });
+            /** Too short to walk facing their way: they strafe right onto it */
+            const short = npcWalk.isShuffle(w, npc, via);
+            const gait = short ? { strafe: true, exact: true } : { strafe };
+            if (turns && short && (await turnForDoable(w, npc, dst, doResult.meta)) === false) return;
+            turns = false; // done, or walking up
+            const walk = state.move({ npcKey: npc.key, to: via, fast, ...gait, src: "moveOntoDoable" });
             npc.last.dst = dst; // set by the walk: a pause resumes this move
-            const unwatch = sides === null ? null : stopBeside(w, npc, sides, dst, grKey);
+            const unwatch = sides === null || short ? null : stopBeside(w, npc, sides, dst, grKey);
             try {
               await walk;
             } finally {
@@ -503,6 +510,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           }
         }
         if (refused) throw state.roomFull(npc);
+        if (turns && (await turnForDoable(w, npc, dst, doResult.meta)) === false) return;
         w.events.next({ key: "npc-pre-do", npcKey: npc.key });
 
         if (w.npc.npcToDoable[npc.key] == null) {

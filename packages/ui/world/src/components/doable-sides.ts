@@ -60,6 +60,18 @@ export function stopBeside(
   return stop;
 }
 
+/** Stood on the floor, `npc` stops and turns the way they will face on the doable at `dst`. `false` once a newer move takes over */
+export async function turnForDoable(w: UseStateRef<WorldState>, npc: Npc, dst: Geom.VectJson, meta: Meta) {
+  const { anim } = npc;
+  if (npc.warpSecs !== null || anim.posture !== "stand" || anim.inCrawl === true) return true;
+  w.npc.clearMomentum(npc);
+  anim.startIdle({ force: true });
+  await npc.look({ at: w.npc.determineSpawnedAngle({ npc, meta, groundPoint: dst }) }).catch((e) => {
+    if (npc.last.dst === dst) throw e;
+  });
+  return npc.last.dst === dst;
+}
+
 const othersIn = (w: UseStateRef<WorldState>, npc: Npc, grKey?: Geomorph.GmRoomKey) =>
   grKey === undefined ? [] : w.npc.near.inRooms([helper.getGmRoomId(grKey)]).filter((o) => o !== npc);
 
