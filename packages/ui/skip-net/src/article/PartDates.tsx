@@ -3,7 +3,7 @@ import { cn, tw } from "@npc-cli/util";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { SkipNetContext } from "../context";
 
-/** Where an article comes from: "source" in its window's title bar, a press showing its links */
+/** Where an article comes from: "source" in the bar above it, a press showing its links */
 export function PartSource({ source }: { source: undefined | Record<string, string> }) {
   const state = useContext(SkipNetContext);
   if (source === undefined) return null;
@@ -115,9 +115,9 @@ const dateForms: ((label: string, date: Date) => string)[] = [
 const datesClass = tw(
   "min-w-0 flex flex-col items-end font-mono text-[10px] leading-[1.2] tracking-wide text-mac-muted",
 );
-/** As small as the title bar's pickers, before the session picker */
+/** As small as the pickers beside it, before the session picker */
 const sourceClass = tw(
-  "skip-net-no-drag order-first shrink-0 h-3.5 px-1 text-[11px] leading-none cursor-pointer text-mac-muted underline decoration-dotted hover:text-mac-text data-popup-open:text-mac-text",
+  "order-first shrink-0 h-3.5 px-1 text-[11px] leading-none cursor-pointer text-mac-muted underline decoration-dotted hover:text-mac-text data-popup-open:text-mac-text",
 );
 /** As a side note's: the title bar's shade, a link a line */
 const sourcePopupClass = tw(

@@ -6,7 +6,7 @@ import { Picker } from "@npc-cli/util/picker";
 import { ArrowCounterClockwiseIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useState } from "react";
 import { SkipNetContext } from "../context";
-import { titlePickerPopupClass } from "../desktop/classes";
+import { titlePickerPopupClass } from "../title-picker";
 import { type FenceRule, fenceKinds } from "./fence-rules";
 
 /** `text` with `subs` applied, each replaced word coloured as a shell keyword */

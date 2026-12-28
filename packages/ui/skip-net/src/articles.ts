@@ -2,7 +2,7 @@ import statsByKey from "virtual:skip-net-articles";
 import { pause } from "@npc-cli/util/legacy/generic";
 import { type ComponentType, createElement, Fragment, type LazyExoticComponent, lazy } from "react";
 import { PartDates, PartSource } from "./article/PartDates";
-import { InTitle } from "./desktop/InTitle";
+import { InTitle } from "./InTitle";
 
 export type ArticleComponents = Record<string, ComponentType<any>>;
 type ArticleContent = ComponentType<{ components?: ArticleComponents }>;
@@ -90,7 +90,7 @@ export function getArticle(key: string): undefined | LazyExoticComponent<Article
   return Content;
 }
 
-/** Each file in a `section` of its own, which `ArticlePane` frames, headed by its own dates. The first source goes in the title bar */
+/** Each file in a `section` of its own, which `ArticlePane` frames, headed by its own dates. The first source goes in the bar above it */
 function Sections(
   key: string,
   loads: { part: string }[],

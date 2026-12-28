@@ -32,7 +32,7 @@ export function SideNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** The title bar's shade, set apart from the window. Its code as the article's, which it is portalled out of */
+/** The bar's shade, set apart from the article. Its code as the article's, which it is portalled out of */
 const popupClass = tw(
   "max-w-60 px-3 py-2 bg-mac-title text-mac-text rounded-md leading-snug border border-mac-edge shadow-[1px_1px_0_var(--color-mac-shadow)] font-sans outline-none text-[0.9rem] [&_code]:px-1 [&_code]:rounded-sm [&_code]:bg-mac-text/10 [&_code]:font-mono [&_code]:text-[0.85em]",
 );
