@@ -77,6 +77,10 @@ function start(w: JshCli.WorldState) {
   addProtocol(w, {
     key: "separate",
     title: "separate: how walkers respond to head-ons and followers too close",
+    reset: () => {
+      Object.assign(settings, settingsFrom({ open: settings.open }));
+      w.view.focus();
+    },
     Component: () =>
       createElement(SeparateDebug, {
         w,

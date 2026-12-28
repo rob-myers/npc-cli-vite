@@ -58,6 +58,11 @@ function start(w: JshCli.WorldState) {
   addProtocol(w, {
     key: "trauma",
     title: "trauma: how a shot hurts whom",
+    reset: () => {
+      Object.assign(settings, settingsFrom());
+      apply(w);
+      w.view.focus();
+    },
     Component: () =>
       createElement(TraumaDebug, { w, s: settings, whos, wheres, outcomes: shotOutcomes, apply: () => apply(w) }),
   });
@@ -132,8 +137,14 @@ const stopsShot = (w: JshCli.WorldState, skinKey: string, energy: boolean) =>
 
 /** Its settings at `/shared/trauma`, so a hot reload or a page reload keeps them: else the defaults */
 function settingsOf(): TraumaSettings {
-  const saved = sharedFolder.trauma as undefined | Partial<TraumaSettings>;
-  const out: TraumaSettings = {
+  const out = settingsFrom(sharedFolder.trauma as undefined | Partial<TraumaSettings>);
+  sharedFolder.trauma = out;
+  return out;
+}
+
+/** Those `saved`, else the defaults */
+function settingsFrom(saved?: Partial<TraumaSettings>): TraumaSettings {
+  return {
     rules: Object.fromEntries(
       // a saved outcome since renamed or dropped reverts to its default
       whos.map((who) => [who, { ...defaults.rules[who], ...validOf(saved?.rules?.[who]) }]),
@@ -141,8 +152,6 @@ function settingsOf(): TraumaSettings {
     getUp: saved?.getUp ?? defaults.getUp,
     rise: saved?.rise ?? defaults.rise,
   };
-  sharedFolder.trauma = out;
-  return out;
 }
 
 /** Sets settings from jsh's `key:value`s, e.g. `soldier.head:hit getUp:false rise:3`. Only its own keys */

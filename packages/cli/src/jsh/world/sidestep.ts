@@ -211,6 +211,10 @@ function watchWalkers(w: JshCli.WorldState, kept: undefined | Sidestep, choices:
   addProtocol(w, {
     key: "sidestep",
     title: "sidestep: how idle npcs make way for walkers, and walkers bend round them",
+    reset: () => {
+      Object.assign(s.choices, choicesFrom({ open: s.choices.open }));
+      w.view.focus();
+    },
     Component: () =>
       createElement(SidestepDebug, {
         w,

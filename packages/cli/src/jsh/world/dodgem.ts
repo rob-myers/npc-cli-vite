@@ -36,7 +36,7 @@ export async function* dodgem(ct: JshCli.RunArg) {
   if (opts.off === true) return off(w);
   if (opts.list === true) return yield* listed(w);
   if (opts.heed === true) {
-    if (opts.reset === true) dodgemRules.get().clear();
+    if (opts.reset === true) resetHeed(w);
     for (const npcKey of listOf(opts.enable)) setHeed(w.npc.get(npcKey).key, true);
     for (const npcKey of listOf(opts.disable)) setHeed(w.npc.get(npcKey).key, false);
     heeding.clear();
@@ -50,6 +50,10 @@ export async function* dodgem(ct: JshCli.RunArg) {
   addProtocol(w, {
     key: "dodgem",
     title: "dodgem: who heeds those close ahead, and who has which box",
+    reset: () => {
+      resetHeed(w);
+      w.view.focus();
+    },
     Component: () =>
       createElement(DodgemDebug, {
         w,
@@ -221,6 +225,13 @@ function setHeed(npcKey: string, heeds: null | boolean) {
   if (heeds === null) dodgemRules.get().delete(npcKey);
   else dodgemRules.get().set(npcKey, heeds);
   heeding.delete(npcKey);
+}
+
+/** Heed back to the default: the player alone */
+function resetHeed(w: JshCli.WorldState) {
+  dodgemRules.get().clear();
+  heeding.clear();
+  if (w.e.keyedTick.has(dodgemKey)) syncBoxes(w);
 }
 
 /** Each npc with a box, its kinds, and any heed override */
