@@ -253,13 +253,12 @@ declare namespace WW {
 
   /** Each kind's limits in metres: how far they step, or how far they look for room */
   type SidestepTune = {
-    /** `detour`: how much longer than the straight line a route to a spot may be */
-    aside: { by: number; detour: number };
+    aside: { by: number };
     turn: { by: number };
     shuffle: { by: number };
-    back: { narrow: number; max: number };
+    back: { max: number };
     wall: { reach: number };
-    doorway: { reach: number; through: number };
+    doorway: { reach: number };
     stand: Record<string, never>;
   };
 

@@ -11,6 +11,7 @@ import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
 import { addProtocol, removeProtocol } from "./protocols";
 import { bendVia, bodyOf, cornerPast, crawls, lengthOf } from "./redirect";
+import { keepKnown, settingError } from "./settings";
 import {
   type SidestepBack,
   type SidestepBend,
@@ -18,7 +19,6 @@ import {
   SidestepDebug,
   type SidestepDebugState,
   type SidestepElse,
-  type SidestepReturns,
   type SidestepRule,
   type SidestepRules,
 } from "./sidestep-debug";
@@ -579,7 +579,7 @@ function returnBack(w: JshCli.WorldState, s: Sidestep) {
   const { returnExact, returnSlack } = sidestepConfig;
   for (const [npcKey, home] of s.home) {
     const npc = w.n[npcKey];
-    const { back, returns } = returnOf(s, npcKey);
+    const back = backOf(s, npcKey);
     if (npc === undefined || back === "stay") {
       s.home.delete(npcKey);
       continue;
@@ -594,7 +594,7 @@ function returnBack(w: JshCli.WorldState, s: Sidestep) {
       if (forgets !== null) emit(w, npcKey, home.walker, "forget", false, forgets);
       continue;
     }
-    const { off, stopped, gone } = walkerGone(w, home.walker, to, returns);
+    const { off, stopped, gone } = walkerGone(w, home.walker, to);
     if (gone === false || whyNot(w, npc, s) !== null) continue;
 
     home.returning = true;
@@ -625,23 +625,20 @@ function returnBack(w: JshCli.WorldState, s: Sidestep) {
   }
 }
 
-/** Where and when `npcKey` goes back, their rule over the pane's. Merged only if their rule tunes `returns` */
-function returnOf(s: Sidestep, npcKey: string) {
-  const rule = sidestepRules.get().get(npcKey);
-  const returns = rule?.returns === undefined ? s.choices.returns : { ...s.choices.returns, ...rule.returns };
-  return { back: rule?.back ?? s.choices.back, returns };
-}
+/** Where `npcKey` goes back, their rule over the pane's */
+const backOf = (s: Sidestep, npcKey: string) => sidestepRules.get().get(npcKey)?.back ?? s.choices.back;
 
 /** Where `home` goes back to as `back` says: home itself, else where their latest step began */
 const backTo = (back: SidestepBack, home: Home) => (back === "home" ? home.at : home.prev);
 
 /** Whether `walker` has gone from `to`: `clear` of it, `idle` of it once stopped, or sat off the floor. Gone from the World counts */
-function walkerGone(w: JshCli.WorldState, walker: string, to: Geom.VectJson, returns: SidestepReturns) {
+function walkerGone(w: JshCli.WorldState, walker: string, to: Geom.VectJson) {
+  const { clear, idle } = sidestepConfig.returns;
   const by = w.n[walker];
   const off = by?.distanceTo(to);
   const stopped = by !== undefined && by.isMoving() === false;
   const seated = by?.agentId === null && w.npc.npcToDoable[walker] != null;
-  const gone = off === undefined || off >= returns.clear || (stopped && off >= returns.idle) || seated;
+  const gone = off === undefined || off >= clear || (stopped && off >= idle) || seated;
   return { off, stopped, gone };
 }
 
@@ -671,9 +668,9 @@ function* homeStatus(w: JshCli.WorldState, s: Sidestep): Generator<string> {
   const rows = [...s.home].flatMap(([npcKey, home]) => {
     const npc = w.n[npcKey];
     if (npc === undefined) return [];
-    const { back, returns } = returnOf(s, npcKey);
+    const back = backOf(s, npcKey);
     const to = backTo(back, home);
-    const { off, gone } = walkerGone(w, home.walker, to, returns);
+    const { off, gone } = walkerGone(w, home.walker, to);
     const why = home.returning
       ? "returning"
       : s.stepping.has(npcKey)
@@ -686,32 +683,33 @@ function* homeStatus(w: JshCli.WorldState, s: Sidestep): Generator<string> {
 
 /** Its pane's choices at `/shared/sidestep`, so a hot reload or a page reload keeps them: else the defaults */
 function debugChoices(): SidestepDebugState {
-  const saved = sharedFolder.sidestep as undefined | Partial<SidestepDebugState>;
-  const choices: SidestepDebugState = {
-    kind: saved?.kind ?? "aside",
-    back: saved?.back ?? sidestepConfig.back,
-    tune: tuneOf(saved?.tune),
-    orElse: elsesOf(saved?.orElse),
-    returns: { ...returnDefaults, ...saved?.returns },
-    open: { tune: true, returns: true, rules: true, brush: true, bend: true, ...saved?.open },
-    chain: saved?.chain ?? true,
-    leave: saved?.leave ?? true,
-    brush: saved?.brush ?? "turn",
-    brushTurn: { ...brushTurnDefaults, ...saved?.brushTurn },
-    bend: saved?.bend ?? "none",
-    bendTune: { ...bendDefaults, ...saved?.bendTune },
-  };
+  const choices = choicesFrom(sharedFolder.sidestep as undefined | Partial<SidestepDebugState>);
   sharedFolder.sidestep = choices; // the pane writes to it as they are picked
   return choices;
 }
 
-/** Saved tuning over the defaults, kind by kind, so a limit added since gets its default */
-function tuneOf(saved?: Partial<WW.SidestepTune>) {
-  const kinds = Object.keys(tuneDefaults) as WW.SidestepYield[];
-  return Object.fromEntries(kinds.map((k) => [k, { ...tuneDefaults[k], ...saved?.[k] }])) as WW.SidestepTune;
+/** Those `saved`, else the defaults */
+function choicesFrom(saved?: Partial<SidestepDebugState>): SidestepDebugState {
+  return {
+    kind: saved?.kind ?? "aside",
+    back: saved?.back ?? sidestepConfig.back,
+    tune: tuneOf(saved?.tune),
+    orElse: elsesOf(saved?.orElse),
+    open: keepKnown<SidestepDebugState["open"]>({ tune: true, rules: true }, saved?.open),
+    chain: saved?.chain ?? true,
+    leave: saved?.leave ?? true,
+    brush: saved?.brush ?? "turn",
+    bend: saved?.bend ?? "none",
+  };
 }
 
-/** Sets the hud item's picks, e.g. from `kind:wall back:home reach:2 clear:2`, which the next watcher reads */
+/** Saved tuning over the defaults, kind by kind, so a limit added since gets its default, and one retired goes */
+function tuneOf(saved?: Partial<WW.SidestepTune>) {
+  const kinds = Object.keys(tuneDefaults) as WW.SidestepYield[];
+  return Object.fromEntries(kinds.map((k) => [k, keepKnown<object>(tuneDefaults[k], saved?.[k])])) as WW.SidestepTune;
+}
+
+/** Sets the hud item's picks, e.g. from `kind:wall back:home reach:2`, which the next watcher reads */
 function setChoices(picks: Record<string, unknown>) {
   const choices = debugChoices();
   mergeRule(choices, ruleOf(picks, choices.kind));
@@ -726,49 +724,59 @@ function elsesOf(saved?: SidestepRule["orElse"]): SidestepDebugState["orElse"] {
   return Object.fromEntries(kept);
 }
 
-/** Picks as a rule. A number tunes the picked kind, else `current`, or going back. `kind:none` is `stand` */
+/** Picks as a rule. A number tunes the picked kind, else `current`. `kind:none` is `stand` */
 function ruleOf(
   { kind, back, brush, bend, else: orElse, ...rest }: Record<string, unknown>,
   current: WW.SidestepYield,
 ): SidestepRule {
   const rule: SidestepRule = {};
+  const picked = kind === "none" ? "stand" : kind;
+  const tuned = sidestepKinds.includes(picked as WW.SidestepYield) ? (picked as WW.SidestepYield) : current;
+  const elses = ["none", ...sidestepElses.filter((k) => k !== tuned)];
+  const flags = ["true", "false"];
+  const refuse = (key: string, value: unknown) =>
+    settingError({
+      key,
+      value,
+      commands: ["on", "off", "config", "--debug", "--report"],
+      takes: {
+        kind: [...sidestepKinds, "none"],
+        ...Object.fromEntries(Object.keys(tuneDefaults[tuned]).map((k) => [k, "<metres>"])),
+        else: elses,
+        back: sidestepBacks,
+        brush: sidestepBrushes,
+        bend: sidestepBends,
+        chain: flags,
+        leave: flags,
+        for: "<npcKeys>",
+      },
+    });
   if (kind !== undefined) {
-    const picked = kind === "none" ? "stand" : kind;
-    if (sidestepKinds.includes(picked as WW.SidestepYield) === false)
-      throw Error(`kind: ${sidestepKinds.join(", ")}, none`);
-    rule.kind = picked as WW.SidestepYield;
+    if (sidestepKinds.includes(picked as WW.SidestepYield) === false) throw refuse("kind", kind);
+    rule.kind = tuned;
   }
   if (back !== undefined) {
-    if (sidestepBacks.includes(back as SidestepBack) === false) throw Error(`back: ${sidestepBacks.join(", ")}`);
+    if (sidestepBacks.includes(back as SidestepBack) === false) throw refuse("back", back);
     rule.back = back as SidestepBack;
   }
   if (brush !== undefined) {
-    if (sidestepBrushes.includes(brush as SidestepBrush) === false) throw Error(`brush: ${sidestepBrushes.join(", ")}`);
+    if (sidestepBrushes.includes(brush as SidestepBrush) === false) throw refuse("brush", brush);
     rule.brush = brush as SidestepBrush;
   }
   if (bend !== undefined) {
-    if (sidestepBends.includes(bend as SidestepBend) === false) throw Error(`bend: ${sidestepBends.join(", ")}`);
+    if (sidestepBends.includes(bend as SidestepBend) === false) throw refuse("bend", bend);
     rule.bend = bend as SidestepBend;
   }
-  const tuned = rule.kind ?? current;
   if (orElse !== undefined) {
-    const others = ["none", ...sidestepElses.filter((k) => k !== tuned)];
-    if (others.includes(`${orElse}`) === false) throw Error(`${tuned} else: ${others.join(", ")}`);
+    if (elses.includes(`${orElse}`) === false) throw refuse("else", orElse);
     rule.orElse = { [tuned]: orElse === "none" ? null : (orElse as SidestepElse) };
   }
   for (const [key, value] of Object.entries(rest)) {
     if (key === "chain" && typeof value === "boolean") rule.chain = value;
     else if (key === "leave" && typeof value === "boolean") rule.leave = value;
-    else if (typeof value === "number" && key in returnDefaults) rule.returns = { ...rule.returns, [key]: value };
-    else if (typeof value === "number" && key in brushTurnDefaults)
-      rule.brushTurn = { ...rule.brushTurn, [key]: value };
-    else if (typeof value === "number" && key in bendDefaults) rule.bendTune = { ...rule.bendTune, [key]: value };
     else if (typeof value === "number" && key in tuneDefaults[tuned])
       rule.tune = { ...rule.tune, [tuned]: { ...rule.tune?.[tuned], [key]: value } };
-    else
-      throw Error(
-        `${tuned} takes: ${[...Object.keys(tuneDefaults[tuned]), ...Object.keys(returnDefaults), ...Object.keys(brushTurnDefaults), ...Object.keys(bendDefaults), "chain", "leave", "brush", "bend", "else"].join(", ")}`,
-      );
+    else throw refuse(key, value);
   }
   return rule;
 }
@@ -780,10 +788,7 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
   if (rule.chain !== undefined) into.chain = rule.chain;
   if (rule.leave !== undefined) into.leave = rule.leave;
   if (rule.brush !== undefined) into.brush = rule.brush;
-  if (rule.brushTurn !== undefined) into.brushTurn = { ...into.brushTurn, ...rule.brushTurn };
   if (rule.bend !== undefined) into.bend = rule.bend;
-  if (rule.bendTune !== undefined) into.bendTune = { ...into.bendTune, ...rule.bendTune };
-  if (rule.returns !== undefined) into.returns = { ...into.returns, ...rule.returns };
   if (rule.orElse !== undefined) into.orElse = { ...into.orElse, ...rule.orElse };
   for (const [kind, tune] of Object.entries(rule.tune ?? {}))
     into.tune = { ...into.tune, [kind]: { ...into.tune?.[kind as WW.SidestepYield], ...tune } };
@@ -792,33 +797,29 @@ function mergeRule(into: SidestepRule, rule: SidestepRule) {
 /** The defaults with `rule` over them */
 function choicesOf(defaults: SidestepDebugState, rule?: SidestepRule): SidestepDebugState {
   if (rule === undefined) return defaults;
-  const choices = {
-    ...defaults,
-    tune: { ...defaults.tune },
-    returns: { ...defaults.returns },
-    orElse: { ...defaults.orElse },
-  };
+  const choices = { ...defaults, tune: { ...defaults.tune }, orElse: { ...defaults.orElse } };
   mergeRule(choices, rule);
   return choices;
 }
 
 /** How `npcKey` makes way and goes back: their rule on this map over the pane's */
 const choicesFor = (s: Sidestep, npcKey: string) => choicesOf(s.choices, sidestepRules.get().get(npcKey));
-/** A walker's bend tuning, by their own choices, else `null` if they bend round no one */
-const bendOf = (s: Sidestep, walkerKey: string) => {
-  const { bend, bendTune } = choicesFor(s, walkerKey);
-  return bend === "corner" ? bendTune : null;
-};
+/** The bend's limits, else `null` if by their own choices the walker bends round no one */
+const bendOf = (s: Sidestep, walkerKey: string) =>
+  choicesFor(s, walkerKey).bend === "corner" ? sidestepConfig.bend : null;
 
 /** A rule as `for:` takes it, e.g. `kind:wall reach:2`. Another kind's tuning is prefixed, e.g. `aside.by:1` */
-function ruleText({ tune = {}, returns = {}, orElse = {}, brushTurn = {}, bendTune = {}, ...rest }: SidestepRule) {
+function ruleText({ kind, back, chain, leave, brush, bend, tune = {}, orElse = {} }: SidestepRule) {
   const pairs = (values: object, prefix = "") =>
-    Object.entries(values).map(([key, value]) => `${prefix}${key}:${value}`);
+    Object.entries(values).flatMap(([key, value]) => (value === undefined ? [] : `${prefix}${key}:${value}`));
   /** Another kind's own are prefixed */
-  const of = (kind: string) => (kind === rest.kind ? "" : `${kind}.`);
-  const tuned = Object.entries(tune).flatMap(([kind, values]) => pairs(values, of(kind)));
-  const elses = Object.entries(orElse).map(([kind, k]) => `${of(kind)}else:${k ?? "none"}`);
-  return [...pairs(rest), ...tuned, ...elses, ...pairs(returns), ...pairs(brushTurn), ...pairs(bendTune)].join(" ");
+  const of = (k: string) => (k === kind ? "" : `${k}.`);
+  const tuned = Object.entries(tune).flatMap(([k, values]) => {
+    const live = Object.entries(values).filter(([key]) => key in tuneDefaults[k as WW.SidestepYield]); // none since retired
+    return pairs(Object.fromEntries(live), of(k));
+  });
+  const elses = Object.entries(orElse).map(([k, other]) => `${of(k)}else:${other ?? "none"}`);
+  return [...pairs({ kind, back, chain, leave, brush, bend }), ...tuned, ...elses].join(" ");
 }
 
 /** The ways of making way, and where they go back to, as the hud's item and `kind:` / `back:` take them */
@@ -826,27 +827,20 @@ const sidestepKinds: WW.SidestepYield[] = ["aside", "turn", "shuffle", "back", "
 const sidestepBacks: SidestepBack[] = ["last", "home", "stay"];
 const sidestepBrushes: SidestepBrush[] = ["none", "turn"];
 const sidestepBends: SidestepBend[] = ["none", "corner"];
-/** A walker's bend until tuned: round idle npcs within `ahead` of them, clearing their bodies by `pass`, adding at most `longer` */
-const bendDefaults: SidestepDebugState["bendTune"] = { ahead: 3, pass: 0.15, longer: 1 };
-/** A brush's turn until tuned: at most an eighth of a turn towards side-on */
-const brushTurnDefaults: SidestepDebugState["brushTurn"] = { angle: Math.PI / 4 };
 /** What a kind may fall back on: `stand` would only hide its failing */
 const sidestepElses: SidestepElse[] = ["aside", "turn", "shuffle", "back", "wall", "doorway"];
 
 /** What a kind tries when it finds no room, if any. `back` itself fails unless the way is narrow */
 const elseDefaults: SidestepDebugState["orElse"] = { aside: "back" };
 
-/** Going back until tuned, in metres: once their walker is `clear` of the spot, or `idle` of it once stopped */
-const returnDefaults: SidestepReturns = { clear: 1.5, idle: 1 };
-
 /** Each kind's limits until tuned, in metres: how far they step, or how far they look for room */
 const tuneDefaults: WW.SidestepTune = {
-  aside: { by: 0.8, detour: 0.5 },
+  aside: { by: 0.8 },
   turn: { by: 0.2 },
   shuffle: { by: 0.3 },
-  back: { narrow: 1.4, max: 3 },
+  back: { max: 3 },
   wall: { reach: 1 },
-  doorway: { reach: 2, through: 0.5 },
+  doorway: { reach: 2 },
   stand: {},
 };
 
@@ -864,7 +858,7 @@ function othersNear(w: JshCli.WorldState, npc: JshCli.Npc, walker: JshCli.Npc, s
 }
 
 /**
- * Turns `npcKey` towards side-on to `walkerKey`'s facing, the shorter way round, by at most `brushTurn.angle`.
+ * Turns `npcKey` towards side-on to `walkerKey`'s facing, the shorter way round, by at most `brushAngle`.
  * Not whilst making way or busy
  */
 function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey: string) {
@@ -885,7 +879,7 @@ function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey
   const d = walker.rotation.y + Math.PI / 2 - from;
   const wrapped = Math.atan2(Math.sin(d), Math.cos(d));
   const turn = wrapped - Math.sign(wrapped) * (Math.abs(wrapped) > Math.PI / 2 ? Math.PI : 0);
-  const { angle } = choicesFor(s, npcKey).brushTurn;
+  const angle = sidestepConfig.brushAngle;
   const by = Math.max(-angle, Math.min(angle, turn));
   emit(w, npcKey, walkerKey, "side-on", true, `brushed, turns ${((by * 180) / Math.PI).toFixed(0)}°`);
   s.brushing.add(npcKey);
@@ -908,7 +902,7 @@ function bendPast(
   now: number,
 ) {
   if (crawls(walker)) return false; // a crawler never bends round others
-  const { pass, longer } = choicesFor(s, walker.key).bendTune;
+  const { pass, longer } = sidestepConfig.bend;
   const corner = cornerPast(walker, pathOf(walker), bodyOf(npc), {
     pass,
     detour: longer,
@@ -1167,6 +1161,12 @@ const sidestepConfig = {
   reactSecs: [0.05, 0.15],
   /** Where they go back to once the walker has gone, until its SkipNet pane says otherwise */
   back: "last" as SidestepBack,
+  /** They go back once their walker is `clear` metres from the spot, or `idle` metres once stopped */
+  returns: { clear: 1.5, idle: 1 },
+  /** The most one brushed turns towards side-on, in radians */
+  brushAngle: Math.PI / 4,
+  /** A walker bends round idle npcs within `ahead` metres, clearing both bodies by `pass`, adding at most `longer` */
+  bend: { ahead: 3, pass: 0.15, longer: 1 },
   /** The chance they say something as they make way, and what */
   says: { chance: 0, lines: ["Sorry.", "Excuse me."] },
   /** Seconds after stopping or collapsing before they step aside, so an arrival settles first */

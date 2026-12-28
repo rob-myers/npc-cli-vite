@@ -25,19 +25,19 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
     w.view.focus();
   };
 
-  /** A section's heading, saying what it is for, its caret showing or hiding its fields when it has any */
-  const heading = (name: keyof SidestepOpen, label: string, hasFields: boolean) =>
-    hasFields ? (
+  /** A section's heading, saying what it is for. With `opens`, a caret shows or hides its fields */
+  const heading = (name: keyof typeof sectionTitles, label: string, opens?: keyof SidestepOpen) =>
+    opens !== undefined ? (
       <button
         type="button"
         className={cn(headingClass, "cursor-pointer hover:text-mac-text")}
-        title={`debug: ${sectionTitles[name]}. Click to ${s.open[name] ? "hide" : "show"} its fields`}
+        title={`debug: ${sectionTitles[name]}. Click to ${s.open[opens] ? "hide" : "show"} its fields`}
         onClick={() => {
-          s.open[name] = !s.open[name];
+          s.open[opens] = !s.open[opens];
           touch();
         }}
       >
-        <span className="w-2">{s.open[name] ? "▾" : "▸"}</span>
+        <span className="w-2">{s.open[opens] ? "▾" : "▸"}</span>
         {label}
       </button>
     ) : (
@@ -46,8 +46,8 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
         {label}
       </div>
     );
-  /** A row per value, in metres unless `unit` says, written straight into `values` */
-  const fields = (values: Record<string, number>, scope: string, titleOf: (key: string) => string, unit = "m") =>
+  /** A row per value, in metres, written straight into `values` */
+  const fields = (values: Record<string, number>, scope: string, titleOf: (key: string) => string) =>
     Object.entries(values).map(([key, value]) => (
       <Fragment key={`${scope}.${key}`}>
         <span className={labelClass} title={titleOf(key)}>
@@ -70,7 +70,7 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
               if (e.key === "Enter") w.view.focus();
             }}
           />
-          <span className={labelClass}>{unit}</span>
+          <span className={labelClass}>m</span>
         </span>
       </Fragment>
     ));
@@ -79,13 +79,12 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
   const elseTune = orElse === "none" ? {} : s.tune[orElse];
   const hasElse = s.kind !== "stand";
   const hasTune = Object.keys(tune).length + Object.keys(elseTune).length > 0;
-  const hasReturns = s.back !== "stay";
   const ruleRows = rules.list();
   return (
     <div className={rootClass}>
       <div className={cn(boxClass, generalClass)}>
         <div className={sectionClass}>
-          {heading("tune", "make way", hasTune)}
+          {heading("tune", "make way", hasTune ? "tune" : undefined)}
           <div className={gridClass}>
             <span className={labelClass} title={kindTitle}>
               kind
@@ -126,7 +125,7 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
         </div>
 
         <div className={sectionClass}>
-          {heading("returns", "go back", hasReturns)}
+          {heading("returns", "go back")}
           <div className={gridClass}>
             <span className={labelClass} title={backTitle}>
               to
@@ -142,12 +141,11 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
                 touch();
               }}
             />
-            {hasReturns && s.open.returns && fields(s.returns, "back", (key) => returnTitles[key])}
           </div>
         </div>
 
         <div className={sectionClass}>
-          {heading("brush", "brushed", s.brush === "turn")}
+          {heading("brush", "brushed")}
           <div className={gridClass}>
             <span className={labelClass} title={brushTitle}>
               then
@@ -163,19 +161,11 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
                 touch();
               }}
             />
-            {s.brush === "turn" &&
-              s.open.brush &&
-              fields(
-                s.brushTurn,
-                "brush",
-                () => "debug: the most they turn towards side-on, in radians: π/4 is 45°",
-                "rad",
-              )}
           </div>
         </div>
 
         <div className={sectionClass}>
-          {heading("bend", "bend", s.bend === "corner")}
+          {heading("bend", "bend")}
           <div className={gridClass}>
             <span className={labelClass} title={bendTitle}>
               walker
@@ -191,7 +181,6 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
                 touch();
               }}
             />
-            {s.bend === "corner" && s.open.bend && fields(s.bendTune, "bend", (key) => bendTitles[key])}
           </div>
         </div>
 
@@ -216,7 +205,7 @@ export function SidestepDebug({ w, s, kinds, elses, backs, brushes, bends, rules
 
       {ruleRows.length > 0 && (
         <div className={cn(boxClass, rulesClass)}>
-          {heading("rules", `per npc in ${w.mapKey}`, true)}
+          {heading("rules", `per npc in ${w.mapKey}`, "rules")}
           {s.open.rules && (
             <div className={gridClass}>
               {ruleRows.map(({ npcKey, text, spawned }) => (
@@ -264,9 +253,6 @@ export type SidestepRule = Partial<Pick<SidestepDebugState, "kind" | "back" | "c
   tune?: Partial<Record<WW.SidestepYield, Record<string, number>>>;
   /** `null` overrides a default fallback with none */
   orElse?: Partial<Record<WW.SidestepYield, SidestepElse | null>>;
-  returns?: Partial<SidestepReturns>;
-  brushTurn?: Partial<SidestepDebugState["brushTurn"]>;
-  bendTune?: Partial<SidestepDebugState["bendTune"]>;
 };
 
 /** The per-npc rules as the pane lists them, greyed if not spawned, each removable */
@@ -283,7 +269,6 @@ export type SidestepDebugState = {
   tune: WW.SidestepTune;
   /** What a kind tries when it finds no room. Absent: none */
   orElse: Partial<Record<WW.SidestepYield, SidestepElse>>;
-  returns: SidestepReturns;
   /** Which sections of fields are open */
   open: SidestepOpen;
   /** Npcs stepping aside or going back look too, as walkers: crowds may chain */
@@ -292,22 +277,15 @@ export type SidestepDebugState = {
   leave: boolean;
   /** What an idle npc a walker's arm brushes does, unless making way */
   brush: SidestepBrush;
-  /** `angle`: the most they turn towards side-on, in radians */
-  brushTurn: { angle: number };
   /** Whether a walker bends round an idle npc on their way, rather than it stepping aside */
   bend: SidestepBend;
-  /** In metres: idle npcs within `ahead`, cleared by `pass` beyond both bodies, adding at most `longer` */
-  bendTune: { ahead: number; pass: number; longer: number };
 };
 
-/** The item's sections of fields: the kind's tuning, when they go back, and per-npc rules */
-export type SidestepOpen = { tune: boolean; returns: boolean; rules: boolean; brush: boolean; bend: boolean };
+/** Whether the kind's tuning, and the per-npc rules, are open */
+export type SidestepOpen = { tune: boolean; rules: boolean };
 
 /** A kind's fallback */
 export type SidestepElse = Exclude<WW.SidestepYield, "stand">;
-
-/** Metres their walker must be from the spot before they go back: `clear`, else `idle` once the walker has stopped */
-export type SidestepReturns = { clear: number; idle: number };
 
 /** A walker coming at an idle npc: bends via one corner round them, else nothing */
 export type SidestepBend = "none" | "corner";
@@ -333,7 +311,7 @@ const bendTitle =
   "so they need not step aside, or doesn't (none)";
 
 /** What each section is for, for its heading's tooltip */
-const sectionTitles: Record<keyof SidestepOpen, string> = {
+const sectionTitles = {
   tune: "how an idle npc makes way for a walker coming at them, and its limits",
   returns: "where they go once the walker has gone, and when",
   brush: "what an idle npc does when a walker's arm brushes them",
@@ -343,34 +321,14 @@ const sectionTitles: Record<keyof SidestepOpen, string> = {
 
 /** Each kind's tuning, as its tooltip says it */
 const tuneTitles: Partial<Record<WW.SidestepYield, Record<string, string>>> = {
-  aside: {
-    by: "how far they step across, if no clear spot, in metres",
-    detour: "the most a route to a spot may add to the straight line, in metres",
-  },
+  aside: { by: "how far they step across, if no clear spot, in metres" },
   turn: { by: "how far their half-step goes, in metres" },
   shuffle: { by: "how far they step across, in metres" },
-  back: {
-    narrow: "they back away only where the way is narrower than this, in metres",
-    max: "the furthest they back along it, looking for where it widens, in metres",
-  },
+  back: { max: "the furthest they back along it, looking for where it widens, in metres" },
   wall: { reach: "how far they look for a wall to step to, in metres" },
-  doorway: {
-    reach: "how far they look for an open door of their room, in metres",
-    through: "how far past the doorway they step, in metres",
-  },
+  doorway: { reach: "how far they look for an open door of their room, in metres" },
 };
 const tuneTitle = (kind: WW.SidestepYield, key: string) => `debug: ${kind}: ${tuneTitles[kind]?.[key] ?? key}`;
-
-const bendTitles: Record<string, string> = {
-  ahead: "debug: idle npcs on a walker's way within this are bent round, in metres",
-  pass: "debug: the corner clears both bodies by this, in metres",
-  longer: "debug: the most the corner may add to the walker's way, in metres",
-};
-
-const returnTitles: Record<string, string> = {
-  clear: "debug: back once their walker is this far from the spot, in metres",
-  idle: "debug: or once their walker has stopped this far from it, in metres",
-};
 
 /** One column, else side by side in a wide enough container, e.g. SkipNet stacked */
 const generalClass = tw("bg-mac-text/[0.07] @sm:grid @sm:grid-cols-2 @sm:items-start @sm:gap-x-5");
