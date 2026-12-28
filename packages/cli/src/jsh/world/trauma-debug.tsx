@@ -13,7 +13,7 @@ import {
   sectionClass,
 } from "./pane-class";
 
-/** Trauma's SkipNet pane: each rule's outcome, who counts as a soldier, energy guns, and what follows a shot */
+/** Trauma's SkipNet pane: each rule's outcome, and what follows a shot */
 export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
   const [, setTick] = useState(0);
   /** Redraws, applies the settings, and gives the keys back to the World */
@@ -22,27 +22,6 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
     setTick((n) => n + 1);
     w.view.focus();
   };
-  /** A row editing a list, e.g. `mtf, chaos`, read by each shot */
-  const list = (label: string, values: string[], title: string, set: (v: string[]) => void) => (
-    <>
-      <span className={labelClass} title={`debug: ${title}`}>
-        {label}
-      </span>
-      <input
-        type="text"
-        defaultValue={values.join(", ")}
-        aria-label={label}
-        title={`debug: ${title}`}
-        className={cn(inputClass, listClass)}
-        onChange={(e) => set(e.target.value.split(/[\s,]+/).filter(Boolean))}
-        onKeyDown={(e) => {
-          e.stopPropagation(); // else wasd and the like reach the World
-          if (e.key === "Enter") w.view.focus();
-        }}
-      />
-    </>
-  );
-
   return (
     <div className={rootClass}>
       <div className={cn(boxClass, "bg-mac-text/[0.07]")}>
@@ -79,18 +58,6 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
                 ))}
               </Fragment>
             ))}
-          </div>
-        </div>
-      </div>
-      <div className={boxClass}>
-        <div className={sectionClass}>
-          <div className={headingClass}>
-            <span className="w-2" />
-            who and what
-          </div>
-          <div className={gridClass}>
-            {list("soldiers", s.soldiers, "skin prefixes counted as soldiers", (v) => (s.soldiers = v))}
-            {list("energy", s.energy, "gun kinds robots and their helmets do not shrug off", (v) => (s.energy = v))}
           </div>
         </div>
       </div>
@@ -160,9 +127,6 @@ type Props = {
 /** What trauma's pane reads and sets, saved at `/shared/trauma` */
 export type TraumaSettings = {
   rules: Record<TraumaWho, Record<TraumaWhere, JshCli.ShotOutcome>>;
-  soldiers: string[];
-  /** Gun kinds a robot does not shrug off, nor a robot's helmet */
-  energy: string[];
   getUp: boolean;
   /** Game seconds the decked lie before getting up */
   rise: number;
@@ -186,5 +150,4 @@ const getUpTitle = "sat, they spring off their seat as a shot lands. Lain, they 
 const riseTitle = "game seconds the decked lie before getting up";
 
 const rulesClass = tw("grid grid-cols-[auto_repeat(3,auto)] items-center gap-x-2 gap-y-1 pl-3 mb-1");
-const listClass = tw("w-40 text-left");
 const checkClass = tw("justify-self-end cursor-pointer accent-mac-select");

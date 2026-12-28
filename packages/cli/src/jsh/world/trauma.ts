@@ -1,11 +1,11 @@
 import { shotOutcomes } from "@npc-cli/ui__world/const.env";
-import { listOf } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
 import { sharedFolder } from "../../shell/session";
 import { headSkinsOf, isCyborg, isHelmet, isRobot, isScp, prefixOf } from "./lib/skins";
 import { powerOption } from "./power";
 import { addProtocol, removeProtocol } from "./protocols";
+import { settingError } from "./settings";
 import { heading, table } from "./sidestep-lookout";
 import { TraumaDebug, type TraumaSettings, type TraumaWhere as Where, type TraumaWho as Who } from "./trauma-debug";
 
@@ -16,7 +16,6 @@ import { TraumaDebug, type TraumaSettings, type TraumaWhere as Where, type Traum
  * trauma log
  * trauma reset
  * trauma soldier.head:hit civilian.helmet:hit
- * trauma energy:phaser,lightning
  * trauma rise:3
  * ```
  * see `docs/combat.md`.
@@ -40,7 +39,7 @@ function start(w: JshCli.WorldState) {
     const npc = w.n[npcKey];
     if (npc === undefined) return undefined;
     const who = whoOf(w, npc);
-    const outcome = outcomeOf(w, npc, who, part, settings.energy.includes(kind));
+    const outcome = outcomeOf(w, npc, who, part, energyGuns.includes(kind));
     const key = `${who} ${outcome}`;
     tally.counts.set(key, (tally.counts.get(key) ?? 0) + 1);
     return outcome;
@@ -83,8 +82,8 @@ function stop(w: JshCli.WorldState) {
 /** Tables its rules, and what it decided since the last reset */
 function* log(w: JshCli.WorldState): Generator<string> {
   const on = w.e.keyedListener.has(traumaKey);
-  const { soldiers, energy, getUp, rise } = settings;
-  yield `${heading("rules")} ${ansi.Grey}${on ? "on" : "off"}, soldiers ${soldiers}, energy ${energy}, getUp ${getUp}, rise ${rise}s${ansi.Reset}`;
+  const { getUp, rise } = settings;
+  yield `${heading("rules")} ${ansi.Grey}${on ? "on" : "off"}, getUp ${getUp}, rise ${rise}s${ansi.Reset}`;
   const rowOf = (who: Who, label: string = who) => [label, ...wheres.map((where) => settings.rules[who][where])];
   yield* table(
     ["who", ...wheres],
@@ -126,7 +125,7 @@ function whereOf(w: JshCli.WorldState, npc: JshCli.Npc, part: null | string, ene
 /** `rules`' entries whose outcome is still one */
 const validOf = (rules?: Partial<Record<Where, string>>) =>
   Object.fromEntries(Object.entries(rules ?? {}).filter(([, outcome]) => shotOutcomes.includes(outcome as never)));
-const isSoldier = (w: JshCli.WorldState, skinKey: string) => settings.soldiers.includes(prefixOf(w, skinKey));
+const isSoldier = (w: JshCli.WorldState, skinKey: string) => soldierPrefixes.includes(prefixOf(w, skinKey));
 /** Whether skin `skinKey`'s helmet stops the shot: a robot's stops no energy */
 const stopsShot = (w: JshCli.WorldState, skinKey: string, energy: boolean) =>
   isHelmet(w, skinKey) && !(energy && isRobot(w, skinKey));
@@ -139,8 +138,6 @@ function settingsOf(): TraumaSettings {
       // a saved outcome since renamed or dropped reverts to its default
       whos.map((who) => [who, { ...defaults.rules[who], ...validOf(saved?.rules?.[who]) }]),
     ) as TraumaSettings["rules"],
-    soldiers: saved?.soldiers ?? [...defaults.soldiers],
-    energy: saved?.energy ?? [...defaults.energy],
     getUp: saved?.getUp ?? defaults.getUp,
     rise: saved?.rise ?? defaults.rise,
   };
@@ -148,21 +145,24 @@ function settingsOf(): TraumaSettings {
   return out;
 }
 
-/** Sets settings from jsh's `key:value`s, e.g. `soldier.head:hit soldiers:mtf,chaos energy:phaser getUp:false rise:3`. Only its own keys */
+/** Sets settings from jsh's `key:value`s, e.g. `soldier.head:hit getUp:false rise:3`. Only its own keys */
 function setSettings(picks: Record<string, unknown>) {
   for (const [key, value] of Object.entries(picks)) {
     const [who, where] = key.split(".") as [Who, Where];
     if (whos.includes(who) && wheres.includes(where) && shotOutcomes.includes(value as never))
       settings.rules[who][where] = value as JshCli.ShotOutcome;
-    else if (key === "soldiers") settings.soldiers = listOf(value);
-    else if (key === "energy") settings.energy = listOf(value);
     else if (key === "getUp" && typeof value === "boolean") settings.getUp = value;
     else if (key === "rise" && typeof value === "number" && value >= 0) settings.rise = value;
     else {
-      const rules = whos.flatMap((who) => wheres.map((where) => `${who}.${where}:{${shotOutcomes}}`));
-      throw Error(
-        `unknown setting: ${key}:${value}. Takes ${[...rules, "soldiers:", "energy:", "getUp:", "rise:"].join(" ")}`,
-      );
+      const isRule = whos.includes(who) && wheres.includes(where);
+      const more = { getUp: ["true", "false"], rise: "<seconds>" };
+      throw settingError({
+        key,
+        value,
+        commands: ["on", "off", "log", "reset"],
+        takes: isRule ? { [key]: shotOutcomes } : { "who.where": "<outcome>", ...more },
+        parts: { who: whos, where: wheres, outcome: shotOutcomes },
+      });
     }
   }
 }
@@ -174,16 +174,18 @@ const survives: JshCli.ShotOutcome[] = ["hit", "wounded", "armour"];
 const defaults: TraumaSettings = {
   rules: {
     scp: { head: "hit", helmet: "armour", body: "hit" },
-    soldier: { head: "kill", helmet: "decked", body: "hit" },
-    civilian: { head: "kill", helmet: "armour", body: "wounded" },
+    soldier: { head: "kill", helmet: "armour", body: "hit" },
+    civilian: { head: "kill", helmet: "decked", body: "wounded" },
     /** Energy alone: else `armour` */
     robot: { head: "kill", helmet: "kill", body: "wounded" },
   },
-  soldiers: ["mtf", "chaos"],
-  energy: ["phaser", "lightning"],
   getUp: true,
   rise: 3,
 };
+/** Skin prefixes counted as soldiers */
+const soldierPrefixes = ["mtf", "chaos"];
+/** Gun kinds a robot does not shrug off, nor a robot's helmet */
+const energyGuns = ["phaser", "lightning"];
 /** Game seconds after a shot that someone sat or lain gets up */
 const getUpSecs = 0.5;
 /** Its keyed listener, and its option's name */

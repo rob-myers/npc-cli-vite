@@ -415,16 +415,16 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
 - **Who**, by their own skin:
   - An SCP (`scp-*`, or prefix `scp`).
   - A robot (prefix `robot`), whatever is remapped onto it, so an android is one.
-  - A soldier by their skin's `prefix` (`soldiers`, by default `mtf` and `chaos`), or a human with any part remapped from a robot (a cyborg).
+  - A soldier by their skin's `prefix` (`soldierPrefixes`: `mtf` and `chaos`), or a human with any part remapped from a robot (a cyborg).
   - Else a civilian.
 - **Where**: `head`, `helmet` (a headshot on a helmet that stops the gun), else `body`. A helmet is a skin with meta `helmet` showing as their head or its overlay, after any remap (`skin kate head:mtf-0`).
-- **Energy guns** (`energy`, by default `phaser` and `lightning`): a robot shrugs off every other shot as `armour`, and a robot's helmet stops none of them.
+- **Energy guns** (`energyGuns`: `phaser` and `lightning`): a robot shrugs off every other shot as `armour`, and a robot's helmet stops none of them.
 
   | who | head | helmet | body |
   | --- | --- | --- | --- |
   | scp | hit | armour | hit |
-  | soldier | kill | decked | hit |
-  | civilian | kill | armour | wounded |
+  | soldier | kill | armour | hit |
+  | civilian | kill | decked | wounded |
   | robot (energy) | kill | kill | wounded |
   | robot (kinetic) | armour | armour | armour |
 
@@ -432,12 +432,13 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
 - **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
 - **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked come round `rise` game seconds after they land (by default 3, `w.guns.deckedSecs`, `landDowned`): their eyes flutter half open, then open, then they get up (`comeRound`, `deathConfig.wake`). A deck comes round likewise. Both lie with their eyes shut, the koed until revived. A kill whilst down leaves them dead where they lie (`hitDowned`).
 - Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
-- Whilst on, the **trauma** tab of SkipNet's **protocols** window edits them (`trauma-debug.tsx`): each rule's outcome, the soldier prefixes, the energy guns, getting up and the decked's `rise`. A change applies at once.
+- Whilst on, the **trauma** tab of SkipNet's **protocols** window edits them (`trauma-debug.tsx`): each rule's outcome, getting up and the decked's `rise`. A change applies at once.
+- **Retired settings**: `soldiers:mtf,chaos` and `energy:phaser,lightning`, each a text list in the pane, are now the constants `soldierPrefixes` and `energyGuns` in `trauma.ts`. To bring one back, add it to `TraumaSettings` and `setSettings`.
 
 ```sh
 trauma                     # on, as trauma on
-trauma soldier.head:hit soldiers:mtf,chaos,guard getUp:false
-trauma civilian.helmet:hit energy:phaser
+trauma soldier.head:hit getUp:false
+trauma civilian.helmet:hit
 trauma rise:5               # the decked lie 5s before getting up
 trauma log                 # its rules, and what it decided since the last reset
 trauma reset
