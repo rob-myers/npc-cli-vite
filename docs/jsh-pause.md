@@ -129,7 +129,7 @@ A remounted World has a new `w.e`, without the listener, until `awaitWorld` runs
 
 ## Adding a long-running world command
 
-- Support kill; see "jsh commands" in `docs/CLAUDE.md`.
+- Support kill; see `docs/jsh-commands.md`.
 - If it must keep going whilst the World is paused, call `api.setPausable("world", false)` first.
 - Otherwise do nothing: it joins the World's group by default. It stops at its next read or write,
   and at any `isRunning()` check or `onSuspend` of its own.

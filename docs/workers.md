@@ -223,3 +223,13 @@ Spots and sight, answered on the nav worker, have their own doc: `docs/perceptio
   → `warmCrowd`).
 - **Keep worker modules disjoint** from the rest of `ui/world`. A module both import makes vite HMR
   fire more than once, which breaks worker re-initialisation.
+
+## In short
+
+See `docs/workers.md`.
+
+- Under `packages/ui/world/src/worker/`: `physics.worker.ts` (rapier, `w.physics`) and `nav.worker.ts` (navmesh generation, room graph, raycasts on a `SegGrid`, `w.navWorker`). See `docs/workers.md`.
+- The physics worker also says who stands in a box in front of an npc, each tick (`w.physics.boxHits`, `w.npc.whoStandsInBox`), for those jsh `dodgem` gives boxes (`w.npc.boxes`). A leaning skin draws up, a half crouch drops to full, and one who heeds, e.g. the player, walks round them. Never search nearby npcs by hand for these.
+- The nav worker runs as two copies: `bulk` (navmesh, `park`, `pad`, `hide`...) and `fast` (rays, `sees`, quick queries). Post with `w.navWorker.post(msg, role?)`, never to a `Worker` directly.
+- jsh's `jsh.worker.ts` in `packages/cli` wraps the nav one with jsh's plan ops (`park`, `pad`…), sent from `plan.main.ts`.
+- The same worker holds spots and sight, asked from `perception.main.ts`: see `docs/perception.md`. Every jsh request goes through `worker.main.ts`.
