@@ -1,5 +1,11 @@
 import RAPIER, { ColliderDesc, RigidBodyType } from "@dimforge/rapier3d-compat";
-import { addBodyKeyUidRelation, npcToBodyKey, parsePhysicsBodyKey, runningBoxBit } from "../service/physics-bijection";
+import {
+  addBodyKeyUidRelation,
+  npcBoxKinds,
+  npcToBodyKey,
+  parsePhysicsBodyKey,
+  runningBoxBit,
+} from "../service/physics-bijection";
 import { type WorkerStoreState, workerStore } from "./physics.store";
 
 export const wallHeight: typeof import("../const.env")["wallHeight"] = 1.8;
@@ -284,8 +290,8 @@ function createDynamicBoxes(boxSizes: number[]) {
 }
 
 /**
- * Each box in front of an npc that anyone is in. `boxed` is `[uid, x, z, facing, boxKinds, …]`.
- * A box's far end is its `runAhead` further whilst `runningBoxBit` is set
+ * Each box in front of an npc that anyone is in, `heed`'s along their heading, the rest along their facing.
+ * `boxed` is `[uid, x, z, facing, heading, boxKinds, …]`. `runningBoxBit` adds a box's `runAhead` to its far end
  */
 export function npcsInBoxes(state: WorkerStoreState, boxed: number[]) {
   const hits = [] as WW.NpcBoxesResponse["hits"];
@@ -297,21 +303,20 @@ export function npcsInBoxes(state: WorkerStoreState, boxed: number[]) {
     return true;
   };
   boxAt.y = state.agentHeight / 2;
-  for (let i = 0; i < boxed.length; i += 5) {
+  for (let i = 0; i < boxed.length; i += 6) {
     const bodyKey = state.bodyUidToKey[boxed[i]];
     const own = state.bodyKeyToBody.get(bodyKey);
     if (own === undefined) continue;
-    const [x, z, facing, kinds] = [boxed[i + 1], boxed[i + 2], boxed[i + 3], boxed[i + 4]];
-    const [sin, cos] = [Math.sin(facing), Math.cos(facing)];
-    boxTurn.y = Math.sin(facing / 2);
-    boxTurn.w = Math.cos(facing / 2);
+    const [x, z, facing, heading, kinds] = boxed.slice(i + 1, i + 6);
     for (let kind = 0; kind < state.dynamicBoxes.length; kind++) {
       if ((kinds & (1 << kind)) === 0) continue;
       const { from, to, runAhead, shape } = state.dynamicBoxes[kind];
+      const way = npcBoxKinds[kind] === "heed" ? heading : facing;
+      [boxTurn.y, boxTurn.w] = [Math.sin(way / 2), Math.cos(way / 2)];
       const ahead = (kinds & runningBoxBit) === 0 ? 0 : runAhead;
       const mid = (from + to + ahead) / 2;
       shape.halfExtents.z = (to - from + ahead) / 2;
-      [boxAt.x, boxAt.z] = [x - sin * mid, z - cos * mid];
+      [boxAt.x, boxAt.z] = [x - Math.sin(way) * mid, z - Math.cos(way) * mid];
       found.length = 0;
       const { EXCLUDE_FIXED } = RAPIER.QueryFilterFlags;
       state.world.intersectionsWithShape(boxAt, boxTurn, shape, onHit, EXCLUDE_FIXED, undefined, undefined, own);

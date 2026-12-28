@@ -12,7 +12,7 @@ export const npcDims = {
 
 /**
  * The boxes in front of an npc the physics worker looks in, by kind, as `npcBoxKinds` orders them: `from` to `to` metres
- * along their facing, `side` either side, and `runAhead` further whilst they run
+ * along their facing (`heed`: their heading), `side` either side, and `runAhead` further whilst they mean to run
  */
 export const npcBoxDims = {
   /** A leaner's lean, e.g. scp-096's hunch, reaching further than an arm */

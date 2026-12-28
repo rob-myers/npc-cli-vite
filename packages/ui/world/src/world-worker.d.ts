@@ -118,7 +118,7 @@ declare namespace WW {
     | {
         // 🔔 Float32Array caused issues i.e. decode failed
         type: "send-npc-positions";
-        /** `[uid, x, y, z, facing, boxKinds, …]`: a bit per box in front, ordered as `npcBoxKinds`, then `runningBoxBit` */
+        /** `[uid, x, y, z, facing, heading, boxKinds, …]`: a bit per box in front, ordered as `npcBoxKinds`, then `runningBoxBit` */
         positions: Float64Array;
       }
     | {

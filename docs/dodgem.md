@@ -33,7 +33,7 @@ Heed overrides are kept per map in `/shared/pred` (`dodgemRules`), so they outli
 
 ## Box sizes
 
-Each kind has one size, `npcBoxDims` in `const.both.ts`, sent once with the worker's setup. Whilst running (`npc.anim.running`) the `heed` box reaches its `runAhead` (0.7m) further: at 3.5 m/s they met before a box that short saw them, a wasd step re-aiming only every 0.1s. Two lengths, never one per speed. See `docs/workers.md` for how the worker answers.
+Each kind has one size, `npcBoxDims` in `const.both.ts`, sent once with the worker's setup. Whilst they mean to run (`npc.anim.fast`, before the run clip shows) the `heed` box reaches its `runAhead` (0.7m) further: at 3.5 m/s they met before a box that short saw them, a wasd step re-aiming only every 0.1s. Two lengths, never one per speed. The `heed` box points where they are going (`w.npc.headingOf`), as they may set off before they have turned. The others point along their facing. See `docs/workers.md` for how the worker answers.
 
 ## Pane
 

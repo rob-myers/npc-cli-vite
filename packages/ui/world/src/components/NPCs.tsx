@@ -886,18 +886,24 @@ export default function NPCs() {
         return npc.agentId === null ? 0 : (state.boxes.get(npc.key) ?? 0);
       },
       boxesAhead(npc) {
-        const [kinds, running] = [state.boxKindsOf(npc), npc.anim.running];
+        const [kinds, running] = [state.boxKindsOf(npc), npc.anim.moving && npc.anim.fast];
         return npcBoxKinds.flatMap((kind, i) => {
           if ((kinds & (1 << i)) === 0) return [];
           const { from, to, side, runAhead } = npcBoxDims[kind];
-          return [{ kind, from, to: running ? to + runAhead : to, side }];
+          const facing = kind === "heed" ? state.headingOf(npc) : npc.rotation.y;
+          return [{ kind, from, to: running ? to + runAhead : to, side, facing }];
         });
+      },
+      headingOf(npc) {
+        const [vx, , vz] = npc.agent?.desiredVelocity ?? [0, 0, 0];
+        return npc.anim.moving && Math.hypot(vx, vz) > 0.05 ? Math.atan2(-vx, -vz) : npc.rotation.y;
       },
       pushBody(npc, at) {
         const { x, z } = npc.position;
         const kinds = state.boxKindsOf(npc);
-        const bits = kinds !== 0 && npc.anim.running ? kinds | runningBoxBit : kinds;
-        state.physics.positions.push(npc.bodyUid, at?.x ?? x, 0, at?.y ?? z, npc.rotation.y, bits);
+        const bits = kinds !== 0 && npc.anim.moving && npc.anim.fast ? kinds | runningBoxBit : kinds;
+        const heading = kinds === 0 ? 0 : state.headingOf(npc);
+        state.physics.positions.push(npc.bodyUid, at?.x ?? x, 0, at?.y ?? z, npc.rotation.y, heading, bits);
         state.postedBodies.add(npc.bodyUid);
       },
       lowerFor(npc) {
@@ -1294,7 +1300,9 @@ export type State = {
   syncCorpseColliders(): void;
   /** A bit per box in front of them the worker looks in, ordered as `npcBoxKinds`: `boxes`, none off the navmesh */
   boxKindsOf(npc: Npc): number;
-  /** Their boxes in front, each reaching its kind's `runAhead` further whilst they run */
+  /** The way they are going, as `rotation.y`: else their facing, at rest. They may still be turning to it */
+  headingOf(npc: Npc): number;
+  /** Their boxes in front, each reaching its kind's `runAhead` further whilst they mean to run */
   boxesAhead(npc: Npc): (BoxAhead & { kind: NpcBoxKinds })[];
   /** Queues their body's place and facing for the worker, with their boxes. At `at`, e.g. placed, else where they stand */
   pushBody(npc: Npc, at?: Geom.VectJson): void;

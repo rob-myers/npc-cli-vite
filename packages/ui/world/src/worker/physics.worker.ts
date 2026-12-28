@@ -117,14 +117,14 @@ const onMessage = async (e: MessageEvent<WW.MsgToWorker>) => {
     case "send-npc-positions": {
       if (msg.positions.length === 0) break;
 
-      /** `[uid, x, z, facing, boxKinds, …]` of those with boxes in front */
+      /** `[uid, x, z, facing, heading, boxKinds, …]` of those with boxes in front */
       const boxed = [] as number[];
       const y = state.agentHeight / 2;
-      for (let i = 0; i < msg.positions.length; i += 6) {
-        const [uid, x, , z, facing, kinds] = msg.positions.subarray(i, i + 6);
+      for (let i = 0; i < msg.positions.length; i += 7) {
+        const [uid, x, , z, facing, heading, kinds] = msg.positions.subarray(i, i + 7);
         // a kinematic body's own move, not a teleport, so its sensors see it come and go
         state.bodyKeyToBody.get(state.bodyUidToKey[uid])?.setNextKinematicTranslation({ x, y, z });
-        if (kinds !== 0) boxed.push(uid, x, z, facing, kinds);
+        if (kinds !== 0) boxed.push(uid, x, z, facing, heading, kinds);
       }
       stepWorld(state);
       const hits = npcsInBoxes(state, boxed);
