@@ -45,6 +45,12 @@ w.floor.drawAll();
 `plate.chequerInk`, if not `null`, is laid over every other plate (`drawChequer`), which chequers
 the deck: darker plates in the light theme, faintly lighter ones in the dark.
 
+The deck is divided into rectangles of plates, each 1 to `shadeMax` tiles of 1.5m a side (`shadeSpan`
+plates). `getShadeRects` covers the geomorph with them. Their sizes are hashed from the grid, so a redraw
+gives the same ones, and they run on under walls from room to room. Each has a black border,
+`shadeBorderWidth` wide, over the seam there. In the light theme alone, `plate.shadeInks` shades each: lit
+at its middle, darker at its edges and darkest at its corners.
+
 Seven parts: `tone`, `plate`, `rivet`, `wiring`, `doorTicks`, `skirt`, `nav`. Each but `tone` and
 `nav` has a `shown` flag that turns it off outright. Lengths are in METRES.
 

@@ -158,10 +158,15 @@ export const deckConfig = {
     lipInk: "rgba(190, 205, 225, 0.16)",
     /** Laid over every other plate, chequering the deck — `null` for none */
     chequerInk: "rgba(190, 205, 225, 0.03)" as null | string,
-    /** Each plate lit at its middle and darker at its edges, `[middle, edge]`, so it reads as dished metal */
-    shadeInks: null as null | [string, string],
-    /** How many plates one shading spans across, e.g. `2` for one over every four */
+    /** Each shaded rectangle's `[middle, edge, corner]`: lit at its middle, darkest at its corners. `null` for borders alone */
+    shadeInks: null as null | [string, string, string],
+    /** Plates along a shading tile's side, `2` being 1.5m, one sgu tile */
     shadeSpan: 2,
+    /** The most shading tiles a shaded rectangle spans, either way */
+    shadeMax: 3,
+    /** Metres wide the line round each shaded rectangle is, over the seam there. `0` for none */
+    shadeBorderWidth: 0.03,
+    shadeBorderInk: "#000",
     /** How far each plate is lightened or darkened at random, `0` none */
     vary: 0,
   },
@@ -296,12 +301,16 @@ const deckInks = {
     nav: { fill: deckConfig.nav.fill, ink: deckConfig.nav.ink },
   },
   light: {
-    tone: "#80878f",
+    tone: "#6b727a",
     plate: {
       seamInk: "rgba(15, 20, 30, 0.85)",
       lipInk: "rgba(255, 255, 255, 0.3)",
       chequerInk: "rgba(20, 30, 50, 0.4)",
-      shadeInks: ["rgba(255, 255, 255, 0.3)", "rgba(15, 20, 30, 0.45)"] as [string, string],
+      shadeInks: ["rgba(255, 255, 255, 0.4)", "rgba(15, 20, 30, 0.15)", "rgba(15, 20, 30, 0.5)"] as [
+        string,
+        string,
+        string,
+      ],
       vary: 0.15,
     },
     rivet: { ink: "rgba(15, 20, 30, 0.7)", lipInk: "rgba(255, 255, 255, 0.45)" },
@@ -340,8 +349,9 @@ export function drawRoomFloors(ct: CanvasRenderingContext2D, layout: Geomorph.La
 
   // a doorway is not a room, and the deck reaches the bulkhead, so without this the structural
   // `hullFill` shows through between the decks either side
-  for (const door of layout.doors) drawDeck(ct, door.poly);
-  for (const room of layout.rooms) drawDeck(ct, room);
+  const shades = getShadeRects(layout.bounds);
+  for (const door of layout.doors) drawDeck(ct, door.poly, shades);
+  for (const room of layout.rooms) drawDeck(ct, room, shades);
 
   ct.restore();
 }
@@ -789,7 +799,7 @@ function roundRing(ring: Geom.VectJson[], radius: number, step: number): Geom.Ve
   return out;
 }
 
-function drawDeck(ct: CanvasRenderingContext2D, poly: Geom.Poly) {
+function drawDeck(ct: CanvasRenderingContext2D, poly: Geom.Poly, shades: Geom.RectJson[]) {
   const outline = poly.clone().removeHoles();
   const { rect } = outline;
   if (rect.width <= 0 || rect.height <= 0) return;
@@ -804,6 +814,7 @@ function drawDeck(ct: CanvasRenderingContext2D, poly: Geom.Poly) {
     drawChequer(ct, rect);
     drawVariation(ct, rect);
     drawSeams(ct, rect);
+    drawShades(ct, rect, shades);
     ct.fillStyle = getPlatePattern();
     ct.fillRect(rect.x, rect.y, rect.width, rect.height);
   }
@@ -831,11 +842,75 @@ function drawVariation(ct: CanvasRenderingContext2D, rect: Geom.RectJson) {
   if (vary === 0) return;
   for (let i = Math.floor(rect.x / size); i * size <= rect.x + rect.width; i++) {
     for (let j = Math.floor(rect.y / size); j * size <= rect.y + rect.height; j++) {
-      const h = (Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1) * 2 - 1;
+      const h = hashCell(i, j) * 2 - 1;
       ct.fillStyle = h > 0 ? `rgba(255, 255, 255, ${h * vary})` : `rgba(15, 20, 30, ${-h * vary})`;
       ct.fillRect(i * size, j * size, size, size);
     }
   }
+}
+
+/** In `[0, 1)`, the same each time for a cell */
+function hashCell(i: number, j: number) {
+  return Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1;
+}
+
+/** Covers `bounds` with rectangles of 1 to `shadeMax` tiles a side, none overlapping, the same each time */
+function getShadeRects(bounds: Geom.RectJson): Geom.RectJson[] {
+  const { size, shadeSpan, shadeMax } = deckConfig.plate;
+  const side = size * shadeSpan;
+  // a tile beyond, as a hull doorway may poke out
+  const [left, top] = [Math.floor(bounds.x / side) - 1, Math.floor(bounds.y / side) - 1];
+  const cols = Math.ceil((bounds.x + bounds.width) / side) + 1 - left;
+  const rows = Math.ceil((bounds.y + bounds.height) / side) + 1 - top;
+  const taken = new Uint8Array(cols * rows);
+  const rects: Geom.RectJson[] = [];
+
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      if (taken[j * cols + i] === 1) continue;
+      const maxWidth = Math.min(1 + Math.floor(hashCell(i, j) * shadeMax), cols - i);
+      const height = Math.min(1 + Math.floor(hashCell(i + 101, j + 57) * shadeMax), rows - j);
+      // row by row, so whatever is free here is free below too
+      let width = 1;
+      while (width < maxWidth && taken[j * cols + i + width] === 0) width++;
+      for (let y = j; y < j + height; y++) taken.fill(1, y * cols + i, y * cols + i + width);
+      rects.push({ x: (left + i) * side, y: (top + j) * side, width: width * side, height: height * side });
+    }
+  }
+  return rects;
+}
+
+/** Those of `shades` meeting `rect`: each a radial gradient stretched to fit, if the theme has one, and a border */
+function drawShades(ct: CanvasRenderingContext2D, rect: Geom.RectJson, shades: Geom.RectJson[]) {
+  const { shadeInks, shadeBorderWidth, shadeBorderInk } = deckConfig.plate;
+  const met = shades.filter(
+    ({ x, y, width, height }) =>
+      x <= rect.x + rect.width && x + width >= rect.x && y <= rect.y + rect.height && y + height >= rect.y,
+  );
+
+  if (shadeInks !== null) {
+    // over a unit square, centred so its four corners match
+    const gradient = ct.createRadialGradient(0.5, 0.5, 0, 0.5, 0.5, Math.SQRT1_2);
+    gradient.addColorStop(0, shadeInks[0]);
+    gradient.addColorStop(Math.SQRT1_2, shadeInks[1]); // the middle of a side
+    gradient.addColorStop(1, shadeInks[2]);
+    for (const { x, y, width, height } of met) {
+      ct.save();
+      ct.translate(x, y);
+      ct.scale(width, height);
+      ct.fillStyle = gradient;
+      ct.fillRect(0, 0, 1, 1);
+      ct.restore();
+    }
+  }
+
+  if (shadeBorderWidth === 0) return;
+  // last, else the next rectangle's shading covers half of it
+  ct.beginPath();
+  for (const { x, y, width, height } of met) ct.rect(x, y, width, height);
+  ct.strokeStyle = shadeBorderInk;
+  ct.lineWidth = shadeBorderWidth;
+  ct.stroke();
 }
 
 /**
@@ -879,29 +954,17 @@ function getPlatePattern(): CanvasPattern {
 function createPlatePattern(): CanvasPattern {
   const { plate, rivet } = deckConfig;
   const side = Math.max(1, Math.round(plate.size * worldToCanvas));
-  /** Plates across the pattern: as many as one shading spans */
-  const span = plate.shadeInks === null ? 1 : plate.shadeSpan;
   const canvas = document.createElement("canvas");
-  canvas.width = side * span;
-  canvas.height = side * span;
+  canvas.width = side;
+  canvas.height = side;
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
 
-  if (plate.shadeInks !== null) {
-    // its lit middle a little towards the light, `+x, +y` on this canvas
-    const [cx, cy] = [canvas.width * 0.58, canvas.height * 0.58];
-    const shade = ctx.createRadialGradient(cx, cy, 0, cx, cy, canvas.width * 0.8);
-    shade.addColorStop(0, plate.shadeInks[0]);
-    shade.addColorStop(1, plate.shadeInks[1]);
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-
-  // the seams are `drawSeams`', straight onto the grid: only the shading and rivets are patterned
+  // the seams are `drawSeams`', and the shading `drawShades`': only the rivets are patterned
   if (rivet.shown === true) {
     const radius = rivet.radius * worldToCanvas;
     const inset = rivet.inset * worldToCanvas;
     /** One rivet per plate corner: inset from each plate's edges, along either axis */
-    const at = Array.from({ length: span }, (_, i) => [i * side + inset, (i + 1) * side - inset]).flat();
+    const at = [inset, side - inset];
     for (const x of at)
       for (const y of at) {
         ctx.fillStyle = rivet.ink;
