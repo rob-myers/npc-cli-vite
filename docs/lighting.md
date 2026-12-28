@@ -27,7 +27,7 @@ Three things light the World: the player's light, room lights, and each npc's ow
 **The table is created once** and never rebuilt, so materials reading it survive a map change. Only the occluder buffers are refilled, and nothing but the sweep reads those. Nor is it rebuilt on hmr (`reset: { playerLight: false }`), so a change to its shader needs a page reload.
 
 **Opting a material in** is one line: `m.colorNode = w.view.playerLight.applyLight(node)`, or `applyLightRgba` where the colour carries alpha.
-- Unlit fragments are tinted towards black.
+- Unlit fragments are tinted towards black, at most `maxUnlit` once the theme has scaled it, so their texture still shows. Only a veil goes further.
 - A `strength` of `0` is exactly identity, so wrapping is unconditional. It is `0` with no player, or on a WebGL fallback backend, which has no real compute.
 
 **A surface turned away takes less.**
