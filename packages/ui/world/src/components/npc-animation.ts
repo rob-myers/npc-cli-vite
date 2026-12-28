@@ -1140,7 +1140,8 @@ export class NpcAnimation {
     if (this.crawling === true) this.setCrawlPending(false); // up first, into a full crouch
     this.setDuck(clip === "duck");
     this.requestCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
-    if (clip !== "duck" && this.crawl.transition === null) this.setPose(clip); // rising, their crouch shows once up
+    if (this.npc.clips[clip].blendMode === THREE.AdditiveAnimationBlendMode) return; // e.g. `duck`
+    if (this.crawl.transition === null) this.setPose(clip); // rising, their crouch shows once up
   }
 
   /** Their pose shown at once, as a tick would, e.g. whilst paused: the clips, then any upper pose and turned head */
@@ -1384,8 +1385,8 @@ export class NpcAnimation {
     // after `next` plays: a bone no action holds is reset to rest, upright, until the mixer next runs.
     // the shared clips too, so one from a set since swapped never plays on, e.g. a walk mid-disguise
     for (const clip of new Set([...Object.values(clips), ...Object.values(this.w.npc.clips)])) {
-      // the duck is added over the pose, weighed by `tickLean`
-      if (clip === clips.duck || shown.some((key) => clips[key] === clip)) {
+      // added over the pose, weighed by `tickLean`
+      if (clip.blendMode === THREE.AdditiveAnimationBlendMode || shown.some((key) => clips[key] === clip)) {
         continue;
       }
       const hidden = this.mixer.existingAction(clip);

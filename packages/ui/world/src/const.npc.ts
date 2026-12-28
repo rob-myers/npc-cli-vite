@@ -510,6 +510,8 @@ export const fromAnimationClipKey = {
   sit_spring_up: true,
   sit_toilet: true,
   sit_toilet_upright: true,
+  squeeze_left: true,
+  squeeze_right: true,
   strafe_left: true,
   strafe_right: true,
   talk_left: true,
@@ -570,6 +572,7 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   pain_arm_right: "pain_arm_left",
   pain_leg_right: "pain_leg_left",
   pick_up_left: "pick_up",
+  squeeze_right: "squeeze_left",
 };
 
 /** A rest clip that breathes as its base: a fidget once a cycle, or a held idle such as `shower`. See `gen-clip-keys` */
@@ -1736,6 +1739,8 @@ export const fadeSecs: Record<
   sit_spring_up: { breathe: 0.1 },
   sit_toilet: {},
   sit_toilet_upright: {},
+  squeeze_left: {},
+  squeeze_right: {},
   strafe_left: {},
   strafe_right: {},
   talk_left: {},
