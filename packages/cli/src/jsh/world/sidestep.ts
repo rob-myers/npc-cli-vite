@@ -2,6 +2,7 @@
 
 import { type ThemeName, themeApi } from "@npc-cli/theme";
 import { lowerHead } from "@npc-cli/ui__world/actions";
+import { strafeSpeed } from "@npc-cli/ui__world/const.npc";
 import { listOf, warn } from "@npc-cli/util/legacy/generic";
 import { createElement } from "react";
 import { ansi } from "../../shell/const";
@@ -543,6 +544,7 @@ async function perform(
   const aimAt = faceWalker === true ? walker.point : faceFirst === true ? face : null;
   const aim = { at: aimAt ?? walker.point, rate: 1, untilRest: true };
   if (aimAt !== null && free === true) npc.anim.face.aim = aim;
+  if (npc.agent !== null && to !== null) npc.agent.speedScale = paceFor(npc, walker, to);
   try {
     for (const at of via === null ? [to] : [via, to]) {
       if (at === null) continue;
@@ -568,10 +570,21 @@ async function perform(
     emit(w, npc.key, walker.key, kind, false, `step cut short: ${message}`);
     // another move taking them over leaves `last`, so home is forgotten. Stuck, say, it is still their step
     if (message === "move again") return;
+  } finally {
+    if (npc.agent !== null) npc.agent.speedScale = 1;
   }
   s.ownIdle.set(npc.key, npc.last.idleTime);
   // where the step ended is theirs to go back from, unless `stay` has since forgotten it
   if (s.home.get(npc.key) === home) Object.assign(home, { last: npc.point, steps: home.steps + 1 });
+}
+
+/** How much quicker than a walk they step to `to`, there before a runner reaches them. `1` for a walker */
+function paceFor(npc: JshCli.Npc, walker: JshCli.Npc, to: Geom.VectJson) {
+  if (walker.anim.hurry === false) return 1; // `running` waits on the run clip
+  const gap = npc.distanceTo(walker.point) - npc.agentRadius - walker.agentRadius;
+  const secs = Math.max(gap, 0) / Math.max(walker.anim.speed, 0.1);
+  const pace = npc.distanceTo(to) / (secs * strafeSpeed.strafe_left);
+  return Math.min(Math.max(pace, 1), sidestepConfig.maxPace);
 }
 
 /**
@@ -1163,6 +1176,8 @@ const [autoExitSecs, doorwaySecs] = [3, 0.5];
 const sidestepConfig = {
   /** Game seconds before they react, at random between these. Kept short: a walker held up too long is stuck */
   reactSecs: [0.05, 0.15],
+  /** The most a step aside for a runner is quickened */
+  maxPace: 2,
   /** Where they go back to once the walker has gone, until its SkipNet pane says otherwise */
   back: "last" as SidestepBack,
   /** They go back once their walker is `clear` metres from the spot, or `idle` metres once stopped */
