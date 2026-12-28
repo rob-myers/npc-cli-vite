@@ -1954,6 +1954,9 @@ export const strafeEaseSecs = 0.25;
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
 
+/** A lean from someone beside them (`squeeze_left`, additive): seconds to ease, and metres from their agent's edge to the other's middle */
+export const squeezeConfig = { fadeSecs: 0.25, within: 0.4 };
+
 /**
  * Off a seat: seconds a spring fades in, the most metres it goes, and radians a spring off turns at most.
  * Shot sat, pushed back past `frontCos` they stay sat instead — see `npc-spring-up`

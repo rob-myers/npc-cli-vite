@@ -356,7 +356,7 @@ export class NpcAnimation {
   headTilt = 0;
   /** Whether it tipped back last tick: one more tick at none puts it back */
   headTilted = false;
-  /** Leans added over any pose: a stoop under a lintel, a leaning skin drawn up — see `tickLean` */
+  /** Leans added over any pose: a stoop under a lintel, a leaning skin drawn up, a lean from someone beside them — see `tickLean` */
   lean = newLean();
   /** Whilst they speak: seconds left, seconds in, how far the head's motion is eased in, and whether `talk_left` is ours */
   talking = { secs: 0, t: 0, weight: 0, gesture: false };

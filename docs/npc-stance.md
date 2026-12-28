@@ -1,6 +1,7 @@
 # Npc stance
 
-After a gait, an npc's feet stay roughly where they stopped. The ONLY doc for it.
+After a gait, an npc's feet stay roughly where they stopped. The ONLY doc for it, and for
+[the lean away from someone beside them](#leaning-from-someone).
 
 | file | what |
 | --- | --- |
@@ -95,3 +96,13 @@ up to about 9cm.
 About 2 microseconds per npc per frame whilst a stance is held, measured on one npc in a tight
 loop. An npc with no stance to hold pays one boolean check. Nothing is allocated per frame, and no
 world matrices are updated.
+
+## Leaning from someone
+
+Someone stood close on one side has them lean and turn away, the near arm drawn in and the head level
+(`tickBeside` in `npc-lean.ts`, `squeezeConfig`). Both npcs do it, over any idle or gait.
+
+- The clip is `squeeze_left`, someone on their left, held at its last frame and added as `duck` is
+  (`docs/blockbench.md`). `squeeze_right` is its mirror, made at load.
+- Who is near is the crowd's own list, `agent.neis`, so nothing is searched for.
+- A gun held up moves in with the torso. Aiming, crouched, in an attack or between two, they don't lean.
