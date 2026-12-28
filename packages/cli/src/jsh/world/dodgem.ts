@@ -6,6 +6,7 @@ import { DodgemDebug } from "./dodgem-debug";
 import { powerOption } from "./power";
 import { dodgemRules, tracked } from "./pred";
 import { addProtocol, removeProtocol } from "./protocols";
+import { settingError } from "./settings";
 import { liveFn } from "./shared.service";
 
 /**
@@ -26,6 +27,12 @@ export async function* dodgem(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
   powerOption(ct, "dodgem", "enable dodging", dodgem, () => w.e.keyedTick.has(dodgemKey));
   const opts = api.jsArg(args) as Record<string, unknown>;
+  const unknown = Object.entries(opts).find(([key]) => dodgemWords.includes(key) === false);
+  if (unknown !== undefined) {
+    const [key, value] = unknown;
+    const takes = { "heed enable": "<npcKeys>", "heed disable": "<npcKeys>" };
+    throw settingError({ key, value, commands: ["on", "off", "list", "heed reset"], takes });
+  }
   if (opts.off === true) return off(w);
   if (opts.list === true) return yield* listed(w);
   if (opts.heed === true) {
@@ -304,6 +311,8 @@ function isAhead(npc: JshCli.Npc, other: JshCli.Npc, to: Geom.VectJson) {
 }
 
 const dodgemKey = "dodgem";
+/** All it may be given */
+const dodgemWords = ["on", "off", "list", "heed", "enable", "disable", "reset"];
 
 /** Metres before a toilet its sensor spans, and to either side */
 const frontSensorBox = { from: 0.2, to: 1, side: 0.5 };

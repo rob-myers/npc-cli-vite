@@ -3,13 +3,13 @@ import { ExhaustiveError } from "@npc-cli/util";
 import { jsStringify, last, parseJsArg, pause, safeJsonParse } from "@npc-cli/util/legacy/generic";
 import braces from "braces";
 import { cmdService, preProcessWrite } from "./command";
-import { ansi, bracesOpts, ProcessTag, toProcessStatus } from "./const";
+import { bracesOpts, ProcessTag, toProcessStatus } from "./const";
+import { formatError } from "./error-message";
 import { isTtyAt, redirectNode } from "./io";
 import { cloneParsed, type NamedFunction } from "./parse";
 import { sessionApi } from "./session";
 import { ttyError } from "./shell";
 import {
-  formatMessage,
   handleProcessError,
   interpretEscapeSequences,
   killError,
@@ -74,8 +74,7 @@ export class JShSemantics {
       ttyError(`${node.meta.sessionKey}: pid ${node.meta.pid}: killed`, message);
     } else if (device !== undefined) {
       // Non-blocking write to stderr
-      const lines = message.split(/\r?\n/);
-      device.writeData(`${lines.map((line) => formatMessage(line, "error")).join("\n")}${ansi.Reset}`);
+      device.writeData(formatError(message));
     } else {
       ttyError(`${node.meta.sessionKey}: pid ${node.meta.pid}: stderr does not exist`, message);
     }
@@ -161,7 +160,7 @@ export class JShSemantics {
     error.message = `${stack.join(": ")}: ${error.message || e}`;
 
     if (directlyRunningRun) {
-      error.message += `\n${formatMessage(`usage: run '({ api:{read} }) { yield "foo"; yield await read(); }'`, "error")}`;
+      error.message += `\nusage: \`run '({ api:{read} }) { yield "foo"; yield await read(); }'\``;
     }
 
     return error;
