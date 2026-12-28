@@ -28,7 +28,6 @@ import { alwaysShownSlot, neverShownSlot, slotOf } from "../service/room-slots";
 import * as persisted from "../service/storage";
 import { besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
-import { doableSidesOf, isBeside, nearestStand, stopBeside, turnForDoable } from "./doable-sides";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
 import type { Npc } from "./npc";
@@ -46,6 +45,7 @@ import * as npcShove from "./npc-shove";
 import { shotOffSeat } from "./npc-spring-up";
 import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
+import { moveOntoDoable } from "./onto-doable";
 import type { State as WorldState } from "./World";
 
 export default function useWorldEvents(w: UseStateRef<WorldState>) {
@@ -407,7 +407,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
 
           // doable overrides navigable
           if (doResult.type !== "none") {
-            return await state.moveOntoDoable(npc, dst, doResult, fades, opts); // pending till on it
+            return await moveOntoDoable(w, npc, dst, doResult, fades, opts); // pending till on it
           }
           if (result.success === false) {
             throw Error("not navigable");
@@ -452,73 +452,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         }
         w.npc.postCrowdTickEvents.push({ key: "stopped-moving", npcKey: npc.key });
         throw e;
-      },
-      async moveOntoDoable(npc, dst, doResult, fades, { fast, strafe }) {
-        /** An interrupted walk ends here. Left on, a strafe let go would show its gait over the pose */
-        npc.anim.moving = false;
-        if (doResult.type === "use-current") return void (await w.npc.spawn({ npcKey: npc.key, at: dst })); // respawn
-
-        /** From the floor, they turn as they will face on it, before a short step or a fade. Never off another doable, nor walked up */
-        let turns = npc.agentId !== null && w.npc.npcToDoable[npc.key] == null;
-        const { dist } = w.npc.config;
-        const grKey = helper.maybeGmRoomId(doResult.meta)?.grKey;
-        const inRoom = grKey !== undefined && w.npc.npcToRoom.get(npc.key)?.grKey === grKey;
-        const room = inRoom ? w.gmRoomGraph.getNode(grKey) : null;
-        /** Doable to a nearby doable in a room with `maxWalkers`: a hop, never a step onto its floor */
-        const across =
-          w.npc.npcToDoable[npc.key] != null &&
-          room?.type === "room" &&
-          room.maxWalkers !== null &&
-          npc.distanceTo(dst) <= dist.doableLook;
-        /** No room on its floor for them: inside, they stay put. Outside, from a door they may pass */
-        const full = grKey !== undefined && !fades && !across && state.admitWalker(grKey, npc.key) === false;
-        // a fade from its doorway reaches only the doables near it
-        const doorway = full && !inRoom ? state.closestExitFrom(grKey, npc, dst) : null;
-        /** Too far in from its door: they walk up to it, then refuse */
-        const refused = full && doorway === null;
-        const sides = fades || across || full ? null : doableSidesOf(w, doResult.meta);
-        const beside =
-          fades || across || full
-            ? null
-            : sides !== null
-              ? nearestStand(w, npc, sides, grKey)
-              : // nowhere beside it: from outside its room's door, rather than from wherever they are
-                inRoom || grKey === undefined
-                ? null
-                : state.closestExitFrom(grKey, npc);
-        /** Up to it first, by the side they reach first, else to its room's doorway */
-        const via = doorway ?? (refused && !inRoom ? state.closestExitFrom(grKey, npc) : beside);
-        if (via !== null) {
-          if (w.npc.npcToDoable[npc.key] != null) await state.stepOff(npc, via); // off their own first, so they walk
-          if (npc.last.dst !== dst) return;
-          // already there, e.g. stepped off a chair beside the next: a walk that short never arrives
-          if (npc.distanceTo(via) > dist.arrive && (sides === null || isBeside(w, npc, sides, grKey) === false)) {
-            /** Too short to walk facing their way: they strafe right onto it */
-            const short = npcWalk.isShuffle(w, npc, via);
-            const gait = short ? { strafe: true, exact: true } : { strafe };
-            if (turns && short && (await turnForDoable(w, npc, dst, doResult.meta)) === false) return;
-            turns = false; // done, or walking up
-            const walk = state.move({ npcKey: npc.key, to: via, fast, ...gait, src: "moveOntoDoable" });
-            npc.last.dst = dst; // set by the walk: a pause resumes this move
-            const unwatch = sides === null || short ? null : stopBeside(w, npc, sides, dst, grKey);
-            try {
-              await walk;
-            } finally {
-              unwatch?.();
-            }
-            if (npc.last.dst !== dst) return;
-          }
-        }
-        if (refused) throw state.roomFull(npc);
-        if (turns && (await turnForDoable(w, npc, dst, doResult.meta)) === false) return;
-        w.events.next({ key: "npc-pre-do", npcKey: npc.key });
-
-        if (w.npc.npcToDoable[npc.key] == null) {
-          // interrupted mid-move, they would slide or walk on the spot through the fade
-          w.npc.clearMomentum(npc);
-          npc.anim.startIdle({ force: true });
-        }
-        await npc.fadeSpawn({ at: dst });
       },
       async moveOrThrow(opts) {
         const npc = w.npc.get(opts.npcKey);
@@ -2443,14 +2376,6 @@ export type State = {
   frontOf(decorKey: undefined | null | string): null | Geom.VectJson;
   /** A move's error: ends it, as idle and `stopped-moving`, and rethrows. A new move owns them, so is swallowed */
   moveFailed(npc: Npc, e: unknown): void;
-  /** Onto the doable `dst`: faded on, unless `fades` walking up beside it first. Stops if another move takes over */
-  moveOntoDoable(
-    npc: Npc,
-    dst: Meta<Geom.VectJson>,
-    doResult: ReturnType<WorldState["npc"]["findFreeDoMeta"]>,
-    fades: boolean,
-    opts: JshCli.MoveOpts,
-  ): Promise<void>;
   /** As `move`, but throws `move again` if another move takes them over, which `move` ends quietly */
   moveOrThrow(opts: JshCli.MoveOpts): Promise<void>;
   /** Whether a move begun since the one `moveId` names has taken them over */

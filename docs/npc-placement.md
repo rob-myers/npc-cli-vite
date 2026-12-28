@@ -27,7 +27,7 @@ Where the World puts an npc: on spawning, onto and off doables, apart from one a
 - A doable taken whilst they walked up to it, e.g. sat on by someone quicker, is refused before the fade starts (`fadeSpawn`), as `spawn` would refuse it: "occupied".
 - A move during a fade onto or off one waits for it to end (`npc.fading`), then the newest move alone goes on. Cut off, each step of a held WASD key would start the fade again.
 - A move onto a doable with nowhere beside it fades on from outside its room's door, not from wherever they are.
-- Already beside the doable, e.g. just stepped off the chair next to it, they skip the walk up and fade on (`moveOntoDoable`). A walk that short would never arrive.
+- Already beside the doable, e.g. just stepped off the chair next to it, they skip the walk up and fade on (`moveOntoDoable`, in `components/onto-doable.ts`). A walk that short would never arrive.
 - An edit that takes a doer's decor puts them back on a free doable within `reseatMetres` (0.25m), i.e. the one nudged. Else they stand up where they are (`w.e.standUpStrandedDoers`).
 
 ## Pinning and overlap
