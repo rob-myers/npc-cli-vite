@@ -191,7 +191,7 @@ export default function PickMenu() {
         const menuKey = menuKeyOf(target);
         const entry = state.menus.get(menuKey) ?? newEntry(menuKey, target);
         if (state.docked === false) state.menus.delete(menuKey); // to the front. A tab keeps its place
-        // opened again, placed afresh: an npc's beside their label, else its Cancel under the press
+        // opened again, placed afresh: an npc's beside their label, else its label under the press
         state.menus.set(menuKey, unpin(entry, pressed !== undefined && !("npcKey" in target)));
         entry.picked = pressed === undefined ? null : state.pickedOf(target, pressed);
         entry.version++;
@@ -233,7 +233,7 @@ export default function PickMenu() {
             // the same share of it, e.g. its middle, however it has resized since
             [mx, my] = [meet.x - dragged.pin.x * width, meet.y - dragged.pin.y * height];
           } else {
-            // Cancel under the press that opened it, else beside its anchor. Kept in view
+            // its label under the press that opened it, else beside its anchor. Kept in view
             entry.offset ??= entry.atPointer
               ? offsetUnder(down, at, canvas, box)
               : { x: pickMenuConfig.offPx + cx, y: 0 };
@@ -413,24 +413,12 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
   const state = w.pickMenu;
   const { target, menuKey } = entry;
   const touch = () => state.touch(menuKey);
-  /** An npc's Cancel goes last and their label keeps still. Others' Cancel goes first, under the press */
   const npcMenu = "npcKey" in target;
   const pinned = entry.dragged !== null;
-  const pivot = (el: HTMLElement | null) => void (entry.pivotEl = el);
   const endDrag = (e: React.PointerEvent) => {
     if (entry.drag?.pointerId === e.pointerId) entry.drag = null;
   };
   const grKey = npcMenu ? w.npc.npcToRoom.get(target.npcKey)?.grKey : undefined;
-  const close = (
-    <TipButton
-      tip="close"
-      ref={npcMenu ? undefined : pivot}
-      className={cancelClass}
-      onClick={() => state.close(menuKey)}
-    >
-      ✕
-    </TipButton>
-  );
 
   return (
     <>
@@ -489,10 +477,9 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
         }}
       >
         <div className="flex items-center gap-1 self-stretch">
-          {!npcMenu && close}
           <Tip content={"decorKey" in target ? target.decorKey : grKey && `room ${grKey}`} side="right">
             <span className="flex min-w-0">
-              <ScrollLabel ref={npcMenu ? pivot : undefined} text={labelOf(target)} />
+              <ScrollLabel ref={(el) => void (entry.pivotEl = el)} text={labelOf(target)} />
             </span>
           </Tip>
           <span className="flex-1" />
@@ -513,7 +500,9 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
           <TipButton tip="dock under the toasts" className={actionClass} onClick={() => state.setDocked(true)}>
             <SidebarSimpleIcon className="size-3" />
           </TipButton>
-          {npcMenu && close}
+          <TipButton tip="close" className={cancelClass} onClick={() => state.close(menuKey)}>
+            ✕
+          </TipButton>
         </div>
         {/* eased shut by its height, so its placement follows each frame */}
         <Fold open={collapsed === false} className="flex flex-col items-start gap-1 pt-1">
@@ -585,7 +574,7 @@ const newEntry = (menuKey: string, target: PickMenuTarget): Entry => ({
   wantsFocus: false,
 });
 
-/** Undoes any drag, so it is placed afresh. `atPointer`: its Cancel goes under the last press */
+/** Undoes any drag, so it is placed afresh. `atPointer`: its label goes under the last press */
 const unpin = (entry: Entry, atPointer: boolean) => Object.assign(entry, { atPointer, offset: null, dragged: null });
 
 /** The point of `rect` nearest `p`: `p` itself if inside */
@@ -670,11 +659,11 @@ export type Entry = {
   target: PickMenuTarget;
   /** Where it was pressed to open it, in the world: `null` on an npc, whose menu hangs from their label */
   picked: null | { local: THREE.Vector3 };
-  /** Opened by a press: its Cancel goes under it */
+  /** Opened by a press: its label goes under it */
   atPointer: boolean;
   /** Bumped by `touch`: it renders again only then */
   version: number;
-  /** Pixels from its anchor its Cancel is, fixed on its first frame. Until dragged */
+  /** Pixels from its anchor its label is, fixed on its first frame. Until dragged */
   offset: null | Geom.VectJson;
   /**
    * Pixels from its anchor to where its lines meet it, once dragged. Turning the World keeps them.
@@ -689,7 +678,7 @@ export type Entry = {
   /** The finger dragging it, where it began, and its box then */
   drag: null | { pointerId: number; x: number; y: number; rect: Geom.RectJson };
   el: null | HTMLDivElement;
-  /** What keeps still as it resizes: its Cancel, else an npc's label */
+  /** What keeps still as it resizes: its label */
   pivotEl: null | HTMLElement;
   /** Its origin's marks: a dot on its anchor, and the lines to it */
   originEl: null | HTMLDivElement;
@@ -752,7 +741,7 @@ export type State = {
   /** A finger down over the World. Joining another, any on a menu go to the camera, so they pinch */
   onTouchDown(e: PointerEvent): void;
   onTouchUp(e: PointerEvent): void;
-  /** Opens `target`'s menu, or brings it to the front placed afresh. `pressed`: its Cancel under the press, bar an npc's */
+  /** Opens `target`'s menu, or brings it to the front placed afresh. `pressed`: its label under the press, bar an npc's */
   open(target: PickMenuTarget, pressed?: Pressed): void;
   /** Each frame: pins each menu beside its anchor, faded with its room */
   place(): void;
