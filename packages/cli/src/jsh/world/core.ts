@@ -741,10 +741,10 @@ async function takeOnPress(w: JshCli.WorldState, npcKey: string, decorKey: strin
   if (why === "nowhere to reach it from") w.n[npcKey]?.anim.shakeHead(); // e.g. far up a bed
 }
 
-/** Whether they touch the collider of a gun on the floor. One on a table has none, so within their reach */
+/** Whether a gun is within their reach, or they touch its collider on the floor, e.g. the end of a long one */
 function isBesideGun(w: JshCli.WorldState, npcKey: string, decorKey: string) {
   const npc = w.npc.get(npcKey);
-  if (w.decor.itemBodies.has(decorKey)) return npc.anim.overBody.items.has(decorKey);
+  if (npc.anim.overBody.items.has(decorKey)) return true;
   const { bounds, meta } = w.decor.byKey[decorKey];
   return npc.distanceTo(bounds.center) <= takeReach(w, npcKey, meta.y ?? 0) + takeSlack;
 }

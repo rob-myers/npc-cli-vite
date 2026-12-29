@@ -1,7 +1,6 @@
 import { Select } from "@base-ui/react/select";
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { type ComponentProps, memo, type ReactNode, type SyntheticEvent, useRef, useState } from "react";
-import { isTouchDevice } from "../legacy/dom";
+import { type ComponentProps, memo, type ReactNode, type SyntheticEvent, useCallback, useRef, useState } from "react";
 import { cn } from "../service/tailwind-cn";
 import { Tip } from "./Tip";
 
@@ -15,13 +14,11 @@ export function Picker<T extends string>(props: {
   chevronOnly?: boolean;
   /** The trigger shows this alone, in place of the label and chevron, e.g. an icon */
   shown?(value: T): ReactNode;
-  /** Something to do with an option besides choosing it, closing the popup: a button after it, on touch a long press */
-  optionAction?: OptionAction<T>;
-  /** An icon before an option, not a button */
+  /** An icon before an option */
   optionIcon?(value: T): ReactNode;
   /** Above the options, kept in view as they scroll, e.g. filters. Its presses choose nothing */
   header?: ReactNode;
-  /** Whether it stays open though `details` would close it, e.g. as one is chosen, so several may be tried */
+  /** Whether it stays open though `details` would close it, e.g. as one is chosen, so several may be tried. One held closes it */
   staysOpen?(details: PickerCloseDetails): boolean;
   /** Where the popup is mounted, found as it opens. The page's body by default */
   container?(): HTMLElement | null;
@@ -38,6 +35,13 @@ export function Picker<T extends string>(props: {
   const options = props.options.map((o) => (typeof o === "string" ? { value: o, label: o } : o));
   const label = options.find((o) => o.value === props.value)?.label ?? props.value;
   const [open, setOpen] = useState(false);
+  const latest = useRef(props);
+  latest.current = props;
+  /** An option held: chosen, then closed whatever `staysOpen` says */
+  const onHold = useCallback((value: T) => {
+    latest.current.onChange(value);
+    setOpen(false);
+  }, []);
   return (
     <Select.Root
       open={open}
@@ -97,9 +101,8 @@ export function Picker<T extends string>(props: {
                 value={value}
                 label={label}
                 chosen={value === props.value}
-                action={props.optionAction}
                 icon={props.optionIcon}
-                setOpen={setOpen}
+                onHold={props.staysOpen && onHold}
               />
             ))}
           </Select.Popup>
@@ -113,36 +116,30 @@ type OptionProps<T extends string> = {
   value: T;
   label: string;
   chosen: boolean;
-  action?: OptionAction<T>;
   icon?(value: T): ReactNode;
-  setOpen(open: boolean): void;
+  onHold?(value: T): void;
 };
 
 /** An option, rendered again only if it changes: a list may be long, and open as its picker changes */
-const Option = memo(function Option<T extends string>({ value, label, chosen, action, icon, setOpen }: OptionProps<T>) {
-  /** On touch, a long press does `action`: its timer, else "fired", so the lift ending it chooses nothing */
+const Option = memo(function Option<T extends string>({ value, label, chosen, icon, onHold }: OptionProps<T>) {
+  /** The timer of a long press, else "fired", so the lift ending it chooses nothing */
   const press = useRef<number | "fired">(0);
   const endPress = () => press.current !== "fired" && window.clearTimeout(press.current);
-  const act = () => {
-    setOpen(false);
-    action?.onAction(value);
+  const pressProps = onHold && {
+    onPointerDown: () => {
+      press.current = window.setTimeout(() => {
+        press.current = "fired";
+        navigator.vibrate?.(10);
+        onHold(value);
+      }, longPressMs);
+    },
+    onPointerUp: endPress,
+    onPointerCancel: endPress, // e.g. the list scrolled
+    onPointerLeave: endPress,
+    onClick: (e: { preventBaseUIHandler(): void }) => {
+      if (press.current === "fired") (press.current = 0), e.preventBaseUIHandler();
+    },
   };
-  const pressProps = touchDevice &&
-    action && {
-      onPointerDown: () => {
-        press.current = window.setTimeout(() => {
-          press.current = "fired";
-          navigator.vibrate?.(10);
-          act();
-        }, longPressMs);
-      },
-      onPointerUp: endPress,
-      onPointerCancel: endPress, // e.g. the list scrolled
-      onPointerLeave: endPress,
-      onClick: (e: { preventBaseUIHandler(): void }) => {
-        if (press.current === "fired") (press.current = 0), e.preventBaseUIHandler();
-      },
-    };
   return (
     <Select.Item
       value={value}
@@ -153,38 +150,15 @@ const Option = memo(function Option<T extends string>({ value, label, chosen, ac
       {...pressProps}
     >
       {icon?.(value)}
-      <Select.ItemText className={cn("min-w-0 wrap-anywhere", action && !touchDevice && "mr-3")}>
-        {label}
-      </Select.ItemText>
-      {action && !touchDevice && (
-        // its own presses never reach the option, so it is not chosen
-        <Tip content={action.title}>
-          <button
-            type="button"
-            className="-my-0.5 -mr-1.5 ml-auto p-0.5 rounded cursor-pointer opacity-60 hover:opacity-100 hover:bg-black/20"
-            onPointerDown={stopPropagation}
-            onPointerUp={stopPropagation}
-            onMouseUp={stopPropagation}
-            onClick={(e) => {
-              e.stopPropagation();
-              act();
-            }}
-          >
-            {action.icon(value)}
-          </button>
-        </Tip>
-      )}
+      <Select.ItemText className="min-w-0 wrap-anywhere">{label}</Select.ItemText>
     </Select.Item>
   );
 }) as <T extends string>(props: OptionProps<T>) => ReactNode;
-
-type OptionAction<T extends string> = { title: string; icon(value: T): ReactNode; onAction(value: T): void };
 
 /** Why it would close, and the event behind it */
 export type PickerCloseDetails = Select.Root.ChangeEventDetails;
 
 const stopPropagation = (e: SyntheticEvent) => e.stopPropagation();
 
-const touchDevice = isTouchDevice();
-/** How long an option is pressed, on touch, to do its `optionAction` */
+/** How long an option is pressed for its long press */
 const longPressMs = 500;

@@ -2,6 +2,8 @@ import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { cn, Tip, tw } from "@npc-cli/util";
 import {
   CaretDownIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
   FireIcon,
   HeartIcon,
   NavigationArrowIcon,
@@ -254,7 +256,7 @@ function NpcPickers({ menuKey, npc, touch }: { menuKey: string; npc: Npc; touch(
   return (
     <>
       {/* one row: their pose and props */}
-      <div className="flex max-w-[min(14rem,100%)] items-center gap-1">
+      <div className="flex max-w-(--menu-w) items-center gap-1">
         <MenuPicker
           menuKey={menuKey}
           value={npc.anim.pose}
@@ -270,7 +272,7 @@ function NpcPickers({ menuKey, npc, touch }: { menuKey: string; npc: Npc; touch(
         <BadgeMenu menuKey={menuKey} label="prop" className="shrink-0" badges={badges} touch={touch} />
       </div>
       {/* one row: their skin, how low they are, and their guns */}
-      <div className="flex max-w-[min(14rem,100%)] items-center gap-1">
+      <div className="flex max-w-(--menu-w) items-center gap-1">
         <MenuPicker
           menuKey={menuKey}
           value={npc.skinKey ?? ""}
@@ -435,19 +437,34 @@ function useHeld(touch: () => void) {
 /** Static decor shows what it is. Runtime decor may also be shown or hidden, or deleted */
 function DecorRows({ decorKey }: { decorKey: string }) {
   const w = useContext(WorldContext);
+  const [pageId, setPageId] = useState(0);
   const d = w.decor.byKey[decorKey];
   if (d === undefined) return null;
   const def = w.decor.runtime.defByKey[decorKey];
   const { img, grKey } = d.meta;
-  const meta = Object.entries({ type: d.type, ...(typeof img === "string" && { img }), ...d.meta }).filter(
-    ([k]) => hiddenMeta.has(k) === false,
+  const pages = toPages(
+    Object.entries({ type: d.type, ...(typeof img === "string" && { img }), ...d.meta })
+      .filter(([k]) => hiddenMeta.has(k) === false)
+      .map(([k, v]) => ({ k, text: typeof v === "string" ? v : JSON.stringify(v) })),
   );
+  const at = Math.min(pageId, pages.length - 1); // its meta may shrink
 
   return (
     <>
       {/* one row that never wraps: its room, and what to do to it */}
       <div className="flex items-center gap-1 self-stretch">
         <span className="min-w-0 flex-1 truncate px-1 text-white/50">{String(grKey ?? "no room")}</span>
+        {pages.length > 1 && (
+          <div className="flex shrink-0 items-center text-white/50">
+            <TipButton tip="previous page" className={toolClass} onClick={() => setPageId((at || pages.length) - 1)}>
+              <CaretLeftIcon className="size-3.5" weight="bold" />
+            </TipButton>
+            {at + 1}/{pages.length}
+            <TipButton tip="next page" className={toolClass} onClick={() => setPageId((at + 1) % pages.length)}>
+              <CaretRightIcon className="size-3.5" weight="bold" />
+            </TipButton>
+          </div>
+        )}
         {def !== undefined && def.type !== "quad" && (
           <Toggle
             on={def.meta?.shown === true}
@@ -459,28 +476,19 @@ function DecorRows({ decorKey }: { decorKey: string }) {
         <CopyButton label="copy decorKey" text={decorKey} />
         {def !== undefined && <DeleteButton onDelete={() => w.decor.remove(decorKey)} />}
       </div>
-      {/* its meta, two to a row unless long. A press copies the value */}
-      <div
-        data-scroll-y
-        className="grid max-h-27 w-62 max-w-full grid-flow-dense grid-cols-2 gap-px overflow-y-auto overscroll-contain rounded border border-white/15 bg-white/10 [scrollbar-width:thin]"
-      >
-        {meta.map(([k, v]) => {
-          const text = typeof v === "string" ? v : JSON.stringify(v);
-          return (
-            <CopyButton
-              key={k}
-              label={`copy ${k}`}
-              text={text}
-              className={cn(
-                "gap-2 rounded-none bg-black/80 px-1.5",
-                k.length + text.length > pairChars && "col-span-2",
-              )}
-            >
-              <span className="shrink-0">{k}</span>
-              <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-right text-white/90">{text}</span>
-            </CopyButton>
-          );
-        })}
+      {/* a page of its meta, as many to a row as fit, bar the long. A press copies the value */}
+      <div className="grid w-(--menu-w) max-w-full grid-flow-dense grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-px overflow-hidden rounded border border-white/15 bg-white/10">
+        {pages[at].map(({ k, text }) => (
+          <CopyButton
+            key={k}
+            label={`copy ${k}`}
+            text={text}
+            className={cn("gap-2 rounded-none bg-black/80 px-1.5", isLong(k, text) && "col-span-full")}
+          >
+            <span className="shrink-0">{k}</span>
+            <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-right text-white/90">{text}</span>
+          </CopyButton>
+        ))}
       </div>
     </>
   );
@@ -502,7 +510,7 @@ function DoorRows({ gdKey, touch }: { gdKey: Geomorph.GmDoorKey; touch(): void }
   ];
 
   return (
-    <div className="flex w-62 max-w-full flex-wrap items-center gap-1">
+    <div className="flex w-(--menu-w) max-w-full flex-wrap items-center gap-1">
       {door.sealed === true && <span className="px-1 text-white/50">sealed</span>}
       {rows.map(([text, on, fn]) => (
         <Toggle key={text} className="grow text-center" on={on} disabled={door.sealed} onClick={() => (fn(), touch())}>
@@ -569,6 +577,26 @@ export function DeleteButton({ label = "delete", onDelete }: { label?: string; o
 
 /** The most characters of a name and value which share a row with another */
 const pairChars = 11;
+const isLong = (k: string, text: string) => k.length + text.length > pairChars;
+
+/** How much meta a page holds: four rows of two, a long one counting as two */
+const pageSize = 8;
+
+/** Splits meta into pages, at least one */
+function toPages(meta: { k: string; text: string }[]) {
+  const pages: (typeof meta)[] = [[]];
+  let used = 0;
+  for (const item of meta) {
+    const size = isLong(item.k, item.text) ? 2 : 1;
+    if (used + size > pageSize) {
+      pages.push([]);
+      used = 0;
+    }
+    pages[pages.length - 1].push(item);
+    used += size;
+  }
+  return pages;
+}
 
 /** Meta shown elsewhere, or only of use within */
 const hiddenMeta = new Set([

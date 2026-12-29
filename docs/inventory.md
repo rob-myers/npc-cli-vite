@@ -235,9 +235,9 @@ Holding, raising and aiming it, crouching, what draws it in, and shooting are in
 
 `inventory` decides what a short press does. It is in the default profile, and `inventory off` stops it.
 
-- **On a gun**, the player takes it only if beside it, else the bar says "too far away". On the floor, they must touch
-  its collider (`npc.anim.overBody.items`), which reaches `corpseConfig.itemMargin` past it. On a table it has none, so
-  it must be within `inventoryConfig.reach`. jsh `take item:smg-1 kate` still walks up to one.
+- **On a gun**, the player takes it only if beside it, else the bar says "too far away". Beside is within
+  `inventoryConfig.reach` (plus `takeSlack`) of its middle, or on the floor touching its collider
+  (`npc.anim.overBody.items`), e.g. the end of a long one. jsh `take item:smg-1 kate` still walks up to one.
 - **On any other item**, the player walks up to it, stopping `standOff` short, or as near as the navmesh allows, e.g.
   beside its table. They take it if then within `inventoryConfig.reach`: tight for one on the floor, looser for one
   whose top (`y3d`) is higher. Sat or lain in reach, they take it from there. A newer press abandons it.

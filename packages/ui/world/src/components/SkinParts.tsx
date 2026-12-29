@@ -62,7 +62,7 @@ export default function SkinParts({
   };
 
   return (
-    <div className="pointer-events-auto flex w-60 max-w-full flex-col gap-1 border-t border-white/20 pt-1">
+    <div className="pointer-events-auto flex w-(--menu-w) max-w-full flex-col gap-1 border-t border-white/20 pt-1">
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -142,7 +142,7 @@ export default function SkinParts({
           </div>
         </div>
         {/* its height eases between views. Every part is kept, so those outside one fade */}
-        <div className="shrink-0 overflow-x-auto [scrollbar-width:none]">
+        <div data-scroll-x className="shrink-0 overflow-x-auto [scrollbar-width:none]">
           <div
             className="relative overflow-hidden transition-[height] duration-300 ease-out"
             style={{ width: frame.width, height: view.height }}

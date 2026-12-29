@@ -6,7 +6,7 @@ import { doorHeight } from "../const.env";
 import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScreen } from "../service/overlay";
 import { labelOf } from "../service/pick-menu";
 import { slotOf } from "../service/room-slots";
-import { getWorldStore } from "../service/storage";
+import { getWorldMapStore, getWorldStore, type WorldSettings } from "../service/storage";
 import Fold from "./Fold";
 import PickDock from "./PickDock";
 import PickMenuRows, { TipButton } from "./PickMenuRows";
@@ -25,12 +25,15 @@ export default function PickMenu() {
       active: null,
       boxes: new OverlayBounds(() => w.r3f?.invalidate()),
       docked: getWorldStore(w.key).read().contextMenuDocked,
+      dockSize: getWorldStore(w.key).read().contextMenuSize,
+      dockX: getWorldStore(w.key).read().contextMenuX,
       dockY: getWorldStore(w.key).read().contextMenuY,
       el: null,
       folded: false,
       menus: new Map(),
       observer: new ResizeObserver((items) => state.onResize(items)),
       pickers: false,
+      restored: false,
       touches: new Set(),
       waiting: new Map(),
 
@@ -59,6 +62,7 @@ export default function PickMenu() {
       choose(menuKey) {
         state.folded = state.getActive()?.menuKey === menuKey && state.folded === false;
         state.active = menuKey;
+        state.persist();
         state.update();
       },
       close(...menuKeys) {
@@ -70,6 +74,7 @@ export default function PickMenu() {
           state.menus.delete(menuKey);
         }
         if (focused === true) w.view.focus(); // else keys miss the World
+        state.persist();
         state.update();
       },
       closeAll() {
@@ -99,11 +104,14 @@ export default function PickMenu() {
       dragFrom(entry, e) {
         if (entry.rect === null) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        entry.drag = { x: e.clientX, y: e.clientY, rect: { ...entry.rect } };
+        entry.drag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, rect: { ...entry.rect } };
       },
       dragTo(entry, e) {
-        if (entry.drag === null || entry.at === null) return;
+        if (entry.drag === null || entry.at === null || entry.drag.pointerId !== e.pointerId) return;
         const { drag } = entry;
+        // under way, it is no longer the camera's should another finger join
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > pickMenuConfig.keepPx)
+          state.waiting.delete(e.pointerId);
         const rect = { ...drag.rect, x: drag.rect.x + e.clientX - drag.x, y: drag.rect.y + e.clientY - drag.y };
         const meet = nearestOnRect(entry.at, rect);
         const [dx, dy] = [meet.x - entry.at.x, meet.y - entry.at.y];
@@ -190,6 +198,7 @@ export default function PickMenu() {
         entry.wantsFocus = w.touchDevice === false && state.docked === false;
         state.active = menuKey;
         state.folded = false;
+        state.persist();
         state.update();
         w.r3f?.invalidate();
       },
@@ -251,6 +260,14 @@ export default function PickMenu() {
         setStyle(v, "transform", `translate(${px(to.x)},${px(Math.min(at.y, to.y))})`);
         setStyle(v, "height", px(Math.abs(to.y - at.y)));
       },
+      persist() {
+        if (state.restored === false || w.client === true) return; // else it saves over what is yet to be restored
+        const targets = state.docked ? [...state.menus.values()].map(({ target }) => target) : [];
+        const { folded } = state;
+        getWorldMapStore(w.key, w.mapKey).patch({
+          menus: targets.length === 0 ? null : { targets, folded, active: state.getActive()?.menuKey ?? null },
+        });
+      },
       pickedOf(target, { point }) {
         // an npc's menu hangs from their label, wherever they were pressed
         return "npcKey" in target ? null : { local: new THREE.Vector3().copy(point) };
@@ -272,6 +289,23 @@ export default function PickMenu() {
         state.touch(menuKey); // dims its pin
         w.r3f?.invalidate();
       },
+      restore() {
+        if (state.restored === true) return;
+        state.restored = true;
+        const { menus } = getWorldMapStore(w.key, w.mapKey).read();
+        if (menus === null || state.docked === false || state.menus.size > 0) return;
+        for (const target of menus.targets) {
+          const gone =
+            "npcKey" in target
+              ? w.n[target.npcKey] === undefined
+              : "decorKey" in target
+                ? w.decor.byKey[target.decorKey] === undefined
+                : w.door.byKey[target.gdKey] === undefined;
+          if (gone === false) state.menus.set(menuKeyOf(target), newEntry(menuKeyOf(target), target));
+        }
+        Object.assign(state, { active: menus.active, folded: menus.folded });
+        state.update();
+      },
       setCollapsed(menuKey, next = !collapsedKeys.has(menuKey)) {
         if (next === true) collapsedKeys.add(menuKey);
         else collapsedKeys.delete(menuKey);
@@ -283,6 +317,7 @@ export default function PickMenu() {
         state.touches.clear();
         state.waiting.clear();
         for (const entry of state.menus.values()) unpin(entry, false);
+        state.persist();
         state.update();
         w.r3f?.invalidate();
       },
@@ -319,6 +354,8 @@ export default function PickMenu() {
   useEffect(() => {
     const sub = w.events.subscribe({
       next(e) {
+        if (e.key === "npcs-restored") return state.restore();
+        if (e.key === "map-changing") state.restored = false; // the outgoing map keeps its own saved
         if (state.menus.size === 0) return;
         if (e.key === "map-changing") return state.closeAll();
         if (e.key === "removed-npcs") state.close(...e.npcKeys.map((npcKey) => menuKeyOf({ npcKey })));
@@ -332,6 +369,7 @@ export default function PickMenu() {
         state.touch(...state.concernedBy(e));
       },
     });
+    if (w.npc?.restored === true) state.restore(); // e.g. remounted over hmr
     // before the press reaches a menu or the canvas, so a pinch may begin on either
     const ac = new AbortController();
     const opts = { capture: true, signal: ac.signal };
@@ -379,7 +417,9 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
   const npcMenu = "npcKey" in target;
   const pinned = entry.dragged !== null;
   const pivot = (el: HTMLElement | null) => void (entry.pivotEl = el);
-  const endDrag = () => void (entry.drag = null);
+  const endDrag = (e: React.PointerEvent) => {
+    if (entry.drag?.pointerId === e.pointerId) entry.drag = null;
+  };
   const grKey = npcMenu ? w.npc.npcToRoom.get(target.npcKey)?.grKey : undefined;
   const close = (
     <TipButton
@@ -416,6 +456,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
         style={{ opacity: 0 }} // until placed
         className={cn(
           markClass,
+          "[--menu-w:15.5rem]",
           "flex w-max max-w-72 touch-none flex-col items-start rounded font-mono text-[11px] text-white outline-none focus:ring-1 focus:ring-sky-300/60",
           "pointer-events-auto cursor-grab bg-black/40 p-1 active:cursor-grabbing", // dragged by its background
           "will-change-[transform,opacity]", // moved without a repaint
@@ -434,7 +475,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
         onContextMenu={(e) => e.preventDefault()} // not the browser's
         // the camera still zooms beneath it
         onWheel={(e) => {
-          if ((e.target as Element).closest("[role=listbox], [data-scroll-y]") !== null) return; // scrolls that alone
+          if ((e.target as Element).closest("[role=listbox]") !== null) return; // scrolls that dropdown alone
           // a sideways scroll over its label scrolls the label
           const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
           if (sideways && (e.target as Element).closest("[data-scroll-x]") !== null) return;
@@ -609,6 +650,8 @@ const pickMenuConfig = {
   offPx: 28,
   /** Metres from its anchor a drag may take where its lines meet it, at its anchor's depth */
   maxDragM: 1.5,
+  /** Pixels a finger drags one before it is kept from a pinch */
+  keepPx: 8,
   /** Milliseconds a menu eases into place, e.g. unpinned */
   settleMs: 200,
 } as const;
@@ -643,8 +686,8 @@ export type Entry = {
   rect: null | Geom.RectJson;
   /** Its size, and its pivot's centre within it, as last measured on a resize */
   size: null | { width: number; height: number; cx: number; cy: number };
-  /** Where a drag began, and its box then */
-  drag: null | { x: number; y: number; rect: Geom.RectJson };
+  /** The finger dragging it, where it began, and its box then */
+  drag: null | { pointerId: number; x: number; y: number; rect: Geom.RectJson };
   el: null | HTMLDivElement;
   /** What keeps still as it resizes: its Cancel, else an npc's label */
   pivotEl: null | HTMLElement;
@@ -663,6 +706,10 @@ export type State = {
   boxes: OverlayBounds;
   /** Whether they are tabs under the hud-toasts, else each floats beside its target. Saved */
   docked: boolean;
+  /** The dock's size, as resized: see `contextMenuSize`. Saved */
+  dockSize: WorldSettings["contextMenuSize"];
+  /** Pixels from the middle of the World to the dock's, less if it would not fit. Saved */
+  dockX: number;
   /** Pixels from the top of the World to the dock, less if it would not fit. Saved */
   dockY: number;
   /** The overlay, else the dock */
@@ -675,6 +722,8 @@ export type State = {
   observer: ResizeObserver;
   /** Whether every npc's pickers are unfolded, e.g. their pose and skin */
   pickers: boolean;
+  /** Whether this map's docked menus are back. Until then none are saved */
+  restored: boolean;
   /** Fingers down anywhere over the World, by pointerId */
   touches: Set<number>;
   /** A finger down on a menu, kept for the camera should another join it */
@@ -709,12 +758,16 @@ export type State = {
   place(): void;
   /** Marks where `entry` is pinned: a dot at `at`, and axis-aligned lines to `to`, where they meet it */
   placeOrigin(entry: Entry, at: Geom.VectJson, to: Geom.VectJson, opacity: string): void;
+  /** Saves which menus are docked, by map */
+  persist(): void;
   /** Screen pixels a metre spans at `target`'s anchor, as the camera is now */
   pxPerMetre(entry: Entry): number;
   /** `pressed` as an anchor: none on an npc */
   pickedOf(target: PickMenuTarget, pressed: Pressed): Entry["picked"];
   /** Back beside its anchor, e.g. on a double click of its grip */
   resetOffset(menuKey: string): void;
+  /** Opens the docked menus this map was left with, bar those whose target is gone */
+  restore(): void;
   setCollapsed(menuKey: string, next?: boolean): void;
   /** Docks them, else floats them, and saves which */
   setDocked(next: boolean): void;

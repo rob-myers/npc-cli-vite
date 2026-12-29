@@ -137,7 +137,7 @@ The follow button toggles following in every mode. Held whilst not following, it
 Whilst following, the view frames the player and their frontier: the furthest point ahead that they can see.
 
 **Turning it on**
-- `follow` is on or off (`setFollow`). The button, or a tap of `f`, toggles it, but a tap whilst in follow.aim goes back to followed. A long press of `f` turns on follow.aim too (gaze mode), which ending following ends. In follow.aim, it unlocks any arrow lock instead.
+- `follow` is on or off (`setFollow`), off by default on touch. The button, or a tap of `f`, toggles it, but a tap whilst in follow.aim goes back to followed. A long press of `f` turns on follow.aim too (gaze mode), which ending following ends. In follow.aim, it unlocks any arrow lock instead.
 - **Arrow lock.** In follow.aim, an arrow key locks their facing along that world axis, two held a diagonal, over the pointer (`w.player.aimLock`). It stays put as the view turns. A long press of `f`, or leaving follow.aim, unlocks. The "follow.aim" hud-toast shows its arrow. The cursor points its way on screen.
 - `holdFrontier` (MCP's way to show the player) frames them the same way without the follow. It is a `lookAt` tracking the goal, and `frontierHold` keeps it running until the camera is next touched (`onCameraStart`).
 
