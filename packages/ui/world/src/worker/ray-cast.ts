@@ -82,6 +82,36 @@ export function setRayCastShields(msg: Extract<WW.MsgToNavWorker, { type: "set-r
   shields = msg.shields;
 }
 
+/**
+ * Whether nothing stands on `p → q`: no wall, window, door or obstacle.
+ * Obstacle `obstacleId` of `gmId` is ignored, as is any `q` is within, e.g. the other bunk of a pair
+ */
+export function isClearTo(p: Geom.VectJson, q: Geom.VectJson, gmId: number, obstacleId: null | number) {
+  let clear = true;
+  getGrid().forEachOn(p, q, (o) => {
+    if (o.kind === "decor") return;
+    if (o.kind === "obstacle") {
+      const met = statics.obstacles[o.id];
+      if ((met.gmId === gmId && met.obstacleId === obstacleId) || contains(met.outline, q)) return;
+    }
+    clear = false;
+    return true;
+  });
+  return clear;
+}
+
+/** Obstacle `obstacleId` of `gmId`'s outline in world coords, else `null` */
+export function outlineOf(gmId: number, obstacleId: null | number) {
+  return statics.obstacles.find((o) => o.gmId === gmId && o.obstacleId === obstacleId)?.outline ?? null;
+}
+
+/** Whether a wall, window or door stands on `p → q` */
+export function isWallBetween(p: Geom.VectJson, q: Geom.VectJson) {
+  let met = false;
+  getGrid().forEachOn(p, q, (o) => (met = o.kind !== "decor" && o.kind !== "obstacle"));
+  return met;
+}
+
 /** Always answers, else main waits forever */
 export function sendRaycastResult(msg: WW.GetRaycast) {
   let output: null | JshCli.RaycastResult = null;
@@ -248,7 +278,7 @@ function shieldsPassed(src: Geom.VectJson, dst: Geom.VectJson, stop: number) {
 }
 
 /** Even-odd: is `p` inside the polygon `points`? */
-function contains(points: Geom.VectJson[], p: Geom.VectJson) {
+export function contains(points: Geom.VectJson[], p: Geom.VectJson) {
   let inside = false;
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
     const [a, b] = [points[i], points[j]];

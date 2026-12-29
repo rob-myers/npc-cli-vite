@@ -5498,6 +5498,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [64]
       }
     },
@@ -5619,6 +5620,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [68]
       }
     },
@@ -5740,6 +5742,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [72]
       }
     },
@@ -5854,6 +5857,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [76]
       }
     },
@@ -7850,6 +7854,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [131]
       }
     },
@@ -7892,6 +7897,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [132]
       }
     },
@@ -7934,6 +7940,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [133]
       }
     },
@@ -7976,6 +7983,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [134]
       }
     },
@@ -8555,6 +8563,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [157]
       }
     },
@@ -8912,6 +8921,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [158]
       }
     },
@@ -8954,6 +8964,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [159]
       }
     },

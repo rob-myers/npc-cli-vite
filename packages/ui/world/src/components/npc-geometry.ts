@@ -43,12 +43,13 @@ export function sideOfDoor(p: Geom.VectJson, door: { src: Geom.VectJson; normal:
 }
 
 /** A box in front of an npc: `from` to `to` metres along their facing, `side` either side */
-export type BoxAhead = { from: number; to: number; side: number };
+/** `facing` is the way it points, as `rotation.y` */
+export type BoxAhead = { from: number; to: number; side: number; facing: number };
 
 /** The corners of `box` in front of them, as they stand now, closed */
-export function boxAheadOutline(npc: Npc, { from, to, side }: BoxAhead): [number, number][] {
+export function boxAheadOutline(npc: Npc, { from, to, side, facing }: BoxAhead): [number, number][] {
   const { x, z } = npc.position;
-  const [fx, fz] = [-Math.sin(npc.rotation.y), -Math.cos(npc.rotation.y)];
+  const [fx, fz] = [-Math.sin(facing), -Math.cos(facing)];
   const at = (along: number, across: number): [number, number] => [
     x + fx * along - fz * across,
     z + fz * along + fx * across,

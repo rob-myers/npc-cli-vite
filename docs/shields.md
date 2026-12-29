@@ -6,7 +6,7 @@ A shield is a see-through panel that stops phaser fire. Anyone can walk through 
 | --- | --- |
 | `ui/world/src/components/Shields.tsx` | the shields, `w.shields`: which exist, who stands in one, what a crossing does |
 | `ui/world/src/service/shield-shader.ts` | how one is drawn, and `shaderConfig`, its look |
-| `ui/world/src/components/Guns.tsx` | where a beam asks the shields to stop it |
+| `ui/world/src/components/{Guns.tsx,gun-shot.ts}` | where a beam, and a shot, ask the shields to stop them |
 | `ui/world/src/worker/ray-cast.ts` | the nav worker's raycast, which reports the shields a ray passes (`docs/workers.md`) |
 | `ui/world/src/service/worker-data.ts` | `isColliderDecor`: a shield is a collider without being tagged one |
 | `cli/src/jsh/world/core.ts` | `shield`, `grant`, `revoke`, `inventory` |
@@ -40,9 +40,9 @@ pick 1 | decor type:rect w:3 h:0.15 meta:'{ shield: true, freq: null }'
 Every shield's decor has `meta.freq`. One made without it is given `shieldConfig.freq` (1), written
 into the decor and, for a runtime shield, its saved def.
 
-| `meta.freq` | fire | a phaser carried through |
+| `meta.freq` | fire | an energy gun carried through |
 | --- | --- | --- |
-| a number | stopped, unless the phaser knows that frequency | deactivated, unless it knows it |
+| a number | stopped, unless the gun knows that frequency | deactivated, unless it knows it |
 | `null` | always stopped | untouched |
 
 A phaser's frequencies are on the ITEM: `meta.freqs` of the phaser def in `w.e.carried`, so they
@@ -81,10 +81,13 @@ muzzle, the gun has been poked through and the beam ends at the muzzle: it fires
 A shield is its centre line here, so the answer lags as walls do: after a move the beam can pass a
 shield until the next cast returns. A beam let go of keeps its last shields, so it fades against them.
 
-## Deactivating a phaser
+## Deactivating a gun
 
-Carrying an untuned phaser through a live shield of some frequency deactivates it. A dead phaser
-cannot be raised. Its emitter is blue in hand, and the bar's phaser has a red padlock at its corner. The player is told by toast.
+Only an energy gun is deactivated: one fed by cells, i.e. the phaser and the lightning gun (`isEnergyGun`). Any other is only
+suppressed whilst its arm would meet the shield, and works again once out of it.
+
+Carrying an untuned energy gun through a live shield of some frequency deactivates it. A dead one
+cannot be raised. Its emitter is blue in hand, and its slot in the bar has a red padlock at its corner. The player is told by toast.
 
 The item holds `meta.dead`, the frequencies it is dead to, and fires only whilst that is empty. A
 crossing TOGGLES the shield's frequency in it, so in is dead and back out through any shield of
@@ -97,8 +100,8 @@ rect, with `lineSlack` (5cm) past the line before it counts, so someone stood on
 - A live shield is a wall to the gun arm. Whilst their arm at full reach would meet its centre line
   (`w.shields.reaches`, polled with the check for someone in the way: 0.1s for the player, 0.3s for npcs) the phaser is drawn in, `phaser_aim_avoid`, and fires nothing. So it can be
   raised, and fired, beside a shield or facing away from one. One tuned to the shield is not drawn in.
-  The player is told "phaser suppressed" as theirs is drawn in.
-- Crossing a live line lowers a phaser not tuned to it: none is carried through raised.
+  The player is told "weapon suppressed" whilst theirs is drawn in.
+- Crossing a live line lowers any gun not tuned to it: none is carried through raised.
 - Switching a shield off leaves a dead phaser dead.
 - NOT handled: a teleport or spawn skips the crossing, and an npc already in a rect when the page
   loads gets a fresh `enter-collider`.

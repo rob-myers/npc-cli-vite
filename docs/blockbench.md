@@ -121,6 +121,10 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - It is never a pose. Chosen by hand (`anim.showClip`, from the context menu or jsh `pose rob as:duck`) it eases in, and another clip chosen ends it. Played as a pose it would loop, and stay.
 - Tall npcs stoop under lintels with it (`docs/skins.md`). It lowers a 1.2-height npc's head about 0.2m. Taller than `doorwayDuck.crouchAbove` (1.3), they crouch instead: a stoop deep enough would bend them double. Keep its first key the rest pose, every bone keyed.
 
+## The squeeze
+
+`squeeze_left` leans away from someone on their left: a 0.25s clip from rest, made additive as `duck` is, never a pose. `squeeze_right` is its mirror. See `docs/npc-stance.md` for when it plays.
+
 ## Sat up on the toilet
 
 `sit_toilet_upright` is `sit_toilet` with its back straight and head level, hands on the thighs: the same legs, seat and breath. jsh `dodgem` plays it whilst someone stands close before them (`docs/dodgem.md`).
@@ -146,8 +150,11 @@ Each starts from `sit`'s first frame. The World glides them off the seat as each
 
 ## Robots
 
-A robot's death and get-up, each mirrored at load. Their keys are linear, so the joints read as locked.
+A robot's own idle and gaits, then its death and get-up, each of those mirrored at load. Their keys are linear, so the joints read as locked.
 
+- `bot_breathe`, `bot_walk`, `bot_run`: worn by `clips=bot` in a robot skin's meta. Not `clips=robot`, which would also swap in `robot_die_back` and the rest, which the World picks itself (`deathConfig.robotDie`).
+  - `bot_breathe`: 5s, still, with no breath. The head snaps to either side and nods, the torso following a beat later, and the right forearm flexes once.
+  - `bot_walk`, `bot_run`: the legs and root of `walk` and `run`, key for key, so `gaitStride` holds: copy them again after editing those. The elbows are locked, the arms swing like pistons, pausing at each end, and the chest jolts at each footfall.
 - `robot_die_back`, `robot_die_forward`: 1.625s from `breathe`'s first frame to `die_back`'s or `die_forward`'s last. A jolt, the joints locking with a tremble, then a stiff topple pivoting at the heels (forward, after one stiff step), a clank with a rebound, one twitch, and slack.
 - `robot_sit_die_back` (0.83s), `robot_sit_die_forward` (1.375s), `robot_sit_die_side` (1.2s): the seated topples, stiff, from `sit`'s first frame to the landing of `die_back`, `die_forward` or `die_side`.
 - `robot_sit_pacified`: 3s, held: a robot dead in its seat with no room to topple.

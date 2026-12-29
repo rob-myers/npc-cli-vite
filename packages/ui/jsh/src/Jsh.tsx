@@ -125,7 +125,10 @@ export default function Jsh({ meta }: { meta: JshUiMeta }) {
 
   return (
     <div ref={state.ref("rootEl")} className={cn("relative size-full flex", flexOf[jobs.at])}>
-      <div className="relative flex-1 min-w-40 min-h-40">
+      <div
+        // by share when short, e.g. over a phone's keyboard, else the tab scrolls and TtyMenu with it
+        className="relative flex-1 min-w-40 min-h-[min(10rem,50%)]"
+      >
         <Tty
           disabled={meta.disabled}
           env={meta.env}
@@ -164,7 +167,7 @@ export default function Jsh({ meta }: { meta: JshUiMeta }) {
           />
           <div
             ref={state.ref("jobsEl")}
-            className={cn("shrink-0 overflow-hidden", across ? "min-w-24" : "min-h-24")}
+            className={cn("overflow-hidden", across ? "shrink-0 min-w-24" : "min-h-[min(6rem,40%)]")}
             style={{ flexBasis: `${jobs.size * 100}%` }}
           >
             <Jobs sessionKey={meta.sessionKey} bootedAt={meta.sessionBootedAt} onGrip={state.onGrip} />

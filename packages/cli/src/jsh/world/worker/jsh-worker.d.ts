@@ -253,13 +253,12 @@ declare namespace WW {
 
   /** Each kind's limits in metres: how far they step, or how far they look for room */
   type SidestepTune = {
-    /** `detour`: how much longer than the straight line a route to a spot may be */
-    aside: { by: number; detour: number };
+    aside: { by: number };
     turn: { by: number };
     shuffle: { by: number };
-    back: { narrow: number; max: number };
+    back: { max: number };
     wall: { reach: number };
-    doorway: { reach: number; through: number };
+    doorway: { reach: number };
     stand: Record<string, never>;
   };
 
@@ -274,8 +273,8 @@ declare namespace WW {
     faceWalker: boolean;
     /** Turn to `face` as the step begins, then strafe there, rather than turn once there */
     faceFirst: boolean;
-    /** Shuffle there, keeping their facing */
-    shuffle: boolean;
+    /** Land on `to` exactly, keeping their facing */
+    exact: boolean;
     /** What they face once there, else as they were */
     face: null | Geom.VectJson;
     /** What `sidestep --debug` draws: `[x, y, height]` on the xz plane, coloured by `role` for the theme */

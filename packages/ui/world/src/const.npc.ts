@@ -33,9 +33,9 @@ export const agentConfig = {
     runLeast: 2,
     /** Backing away — see `w.e.move`'s `backwards` */
     backwards: 0.8,
-    /** A shuffle's steady pace: near the target it eases as the root of the distance — see `NpcAnimation.shuffleSpeed` */
+    /** A shuffle's steady pace, a short walk's gait. Near the target it eases as the root of the distance (`arriveScale`) */
     shuffle: 0.25,
-    /** Crouched, a shuffle's steady pace, quicker: it is how a sidestep sneaks */
+    /** Crouched, a shuffle's steady pace, quicker */
     crouchShuffle: 0.45,
     /** Half crouched, the stride quickened straight ahead */
     crouchRun: 1.2,
@@ -90,7 +90,7 @@ export const npcConfig = {
     arriveMin: 0.02,
     /** Arrival radius is also capped at this fraction of `npc.last.targetDistance` */
     arriveFraction: 0.4,
-    /** Manhattan distance below which a move from rest uses `shuffle_step` rather than `walk` */
+    /** Manhattan distance below which a walk from rest shuffles, in `shuffle_step` gaits */
     shuffleTarget: 0.25,
     /** Within this of the closest reachable point we look rather than walk */
     blockedLook: 0.3,
@@ -127,7 +127,7 @@ export const npcConfig = {
     circling: 0.6,
     /** Idle centres nearer than this intersect. A body is wider than its crowd agent, which keeps them 0.4m apart */
     overlap: 0.5,
-    /** How far from the other a shuffle off them aims, centre to centre */
+    /** How far from the other a step off them aims, centre to centre */
     overlapClear: 0.55,
     /** A shift off another shorter than this is skipped, as the navmesh allows no more, e.g. in a corner */
     overlapSkip: 0.1,
@@ -140,9 +140,9 @@ export const npcConfig = {
     /** How long an npc must stay motionless to count as stuck */
     /** try fix choke point slow down */
     stuckDuration: 0.8,
-    /** How long two idle npcs overlap before one shuffles off */
+    /** How long two idle npcs overlap before one steps off */
     overlapDuration: 0.5,
-    /** Minimum look duration before teleporting onto a nearby doable */
+    /** Minimum duration of a look at a door they may not pass */
     look: 0.5,
     /** A wall's draw-in of the right arm holds at least this, else taps at a wall shake it in and out */
     armInHold: 0.5,
@@ -314,6 +314,9 @@ export const fromAnimationClipKey = {
   attack_stumble_left_loop_victim: true,
   attack_stumble_right_loop_victim: true,
   backwards: true,
+  bot_breathe: true,
+  bot_run: true,
+  bot_walk: true,
   brain_dead_backwards: true,
   brain_dead_breathe: true,
   brain_dead_strafe_left: true,
@@ -507,6 +510,8 @@ export const fromAnimationClipKey = {
   sit_spring_up: true,
   sit_toilet: true,
   sit_toilet_upright: true,
+  squeeze_left: true,
+  squeeze_right: true,
   strafe_left: true,
   strafe_right: true,
   talk_left: true,
@@ -567,6 +572,7 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   pain_arm_right: "pain_arm_left",
   pain_leg_right: "pain_leg_left",
   pick_up_left: "pick_up",
+  squeeze_right: "squeeze_left",
 };
 
 /** A rest clip that breathes as its base: a fidget once a cycle, or a held idle such as `shower`. See `gen-clip-keys` */
@@ -623,6 +629,8 @@ export const sitTurn = {
   aimTo: (2 * Math.PI) / 3,
   /** Past this to their left, the torso turns with the gun: the arm aiming, their right, would cross their chest */
   aimTorsoFrom: Math.PI / 4,
+  /** Both hands on the gun, the torso turns to keep it this far to its left: else the left arm falls short, crossing the right */
+  gripTorsoFrom: (35 * Math.PI) / 180,
   body: 0.25,
   /** The most the neck turns towards a hand at their head, e.g. psi: past it the arm would cross the head, so the torso turns */
   heldNeckRad: Math.PI / 6,
@@ -1533,6 +1541,9 @@ export const fadeSecs: Record<
   attack_stumble_left_loop_victim: {},
   attack_stumble_right_loop_victim: {},
   backwards: { crouch_half_backwards: halfCrouchFadeSecs },
+  bot_breathe: {},
+  bot_run: {},
+  bot_walk: {},
   brain_dead_backwards: {},
   brain_dead_breathe: {},
   brain_dead_strafe_left: {},
@@ -1728,6 +1739,8 @@ export const fadeSecs: Record<
   sit_spring_up: { breathe: 0.1 },
   sit_toilet: {},
   sit_toilet_upright: {},
+  squeeze_left: {},
+  squeeze_right: {},
   strafe_left: {},
   strafe_right: {},
   talk_left: {},
@@ -1742,17 +1755,6 @@ export const fadeSecs: Record<
   wash_hands: {},
 };
 
-/** The aggregates a mind is modelled on, and the colour a thought of each is marked with — see `docs/psi.md` */
-export const psiKhandhas = {
-  form: { color: "#e8a15a" },
-  sensation: { color: "#ff6b81" },
-  perception: { color: "#7be08a" },
-  formations: { color: "#b48cff" },
-  consciousness: { color: "#9fe8ff" },
-} as const;
-
-export type KhandhaKey = keyof typeof psiKhandhas;
-
 /** How an npc breathes: the player's is adjusted in their bubble, persisted — see `docs/npc-breath.md` */
 export type BreathTune = {
   /** Breaths a minute */
@@ -1766,14 +1768,6 @@ export type BreathTune = {
 };
 
 export const defaultBreathTune: BreathTune = { rate: 14, inhale: 0.4, reach: 0.035, glow: 0.6 };
-
-/** `[min, max, step]` of each — see `BreathControls` */
-export const breathTuneRanges = {
-  rate: [2, 40, 0.1],
-  inhale: [0.2, 0.8, 0.05],
-  reach: [0, 0.1, 0.005],
-  glow: [0, 1, 0.05],
-} as const;
 
 /** Lengths are the model's own units, in the chest bone's frame: forward is `-z` */
 export const breathConfig = {
@@ -1951,6 +1945,9 @@ export const strafeEaseSecs = 0.25;
 
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
+
+/** A lean from someone beside them (`squeeze_left`, additive): seconds to ease, and metres from their agent's edge to the other's middle */
+export const squeezeConfig = { fadeSecs: 0.25, within: 0.4 };
 
 /**
  * Off a seat: seconds a spring fades in, the most metres it goes, and radians a spring off turns at most.

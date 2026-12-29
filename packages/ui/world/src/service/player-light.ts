@@ -460,9 +460,10 @@ export function createPlayerLight(): PlayerLight {
       // eased rather than switched, or the mode change lands as a flash
       const now = nowSecs();
       retarget(tintMorph, sight === true ? unlitTintSight : unlitTintOther, MODE_FADE_SECS, now);
-      const tint = morphAt(tintMorph, MODE_FADE_SECS, now);
+      const scale = Math.max(unlitScale.value, 1e-6);
+      const tint = Math.min(morphAt(tintMorph, MODE_FADE_SECS, now), maxUnlit / scale);
       // as far as `min(1)` lets it go, whatever the theme scales it by
-      unlitAmount.value = tint + (1 / Math.max(unlitScale.value, 1e-6) - tint) * veilDark;
+      unlitAmount.value = tint + (1 / scale - tint) * veilDark;
 
       const moved = Math.hypot(at.x - origin.value.x, at.z - origin.value.y);
       origin.value.set(at.x, at.z);
@@ -660,6 +661,8 @@ const minReach = 1e-3;
 /** How black an unseen fragment goes: `sight` hides it, the other two keep it legible */
 const unlitTintSight = isTouchDevice() ? 0.8 : 0.6;
 const unlitTintOther = 0.4;
+/** The most an unseen fragment is tinted once the theme has scaled it, so its texture still shows */
+const maxUnlit = 0.85;
 
 /**
  * The cone they see best down — see `coneAt`. How much of the light is lost outside it, and how far

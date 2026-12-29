@@ -1,6 +1,6 @@
 # Npc moves
 
-`w.e.move` moves an npc: onto a doable, a shuffle, a warp, else a walk (`walkTo`). Each move takes an id (`getMoveId`, `movesBegun`). A newer move overrides an older one (`moveOverridden`), which then settles without error. `pendingMoves` counts each npc's moves yet to settle (`hasPendingMove`, `hasNewerMove`).
+`w.e.move` moves an npc: onto a doable, a warp, else a walk (`walkTo`), a short one shuffling (`docs/navcat.md`, Short moves). Each move takes an id (`getMoveId`, `movesBegun`). A newer move overrides an older one (`moveOverridden`), which then settles without error. `pendingMoves` counts each npc's moves yet to settle (`hasPendingMove`, `hasNewerMove`).
 
 ## A walk
 
@@ -16,6 +16,14 @@
 - `startMoving` ends any turn still running (`npc.anim.endTurn`), resolving its look as if landed.
 - Else it went on as they walked. `face.turn` outranks steering, so it turned them to its bearing, not their way. Landing, it faded to the idle pose mid-walk, so they slid in it, never passed `moveClipFadedIn`, and ended `stuck` at their goal. A follower walked in place behind them, then weaved round them.
 - Walking, they turn into their way by steering (`face.target`, `face.rate`), as ever.
+
+**Exact.** A walk stops short: it arrives within `dist.arrive` (0.15m). A move's `exact` (jsh `move --exact`) walks onto the target instead, within `arriveMin` (0.02m), as a shuffle lands (`anim.exact`, `arriveDistanceOf`).
+
+- Navcat slows an agent within two radii of its target in proportion to the distance, so it would creep, then fail `stuck`.
+- `anim.arriveScale` undoes that to its root, raising `maxSpeed` by `√(r / d)`. So they ease in yet arrive.
+- A short move from rest still shuffles, landing as close (`isShuffle`), except up to a doable.
+- With `strafe` it keeps their facing, as `clearOverlap` and sidestep's `shuffle` kind do.
+- Sidestep's return is one (`docs/sidestep.md`, returnBack).
 
 ## Pausing
 

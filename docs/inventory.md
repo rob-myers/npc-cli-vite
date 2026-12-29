@@ -24,8 +24,8 @@ nor guns are mirrored.
 
 | slot | shows | a press |
 | --- | --- | --- |
-| psi, `q` | faded unless granted; its neurons fire whilst on | `w.player.togglePsi()` |
-| gun, `e` | its kind's icon, faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on. `n` reloads it, and held shows its rounds and clip size in the bar's notice, e.g. `reloading 7/10`, climbing as it reloads (`sayRounds`). A shot spends a round without a carried change, so nothing rerenders | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.guns.disarm`), the gun still in hand. `w.guns.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `gunStowedIcon`), and a press then draws it lowered (`w.guns.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). Space held aims, and `m` fires (lowered, Space is a far look), see Targeting in `docs/combat.md` |
+| psi, `q` (a tap: a long press is a far look) | faded unless granted; its neurons fire whilst on | `w.player.togglePsi()` |
+| gun, `e` | its kind's icon, faded unless carried; its emitter lit whilst drawn, with a beam whilst locked on. `r` reloads it, and held shows its rounds and clip size in the bar's notice, e.g. `reloading 7/10`, climbing as it reloads (`sayRounds`). A shot spends a round without a carried change, so nothing rerenders | `w.player.toggleArm()`, the key and the slot alike: draws it, else unlocks it, else lowers it (`w.guns.disarm`), the gun still in hand. `w.guns.stow(key)` puts it away: lowered, then the hand takes it to the hip (`phaser_holster`, or crouched `phaser_holster_crouch`, `holsterSecs`), where it goes. Crouched, the arm swings further back, as the World keeps an arm's pitch over a crouch's lean. A draw is the reverse, the gun appearing at the hip, and from `arm` it is raised next (`holstering`, `holstered`). Lain, sat, hurt or paused, either is at once (`canHolster`). A stow and a draw cancel each other. A long press of the slot stows it (`onLong`), showing it holstered, muzzle down (`isStowed`, `gunStowedIcon`), and a press then draws it lowered (`w.guns.unstow`). Its menu offers "stow" or "draw" too. `e` draws it raised. Raised, a long press of `e` never lowers it: it lets go of any lock, an aim held (e.g. jsh `aim`) or an arrow key's (`eKey`). Whether it is stowed, lowered or raised is saved with the map (`PersistedNpc.phaser`). a long press of `q` aims, and Space fires (lowered, the long press is a far look, and Space does nothing), see Targeting in `docs/combat.md` |
 | keys | how many doors they hold keys to | nothing; right-click splits a key off |
 | items | what else they carry, at most `inventoryConfig.maxCarried` | selects it, or lets it go |
 
@@ -33,21 +33,20 @@ The World menu's **hud** select has two sections: **debug** (`phaser`) and **lay
 
 After the slots come buttons for the player themself. A client gets only these. One that is on is white, else grey.
 
-- **fire** (`FireHint`), after these in the bar, or at a column's foot. It is outside the slots' scroll, so never scrolled off. Hidden whilst the phaser is lowered, but keeping its place, so nothing shifts. In the bar, the player buttons' outline is hidden meanwhile too, else it frames an empty place. Raised, a press fires, as `m` does. A fingerprint on touch, else an `M`. Not a client's.
-- **strafe** has no button: a double tap of Shift toggles it. Whilst on, a hud-toast "strafe" stays over the bar, its "x" turning it off. Sat or lain, it greys, as they never strafe then, but its "x" (or Shift twice) still turns it off. Turned off mid-move it stays, half transparent with its "x" greyed, whilst the latched move keys are held (`strafeLatch`) A latch from lowering the phaser shows none. With the phaser raised it says "drawn" and the red dot's range, e.g. "drawn 7.3m" ("aim" whilst Space is held), its "x" lowering the phaser, and "strafe" only if it was on, its "x" greyed: a double tap of Shift does nothing then. "drawn" greys whilst something in the way draws the phaser in.
-- **follow**: a press turns it on or off, as `v` does. Whilst on, a hud-toast "followed" stays over the bar ("tethered" whilst gaze mode or a long `r` hold steers them to the pointer), its "x" turning it off.
-- **focal** and **gaze** have no button. Whilst gaze mode is on, or a look caps their frontier (its focal distance) whilst following, a hud-toast stays over the bar: "gaze" in gaze mode, else "focal", then the cap's reach, e.g. "focal 2m", or "focal max" ("gaze max") for a far look (Space held, lowered). Its "x" ends gaze mode and drops the cap. It greys whilst gaze mode yields. Raised, the same hud-toast says "drawn", or "aim" whilst Space is held, its number easing from the focal distance to the red dot's range. Out through a hull window either greys, keeping its last number: there is no range. See Following the player in `docs/camera.md`.
+- **strafe** has no button: a double tap of Shift toggles it. Whilst on, a hud-toast "strafe" stays over the bar, its "x" turning it off. Sat or lain, it greys, as they never strafe then, but its "x" (or Shift twice) still turns it off. Turned off mid-move it stays, half transparent with its "x" greyed, whilst the latched move keys are held (`strafeLatch`) A latch from lowering a locked-on gun shows none. With the phaser raised it says "drawn" and the red dot's range, e.g. "drawn 7.3m" ("aim" whilst a far look is on), its "x" lowering the phaser, and "strafe" as when lowered. "drawn" greys whilst something in the way draws the phaser in.
+- **follow**: a press turns it on or off, as a tap of `f` does. A hud-toast over the bar says "free", or "followed" with an "x" turning it off, or "follow.aim" (light blue and italic, pulsing unless paused) whilst gaze mode steers them to the pointer, which a long press of `f` turns on (and once on, unlocks any arrow lock), and a tap ends. An arrow key's lock shows as an arrow before its "x". In follow.aim, the "x" ends gaze mode alone, leaving "followed".
+- **focal** and **gaze** have no button. Whilst gaze mode is on, or a look caps their frontier (its focal distance) whilst following, a hud-toast stays over the bar, joined to "followed" beside it: "focal", then the cap's reach, e.g. "focal 2m", or "focal max" for a far look (a long press of `q`, lowered). Lowered, it has no "x". It greys whilst gaze mode yields. Raised, the same hud-toast says "drawn", or "aim" whilst a far look is on, its number easing from the focal distance to the red dot's range. Out through a hull window either greys, keeping its last number: there is no range. See Following the player in `docs/camera.md`.
 - **seated**, **lying** or **standing** has no button. Whilst the player is on a doable, a hud-toast names it, its "x" getting them up toward where they face (`w.e.getUp`). It refuses as a move would, e.g. "room full".
-- **picked before** has no button. Whilst a plain pick has replaced those picked, a hud-toast "prev pick" lists them in its tooltip, its arrow picking them again (`pickedBefore`, `pred.ts`). So it toggles between two selections. jsh adds it (`w.hud.addToast`, by `predicates`).
 - **shot** has no button. Whilst the phaser's debug is shown, a hud-toast holds the shot debug badge, "shot" in its tooltips: how every shot ends, and **auto**. Its "x" hides it, as unticking **phaser** does (`docs/combat.md`).
 - **pick N**: a bounded `pick`, e.g. `pick 3`, keeps a hud-toast saying how many picks remain. Its "x" ends the pick, as if done. It goes when the process ends, killed too.
-- jsh's hud-toasts are green like a tty's text, unboxed, on a second line below the rest (`addToast`, `HudToast`, `JshToast`). An `external` one, e.g. "prev pick", is grey.
+- jsh's hud-toasts are green like a tty's text, unboxed, on a second line below the rest (`addToast`, `HudToast`, `JshToast`).
 - **lockstep**: jsh's power toast (`powerToast`, `power.ts`). It stays from its command's first run, its name green whilst on, else grey, with a power button lit green whilst on, and a close button, switching it off first. The button runs the command again (`on` or `off`) with its first run's context, printing to that tty (`api.writeInfo`), though that process has ended. `sidestep` and `separate` are options in the bar's options menu instead, run the same way (`powerOption`). A toast's buttons only run what ends at once: icons are named (`toastIcons`), as jsh imports no React.
 - Picked labels are blue and italic. Only `lastPicked`'s is bracketed, not italic, and a long press on a picked npc makes them it.
 - Tab on the World focuses the first hud-toast's button, jsh's first, and Enter or Space presses it (`focusKept`). A press gives the World its focus back, but a key on jsh's keeps it, its tooltip open on what changed, unless the toast went.
 - Shift+Tab on the World focuses the World menu's trigger (`focusTrigger`). Enter or Space opens it, ↑ and ↓ step through its controls (`stepFocus`), and Escape closes it, giving the World its focus back. Whilst something else in the World has focus, arrows, Enter, Space, Home, End and Escape are its own (`isControlKey`). Letters, e.g. wasd, still reach the World.
 - **sound**: a hud-toast always over the bar, "muted" or "unmuted" with a speaker icon. A press toggles it. It starts muted, and is kept across visits (`soundMute`, `@npc-cli/util/sound-mute`). See `docs/audio.md`.
 - **disconnected**: a blue hud-toast on its own line above the rest, with a plugs icon and a note "connect a tty or world", shown on a click or tap, until a jsh session first reaches the World (`w.wasReadyFor`, filled by `w.isReady(connectionKey)` as `awaitWorld` asks). Until then no profile has run, so e.g. `sounds` plays nothing.
+- **read-only**: an amber hud-toast beside "disconnected", whilst another browser tab saves this World. One tab saves each world key: the one holding its Web Lock (`service/tab-save-lock.ts`). Every other tab's World stores hold their writes (`createLocalStore`'s `canWrite`). Its **take over** button takes the lock and saves this tab's World over the other's, which turns read-only. A tab stays read-only after the saving tab closes, as its World is stale.
 - A right press on the bar or a hud-toast is the World's, e.g. a look, unless it lands on a slot with a menu (`passRightPress`). The browser's menu never shows over them.
 - All hud-toasts stay hidden until the World has booted (`w.e.bootedAt`, set by `w.e.setBooted` once the first map is warmed), then fade in together.
 - **compass**: the point `w` heads nearest, and a marker on its rim where `w` heads on screen. A grey arc of its circle shows where they look. A far look thickens it, turns it green and shrinks the letter.
@@ -55,11 +54,10 @@ After the slots come buttons for the player themself. A client gets only these. 
 
 Rules:
 
-- Turning psi or the gun ON needs it. So do jsh `aim` and `fire`, which throw without one. Turning either off never does.
+- Turning psi or the gun ON needs it. So do jsh `aim` and `shoot`, which throw without one. Turning either off never does.
 - A phaser can be DEAD, and then cannot be raised: see `docs/shields.md`.
 - The first three slots are grouped apart from the items, and stay in view: only the items scroll, never narrower than one slot. An edge with more beyond fades, with a caret that scrolls a slot (`syncItemsScroll`, `scrollItems`). Only psi and the gun have keys (`q`, `e`). The rest are clicked.
 - **Ammo and reloading.** See [Ammo](#ammo).
-- `r` held turns the player to the pointer, phaser raised or not.
 - A slot's tooltip is its name, and its key if it has one, e.g. `psi (Q)`.
 - An item, and a carried phaser, show an "x" on hover which puts it down. An item shows it whilst selected too,
   which is how touch gets it. "drop" in either's right-click menu does the same. On touch a slot's menu opens on a
@@ -77,7 +75,8 @@ Rules:
   buttons in an npc's debug bubble, lit whilst they have it.
 - `takeItem(npcKey, decorKey)` takes a runtime decor off the map: one in their own room only, never through a
   wall. With no room for it the bar says "inventory full" (`w.hud.say`), and a click does not walk them over.
-- A click on an item in reach (`takeReach`, plus `takeSlack`) and in their room takes it where they stand
+- A click on a gun takes it only if they stand beside it (`isBesideGun` in `core.ts`), never walking them over: see [The `inventory` command](#the-inventory-command).
+- A click on any other item in reach (`takeReach`, plus `takeSlack`) and in their room takes it where they stand
   (`takeOnPress` in `core.ts`). Else they walk to the nearest floor of its room in reach (`findTakeSpot`), which may
   be across a table.
 
@@ -86,7 +85,7 @@ Rules:
 An item goes onto a table if one is in reach: an obstacle with `meta.surface` in their room, no further than
 `inventoryConfig.reach.raised` (`seated` whilst sat, a little more). That is as far as it could be taken back from.
 
-- Else any item goes on the floor before them (`floorSpot` in `item-drop.ts`): in their room, on the navmesh, clear of their body (`standOff`, else their radius and half its depth) and of other items. Ahead first, then round them, then a step further. A quad lies square to them, its image the right way up for them.
+- Else any item goes on the floor before them (`floorSpot` in `item-drop.ts`): in their room, on the navmesh, clear of their body (`standOff`, else their radius and half its depth), of other items and of the doorways they are near (`inDoorway`, off `w.e.npcToDoors`), so no door shuts on it. Ahead first, then round them, then a step further. A quad lies square to them, its image the right way up for them.
 - Sat or lain they are off the floor, so it goes on a table or not at all.
 - On the floor, an item is a box stepped over as a corpse is: feet lift onto it, and the body with them (`Decor`'s `itemBodies`, see Walking over a corpse in `docs/deaths.md`). A gun's box is fitted to it: see Guns lying about.
 
@@ -192,7 +191,7 @@ A gun holds `gunConfig[kind].capacity` rounds, the lightning gun seconds of beam
 - **Carry limits**: adding stops at `ammoCarry`. A case taken gives what fits and keeps the rest; a kind already full refuses it.
 - **Rounds** are the gun item's `meta.rounds`, full if absent. So a gun put down and taken up keeps them.
 - **A shot spends one** as it leaves (`w.guns.spend`, from `NpcFocus.fire`). Empty or reloading, none leaves: the player is told why, an smg's autofire stops, and an empty gun clicks (`gun-empty`).
-- **Reloading** fills it from the spares over `reloadSecs` of game time (`w.guns.reload`, `reloading`). `n` reloads it, raised or not, and whilst held keeps saying its rounds (`nKey`, `sayRounds`). `e` only draws and lowers it. The gun slot's menu offers "reload" too. It emits `gun-reload` as it starts, and again `done`. A "reloading" hud-toast shows meanwhile.
+- **Reloading** fills it from the spares over `reloadSecs` of game time (`w.guns.reload`, `reloading`). `r` reloads it, raised or not, and whilst held keeps saying its rounds (`reloadKey`, `sayRounds`). `e` only draws and lowers it. The gun slot's menu offers "reload" too. It emits `gun-reload` as it starts, and again `done`. A "reloading" hud-toast shows meanwhile.
 - **Ammo lying about** is an item, `meta.item: "ammo"`, with `meta.ammo` its kind and `meta.count`. Taking it adds to their spares. It is drawn by its kind, `ammo-{kind}.svg`, written by `gen-gun-icon --decor`.
 - **Infinite ammo**: **ammo** under **debug** in the World menu's **hud** select, saved per World (`w.guns.setInfiniteAmmo`). Firing then spends nothing, and a reload takes none.
 
@@ -211,7 +210,7 @@ A skin's `maxWeapons` meta says how many guns its wearer carries (`npc.maxWeapon
 
 - `w.e.gunsOf(npcKey)` lists them weakest first, by `gunKinds`, so `1` is always the weakest. One is in hand, `Carried.hand`, else the first (`w.e.gunOf`). The rest are holstered, not drawn.
 - The bar has a slot per gun, in that order. The one in hand keeps `e`. A holstered one shows muzzle down with its own count, and a press or its key draws it.
-- `1` to `9` (by `e.code`) pick a slot: the gun in hand holsters and the chosen one is drawn, raised if the other was (`w.guns.choose`). The slot in hand does nothing. Swapping a raised gun, they keep their facing, so a move strafes on (`w.guns.swapping`).
+- `1` to `9` (by `e.code`) pick a slot (`w.guns.choose`). With a gun in hand, raised or not, the chosen one replaces it there and then: no holster, no draw, their arm and any aim held as they were, so a lock-on survives. Holstered, the chosen one is drawn, raised if the other was, keeping their facing meanwhile (`w.guns.swapping`). The slot in hand does nothing.
 - At `maxWeapons`, taking another gun swaps it: in one reach the gun in hand is put down where it lay, turned as it lay, and it is taken into the right hand, drawn if the other was (`w.e.swapsFor`, `takeItem` in `item-drop.ts`).
 - Given another gun at `maxWeapons`, e.g. jsh `give smg to:kate` or their menu, the gun in hand is dropped at their feet at once and the new one takes its place, drawn and raised as the other was (`w.e.giveItem`, `dropForSwap`, `drawInPlace`). Never a second of a kind.
 - Once the gun in hand is gone, e.g. dropped, the one left them stays holstered (`w.guns.syncHand`).
@@ -223,7 +222,8 @@ A gun put down, on the floor or a table, is drawn by the gun mesh, not its decor
 - It lies on its side, its barrel along `meta.lie`: put down, the way they face; let go of by the dead, along their forearm. Without one, at an angle seeded by its decor key.
 - Its quad stays, to be taken and saved, but is a ghost: drawn only by the pick pass (`isPoint` 2 in `Decor`).
 - On the floor (below `floorItemAbove`) it has one cuboid fitted to it as it lies, stepped over as any item (`w.decor.addItemBody`). Its `inventoryConfig.height` is its thickness on its side.
-- Put down on the floor, it appears `reachAside` to the right of the spot they turned to, by the hand it came from (`byRightHand`).
+- Put down on the floor, it appears `reachAside` to the right of the spot they turned to, by the hand it came from (`byRightHand`), unless that is in a doorway.
+- Let go of in a doorway, by the dead or swapped at their feet, it lands on the nearest floor out of it (`getSpotNear`).
 - Being put down, it turns in the hand about the grip to lie as it will (`w.guns.place`, `placing`), so its barrel never goes into the floor.
 - The dead let go of theirs: see Killed in `docs/deaths.md`.
 
@@ -235,7 +235,10 @@ Holding, raising and aiming it, crouching, what draws it in, and shooting are in
 
 `inventory` decides what a short press does. It is in the default profile, and `inventory off` stops it.
 
-- **On an item**, the player walks up to it, stopping `standOff` short, or as near as the navmesh allows, e.g.
+- **On a gun**, the player takes it only if beside it, else the bar says "too far away". Beside is within
+  `inventoryConfig.reach` (plus `takeSlack`) of its middle, or on the floor touching its collider
+  (`npc.anim.overBody.items`), e.g. the end of a long one. jsh `take item:smg-1 kate` still walks up to one.
+- **On any other item**, the player walks up to it, stopping `standOff` short, or as near as the navmesh allows, e.g.
   beside its table. They take it if then within `inventoryConfig.reach`: tight for one on the floor, looser for one
   whose top (`y3d`) is higher. Sat or lain in reach, they take it from there. A newer press abandons it.
 - **On the player's own right arm**, a raised phaser is lowered, its target forgotten. A press elsewhere on them does

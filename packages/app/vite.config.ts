@@ -5,6 +5,7 @@ import { buildIdPlugin } from "@npc-cli/scripts/vite-plugin-build-id";
 import { buildSheetHashPlugin } from "@npc-cli/scripts/vite-plugin-build-sheet-hash";
 import { devMcpPlugin } from "@npc-cli/scripts/vite-plugin-dev-mcp";
 import { mapEditApiPlugin } from "@npc-cli/scripts/vite-plugin-map-edit-api";
+import { savedFilesPlugin } from "@npc-cli/scripts/vite-plugin-saved-files";
 import { scenarioPlugin } from "@npc-cli/scripts/vite-plugin-scenario";
 import { rehypeFenceMeta, skipNetArticlesPlugin } from "@npc-cli/scripts/vite-plugin-skip-net-articles";
 import { spotsPlugin } from "@npc-cli/scripts/vite-plugin-spots";
@@ -15,7 +16,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import react from "@vitejs/plugin-react-swc";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { analyzer } from "vite-bundle-analyzer";
 
 // https://vite.dev/config/
@@ -40,9 +41,11 @@ export default defineConfig({
     spotsPlugin(),
     skipNetArticlesPlugin(),
     scenarioPlugin(),
+    savedFilesPlugin(),
     audioDefaultsPlugin(),
     worldRtcPlugin(),
     buildIdPlugin(),
+    preloadWorldJsonPlugin(),
     buildSheetHashPlugin(),
     devMcpPlugin(),
     assetHistoryPlugin(),
@@ -119,3 +122,17 @@ export default defineConfig({
     },
   ],
 });
+
+/** Preloads the World's first fetches. A build only: dev busts their urls, so would fetch them twice */
+function preloadWorldJsonPlugin(): Plugin {
+  return {
+    name: "preload-world-json",
+    apply: "build",
+    transformIndexHtml: () =>
+      ["/assets.json", "/theme.json", "/sheets.json"].map((href) => ({
+        tag: "link",
+        attrs: { rel: "preload", href, as: "fetch", crossorigin: true },
+        injectTo: "head-prepend" as const,
+      })),
+  };
+}

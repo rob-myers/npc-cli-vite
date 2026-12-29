@@ -51,7 +51,7 @@
 <text x="24" y="547" fill="#9aa0a6" font-size="12">Staying put, --debug says why in red: kate didn&#x27;t avoid rob: wall, held up, against the wall.</text>
 <text x="24" y="563" fill="#9aa0a6" font-size="12">The walker&#x27;s path is carried on 2m along their way, so a spot further along their line isn&#x27;t clear.</text>
 <text x="24" y="579" fill="#9aa0a6" font-size="12">aside: a clear spot within 2m, not within 45° of the way ahead, else 0.8m across.</text>
-<text x="24" y="595" fill="#9aa0a6" font-size="12">turn: a 0.2m half-step, turned side-on.   shuffle: a 0.3m shuffle across.   wall: an edge within 1m.</text>
+<text x="24" y="595" fill="#9aa0a6" font-size="12">turn: a 0.2m half-step, turned side-on.   shuffle: a 0.3m strafe across.   wall: an edge within 1m.</text>
 <text x="24" y="611" fill="#9aa0a6" font-size="12">doorway: an open door within 2m, 0.5m through.   back: in a way under 1.4m wide, on to where it is 2m.</text>
 <text x="24" y="627" fill="#9aa0a6" font-size="12">stand: they hold their ground.   Collapsed and dragged: they scoot along a wall, whatever the kind.</text>
 <text x="24" y="643" fill="#9aa0a6" font-size="12">Each limit is tuned per kind in the hud&#x27;s debug item, or by jsh, e.g. sidestep kind:wall reach:2.</text>

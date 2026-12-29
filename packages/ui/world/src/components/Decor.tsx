@@ -746,7 +746,8 @@ export default function Decor() {
       w.view.playerLight.uid,
       w.view.fadeRoomsFx.uid,
     ],
-    async queryFn() {
+    /** Reading `signal` has an unmount cancel the run, as its meshes' refs are then null */
+    async queryFn({ signal }) {
       if (import.meta.hot?.data.__JUST_HMR_DECOR__) {
         import.meta.hot.data.__JUST_HMR_DECOR__ = false;
         state.set({ lastHmr: Date.now() });
@@ -760,7 +761,7 @@ export default function Decor() {
       // 1. load sheet images ⏳
       const images = await w.loadDecorImages();
       // a run a map change overtook must not claim readiness: its map is gone
-      if (buildId !== state.buildId) return null;
+      if (buildId !== state.buildId || signal.aborted) return null;
 
       // 2. draw sheets into texture array
       const { ct } = w.texDecor;

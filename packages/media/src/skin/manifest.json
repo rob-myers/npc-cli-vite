@@ -410,6 +410,7 @@
       "meta": {
         "skinKey": "robot-0",
         "prefix": "robot",
+        "clips": "bot",
         "helmet": true,
         "eyes": {"open": [0, 4, 3, 3], "pupil": [1, 5, 1, 1]}
       },
@@ -423,6 +424,7 @@
       "meta": {
         "skinKey": "robot-1",
         "prefix": "robot",
+        "clips": "bot",
         "noEyes": true,
         "helmet": true
       },
@@ -433,7 +435,12 @@
       "key": "robot-2",
       "id": "29eccb4e7d6df073",
       "filename": "robot-2--29eccb4e7d6df073.png",
-      "meta": {"skinKey": "robot-2", "prefix": "robot", "helmet": true},
+      "meta": {
+        "skinKey": "robot-2",
+        "prefix": "robot",
+        "clips": "bot",
+        "helmet": true
+      },
       "url": "https://namemc.com/skin/29eccb4e7d6df073",
       "svgPath": "skin/robot-2.svg"
     },
@@ -441,7 +448,12 @@
       "key": "robot-3",
       "id": "5cb2fcd064096582",
       "filename": "robot-3--5cb2fcd064096582.png",
-      "meta": {"skinKey": "robot-3", "prefix": "robot", "helmet": true},
+      "meta": {
+        "skinKey": "robot-3",
+        "prefix": "robot",
+        "clips": "bot",
+        "helmet": true
+      },
       "url": "https://namemc.com/skin/5cb2fcd064096582",
       "svgPath": "skin/robot-3.svg"
     },
@@ -449,7 +461,12 @@
       "key": "robot-4",
       "id": "cf9e073bbee7247c",
       "filename": "robot-4--cf9e073bbee7247c.png",
-      "meta": {"skinKey": "robot-4", "prefix": "robot", "helmet": true},
+      "meta": {
+        "skinKey": "robot-4",
+        "prefix": "robot",
+        "clips": "bot",
+        "helmet": true
+      },
       "url": "https://namemc.com/skin/cf9e073bbee7247c",
       "svgPath": "skin/robot-4.svg"
     },

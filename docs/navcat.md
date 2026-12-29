@@ -20,11 +20,12 @@ An npc's agent radius is `npc.agentRadius`: `npcDims.agentRadius` (0.2m), times 
 
 ## Short moves
 
-A short move shuffles. From rest, stood, a move within `dist.shuffleTarget` (0.25m, Manhattan) shuffles rather than walks.
+A short move shuffles. From rest, a move within `dist.shuffleTarget` (0.25m, Manhattan), not backing away, shuffles rather than walks. It is the walk's gait, chosen by `setOff` (`isShuffle` in `npc-walk.ts`), never asked for.
 
-- It plays the four `shuffle_step` clips, blended by heading as a strafe's are (`docs/npc-strafe.md`), not the turn's `shuffle`, keeping their facing.
-- It lands within `arriveMin`, where a walk stops short (`canShuffle`, `shuffleTo` in `use-world-events`).
-- A move's `shuffle: true` (jsh `move --shuffle`) shuffles however far, `false` never.
+- It plays the four `shuffle_step` clips, blended by heading as a strafe's are (`docs/npc-strafe.md`), not the turn's `shuffle`, keeping their facing. So it skips the opening turn.
+- Walking up to a doable never shuffles: that short, it is a strafing `exact` walk, quicker (`moveOntoDoable`). From the floor, they first turn the way they will face on it.
+- It lands within `arriveMin`, where a walk stops short.
+- It is slow (`maxSpeed.shuffle`, 0.25m/s). Further, a strafing `exact` walk keeps their facing and lands as well (`docs/npc-moves.md`, Exact).
 
 ## Navpaths overlay
 

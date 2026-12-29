@@ -23,6 +23,8 @@
   border-radius: 50%;
   background: #64748b;
   animation: world-veil-pulse 1.2s ease-in-out infinite;
+  /* unveiled, it costs a style pass each frame though unseen */
+  animation-play-state: var(--world-veil-dot, running);
 }
 
 @keyframes world-veil-pulse {

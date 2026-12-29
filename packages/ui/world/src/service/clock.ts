@@ -69,8 +69,9 @@ export class GameTime {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  /** The next tick counts from now, e.g. on resume */
+  /** The next tick counts from now, e.g. on resume. No step is owed, so moves asked whilst paused set off before the next */
   reset() {
+    this.owed = 0;
     this.timer.reset();
   }
 
@@ -105,7 +106,8 @@ export class GameTime {
     if (this.step === null) {
       this.last = delta;
     } else if (this.holds > 0) {
-      [this.last, this.owed] = [0, 0];
+      this.last = 0;
+      this.owed = Math.min(this.owed + delta, 2 * this.step); // caught up on after, so short stalls slow nothing
       this.stalls.frames++;
       this.stallFrom ??= performance.now();
     } else {

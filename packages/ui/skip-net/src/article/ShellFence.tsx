@@ -55,7 +55,7 @@ export function ShellFence(props: ComponentProps<"pre">) {
 
 /** Its title bar over its commands */
 const frameClass = tw("relative not-prose my-3 rounded border border-term-border-subtle bg-term-fence overflow-hidden");
-/** Its foot, which a drag resizes it by, as a desktop window's edge */
+/** Its foot, which a drag resizes it by */
 const edgeClass = tw("absolute inset-x-0 bottom-0 z-1 h-1.5 cursor-ns-resize");
 /** Its title bar: its collapse, then any replacements */
 const titleRowClass = tw("flex items-center gap-2 pr-2");

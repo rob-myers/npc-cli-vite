@@ -20,3 +20,4 @@ export { approach, canBeShoved, glide, lineClear, shoveNow, stumbleOff, unpin } 
 export { springOff, standUp } from "./components/npc-spring-up";
 export { touchFaceNow, walkBeside } from "./components/npc-touch-face";
 export { straighten } from "./components/npc-wounded";
+export { bodyPartPoint } from "./service/gun-beam";

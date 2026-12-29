@@ -95,7 +95,7 @@ A head-on seen only a little ahead was seen late, e.g. one walker turning a corn
 Whatever the response, a wounded walker in any sighting straightens (`straighten`, `docs/combat.md`, Wounded), renewed each look, so they never lean into the other.
 
 
-Its pane, the **separate** tab of SkipNet's **protocols** window (`separate-debug.tsx`, shown by `separate` or `separate on`, `addProtocol`), sets how it responds to each kind of sighting, and the limits it watches by. A choice applies at once, and is saved at `/shared/separate`, so a re-run or a reload keeps it (`settingsOf`). jsh sets the same, e.g. `separate on head-on:yield who:key within:1.5 step:near back:home range:3`, refusing a key it lacks (`setSettings`). A head-on's response starts at `yield`, and too close's at `none`. The pane also counts each kind seen and acted on.
+Its pane, the **separate** tab of SkipNet's **protocols** window (`separate-debug.tsx`, shown by `separate` or `separate on`, `addProtocol`), sets how it responds to each kind of sighting. The limits it watches by are constants (Tuning). A choice applies at once, and is saved at `/shared/separate`, so a re-run or a reload keeps it (`settingsOf`). jsh sets the same, e.g. `separate on head-on:yield who:key within:1.5 back:home`, refusing a key it lacks and listing those it has (`setSettings`). A head-on's response starts at `yield`, and too close's at `none`. The pane also counts each kind seen and acted on.
 
 ![a head-on: how separate responds](separate/headon-response.svg)
 
@@ -103,8 +103,8 @@ Its pane, the **separate** tab of SkipNet's **protocols** window (`separate-debu
 - None yields to one about to stop (their route left under the redirect's `stillWithin`, 0.3m), e.g. finishing a walk with a short correction across another's way. The crowd's avoidance suffices, else a redirect. Nor to one stepping aside (`sidestepApi.isStepping`): they make way already.
 - `who` yields: `further` from where they go (the default), `closer` to it, or the later npcKey (`key`). Never a player walking by wasd: those walks never arrive, so cannot pause. Nor an attacker walking up to its victim (`attack.acting`): the other yields.
 - One who cannot stop before the meeting (their speed over `maxAcceleration.idle`, e.g. a runner) does not yield if the other can: the other yields in their place. If neither can, the one chosen still yields and brakes, and their step aside is a `turn`, side-on (`makeWayNow`'s `only`).
-- `step`: when `sidestep` steps them aside. `now` (the default) asks it at once (`sidestepApi.makeWayNow`), but only once the other's corners pass within both bodies and `margin` of them (`cornersReach`), retried whilst refused. `near` leaves it to sidestep's own timing, as the other comes near.
-- `side`: `own` (the default) keeps their step to their side of their room's doors (`makeWayNow`'s `ownSide`), else `any`.
+- It asks `sidestep` to step them aside at once (`sidestepApi.makeWayNow`), but only once the other's corners pass within both bodies and `margin` of them (`cornersReach`), retried whilst refused.
+- Their step keeps to their side of their room's doors (`makeWayNow`'s `ownSide`).
 - Stepped aside, their old route starts where they no longer stand. So, still, they ask the fast worker for their first corners afresh (`corners` op, `refreshRoute`), a bounded search to where their move goes (`Paused.dst`), and wait for it.
 - `back`: with `stay` (the default) they walk on from wherever sidestep stepped them: sidestep never sends a paused npc back (`returnBack`). With `home`, they are first shoved back to where they paused.
 - A paused npc is no walker, so it keeps them itself (`s.paused`), with their route and speed as they paused, and yields one of a pair once a meeting: not again within twice `maxSecs` (`actedAt`, kept from one sighting of them to the next).
@@ -127,10 +127,23 @@ Its pane, the **separate** tab of SkipNet's **protocols** window (`separate-debu
 - It must add at most `detour` (1m) to the walker's way to their next corner, and a head-on's meeting must be at least `soonest` (0.3s) off.
 - The fast worker's `detour` op checks straight lines reach it and on from it (`slideTo`), and that the crowd's corners there and on clear the other (`cornersTo`). Meanwhile the act waits. Shared with sidestep's bend: `redirect.ts` (`cornerPast`, `bendVia`).
 - Tried once a sighting. Refused, the act runs. `--debug` says `rob bends past hazmat-2, 0.40m further`, else why not, e.g. `not redirected past hazmat-2: detour 1.40m`.
-- jsh: `separate on redirect:head-on,stopper detour:0.8`, `redirect:stopper` for one alone, `redirect:none` for neither.
+- jsh: `separate on redirect:head-on,stopper`, `redirect:stopper` for one alone, `redirect:none` for neither.
 
 **Not yet:** waiting at a busy spot's edge, and a jam's fallback pause.
 
 ## Tuning
 
-The watching limits are the pane's (`settings.watch`), defaults in `settingsDefaults`. Colours, heights and timings of drawing are in `separateConfig`, at the foot of `separate.ts`.
+The pane's settings start from `settingsDefaults`. The rest are constants in `separateConfig`, at the foot of `separate.ts`: the watching limits (`watch`), a redirect's (`redirect`), and the colours, heights and timings of drawing.
+
+### Retired settings
+
+Once in the pane and jsh, now constants or gone, as no one tuned them. To bring one back, add it to `SeparateSettings`, `settingsDefaults` and `setSettings`.
+
+| setting | was | now |
+| --- | --- | --- |
+| `step` (`now`) | when sidestep steps a yielder aside: at once, or `near`, by its own timing as the other comes near | always at once. For `near`, start a pause with `stepNow: false` |
+| `side` (`own`) | whether a yielder's step keeps to their side of their room's doors, or may go through one (`any`) | always their own. For `any`, pass `makeWayNow` `ownSide` as `false` |
+| `slack` (0.2) | how much wider than `margin` a yielder needs to walk on | `separateConfig.slack` |
+| `easeSecs` (0.3) | how fast a slowed walker's speed eases | `separateConfig.easeSecs` |
+| `stillWithin`, `pass`, `detour`, `soonest` | a redirect's limits | `separateConfig.redirect` |
+| `range`, `margin`, `lookSecs`, `facing`, `sameWay`, `closeGap`, `jamMargin`, `into`, `busyCount`, `busyWithin`, `speedMin` | the pane's "watching" section | `separateConfig.watch` |

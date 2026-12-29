@@ -80,7 +80,7 @@ export async function withDeath(anim: NpcAnimation, part: null | string, impact:
   // ahead of them, the fall slides them there instead, hidden by its stumble
   if (to === null || (to.x - from.x) * Math.sin(ry) + (to.y - from.z) * Math.cos(ry) <= 0) return { ...impact, death };
   anim.staggering = true;
-  await w.e.move({ npcKey: npc.key, to, backwards: true }).catch(() => {}); // stopped short, they fall where they are
+  await w.e.move({ npcKey: npc.key, to, backwards: true, src: "withDeath" }).catch(() => {}); // stopped short, they fall where they are
   anim.staggering = false;
   if (w.n[npc.key] !== npc) return null;
   const moved = npc.position.clone().sub(from);
@@ -195,10 +195,7 @@ export function startFall(anim: NpcAnimation, { turn, slide, under, fitted, seat
   if (slide !== null) shift.add(slide);
   Object.assign(anim.face, { rate: 0, turn: null, aim: null }); // they turn by `turn` alone
   // off the navmesh, e.g. sat on a sofa, they have no body: one now, so door sensors see them fall
-  if (npc.agentId === null && anim.w.client !== true) {
-    const npcs = [{ npcKey: npc.key, position: npc.position.clone() }];
-    anim.w.physics.worker.postMessage({ type: "add-physics-npcs", npcs } satisfies WW.MsgToWorker);
-  }
+  anim.w.npc.addBody(npc);
   anim.w.npc.removeAgents([npc], { keepPhysics: true });
   const start = new THREE.Vector2(npc.position.x, npc.position.z);
   const from = hipsOffset(anim, hips, new THREE.Vector2());
@@ -466,6 +463,22 @@ function pinWhilstRising(anim: NpcAnimation) {
   npc.setHardPin(true);
   [npc.position.x, npc.position.z] = [x, z]; // as they lie, e.g. off the navmesh: each tick moves their agent here
   return true;
+}
+
+/**
+ * Getting up, their agent covers their body from hips to head, not only their hips, so no one walks through it.
+ * No wider than whoever stood over them was moved off
+ */
+export function coverRising(anim: NpcAnimation) {
+  const { agent, agentRadius } = anim.npc;
+  const head = anim.upperHead.entry?.bone;
+  if (anim.fall?.rising === undefined || agent === null || head === undefined) return;
+  const h = head.getWorldPosition(tmpRiseFrom);
+  const p = anim.fall.hips.getWorldPosition(tmpRiseTo);
+  agent.position[0] = (h.x + p.x) / 2;
+  agent.position[2] = (h.z + p.z) / 2;
+  const half = Math.hypot(h.x - p.x, h.z - p.z) / 2;
+  agent.radius = Math.max(agentRadius, Math.min(agentRadius + half, deathConfig.lieWidth));
 }
 
 /** Lying, the unit way along the floor from their head to their hips: towards their feet */

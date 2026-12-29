@@ -124,7 +124,7 @@ declare namespace JshCli {
     /** `auto` when a behaviour asked for the move, e.g. sidestep */
     | { key: "started-moving"; npcKey: string; auto?: boolean }
     | {
-        /** `npcKey`, idle, overlaps `otherKey`, so shuffles off them */
+        /** `npcKey`, idle, overlaps `otherKey`, so steps off them */
         key: "npc-overlap";
         npcKey: string;
         otherKey: string;
@@ -366,6 +366,8 @@ declare namespace JshCli {
     rightDown: boolean;
     /** Was shift key being pressed?  */
     shiftKey: boolean;
+    /** The pointer drifted between down and up, e.g. dragging the camera: only `pick --drift` takes it */
+    drifted?: boolean;
   } & ({ x: number; y: number; z: number } & Pick<import("three").Intersection, "distance" | "faceIndex" | "normal"> & {
       point: import("three").Vector3Tuple;
     });
@@ -477,6 +479,130 @@ declare namespace JshCli {
   /** Which way a shove stumbles them, in their own frame */
   type StumbleWay = "back" | "forward" | "left" | "right";
 
+  /** Something an npc does, or has done to the World, through `w.e.act` alone, so lockstep may record it */
+  type NpcAction = (
+    | {
+        /** Looks, applied each tick by posture: sat or lain they turn their head */
+        type: "look";
+        /** A point, an npc, a heading (world angle), the pointer, else `null` to end the look */
+        at: null | "pointer" | string | number | Geom.VectJson;
+        /** `"on"` its base, kept till ended. Seconds, or `"over"` till replaced, over the base. Else a turn once */
+        hold?: number | "on" | "over";
+        /** A turn once, this many times faster than usual */
+        rate?: number;
+      }
+    | {
+        /** Crouches, or stands */
+        type: "crouch";
+        /** `0` stood, `1` half crouched, `2` full */
+        level: 0 | 1 | 2;
+      }
+    | {
+        /** Goes down on their belly, or rises into a full crouch */
+        type: "crawl";
+        on: boolean;
+      }
+    | {
+        /** Runs, or walks */
+        type: "hurry";
+        /** Else it flips */
+        on?: boolean;
+        /** The player's double tap: ended as the move keys are let go, and never over a run of their own */
+        tap?: boolean;
+      }
+    | {
+        /** Keeps their facing as they move, or not */
+        type: "strafe";
+        /** Else it flips */
+        on?: boolean;
+      }
+    | {
+        /** Raises their gun, or lowers it */
+        type: "arm";
+        /** Neither: raised, unlocked if locked on, else lowered */
+        on?: boolean;
+      }
+    | {
+        /** Lowered, raises it. Raised, fires, or an automatic starts */
+        type: "fire";
+        /** A single shot: `false` if none left */
+        once?: boolean;
+      }
+    | {
+        /** An automatic's fire ends, as its trigger is let go */
+        type: "ceaseFire";
+      }
+    | {
+        /** Reloads their gun from spares: `false` if it cannot */
+        type: "reload";
+      }
+    | {
+        /** Levels their gun, letting go of a held aim */
+        type: "level";
+      }
+    | {
+        /** Moves their held aim onto another part of whom it is on */
+        type: "aimPart";
+        part: string;
+      }
+    | {
+        /** Draws another gun of theirs, holstering the one in hand */
+        type: "draw";
+        gunKey: string;
+      }
+    | {
+        /** Puts their gun away */
+        type: "stow";
+      }
+    | {
+        /** Draws their stowed gun, lowered */
+        type: "unstow";
+      }
+    | {
+        /** Raises psi, or lowers it. Raising needs psi */
+        type: "psi";
+        /** Else it flips */
+        on?: boolean;
+      }
+    | {
+        /** Puts an item down: `false` with nowhere to put it */
+        type: "dropItem";
+        name: string;
+      }
+    | {
+        /** Puts spares of an ammo kind down: `false` with nowhere to put them */
+        type: "dropAmmo";
+        ammo: string;
+      }
+    | {
+        /** Adds spares of an ammo kind, returning how many */
+        type: "ammo";
+        ammo: string;
+        count: number;
+      }
+    | {
+        /** Firing spends nothing, for everyone: by no one (`null`) */
+        type: "infiniteAmmo";
+        on: boolean;
+      }
+    | {
+        /** Opens, shuts, locks or holds a door */
+        type: "door";
+        gdKey: Geomorph.GmDoorKey;
+        op: "open" | "close" | "toggle" | "lock" | "unlock" | "toggleLock" | "hold" | "letGo";
+        /** Then held, else let go — see `w.door.setHeld` */
+        held?: boolean;
+        /** By no one, e.g. a game master's press, so access is not asked */
+        keyless?: boolean;
+      }
+  ) & {
+    /** A behaviour's, which a recording leaves out: a replay has the behaviour ask again */
+    auto?: boolean;
+  };
+
+  /** The player's input read each tick: the move keys held (`keys` as `"wa"`), and the pointer's floor point in gaze mode */
+  type PlayerSample = { keys: string; moving: boolean; pointer: null | { x: number; z: number } };
+
   type MoveOpts = {
     npcKey: string;
     to: MaybeMeta<JshCli.PointAnyFormat>;
@@ -494,12 +620,14 @@ declare namespace JshCli {
     shove?: boolean;
     /** Asked by a behaviour, e.g. sidestep, not by input: `lockstep record` leaves it out, as the behaviour asks again */
     auto?: boolean;
+    /** What asked for it: by default `move`, a move of its own. Else the World's own code, which a lockstep replay leaves to ask again */
+    src?: "move" | "moveOntoDoable" | "withDeath" | "makeWayFor" | "clearOffBody";
     /** Fade onto or off a doable however far. Else only within `doableLook`, walking the rest */
     far?: boolean;
-    /** Shuffle however far, walking or not: else only a short move from rest does. `false` never — see `w.e.canShuffle` */
-    shuffle?: boolean;
     /** Half crouched, sneak rather than stride: for this move alone */
     sneak?: boolean;
+    /** Walk onto the target, within `dist.arriveMin`, rather than stopping short */
+    exact?: boolean;
   };
   /** Whilst strafing, a look eases them round without stopping — see `npc.anim.face.aim` */
   type LookOpts = {
@@ -586,7 +714,7 @@ declare namespace JshCli {
     nearestAccum: number;
     /** Seconds idle overlapping another — see `updateIdleOverlap` */
     overlapAccum: number;
-    /** Where they last shuffled off another, until the overlap ends or they move away */
+    /** Where they last stepped off another, until the overlap ends or they move away */
     overlapAt: null | Geom.VectJson;
     /** Distance to `dst` when the current move started */
     targetDistance: number;

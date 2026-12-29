@@ -19,8 +19,17 @@ const server = new McpServer(
   },
 );
 
-/** Of output per result, the latest kept */
-const maxChars = 40_000;
+const maxCharsArg = z
+  .number()
+  .int()
+  .min(100)
+  .max(40_000)
+  .default(8_000)
+  .describe("the most text returned: raise it only when what was cut is needed");
+
+const maxFrames = 5;
+/** Vite's url for a file of the repo, up to its path there */
+const servedRoot = `http://localhost:${process.env.DEV_PORT ?? 5173}/@fs${process.cwd()}/`;
 
 /** A succinct line under "mcp testing": what Claude is thinking or about to do */
 const sayArg = z
@@ -49,15 +58,19 @@ server.registerTool(
       tty: ttyArg,
       waitMs: z.number().int().min(0).max(120_000).default(2000),
       typed: z.boolean().default(true),
+      maxChars: maxCharsArg,
       say: sayArg,
     },
   },
-  async ({ cmd, tty, waitMs, typed, say }) =>
+  async ({ cmd, tty, waitMs, typed, maxChars, say }) =>
     tryText(async () => {
       await cdp.devMcp();
       await note(say);
       const since = await cdp.evaluate<number>(`__devMcp.getState().run(${q(tty)}, ${q(cmd)}, ${typed})`);
-      return formatRead(await cdp.evaluate<DevMcpRead>(`__devMcp.getState().await(${q(tty)}, ${since}, ${waitMs})`));
+      return formatRead(
+        await cdp.evaluate<DevMcpRead>(`__devMcp.getState().await(${q(tty)}, ${since}, ${waitMs})`),
+        maxChars,
+      );
     }),
 );
 
@@ -65,13 +78,13 @@ server.registerTool(
   "output",
   {
     description: "What a tty was written to since `since` (a previous result's `since`), else its latest.",
-    inputSchema: { tty: ttyArg, since: z.number().int().optional() },
+    inputSchema: { tty: ttyArg, since: z.number().int().optional(), maxChars: maxCharsArg },
   },
-  async ({ tty, since }) =>
+  async ({ tty, since, maxChars }) =>
     tryText(async () => {
       await cdp.devMcp();
       await cdp.evaluate(`__devMcp.getState().ensureTty(${q(tty)})`);
-      return formatRead(await cdp.evaluate<DevMcpRead>(`__devMcp.getState().read(${q(tty)}, ${since ?? 0})`));
+      return formatRead(await cdp.evaluate<DevMcpRead>(`__devMcp.getState().read(${q(tty)}, ${since ?? 0})`), maxChars);
     }),
 );
 
@@ -99,16 +112,17 @@ server.registerTool(
       fn: z.string(),
       world: z.string().default("world-0").describe('"" runs `fn` on the page alone, `w` undefined'),
       depth: z.number().int().min(1).max(8).default(4).describe("nesting kept before [Object]"),
+      maxChars: maxCharsArg,
       say: sayArg,
     },
   },
-  async ({ fn, world, depth, say }) =>
+  async ({ fn, world, depth, maxChars, say }) =>
     tryText(async () => {
       await cdp.devMcp();
       await note(say);
       const out = await cdp.evaluate(`__devMcp.getState().query((${fn}), ${q(world)}, ${depth})`);
       const text = JSON.stringify(out) ?? "undefined";
-      return text.length > maxChars ? `${text.slice(0, maxChars)}…(truncated)` : text;
+      return text.length > maxChars ? `${text.slice(0, maxChars)}…(truncated, of ${text.length} chars)` : text;
     }),
 );
 
@@ -160,9 +174,10 @@ server.registerTool(
     inputSchema: {
       since: z.number().int().default(0),
       level: z.string().optional().describe("e.g. error, warning, log, exception"),
+      maxChars: maxCharsArg,
     },
   },
-  async ({ since, level }) =>
+  async ({ since, level, maxChars }) =>
     tryText(async () => {
       // what was buffered is told even if the page has hung
       const alive = await cdp.alive(2000);
@@ -176,7 +191,7 @@ server.registerTool(
               `document.querySelector("vite-error-overlay")?.shadowRoot?.querySelector(".message-body")?.textContent ?? null`,
             )
           : null;
-      const lines = entries.map((x) => `[${x.seq} ${x.level}] ${x.text}`);
+      const lines = formatConsole(entries, maxChars);
       if (overlay !== null) lines.push(`[vite-error-overlay] ${overlay}`);
       if (alive === false) lines.push("[page not responding]");
       return `${lines.join("\n")}\n\n---\n${JSON.stringify({ since: last })}`;
@@ -211,8 +226,45 @@ server.registerTool(
 
 await server.connect(new StdioServerTransport());
 
+/** The latest entries that fit, each short of its stack and a repeated one shown once, where it was last */
+function formatConsole(entries: { seq: number; level: string; text: string }[], maxChars: number) {
+  const byText = new Map<string, { seq: number; count: number }>();
+  for (const { seq, level, text } of entries) {
+    const key = `${level}] ${shortenStack(text)}`;
+    const count = (byText.get(key)?.count ?? 0) + 1;
+    byText.delete(key); // so it moves to the end
+    byText.set(key, { seq, count });
+  }
+
+  const all = [...byText].map(([key, { seq, count }]) => `[${seq} ${key}${count > 1 ? ` (x${count})` : ""}`);
+  const kept: string[] = [];
+  let left = maxChars;
+  for (const line of all.toReversed()) {
+    if (line.length > left) {
+      // the latest is shown in part rather than not at all
+      if (kept.length === 0) kept.push(`${line.slice(0, maxChars)}…(truncated)`);
+      break;
+    }
+    kept.push(line);
+    left -= line.length + 1;
+  }
+  const dropped = all.length - kept.length;
+  return [...(dropped > 0 ? [`…(${dropped} earlier dropped)`] : []), ...kept.reverse()];
+}
+
+/** Its first `maxFrames` stack lines, and urls without their origin and root */
+function shortenStack(text: string) {
+  let frames = 0;
+  return text
+    .split("\n")
+    .filter((line) => /^\s+at /.test(line) === false || ++frames <= maxFrames)
+    .join("\n")
+    .replaceAll(servedRoot, "")
+    .replace(/http:\/\/localhost:\d+\//g, "");
+}
+
 /** Output lines, then a status line to go on from */
-function formatRead({ entries, done, exitCode, last }: DevMcpRead) {
+function formatRead({ entries, done, exitCode, last }: DevMcpRead, maxChars = 8_000) {
   const lines = entries.flatMap((x) =>
     "out" in x
       ? typeof x.out === "string"

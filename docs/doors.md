@@ -1,7 +1,7 @@
 # Doors
 
 `components/Doors.tsx` draws the doors and holds their state: `w.door`, and `w.d` by gdKey (`g0d38`).
-`use-world-events` decides who may change one: `w.e.toggleDoor` and `toggleLock`.
+`use-world-events` decides who may change one: `w.e.toggleDoor` and `toggleLock`. A press, a menu or jsh changes one through `w.e.act(npcKey, { type: "door", … })`, so lockstep records it.
 Their settings are `doorConfig` in `const.env`. Their sizes are with the walls': see `docs/walls.md`.
 
 ## A door's state

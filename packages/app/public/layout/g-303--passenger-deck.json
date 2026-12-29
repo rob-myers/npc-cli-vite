@@ -4860,7 +4860,7 @@
         "obstacle": true,
         "toilet": true,
         "inset": 0.05,
-        "nav-outset": 6,
+        "nav-outset": 8,
         "symKey": "extra--002--fresher",
         "origObstacleId": 0,
         "decorIds": [44]
@@ -5113,7 +5113,7 @@
         "obstacle": true,
         "toilet": true,
         "inset": 0.05,
-        "nav-outset": 6,
+        "nav-outset": 8,
         "symKey": "extra--002--fresher",
         "origObstacleId": 0,
         "decorIds": [57]
@@ -5366,7 +5366,7 @@
         "obstacle": true,
         "toilet": true,
         "inset": 0.05,
-        "nav-outset": 6,
+        "nav-outset": 8,
         "symKey": "extra--002--fresher",
         "origObstacleId": 0,
         "decorIds": [70]
@@ -5619,7 +5619,7 @@
         "obstacle": true,
         "toilet": true,
         "inset": 0.05,
-        "nav-outset": 6,
+        "nav-outset": 8,
         "symKey": "extra--002--fresher",
         "origObstacleId": 0,
         "decorIds": [83]
@@ -7514,8 +7514,10 @@
         ],
         "meta": {
           "obstacle": true,
+          "table": true,
           "surface": true,
           "y": 1,
+          "curved": true,
           "symKey": "office--089",
           "origObstacleId": 0
         }
@@ -7524,8 +7526,10 @@
       "center": {"x": 26.22, "y": 11.22},
       "meta": {
         "obstacle": true,
+        "table": true,
         "surface": true,
         "y": 1,
+        "curved": true,
         "symKey": "office--089",
         "origObstacleId": 0
       }
@@ -8418,6 +8422,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [162]
       }
     },
@@ -8504,6 +8509,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [163]
       }
     },

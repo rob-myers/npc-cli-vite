@@ -45,6 +45,12 @@ w.floor.drawAll();
 `plate.chequerInk`, if not `null`, is laid over every other plate (`drawChequer`), which chequers
 the deck: darker plates in the light theme, faintly lighter ones in the dark.
 
+The deck is divided into rectangles of plates, each 1 to `shadeMax` tiles of 1.5m a side (`shadeSpan`
+plates). `getShadeRects` covers the geomorph with them. Their sizes are hashed from the grid, so a redraw
+gives the same ones, and they run on under walls from room to room. Each has a black border,
+`shadeBorderWidth` wide, over the seam there. In the light theme alone, `plate.shadeInks` shades each: lit
+at its middle, darker at its edges and darkest at its corners.
+
 Seven parts: `tone`, `plate`, `rivet`, `wiring`, `doorTicks`, `skirt`, `nav`. Each but `tone` and
 `nav` has a `shown` flag that turns it off outright. Lengths are in METRES.
 
@@ -150,6 +156,36 @@ paints. The deck laid on top of it is `deckConfig`, so there is one place to tun
 Hull fill and its 45° hatch → wall bases (`#000`) → `drawRoomFloors` → broad-wall aliasing fix →
 the layout's triangulation → door shadows → door ticks → the blurred edges → skirt edges → obstacle
 drop shadows. `drawRoomWiring` follows `drawRoomFloors`, so the blurred edges darken it too.
+
+An npc sat casts a shadow too (`NpcShadows`, `service/npc-shadow.shader.ts`), as dark as the one they cast stood.
+It is a capsule from their hips past their feet. The shader leaves out the shadows already drawn here, so nothing
+darkens twice. At most two are left out (`cutsOf`):
+
+- **Their seat.**
+- **The nearest table their shadow reaches.** There is none if the seat has `meta.alcove`, i.e. stands in a dent of
+  the table (tag it `obs:alcove`). A table with `meta.curved` is ignored.
+
+Each is left out as a **cut**: a rectangle with its four corners sliced off (`ShadowCut`, made by `cutOf`). A square
+chair's slices are next to nothing, and a round stool's make it an octagon. For a concave table, e.g. a U-shaped desk,
+the cut is only the part within the shadow's reach (`partWithin`).
+
+The cuts reach the shader in a small float `TexArray`, `npc-shadow-cuts`. It holds numbers, not a picture. Shadow `i`
+has layer `i`, a single row of 4 texels, 2 for each cut:
+
+| texel | r | g | b | a |
+| --- | --- | --- | --- | --- |
+| 0: seat | `x` | `z` | `halfW` | `halfD` |
+| 1: seat | `angle` | `sliceW` | `sliceD` | unused |
+| 2: table | `x` | `z` | `halfW` | `halfD` |
+| 3: table | `angle` | `sliceW` | `sliceD` | unused |
+
+- `x`, `z` is the rectangle's centre in the World, and `halfW`, `halfD` are half its width and depth, in metres.
+- `angle` turns the World's x axis onto its width, in radians.
+- `sliceW`, `sliceD` are how far each corner's slice runs along the width and the depth, in metres.
+- A cut not needed has a negative `halfW` and `halfD`, so nothing is inside it. Someone stood has two of these.
+
+`cutTexels` writes a layer, only when that npc's cuts change. `cutNodes` reads it by `instanceIndex`, and `keptBy` works
+out how far each pixel is outside the cut. Where it is inside either one, the shadow is not drawn.
 
 The ticks go **after** the nav mesh on purpose: its translucent fill would otherwise wash them out.
 

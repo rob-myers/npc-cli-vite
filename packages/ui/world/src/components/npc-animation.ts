@@ -195,6 +195,8 @@ export class NpcAnimation {
   shuffling = false;
   /** This move sneaks, half crouched, rather than striding: a move's `sneak`, e.g. a sidestep's */
   sneak = false;
+  /** This move arrives within `dist.arriveMin`: a move's `exact`, e.g. a sidestep's return */
+  exact = false;
   /** Whilst shuffling, the rest clip's upper body played on, as the shuffle keys the legs alone */
   restUpper = null as null | { action: THREE.AnimationAction; clip: THREE.AnimationClip };
   /**
@@ -224,9 +226,19 @@ export class NpcAnimation {
   /**
    * A turn towards a point whilst sat, radians off their facing: eased to `target`, over stomach, chest and head.
    * `want` is the turn asked for, unclamped, and `aim` the phaser's — see `tickTurnAim`. `head`: stood, the head's alone.
-   * `held` is the torso's share for a hand at their head, eased — see `tickTurn`
+   * `held` is the torso's share for a hand at their head, eased — see `tickTurn`. `grip`: both hands on a gun, eased
    */
-  turn = { target: 0, value: 0, bones: [] as UpperBone[], written: false, want: 0, aim: 0, head: false, held: 0 };
+  turn = {
+    target: 0,
+    value: 0,
+    bones: [] as UpperBone[],
+    written: false,
+    want: 0,
+    aim: 0,
+    head: false,
+    held: 0,
+    grip: 0,
+  };
   /** Stood still, how far the hips and legs take an upper clip's torso turn: `value` radians, eased — see `tickBlade` */
   blade = { value: 0, root: null as null | UpperBone, stomach: null as null | UpperBone };
   /** Moving whilst steadying a gun, the stomach turns back the gait's turn of the chest by `weight` — see `tickSquare` */
@@ -344,7 +356,7 @@ export class NpcAnimation {
   headTilt = 0;
   /** Whether it tipped back last tick: one more tick at none puts it back */
   headTilted = false;
-  /** Leans added over any pose: a stoop under a lintel, a leaning skin drawn up — see `tickLean` */
+  /** Leans added over any pose: a stoop under a lintel, a leaning skin drawn up, a lean from someone beside them — see `tickLean` */
   lean = newLean();
   /** Whilst they speak: seconds left, seconds in, how far the head's motion is eased in, and whether `talk_left` is ours */
   talking = { secs: 0, t: 0, weight: 0, gesture: false };
@@ -380,6 +392,11 @@ export class NpcAnimation {
   /** The player's is the World's, set in their bubble: anyone else's the default. Read each tick, so not a copy */
   get breathTune() {
     return (this.npc.key === this.w.player?.key ? this.w.npc.breathTune : undefined) ?? defaultBreathTune;
+  }
+
+  /** Knocked over or dead on the floor, till they start to get up: walked over, and out of the crowd */
+  get fallen() {
+    return this.fall != null && this.fall.rising === undefined;
   }
 
   /** Just stood from a crouch, whose pose is still fading out */
@@ -617,10 +634,7 @@ export class NpcAnimation {
       ? tmpFrom.set(0, 0, -1).applyQuaternion(chest.getWorldQuaternion(tmpQuat).multiply(entry.bone.quaternion))
       : tmpFrom.set(-Math.sin(ry), 0, -Math.cos(ry));
     const neck = tmpShoulder.copy(entry.bone.position).applyMatrix4(chest.matrixWorld);
-    const want = tmpWant.copy(aim.headAt ?? aim.at).sub(neck);
-    /** On their back, how far the look heads towards their feet: what heads the other way looks straight up instead */
-    const along = this.pose === "lie" ? -want.x * Math.sin(ry) - want.z * Math.cos(ry) : 0;
-    if (along < 0) want.set(want.x + Math.sin(ry) * along, want.y - along, want.z + Math.cos(ry) * along); // never tips back
+    const want = tmpWant.copy(aim.at).sub(neck);
     const maxRad = lain ? lieHeadMaxRad : headAimMaxRad;
     const turn = turnWithin(chest, from, want.normalize(), maxRad, weight);
     return turn === null ? tmpHeadGoal.identity() : tmpHeadGoal.copy(turn);
@@ -859,8 +873,9 @@ export class NpcAnimation {
   /** Lain, look towards `at` as a phaser aims: rolled to the pose that reaches it, the head lifting to it, and held there */
   lookLain(at: Geom.VectJson) {
     if (this.posture !== "lie" || this.dead === true) return; // a corpse never rolls to look
-    const pose = this.lieAimPoseFor(at);
-    if (pose !== null && this.isRolling() === false) this.rollOnto(pose); // a roll cut short by the next jerks them
+    /** None reaches it, e.g. behind them: onto their back, to look back */
+    const pose = this.lieAimPoseFor(at) ?? "lie";
+    if (this.isRolling() === false) this.rollOnto(pose); // a roll cut short by the next jerks them
     this.lieLook.on = true;
     this.lieLook.at.set(at.x, this.npc.position.y + this.headHeight.y, at.y);
     this.w.r3f?.invalidate();
@@ -1130,7 +1145,8 @@ export class NpcAnimation {
     if (this.crawling === true) this.setCrawlPending(false); // up first, into a full crouch
     this.setDuck(clip === "duck");
     this.requestCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
-    if (clip !== "duck" && this.crawl.transition === null) this.setPose(clip); // rising, their crouch shows once up
+    if (this.npc.clips[clip].blendMode === THREE.AdditiveAnimationBlendMode) return; // e.g. `duck`
+    if (this.crawl.transition === null) this.setPose(clip); // rising, their crouch shows once up
   }
 
   /** Their pose shown at once, as a tick would, e.g. whilst paused: the clips, then any upper pose and turned head */
@@ -1374,8 +1390,8 @@ export class NpcAnimation {
     // after `next` plays: a bone no action holds is reset to rest, upright, until the mixer next runs.
     // the shared clips too, so one from a set since swapped never plays on, e.g. a walk mid-disguise
     for (const clip of new Set([...Object.values(clips), ...Object.values(this.w.npc.clips)])) {
-      // the duck is added over the pose, weighed by `tickLean`
-      if (clip === clips.duck || shown.some((key) => clips[key] === clip)) {
+      // added over the pose, weighed by `tickLean`
+      if (clip.blendMode === THREE.AdditiveAnimationBlendMode || shown.some((key) => clips[key] === clip)) {
         continue;
       }
       const hidden = this.mixer.existingAction(clip);
@@ -1670,17 +1686,21 @@ export class NpcAnimation {
   }
 
   /**
-   * A shuffle's top speed, `maxSpeed.shuffle` but for the crowd's slowdown within twice their radius of the target:
-   * there it scales speed by the distance, which this undoes to its root, so they ease in but arrive
+   * Shuffling or `exact`, undoes the crowd's slowdown within twice their radius of the target to its root.
+   * So they ease in but arrive. Else `1`
    */
-  shuffleSpeed() {
+  arriveScale() {
     const { agent, position } = this.npc;
-    const { shuffle, crouchShuffle } = agentConfig.maxSpeed;
-    const pace = this.pace * (this.crouched === true ? crouchShuffle : shuffle);
-    if (agent === null) return pace;
+    if (agent === null || (this.shuffling === false && this.exact === false)) return 1;
     const [tx, , tz] = agent.targetPosition;
     const [d, r] = [Math.hypot(tx - position.x, tz - position.z), 2 * agent.radius];
-    return pace * Math.sqrt(r / Math.min(r, Math.max(d, npcConfig.dist.arriveMin)));
+    return Math.sqrt(r / Math.min(r, Math.max(d, npcConfig.dist.arriveMin)));
+  }
+
+  /** A shuffle's top speed: `maxSpeed.shuffle`, eased in by `arriveScale` */
+  shuffleSpeed() {
+    const { shuffle, crouchShuffle } = agentConfig.maxSpeed;
+    return this.pace * (this.crouched === true ? crouchShuffle : shuffle) * this.arriveScale();
   }
 
   /** Whilst `fast` the gait follows `speed` — with hysteresis, and a least time on each — else walk. Strafing, by heading */
@@ -1739,11 +1759,11 @@ export class NpcAnimation {
     if (agent !== null && this.strafe.on === true)
       agent.maxSpeed = this.shuffling
         ? this.shuffleSpeed()
-        : this.fast === true
-          ? strafeTop.run
-          : this.pace *
-            blend(strafeSpeed) *
-            (this.hurry === true && this.crawling === true ? crawlConfig.fastScale : 1);
+        : (this.fast === true
+            ? strafeTop.run
+            : this.pace *
+              blend(strafeSpeed) *
+              (this.hurry === true && this.crawling === true ? crawlConfig.fastScale : 1)) * this.arriveScale();
 
     const [walk] = actions;
     // `tick`'s pace, a cycle per ground the blend covers
@@ -2184,8 +2204,13 @@ export class NpcAnimation {
     this.tickTurnAim(delta);
     /** How far an arm aims them: the torso then turns with the gun, not with their look */
     const aiming = this.posture === "sit" && this.upper.aim !== null ? this.upper.eased : 0;
-    /** Radians the torso turns with the gun past `aimTorsoFrom` to their left */
-    const torsoAim = aiming * Math.max(0, turn.aim - sitTurn.aimTorsoFrom);
+    const gripping = this.support.on === true && this.posture === "sit";
+    turn.grip = THREE.MathUtils.clamp(turn.grip + (gripping ? delta : -delta) / supportConfig.secs, 0, 1);
+    /** Radians the torso turns right for both hands on the gun */
+    const torsoGrip = THREE.MathUtils.clamp(turn.aim - sitTurn.gripTorsoFrom, sitTurn.aimFrom, 0);
+    /** Radians the torso turns with the gun, past `aimTorsoFrom` to their left or gripped */
+    const torsoAim =
+      aiming * (Math.max(0, turn.aim - sitTurn.aimTorsoFrom) + THREE.MathUtils.smoothstep(turn.grip, 0, 1) * torsoGrip);
     if (turn.target === 0 && turn.value === 0 && torsoAim === 0) return void (turn.held = 0); // nearly everyone, nearly always
     const ease = 1 - Math.exp(-sitTurn.rate * delta);
     turn.value += (turn.target - turn.value) * ease;
@@ -2979,12 +3004,10 @@ export type UpperAim = {
   maxRad?: number;
   /** Stood, the line its muzzle is held on, by `weight` — see `holdGun` */
   hold?: { line: THREE.Ray; weight: number };
-  /** Where the head looks, if not `at`: e.g. the face of whom the arm aims at */
-  headAt?: null | THREE.Vector3;
 };
 
-/** What a head looks at: `headAt` if given, else `at` */
-type HeadAim = { at: THREE.Vector3; headAt?: null | THREE.Vector3 };
+/** What a head looks at */
+type HeadAim = { at: THREE.Vector3 };
 
 /** A clip's key: the one a skin's clip stands in for, else its name — see `Npc.syncSkinClips` */
 export function clipKeyOf(clip: THREE.AnimationClip) {

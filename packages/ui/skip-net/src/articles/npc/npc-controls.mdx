@@ -20,6 +20,12 @@ wasd_delta --nav $( lastPicked ) --force | move $( lastPicked ) --force
 # last picked looks via long press
 # @bootable
 pick --long meta.floor | look $( lastPicked ) --force
+
+# long press
+# - player aims at npc part (not follow.aim)
+# - player locks on to npc (follow.aim)
+# @bootable
+pick --long --drift meta.npc as:meta | aim $( playerKey )
 ```
 
 ```sh title="control rob" rob=npc

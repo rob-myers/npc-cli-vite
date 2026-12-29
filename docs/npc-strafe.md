@@ -11,8 +11,8 @@ separate, simpler rule, covered at the end.
 - `asked` is the move's `strafe`, else `null`. `on` is `asked`, else `always` or an aim:
   `asked ?? (always || face.aim !== null)`.
 - **Left to that default (`asked` `null`), it follows mid-move**: `NpcAnimation.tick`
-  calls `setStrafe` as `face.aim` or `always` changes, so an npc armed whilst moving strafes at once and a
-  disarmed one lets go. A move told `strafe` either way keeps it. Letting go restores the move's own
+  calls `setStrafe` as `face.aim` or `always` changes, so an npc locking on whilst moving strafes at once and one
+  letting go of it turns to their way. A move told `strafe` either way keeps it. Letting go restores the move's own
   `fast` (`hurry`), so they run again.
 - Strafing rules out `backwards` and `fast`: one gait blend, never running.
 - `turnBeforeMoving` returns at once: they set off without turning.
@@ -34,13 +34,12 @@ turning to it is the usual exponential ease.
   they may arrive before the ease lands. Otherwise a look is the usual timed turn on the spot.
 - **jsh `watch kate with:rob`** keeps rob facing kate as either moves, until killed.
 - An armed npc (`w.guns`, jsh `aim`, the bar's slot `2` for the player) aims at their target every tick, but
-  replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it holds their
-  facing with an aim at `rate` `0`, which turns them not at all, so every move strafes — bar one told
-  not to, which it leaves to face its path, else its forward gait would slide.
+  replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it sets no aim,
+  so they turn to face their path, the gun still raised.
 - Psi sets no aim: the phaser's is the only one.
 - **The player strafing** (a double tap of Shift toggles it) gets an aim at `rate` `0` (`keepAim`, set and cleared each tick by
   `w.player.aimAtPointer`), so WASD strafes, armed or not, at a walk. Only whilst standing, and only
-  where there is no aim already. `r`, a tap's look and a lock-on take over from it.
+  where there is no aim already. Gaze mode, a tap's look and a lock-on take over from it.
 - **Any npc may strafe always** (`anim.strafe.always`, the **strafe** badge in their menu's actions): a move left to its default keeps their facing, as aiming does. The player's badge toggles `w.player.strafe` instead.
 
 Not to be confused with `NpcAnimation.aimAt`, which aims the crowd at a move's target.
@@ -97,8 +96,8 @@ steps. The sneak's (`crouch_half_walk`…), which keeps the left foot ahead, is 
 (jsh `move --sneak`), as a sidestep's does (`anim.sneak`, set per move). Whilst `fast`, half crouched and straight
 ahead, not strafing or sneaking (`anim.halfRuns`), the stride breaks into `crouch_half_run` as the standing walk does
 into `run`, at `maxSpeed.crouchRun` (1.2 m/s). A full crouch, or a wall close ahead, ends it. A half-crouch strafe never runs:
-not whilst a phaser is raised, nor in the strafe latched after it is lowered, until the move keys change. `hurry`
-is kept, so it runs again once the strafe ends. Crouched they shuffle too (`canShuffle`), in
+not whilst locked on, nor in the strafe latched after the gun is lowered, until the move keys change. `hurry`
+is kept, so it runs again once the strafe ends. Crouched they shuffle too (`isShuffle`), in
 the crouch's gaits at `maxSpeed.crouchShuffle`. Crouching or standing mid-move swaps the gaits at once (`requestCrouch`
 calls `showGait`). `moveClipFadedIn`, which holds up arrival until the gait has faded in, counts every gait
 (`gaitClipKeys`): crouched moves once never arrived, ending `stuck`.
@@ -159,14 +158,14 @@ and the clip's (`--name --length --swing --upper --axis`). It prints the keyfram
 - It keeps the torso and arms, unless `--upper` names a clip to take them from. Then the guard arms must be keyed
   again: each arm bone's rotation, a fixed pose plus the hips' bob, by hand in Blockbench's console.
 
-**The shuffle set** is a short move's subtle steps (see "A short move shuffles" in CLAUDE.md): `shuffle_step`,
+**The shuffle set** is a short move's subtle steps, the gait of a walk from rest under 0.25m (`docs/navcat.md`, Short moves): `shuffle_step`,
 `shuffle_step_right`, `shuffle_step_back` and `shuffle_step_left`. `syncStrafe` blends them by heading as it does the
 strafes, paced by their actual speed, which the crowd eases to nothing. `startShuffle` weighs them by the target's
 heading from the first step.
 
 - Small steps (`0.12` m a cycle), a low lift, little bob, each `0.8` s. They key the legs and `skeleton-root` alone.
 - Their pace is `maxSpeed.shuffle` (`0.25` m/s). Within twice their radius of the target the crowd scales speed by
-  the distance, which `shuffleSpeed` undoes to its root, so they ease in yet arrive. A shuffle is still for stuck
+  the distance, which `arriveScale` undoes to its root, as for an `exact` walk, so they ease in yet arrive. A shuffle is still for stuck
   detection only below `maxSpeed.shuffleStill`, a walker below `walkStill`, each over `time.stuckWindow`.
 - Above the hips, the clip they rest in plays on (`restUpper`: that clip's upper tracks, `upperOf`), from where it was.
   The shuffle ends in step with it, so the arms never jump, whatever they rest in: `breathe`, `idle`, `pacified`...

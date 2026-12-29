@@ -32,7 +32,7 @@ The words after `@bootable` are `@key` or `@key=value`, and `@default` is the on
 
 A command that is on by default is called a **default**. It stays on until you toggle it off.
 
-- **Toggling a command on** adds it to the autorun of the SkipNet panel's World (`meta.worldKey`). It will run in the article window's tty.
+- **Toggling a command on** adds it to the autorun of the SkipNet panel's World (`meta.worldKey`). It will run in the article's tty.
 - **The order** is the defaults first, then the commands you toggled on, in the order you toggled them.
 - **Toggling a default off** records it in the World's `off` list. Toggling it on again removes it from that list.
 - **Each entry keeps its own copy of the command.** Its id comes from its fence (`{articleKey}#{fenceHash}/{index}`). If you edit the fence, the id changes and the toggle shows off, but the old copy stays in the list until you remove it. Ids in `off` that are no longer defaults are dropped the next time a default is turned off.

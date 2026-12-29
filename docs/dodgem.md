@@ -17,7 +17,7 @@ Each tick, after the npcs' (`w.e.addKeyedTick`), it sets `w.npc.boxes`: by npcKe
 
 It goes over those who may have one, never every npc: jsh `predicates` keeps who leans and who crouches (`tracked` in `pred.ts`, by `spawned` and `npc-posed`), and those who heed are the player and `dodgem heed`'s.
 
-Whoever is in a box counts, bar the dead, those lying, crawlers and the crowdless (`w.npc.whoStandsInBox`): they are below any lean, or passed through.
+Whoever is in a box counts, bar the dead, the downed (e.g. koed) until they start to get up, those lying, crawlers and the crowdless (`w.npc.whoStandsInBox`): they are below any lean, or passed through.
 
 | Box | Who | Someone in it |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Heed overrides are kept per map in `/shared/pred` (`dodgemRules`), so they outli
 
 ## Box sizes
 
-Each kind has one size, `npcBoxDims` in `const.both.ts`, sent once with the worker's setup. Whilst running (`npc.anim.running`) the `heed` box reaches its `runAhead` (0.7m) further: at 3.5 m/s they met before a box that short saw them, a wasd step re-aiming only every 0.1s. Two lengths, never one per speed. See `docs/workers.md` for how the worker answers.
+Each kind has one size, `npcBoxDims` in `const.both.ts`, sent once with the worker's setup. Whilst they mean to run (`npc.anim.fast`, before the run clip shows) the `heed` box reaches its `runAhead` (0.7m) further: at 3.5 m/s they met before a box that short saw them, a wasd step re-aiming only every 0.1s. Two lengths, never one per speed. The `heed` box points where they are going (`w.npc.headingOf`), as they may set off before they have turned. The others point along their facing. See `docs/workers.md` for how the worker answers.
 
 ## Pane
 
@@ -46,4 +46,4 @@ One who heeds walks round npcs close ahead, so heads never meet (`heedConfig`).
 - **Whom.** Whoever is in their `heed` box. Once heeded, they stay heeded whilst ahead and within `pass + release`, even out of the box, on the same side. The box turns with them, so their own turn would otherwise drop them, and they swayed back and forth. Each step they turn away from them. Within `deadAhead` (15°) of their way, they turn the way they last did, else they swayed side to side.
 - **How far.** Their way turns by the least that passes them at `pass`, away from them. One already off to the side turns them little or not at all. It turns at most `maxTurn` (35°), so near a doorway they no longer turn side-on into it. In contact, within both radii and `contactSlack`, it may turn `contactTurn` (90°), else heads met.
 - **Wasd steps.** jsh `move` passes each step through `w.e.keyedStep` (`turnStep` in `core.ts`), where dodgem, whilst on, turns it. So `core` knows nothing of dodgem. The turned step slides along the navmesh. Blocked under `slideShare` of it, e.g. in a doorway, they pass the other way, else go straight: a step off the navmesh was dropped, and they walked on the spot.
-- **Other walks,** e.g. to a clicked point: each tick, a walk heading at them bends through one corner abreast of them (`w.e.redirect`), until past them (`pastVia`).
+- **Other walks,** e.g. to a clicked point: each tick, a walk heading at them bends through one corner abreast of them (`w.e.redirect`), until past them (`pastVia`). A walk ending within `pass` of them walks straight up.

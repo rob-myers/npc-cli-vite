@@ -155,7 +155,7 @@ from `ct.w` and returns plain data.
 - **`click` a world point only when it is on-screen.** Otherwise point the camera there first with
   `w view.lookAt '{ x, y }'`. Turn follow off first, or it pulls back to the player.
 - **To show the player, use `w view.holdFrontier`.** It frames them and their frontier, and follows them until
-  the camera is next touched. The follow button and `v` only turn the follow on or off.
+  the camera is next touched. The follow button and `f` only turn the follow on or off.
 
 ## While Claude drives the page
 
@@ -288,3 +288,40 @@ async w => {
 | `server.ts` or `cdp.ts` | Reconnect the server: `/mcp`, then `npc-cli`. |
 | `dev-mcp-hooks.ts` | Usually nothing: it accepts its own hot update, so a save re-runs it in place, and the new store starts each tty's output counter (`since`) again. Check a new method is live with `typeof window.__devMcp.getState().<name>`: on 2026-10-16 `refetch` was not, and needed a reload. |
 | `vite-plugin-dev-mcp.ts`, or anything else `vite.config.ts` loads | Restart the dev server, as Node keeps the old module. Then reload the page: after a restart its patched Vite client stays disconnected, so no HMR reaches it. |
+
+## Working rules
+
+`scripts/src/mcp/server.ts` (in `.mcp.json`) drives the `pnpm dev` page over CDP, through `window.__devMcp` (`packages/app/src/dev-mcp-hooks.ts`). It covers jsh lines in a tty, their output, pointer presses on the World, the console and screenshots. See `docs/mcp.md`.
+
+- Use `tty-1` alone, never more ttys, debug processes included.
+- Before a query spawns or moves npcs, count down: `await __devMcp.getState().countdown(3, "spawning kate, rob")`. It throws if the user acts meanwhile: wait, then try again.
+- To re-run a shot, respawn the npc where it began, then shoot, in one line: `spawn npc-0 at:'{…seat point and meta…}'; shoot rob at:npc-0`. Respawning revives at once, unlike `revive` and a walk back.
+- Place npcs as play would. `w.npc.spawn` skips a room's `max-walkers`, so check `w.e.admitWalker(grKey, npcKey, false)` first, and put them outside a full room. Else results are wrong.
+- **Every test must be visible to the user.** Test in the player's room, moving the player there if need be. Never light rooms by hand (`w.e.setRoomLit`): it goes stale.
+  - Before EVERY run, check the npcs are on screen (`shot`): the player or camera may have moved since staging.
+- Prototype in a tty. Keep what is reusable as exports of `packages/cli/src/jsh/world/*_mcp.ts`.
+- Separately, `web-mcp-tools.ts` offers the ttys to a browser agent through WebMCP, once switched on in the main menu (`docs/mcp.md`, WebMCP).
+- Whilst Claude drives it, a banner at the top of the page says "mcp testing".
+  - Give `jsh`, `query` and `click` a `say`: one short line under it, your current thinking or next step, e.g. "standing pull: does rob's grip meet kate's arm?". Renew it as the plan changes.
+- Unpause the World freely, without asking, e.g. before a test moves or turns anyone. Re-pause it after if it was paused.
+  - Check `w.disabled` before EVERY run, a `lockstep replay` included. The user often pauses between runs.
+- Test it yourself rather than asking the user to repro, and say what you are thinking as you go.
+- Debugging `sidestep` or `separate`, hand the user a repeatable example: a `lockstep record` they can `lockstep play`.
+  - Say what is staged by hand, the npcs' start places and moves, and what to watch for.
+  - Make the case arise as in play, e.g. a bend from `sidestep bend:corner`, not `w.e.redirect` called directly.
+- A result ending `[user input since last call: …]` means the user is using the page. Wait a few seconds and call again, at most twice: once a result has none, carry on, re-reading any state the test relies on first. Still busy after that, stop and ask.
+- If state seems off mid-test, ask whether they interacted before calling it a bug.
+
+**Before EVERY call, write its input as a code fence**: the `jsh` line as `sh`, the `query` function as `js`, else its arguments. That message is the fence ALONE, with no other text. The VS Code extension shows a call's result but not its input, and it drops a fence that follows prose.
+
+## Full page reloads
+
+A reload loses the user's place, e.g. a test they paused, a menu they opened or a pose held. Avoid one.
+
+- **Never import or fetch a module's URL from an MCP query**, not even with a query string of its own (`?t=…`).
+  - The dev server keeps it as a module no one imports. Each later edit to that file then reloads the page.
+  - A page reload does not clear it: only a `pnpm dev` restart does.
+- **Call World code through `w` instead.** A dry run goes through a DEV helper on a World object, e.g. `w.debug.falls.fit`.
+  - Or test by play, recording an instance method by wrapping it. The wrapper calls `Object.getPrototypeOf(this)`, so hot updates still reach it.
+- **An edit that reloads the page for no clear reason**: look first for such a query. Else ask the user to restart `pnpm dev`, which clears a stale module graph.
+- What the dev server never sees without a restart is under Working rules, e.g. a Vite plugin's edits.

@@ -25,6 +25,7 @@ import {
   PowerIcon,
   RobotIcon,
   SlidersHorizontalIcon,
+  TrashIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import debounce from "debounce";
@@ -44,6 +45,7 @@ import {
 import { FxMapsModal, GeomorphGraphsModal, GunsModal, RoomHitModal, SkinsModal, SkirtsModal } from "../service/debug";
 import { extraFxKeys } from "../service/extra-fx";
 import { mapGroupsOf } from "../service/geomorph";
+import { LockstepModal } from "../service/lockstep-modal";
 import { isRenamableMap } from "../service/map-rename";
 import { webRtcWorks } from "../service/net-signaling";
 import { queryClientApi } from "../service/query-client";
@@ -63,7 +65,6 @@ export function WorldMenu() {
   const store = getWorldStore(w.key);
   const saved = store.read();
   /** Worlds we could restore this map's npcs, lit rooms and locked doors from */
-  const otherWorldKeys = listWorldKeysWithMap(w.mapKey, w.key);
   /** The camera's outer zoom stop, held here whilst its slider is dragged — see the debug section */
 
   const state = useStateRef(
@@ -84,9 +85,11 @@ export function WorldMenu() {
       resizing: false,
       skinDebugOpen: false,
       skirtsOpen: false,
+      lockstepOpen: false,
       gunsOpen: false,
       fxMapsOpen: false,
       stateSelectOpen: false,
+      stateItems: [],
       themeEditorOpen: false,
       themeEditorRef: null as any,
       timeSliderOpen: saved.timeSliderOpen === true,
@@ -133,12 +136,17 @@ export function WorldMenu() {
         state.set({ extraFxSelectOpen: open });
       },
       onSelectState(value) {
-        if (value === null || state.confirm(value) === false) {
-          return; // the popup stays open with this option now reading "confirm"
-        }
-        state.set({ stateSelectOpen: false });
+        if (value === null) return;
+        // the popup stays open, reset now reading "confirm", else the name marked: a press again loads it
+        if (state.confirm(value) === false) return;
+        state.loadState(value);
+      },
+      loadState(value) {
+        state.set({ stateSelectOpen: false, unconfirmed: null });
         if (value === "reset-world-state") {
           void w.e.resetWorldState();
+        } else if (value.startsWith(savePrefix)) {
+          void w.e.restoreMapState(value.slice(savePrefix.length));
         } else {
           void w.e.restoreFromWorld(value);
         }
@@ -150,7 +158,13 @@ export function WorldMenu() {
         if (open === false) {
           state.clearUnconfirmed(); // dismissed rather than confirmed
         }
+        if (open === true) void state.syncStateItems(); // read only as it opens, not each render
         state.set({ stateSelectOpen: open });
+      },
+      async syncStateItems() {
+        const saves = await w.e.mapSaves();
+        const names = new Set(saves.map(({ name }) => `${savePrefix}${name}`)); // one may be in both places
+        state.set({ stateItems: [...names, ...listWorldKeysWithMap(w.mapKey, w.key)] });
       },
       onResetCamera() {
         if (state.confirm("reset-camera") === true) {
@@ -325,6 +339,8 @@ export function WorldMenu() {
         return w.debug?.raysShown ?? false;
       case "low npcs":
         return w.debug?.falls?.shown ?? false;
+      case "doable polys":
+        return w.debug?.doablePolys?.shown ?? false;
       case "suppress lazy":
         return w.npc?.lazyClipsSuppressed ?? false;
       case "context menu":
@@ -343,6 +359,12 @@ export function WorldMenu() {
   };
 
   const onDebugToggle = (item: string) => {
+    if (item === `${hudDebugPrefix}ammo`) {
+      // through `act`, so lockstep records it
+      w.e.act(null, { type: "infiniteAmmo", on: w.debug.hudDebugShown.includes("ammo") === false });
+      state.update();
+      return;
+    }
     if (item.startsWith(hudDebugPrefix)) {
       w.debug.toggleHudDebug(item.slice(hudDebugPrefix.length));
       state.update();
@@ -400,6 +422,9 @@ export function WorldMenu() {
         break;
       case "skirts":
         state.set({ skirtsOpen: true });
+        break;
+      case "lockstep":
+        state.set({ lockstepOpen: true });
         break;
       case "guns":
         state.set({ gunsOpen: true });
@@ -469,6 +494,10 @@ export function WorldMenu() {
         break;
       case "low npcs":
         w.debug?.falls?.toggle();
+        state.update();
+        break;
+      case "doable polys":
+        w.debug?.doablePolys?.toggle();
         state.update();
         break;
       case "rays": {
@@ -622,11 +651,37 @@ export function WorldMenu() {
                   <MenuSelect
                     label="state"
                     value={null}
-                    items={["reset-world-state", ...otherWorldKeys].map((value) => ({
-                      key: value === "reset-world-state" ? "reset" : value,
-                      el: state.unconfirmed === value ? <span className="text-red-300">confirm</span> : undefined,
-                      value,
-                    }))}
+                    items={["reset-world-state", ...state.stateItems].map((value) => {
+                      const reset = value === "reset-world-state";
+                      const key = reset ? "reset" : value.replace(savePrefix, "");
+                      // awaiting a second press: reset reads "confirm", else the name is marked
+                      const pending = state.unconfirmed === value;
+                      const el = reset ? (
+                        <span className="text-red-300">confirm</span>
+                      ) : (
+                        <span className={pendingClass}>{key}</span>
+                      );
+                      // reset apart from the rest: it forgets this map's state
+                      return {
+                        key,
+                        value,
+                        el: pending ? el : undefined,
+                        className: reset ? resetItemClass : undefined,
+                      };
+                    })}
+                    // a named save, or another world's, may be deleted, after a confirm as reset is
+                    itemAction={{
+                      title: "delete",
+                      icon: <TrashIcon className="size-3" />,
+                      shown: (value) => value !== "reset-world-state",
+                      confirming: (value) => state.unconfirmed === `${deletePrefix}${value}`,
+                      onAction: async (value) => {
+                        if (state.confirm(`${deletePrefix}${value}`) === false) return;
+                        if (value.startsWith(savePrefix)) await w.e.removeMapState(value.slice(savePrefix.length));
+                        else w.e.removeWorldMapState(value);
+                        await state.syncStateItems();
+                      },
+                    }}
                     side="bottom"
                     onValueChange={state.onSelectState}
                     open={state.stateSelectOpen}
@@ -657,13 +712,6 @@ export function WorldMenu() {
                   <CaretLeftIcon className="size-3" />
                 </button>
               </Tip>
-              <MenuSelect
-                label={truncateLabel(w.player?.key ?? "no npc", 10)}
-                value={w.player?.key ?? ""}
-                items={npcKeys.map((k) => ({ key: k, value: k }))}
-                side="bottom"
-                onValueChange={(v) => v && w.player.setKey(v)}
-              />
               <Tip content="next player">
                 <button
                   type="button"
@@ -681,6 +729,13 @@ export function WorldMenu() {
                   <CaretRightIcon className="size-3" />
                 </button>
               </Tip>
+              <MenuSelect
+                label={truncateLabel(w.player?.key ?? "no npc", 10)}
+                value={w.player?.key ?? ""}
+                items={npcKeys.map((k) => ({ key: k, value: k }))}
+                side="bottom"
+                onValueChange={(v) => v && w.player.setKey(v)}
+              />
             </div>
 
             <div className={sectionHeaderClass(touch)}>debug</div>
@@ -1097,6 +1152,11 @@ export function WorldMenu() {
         onOpenChange={(open) => state.set({ skirtsOpen: open })}
         container={w.rootEl}
       />
+      <LockstepModal
+        open={state.lockstepOpen}
+        onOpenChange={(open) => state.set({ lockstepOpen: open })}
+        container={w.rootEl}
+      />
       <GunsModal open={state.gunsOpen} onOpenChange={(open) => state.set({ gunsOpen: open })} container={w.rootEl} />
       <FxMapsModal
         open={state.fxMapsOpen}
@@ -1208,6 +1268,7 @@ function MenuShell({
           state.gmGraphsOpen ||
           state.skinDebugOpen ||
           state.skirtsOpen ||
+          state.lockstepOpen ||
           state.gunsOpen ||
           state.fxMapsOpen
         ) {
@@ -1610,6 +1671,8 @@ export type State = {
   skinDebugOpen: boolean;
   /** The obstacle skirts modal, from the "skirts" option */
   skirtsOpen: boolean;
+  /** The lockstep recordings modal, from the "lockstep" option */
+  lockstepOpen: boolean;
   /** The guns modal, from the "guns" option */
   gunsOpen: boolean;
   /** The baked npc fx modal, from the "fx maps" option */
@@ -1645,6 +1708,12 @@ export type State = {
   unconfirmedTimeoutId: number;
   /** Controlled, so an unconfirmed option can keep the popup open — see `onStateSelectOpenChange` */
   stateSelectOpen: boolean;
+  /** Resets this map's state, else loads the save or other world's that `value` names, closing the picker */
+  loadState(value: string): void;
+  /** The state picker's saves and other worlds, read from storage as it opens */
+  stateItems: string[];
+  /** Reads `stateItems` afresh, e.g. as the picker opens, or once one is deleted */
+  syncStateItems(): Promise<void>;
   timeSliderOpen: boolean;
   /** Shows or hides the time scale slider, keeping its number */
   toggleTimeSlider(): void;
@@ -1750,12 +1819,19 @@ const debugGroups = {
     { key: "lit", value: "lit npcs" },
     { key: "outline", value: "npc outline" },
   ],
-  overlay: ["colliders", "decor points", "door normals", "low npcs", "navmesh", "rays", "room outlines"].map(
-    (value) => ({
-      key: value,
-      value,
-    }),
-  ),
+  overlay: [
+    "colliders",
+    "decor points",
+    "door normals",
+    "low npcs",
+    "navmesh",
+    "rays",
+    "room outlines",
+    "doable polys",
+  ].map((value) => ({
+    key: value,
+    value,
+  })),
   hud: [
     { key: "bar", value: "hud bar", section: "layout" },
     { key: "left", value: "hud left", section: "layout" },
@@ -1778,8 +1854,21 @@ const hudDebugItems = [
   { key: "ammo", value: `${hudDebugPrefix}ammo`, section: "debug" },
 ];
 
+/** The state picker's reset, apart from the saves it may load */
+const resetItemClass = tw("bg-neutral-700/60 hover:bg-neutral-600/70");
+/** A save or other world's in the state picker, awaiting the second press that loads it */
+const pendingClass = tw("italic text-green-400");
+
+/** Before a named save's name, as a state picker value */
+const savePrefix = "save:";
+/** Before a state picker value, whilst its delete awaits a confirm */
+const deletePrefix = "delete:";
+
 /** Debug options that each open a modal, picked from "modals" */
-const modalItems = ["fx maps", "graphs", "guns", "room hit", "skins", "skirts"].map((value) => ({ key: value, value }));
+const modalItems = ["fx maps", "graphs", "guns", "lockstep", "room hit", "skins", "skirts"].map((value) => ({
+  key: value,
+  value,
+}));
 
 /** A section's label in a multiselect's popup, e.g. the "hud" select's "layout" */
 const sectionLabelClass = tw(
@@ -1825,9 +1914,15 @@ export function MenuSelect<T extends string>({
   /** Its popup's height, e.g. a taller one for a long list */
   popupClass?: string;
   /** An item's `section` is labelled where it starts, as in `MenuMultiSelect` */
-  items: { key: string; el?: React.JSX.Element; value: T; disabled?: boolean; section?: string }[];
-  /** A button after each item it is `shown` for, doing something besides choosing it */
-  itemAction?: { title: string; icon: React.ReactNode; shown(value: T): boolean; onAction(value: T): void };
+  items: { key: string; el?: React.JSX.Element; value: T; disabled?: boolean; section?: string; className?: string }[];
+  /** A button after each item it is `shown` for, doing something besides choosing it. Red whilst `confirming` */
+  itemAction?: {
+    title: string;
+    icon: React.ReactNode;
+    shown(value: T): boolean;
+    onAction(value: T): void;
+    confirming?(value: T): boolean;
+  };
   /** Defaults to value */
   label?: string;
   side?: "left" | "right" | "bottom" | "top";
@@ -1887,6 +1982,7 @@ export function MenuSelect<T extends string>({
                       selectItemClassName(touch, item.value === value),
                       "data-disabled:cursor-default data-disabled:opacity-40",
                       itemAction !== undefined && "flex items-center gap-2",
+                      item.className,
                     )}
                   >
                     <Select.ItemText>{item.el ?? item.key}</Select.ItemText>
@@ -1895,7 +1991,10 @@ export function MenuSelect<T extends string>({
                       <Tip content={itemAction.title}>
                         <button
                           type="button"
-                          className="ml-auto -my-0.5 -mr-1 p-0.5 rounded cursor-pointer opacity-60 hover:opacity-100 hover:bg-black/20"
+                          className={cn(
+                            "ml-auto -my-0.5 -mr-1 p-0.5 rounded cursor-pointer opacity-60 hover:opacity-100 hover:bg-black/20",
+                            itemAction.confirming?.(item.value) === true && "text-red-400 opacity-100",
+                          )}
                           onPointerDown={(e) => {
                             e.stopPropagation();
                             if (e.button !== 0) return;

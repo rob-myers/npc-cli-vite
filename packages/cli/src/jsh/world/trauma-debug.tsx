@@ -13,7 +13,7 @@ import {
   sectionClass,
 } from "./pane-class";
 
-/** Trauma's SkipNet pane: each rule's outcome, who counts as a soldier, energy guns, and what follows a shot */
+/** Trauma's SkipNet pane: each rule's outcome, and what follows a shot */
 export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
   const [, setTick] = useState(0);
   /** Redraws, applies the settings, and gives the keys back to the World */
@@ -22,45 +22,24 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
     setTick((n) => n + 1);
     w.view.focus();
   };
-  /** A row editing a list, e.g. `mtf, chaos`, read by each shot */
-  const list = (label: string, values: string[], title: string, set: (v: string[]) => void) => (
-    <>
-      <span className={labelClass} title={`debug: ${title}`}>
-        {label}
-      </span>
-      <input
-        type="text"
-        defaultValue={values.join(", ")}
-        aria-label={label}
-        title={`debug: ${title}`}
-        className={cn(inputClass, listClass)}
-        onChange={(e) => set(e.target.value.split(/[\s,]+/).filter(Boolean))}
-        onKeyDown={(e) => {
-          e.stopPropagation(); // else wasd and the like reach the World
-          if (e.key === "Enter") w.view.focus();
-        }}
-      />
-    </>
-  );
-
   return (
     <div className={rootClass}>
       <div className={cn(boxClass, "bg-mac-text/[0.07]")}>
         <div className={sectionClass}>
-          <div className={headingClass} title={`debug: ${rulesTitle}`}>
+          <div className={headingClass} title={rulesTitle}>
             <span className="w-2" />
             rules
           </div>
           <div className={rulesClass}>
-            <span />
+            <span className="@max-[17rem]:hidden" />
             {wheres.map((where) => (
-              <span key={where} className={labelClass} title={`debug: ${whereTitles[where]}`}>
+              <span key={where} className={labelClass} title={whereTitles[where]}>
                 {where}
               </span>
             ))}
             {whos.map((who) => (
               <Fragment key={who}>
-                <span className={cn(labelClass, "whitespace-nowrap")} title={`debug: ${whoTitles[who]}`}>
+                <span className={cn(labelClass, "whitespace-nowrap @max-[17rem]:col-span-3")} title={whoTitles[who]}>
                   {who === "robot" ? "robot (energy)" : who}
                 </span>
                 {wheres.map((where) => (
@@ -68,7 +47,7 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
                     key={where}
                     value={s.rules[who][where]}
                     options={outcomes}
-                    title={`debug: ${who} shot in the ${where}`}
+                    title={`${who}, ${where}`}
                     className={cn(pickerClass, "justify-self-start")}
                     popupClassName={pickerPopupClass}
                     onChange={(v) => {
@@ -86,36 +65,24 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
         <div className={sectionClass}>
           <div className={headingClass}>
             <span className="w-2" />
-            who and what
-          </div>
-          <div className={gridClass}>
-            {list("soldiers", s.soldiers, "skin prefixes counted as soldiers", (v) => (s.soldiers = v))}
-            {list("energy", s.energy, "gun kinds robots and their helmets do not shrug off", (v) => (s.energy = v))}
-          </div>
-        </div>
-      </div>
-      <div className={boxClass}>
-        <div className={sectionClass}>
-          <div className={headingClass}>
-            <span className="w-2" />
             after a shot
           </div>
           <div className={gridClass}>
-            <span className={labelClass} title={`debug: ${getUpTitle}`}>
+            <span className={labelClass} title={getUpTitle}>
               get up
             </span>
             <input
               type="checkbox"
               checked={s.getUp}
               aria-label="get up"
-              title={`debug: ${getUpTitle}`}
+              title={getUpTitle}
               className={checkClass}
               onChange={(e) => {
                 s.getUp = e.target.checked;
                 touch();
               }}
             />
-            <span className={labelClass} title={`debug: ${riseTitle}`}>
+            <span className={labelClass} title={riseTitle}>
               rise
             </span>
             <span className="flex items-center gap-1 justify-self-end">
@@ -125,7 +92,7 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
                 min={0}
                 defaultValue={s.rise}
                 aria-label="rise"
-                title={`debug: ${riseTitle}`}
+                title={riseTitle}
                 className={inputClass}
                 onChange={(e) => {
                   const n = e.target.valueAsNumber;
@@ -160,9 +127,6 @@ type Props = {
 /** What trauma's pane reads and sets, saved at `/shared/trauma` */
 export type TraumaSettings = {
   rules: Record<TraumaWho, Record<TraumaWhere, JshCli.ShotOutcome>>;
-  soldiers: string[];
-  /** Gun kinds a robot does not shrug off, nor a robot's helmet */
-  energy: string[];
   getUp: boolean;
   /** Game seconds the decked lie before getting up */
   rise: number;
@@ -170,21 +134,23 @@ export type TraumaSettings = {
 export type TraumaWho = "scp" | "soldier" | "civilian" | "robot";
 export type TraumaWhere = "head" | "helmet" | "body";
 
-const rulesTitle = "each shot's outcome by who is shot and where";
+const rulesTitle = "outcome by who and where";
 const whoTitles: Record<TraumaWho, string> = {
-  scp: "skins keyed scp-*",
-  soldier: "skins of a soldier prefix, or a human with a robot's part",
+  scp: "scp-* skins",
+  soldier: "soldier skins, or part robot",
   civilian: "anyone else",
-  robot: "skins of prefix robot, shot by an energy gun: any other is armour",
+  robot: "other guns glance off",
 };
 const whereTitles: Record<TraumaWhere, string> = {
-  head: "a headshot, with no helmet that stops it",
-  helmet: "a headshot on a helmet that stops it",
+  head: "no helmet, or one pierced",
+  helmet: "stopped by a helmet",
   body: "anywhere else",
 };
-const getUpTitle = "sat, they spring off their seat as a shot lands. Lain, they get up after";
-const riseTitle = "game seconds the decked lie before getting up";
+const getUpTitle = "leave a seat or bed when shot";
+const riseTitle = "seconds decked";
 
-const rulesClass = tw("grid grid-cols-[auto_repeat(3,auto)] items-center gap-x-2 gap-y-1 pl-3 mb-1");
-const listClass = tw("w-40 text-left");
+/** Narrow, each who is a line above its outcomes */
+const rulesClass = tw(
+  "grid grid-cols-[auto_repeat(3,auto)] items-center gap-x-2 gap-y-1 pl-3 mb-1 @max-[17rem]:grid-cols-[repeat(3,auto)] @max-[17rem]:pl-0",
+);
 const checkClass = tw("justify-self-end cursor-pointer accent-mac-select");

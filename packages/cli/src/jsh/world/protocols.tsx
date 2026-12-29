@@ -44,8 +44,13 @@ function storeOf(w: JshCli.WorldState) {
 function ProtocolsPane({ store }: { store: Store }) {
   const parts = useSyncExternalStore(store.subscribe, () => store.parts);
   const [tab, setTab] = useState(lastTab);
+  /** Remounts a pane reset, so its inputs show the defaults */
+  const [resets, setResets] = useState(0);
+  /** The tab whose reset awaits a second press */
+  const [asked, setAsked] = useState<string | null>(null);
   const part = parts.find((x) => x.key === tab) ?? parts[0];
   if (part === undefined) return null;
+  const confirming = asked === part.key;
   return (
     <div className={paneClass}>
       <div className={tabsClass} role="tablist">
@@ -56,20 +61,43 @@ function ProtocolsPane({ store }: { store: Store }) {
             role="tab"
             aria-selected={key === part.key}
             className={cn(tabClass, key === part.key && tabOnClass)}
-            title={`debug: ${title}`}
-            onClick={() => setTab((lastTab = key))}
+            title={title}
+            onClick={() => {
+              setTab((lastTab = key));
+              setAsked(null);
+            }}
           >
             {key}
           </button>
         ))}
       </div>
-      <part.Component />
+      <part.Component key={`${part.key} ${resets}`} />
+      <button
+        type="button"
+        className={cn(resetClass, confirming && resetAskedClass)}
+        title={confirming ? "press again to reset" : "back to defaults"}
+        onBlur={() => setAsked(null)}
+        onClick={() => {
+          if (!confirming) return setAsked(part.key);
+          part.reset();
+          setAsked(null);
+          setResets((n) => n + 1);
+        }}
+      >
+        {`reset ${part.key}`}
+      </button>
     </div>
   );
 }
 
 /** One command's pane in the window */
-export type ProtocolPart = { key: (typeof order)[number]; title: string; Component: ComponentType };
+export type ProtocolPart = {
+  key: (typeof order)[number];
+  title: string;
+  Component: ComponentType;
+  /** Puts its settings back to the defaults */
+  reset(): void;
+};
 
 /** A World's panes shown, replaced as a whole on each change, so a snapshot is stable */
 type Store = {
@@ -89,6 +117,10 @@ const order = ["sidestep", "separate", "dodgem", "trauma"] as const;
 let lastTab: string = order[0];
 
 const paneClass = tw("flex flex-col gap-2");
-const tabsClass = tw("flex gap-1 border-b border-mac-edge px-1 font-mono text-xs");
+const tabsClass = tw("flex flex-wrap gap-x-1 border-b border-mac-edge px-1 font-mono text-xs");
 const tabClass = tw("cursor-pointer rounded-t px-2 py-0.5 text-mac-muted hover:text-mac-text");
 const tabOnClass = tw("bg-mac-text/[0.07] text-mac-text");
+const resetClass = tw(
+  "mx-1 mb-1 cursor-pointer self-end rounded border border-mac-edge px-2 py-0.5 font-mono text-xs text-mac-muted hover:bg-mac-select/15 hover:text-mac-text",
+);
+const resetAskedClass = tw("text-red-500 hover:text-red-500 dark:text-red-300 dark:hover:text-red-300");

@@ -6,6 +6,7 @@ import { DodgemDebug } from "./dodgem-debug";
 import { powerOption } from "./power";
 import { dodgemRules, tracked } from "./pred";
 import { addProtocol, removeProtocol } from "./protocols";
+import { settingError } from "./settings";
 import { liveFn } from "./shared.service";
 
 /**
@@ -26,10 +27,16 @@ export async function* dodgem(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
   powerOption(ct, "dodgem", "enable dodging", dodgem, () => w.e.keyedTick.has(dodgemKey));
   const opts = api.jsArg(args) as Record<string, unknown>;
+  const unknown = Object.entries(opts).find(([key]) => dodgemWords.includes(key) === false);
+  if (unknown !== undefined) {
+    const [key, value] = unknown;
+    const takes = { "heed enable": "<npcKeys>", "heed disable": "<npcKeys>" };
+    throw settingError({ key, value, commands: ["on", "off", "list", "heed reset"], takes });
+  }
   if (opts.off === true) return off(w);
   if (opts.list === true) return yield* listed(w);
   if (opts.heed === true) {
-    if (opts.reset === true) dodgemRules.get().clear();
+    if (opts.reset === true) resetHeed(w);
     for (const npcKey of listOf(opts.enable)) setHeed(w.npc.get(npcKey).key, true);
     for (const npcKey of listOf(opts.disable)) setHeed(w.npc.get(npcKey).key, false);
     heeding.clear();
@@ -42,7 +49,11 @@ export async function* dodgem(ct: JshCli.RunArg) {
   w.e.addKeyedListener(dodgemKey, live.listener);
   addProtocol(w, {
     key: "dodgem",
-    title: "dodgem: who heeds those close ahead, and who has which box",
+    title: "walking round those ahead",
+    reset: () => {
+      resetHeed(w);
+      w.view.focus();
+    },
     Component: () =>
       createElement(DodgemDebug, {
         w,
@@ -216,6 +227,13 @@ function setHeed(npcKey: string, heeds: null | boolean) {
   heeding.delete(npcKey);
 }
 
+/** Heed back to the default: the player alone */
+function resetHeed(w: JshCli.WorldState) {
+  dodgemRules.get().clear();
+  heeding.clear();
+  if (w.e.keyedTick.has(dodgemKey)) syncBoxes(w);
+}
+
 /** Each npc with a box, its kinds, and any heed override */
 function* listed(w: JshCli.WorldState) {
   const rules = dodgemRules.get();
@@ -249,6 +267,8 @@ function heedWalk(w: JshCli.WorldState, npc: JshCli.Npc) {
   const heeded = heededOf(w, npc, next);
   if (heeded === null) return;
   const { other, side } = heeded;
+  const end = npc.last.dst;
+  if (Math.hypot(end.x - other.position.x, end.y - other.position.z) < heedConfig.pass) return; // walking up to them
   const [gx, gy] = [next.x - npc.position.x, next.y - npc.position.z];
   /** As far along their way as `other` is, short of their next corner */
   const along = Math.min(1, npc.distanceTo(other.point) / Math.hypot(gx, gy));
@@ -263,7 +283,8 @@ function heedWalk(w: JshCli.WorldState, npc: JshCli.Npc) {
 function heededOf(w: JshCli.WorldState, npc: JshCli.Npc, to: Geom.VectJson) {
   const last = heeding.get(npc.key);
   const held = last === undefined ? undefined : w.n[last.npcKey];
-  const kept = held !== undefined && npc.distanceTo(held.point) <= heedConfig.pass + heedConfig.release;
+  const kept =
+    held !== undefined && !held.anim.fallen && npc.distanceTo(held.point) <= heedConfig.pass + heedConfig.release;
   const other = kept ? held : w.npc.whoStandsInBox(npc, "heed");
   if (other === undefined || !isAhead(npc, other, to)) {
     heeding.delete(npc.key);
@@ -302,6 +323,8 @@ function isAhead(npc: JshCli.Npc, other: JshCli.Npc, to: Geom.VectJson) {
 }
 
 const dodgemKey = "dodgem";
+/** All it may be given */
+const dodgemWords = ["on", "off", "list", "heed", "enable", "disable", "reset"];
 
 /** Metres before a toilet its sensor spans, and to either side */
 const frontSensorBox = { from: 0.2, to: 1, side: 0.5 };

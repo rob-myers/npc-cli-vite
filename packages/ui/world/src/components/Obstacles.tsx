@@ -436,10 +436,13 @@ export default function Obstacles(_props: Props) {
     state.transformAndColorObstacles();
     state.transformAndColorSkirts();
 
+    let live = true;
     state.draw().then(() => {
+      if (!live) return; // R3F detached the uv attributes on unmount
       state.sendDataToGpu();
       w.update();
     });
+    return () => void (live = false);
   }, [w.mapKey, w.hash, state.images, w.decor.ready]);
 
   return (

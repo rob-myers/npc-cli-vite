@@ -5,7 +5,7 @@ import { getRelativePointer, isRMB, isTypingTarget } from "@npc-cli/util/legacy/
 import { pause, testNever } from "@npc-cli/util/legacy/generic";
 import { PlayIcon } from "@phosphor-icons/react";
 import { type MapControlsProps, PerspectiveCamera, Stats } from "@react-three/drei";
-import { Canvas, type RootState, useFrame } from "@react-three/fiber";
+import { Canvas, events as createPointerEvents, type RootState, useFrame } from "@react-three/fiber";
 import type { DefaultGLProps } from "@react-three/fiber/dist/declarations/src/core/renderer";
 import debounce from "debounce";
 import { deltaAngle } from "maath/misc";
@@ -173,6 +173,7 @@ export function WorldView(props: React.PropsWithChildren) {
       loosePressed: false,
       keysDown: new Set(),
       lastKeyMs: 0,
+      fTimer: 0,
       compassPoint: 0,
       wasdSkew: 0,
       wasdHeading: null,
@@ -1050,11 +1051,12 @@ export function WorldView(props: React.PropsWithChildren) {
         w.speech?.onResize();
       }, 100),
       onBlur() {
-        if (state.keysDown.has(" ")) w.player?.setFarLook(false); // Space held, its far look ends too
+        [state.fTimer] = [0, window.clearTimeout(state.fTimer)];
         state.keysDown.clear();
       },
       onKeyDown(e) {
         if (isTypingTarget(e)) return;
+        if (e.key === "Escape" && w.rootEl.querySelector(openDropdowns) !== null) return; // closes that alone
         // a focused menu closes
         if (e.key === "Escape" && w.pickMenu?.closeFocused() === true) return;
         if (state.isControlKey(e)) return;
@@ -1083,8 +1085,15 @@ export function WorldView(props: React.PropsWithChildren) {
             state.setCameraView(getPresetCameraView(stepCameraPreset(state.cameraView, presetStep)));
             w.menu?.update();
           }
-        } else if (key === "v") {
-          if (e.repeat === false) state.setFollow(!state.follow);
+        } else if (key === "f") {
+          // a tap toggles following, a long press follow.aim: see `onKeyUp`
+          if (e.repeat === false) {
+            window.clearTimeout(state.fTimer);
+            state.fTimer = window.setTimeout(() => {
+              state.fTimer = 0;
+              w.player?.followAim();
+            }, fHoldMs);
+          }
         } else if (timeScaleStepByCode[e.code] !== undefined && w.client === false) {
           // ] and [ step the time scale, held too. Not a client's, as the menu's slider
           w.gameTime.setScale(Math.round((w.gameTime.scale + (timeScaleStepByCode[e.code] ?? 0)) * 100) / 100);
@@ -1092,6 +1101,12 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       onKeyUp(e) {
         state.keysDown.delete(e.key.toLowerCase());
+        if (e.key.toLowerCase() === "f" && state.fTimer !== 0) {
+          [state.fTimer] = [0, window.clearTimeout(state.fTimer)];
+          // in follow.aim, back to followed
+          if (state.follow === true && w.player?.gaze === true) w.player.toggleGaze();
+          else state.setFollow(!state.follow);
+        }
         if (state.wasdHeading !== null) w.r3f?.invalidate(); // a frame, for the compass to drop a held heading
       },
       onPointerCancel(e) {
@@ -1119,10 +1134,7 @@ export function WorldView(props: React.PropsWithChildren) {
 
         last.longPressTimer = window.setTimeout(() => {
           last.longPress = true;
-          if (state.isPointDiffDrag(last.down, last.move) === true) {
-            return; // drag is not long press
-          }
-          state.pickObject(e);
+          state.pickObject(e, state.isPointDiffDrag(last.down, last.move)); // a drag's is marked `drifted`
         }, 500);
       },
       onPointerLeave(_e) {
@@ -1154,14 +1166,12 @@ export function WorldView(props: React.PropsWithChildren) {
         if (last.longPress === true) {
           return; // already picked
         }
-        if (state.isPointDiffDrag(last.down, getRelativePointer(e)) === true) {
-          return; // drag is not a pick
-        }
-        if (state.showsPaused() === true && state.isOverPaused(e.nativeEvent) === true) {
+        const drifted = state.isPointDiffDrag(last.down, getRelativePointer(e)); // a drag
+        if (drifted === false && state.showsPaused() === true && state.isOverPaused(e.nativeEvent) === true) {
           w.setDisabled(false); // the pill passes its presses to the camera — see `forwardPointer`
           return;
         }
-        state.pickObject(e); // a right click's look is the pick's — see `use-world-events`
+        state.pickObject(e, drifted); // a right click's look is the pick's — see `use-world-events`
       },
       isCameraNear(point) {
         const target = state.controls?.target;
@@ -1282,15 +1292,15 @@ export function WorldView(props: React.PropsWithChildren) {
         const intersection = state.getRaycastIntersection(e, picked);
         return intersection === null ? null : { picked, intersection };
       },
-      async pickObject(e) {
+      async pickObject(e, drifted = false) {
         const found = await (state.lastPointer.pick ?? state.pickAt(e.nativeEvent));
         if (found === null) return;
         const { picked, intersection } = found;
         const { distance, point } = intersection;
         state.pickedAt = point;
         w.r3f?.invalidate(); // a frame to show it in, see `LookMark`
-        // always take 1st -- see `pick` for execution order
-        const clickId = state.clickIds.shift();
+        // always take 1st -- see `pick` for execution order. Not drifted: only `pick --drift` takes those
+        const clickId = drifted ? undefined : state.clickIds.shift();
 
         // npc might lack gmId
         const gmRoomId = "gmId" in picked ? w.findRoomContaining(point, true) : null;
@@ -1322,6 +1332,7 @@ export function WorldView(props: React.PropsWithChildren) {
           longDown: state.lastPointer.longPress,
           rightDown: state.lastPointer.rightPress,
           shiftKey: e.shiftKey,
+          drifted,
 
           ...point, // can provide as point with meta
         };
@@ -1344,6 +1355,7 @@ export function WorldView(props: React.PropsWithChildren) {
         if (veiled(w.key) === false) {
           w.rootEl.style.setProperty("--world-veil-duration", "0ms");
           w.rootEl.style.setProperty("--world-veil", "0");
+          w.rootEl.style.setProperty("--world-veil-dot", "paused");
         }
 
         const ro = new ResizeObserver(([entry]) => {
@@ -1420,6 +1432,7 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       setFollow(follow) {
         state.frontierHold = false; // superseded either way
+        if (follow === false && w.player?.gaze === true) w.player.toggleGaze(); // follow.aim is followed too
         state.follow = follow; // before the look, whose goal is the follow's
         // to the player at once rather than waiting for them to move, though never in a rush
         if (follow === true) state.lookAtPlayer({ minMs: followTakeoverMs, softLanding: true });
@@ -1479,6 +1492,13 @@ export function WorldView(props: React.PropsWithChildren) {
         const at = track();
         if (at === undefined) return;
         void state.lookAt(at, { animate: true, height: npcDims.height, track, ...opts });
+      },
+      lookAtNpc(npcKey) {
+        const npc = w.n?.[npcKey];
+        if (npc === undefined || (state.follow && w.player.is(npcKey))) return; // the followed player is in view already
+        // tracked, as they may walk whilst it pans
+        const track = () => w.n[npcKey]?.point;
+        void state.lookAt(npc.point, { animate: true, height: npcDims.height, track });
       },
       async lookAt(groundPoint, opts = {}) {
         const { controls } = state;
@@ -1614,6 +1634,7 @@ export function WorldView(props: React.PropsWithChildren) {
         setVeiled(w.key, opaque); // so a fresh root element can be given it back — see `setupDom`
         w.rootEl?.style.setProperty("--world-veil-duration", `${durationMs}ms`);
         w.rootEl?.style.setProperty("--world-veil", `${opaque ? 1 : 0}`);
+        w.rootEl?.style.setProperty("--world-veil-dot", opaque ? "running" : "paused");
         return pause(durationMs);
       },
       setCameraView(next) {
@@ -1868,6 +1889,7 @@ export function WorldView(props: React.PropsWithChildren) {
         // `offsetSize`: measures with integers avoids rebuilding render target (`RenderTarget.setSize`),
         // which makes the doors flicker, their see-through being a fraction of the MSAA samples
         resize={{ debounce: 0, offsetSize: true }}
+        events={createWorldEvents}
         flat // 🔔 hopefully fix sporadic colorspace issues on refresh
         tabIndex={0}
       >
@@ -2111,6 +2133,8 @@ export type State = {
   keysDown: Set<string>;
   /** When a key last went down over the world, epoch ms */
   lastKeyMs: number;
+  /** Pending whilst `f` is down but not yet long: let go before it, following toggles */
+  fTimer: number;
   /** The compass point nearest where the w-key heads: `0` north (-z), then west, south, east */
   compassPoint: number;
   /** The w-key's heading whilst a move key is down, as an azimuth, so a turn mid-walk does not swerve them */
@@ -2181,7 +2205,8 @@ export type State = {
   runBusy(text: string, task: () => void | Promise<void>): Promise<void>;
   /** Whether a pointer OTHER than `e`'s is down, i.e. the gesture belongs to the camera */
   otherPointerDown(e: React.PointerEvent<HTMLDivElement>): boolean;
-  pickObject(e: React.PointerEvent<HTMLDivElement>): void;
+  /** Emits a pick of the press, marked `drifted` if the pointer moved: only `pick --drift` takes those */
+  pickObject(e: React.PointerEvent<HTMLDivElement>, drifted?: boolean): void;
   /** What is under `e`: picked by colour, then raycast for the point */
   pickAt(e: PointerEvent): Promise<null | PickFound>;
   onCreated(rootState: RootState): void;
@@ -2296,6 +2321,8 @@ export type State = {
       softLanding?: boolean;
     },
   ): Promise<void>;
+  /** Pans to them, even whilst paused, unless they are followed already */
+  lookAtNpc(npcKey: string): void;
   /** Non-zero whilst `lookAt` is animating */
   lookAtAnimId: number;
   /** `0` the world is folded flat, `1` full height — for anything that folds in its shader */
@@ -2417,6 +2444,8 @@ const lookAtMaxMs = 2500;
 const respawnPanMinMs = 900;
 /** Metres within which a respawn, whilst unpaused, is left to the follow rather than panned to */
 const respawnPanSkipMetres = 2.5;
+/** How long `f` is held before it toggles follow.aim, rather than following */
+const fHoldMs = 250;
 /** The least a follow switched on takes to settle onto them, and the zoom with it */
 const followTakeoverMs = 1500;
 /** Warps time before the smootherstep, so it brakes over the last ~63% */
@@ -2634,5 +2663,13 @@ function initialCameraMode(saved: unknown, touch: boolean): CameraModeType {
   return touch ? "loose" : mode === "embodied" ? "embodied" : defaultCameraMode;
 }
 
+const openDropdowns = "[role=listbox][data-open], [role=menu][data-open]";
+
 /** What a focused control in the World takes for its own: see `isControlKey`. Letters, e.g. wasd, are still the World's */
 const controlKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " ", "Home", "End", "Escape"]);
+
+/** R3F's pointer events, minus a connect to the div of a Canvas unmounted whilst its renderer was made */
+function createWorldEvents(store: Parameters<typeof createPointerEvents>[0]) {
+  const manager = createPointerEvents(store);
+  return { ...manager, connect: (target: HTMLElement | null) => target && manager.connect?.(target) };
+}

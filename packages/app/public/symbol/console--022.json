@@ -27,7 +27,7 @@
       "children": [
         {
           "id": "fb276fb9-6e01-4bbe-b2c7-919478d8fb90",
-          "name": "console--051 y=0.4",
+          "name": "console--051 y=0.4 obs:alcove",
           "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 31.8, "f": 45},

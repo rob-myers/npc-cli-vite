@@ -83,4 +83,5 @@ export const emptyTiledNavmeshResponse: WW.TiledNavMeshResponse = {
   },
   toNavTris: [],
   smallIslands: [],
+  doableSides: {},
 };

@@ -94,7 +94,7 @@ export async function planSidestep(
     const route = [npc.point, ...corners];
     if (dist(route[route.length - 1], spot) > c.reached) return `over ${c.spotCorners} corners`;
     const detour = route.slice(1).reduce((sum, p, i) => sum + dist(route[i], p), 0) - dist(npc.point, spot);
-    return detour > t.aside.detour ? `detour ${detour.toFixed(2)}m` : (tooNear(route) ?? route);
+    return detour > c.detour ? `detour ${detour.toFixed(2)}m` : (tooNear(route) ?? route);
   };
   const [own, far] = [roomTo(npc.point, across), roomTo(npc.point, scale(across, -1))];
   const width = own + far;
@@ -143,7 +143,7 @@ export async function planSidestep(
       return `${spotsSaid}, nor room either side`;
     },
     back() {
-      if (width >= t.back.narrow) return `not narrow (${width.toFixed(1)}m)`;
+      if (width >= c.narrow) return `not narrow (${width.toFixed(1)}m)`;
       // on along the walker's way a step at a time, slid along the navmesh, so it follows the passage
       let via = npc.point;
       for (let on = c.backStep; on <= t.back.max + 1e-6; on += c.backStep) {
@@ -171,7 +171,7 @@ export async function planSidestep(
         const d = dist(npc.point, centre);
         if (d > nearest || offPath(centre) < c.clear) continue;
         const sign = dot(sub(npc.point, centre), frame.normal) > 0 ? -1 : 1;
-        const target = add(centre, scale(frame.normal, sign * t.doorway.through));
+        const target = add(centre, scale(frame.normal, sign * c.through));
         const to = slide(npc, target);
         if (to === null || dist(to, target) > c.reached) continue;
         nearest = d;
@@ -186,7 +186,7 @@ export async function planSidestep(
         const to = slide(npc, add(npc.point, scale(across, sign * t.shuffle.by)), t.shuffle.by / 2);
         const route = to === null ? "no room" : tryStep(to);
         if (to !== null && typeof route !== "string")
-          return { ...still, to, shuffle: true, reason: `${side} side`, route };
+          return { ...still, to, exact: true, reason: `${side} side`, route };
         whys.push(`${side} side ${route}`);
       }
       return whys.join(", ");
@@ -269,8 +269,8 @@ export async function planSidestep(
     draw.push(line([from, add(from, scale(unit(sub(cand.face, from)), c.faceLine))], "face"));
   }
 
-  const { to, via, faceWalker, faceFirst, face, shuffle, reason } = cand;
-  return { kind: used, reason, to, via, faceWalker, faceFirst, face, shuffle, draw };
+  const { to, via, faceWalker, faceFirst, face, exact, reason } = cand;
+  return { kind: used, reason, to, via, faceWalker, faceFirst, face, exact, draw };
 }
 
 /** A way of making way, as found, and what it draws */
@@ -283,7 +283,7 @@ type Cand = Omit<WW.SidestepPlan, "kind" | "draw"> & {
 type Found = string | Cand;
 
 /** A cand's defaults: going nowhere, facing as they were */
-const still = { to: null, via: null, faceWalker: false, faceFirst: false, face: null, shuffle: false };
+const still = { to: null, via: null, faceWalker: false, faceFirst: false, face: null, exact: false };
 
 /** Across the walker's way: their own side, then the far side */
 const sides = [
@@ -298,6 +298,8 @@ const sidestepConfig = {
   spotTries: 4,
   /** A route to a spot with more corners than this is no step aside */
   spotCorners: 6,
+  /** Metres a route to a spot may add to the straight line */
+  detour: 0.5,
   /** The least worth moving once slid along the navmesh. Each kind's own limits are the op's `tune` */
   minMove: 0.2,
   /** Metres of navmesh boundary weighed round them, at least: the room across the walker's way */
@@ -316,11 +318,15 @@ const sidestepConfig = {
   reached: 0.25,
   /** Navigable metres across the walker's way where `back` stops, stepping on `backStep` at a time */
   wide: 2,
+  /** `back` only where the way is narrower than this */
+  narrow: 1.4,
   backStep: 0.25,
   /** One collapsed within `hug` of a wall scoots along it */
   hug: 0.3,
   /** A door's centre must be `clear` of the walker's way to duck through it */
   clear: 0.6,
+  /** Metres past the doorway they step */
+  through: 0.5,
   /** A step ending between a door's sides and within this of its line stands in its doorway: a body there blocks it */
   doorwayDepth: 0.45,
   /** Metres of the line drawn for which way they face */

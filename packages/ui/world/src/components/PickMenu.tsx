@@ -1,34 +1,39 @@
-import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
-import { Picker } from "@npc-cli/util/picker";
-import { CaretDownIcon, HeartIcon, PushPinIcon, SkullIcon, TrashIcon } from "@phosphor-icons/react";
-import { type ButtonHTMLAttributes, memo, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { PushPinIcon, SidebarSimpleIcon } from "@phosphor-icons/react";
+import { memo, useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
 import { doorHeight } from "../const.env";
-import { npcFxKinds } from "../const.npc";
-import type { GunKind } from "../service/gun-model";
 import { actionClass, cancelClass, markClass, OverlayBounds, offsetUnder, toScreen } from "../service/overlay";
+import { labelOf } from "../service/pick-menu";
 import { slotOf } from "../service/room-slots";
-import BreathControls from "./BreathControls";
-import type { AnimationClipKey } from "./NPCs";
-import type { Npc } from "./npc";
-import SkinParts from "./SkinParts";
-import type { State as WorldState } from "./World";
+import { getWorldMapStore, getWorldStore, type WorldSettings } from "../service/storage";
+import Fold from "./Fold";
+import PickDock from "./PickDock";
+import PickMenuRows, { TipButton } from "./PickMenuRows";
 import { WorldContext } from "./world-context";
 
 /**
  * A menu on an npc, a decor or a door, pinned beside it until closed: opened by a right click or long
- * press whilst the debug "context menu" is on. Several may be open. Each may collapse to its top row
+ * press whilst the debug "context menu" is on. Several may be open. Each may collapse to its top row.
+ * Else they are docked as tabs, by default on touch: see `PickDock`
  */
 export default function PickMenu() {
   const w = useContext(WorldContext);
 
   const state = useStateRef(
     (): State => ({
+      active: null,
       boxes: new OverlayBounds(() => w.r3f?.invalidate()),
+      docked: w.touchDevice || getWorldStore(w.key).read().contextMenuDocked,
+      dockSize: getWorldStore(w.key).read().contextMenuSize,
+      dockX: getWorldStore(w.key).read().contextMenuX,
+      dockY: getWorldStore(w.key).read().contextMenuY,
       el: null,
+      folded: false,
       menus: new Map(),
       observer: new ResizeObserver((items) => state.onResize(items)),
+      pickers: false,
+      restored: false,
       touches: new Set(),
       waiting: new Map(),
 
@@ -54,6 +59,12 @@ export default function PickMenu() {
         if (picked !== null) return out.copy(picked.local);
         return out.set((door.src.x + door.dst.x) / 2, doorHeight / 2, (door.src.y + door.dst.y) / 2);
       },
+      choose(menuKey) {
+        state.folded = state.getActive()?.menuKey === menuKey && state.folded === false;
+        state.active = menuKey;
+        state.persist();
+        state.update();
+      },
       close(...menuKeys) {
         let focused = false;
         for (const menuKey of menuKeys) {
@@ -63,6 +74,7 @@ export default function PickMenu() {
           state.menus.delete(menuKey);
         }
         if (focused === true) w.view.focus(); // else keys miss the World
+        state.persist();
         state.update();
       },
       closeAll() {
@@ -80,7 +92,9 @@ export default function PickMenu() {
         for (const { menuKey, target } of state.menus.values()) {
           const concerned =
             "npcKey" in target
-              ? ("npcKey" in e && e.npcKey === target.npcKey && npcEvents.has(e.key)) || roomEvents.has(e.key)
+              ? (npcEvents.has(e.key) &&
+                  (("npcKey" in e && e.npcKey === target.npcKey) || ("by" in e && e.by === target.npcKey))) ||
+                roomEvents.has(e.key)
               : (e.key === "decor-created" && "decorKey" in target && e.decorKeys.includes(target.decorKey)) ||
                 ("gdKey" in e && doorEvents.has(e.key) && e.gdKey === target.gdKey);
           if (concerned === true) menuKeys.push(menuKey);
@@ -90,11 +104,14 @@ export default function PickMenu() {
       dragFrom(entry, e) {
         if (entry.rect === null) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        entry.drag = { x: e.clientX, y: e.clientY, rect: { ...entry.rect } };
+        entry.drag = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, rect: { ...entry.rect } };
       },
       dragTo(entry, e) {
-        if (entry.drag === null || entry.at === null) return;
+        if (entry.drag === null || entry.at === null || entry.drag.pointerId !== e.pointerId) return;
         const { drag } = entry;
+        // under way, it is no longer the camera's should another finger join
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > pickMenuConfig.keepPx)
+          state.waiting.delete(e.pointerId);
         const rect = { ...drag.rect, x: drag.rect.x + e.clientX - drag.x, y: drag.rect.y + e.clientY - drag.y };
         const meet = nearestOnRect(entry.at, rect);
         const [dx, dy] = [meet.x - entry.at.x, meet.y - entry.at.y];
@@ -127,6 +144,12 @@ export default function PickMenu() {
         }
         return shown;
       },
+      getActive() {
+        return state.menus.get(state.active ?? "") ?? [...state.menus.values()].pop();
+      },
+      isOpen(target) {
+        return state.menus.has(menuKeyOf(target));
+      },
       measure(entry) {
         const { el, pivotEl } = entry;
         if (el === null || pivotEl === null) return;
@@ -144,7 +167,7 @@ export default function PickMenu() {
         w.r3f?.invalidate();
       },
       onTouchDown(e) {
-        if (e.pointerType !== "touch") return;
+        if (e.pointerType !== "touch" || state.docked === true) return; // a press on the dock is its own
         const onMenu = state.el?.contains(e.target as Node) === true;
         // another finger joins: those on menus are the camera's now, so the two pinch
         if (state.touches.size > 0) {
@@ -167,12 +190,15 @@ export default function PickMenu() {
       open(target, pressed) {
         const menuKey = menuKeyOf(target);
         const entry = state.menus.get(menuKey) ?? newEntry(menuKey, target);
-        state.menus.delete(menuKey); // to the front
+        if (state.docked === false) state.menus.delete(menuKey); // to the front. A tab keeps its place
         // opened again, placed afresh: an npc's beside their label, else its Cancel under the press
         state.menus.set(menuKey, unpin(entry, pressed !== undefined && !("npcKey" in target)));
         entry.picked = pressed === undefined ? null : state.pickedOf(target, pressed);
         entry.version++;
-        entry.wantsFocus = w.touchDevice === false;
+        entry.wantsFocus = w.touchDevice === false && state.docked === false;
+        state.active = menuKey;
+        state.folded = false;
+        state.persist();
         state.update();
         w.r3f?.invalidate();
       },
@@ -234,6 +260,14 @@ export default function PickMenu() {
         setStyle(v, "transform", `translate(${px(to.x)},${px(Math.min(at.y, to.y))})`);
         setStyle(v, "height", px(Math.abs(to.y - at.y)));
       },
+      persist() {
+        if (state.restored === false || w.client === true) return; // else it saves over what is yet to be restored
+        const targets = state.docked ? [...state.menus.values()].map(({ target }) => target) : [];
+        const { folded } = state;
+        getWorldMapStore(w.key, w.mapKey).patch({
+          menus: targets.length === 0 ? null : { targets, folded, active: state.getActive()?.menuKey ?? null },
+        });
+      },
       pickedOf(target, { point }) {
         // an npc's menu hangs from their label, wherever they were pressed
         return "npcKey" in target ? null : { local: new THREE.Vector3().copy(point) };
@@ -255,12 +289,37 @@ export default function PickMenu() {
         state.touch(menuKey); // dims its pin
         w.r3f?.invalidate();
       },
+      restore() {
+        if (state.restored === true) return;
+        state.restored = true;
+        const { menus } = getWorldMapStore(w.key, w.mapKey).read();
+        if (menus === null || state.docked === false || state.menus.size > 0) return;
+        for (const target of menus.targets) {
+          const gone =
+            "npcKey" in target
+              ? w.n[target.npcKey] === undefined
+              : "decorKey" in target
+                ? w.decor.byKey[target.decorKey] === undefined
+                : w.door.byKey[target.gdKey] === undefined;
+          if (gone === false) state.menus.set(menuKeyOf(target), newEntry(menuKeyOf(target), target));
+        }
+        Object.assign(state, { active: menus.active, folded: menus.folded });
+        state.update();
+      },
       setCollapsed(menuKey, next = !collapsedKeys.has(menuKey)) {
         if (next === true) collapsedKeys.add(menuKey);
         else collapsedKeys.delete(menuKey);
-        const entry = state.menus.get(menuKey);
-        if (entry !== undefined) state.settle(entry);
         state.update();
+      },
+      setDocked(next) {
+        state.docked = next;
+        getWorldStore(w.key).patch({ contextMenuDocked: next });
+        state.touches.clear();
+        state.waiting.clear();
+        for (const entry of state.menus.values()) unpin(entry, false);
+        state.persist();
+        state.update();
+        w.r3f?.invalidate();
       },
       settle(entry) {
         for (const el of [entry.el, entry.originEl]) el?.setAttribute("data-settling", "");
@@ -271,12 +330,21 @@ export default function PickMenu() {
       },
       toggle(target) {
         const menuKey = menuKeyOf(target);
-        state.menus.has(menuKey) ? state.close(menuKey) : state.open(target);
+        // docked, a tab not in view is shown rather than closed
+        const shown = state.docked === false || (state.getActive()?.menuKey === menuKey && state.folded === false);
+        state.menus.has(menuKey) && shown ? state.close(menuKey) : state.open(target);
+      },
+      togglePickers() {
+        state.pickers = !state.pickers;
+        state.touch(...state.menus.keys());
       },
       touch(...menuKeys) {
         const entries = menuKeys.flatMap((menuKey) => state.menus.get(menuKey) ?? []);
         for (const entry of entries) entry.version++;
-        if (entries.length > 0) state.update();
+        // docked, only the tab shown is drawn. The rest are redrawn by their `version` once shown
+        const shown =
+          state.docked === false || (state.folded === false && entries.includes(state.getActive() as Entry));
+        if (entries.length > 0 && shown) state.update();
       },
     }),
   );
@@ -286,6 +354,8 @@ export default function PickMenu() {
   useEffect(() => {
     const sub = w.events.subscribe({
       next(e) {
+        if (e.key === "npcs-restored") return state.restore();
+        if (e.key === "map-changing") state.restored = false; // the outgoing map keeps its own saved
         if (state.menus.size === 0) return;
         if (e.key === "map-changing") return state.closeAll();
         if (e.key === "removed-npcs") state.close(...e.npcKeys.map((npcKey) => menuKeyOf({ npcKey })));
@@ -299,6 +369,7 @@ export default function PickMenu() {
         state.touch(...state.concernedBy(e));
       },
     });
+    if (w.npc?.restored === true) state.restore(); // e.g. remounted over hmr
     // before the press reaches a menu or the canvas, so a pinch may begin on either
     const ac = new AbortController();
     const opts = { capture: true, signal: ac.signal };
@@ -313,13 +384,16 @@ export default function PickMenu() {
     };
   }, []);
 
-  const open = state.menus.size > 0;
+  const { docked } = state;
+  const floating = state.menus.size > 0 && docked === false;
 
   useEffect(() => {
-    if (open === false) return;
+    if (floating === false) return;
     // over its anchor in the World's own frame, after the camera has moved
     return w.e.addFrameCallback(() => state.place());
-  }, [open]);
+  }, [floating]);
+
+  if (docked === true) return <PickDock />;
 
   return (
     <div
@@ -343,16 +417,19 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
   const npcMenu = "npcKey" in target;
   const pinned = entry.dragged !== null;
   const pivot = (el: HTMLElement | null) => void (entry.pivotEl = el);
-  const endDrag = () => void (entry.drag = null);
+  const endDrag = (e: React.PointerEvent) => {
+    if (entry.drag?.pointerId === e.pointerId) entry.drag = null;
+  };
   const grKey = npcMenu ? w.npc.npcToRoom.get(target.npcKey)?.grKey : undefined;
-  /** An npc's condition, shown whole beside their key unless `normal` */
-  const condition = npcMenu ? w.n?.[target.npcKey]?.anim.condition : undefined;
   const close = (
-    <Tip content="close">
-      <Button ref={npcMenu ? undefined : pivot} className={cancelClass} onClick={() => state.close(menuKey)}>
-        ✕
-      </Button>
-    </Tip>
+    <TipButton
+      tip="close"
+      ref={npcMenu ? undefined : pivot}
+      className={cancelClass}
+      onClick={() => state.close(menuKey)}
+    >
+      ✕
+    </TipButton>
   );
 
   return (
@@ -379,9 +456,11 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
         style={{ opacity: 0 }} // until placed
         className={cn(
           markClass,
-          "flex w-max max-w-72 touch-none flex-col items-start gap-1 rounded font-mono text-[11px] text-white outline-none focus:ring-1 focus:ring-sky-300/60",
+          "[--menu-w:15.5rem]",
+          "flex w-max max-w-72 touch-none flex-col items-start rounded font-mono text-[11px] text-white outline-none focus:ring-1 focus:ring-sky-300/60",
           "pointer-events-auto cursor-grab bg-black/40 p-1 active:cursor-grabbing", // dragged by its background
-          // eased into place for a moment, e.g. having collapsed, else it lags whom it follows
+          "will-change-[transform,opacity]", // moved without a repaint
+          // eased into place for a moment, e.g. unpinned, else it lags whom it follows
           "data-settling:transition-[opacity,transform] data-settling:duration-150",
         )}
         onPointerDown={(e) => {
@@ -396,8 +475,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
         onContextMenu={(e) => e.preventDefault()} // not the browser's
         // the camera still zooms beneath it
         onWheel={(e) => {
-          // a dropdown's list is portalled out, though React bubbles its wheel here: it scrolls the list alone
-          if (e.currentTarget.contains(e.target as Node) === false) return;
+          if ((e.target as Element).closest("[role=listbox]") !== null) return; // scrolls that dropdown alone
           // a sideways scroll over its label scrolls the label
           const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
           if (sideways && (e.target as Element).closest("[data-scroll-x]") !== null) return;
@@ -412,393 +490,39 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
       >
         <div className="flex items-center gap-1 self-stretch">
           {!npcMenu && close}
-          <Tip content={grKey && `room ${grKey}`} side="right">
+          <Tip content={"decorKey" in target ? target.decorKey : grKey && `room ${grKey}`} side="right">
             <span className="flex min-w-0">
               <ScrollLabel ref={npcMenu ? pivot : undefined} text={labelOf(target)} />
             </span>
           </Tip>
-          {condition !== undefined && condition !== "normal" && (
-            <span className="shrink-0 whitespace-nowrap rounded bg-black/60 px-1.5 py-0.5 text-white/70 italic">
-              {condition}
-            </span>
-          )}
           <span className="flex-1" />
-          <Tip content={collapsed ? "expand" : "collapse"}>
-            <Button className={actionClass} onClick={() => state.setCollapsed(menuKey)}>
-              {collapsed ? "▸" : "▾"}
-            </Button>
-          </Tip>
-          <Tip content={pinned ? "unpin: back beside it" : "drag it to pin it on screen"}>
-            <Button className={cn(actionClass, !pinned && "opacity-40")} onClick={() => state.resetOffset(menuKey)}>
-              <PushPinIcon className="size-3" weight={pinned ? "fill" : "regular"} />
-            </Button>
-          </Tip>
+          <TipButton
+            tip={collapsed ? "expand" : "collapse"}
+            className={actionClass}
+            onClick={() => state.setCollapsed(menuKey)}
+          >
+            {collapsed ? "▸" : "▾"}
+          </TipButton>
+          <TipButton
+            tip={pinned ? "unpin: back beside it" : "drag it to pin it on screen"}
+            className={cn(actionClass, !pinned && "opacity-40")}
+            onClick={() => state.resetOffset(menuKey)}
+          >
+            <PushPinIcon className="size-3" weight={pinned ? "fill" : "regular"} />
+          </TipButton>
+          <TipButton tip="dock under the toasts" className={actionClass} onClick={() => state.setDocked(true)}>
+            <SidebarSimpleIcon className="size-3" />
+          </TipButton>
           {npcMenu && close}
         </div>
-        {collapsed === false && (
-          <div className="flex flex-col items-start gap-1">
-            {npcMenu && <NpcRows menuKey={menuKey} npcKey={target.npcKey} touch={touch} />}
-            {"decorKey" in target && <DecorRows decorKey={target.decorKey} />}
-            {"gdKey" in target && target.gdKey !== undefined && <DoorRows gdKey={target.gdKey} touch={touch} />}
-          </div>
-        )}
+        {/* eased shut by its height, so its placement follows each frame */}
+        <Fold open={collapsed === false} className="flex flex-col items-start gap-1 pt-1">
+          <PickMenuRows menuKey={menuKey} target={target} touch={touch} />
+        </Fold>
       </div>
     </>
   );
 });
-
-/** `touch` renders their menu again, the change announced or not, e.g. a gift */
-function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; touch(): void }) {
-  const w = useContext(WorldContext);
-  const { press, held } = useHeld(touch);
-  const npc = w.n?.[npcKey];
-  if (npc === undefined) return null;
-  const isPlayer = npcKey === w.player?.key;
-  /** `psi`, else their gun: on, the kind they carry, and off, a phaser to give */
-  const itemBadge = (item: "psi" | "gun"): Badge => {
-    const name = item === "psi" ? item : ((w.e.gunOf(npcKey)?.meta?.item as undefined | GunKind) ?? "phaser");
-    const had = w.e.hasItem(npcKey, name);
-    return {
-      label: name,
-      title: `${had ? "take away" : "give"} ${name}`,
-      on: had,
-      toggle: () => (had ? w.e.revokeItem(npcKey, name) : w.e.giveItem(npcKey, name)),
-    };
-  };
-  const hasGun = w.e.gunOf(npcKey) !== undefined;
-  const { dead } = npc.anim;
-  /** Revive undoes any other condition */
-  const normal = npc.anim.condition === "normal";
-  const strafes = isPlayer ? w.player.strafe : npc.anim.strafe.always;
-  /** Respawned where they are, so stood up at once */
-  const respawn = () => {
-    const near = w.npc.getClosestPoly(npc.point, 0.5);
-    const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
-    void w.npc.spawn({ npcKey, at }).catch(() => {});
-  };
-  const badges: Badge[] = [
-    itemBadge("psi"),
-    itemBadge("gun"),
-    {
-      label: "sight",
-      title: "their gun's laser dot",
-      on: hasGun && w.npcFocus.lasers.has(npcKey),
-      disabled: !hasGun,
-      hidden: isPlayer,
-      toggle: () => w.npcFocus.setLaser(npcKey),
-    },
-    {
-      label: "hurry",
-      title: npc.anim.hurry ? "walk" : "run",
-      on: npc.anim.hurry,
-      toggle: () => npc.anim.setHurry(!npc.anim.hurry),
-    },
-    {
-      label: "strafe",
-      title: strafes ? "face their way as they move" : "keep their facing as they move",
-      on: strafes,
-      toggle: () => (isPlayer ? w.player.toggleStrafe() : void (npc.anim.strafe.always = !strafes)),
-    },
-    {
-      label: "breath",
-      title: `${npc.anim.breath.on ? "stop" : "start"} breathing`,
-      on: npc.anim.breath.on,
-      toggle: () => npc.anim.setBreathing(!npc.anim.breath.on),
-    },
-    { label: "lit", on: npc.lit, hidden: isPlayer, toggle: () => w.e.setNpcLit(npc) },
-    // the speech menu's added items e.g. picked
-    ...w.speech.menuItems.map((item) => ({
-      label: item.text,
-      on: item.on?.(npcKey) ?? false,
-      toggle: () => item.action(npcKey),
-    })),
-  ];
-  const fxKind = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
-  /** The clip their pose plays, e.g. `brain_dead_breathe` for `breathe` */
-  const played = npc.clips[npc.anim.pose]?.name ?? npc.anim.pose;
-
-  return (
-    <>
-      {/* one row that never wraps: their pose, and what to do to them */}
-      <div className="flex max-w-56 items-center gap-1">
-        <Picker
-          value={npc.anim.pose}
-          options={sortedClipKeys(npc.clips)}
-          title={played === npc.anim.pose ? "anim" : `anim: ${played}`}
-          className="pointer-events-auto border-white/20 bg-black/60 text-white"
-          popupClassName="font-mono"
-          onChange={(next) => {
-            if (w.n[npcKey] === undefined) return;
-            w.n[npcKey].anim.showClip(next);
-            touch();
-          }}
-        />
-        <NpcActions menuKey={menuKey} badges={badges} touch={touch} />
-        <Tip content="revive, held: respawn" side="left">
-          <Button
-            aria-label="revive"
-            disabled={normal}
-            className={cn(actionClass, iconActionClass)}
-            {...held(respawn)}
-            onClick={() => press.long || (npc.revive(), touch())}
-          >
-            <HeartIcon className="size-4" />
-          </Button>
-        </Tip>
-        <Tip content="kill" side="left">
-          <Button
-            aria-label="kill"
-            disabled={dead}
-            className={cn(actionClass, iconActionClass)}
-            onClick={() => (void npc.kill(), touch())}
-          >
-            <SkullIcon className="size-4" weight="duotone" />
-          </Button>
-        </Tip>
-      </div>
-      {/* one row: their skin, their effect, and removing them */}
-      <div className="flex max-w-56 items-center gap-1">
-        <Picker
-          value={npc.skinKey ?? ""}
-          options={w.npc.skin.entries.map((entry) => entry.key)}
-          title="skin"
-          // whatever the row leaves, so a change of skin never moves the rest
-          className="pointer-events-auto min-w-0 flex-1 justify-between border-white/20 bg-black/60 text-white"
-          popupClassName="font-mono"
-          onChange={(next) => {
-            const amount = w.n[npcKey]?.fxAmount.value;
-            w.n[npcKey]?.setSkin(next);
-            w.n[npcKey]?.setFx(fxKind, amount); // the fx picked stays
-            w.view.forceUpdate(); // shown even paused
-            touch();
-          }}
-        />
-        <Picker
-          value={lownessOf(npc.anim)}
-          options={[...lownesses]}
-          title="stand, crouch or crawl"
-          className="pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white"
-          popupClassName="font-mono"
-          onChange={(next) => {
-            const anim = w.n[npcKey]?.anim;
-            if (anim !== undefined) setLowness(anim, next);
-            touch();
-          }}
-        />
-        <Picker
-          value={fxKind}
-          options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "fx" } : kind))}
-          title="fx"
-          titleSide="right"
-          // looks off until chosen
-          className={cn(
-            "pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white",
-            fxKind === "none" && "opacity-50",
-          )}
-          popupClassName="font-mono"
-          onChange={(next) => {
-            w.n[npcKey]?.setFx(next);
-            w.r3f?.invalidate(); // shown even paused
-            touch();
-          }}
-        />
-        <DeleteButton label="remove" onDelete={() => (w.e.removeNpcs(npcKey), w.r3f?.invalidate())} />
-      </div>
-      <SkinParts npc={npc} onChange={touch} />
-      {npcKey === w.player?.key && <BreathControls w={w} />}
-    </>
-  );
-}
-
-/** Their props, badges that toggle, the popup kept open for them */
-function NpcActions({ menuKey, badges, touch }: { menuKey: string; badges: Badge[]; touch(): void }) {
-  const w = useContext(WorldContext);
-  const [open, setOpen] = useState(false);
-  const { press, held } = useHeld(touch);
-  const item = ({ label, title, on, disabled, hidden, toggle, onLong }: Badge) =>
-    hidden !== true && (
-      <Tip key={label} content={title} side="right">
-        {on === undefined ? (
-          <BaseMenu.Item
-            className={menuItemClass}
-            disabled={disabled}
-            {...held(onLong)}
-            onClick={() => press.long || (toggle(), touch())}
-          >
-            {label}
-          </BaseMenu.Item>
-        ) : (
-          <BaseMenu.CheckboxItem
-            className={cn(menuItemClass, "text-white/50 data-checked:text-amber-200")}
-            checked={on}
-            disabled={disabled}
-            closeOnClick={false}
-            onCheckedChange={() => (toggle(), touch())}
-          >
-            {label}
-          </BaseMenu.CheckboxItem>
-        )}
-      </Tip>
-    );
-  return (
-    <BaseMenu.Root
-      modal={false}
-      open={open}
-      onOpenChange={(next, { reason, event }) => {
-        const toWorld = (reason === "outside-press" || reason === "focus-out") && isWorldEvent(w, event);
-        if (next === true || toWorld === false) setOpen(next);
-      }}
-    >
-      <BaseMenu.Trigger
-        className={cn(actionClass, "flex shrink-0 items-center gap-1 border border-white/20 opacity-100")}
-      >
-        prop
-        <CaretDownIcon className="size-3 text-white/50" />
-      </BaseMenu.Trigger>
-      {/* inside its menu, so it moves with it */}
-      <BaseMenu.Portal container={w.pickMenu.menus.get(menuKey)?.el ?? w.rootEl}>
-        <BaseMenu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
-          <BaseMenu.Popup className="pointer-events-auto select-none rounded border border-white/20 bg-black/80 py-1 font-mono text-[11px] text-white shadow-lg outline-none">
-            {badges.map(item)}
-          </BaseMenu.Popup>
-        </BaseMenu.Positioner>
-      </BaseMenu.Portal>
-    </BaseMenu.Root>
-  );
-}
-
-/** A press held `longPressMs` runs `onLong` in place of a click, which checks `press.long` */
-function useHeld(touch: () => void) {
-  const press = useRef({ timer: 0, long: false }).current;
-  const release = () => window.clearTimeout(press.timer);
-  const held = (onLong?: () => void) =>
-    onLong && {
-      onPointerDown: () => {
-        press.long = false;
-        press.timer = window.setTimeout(() => ((press.long = true), onLong(), touch()), longPressMs);
-      },
-      onPointerUp: release,
-      onPointerLeave: release,
-      onPointerCancel: release,
-    };
-  return { press, held };
-}
-
-/** Static decor shows what it is. Runtime decor may also be shown or hidden, or deleted */
-function DecorRows({ decorKey }: { decorKey: string }) {
-  const w = useContext(WorldContext);
-  const d = w.decor.byKey[decorKey];
-  if (d === undefined) return null;
-  const def = w.decor.runtime.defByKey[decorKey];
-  const meta = Object.entries(d.meta).filter(([k]) => hiddenMeta.has(k) === false);
-
-  return (
-    <>
-      {/* one wrapping row: what it is, then its meta */}
-      <div className="flex max-w-64 flex-wrap gap-1">
-        <Info label="type">{d.type}</Info>
-        {typeof d.meta.img === "string" && <Info label="img">{d.meta.img}</Info>}
-        <Info label="room">{String(d.meta.grKey ?? "none")}</Info>
-        {meta.map(([k, v]) => (
-          <Info key={k} label={k}>
-            {typeof v === "string" ? v : JSON.stringify(v)}
-          </Info>
-        ))}
-      </div>
-      {def !== undefined && (
-        <div className="flex flex-wrap gap-1">
-          {def.type !== "quad" && (
-            <Toggle
-              on={def.meta?.shown === true}
-              onClick={() => void w.decor.create({ ...def, meta: { ...def.meta, shown: def.meta?.shown !== true } })}
-            >
-              shown
-            </Toggle>
-          )}
-          <DeleteButton onDelete={() => w.decor.remove(decorKey)} />
-        </div>
-      )}
-    </>
-  );
-}
-
-function DoorRows({ gdKey, touch }: { gdKey: Geomorph.GmDoorKey; touch(): void }) {
-  const w = useContext(WorldContext);
-  const door = w.door.byKey[gdKey];
-  if (door === undefined) return null;
-  const rows: [string, boolean, () => void][] = [
-    ["open", door.open, () => w.e.toggleDoor(gdKey, door.open ? { close: true } : { open: true })],
-    ["held", door.held, () => w.door.setHeld(door, !door.held)],
-    ["locked", door.locked, () => w.e.toggleLock(gdKey, {})],
-    ["auto", door.auto, () => w.door.setFlag(door, "auto", !door.auto)],
-    ["proximity", door.proximity, () => w.door.setFlag(door, "proximity", !door.proximity)],
-  ];
-
-  return (
-    <div className="flex flex-wrap gap-1">
-      {door.sealed === true && <Info label="door">sealed</Info>}
-      {rows.map(([text, on, fn]) => (
-        <Toggle key={text} on={on} disabled={door.sealed} onClick={() => (fn(), touch())}>
-          {text}
-        </Toggle>
-      ))}
-    </div>
-  );
-}
-
-/** Whether `event` presses the World, or moves focus to it */
-function isWorldEvent(w: WorldState, event: Event) {
-  const target = event instanceof FocusEvent ? event.relatedTarget : event.target;
-  return target instanceof Node && w.view.canvas?.closest("[tabindex]")?.contains(target) === true;
-}
-
-/** A menu's button, out of the tab order: the menu takes the focus */
-function Button(props: ButtonHTMLAttributes<HTMLButtonElement> & { ref?: React.Ref<HTMLButtonElement> }) {
-  return <button type="button" tabIndex={-1} {...props} />;
-}
-
-/** A menu's button: amber whilst `on`, dim whilst off, plain if neither */
-function Toggle({ on, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { on?: boolean }) {
-  return (
-    <Button
-      className={cn(
-        actionClass,
-        "opacity-100 disabled:cursor-default disabled:opacity-40",
-        on === true && "text-amber-200 ring-1 ring-amber-300/60",
-        on === false && "text-white/50 hover:text-white/80",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-/** A trash can deleting on a second press, made within `confirmMs`. Its border is red between them */
-function DeleteButton({ label = "delete", onDelete }: { label?: string; onDelete(): void }) {
-  const [confirming, setConfirming] = useState(false);
-
-  useEffect(() => {
-    if (confirming === false) return;
-    const timeoutId = window.setTimeout(() => setConfirming(false), confirmMs);
-    return () => window.clearTimeout(timeoutId);
-  }, [confirming]);
-
-  return (
-    <Tip content={label}>
-      <Button
-        aria-label={label}
-        className={cn(
-          actionClass,
-          "flex items-center border border-red-400/50 px-2 py-1 text-red-300 hover:border-red-300",
-          confirming && "ring-1 ring-red-500",
-        )}
-        onClick={() => (confirming ? onDelete() : setConfirming(true))}
-      >
-        <TrashIcon className="size-3.5" weight="bold" />
-      </Button>
-    </Tip>
-  );
-}
 
 /** Its text, at most 10 characters wide: longer, it scrolls sideways and fades at an edge with more beyond */
 function ScrollLabel({ text, ref }: { text: string; ref?(el: HTMLSpanElement | null): void }) {
@@ -835,25 +559,12 @@ function fadeEdges(el: HTMLElement) {
       : "";
 }
 
-/** A label and its value, cut short if long */
-function Info({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <span className="max-w-full truncate rounded bg-black/40 px-1.5 py-0.5 text-white/80">
-      <span className="text-white/50">{label} </span>
-      {children}
-    </span>
-  );
-}
-
 const menuKeyOf = (target: PickMenuTarget) =>
   "npcKey" in target
     ? `npc:${target.npcKey}`
     : "decorKey" in target
       ? `decor:${target.decorKey}`
       : `door:${target.gdKey}`;
-
-const labelOf = (target: PickMenuTarget) =>
-  "npcKey" in target ? target.npcKey : "decorKey" in target ? target.decorKey : target.gdKey;
 
 const newEntry = (menuKey: string, target: PickMenuTarget): Entry => ({
   menuKey,
@@ -887,7 +598,7 @@ function nearestOnRect(p: Geom.VectJson, rect: Geom.RectJson): Geom.VectJson {
 
 /** A mark of where a menu is pinned, eased with it whilst it settles */
 const originClass = tw(
-  "absolute top-0 left-0 group-data-settling/origin:transition-[transform,width,height] group-data-settling/origin:duration-150",
+  "absolute top-0 left-0 will-change-transform group-data-settling/origin:transition-[transform,width,height] group-data-settling/origin:duration-150",
 );
 
 /** Writes `el.style[prop]`, unless that is what was last written */
@@ -909,6 +620,9 @@ const collapsedKeys = new Set<string>();
 const npcEvents = new Set<string>([
   "carried",
   "enter-room",
+  "gun-empty",
+  "gun-fired",
+  "gun-reload",
   "npc-hit",
   "npc-hurt",
   "npc-posed",
@@ -927,13 +641,6 @@ const doorEvents = new Set<string>([
 /** Any event which may change a menu */
 const menuEvents = new Set([...npcEvents, ...roomEvents, ...doorEvents, "decor-created"]);
 
-/** Meta shown elsewhere, or only of use within */
-const hiddenMeta = new Set([
-  ...["decor", "decorKey", "decorId", "gmId", "roomId", "grKey", "gridMin", "gridMax"],
-  ...["point", "rect", "circle", "quad", "img"],
-]);
-const confirmMs = 3000;
-
 const tmpPoint = new THREE.Vector3();
 
 const pickMenuConfig = {
@@ -943,7 +650,9 @@ const pickMenuConfig = {
   offPx: 28,
   /** Metres from its anchor a drag may take where its lines meet it, at its anchor's depth */
   maxDragM: 1.5,
-  /** Milliseconds a menu eases into place, e.g. having collapsed */
+  /** Pixels a finger drags one before it is kept from a pinch */
+  keepPx: 8,
+  /** Milliseconds a menu eases into place, e.g. unpinned */
   settleMs: 200,
 } as const;
 
@@ -956,7 +665,7 @@ export type PickMenuTarget =
 type Pressed = { point: THREE.Vector3Like; part?: string };
 
 /** An open menu */
-type Entry = {
+export type Entry = {
   menuKey: string;
   target: PickMenuTarget;
   /** Where it was pressed to open it, in the world: `null` on an npc, whose menu hangs from their label */
@@ -977,8 +686,8 @@ type Entry = {
   rect: null | Geom.RectJson;
   /** Its size, and its pivot's centre within it, as last measured on a resize */
   size: null | { width: number; height: number; cx: number; cy: number };
-  /** Where a drag began, and its box then */
-  drag: null | { x: number; y: number; rect: Geom.RectJson };
+  /** The finger dragging it, where it began, and its box then */
+  drag: null | { pointerId: number; x: number; y: number; rect: Geom.RectJson };
   el: null | HTMLDivElement;
   /** What keeps still as it resizes: its Cancel, else an npc's label */
   pivotEl: null | HTMLElement;
@@ -991,19 +700,38 @@ type Entry = {
 };
 
 export type State = {
+  /** The docked tab last chosen: see `getActive` */
+  active: null | string;
   /** The canvas and this overlay, as last measured on a resize */
   boxes: OverlayBounds;
+  /** Whether they are tabs under the hud-toasts, always so on touch, else each floats beside its target. Saved */
+  docked: boolean;
+  /** The dock's size, as resized: see `contextMenuSize`. Saved */
+  dockSize: WorldSettings["contextMenuSize"];
+  /** Pixels from the middle of the World to the dock's, less if it would not fit. Saved */
+  dockX: number;
+  /** Pixels from the top of the World to the dock, less if it would not fit. Saved */
+  dockY: number;
+  /** The overlay, else the dock */
   el: null | HTMLDivElement;
+  /** Whether the dock is folded down to its tabs */
+  folded: boolean;
   /** By menu key, in the order opened: the last is in front */
   menus: Map<string, Entry>;
   /** Measures each menu as it resizes, so `place` reads nothing */
   observer: ResizeObserver;
+  /** Whether every npc's pickers are unfolded, e.g. their pose and skin */
+  pickers: boolean;
+  /** Whether this map's docked menus are back. Until then none are saved */
+  restored: boolean;
   /** Fingers down anywhere over the World, by pointerId */
   touches: Set<number>;
   /** A finger down on a menu, kept for the camera should another join it */
   waiting: Map<number, PointerEvent>;
   /** The world point its menu is pinned beside, where it was pressed if so, written to `out`: `null` if it is gone */
   anchorOf(entry: Entry, out: THREE.Vector3): null | THREE.Vector3;
+  /** Shows this docked tab, or folds or unfolds it if shown already */
+  choose(menuKey: string): void;
   close(...menuKeys: string[]): void;
   closeAll(): void;
   /** Closes the menu holding the focus: `false` if none does */
@@ -1016,6 +744,9 @@ export type State = {
   dragTo(entry: Entry, e: React.PointerEvent<HTMLElement>): void;
   /** How shown `target` is, by its room's fade */
   fadeOf(target: PickMenuTarget): number;
+  /** The docked tab shown: the one last chosen, else the newest */
+  getActive(): undefined | Entry;
+  isOpen(target: PickMenuTarget): boolean;
   measure(entry: Entry): void;
   onResize(items: ResizeObserverEntry[]): void;
   /** A finger down over the World. Joining another, any on a menu go to the camera, so they pinch */
@@ -1027,65 +758,24 @@ export type State = {
   place(): void;
   /** Marks where `entry` is pinned: a dot at `at`, and axis-aligned lines to `to`, where they meet it */
   placeOrigin(entry: Entry, at: Geom.VectJson, to: Geom.VectJson, opacity: string): void;
+  /** Saves which menus are docked, by map */
+  persist(): void;
   /** Screen pixels a metre spans at `target`'s anchor, as the camera is now */
   pxPerMetre(entry: Entry): number;
   /** `pressed` as an anchor: none on an npc */
   pickedOf(target: PickMenuTarget, pressed: Pressed): Entry["picked"];
   /** Back beside its anchor, e.g. on a double click of its grip */
   resetOffset(menuKey: string): void;
+  /** Opens the docked menus this map was left with, bar those whose target is gone */
+  restore(): void;
   setCollapsed(menuKey: string, next?: boolean): void;
-  /** Eases it and its marks into place for `settleMs`, e.g. having collapsed */
+  /** Docks them, else floats them, and saves which */
+  setDocked(next: boolean): void;
+  /** Eases it and its marks into place for `settleMs`, e.g. unpinned */
   settle(entry: Entry): void;
   toggle(target: PickMenuTarget): void;
-  /** Renders these menus again */
+  /** Folds or unfolds every npc's pickers */
+  togglePickers(): void;
+  /** Renders these menus again, those out of sight in the dock once shown */
   touch(...menuKeys: string[]): void;
 };
-
-/** How low they are, as the menu's picker shows it: crawling once they want to */
-function lownessOf(anim: Npc["anim"]): Lowness {
-  if (anim.crawling === true || anim.crawl.pending === true) return "crawl";
-  return lownesses[anim.crouchLevel];
-}
-
-/** Sets how low they are */
-function setLowness(anim: Npc["anim"], next: Lowness) {
-  if (next === "crawl") return anim.setCrawlPending(true);
-  anim.setCrawlPending(false);
-  anim.requestCrouch(lownesses.indexOf(next) as 0 | 1 | 2);
-}
-
-const lownesses = ["stand", "half", "crouch", "crawl"] as const;
-type Lowness = (typeof lownesses)[number];
-
-/** The clip keys of an npc's set, sorted, kept until the set changes */
-function sortedClipKeys(clips: Record<AnimationClipKey, unknown>) {
-  const cached = sortedClipKeysCache.get(clips);
-  if (cached !== undefined) return cached;
-  const sorted = (Object.keys(clips) as AnimationClipKey[]).sort();
-  sortedClipKeysCache.set(clips, sorted);
-  return sorted;
-}
-const sortedClipKeysCache = new WeakMap<object, AnimationClipKey[]>();
-
-/** An action, or a badge if `on` is given */
-type Badge = {
-  label: string;
-  title?: string;
-  on?: boolean;
-  disabled?: boolean;
-  hidden?: boolean;
-  toggle(): void;
-  onLong?(): void;
-};
-
-/** Milliseconds an action is held for its `onLong` */
-const longPressMs = 500;
-
-/** An icon button, as tall as the trash can */
-const iconActionClass = tw(
-  "flex shrink-0 items-center border border-white/20 px-2 py-[3px] opacity-100 disabled:cursor-default disabled:opacity-40",
-);
-
-const menuItemClass = tw(
-  "flex cursor-pointer items-center px-3 py-1 outline-none data-highlighted:bg-white/10 data-disabled:cursor-default data-disabled:opacity-40",
-);

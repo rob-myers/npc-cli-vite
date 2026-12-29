@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { gunLooks } from "../const.env";
+import { gunLooks, wallHeight } from "../const.env";
 import { gunLook } from "./gun.shader";
 import { type GunKind, isGunKind } from "./gun-model";
 
@@ -149,15 +149,20 @@ function shotgun(from: THREE.Vector3, end: THREE.Vector3, spread: null | readonl
   /** Metres along the beam per metre on the ground */
   const slope = length / (Math.hypot(end.x - from.x, end.z - from.z) || 1);
   const way = tmpWay.subVectors(end, from).normalize();
-  /** Where a ray pitched down meets the floor */
-  const floor = way.y < 0 ? from.y / -way.y : Infinity;
+  const level = toLevel(from, way);
   for (const [i, angle] of angles.entries()) {
     // only the middle ray is the shot: the others go on to their own walls, else as far as it
-    const reach = angle === 0 ? length : Math.min((spread?.[i]?.dist ?? length / slope) * slope, floor);
+    const reach = angle === 0 ? length : Math.min((spread?.[i]?.dist ?? length / slope) * slope, level);
     tmpEnd.copy(way).applyAxisAngle(up, angle).multiplyScalar(reach).add(from);
     set(full[i], from, tmpEnd, true, angle === 0 ? 1 : width);
   }
   return angles.length;
+}
+
+/** Metres from `from` along `way`, a unit, to the floor or ceiling: `Infinity` if level */
+export function toLevel(from: THREE.Vector3, way: THREE.Vector3) {
+  if (way.y === 0) return Infinity;
+  return Math.max(0, way.y < 0 ? from.y / -way.y : (wallHeight - from.y) / way.y);
 }
 
 function set(seg: BeamSegment, from: THREE.Vector3, to: THREE.Vector3, ball: boolean, width: number) {

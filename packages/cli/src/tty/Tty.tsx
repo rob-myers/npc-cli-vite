@@ -302,7 +302,8 @@ export function Tty(props: Props) {
 
   return (
     <div
-      className="relative size-full p-1 overflow-hidden"
+      // `clip`, as focusing a short terminal scrolls a `hidden` one, TtyMenu with it
+      className="relative size-full p-1 overflow-clip"
       // the space under its last row is the terminal's
       style={{ background: xtermThemes[themeName].background }}
       ref={(el) => {

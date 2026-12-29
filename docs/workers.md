@@ -25,7 +25,8 @@ reply from one. jsh's `ask` picks the role (`roleOf` in `worker.main.ts`).
 
 - **Both get** the room graph, door changes (`perception-door`), and jsh's setup, each on its first
   request.
-- **Only `fast` gets** the ray statics (`set-raycast-statics`), doors and their ratios, and shields.
+- **Both get** the ray statics (`set-raycast-statics`), which `bulk` needs for each doable's sides (`doable-sides.ts`), sent back with the navmesh.
+- **Only `fast` gets** doors and their ratios, and shields.
 - **The navmesh.** `bulk` makes it. Main sends it on to `fast` (`set-navmesh`) as it arrives. Rays
   answer meanwhile: generating one for `101+edges` takes about 670 ms, whilst a ray answers in about
   50 ms of `fast` starting (it waited about 690 ms with one worker).
@@ -61,16 +62,16 @@ They were once one worker. Splitting them means:
 
 ## Physics: boxes in front of npcs
 
-The worker says who stands in a box in front of an npc, along their facing, each tick. It replaced searches of nearby npcs on the main thread. jsh `dodgem` decides who has which box (`w.npc.boxes`) and reads them, through `w.npc.whoStandsInBox`, which skips the dead and those lying (`docs/dodgem.md`):
+The worker says who stands in a box in front of an npc, each tick: along their facing, or for `heed` their heading. It replaced searches of nearby npcs on the main thread. jsh `dodgem` decides who has which box (`w.npc.boxes`) and reads them, through `w.npc.whoStandsInBox`, which skips the dead and those lying (`docs/dodgem.md`):
 
 - `upright`: a leaning skin, e.g. scp-106 or scp-1000, draws up (`syncUprightIdle` in `npc-lean.ts`).
 - `passer`: a half crouch drops to full (`w.npc.lowerFor`, `docs/combat.md`).
 - `heed`: of those who heed, by default the player alone. A step or walk towards someone in it turns to pass them, heads apart. Walking or running, the head comes forward, so it met theirs at touching distance.
 
-Their sizes are `npcBoxDims` in `const.both.ts`, each kind's `[from, to, side, runAhead]`, sent once with `setup-physics`: the worker makes one `Cuboid` per kind then. Running, a box reaches its `runAhead` further, only `heed`'s above 0, the worker setting that `Cuboid`'s length per body.
+Their sizes are `npcBoxDims` in `const.both.ts`, each kind's `[from, to, side, runAhead]`, sent once with `setup-physics`: the worker makes one `Cuboid` per kind then. Whilst they mean to run, a box reaches its `runAhead` further, only `heed`'s above 0, the worker setting that `Cuboid`'s length per body.
 
-- **Sent.** Each posted body is `[uid, x, y, z, facing, boxKinds]`, written by `w.npc.pushBody`. `boxKinds` has a bit per box, ordered as `npcBoxKinds`, then `runningBoxBit` whilst they run. Npcs off the navmesh have none. Idle npcs with boxes are posted every tick too, as they may turn.
-- **Answered.** The worker steps, then casts each box from the posted place and facing (`intersectionsWithShape`, `npcsInBoxes`). It replies `npc-boxes` with only the boxes someone is in, and not at all when none were last time either. `w.physics.boxHits` holds the latest, keyed `{kind} {npcKey}`.
+- **Sent.** Each posted body is `[uid, x, y, z, facing, heading, boxKinds]`, written by `w.npc.pushBody`. `boxKinds` has a bit per box, ordered as `npcBoxKinds`, then `runningBoxBit` whilst they mean to run. Npcs off the navmesh have none. Idle npcs with boxes are posted every tick too, as they may turn.
+- **Answered.** The worker steps, then casts each box from the posted place and facing or heading (`intersectionsWithShape`, `npcsInBoxes`). It replies `npc-boxes` with only the boxes someone is in, and not at all when none were last time either. `w.physics.boxHits` holds the latest, keyed `{kind} {npcKey}`.
 - **A query, not a sensor.** A box made per query needs no body of its own to add, remove or respawn. Rapier reports a sensor's enter a step late, where a query sees the bodies just moved.
 - **A tick late.** Replies arrive before the next tick, so a box sees where npcs stood a tick ago. Under load, a few ticks.
 - **Through walls.** A box ignores them. Its reach is short, and a hit through one only leans someone back.
@@ -222,3 +223,13 @@ Spots and sight, answered on the nav worker, have their own doc: `docs/perceptio
   → `warmCrowd`).
 - **Keep worker modules disjoint** from the rest of `ui/world`. A module both import makes vite HMR
   fire more than once, which breaks worker re-initialisation.
+
+## In short
+
+See `docs/workers.md`.
+
+- Under `packages/ui/world/src/worker/`: `physics.worker.ts` (rapier, `w.physics`) and `nav.worker.ts` (navmesh generation, room graph, raycasts on a `SegGrid`, `w.navWorker`). See `docs/workers.md`.
+- The physics worker also says who stands in a box in front of an npc, each tick (`w.physics.boxHits`, `w.npc.whoStandsInBox`), for those jsh `dodgem` gives boxes (`w.npc.boxes`). A leaning skin draws up, a half crouch drops to full, and one who heeds, e.g. the player, walks round them. Never search nearby npcs by hand for these.
+- The nav worker runs as two copies: `bulk` (navmesh, `park`, `pad`, `hide`...) and `fast` (rays, `sees`, quick queries). Post with `w.navWorker.post(msg, role?)`, never to a `Worker` directly.
+- jsh's `jsh.worker.ts` in `packages/cli` wraps the nav one with jsh's plan ops (`park`, `pad`…), sent from `plan.main.ts`.
+- The same worker holds spots and sight, asked from `perception.main.ts`: see `docs/perception.md`. Every jsh request goes through `worker.main.ts`.

@@ -5,7 +5,7 @@ export type LocalStore<T extends object> = {
   read: () => T;
   /** Merge `part` in, writing after `debounceMs` */
   patch: (part: Partial<T>) => void;
-  /** Write any pending `patch` at once, e.g. on `beforeunload` */
+  /** Write any pending or held `patch` at once, e.g. on `beforeunload` */
   flush: () => void;
   remove: () => void;
 };
@@ -19,14 +19,27 @@ export type LocalStore<T extends object> = {
 export function createLocalStore<T extends object>(
   key: string,
   defaults: T,
-  { debounceMs = 200, version = 1 }: { debounceMs?: number; version?: number } = {},
+  {
+    debounceMs = 200,
+    version = 1,
+    canWrite,
+  }: {
+    debounceMs?: number;
+    version?: number;
+    /** Writes are held whilst `false`, e.g. another tab saves this key */
+    canWrite?: () => boolean;
+  } = {},
 ): LocalStore<T> {
   /** `undefined` until first read; thereafter the live value */
   let current: undefined | T;
   let timeoutId: undefined | ReturnType<typeof setTimeout>;
+  /** A write was held by `canWrite`, so a later `flush` writes */
+  let held = false;
 
   function write() {
     timeoutId = undefined;
+    held = canWrite?.() === false;
+    if (held) return;
     tryLocalStorageSet(key, JSON.stringify({ ...current, v: version }));
   }
 
@@ -48,7 +61,7 @@ export function createLocalStore<T extends object>(
       timeoutId = setTimeout(write, debounceMs);
     },
     flush() {
-      if (timeoutId !== undefined) {
+      if (timeoutId !== undefined || held) {
         clearTimeout(timeoutId);
         write();
       }
@@ -57,7 +70,7 @@ export function createLocalStore<T extends object>(
       clearTimeout(timeoutId);
       timeoutId = undefined;
       current = { ...defaults };
-      tryLocalStorageRemove(key);
+      if (canWrite?.() !== false) tryLocalStorageRemove(key);
     },
   };
 }

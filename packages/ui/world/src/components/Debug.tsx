@@ -15,6 +15,7 @@ import { getWorldStore } from "../service/storage";
 import { selectAs } from "../service/tsl";
 import { MemoizedDebugPhysicsColliders } from "./DebugPhysicsColliders";
 import { DecorInspector } from "./DecorInspector";
+import { DoablePolys } from "./DoablePolys";
 import { Falls } from "./Falls";
 import { Navpaths } from "./Navpaths";
 import { boxAheadOutline } from "./npc-geometry";
@@ -55,6 +56,7 @@ export function Debug() {
       decorShown: getWorldStore(w.key).read().decorShown,
       navpaths: null,
       falls: null,
+      doablePolys: null,
       raysShown: getWorldStore(w.key).read().raysShown ?? false,
       doorNormalsShown: false,
       gridShown: getWorldStore(w.key).read().gridShown,
@@ -485,6 +487,8 @@ export function Debug() {
 
       <Falls />
 
+      <DoablePolys />
+
       {state.navMeshShown && state.navMeshHelper && <primitive object={state.navMeshHelper.object} />}
 
       {state.decorShown && <DecorInspector />}
@@ -609,6 +613,8 @@ export type State = {
   navpaths: null | import("./Navpaths").State;
   /** The falls overlay, once mounted — see `Falls` */
   falls: null | import("./Falls").State;
+  /** The "doable polys" overlay, once mounted */
+  doablePolys: null | import("./DoablePolys").State;
   /** The rays overlay: each raycast drawn a moment — see `w.e.showRays` */
   raysShown: boolean;
   doorNormalsShown: boolean;

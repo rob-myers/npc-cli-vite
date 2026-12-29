@@ -26,6 +26,10 @@ still on the site, and the site keeps it only if nothing renamed it needlessly.
 `visibilitychange`, `pageshow` and `vite:preloadError`, at most once a minute, and offers a reload.
 In dev it is off unless the url has `?checkVersion`; `showNewVersion()` in the console forces it.
 
+Its Reload refetches the page (`cache: "reload"`), then loads it as `?v=<latest id>`, which the
+next load strips (`history.replaceState`). A phone's plain reload, or a tab it restores, may reuse
+its cached html, and so the old build id, however the html is served.
+
 The id lives in the html, never in a `define`: a `define` inlines it into a hashed chunk, which
 renamed 15 chunks on every build, even one that changed nothing.
 
@@ -55,6 +59,10 @@ node -e "require('fs').writeFileSync('packages/app/dist/version.json', JSON.stri
 ```
 
 ## Caching
+
+The html (`/`, `/index.html`, `/test-wasm/`) is `no-store`, so a phone never keeps it to restore a
+tab from. A new route needs adding there too. Never as `/*`: Netlify combines every rule that
+matches, which would spoil `/assets/*`.
 
 `/assets/*` is hashed, so `immutable` for a year. Everything else in `public/` (`assets.json`,
 `theme.json`, `layout/*`, `sheets.json`, `sheet/*`, ...) is unhashed, so `max-age=0, must-revalidate`: a 304 when unchanged,

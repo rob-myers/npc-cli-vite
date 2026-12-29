@@ -88,7 +88,7 @@
       "children": [
         {
           "id": "05bf525f-a0f8-4cc9-b312-6d16e15873b7",
-          "name": "obstacle surface y=1",
+          "name": "obstacle table surface y=1 curved",
           "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},

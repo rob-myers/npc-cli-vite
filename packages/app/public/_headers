@@ -1,3 +1,13 @@
+# html is never stored: a phone restoring a tab from its cache shows the old build
+/
+  Cache-Control: no-store
+/index.html
+  Cache-Control: no-store
+/test-wasm
+  Cache-Control: no-store
+/test-wasm/
+  Cache-Control: no-store
+
 # hashed build output never changes under a name, so a browser may keep it for good
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
@@ -21,6 +31,10 @@
 /path/*
   Cache-Control: public, max-age=0, must-revalidate
 /starship-symbol/*
+  Cache-Control: public, max-age=0, must-revalidate
+/lockstep/*
+  Cache-Control: public, max-age=0, must-revalidate
+/level/*
   Cache-Control: public, max-age=0, must-revalidate
 /asset-not-found/*
   Cache-Control: no-store

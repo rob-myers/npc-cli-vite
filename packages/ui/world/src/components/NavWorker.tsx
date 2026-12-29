@@ -2,7 +2,7 @@ import { useStateRef } from "@npc-cli/util";
 import { debug } from "@npc-cli/util/legacy/generic";
 import { useContext, useEffect } from "react";
 import { ensureNavWorker } from "../service/nav-worker-factory";
-import { getNavmeshPayload, getRaycastPayload, getRoomGraphPayload } from "../service/worker-data";
+import { getNavDoables, getNavmeshPayload, getRaycastPayload, getRoomGraphPayload } from "../service/worker-data";
 import { useWorkerLoadRetry } from "./use-worker-load-retry";
 import { WorldContext } from "./world-context";
 
@@ -109,7 +109,7 @@ export default function NavWorker() {
 
     const gmGeoms = getNavmeshPayload(w.gms, w.gmGraph);
     const rayCast = getRaycastPayload(w.gms);
-    state.post({ type: "set-raycast-statics", gmGeoms, rayCast } satisfies WW.MsgToNavWorker, "fast");
+    state.post({ type: "set-raycast-statics", gmGeoms, rayCast } satisfies WW.MsgToNavWorker);
     if (state.regenNavMesh === false && state.navFor === w.gmsHash && w.nav.gmsHash === w.gmsHash) {
       // respawned for jsh's code alone: the navmesh made last still holds
       state.post({ type: "set-navmesh", navMesh: w.nav.navMesh } satisfies WW.MsgToNavWorker);
@@ -117,7 +117,13 @@ export default function NavWorker() {
     } else {
       w.setNextPending({ nav: true });
       state.post(
-        { type: "request-tiled-navmesh", mapKey: w.mapKey, gmsHash: w.gmsHash, gmGeoms } satisfies WW.MsgToNavWorker,
+        {
+          type: "request-tiled-navmesh",
+          mapKey: w.mapKey,
+          gmsHash: w.gmsHash,
+          gmGeoms,
+          doables: getNavDoables(w.gms),
+        } satisfies WW.MsgToNavWorker,
         "bulk",
       );
     }

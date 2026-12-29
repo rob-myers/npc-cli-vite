@@ -14,6 +14,7 @@ import {
 } from "../const.env";
 import type { ExtraFxKey } from "./extra-fx";
 import type { GunKind } from "./gun-model";
+import { canSave } from "./tab-save-lock";
 
 /**
  * Everything a World persists lives under two keys, both scoped by `worldKey`
@@ -72,6 +73,14 @@ export type WorldSettings = {
   raysShown: boolean;
   /** Whether a right click or long press opens a menu on an npc, decor or door — see `Debug`'s `contextMenu` */
   contextMenu: boolean;
+  /** Whether those menus are docked as tabs under the hud-toasts, else float beside their target — see `PickMenu` */
+  contextMenuDocked: boolean;
+  /** Pixels the docked menus were dragged from the middle of the World, rightwards */
+  contextMenuX: number;
+  /** Pixels from the top of the World the docked menus were dragged to */
+  contextMenuY: number;
+  /** Their size, as resized: `null` is their own. They are no taller than their rows */
+  contextMenuSize: { width: null | number; height: null | number };
   /** Whether the map's spots are drawn — see `Debug`'s `spotsShown` */
   spotsShown: boolean;
   /** Whether the paths navcat planned are drawn — see `Navpaths` */
@@ -127,10 +136,15 @@ export type WorldSettings = {
 
 export type HudLayout = "bar" | "left" | "right";
 
+/** Where the docked menus are until dragged: under both lines of hud-toasts */
+export const dockTopPx = 72;
+/** The docked menus' size until resized */
+export const dockSize = { width: null, height: null };
+
 const defaultWorldSettings: WorldSettings = {
   cameraMode: "embodied",
   cameraInitial: null,
-  follow: true,
+  follow: isTouchDevice() === false,
   postProcessing: true,
   rgbShift: true,
   extraFxEnabled: false,
@@ -144,6 +158,10 @@ const defaultWorldSettings: WorldSettings = {
   decorShown: false,
   raysShown: false,
   contextMenu: true,
+  contextMenuDocked: false,
+  contextMenuX: 0,
+  contextMenuY: dockTopPx,
+  contextMenuSize: dockSize,
   spotsShown: false,
   navpathsShown: false,
   fallsShown: false,
@@ -229,7 +247,16 @@ export type WorldMapState = {
   decor: null | Geomorph.DecorDef[];
   /** Keys of the layout items already made runtime decor, so one taken is not made again — see `w.e.seedItems` */
   seeded: null | string[];
+  /** The menus left docked, with the tab shown and whether folded: see `PickMenu` */
+  menus: null | {
+    targets: import("../components/PickMenu").PickMenuTarget[];
+    active: null | string;
+    folded: boolean;
+  };
 };
+
+/** A map's state with what its npcs carry: a lockstep's stage, or a named save */
+export type MapStage = WorldMapState & { carried: null | Record<string, Carried> };
 
 const defaultWorldMapState: WorldMapState = {
   npcs: null,
@@ -239,6 +266,7 @@ const defaultWorldMapState: WorldMapState = {
   doorFlags: null,
   decor: null,
   seeded: null,
+  menus: null,
 };
 
 /** A door's own `auto` and `proximity`, set apart from its map's */
@@ -320,13 +348,16 @@ const worldStores = {} as Record<string, LocalStore<WorldSettings>>;
 const worldMapStores = {} as Record<string, LocalStore<WorldMapState>>;
 
 export function getWorldStore(worldKey: string) {
-  return (worldStores[worldKey] ??= createLocalStore(worldKeyOf(worldKey), defaultWorldSettings));
+  return (worldStores[worldKey] ??= createLocalStore(worldKeyOf(worldKey), defaultWorldSettings, savesOf(worldKey)));
 }
 
 export function getWorldMapStore(worldKey: string, mapKey: string) {
   const key = worldMapKeyOf(worldKey, mapKey);
-  return (worldMapStores[key] ??= createLocalStore(key, defaultWorldMapState));
+  return (worldMapStores[key] ??= createLocalStore(key, defaultWorldMapState, savesOf(worldKey)));
 }
+
+/** A World's stores write only whilst this tab saves it, see `service/tab-save-lock` */
+const savesOf = (worldKey: string) => ({ canWrite: () => canSave(worldKey) });
 
 /** Flush both stores' pending writes, e.g. on `beforeunload` */
 export function flushWorldStores(worldKey: string, mapKey: string) {
@@ -336,20 +367,52 @@ export function flushWorldStores(worldKey: string, mapKey: string) {
 
 /**
  * Other worlds with something saved for `mapKey`, so we can restore from one of them
- * — see `w.e.restoreFromWorld`.
+ * — see `w.e.restoreFromWorld`. Not a map's named saves
  */
 export function listWorldKeysWithMap(mapKey: string, exceptWorldKey: string): string[] {
-  const suffix = `:map:${mapKey}`;
-  return listLocalStorageKeys(worldPrefix)
-    .flatMap((key) => (key.endsWith(suffix) ? key.slice(worldPrefix.length, -suffix.length) : []))
-    .filter((worldKey) => worldKey !== exceptWorldKey && worldKey !== "")
+  return worldKeysWithMap(mapKey)
+    .filter((worldKey) => worldKey !== exceptWorldKey && worldKey !== "" && !worldKey.includes(saveSep))
     .sort();
 }
 
+/** Every world key with something saved for `mapKey`, named saves' included, e.g. `world-0~foo` */
+function worldKeysWithMap(mapKey: string) {
+  const suffix = `:map:${mapKey}`;
+  return listLocalStorageKeys(worldPrefix).flatMap((key) =>
+    key.endsWith(suffix) ? key.slice(worldPrefix.length, -suffix.length) : [],
+  );
+}
+
+/** Hands over each named save localStorage kept, from before `service/level-store`, forgetting each once `keep` has it */
+export async function takeLegacyMapSaves(keep: (mapKey: string, name: string, stage: MapStage) => Promise<unknown>) {
+  for (const key of listLocalStorageKeys(worldPrefix)) {
+    const [, name, mapKey] = key.slice(worldPrefix.length).match(/^[^:~]*~(.+?):map:(.+)$/) ?? [];
+    if (name === undefined) continue;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (saved === null) continue;
+      const { v: _v, staged: _staged, ...stage } = saved;
+      await keep(mapKey, name, { ...defaultWorldMapState, carried: null, ...stage });
+      localStorage.removeItem(key);
+    } catch (e) {
+      console.warn(`level: could not migrate ${key}`, e);
+    }
+  }
+}
+
+/** Forgets what world `worldKey` left on map `mapKey` */
+export function removeWorldMapStore(worldKey: string, mapKey: string) {
+  getWorldMapStore(worldKey, mapKey).remove();
+}
+
+/** Between a world key and a save's name, in localStorage's old named saves: see `takeLegacyMapSaves` */
+const saveSep = "~";
+
 /** Moves every world's saved state for map `from` to `to`, e.g. on renaming the map */
 export function renameWorldMapStores(from: string, to: string) {
-  for (const store of Object.values(worldMapStores)) store.flush(); // else one never yet written is missed
-  for (const worldKey of listWorldKeysWithMap(from, "")) {
+  // else one never yet written is missed
+  for (const store of Object.values(worldMapStores)) store.flush();
+  for (const worldKey of worldKeysWithMap(from).filter((key) => key !== "")) {
     const [fromKey, toKey] = [worldMapKeyOf(worldKey, from), worldMapKeyOf(worldKey, to)];
     try {
       const raw = localStorage.getItem(fromKey);

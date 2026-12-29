@@ -45,10 +45,12 @@ import { createLayoutInstance } from "../service/geomorph";
 import { GmGraph } from "../service/gm-graph";
 import { GmRoomGraph } from "../service/gm-room-graph";
 import { helper } from "../service/helper";
+import { levelStore } from "../service/level-store";
 import { mapRenameError, retireMapFile, saveMapFileAs } from "../service/map-rename";
 import { queryClientApi } from "../service/query-client";
 import { recomputeAssetsViaDrafts } from "../service/recompute-assets";
 import { flushWorldStores, getSiteStore, getWorldStore, renameWorldMapStores } from "../service/storage";
+import { claimSaves, releaseSaves, subscribeSaves } from "../service/tab-save-lock";
 import { TexArray } from "../service/tex-array";
 import { cancelClearWorldFlags, scheduleClearWorldFlags } from "../service/world-flags";
 import { spotsGeneratingEvent } from "../spot.schema";
@@ -365,6 +367,7 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
 
         await saveMapFileAs(from, to);
         renameWorldMapStores(from, to);
+        await levelStore.renameMap(from, to);
         state.events.next({ key: "map-renamed", from, to });
         await retireMapFile(from, to);
       },
@@ -484,7 +487,12 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
     // other re-render (the shared queries answer from cache, synchronously) — without this,
     // `state.rootEl && <WorldView/>` never mounts and the pane sits blank
     state.update();
+    // one tab saves each World, the rest are read-only
+    void claimSaves(meta.worldKey);
+    const unsubscribeSaves = subscribeSaves(meta.worldKey, () => state.hud?.update?.());
     return () => {
+      unsubscribeSaves();
+      releaseSaves(meta.worldKey);
       queryClientApi.remove([meta.worldKey]);
       // deferred, so only a REAL pane removal clears — a re-added world must arrive flat,
       // behind the veil, rather than flashing unfolded before the bootstrap

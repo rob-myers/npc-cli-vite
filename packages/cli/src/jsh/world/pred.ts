@@ -12,8 +12,6 @@ type Predicates = {
   /** The latest of `picked`, still picked, else `null`: `$( lastPicked )` moves them */
   lastPicked: null | string;
   picked: Set<string>;
-  /** Those a plain pick last replaced, to go back to by the hud-toast */
-  pickedBefore: string[];
   player: null | string;
   /** By npcKey, the boundary segment `[x1, y1, z1, x2, y2, z2]` `park` stood them against */
   parked: Map<string, number[]>;
@@ -38,7 +36,6 @@ const pred = sharedMapSlot<Predicates>("pred", () => ({
   everPicked: new Set([defaultPlayerKey]),
   lastPicked: defaultPlayerKey,
   picked: new Set([defaultPlayerKey]),
-  pickedBefore: [],
   player: null,
   parked: new Map(),
   padded: new Map(),
@@ -56,7 +53,7 @@ pred.setHandler(function onWorldEvent(e, w) {
   const p = pred.get();
   switch (e.key) {
     case "picked":
-      if (w.helper.isNpcPickEvent(e) === false || isReading(w) === true) break;
+      if (w.helper.isNpcPickEvent(e) === false || e.drifted === true || isReading(w) === true) break;
       if (e.longDown === true) {
         makeLastPicked(w, e.meta.npcKey); // their menu opens too
       } else if (e.rightDown === false) {
@@ -113,7 +110,6 @@ function restorePred(mapKey: string) {
   const p = pred.restore(mapKey);
   if (p.everPicked instanceof Set === false) p.everPicked = new Set();
   if (p.picked instanceof Set === false) p.picked = new Set();
-  if (Array.isArray(p.pickedBefore) === false) p.pickedBefore = [];
   if (p.padded instanceof Map === false) p.padded = new Map();
   if (p.parked instanceof Map === false) p.parked = new Map();
   if (p.sidestep instanceof Map === false) p.sidestep = new Map();
@@ -137,7 +133,6 @@ function visualisePredicates(w: JshCli.WorldState, npcKeys: Iterable<null | stri
     npc.labelStyle.bracketed = npc.key === lastPicked;
     npc.setRing(picked.has(npc.key) ? "#99f" : undefined); // draws the label too
   }
-  w.hud?.update(); // its toast going back
 }
 
 /** Neither parked nor padded */
@@ -152,7 +147,6 @@ function forget(p: Predicates, npcKey: string) {
   p.leaners?.delete(npcKey);
   p.crouchers?.delete(npcKey);
   p.picked.delete(npcKey);
-  p.pickedBefore = p.pickedBefore.filter((x) => x !== npcKey);
   p.everPicked.delete(npcKey);
   syncLastPicked(p);
 }
@@ -230,7 +224,6 @@ function onPickNpc(e: JshCli.NpcPickEvent) {
 
   // a plain pick selects them alone; with shift held it adds them, or takes them out again
   if (e.shiftKey === false) {
-    if (p.picked.size > 0 && isPickedAlone(p, [npcKey]) === false) p.pickedBefore = [...p.picked];
     p.picked = new Set([npcKey]);
   } else if (p.picked.has(npcKey) === true) {
     p.picked.delete(npcKey);
@@ -240,34 +233,6 @@ function onPickNpc(e: JshCli.NpcPickEvent) {
   syncLastPicked(p);
 
   return changed;
-}
-
-/** Whether exactly `npcKeys` are picked */
-function isPickedAlone(p: Predicates, npcKeys: string[]) {
-  return npcKeys.length === p.picked.size && npcKeys.every((npcKey) => p.picked.has(npcKey));
-}
-
-/** Picks again those a plain pick last replaced, remembering whom they replace: the hud-toast's arrow */
-function pickBefore(w: JshCli.WorldState) {
-  const p = pred.get();
-  const changed = [...p.picked, ...p.pickedBefore];
-  [p.picked, p.pickedBefore] = [new Set(p.pickedBefore), [...p.picked]];
-  syncLastPicked(p);
-  visualisePredicates(w, changed);
-  for (const npcKey of changed) w.events.next({ key: "npc-toggled", npcKey });
-}
-
-/** The hud-toast going back to `pickedBefore`, whilst others are picked */
-function pickedBeforeToast(w: JshCli.WorldState) {
-  const p = pred.get();
-  if (p.pickedBefore.length === 0 || isPickedAlone(p, p.pickedBefore)) return null;
-  return {
-    label: "prev pick",
-    title: p.pickedBefore.map((npcKey) => `\`${npcKey}\``).join(", "),
-    end: () => pickBefore(w),
-    icon: "back" as const,
-    external: true,
-  };
 }
 
 /** Whether `inventory` takes a press on an npc for psi to read. A raised phaser still picks them */
@@ -312,5 +277,4 @@ export function predicates(ct: JshCli.RunArg) {
     on: (npcKey) => pred.get().picked.has(npcKey),
     action: (npcKey) => togglePicked(ct.w, npcKey),
   });
-  ct.w.hud?.addToast("pred-picked-before", () => pickedBeforeToast(ct.w));
 }

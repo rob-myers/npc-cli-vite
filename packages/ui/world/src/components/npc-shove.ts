@@ -214,9 +214,8 @@ export async function approach(
     .move({
       npcKey: by.key,
       to: lineClear(by, victim) || from !== undefined ? goal : victim.point,
-      shuffle: false,
       fast,
-    }) // never a shuffle
+    })
     .catch((e) => (stopped = e))
     .finally(() => (walking = false));
   while (walking && !ready(fromCos)) await w.npc.nextTick();

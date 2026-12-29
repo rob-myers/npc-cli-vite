@@ -51,7 +51,7 @@
         },
         {
           "id": "41ed1de7-4ea4-4f2a-9f5f-67e0b082fd0b",
-          "name": "console--051 y=0.5",
+          "name": "console--051 y=0.5 obs:alcove",
           "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 34.7, "f": 75.1},
@@ -63,7 +63,7 @@
         },
         {
           "id": "0aac0c77-43e1-4d0f-8f74-bc234a0a451b",
-          "name": "console--051 y=0.5",
+          "name": "console--051 y=0.5 obs:alcove",
           "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 34.7, "f": 135.1},
@@ -124,16 +124,16 @@
     {
       "id": "656860ee-b126-4229-9f98-9603eaafd076",
       "name": "doors",
-      "locked": false,
+      "locked": true,
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
       "type": "group",
-      "expanded": true,
+      "expanded": false,
       "children": [
         {
           "id": "38d55f7f-374c-4f28-bb4d-5638f195ac53",
           "name": "decor point label=fresher max-walkers=1",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {
             "a": 0.5,
@@ -153,7 +153,7 @@
         {
           "id": "a180e50e-1577-4631-b8b9-11706b05fa15",
           "name": "door slide=[1,0]",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 67.5, "f": 56},
           "type": "rect",
@@ -163,7 +163,7 @@
         {
           "id": "fcbe8adc-142d-4f9c-adc5-0081e14a3a42",
           "name": "decor quad key=switch",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": -1, "b": 0, "c": 0, "d": -1, "e": 65.5, "f": 58},
           "type": "image",
@@ -176,7 +176,7 @@
         {
           "id": "8d7f994c-5016-4a87-b526-b507897eff30",
           "name": "decor quad key=switch",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 59.5, "f": 62},
           "type": "image",
@@ -189,7 +189,7 @@
         {
           "id": "7d50d33f-153b-4ab8-a51e-fad3c51fd8cf",
           "name": "decor point label=office",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {
             "a": 0.5,
@@ -209,7 +209,7 @@
         {
           "id": "8de108b5-f6bd-41f2-be9b-ad5ad67c048e",
           "name": "door slide=[1,0]",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 67.5, "f": 236},
           "type": "rect",
@@ -219,7 +219,7 @@
         {
           "id": "fcc30d43-9c26-488f-a1c0-861d100fdd30",
           "name": "decor quad key=switch",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": -1, "b": 0, "c": 0, "d": -1, "e": 67, "f": 238},
           "type": "image",
@@ -232,7 +232,7 @@
         {
           "id": "1ddf9f68-1707-4c04-837d-b698d8b200cd",
           "name": "decor quad key=switch",
-          "locked": false,
+          "locked": true,
           "visible": true,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 61, "f": 242},
           "type": "image",
@@ -247,7 +247,7 @@
     {
       "id": "120fac74-c73c-4894-8d12-25387c6454b3",
       "name": "walls",
-      "locked": false,
+      "locked": true,
       "visible": true,
       "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
       "type": "group",

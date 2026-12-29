@@ -27,13 +27,13 @@ export function findSkipNet() {
   return skipNets.find((ui) => uiStoreApi.canFocusTab(ui.meta.id)) ?? skipNets[0] ?? null;
 }
 
-/** Shows SkipNet's tab with an article or video open, centred and by default distraction-free. False if no SkipNet */
-export function openArticle(articleKey: string, { distractionFree = true } = {}) {
+/** Shows SkipNet's tab with an article or video open. False if no SkipNet */
+export function openArticle(articleKey: string) {
   const skipNet = findSkipNet();
   if (skipNet === null) return false;
   const { id, parentId } = skipNet.meta;
   uiStoreApi.setUiMeta(id, (draft) => {
-    (draft as SkipNetOpening).opening = { kind: "article", articleKey, distractionFree };
+    (draft as SkipNetOpening).opening = { kind: "article", articleKey };
   });
   if (parentId !== undefined) revealLeafOf(parentId);
   uiStoreApi.focusTab(id);
@@ -45,4 +45,4 @@ export function openIntro() {
 }
 
 /** SkipNet's `meta.opening`, typed here as the app does not depend on SkipNet */
-type SkipNetOpening = { opening?: { kind: "article"; articleKey: string; distractionFree?: boolean } };
+type SkipNetOpening = { opening?: { kind: "article"; articleKey: string } };

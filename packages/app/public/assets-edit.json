@@ -1094,16 +1094,19 @@
               [1.5, 9.8162],
               [1.858375, 10.203075],
               [2.36, 10.625975],
-              [2.93895, 11.05715],
-              [3.2704, 11.225625],
-              [3.861375, 11.512375],
-              [4.37185, 11.691675],
-              [5.5413, 11.899875],
-              [6.065, 11.911475],
-              [6.85635, 11.848925],
-              [7.5, 11.71625],
-              [8.35685, 11.416775],
-              [9.05765, 11.0551],
+              [2.96475, 11.0915],
+              [3.4325, 11.34275],
+              [3.921, 11.551],
+              [4.426, 11.71475],
+              [4.9435, 11.8325],
+              [5.46975, 11.90375],
+              [6, 11.9275],
+              [6.53025, 11.90375],
+              [7.0565, 11.8325],
+              [7.574, 11.71475],
+              [8.079, 11.551],
+              [8.5675, 11.34275],
+              [9.03525, 11.0915],
               [9.29815, 10.89335],
               [9.760725, 10.5394],
               [10.170775, 10.18485],
@@ -1417,7 +1420,7 @@
             "e": 1.1375,
             "f": 1.1125
           },
-          "meta": {"console--051": true, "y": 0.6}
+          "meta": {"console--051": true, "y": 0.6, "obs:alcove": true}
         },
         {
           "symbolKey": "extra--019--table",
@@ -1561,7 +1564,7 @@
           "width": 0.75,
           "height": 0.75,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 1.2125, "f": 0.4},
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         }
       ]
     },
@@ -6908,28 +6911,28 @@
           "coordinates": [
             [[29.4, 0.15], [29.4, 1.3], [29.2, 1.3], [29.2, 0.15]]
           ],
-          "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+          "meta": {"door": true, "slide": [0, 1], "label": "locker"}
         },
         {
           "type": "Polygon",
           "coordinates": [
             [[29.4, 1.65], [29.4, 2.8], [29.2, 2.8], [29.2, 1.65]]
           ],
-          "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+          "meta": {"door": true, "slide": [0, 1], "label": "locker"}
         },
         {
           "type": "Polygon",
           "coordinates": [
             [[29.4, 3.15], [29.4, 4.3], [29.2, 4.3], [29.2, 3.15]]
           ],
-          "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+          "meta": {"door": true, "slide": [0, 1], "label": "locker"}
         },
         {
           "type": "Polygon",
           "coordinates": [
             [[29.4, 4.65], [29.4, 5.8], [29.2, 5.8], [29.2, 4.65]]
           ],
-          "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+          "meta": {"door": true, "slide": [0, 1], "label": "locker"}
         }
       ],
       "obstacles": [],
@@ -8404,7 +8407,12 @@
             "e": 0.51717,
             "f": 1.965
           },
-          "meta": {"console--051": true, "y": 0.4, "do:underTable": true}
+          "meta": {
+            "console--051": true,
+            "y": 0.4,
+            "do:underTable": true,
+            "obs:alcove": true
+          }
         },
         {
           "symbolKey": "low-berth--003",
@@ -8597,6 +8605,7 @@
             "table": true,
             "surface": true,
             "y": 0.7,
+            "curved": true,
             "symKey": "misc-stellar-cartography--023",
             "origObstacleId": 0
           }
@@ -9154,10 +9163,10 @@
             "b": 1,
             "c": -1,
             "d": 0,
-            "e": 1.12,
+            "e": 1.1325,
             "f": 1.1025
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         },
         {
           "symbolKey": "console--051",
@@ -9171,7 +9180,7 @@
             "e": 2.62,
             "f": 1.1025
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         }
       ]
     },
@@ -9773,7 +9782,7 @@
             "e": 1.575,
             "f": 0.6475
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         },
         {
           "symbolKey": "console--051",
@@ -9787,7 +9796,7 @@
             "e": 0.825,
             "f": 5.3575
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         },
         {
           "symbolKey": "console--051",
@@ -9801,7 +9810,7 @@
             "e": 3.8525,
             "f": 2.2525
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         },
         {
           "symbolKey": "console--051",
@@ -9815,7 +9824,7 @@
             "e": 3.8525,
             "f": 4.5025
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         }
       ]
     },
@@ -11852,7 +11861,7 @@
             "e": 1.1175,
             "f": 0.3925
           },
-          "meta": {"console--051": true, "y": 0.4}
+          "meta": {"console--051": true, "y": 0.4, "obs:alcove": true}
         },
         {
           "symbolKey": "console--051",
@@ -11866,7 +11875,7 @@
             "e": 1.1175,
             "f": 1.8925
           },
-          "meta": {"console--051": true, "y": 0.4}
+          "meta": {"console--051": true, "y": 0.4, "obs:alcove": true}
         }
       ]
     },
@@ -13418,7 +13427,7 @@
             "e": 1.05,
             "f": 0.53475
           },
-          "meta": {"console--051": true, "y": 0.4}
+          "meta": {"console--051": true, "y": 0.4, "obs:alcove": true}
         }
       ]
     },
@@ -13557,7 +13566,7 @@
             "e": 1.12075,
             "f": 2.197
           },
-          "meta": {"console--051": true, "y": 0.4}
+          "meta": {"console--051": true, "y": 0.4, "obs:alcove": true}
         }
       ]
     },
@@ -14380,6 +14389,7 @@
             "table": true,
             "surface": true,
             "y": 0.7,
+            "curved": true,
             "symKey": "misc-stellar-cartography--020",
             "origObstacleId": 0
           }
@@ -14867,7 +14877,7 @@
             "e": 4.89375,
             "f": 2.622
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         },
         {
           "symbolKey": "console--051",
@@ -14881,7 +14891,7 @@
             "e": 4.89375,
             "f": 4.119
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         },
         {
           "symbolKey": "console--051",
@@ -14895,7 +14905,7 @@
             "e": 4.89375,
             "f": 5.619
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         }
       ]
     },
@@ -18374,8 +18384,10 @@
           ],
           "meta": {
             "obstacle": true,
+            "table": true,
             "surface": true,
             "y": 1,
+            "curved": true,
             "symKey": "office--089",
             "origObstacleId": 0
           }
@@ -18969,7 +18981,7 @@
           "width": 0.75,
           "height": 0.75,
           "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0.795, "f": 1.125},
-          "meta": {"console--051": true, "y": 0.4}
+          "meta": {"console--051": true, "y": 0.4, "obs:alcove": true}
         }
       ]
     },
@@ -20935,7 +20947,7 @@
             "e": 0.8675,
             "f": 1.8775
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         },
         {
           "symbolKey": "console--051",
@@ -20949,7 +20961,7 @@
             "e": 0.8675,
             "f": 3.3775
           },
-          "meta": {"console--051": true, "y": 0.5}
+          "meta": {"console--051": true, "y": 0.5, "obs:alcove": true}
         },
         {
           "symbolKey": "window--005",
@@ -23853,6 +23865,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [1, 0, 0, 1, 1.1375, 1.1125]
           }
@@ -24067,6 +24081,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [1, 0, 0, 1, 1.2125, 0.4]
           }
@@ -25361,7 +25377,12 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[1.5475, 3.82], [1.5475, 3.67], [1.6975, 3.67], [1.6975, 3.82]]
+            [
+              [1.5475, 3.8325],
+              [1.5475, 3.6825],
+              [1.6975, 3.6825],
+              [1.6975, 3.8325]
+            ]
           ],
           "meta": {
             "decor": true,
@@ -25369,7 +25390,7 @@
             "do": "sit",
             "on": true,
             "img": "arrow",
-            "transform": [1, 0, 0, -1, 1.5474999999999999, 3.8200000000000003],
+            "transform": [1, 0, 0, -1, 1.5474999999999999, 3.8325],
             "direction": {"x": 1, "y": 0},
             "obstacleId": 2,
             "y": null
@@ -25868,28 +25889,28 @@
           "coordinates": [
             [[29.4, 0.15], [29.4, 1.3], [29.2, 1.3], [29.2, 0.15]]
           ],
-          "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+          "meta": {"door": true, "slide": [0, 1], "label": "locker"}
         },
         {
           "type": "Polygon",
           "coordinates": [
             [[29.4, 1.65], [29.4, 2.8], [29.2, 2.8], [29.2, 1.65]]
           ],
-          "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+          "meta": {"door": true, "slide": [0, 1], "label": "locker"}
         },
         {
           "type": "Polygon",
           "coordinates": [
             [[29.4, 3.15], [29.4, 4.3], [29.2, 4.3], [29.2, 3.15]]
           ],
-          "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+          "meta": {"door": true, "slide": [0, 1], "label": "locker"}
         },
         {
           "type": "Polygon",
           "coordinates": [
             [[29.4, 4.65], [29.4, 5.8], [29.2, 5.8], [29.2, 4.65]]
           ],
-          "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+          "meta": {"door": true, "slide": [0, 1], "label": "locker"}
         },
         {
           "type": "Polygon",
@@ -26043,7 +26064,7 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[1.1725, 4.1325], [1.1725, 3.3575], [1.86, 3.3575], [1.86, 4.1325]]
+            [[1.1725, 4.145], [1.1725, 3.37], [1.86, 3.37], [1.86, 4.145]]
           ],
           "meta": {
             "obstacle": true,
@@ -26052,8 +26073,10 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
-            "transform": [-1, 0, 0, -1, 1.8975, 4.12]
+            "transform": [-1, 0, 0, -1, 1.8975, 4.1325]
           }
         },
         {
@@ -26068,6 +26091,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [-1, 0, 0, -1, 1.8975, 5.62]
           }
@@ -28095,6 +28120,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [0.7071, -0.7071, 0.7071, 0.7071, 0.51717, 1.965]
           }
@@ -28414,6 +28441,7 @@
             "table": true,
             "surface": true,
             "y": 0.7,
+            "curved": true,
             "symKey": "misc-stellar-cartography--023",
             "origObstacleId": 0
           }
@@ -28623,7 +28651,12 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[0.82, 1.4525], [0.67, 1.4525], [0.67, 1.3025], [0.82, 1.3025]]
+            [
+              [0.8325, 1.4525],
+              [0.6825, 1.4525],
+              [0.6825, 1.3025],
+              [0.8325, 1.3025]
+            ]
           ],
           "meta": {
             "decor": true,
@@ -28631,7 +28664,7 @@
             "do": "sit",
             "on": true,
             "img": "arrow",
-            "transform": [0, -1, -1, 0, 0.8200000000000001, 1.4525000000000001],
+            "transform": [0, -1, -1, 0, 0.8325, 1.4525000000000001],
             "direction": {"x": 0, "y": -1},
             "obstacleId": 1,
             "y": null
@@ -28731,7 +28764,7 @@
         {
           "type": "Polygon",
           "coordinates": [
-            [[1.1325, 1.8275], [0.3575, 1.8275], [0.3575, 1.14], [1.1325, 1.14]]
+            [[1.145, 1.8275], [0.37, 1.8275], [0.37, 1.14], [1.145, 1.14]]
           ],
           "meta": {
             "obstacle": true,
@@ -28740,8 +28773,10 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
-            "transform": [0, 1, -1, 0, 1.12, 1.1025]
+            "transform": [0, 1, -1, 0, 1.1325, 1.1025]
           }
         },
         {
@@ -28756,6 +28791,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [0, 1, -1, 0, 2.62, 1.1025]
           }
@@ -29479,6 +29516,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [0, 1, -1, 0, 1.575, 0.6475]
           }
@@ -29495,6 +29534,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [0, -1, 1, 0, 0.825, 5.3575]
           }
@@ -29511,6 +29552,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [-1, 0, 0, -1, 3.8525, 2.2525]
           }
@@ -29527,6 +29570,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [-1, 0, 0, -1, 3.8525, 4.5025]
           }
@@ -32118,6 +32163,7 @@
             "nav-outset": 4.5,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 4.5},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 10.225, 7.6125]
           }
@@ -32144,6 +32190,7 @@
             "nav-outset": 5,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 5},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 11.1, 7.6125]
           }
@@ -32291,16 +32338,19 @@
               [1.5, 9.8162],
               [1.858375, 10.203075],
               [2.36, 10.625975],
-              [2.93895, 11.05715],
-              [3.2704, 11.225625],
-              [3.861375, 11.512375],
-              [4.37185, 11.691675],
-              [5.5413, 11.899875],
-              [6.065, 11.911475],
-              [6.85635, 11.848925],
-              [7.5, 11.71625],
-              [8.35685, 11.416775],
-              [9.05765, 11.0551],
+              [2.96475, 11.0915],
+              [3.4325, 11.34275],
+              [3.921, 11.551],
+              [4.426, 11.71475],
+              [4.9435, 11.8325],
+              [5.46975, 11.90375],
+              [6, 11.9275],
+              [6.53025, 11.90375],
+              [7.0565, 11.8325],
+              [7.574, 11.71475],
+              [8.079, 11.551],
+              [8.5675, 11.34275],
+              [9.03525, 11.0915],
               [9.29815, 10.89335],
               [9.760725, 10.5394],
               [10.170775, 10.18485],
@@ -32817,6 +32867,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [1, 0, 0, 1, 1.1375, 1.125]
           }
@@ -34540,6 +34592,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [1, 0, 0, 1, 1.2125, -0.0625]
           }
@@ -39251,6 +39304,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [0, 1, -1, 0, 12.332368, 17.665637]
           }
@@ -39319,6 +39374,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [0, 1, 1, 0, 17.6625, 17.668775]
           }
@@ -39387,6 +39444,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [0, -1, -1, 0, 12.332368, 25.884362]
           }
@@ -39455,6 +39514,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.6,
             "transform": [0, -1, 1, 0, 17.6625, 25.875]
           }
@@ -40580,6 +40641,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [0, 1, -1, 0, 27.0875, 12.6475]
           }
@@ -40596,6 +40659,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [0, -1, 1, 0, 26.3375, 17.3575]
           }
@@ -40617,6 +40682,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [-1, 0, 0, -1, 29.365, 14.2525]
           }
@@ -40638,6 +40705,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [-1, 0, 0, -1, 29.365, 16.5025]
           }
@@ -40972,6 +41041,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [0.7071, -0.7071, -0.7071, -0.7071, 7.040255, 13.02568]
           }
@@ -41212,6 +41283,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [0, -1, -1, 0, 16.137500000000003, 21.4125]
           }
@@ -41233,6 +41306,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [0, -1, -1, 0, 14.637500000000001, 21.4125]
           }
@@ -45814,6 +45889,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [1, 0, 0, 1, 1.2125, -0.0625]
           }
@@ -45966,6 +46042,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [-1, 0, 0, 1, 7.7875, 1.8375]
           }
@@ -46206,6 +46284,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [0, -1, 1, 0, -0.0625, 13.7875]
           }
@@ -47059,6 +47138,7 @@
             "nav-outset": 4.5,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 4.5},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 19.237499999999997, 9.125]
           }
@@ -47085,6 +47165,7 @@
             "nav-outset": 5,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 5},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 20.112499999999997, 9.125]
           }
@@ -47248,6 +47329,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [-1, 0, 0, 1, 28.7875, -0.0625]
           }
@@ -47336,6 +47418,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [1, 0, 0, 1, 22.3125, 1.7999999999999998]
           }
@@ -47371,6 +47455,7 @@
             "table": true,
             "surface": true,
             "y": 0.7,
+            "curved": true,
             "symKey": "misc-stellar-cartography--023",
             "origObstacleId": 0,
             "transform": [-1, 0, 0, 1, 29.95, 8.9875]
@@ -47987,16 +48072,19 @@
               [10.5125, 11.3287],
               [10.8709, 11.7156],
               [11.3725, 12.1385],
-              [11.9514, 12.5696],
-              [12.2829, 12.7381],
-              [12.8739, 13.0249],
-              [13.3843, 13.2042],
-              [14.5538, 13.4124],
-              [15.0775, 13.424],
-              [15.8688, 13.3614],
-              [16.5125, 13.2287],
-              [17.3693, 12.9293],
-              [18.0701, 12.5676],
+              [11.9772, 12.604],
+              [12.445, 12.8552],
+              [12.9335, 13.0635],
+              [13.4385, 13.2272],
+              [13.956, 13.345],
+              [14.4823, 13.4162],
+              [15.0125, 13.44],
+              [15.5427, 13.4162],
+              [16.069, 13.345],
+              [16.5865, 13.2272],
+              [17.0915, 13.0635],
+              [17.58, 12.8552],
+              [18.0478, 12.604],
               [18.3106, 12.4058],
               [18.7732, 12.0519],
               [19.1833, 11.6974],
@@ -48552,6 +48640,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [1, 0, 0, 1, 1.1175, 0.3925]
           }
@@ -48568,6 +48658,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [1, 0, 0, 1, 1.1175, 1.8925]
           }
@@ -52895,6 +52987,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [
               -0.7071,
@@ -52948,6 +53042,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [-1, 0, 0, -1, 15.697, 10.873000000000001]
           }
@@ -52994,6 +53090,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [-1, 0, 0, -1, 12.697, 10.873000000000001]
           }
@@ -54586,6 +54684,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [0, -1, 1, 0, 7.8717500000000005, 13.89375]
           }
@@ -54607,6 +54707,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [0, -1, 1, 0, 6.374750000000001, 13.89375]
           }
@@ -54628,6 +54730,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [0, -1, 1, 0, 4.874750000000001, 13.89375]
           }
@@ -55309,6 +55413,7 @@
             "table": true,
             "surface": true,
             "y": 0.7,
+            "curved": true,
             "symKey": "misc-stellar-cartography--020",
             "origObstacleId": 0,
             "transform": [0, 1, -1, 0, 14.99375, 15]
@@ -57112,6 +57217,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [0.7071, 0.7071, -0.7071, 0.7071, 1.05, 0.53475]
           }
@@ -57247,6 +57354,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [0, -1, 1, 0, 1.12075, 2.197]
           }
@@ -58942,6 +59051,7 @@
             "table": true,
             "surface": true,
             "y": 0.7,
+            "curved": true,
             "symKey": "misc-stellar-cartography--020",
             "origObstacleId": 0
           }
@@ -59727,6 +59837,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [-1, 0, 0, -1, 4.89375, 2.622]
           }
@@ -59748,6 +59860,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [-1, 0, 0, -1, 4.89375, 4.119]
           }
@@ -59769,6 +59883,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [-1, 0, 0, -1, 4.89375, 5.619]
           }
@@ -66158,6 +66274,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 10.2125, 15.0625]
           }
@@ -66296,6 +66413,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [1, 0, 0, -1, 13.2125, 15.0625]
           }
@@ -66436,6 +66554,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [-1, 0, 0, -1, 16.7875, 15.0625]
           }
@@ -66576,6 +66695,7 @@
             "nav-outset": 8,
             "symKey": "extra--002--fresher",
             "origObstacleId": 0,
+            "obs": {"nav-outset": 8},
             "y": 0.6,
             "transform": [-1, 0, 0, -1, 19.7875, 15.0625]
           }
@@ -67725,8 +67845,10 @@
           ],
           "meta": {
             "obstacle": true,
+            "table": true,
             "surface": true,
             "y": 1,
+            "curved": true,
             "symKey": "office--089",
             "origObstacleId": 0,
             "transform": [0, -1, 1, 0, 24, 15]
@@ -68275,6 +68397,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [-1, 0, 0, -1, 5.18, 3.3625]
           }
@@ -68326,6 +68450,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [
               -0.7071,
@@ -70282,8 +70408,10 @@
           ],
           "meta": {
             "obstacle": true,
+            "table": true,
             "surface": true,
             "y": 1,
+            "curved": true,
             "symKey": "office--089",
             "origObstacleId": 0
           }
@@ -71034,6 +71162,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.4,
             "transform": [1, 0, 0, 1, 0.795, 1.125]
           }
@@ -73334,6 +73464,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [1, 0, 0, 1, 27.8675, 1.8775]
           }
@@ -73350,6 +73482,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [1, 0, 0, 1, 27.8675, 3.3775]
           }
@@ -74092,6 +74226,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [1, 0, 0, 1, 0.8675, 1.8775]
           }
@@ -74108,6 +74244,8 @@
             "inset": 0.05,
             "symKey": "console--051",
             "origObstacleId": 0,
+            "alcove": true,
+            "obs": {"alcove": true},
             "y": 0.5,
             "transform": [1, 0, 0, 1, 0.8675, 3.3775]
           }

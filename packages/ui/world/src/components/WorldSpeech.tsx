@@ -3,12 +3,9 @@ import { cn, useStateRef } from "@npc-cli/util";
 import { CaretDownIcon, CaretRightIcon, ChatCircleTextIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useDragControls, useMotionValue } from "motion/react";
 import { type ReactNode, useContext, useEffect, useState } from "react";
-import { npcDims } from "../const.both";
-import { psiKhandhas } from "../const.npc";
 import { speechConfig, utteranceOf } from "../service/speech";
 import { getWorldStore } from "../service/storage";
 import { type TalkChoice, threadKeyOf } from "../service/talk";
-import { demoThoughts, type ThoughtTag } from "../service/thoughts";
 import { NetBadge, NetMenu } from "./NetMenu";
 import { addSpeakerHearers, speakersOf } from "./speakers";
 import { type TalkLine, type TalkPip, TalkThread } from "./TalkThread";
@@ -31,7 +28,6 @@ export function WorldSpeech() {
       menuItems: [],
       minY: 60,
       nextId: 0,
-      thoughtAt: 0,
       unread: false,
       y: saved.speechY,
       historyHeight: saved.speechHeight ?? (big ? 384 : 288),
@@ -338,11 +334,6 @@ export function WorldSpeech() {
         state.utter(entry, { toPlayer: true });
         return true;
       },
-      readThought(npcKey) {
-        if (w.n?.[npcKey] === undefined) return;
-        const { khandha, text } = demoThoughts[state.thoughtAt++ % demoThoughts.length];
-        state.think(npcKey, text, { khandha, color: psiKhandhas[khandha].color });
-      },
       utter(entry, { secs, hold, toPlayer = false } = {}) {
         const { npcKey } = entry;
         state.uttering.get(npcKey)?.cancel(); // cut off: what is left unsaid is unheard
@@ -407,15 +398,15 @@ export function WorldSpeech() {
           },
         });
       },
-      think(npcKey, words, tag) {
+      think(npcKey, words, secs) {
         const playerKey = w.player?.key;
         // in their thread with the player, who alone reads it: no event, so no client hears of it
-        const parties = playerKey === undefined ? [npcKey] : [npcKey, playerKey];
-        state.history.push({ id: state.nextId++, npcKey, words, epochMs: Date.now(), parties, thought: tag });
+        const parties = playerKey === undefined || playerKey === npcKey ? [npcKey] : [npcKey, playerKey];
+        state.history.push({ id: state.nextId++, npcKey, words, epochMs: Date.now(), parties, thought: true });
         if (state.history.length > maxHistory) state.history.shift();
         if (state.panelOpen === false || state.panelTab !== "comms") state.unread = true;
         state.update();
-        w.bubble?.think(npcKey, words, tag);
+        w.bubble?.think(npcKey, words, secs);
       },
     }),
   );
@@ -750,16 +741,7 @@ function NpcKeyMenu({ npcKey, className }: { npcKey: string; className?: string 
               <Menu.Item
                 className={speechMenuItemClassName}
                 closeOnClick={false}
-                // tracked, since they may walk whilst it pans — and it animates on its own frames,
-                // so it works with the world paused. See `lookAtPlayer`, which does the same
-                onClick={() => {
-                  if (w.view.follow && w.player.is(npcKey)) return; // the followed player is in view already
-                  void w.view.lookAt(npc.point, {
-                    animate: true,
-                    height: npcDims.height,
-                    track: () => w.n[npcKey]?.point,
-                  });
-                }}
+                onClick={() => w.view.lookAtNpc(npcKey)}
               >
                 goto
               </Menu.Item>
@@ -823,8 +805,8 @@ export type SpeechEntry = {
   parties?: string[];
   /** Its ask's topic, e.g. jsh `ask … topic:guard` */
   topic?: string;
-  /** Thought, not said: read by psi */
-  thought?: ThoughtTag;
+  /** Thought, not said */
+  thought?: boolean;
   /** Its words, heard or missed together — see `utteranceOf` */
   chunks?: string[];
   /** How many chunks are said */
@@ -928,12 +910,8 @@ export type State = {
   ): number;
   /** The speakers' decor keys `via` names: a speaker, `room` for those in `toKey`'s room, else a channel */
   speakersOf(via: string, toKey: string): string[];
-  /** Which of `demoThoughts` is next */
-  thoughtAt: number;
-  /** Reads their next thought, as psi does — see `docs/psi.md` */
-  readThought(npcKey: string): void;
-  /** Into the history as a thought of theirs, and over their head */
-  think(npcKey: string, words: string, tag: ThoughtTag): void;
+  /** Into the history as a thought of theirs, and over their head for `secs` */
+  think(npcKey: string, words: string, secs?: number): void;
   /** `npcKey` asks `toKey`, held over their head until replied to. Emits `talk-ask` */
   ask(
     npcKey: string,

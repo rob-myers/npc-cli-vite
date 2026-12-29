@@ -8,6 +8,7 @@ import * as THREE from "three/webgpu";
 import type { AnimationClipKey } from "../components/NPCs";
 import type { Npc } from "../components/npc";
 import type { NpcAnimation, UpperAim } from "../components/npc-animation";
+import { wallHeight } from "../const.env";
 import { hitConfig, npcScale, type PoseEntry, poseConfig } from "../const.npc";
 import { aimToRay } from "./aim-target";
 import { eased } from "./fade";
@@ -52,6 +53,8 @@ export type ArmEntry = {
   armHit: boolean;
   /** Drawn in from outside, e.g. jsh `aim` losing sight of whom it follows — see `drawIn` */
   drawnIn: boolean;
+  /** Drawn in so, where whom it followed was last seen, on the ground: faced till seen again */
+  seenAt: null | Geom.VectJson;
   /** The part held is past `pitchMaxRad`, so the arm is drawn in */
   steep: boolean;
   beam: Beam;
@@ -86,6 +89,8 @@ export type ArmEntry = {
   met: Map<string, { outcome: JshCli.ShotOutcome; landed: boolean }>;
   /** Their shot in flight, else `null` — see `Flight` */
   flight: null | Flight;
+  /** Shots still in flight that a later one was fired over, oldest first */
+  earlier?: Flight[];
   /** The aim at their target, kept: its bearing is rewritten each tick */
   lockAim: { at: number; rate: number; untilRest: boolean };
   /** World seconds a one-off shot is lowered by at the latest, whilst there is one */
@@ -185,6 +190,14 @@ export type Flight = {
   dist: number;
   speed: number;
   landings: { dist: number; land: () => void }[];
+  /** Metres to the furthest thing it lands */
+  far: number;
+  /** Metres its tail is behind its front */
+  trail: number;
+  /** Whom it met: their `met` as it left, which their next shot replaces */
+  met?: ArmEntry["met"];
+  /** A shotgun's rays once struck, kept as it is fired over — see `ArmEntry.spreadHit` */
+  spread?: null | SpreadRay[];
   /** Cast on past a door that opened as it got there: they keep hold of their target meanwhile — see `extendShot` */
   hold?: boolean;
   /** The rooms along it, by slot, and metres along it to where each begins: it fades with each — see `roomsOn` */
@@ -204,7 +217,7 @@ export function tipOf(npc: Npc, arm: ArmEntry, out: THREE.Vector3) {
   return hand?.localToWorld(out.copy(muzzle)) ?? null;
 }
 
-/** Where a shot passing them ends: on through them to the wall or floor beyond. `null` for any other shot */
+/** Where a shot passing them ends: on through them to the wall, floor or ceiling beyond. `null` for any other shot */
 export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3) {
   const { shot } = arm;
   if (shot === null || shot.through === null || shot.to !== arm.beam.to) return null;
@@ -214,7 +227,9 @@ export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3)
     past === null
       ? 1 + wieldConfig.passStub / run // not found yet
       : Math.max(1, Math.hypot(past.x - from.x, past.y - from.z) / run);
-  if (through.y < from.y) s = Math.min(s, from.y / (from.y - through.y)); // the floor first
+  if (through.y < from.y)
+    s = Math.min(s, from.y / (from.y - through.y)); // the floor first
+  else if (through.y > from.y) s = Math.min(s, Math.max(1, (wallHeight - from.y) / (through.y - from.y))); // or the ceiling
   return out.lerpVectors(from, through, s);
 }
 
@@ -238,8 +253,10 @@ export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = wieldConfig.gun, ry
     const { ahead, from, right } = at;
     const lean = wieldConfig.crouchLean[npc.anim.crouchLevel];
     const [x, z] = [npc.position.x - fz * right + fx * lean, npc.position.z + fx * right + fz * lean];
-    const to = ahead + gunExtraOf(arm);
-    return [x + fx * from, z + fz * from, x + fx * to, z + fz * to];
+    /** Pitched, the arm reaches less far across the ground */
+    const cos = at === wieldConfig.hip ? 1 : Math.cos(arm.pitch ?? 0);
+    const to = (ahead + gunExtraOf(arm)) * cos;
+    return [x + fx * from * cos, z + fz * from * cos, x + fx * to, z + fz * to];
   }
   const { x, z } = npc.anim.upper.bones[0]?.bone.getWorldPosition(tmpShoulder) ?? npc.position;
   const to = wieldConfig.reach + gunExtraOf(arm);
@@ -250,8 +267,19 @@ export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = wieldConfig.gun, ry
 export function holdLineOf(npc: Npc, arm: ArmEntry, out: THREE.Ray) {
   const [ax, az, x, z] = gunLine(npc, arm);
   const bearing = geomService.getThreeRotationY(z - az, x - ax);
-  const y = gunY(npc);
-  return aimToRay({ from: { x, y: z }, bearing, y, pitch: arm.pitch ?? 0 }, out);
+  const at = pitchedMuzzle(npc, arm, tmpPitched);
+  return aimToRay({ from: { x: at.x, y: at.z }, bearing, y: at.y, pitch: arm.pitch ?? 0 }, out);
+}
+
+/** Stood, the line from their shoulder to the muzzle at full aim, on the ground: what a pitch turns about */
+export function shoulderLine(npc: Npc, arm: ArmEntry) {
+  return gunLine(npc, arm, shoulderGun);
+}
+
+/** Stood, the muzzle at full aim pitched about their shoulder, so it stays in reach */
+export function pitchedMuzzle(npc: Npc, arm: ArmEntry, out: THREE.Vector3) {
+  const [sx, sz, x, z] = shoulderLine(npc, arm);
+  return out.set(x, gunY(npc) + Math.hypot(x - sx, z - sz) * Math.tan(arm.pitch ?? 0), z);
 }
 
 /** Metres their gun reaches past the phaser's muzzle */
@@ -535,10 +563,12 @@ export const wieldConfig = {
   /** Radians a detent tilts it, and seconds it eases there over */
   tiltRad: (8 * Math.PI) / 180,
   tiltSecs: 0.12,
+  /** Seconds a held aim leads its target's motion by, as the facing eases (`lockAim.rate`): so it keeps up */
+  aimLeadSecs: 0.2,
   /** Radians of pitch past which the arm aims fully along it: level, the pose's own */
   pitchFullRad: 0.02,
   /** Radians up or down a held aim pitches at most: a part further, e.g. someone close and crouched, draws the arm in */
-  pitchMaxRad: (25 * Math.PI) / 180,
+  pitchMaxRad: (40 * Math.PI) / 180,
   /** Radians off a part an aim at it, not held, is let go of. Or after `aimSecs` */
   aimedRad: 0.005,
   /** Radians off its aim a body may face and still stand still: a tracking aim's sway */
@@ -590,6 +620,9 @@ export const wieldConfig = {
   recastTurned: 0.05,
 } as const;
 
+/** As `wieldConfig.gun`, from their shoulder */
+const shoulderGun = { ...wieldConfig.gun, from: 0 };
+
 /**
  * Their phaser's clips as they stand, sit or lie: the pose they aim with, and the one drawn in to whenever the arm
  * would touch someone or something. See `poseConfig.poses.aim`
@@ -630,6 +663,7 @@ export function lower(arm: ArmEntry) {
     aimAt: null,
     pitchAt: null,
     drawnIn: false,
+    seenAt: null,
     steep: false,
     npcSoon: false,
     drawsIn: false,
@@ -647,9 +681,6 @@ export const isGunPose = (key: null | string) => key !== null && gunPoses.has(ke
 
 /** Every posture's aim clips */
 const gunPoses = new Set<string>((["stand", "sit", "lie"] as const).flatMap((p) => Object.values(aimClips(p))));
-
-/** Turns them not at all, at `rate` `0`, but is an aim: a move strafes */
-export const heldAim = { at: 0, rate: 0, untilRest: false };
 
 /** Their right forearm, found once per model: by name it is a search of their whole skeleton */
 export function handOf(npc: Npc, arm: ArmEntry) {
@@ -703,6 +734,7 @@ export const muzzle = new THREE.Vector3(...wieldConfig.beamFrom);
 export const hitBones = Object.keys(hitConfig.region);
 
 const tmpShoulder = new THREE.Vector3();
+const tmpPitched = new THREE.Vector3();
 const tmpLock = new THREE.Vector3();
 const tmpLockAt = { x: 0, y: 0 };
 const tmpTip = new THREE.Vector3();

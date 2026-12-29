@@ -20,6 +20,7 @@ import {
 } from "@npc-cli/util/legacy/generic";
 import cliColumns from "cli-columns";
 import { ansi, EOF, type ProcessStatus, toProcessStatus } from "./const";
+import { formatError } from "./error-message";
 import {
   type Device,
   dataChunk,
@@ -427,7 +428,7 @@ class CmdService {
 
     writeError(message: string) {
       const device = sessionApi.resolve(1, this.meta);
-      device.writeData(`${ansi.Red}${message}${ansi.Reset}`); // do not wait for promise
+      device.writeData(formatError(message)); // do not wait for promise
     },
   };
 

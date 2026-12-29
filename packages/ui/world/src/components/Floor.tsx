@@ -37,7 +37,6 @@ import {
   worldToCanvas,
 } from "../service/texture";
 import { selectAs } from "../service/tsl";
-import { getWorldFlag, setWorldFlag } from "../service/world-flags";
 import { WorldContext } from "./world-context";
 
 export default function Floor() {
@@ -266,16 +265,9 @@ export default function Floor() {
         if (state.drawnGmsHash === w.gmsHash) return;
         state.drawnGmsHash = w.gmsHash;
         if (state.drawnMapKey === w.mapKey) return;
-        // Only the FIRST map unfolds; a change fades through black with the world left standing.
-        // An hmr must never count as one: this component can be remounted with no memory of the
-        // map it already drew, whilst the unfold that should follow lives in the bootstrap, which
-        // is not re-run — so the world would fold flat and stay there. `hot.data` survives an
-        // update and a reload clears it, which is exactly the distinction wanted
-        // per world: each instance unveils its own canvas, so two booting together cannot race;
-        // the flag resets with the pane (see `world-flags`), so a re-added world arrives flat too
-        const firstMap = state.drawnMapKey === null && getWorldFlag("floorDrewMap", w.key) === false;
+        // Only a World's first map unfolds. `Floor` can remount without the bootstrap that unfolds it
+        const firstMap = state.drawnMapKey === null && w.fold.amount === 0;
         state.drawnMapKey = w.mapKey;
-        setWorldFlag("floorDrewMap", w.key, true);
 
         if (firstMap === true) {
           state.fade.texAmount.value = 0; // arrives flat, whatever it was

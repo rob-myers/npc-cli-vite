@@ -1,34 +1,19 @@
 import { tw } from "@npc-cli/util";
-import { Component, type ReactNode, useContext, useRef } from "react";
-import { SkipNetContext } from "./context";
-import { FitWindow } from "./desktop/FitWindow";
-import { articleRows, itemCols } from "./desktop/windows";
-import type { SkipNetWindow } from "./schema";
+import { Component, type ReactNode } from "react";
 
-/** One mounted item, else how to mount it. In a window being fitted, fits it to the item */
-export function ItemPane(props: {
-  item?: JshCli.SkipNetItem;
-  itemKey?: string;
-  worldKey: string;
-  win?: SkipNetWindow;
-}) {
-  const { item, itemKey, win, worldKey } = props;
-  const contentRef = useRef<HTMLDivElement>(null);
-  const { narrow } = useContext(SkipNetContext);
+/** One mounted item, else how to mount it */
+export function ItemPane(props: { item?: JshCli.SkipNetItem; itemKey?: string; worldKey: string }) {
+  const { item, itemKey, worldKey } = props;
   return (
-    // a container its item lays out by, as wide as its window or the panel, so it scales with it
+    // a container its item lays out by, as wide as its column or article, so it scales with it
     <div className="@container size-full overflow-auto p-2">
       {item === undefined ? (
         <div className="text-mac-muted">{`run ${commandsOf(itemKey ?? "")} in a ${worldKey} session`}</div>
       ) : (
         <ItemBoundary item={item}>
-          {/* its own width only whilst a window fits to it, else the window's */}
-          <div ref={contentRef} className={win?.fit && !narrow ? "w-max" : undefined}>
-            <item.Component />
-          </div>
+          <item.Component />
         </ItemBoundary>
       )}
-      {win?.fit && <FitWindow contentRef={contentRef} win={win} maxRows={articleRows} maxCols={itemCols} />}
     </div>
   );
 }
@@ -66,6 +51,5 @@ const commandsOf = (itemKey: string) => (mountedBy[itemKey] ?? [itemKey]).map((c
 /** Items mounted by commands of other names */
 const mountedBy: Record<string, string[]> = { protocols: ["sidestep", "separate", "dodgem", "trauma"] };
 
-/** Outside the fitted content, so it wraps at the window's width */
 const errorClass = tw("flex flex-col items-start gap-1 whitespace-pre-wrap break-words font-mono text-xs");
 const retryClass = tw("cursor-pointer border border-mac-edge px-1.5 text-mac-text hover:bg-mac-select/15");

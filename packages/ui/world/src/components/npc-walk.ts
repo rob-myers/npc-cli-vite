@@ -34,17 +34,26 @@ export async function walkTarget(
   return { to: helper.parseGroundPoint(w.npc.getClosestPoly(unreachable.nearbyPoint).position), blocked };
 }
 
-/** Sets them walking to `to` in the gait `opts` ask for. `false` once a newer move than `id` takes over */
+/** A move short of `dist.shuffleTarget` from rest, not backing away: it shuffles, keeping their facing */
+export function isShuffle(w: UseStateRef<WorldState>, npc: Npc, to: Geom.VectJson, backwards?: boolean) {
+  const { anim, position } = npc;
+  if (npc.agent === null || anim.dragged === true || backwards === true || npc.isMoving() === true) return false;
+  return Math.abs(to.x - position.x) + Math.abs(to.y - position.z) < w.npc.config.dist.shuffleTarget;
+}
+
+/** Sets them walking to `to` in the gait `opts` ask for, a short move shuffling. `false` once a newer move than `id` takes over */
 export async function setOff(
   w: UseStateRef<WorldState>,
   npc: Npc,
   to: Geom.VectJson,
   result: ReturnType<WorldState["npc"]["getClosestPoly"]>,
-  { arrive = true, auto, fast, backwards, backstep, strafe, sneak }: JshCli.MoveOpts,
+  { arrive = true, auto, fast, backwards, backstep, strafe, sneak, exact, src }: JshCli.MoveOpts,
   id: number,
   turn?: boolean,
 ) {
   const { anim } = npc;
+  // up to a doable a short move is an `exact` walk, as a shuffle is slow
+  const shuffle = src !== "moveOntoDoable" && isShuffle(w, npc, to, backwards);
   // an aim held until rest, e.g. a sidestep's, gives way to a new move
   if (strafe !== true && anim.face.aim?.untilRest === true) anim.face.aim = null;
   // collapsed, they scoot back-first and turn as they go. Else aiming, they strafe unless told not to
@@ -58,10 +67,15 @@ export async function setOff(
   if (fast !== undefined) [anim.wasHurry, anim.hurry] = [anim.wasHurry ?? anim.hurry, fast];
   else anim.endFast();
   anim.sneak = sneak === true;
+  anim.exact = exact === true && arrive === true;
   anim.aimAt({ groundPoint: to, result });
-  if (dragged === false) await w.npc.turnBeforeMoving(npc, turn); // a look throws "hurt"
+  if (dragged === false && shuffle === false) await w.npc.turnBeforeMoving(npc, turn); // a look throws "hurt"
   if (w.e.moveOverridden(npc, id)) return false;
-  anim.startMoving(arrive);
+  if (shuffle === true) anim.startShuffle(to);
+  else {
+    if (import.meta.env.DEV && npc.distanceTo(to) < 0.15) console.warn(`[on the spot] ${npc.key}: walks under 0.15m`);
+    anim.startMoving(arrive);
+  }
   w.npc.postCrowdTickEvents.push({ key: "started-moving", npcKey: npc.key, auto });
   return true;
 }

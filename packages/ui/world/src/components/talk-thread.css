@@ -200,6 +200,7 @@
 
 /* a thought, not said: an outline with no tail */
 .talk-thought {
+  color: var(--color-zinc-300);
   background: transparent;
   border: 1px dashed;
 }

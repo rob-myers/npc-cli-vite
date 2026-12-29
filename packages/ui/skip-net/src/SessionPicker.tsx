@@ -4,13 +4,13 @@ import { cn, Spinner, Tip, tw } from "@npc-cli/util";
 import { Picker } from "@npc-cli/util/picker";
 import { useContext } from "react";
 import { SkipNetContext } from "./context";
-import { titlePickerClass, titlePickerPopupClass } from "./desktop/classes";
-import { InTitle } from "./desktop/InTitle";
+import { InTitle } from "./InTitle";
 import type { SkipNetWindow } from "./schema";
+import { titlePickerClass, titlePickerPopupClass } from "./title-picker";
 import type { SessionRunner } from "./use-session-runner";
 import type { useWindowSession } from "./use-window-session";
 
-/** In its window's title bar: its session, and whether a run is starting or awaits its World */
+/** In the bar above its document: its session, and whether a run is starting or awaits its World */
 export function SessionPicker(props: Props) {
   const { runner, win } = props;
   const { ttyMetas, ttyMeta } = props.session;
@@ -61,7 +61,7 @@ export function SessionPicker(props: Props) {
 /** Amber, its tty being a hidden tab or in a hidden pane */
 const offScreenClass = tw("text-amber-700 dark:text-amber-400");
 const offScreenButtonClass = tw(
-  "skip-net-no-drag shrink-0 h-3.5 px-1 text-[11px] leading-none cursor-pointer text-mac-text hover:bg-mac-select/15",
+  "shrink-0 h-3.5 px-1 text-[11px] leading-none cursor-pointer text-mac-text hover:bg-mac-select/15",
 );
 
 type Props = {

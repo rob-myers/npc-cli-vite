@@ -1,5 +1,12 @@
 import type * as THREE from "three/webgpu";
-import { defaultFadeSecs, defaultIdleAnimationClipKey, duckConfig, poseConfig, uprightConfig } from "../const.npc";
+import {
+  defaultFadeSecs,
+  defaultIdleAnimationClipKey,
+  duckConfig,
+  poseConfig,
+  squeezeConfig,
+  uprightConfig,
+} from "../const.npc";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
 
@@ -10,6 +17,8 @@ export function newLean() {
     duck: { on: false, weight: 0 },
     /** A leaning skin drawn up: how far, and by which clip (`leans.upright`) */
     upright: { weight: 0, clip: null as null | THREE.AnimationClip },
+    /** Leant from someone close beside them: `-1` for on their left, `1` their right */
+    beside: 0,
     /** Whether a leaning skin keeps the lean its clip was keyed with, drawn up by none, e.g. attacking in a clip keyed for its body */
     keyed: false,
   };
@@ -22,9 +31,10 @@ export function tickLean(anim: NpcAnimation, delta: number) {
   const duckTo = duck.on && stood ? 1 : 0;
   if (duckTo !== 0 || duck.weight !== 0) {
     duck.weight = ease(duck.weight, duckTo, delta / duckConfig.fadeSecs);
-    const clip = anim.npc.clips.duck;
-    hold(anim, clip, duck.weight * duck.weight * (3 - 2 * duck.weight), clip.duration); // at its deepest
+    hold(anim, anim.npc.clips.duck, smooth(duck.weight));
   }
+
+  if (anim.npc.hidden !== true) tickBeside(anim, delta, stood);
 
   const leans = anim.npc.leans;
   const clip = leans?.upright ?? null;
@@ -38,6 +48,26 @@ export function tickLean(anim: NpcAnimation, delta: number) {
   if (uprightTo === 0 && upright.weight === 0) return;
   upright.weight = ease(upright.weight, uprightTo, delta / defaultFadeSecs);
   hold(anim, clip, upright.weight, 0);
+}
+
+/** Leans them from anyone stood close on one side. Not between two, nor aiming */
+function tickBeside(anim: NpcAnimation, delta: number, stood: boolean) {
+  const { attack, lean, npc, upper } = anim;
+  const aiming = upper.target === 1 && upper.key === poseConfig.poses.aim.upper;
+  const free = stood && !aiming && attack.acting === null && attack.pair === null;
+  const others = free ? npc.w.npc.near.beside(npc.key, npc.agentRadius + squeezeConfig.within) : [];
+  let [left, right] = [0, 0];
+  for (const { npc: other, dist } of others) {
+    const [dx, dz] = [other.position.x - npc.position.x, other.position.z - npc.position.z];
+    const across = dx * Math.cos(npc.rotation.y) - dz * Math.sin(npc.rotation.y);
+    if (other.anim.posture !== "stand" || Math.abs(across) < dist * Math.SQRT1_2) continue; // ahead or behind
+    if (across < 0) left = -1;
+    else right = 1;
+  }
+  if (lean.beside === 0 && left + right === 0) return; // nearly always
+  lean.beside = ease(lean.beside, left + right, delta / squeezeConfig.fadeSecs);
+  hold(anim, npc.clips.squeeze_left, smooth(Math.max(0, -lean.beside)));
+  hold(anim, npc.clips.squeeze_right, smooth(Math.max(0, lean.beside)));
 }
 
 /** Their skin's idle is the upright take whilst someone is close ahead (`leans.until`), else the calm one */
@@ -69,8 +99,8 @@ function uprightShare(anim: NpcAnimation, leans: NonNullable<Npc["leans"]>) {
   return anim.moving === true && npc.clips[pose] === npc.w.npc.clips[pose] ? uprightConfig.moving : 0;
 }
 
-/** Plays `clip` held at `secs`, added at `weight`, else stops it at nought */
-function hold(anim: NpcAnimation, clip: THREE.AnimationClip, weight: number, secs: number) {
+/** Plays `clip` held at `secs`, else its end, added at `weight`, else stops it at nought */
+function hold(anim: NpcAnimation, clip: THREE.AnimationClip, weight: number, secs = clip.duration) {
   const action = anim.mixer.clipAction(clip);
   if (weight === 0) return void action.stop();
   if (action.isScheduled() === false) action.play();
@@ -83,3 +113,6 @@ function hold(anim: NpcAnimation, clip: THREE.AnimationClip, weight: number, sec
 function ease(from: number, to: number, step: number) {
   return from < to ? Math.min(to, from + step) : Math.max(to, from - step);
 }
+
+/** Smoothstep of `t` from `0` to `1` */
+const smooth = (t: number) => t * t * (3 - 2 * t);

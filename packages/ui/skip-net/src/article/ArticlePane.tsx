@@ -4,8 +4,6 @@ import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { type MouseEvent, Suspense, useContext, useMemo } from "react";
 import { articleFolderOf, articleKeyOf, getArticle } from "../articles";
 import { SkipNetContext } from "../context";
-import { FitWindow } from "../desktop/FitWindow";
-import { articleRows } from "../desktop/windows";
 import { SessionPicker } from "../SessionPicker";
 import type { SkipNetWindow } from "../schema";
 import { useSessionRunner } from "../use-session-runner";
@@ -13,7 +11,7 @@ import { useWindowSession } from "../use-window-session";
 import { articleComponents } from "./components";
 import { ArticleContext, type ArticleCtxt } from "./context";
 
-/** An article, its commands run in the window's session */
+/** An article, its commands run in its session */
 export function ArticlePane({ win }: { win: SkipNetWindow }) {
   const state = useContext(SkipNetContext);
   const { theme } = useContext(UiContext);
@@ -21,7 +19,6 @@ export function ArticlePane({ win }: { win: SkipNetWindow }) {
   const runner = useSessionRunner(session.ttyMeta);
   const pane = useStateRef(
     (): PaneState => ({
-      articleRef: { current: null },
       backTop: null,
       ranId: null,
       scrollerEl: null,
@@ -94,7 +91,6 @@ export function ArticlePane({ win }: { win: SkipNetWindow }) {
             }
           >
             <article
-              ref={pane.articleRef}
               onClick={pane.onArticleClick}
               className={cn(
                 "prose prose-sm max-w-[unset] leading-[1.4] prose-code:before:hidden prose-code:after:hidden prose-code:px-1 prose-code:bg-mac-text/10",
@@ -104,7 +100,6 @@ export function ArticlePane({ win }: { win: SkipNetWindow }) {
             >
               {content}
             </article>
-            {win.fit && <FitWindow key={articleKey} contentRef={pane.articleRef} win={win} maxRows={articleRows} />}
           </Suspense>
         </ArticleContext.Provider>
       </div>
@@ -113,8 +108,6 @@ export function ArticlePane({ win }: { win: SkipNetWindow }) {
 }
 
 type PaneState = {
-  /** Its article, which `FitWindow` measures */
-  articleRef: { current: null | HTMLElement };
   /** Where it was scrolled before a link's jump, which its back pill returns to */
   backTop: null | number;
   /** The command last run, which keeps its border */
@@ -141,14 +134,6 @@ function scrollToHash(e: MouseEvent<HTMLElement>) {
 const backPillClass = tw(
   "absolute -right-1 -top-2 flex items-center gap-1 rounded-full border border-mac-edge bg-mac-select px-2.5 py-1 font-mono text-xs font-bold text-mac-on-select shadow-[1px_1px_0_var(--color-mac-shadow)] cursor-pointer hover:opacity-85",
 );
-
-/** Its session picker alone, in a folded article window's bar */
-export function ArticleSessionPicker({ win }: { win: SkipNetWindow }) {
-  const state = useContext(SkipNetContext);
-  const session = useWindowSession(win, state.meta.worldKey);
-  const runner = useSessionRunner(session.ttyMeta);
-  return <SessionPicker runner={runner} session={session} win={win} />;
-}
 
 /** A rounded frame around each of an article's files, though not its videos */
 const framedClass = tw(

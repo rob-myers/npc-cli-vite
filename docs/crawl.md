@@ -26,6 +26,7 @@ Each `checkSecs` (0.3s), as perception is, lines are cast from their head along 
 - **Before going down**, all four: back to their feet, to either side of their feet (`feetSide`, 0.15m), and ahead to their hands (`headAhead`, 0.45m).
 - **Crawling**, only those the way they move, each reaching on by how far they crawl before the next cast. Lying still, none.
 - **A corpse** under their body counts as no room (`corpseUnder`). Their strip is `corpseGap` (0.1m) smaller all round, so they may come a little into one.
+- **An item on the floor** under their body, e.g. a box or a gun, counts as no room too (`itemUnder`, over `w.decor.itemBodies`). Their strip is whole. Crawling, it is tested where they will be by the next cast.
 
 Short, they rise at once. The **low npcs** overlay (`Falls.tsx`) draws each line as last cast, a dot where the navmesh stopped it, and the corpse strip, redrawn each tick whilst they move.
 
@@ -44,7 +45,7 @@ A crawler blocking a walker lowers their head (`lowerHead`, also in `@npc-cli/ui
 
 ## Elsewhere
 
-- **Player.** A long press of `c` crouched crawls, else shakes their head. Crawling, a tap rises into a full crouch, a long press a half one. Crawlers ignore `r` and the arrow keys. A double tap of w, a, s or d crawls `fastScale` (1.8) times faster.
+- **Player.** A long press of `c` crouched crawls, else shakes their head. Crawling, a tap rises into a full crouch, a long press a half one. Crawlers ignore gaze mode and the arrow keys. A double tap of w, a, s or d crawls `fastScale` (1.8) times faster.
 - **jsh.** `pose rob as:crawl`, and any other pose, e.g. `pose rob as:crouch_half`, rises first. The npc menu's posture picker has **crawl**.
 - **sidestep and separate.** A crawler never makes way, yields, slows or bends round others (`crawls` in `redirect.ts`). Their body is a capsule along it (`npc.crawlSpan`).
 - **Shadow and ring** are a capsule along their body, growing with the crawl's blend (`bodyCapsule`). Everyone else's is a circle.

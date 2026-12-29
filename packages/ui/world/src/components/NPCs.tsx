@@ -69,6 +69,7 @@ import { Npc, type NpcInit } from "./npc";
 import { clipKeyOf, type Death, emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
 import { hasArrived, isTargetOccupied } from "./npc-arrive";
 import { tickCrawlMode } from "./npc-crawl";
+import { coverRising } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
@@ -94,6 +95,8 @@ export default function NPCs() {
       shapedBy: new Map(),
       fxMaps: new NpcFxMaps(),
       crowd: crowdApi.create(npcDims.maxAgentRadius),
+      // a hot reload adds it after spawns: those with an agent have a body
+      bodies: new Set(Object.values(w.n ?? {}).flatMap((npc) => (npc.agentId === null ? [] : npc.key))),
       fold: true,
       defaultSkinKey: "medic-0",
       breathTune: { ...defaultBreathTune, ...getWorldStore(w.key).read().breathTune },
@@ -176,6 +179,15 @@ export default function NPCs() {
         });
         setOverlayBackfaces(mat, state.getSkinMeta(state.getSkinKeyBySkinIndex(skinIndex) ?? ""));
         return mat;
+      },
+      addBody(npc, position = npc.position) {
+        if (w.client === true || state.bodies.has(npc.key)) return;
+        state.bodies.add(npc.key);
+        const { x, y, z } = position;
+        w.physics.worker.postMessage({
+          type: "add-physics-npcs",
+          npcs: [{ npcKey: npc.key, position: { x, y, z } }],
+        } satisfies WW.MsgToWorker);
       },
       buildNpcMesh() {
         // the clone brings its own skeleton; the label rides in the geometry
@@ -397,7 +409,9 @@ export default function NPCs() {
         return new Promise<void>((resolve) => state.tickResolvers.push(resolve));
       },
       onTick(delta) {
-        if (w.client === false) crowdApi.update(state.crowd, w.nav.navMesh, delta);
+        // in lockstep, a redraw whilst paused moves no one: the crowd parts those touching whatever `delta` is
+        const redraw = w.gameTime.step !== null && w.disabled === true;
+        if (w.client === false && redraw === false) crowdApi.update(state.crowd, w.nav.navMesh, delta);
         const { positions } = state.physics;
         const worldSeconds = w.gameTime.now();
         state.gameSecsNode.value = worldSeconds;
@@ -428,6 +442,7 @@ export default function NPCs() {
             agent.position[0] = npc.position.x;
             agent.position[2] = npc.position.z;
             if (npc.isMoving() === true) npc.setHardPin(true); // a walk begun whilst pinned ends at once
+            coverRising(npc.anim);
             npc.anim.speed = 0;
             // moved by hand, e.g. stumbling, their body follows into a doorway's sensor
             state.pushBody(npc);
@@ -500,7 +515,9 @@ export default function NPCs() {
             const strafing = npc.anim.strafe.shown === true;
             const walk = strafing ? npc.anim.strafe.top.walk : npc.anim.walkSpeed();
             const run = strafing ? npc.anim.strafe.top.run : npc.anim.runSpeed();
-            agent.maxSpeed = walk + (run - walk) * Math.max(0, Math.min(1, t));
+            agent.maxSpeed = (walk + (run - walk) * Math.max(0, Math.min(1, t))) * npc.anim.arriveScale();
+          } else if (npc.anim.exact === true && npc.anim.strafe.on === false) {
+            agent.maxSpeed = npc.anim.maxSpeedFor() * npc.anim.arriveScale();
           }
 
           // circling is stuck when another npc stands on the target — see `docs/npc-debug-notes.md`
@@ -560,10 +577,7 @@ export default function NPCs() {
           // - re-adding changes the npc.agentId ATOW
           state.removeAgents([npc], { keepPhysics: true });
         } else {
-          w.physics.worker.postMessage({
-            type: "add-physics-npcs",
-            npcs: [{ npcKey: npc.key, position: helper.groundPointToVector3(groundPoint) }],
-          } satisfies WW.MsgToWorker);
+          state.addBody(npc, helper.groundPointToVector3(groundPoint));
         }
 
         npc.agentId = crowdApi.addAgent(state.crowd, w.nav.navMesh, helper.groundPointToTuple(groundPoint), {
@@ -592,7 +606,10 @@ export default function NPCs() {
 
         if (keepPhysics === true) return;
 
-        for (const npc of npcs) removeCorpseCollider(npc.anim);
+        for (const npc of npcs) {
+          removeCorpseCollider(npc.anim);
+          state.bodies.delete(npc.key);
+        }
         // physics worker will fire exit colliders
         w.physics.worker.postMessage({
           type: "remove-physics-bodies",
@@ -871,18 +888,24 @@ export default function NPCs() {
         return npc.agentId === null ? 0 : (state.boxes.get(npc.key) ?? 0);
       },
       boxesAhead(npc) {
-        const [kinds, running] = [state.boxKindsOf(npc), npc.anim.running];
+        const [kinds, running] = [state.boxKindsOf(npc), npc.anim.moving && npc.anim.fast];
         return npcBoxKinds.flatMap((kind, i) => {
           if ((kinds & (1 << i)) === 0) return [];
           const { from, to, side, runAhead } = npcBoxDims[kind];
-          return [{ kind, from, to: running ? to + runAhead : to, side }];
+          const facing = kind === "heed" ? state.headingOf(npc) : npc.rotation.y;
+          return [{ kind, from, to: running ? to + runAhead : to, side, facing }];
         });
+      },
+      headingOf(npc) {
+        const [vx, , vz] = npc.agent?.desiredVelocity ?? [0, 0, 0];
+        return npc.anim.moving && Math.hypot(vx, vz) > 0.05 ? Math.atan2(-vx, -vz) : npc.rotation.y;
       },
       pushBody(npc, at) {
         const { x, z } = npc.position;
         const kinds = state.boxKindsOf(npc);
-        const bits = kinds !== 0 && npc.anim.running ? kinds | runningBoxBit : kinds;
-        state.physics.positions.push(npc.bodyUid, at?.x ?? x, 0, at?.y ?? z, npc.rotation.y, bits);
+        const bits = kinds !== 0 && npc.anim.moving && npc.anim.fast ? kinds | runningBoxBit : kinds;
+        const heading = kinds === 0 ? 0 : state.headingOf(npc);
+        state.physics.positions.push(npc.bodyUid, at?.x ?? x, 0, at?.y ?? z, npc.rotation.y, heading, bits);
         state.postedBodies.add(npc.bodyUid);
       },
       lowerFor(npc) {
@@ -907,10 +930,11 @@ export default function NPCs() {
       },
       whoStandsInBox(npc, kind) {
         if (npc.crowdless === true) return undefined;
-        // the dead, those lying and crawlers are below any lean, and the crowdless pass through
+        // the dead, the downed, those lying and crawlers are below any lean, and the crowdless pass through
         for (const otherKey of w.physics.boxHits.get(`${kind} ${npc.key}`) ?? noKeys) {
           const o = state.npc[otherKey];
-          if (o === undefined || o.anim.dead === true || o.anim.posture === "lie" || o.anim.inCrawl) continue;
+          if (o === undefined || o.anim.dead === true || o.anim.fallen) continue;
+          if (o.anim.posture === "lie" || o.anim.inCrawl) continue;
           if (o.crowdless !== true) return o;
         }
       },
@@ -1087,7 +1111,9 @@ export default function NPCs() {
     });
 
     // ...and each skin's slices into its layer of the slices' — see `docs/skin-slices.md`
-    const { cell, maxSkins } = skinSliceDims;
+    const { cell } = skinSliceDims;
+    /** The array's own layers, as a hot reload keeps the array made with an older `maxSkins` */
+    const maxSkins = w.texSkinSlices.opts.numTextures;
     const sliceCt = w.texSkinSlices.ct;
     sliceCt.imageSmoothingEnabled = false;
     Object.values(w.sheets.skin).forEach(({ key }, i) => {
@@ -1117,8 +1143,9 @@ export default function NPCs() {
     // every clip of the glTF too: one new to it plays after a refetch, before its key reaches this module
     for (const anim of anims) (clips as Record<string, THREE.AnimationClip>)[anim.name] ??= anim;
     for (const [key, from] of entries(mirroredClips)) if (from !== undefined) clips[key] = mirrorClip(clips[from], key);
-    // only its bend from rest, added over any gait
-    clips.duck = THREE.AnimationUtils.makeClipAdditive(clips.duck.clone());
+    // only their bend from rest, added over any gait
+    for (const key of ["duck", "squeeze_left", "squeeze_right"] as const)
+      clips[key] = THREE.AnimationUtils.makeClipAdditive(clips[key].clone());
     const pairedClips = keys(clips).map((clipName) => [state.clips[clipName], clips[clipName]] as const);
     Object.assign(state.clips, clips);
     state.headYByPose = headYByPoseOf(queryData.gltf.scene, clips);
@@ -1194,11 +1221,13 @@ export type State = {
   /** Effects baked on first use, e.g. `decay` — see `NpcFxMaps` */
   fxMaps: NpcFxMaps;
   crowd: crowdApi.Crowd;
+  /** Keys of npcs with a physics body: a physics rebuild restores just these */
+  bodies: Set<string>;
   /** Whether walkers fold round whom they touch: jsh `sidestep` turns it off, making way itself (`docs/navcat.md`) */
   fold: boolean;
   /** The skin an npc wears unless given another */
   readonly defaultSkinKey: string;
-  /** How the player breathes, persisted — see `BreathControls` */
+  /** How the player breathes, persisted — see `setBreathTune` */
   breathTune: BreathTune;
   /** How much of their skin every npc keeps — see `setBrightness`, and `w.npcBrightness` behind it */
   dimNode: THREE.UniformNode<"float", number>;
@@ -1261,6 +1290,8 @@ export type State = {
   tickResolvers: (() => void)[];
 
   /** A fresh mesh cloned from `gltf`, with its own skeleton and the label quad merged in */
+  /** Gives them a physics body, unless they have one */
+  addBody(npc: Npc, position?: THREE.Vector3Like): void;
   buildNpcMesh(): Pick<NpcInit, "geometry" | "graph" | "skinnedMesh">;
   /** Leaves `npc` exactly where it is, at rest — a moving agent would otherwise slide on */
   clearMomentum(npc: Npc): void;
@@ -1273,7 +1304,9 @@ export type State = {
   syncCorpseColliders(): void;
   /** A bit per box in front of them the worker looks in, ordered as `npcBoxKinds`: `boxes`, none off the navmesh */
   boxKindsOf(npc: Npc): number;
-  /** Their boxes in front, each reaching its kind's `runAhead` further whilst they run */
+  /** The way they are going, as `rotation.y`: else their facing, at rest. They may still be turning to it */
+  headingOf(npc: Npc): number;
+  /** Their boxes in front, each reaching its kind's `runAhead` further whilst they mean to run */
   boxesAhead(npc: Npc): (BoxAhead & { kind: NpcBoxKinds })[];
   /** Queues their body's place and facing for the worker, with their boxes. At `at`, e.g. placed, else where they stand */
   pushBody(npc: Npc, at?: Geom.VectJson): void;
@@ -1281,7 +1314,7 @@ export type State = {
   lowerFor(npc: Npc): void;
   /** Half crouched, a full crouch for a wall close in front. Clear, half again, after `backSecs` if lowered for someone */
   lowerNearWalls(npc: Npc): void;
-  /** Someone in their `kind` of box, as the worker last found, neither dead nor lying */
+  /** Someone in their `kind` of box, as the worker last found, neither dead, downed nor lying */
   whoStandsInBox(npc: Npc, kind: NpcBoxKinds): undefined | Npc;
   /** Metres of floor in front before a wall, jamb or shut door, up to `wallCast`: a ray cast again once moved or turned, every `wallSecs` */
   roomAheadOf(npc: Npc): number;

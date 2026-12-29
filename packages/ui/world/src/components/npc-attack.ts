@@ -308,7 +308,7 @@ async function takeHold(w: UseStateRef<WorldState>, p: PullPlan, still: () => bo
   const [there, strafe] = [toStand <= pullConfig.standSlack && slidesTo(by, walk), toStand < pullConfig.strafeWithin];
   if (strafe) await by.look({ at: p.body }).catch(() => {});
   if (!there)
-    await w.e.move({ npcKey: by.key, to: walk, shuffle: false, strafe }).catch((e) => {
+    await w.e.move({ npcKey: by.key, to: walk, strafe }).catch((e) => {
       if (signal?.aborted === true) throw e; // else stopped short, near enough, or sent elsewhere
     });
   signal?.throwIfAborted(); // e.g. paused as it got there

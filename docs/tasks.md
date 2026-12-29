@@ -6,7 +6,7 @@ or anything else, can end at once. Usually a command's wait on the World, someti
 ## Why
 
 A jsh command that awaits World code must end on ctrl-c (see "A long-running command must support kill" in
-`CLAUDE.md`). The command itself can stop waiting by racing a `killed` promise. The World code it started
+`docs/jsh-commands.md`). The command itself can stop waiting by racing a `killed` promise. The World code it started
 keeps going unless it can be told to stop. A `Task` is how it is told. A `Task` in the command also waits on
 World state (`until`) and counts time (`wait`) as only a kill can end.
 

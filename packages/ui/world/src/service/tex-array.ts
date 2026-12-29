@@ -1,4 +1,4 @@
-import { hashJson, warn } from "@npc-cli/util/legacy/generic";
+import { debug, hashJson, warn } from "@npc-cli/util/legacy/generic";
 import * as THREE from "three";
 import type { WebGPURenderer } from "three/webgpu";
 
@@ -166,8 +166,9 @@ export class TexArray {
       return; // resize not needed
     }
 
+    // expected at boot: arrays start small until the map is known
     !opts.force &&
-      warn("resizing texture array", this.opts.ctKey, {
+      debug("resizing texture array", this.opts.ctKey, {
         width: opts.width,
         height: opts.height,
         numTextures: opts.numTextures,

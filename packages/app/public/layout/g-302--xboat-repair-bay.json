@@ -649,19 +649,19 @@
         "do": "sit",
         "on": true,
         "img": "arrow",
-        "transform": [1, 0, 0, -1, 1.5475, 3.82],
+        "transform": [1, 0, 0, -1, 1.5475, 3.8325],
         "obstacleId": 2,
         "y": 0.51,
         "gmId": -1,
         "grKey": "g-1r-1",
         "roomId": -1
       },
-      "bounds": {"x": 1.4475, "y": 3.57, "width": 0.35, "height": 0.35},
+      "bounds": {"x": 1.4475, "y": 3.5825, "width": 0.35, "height": 0.35},
       "type": "point",
       "x": 1.6225,
-      "y": 3.745,
+      "y": 3.7575,
       "orient": 0,
-      "transform": [1, 0, 0, -1, 1.5475, 3.82],
+      "transform": [1, 0, 0, -1, 1.5475, 3.8325],
       "scale": 1,
       "det": -1
     },
@@ -1316,7 +1316,7 @@
       "poly": {
         "type": "Polygon",
         "coordinates": [[[29.4, 0.15], [29.4, 1.3], [29.2, 1.3], [29.2, 0.15]]],
-        "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+        "meta": {"door": true, "slide": [0, 1], "label": "locker"}
       },
       "navRectId": 0,
       "roomIds": [null, null]
@@ -1325,7 +1325,7 @@
       "poly": {
         "type": "Polygon",
         "coordinates": [[[29.4, 1.65], [29.4, 2.8], [29.2, 2.8], [29.2, 1.65]]],
-        "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+        "meta": {"door": true, "slide": [0, 1], "label": "locker"}
       },
       "navRectId": 0,
       "roomIds": [null, null]
@@ -1334,7 +1334,7 @@
       "poly": {
         "type": "Polygon",
         "coordinates": [[[29.4, 3.15], [29.4, 4.3], [29.2, 4.3], [29.2, 3.15]]],
-        "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+        "meta": {"door": true, "slide": [0, 1], "label": "locker"}
       },
       "navRectId": 0,
       "roomIds": [null, null]
@@ -1343,7 +1343,7 @@
       "poly": {
         "type": "Polygon",
         "coordinates": [[[29.4, 4.65], [29.4, 5.8], [29.2, 5.8], [29.2, 4.65]]],
-        "meta": {"door": true, "slide": [0, -1], "label": "locker"}
+        "meta": {"door": true, "slide": [0, 1], "label": "locker"}
       },
       "navRectId": 0,
       "roomIds": [null, null]
@@ -1636,8 +1636,8 @@
           "origObstacleId": 0
         }
       },
-      "transform": {"a": -1, "b": 0, "c": 0, "d": -1, "e": 1.8975, "f": 4.12},
-      "center": {"x": 1.52, "y": 3.75},
+      "transform": {"a": -1, "b": 0, "c": 0, "d": -1, "e": 1.8975, "f": 4.1325},
+      "center": {"x": 1.52, "y": 3.76},
       "meta": {
         "obstacle": true,
         "chair": true,
@@ -1645,6 +1645,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [29]
       }
     },
@@ -1680,6 +1681,7 @@
         "inset": 0.05,
         "symKey": "console--051",
         "origObstacleId": 0,
+        "alcove": true,
         "decorIds": [30]
       }
     },
@@ -3187,10 +3189,10 @@
       {"x": 2.6455, "y": 1.5786},
       {"x": 2.6455, "y": 2.7},
       {"x": 1.0625, "y": 2.7},
-      {"x": 1.0625, "y": 3.1075},
-      {"x": 0.9225, "y": 3.1075},
-      {"x": 0.9225, "y": 4.3825},
-      {"x": 1.68, "y": 4.3825},
+      {"x": 1.0625, "y": 3.12},
+      {"x": 0.9225, "y": 3.12},
+      {"x": 0.9225, "y": 4.395},
+      {"x": 1.68, "y": 4.395},
       {"x": 1.68, "y": 4.6075},
       {"x": 0.9225, "y": 4.6075},
       {"x": 0.9225, "y": 5.8825},
