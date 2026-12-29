@@ -21,3 +21,4 @@ export { springOff, standUp } from "./components/npc-spring-up";
 export { touchFaceNow, walkBeside } from "./components/npc-touch-face";
 export { straighten } from "./components/npc-wounded";
 export { bodyPartPoint } from "./service/gun-beam";
+export { type NpcMarkKey, npcMarkKeys } from "./service/npc-marks";

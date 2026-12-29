@@ -1,4 +1,4 @@
-import { bodyPartPoint } from "@npc-cli/ui__world/actions";
+import { bodyPartPoint, type NpcMarkKey, npcMarkKeys } from "@npc-cli/ui__world/actions";
 import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both";
 import {
   type AmmoKind,
@@ -2076,6 +2076,37 @@ export async function ray(
     return result;
   } else {
     return result.hit === null;
+  }
+}
+
+/**
+ * Paint marks at the feet of npc(s), or take them away: `circle` or `compass`, white unless coloured
+ * ```sh
+ * mark rob circle:red
+ * mark npc:rob circle:red
+ * mark rob kate circle:#4f4 compass
+ * mark rob circle:none
+ * mark rob
+ * ```
+ */
+export function mark(
+  { api, args, w }: JshCli.RunArg,
+  { npcKey, ...opts }: { npcKey?: string } & Record<string, unknown> = api.jsArg(args, { npc: "npcKey" }),
+) {
+  const isMark = (key: string): key is NpcMarkKey => (npcMarkKeys as readonly string[]).includes(key);
+  const words = getUnknownNakeds(opts).filter((key) => !isMark(key));
+  const npcs = [...listOf(npcKey), ...words].map((key) => w.npc.get(key));
+  if (npcs.length === 0) throw Error("expected an npc, e.g. `mark rob circle:red`");
+  const given = Object.keys(opts).filter((key) => !words.includes(key));
+  const unknown = given.find((key) => !isMark(key));
+  if (unknown !== undefined) throw Error(`mark "${unknown}" not found: try ${npcMarkKeys.join(", ")}`);
+  const marks = given.filter(isMark);
+  for (const npc of npcs) {
+    if (marks.length === 0) for (const key of npcMarkKeys) npc.setMark({ key, color: null });
+    for (const key of marks) {
+      const color = opts[key] === true ? undefined : `${opts[key]}`;
+      npc.setMark({ key, color: color === "none" ? null : color });
+    }
   }
 }
 

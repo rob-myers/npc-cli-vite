@@ -47,6 +47,7 @@ import { GmRoomGraph } from "../service/gm-room-graph";
 import { helper } from "../service/helper";
 import { levelStore } from "../service/level-store";
 import { mapRenameError, retireMapFile, saveMapFileAs } from "../service/map-rename";
+import { createNpcMarksTex } from "../service/npc-marks";
 import { queryClientApi } from "../service/query-client";
 import { recomputeAssetsViaDrafts } from "../service/recompute-assets";
 import { flushWorldStores, getSiteStore, getWorldStore, renameWorldMapStores } from "../service/storage";
@@ -166,6 +167,7 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
         gpu: true, // a readback waits on a busy GPU: seconds of a cold boot
       }),
       texNpcLabel: new TexArray({ ctKey: "npc-labels", width: 256, height: 64, numTextures: MAX_NPCS, anisotropy: 4 }),
+      texNpcBase: createNpcMarksTex(),
       texSkinSlices: new TexArray({
         ctKey: "skin-slices",
         width: skinSliceDims.cell,
@@ -744,6 +746,8 @@ export type State = {
   texDoorLabel: TexArray;
   texRoomLabel: TexArray;
   texNpcLabel: TexArray;
+  /** The marks at an npc's feet, a layer each — see `npc.setMark` */
+  texNpcBase: TexArray;
   /** A layer per skin, as `texSkin` has them: a grid of slices drawn over the face — see `docs/skin-slices.md` */
   texSkinSlices: TexArray;
   texSkin: TexArray;

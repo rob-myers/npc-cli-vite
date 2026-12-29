@@ -190,13 +190,14 @@ export default function NPCs() {
         } satisfies WW.MsgToWorker);
       },
       buildNpcMesh() {
-        // the clone brings its own skeleton; the label rides in the geometry
+        // the clone brings its own skeleton; the label and marks ride in the geometry
         const clone = SkeletonUtils.clone((state.gltf as GLTF).scene);
         const graph = buildGraph(clone);
         const skinnedMesh = graph.nodes.root as THREE.SkinnedMesh;
         addEmptyBillboardOffset(skinnedMesh.geometry);
         const geometry = addBodyPartAttr(
-          mergeWithGroupAttr(skinnedMesh.geometry, createSkinnedLabelQuad(0, 0)),
+          // two quads, their corners placed by the material: the label, then the marks at their feet
+          mergeWithGroupAttr(skinnedMesh.geometry, createSkinnedLabelQuad(0, 0), createSkinnedLabelQuad(0, 0)),
           npcJointToPickGreen,
         );
         return { geometry, graph, skinnedMesh };
@@ -795,6 +796,12 @@ export default function NPCs() {
         mat.fxAmount.value = npc.fxAmount?.value ?? 1;
         mat.fxDitherSkin.value = npc.fxDitherSkin?.value ?? 0;
         if (npc.fxOrigin !== undefined) mat.fxOrigin.value.copy(npc.fxOrigin.value);
+        if (npc.markUniforms !== undefined) {
+          const { under, over, layers } = npc.markUniforms; // undefined from before hmr
+          mat.markUniforms.under.value.copy(under.value);
+          mat.markUniforms.over.value.copy(over.value);
+          mat.markUniforms.layers.value.copy(layers.value);
+        }
         Object.assign(npc, mat);
         npc.syncSkinPatches?.(); // fresh uniforms, but their patches stay
         npc.epochMs = Date.now(); // invalidate React.Memo

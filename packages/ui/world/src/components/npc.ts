@@ -45,6 +45,7 @@ import { uprightClip } from "../service/clips";
 import { setBodyShape } from "../service/geometry";
 import { bodyPartPoint } from "../service/gun-beam";
 import { helper } from "../service/helper";
+import { type NpcMark, type NpcMarkLayer, npcMarkKeys, npcMarks } from "../service/npc-marks";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
@@ -107,6 +108,10 @@ export class Npc {
   labelFloor: null | number = null;
   /** Their label's glide to a new shift, `t` from `0` to `1`, whilst under way — see `easeLabel` */
   labelMove: null | { from: number; to: number; t: number; secs?: number } = null;
+  /** Their marks' colours and textures — see `setMark` */
+  markUniforms: NpcUniforms["markUniforms"];
+  /** The opacity each mark eases to whilst they stand: `0` for none — see `tickMarks` */
+  marks: Record<NpcMarkLayer, number> = { under: 0, over: 0 };
   /** `1` whilst they are lit up — see `setNpcLit` and the `lit` getter */
   npcLit: THREE.UniformNode<"float", number>;
   /** `1` draws their body as a dot screen, but not their label or outline — see `NpcGhost` */
@@ -323,6 +328,7 @@ export class Npc {
     this.labelRectUniform = init.labelRectUniform;
     this.labelYShiftUniform = init.labelYShiftUniform;
     this.labelXZUniform = init.labelXZUniform;
+    this.markUniforms = init.markUniforms;
     this.npcLit = init.npcLit;
     this.dotScreen = init.dotScreen;
     this.stipple = init.stipple;
@@ -437,6 +443,20 @@ export class Npc {
     );
 
     this.w.texNpcLabel.updateIndex(this.labelLayerIndex);
+  }
+
+  /** Fades each mark in or out: neither shows sat, lain or crawling */
+  tickMarks(delta: number) {
+    if (this.markUniforms === undefined) return; // from before hmr
+    const stood = this.anim.posture === "stand" && this.anim.inCrawl === false;
+    for (const layer of ["under", "over"] as const) {
+      const { value } = this.markUniforms[layer];
+      const goal = stood ? this.marks[layer] : 0;
+      if (value.w === goal) continue;
+      const step = delta / markFadeSecs;
+      value.w = value.w < goal ? Math.min(goal, value.w + step) : Math.max(goal, value.w - step);
+      this.w.r3f?.invalidate();
+    }
   }
 
   /** Moves their label on along `labelMove`, e.g. as they crouch. Nothing once it is there */
@@ -894,6 +914,26 @@ export class Npc {
     return Math.max(lifted, ((this.labelFloor ?? -Infinity) - this.position.y) / scale);
   }
 
+  /** Paints a mark at their feet, replacing any other of its layer. A `null` colour takes it away. It hides unless they stand */
+  setMark({ key, color = "#fff", opacity = 1 }: NpcMark) {
+    const index = npcMarkKeys.indexOf(key);
+    if (index === -1) throw Error(`mark "${key}" not found: try ${npcMarkKeys.join(", ")}`);
+    const layer = npcMarks[key];
+    const layers = this.markUniforms.layers.value;
+    const slot = layer === "under" ? "x" : "y";
+    if (color === null) {
+      if (layers[slot] === index) this.marks[layer] = 0; // else another mark is there
+    } else {
+      layers[slot] = index;
+      const { r, g, b } = tmpMarkColor.set(color);
+      const { value } = this.markUniforms[layer];
+      value.set(r, g, b, value.w);
+      this.marks[layer] = opacity;
+    }
+    if (this.w.disabled === true) this.tickMarks(Infinity); // no tick comes
+    this.w.r3f?.invalidate();
+  }
+
   /** Selector ring, whose colour their label takes, bracketed */
   setRing(color?: THREE.ColorRepresentation) {
     if (color) {
@@ -1222,6 +1262,7 @@ export type NpcInit = {
   labelRectUniform: THREE.UniformNode<"vec4", THREE.Vector4>;
   labelYShiftUniform: THREE.UniformNode<"float", number>;
   labelXZUniform: THREE.UniformNode<"vec2", THREE.Vector2>;
+  markUniforms: NpcUniforms["markUniforms"];
   npcLit: THREE.UniformNode<"float", number>;
   dotScreen: THREE.UniformNode<"float", number>;
   stipple: THREE.UniformNode<"float", number>;
@@ -1292,3 +1333,7 @@ function listOf(value: unknown) {
 const decayKind = npcFxKinds.indexOf("decay");
 const ghostFxKind = npcFxKinds.indexOf("ghost");
 const burningFxKind = npcFxKinds.indexOf("burning");
+
+/** Seconds a mark takes to fade in or out */
+const markFadeSecs = 0.15;
+const tmpMarkColor = new THREE.Color();

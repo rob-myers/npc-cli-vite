@@ -8,6 +8,7 @@ import { defaultPlayerKey, frontierConfig, gunConfig, spawnRoomLabels } from "..
 import { spanBlocksStood } from "../service/spot-sight";
 import { drawnStateOf, getWorldMapStore, getWorldStore } from "../service/storage";
 import { isDoorAreaId, largestNavPolyCentre } from "../worker/nav-util";
+import type { Npc } from "./npc";
 import { pointerLooked } from "./npc-look";
 import type { State as WorldState } from "./World";
 
@@ -26,6 +27,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       runTap: { code: "", ms: 0, on: false },
       lookAt: null,
       strafeLatch: null,
+      strafeMark: { npc: null, look: null },
       look: { base: finiteOrNull(getWorldStore(w.key).read().lookBase), steer: null, far: null },
       lookMarked: true,
       lookCodes: new Set(),
@@ -76,6 +78,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         // let go, it holds only whilst they come to a stop (`""`): any press then ends it, the same key too
         else if (keys === "" && state.strafeLatch !== null) state.strafeLatch = npc.isMoving() ? "" : null;
         else if (state.strafeLatch !== keys) state.strafeLatch = null;
+        state.syncStrafeMark();
         /** Strafing, they keep their facing. Never over another's aim e.g. the phaser's */
         const keep = held === false && free && posture === "stand" && (state.strafe || state.strafeLatch !== null);
         if (keep === false && face.aim === state.keepAim) face.aim = null;
@@ -708,6 +711,16 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         w.view.update(); // and the cursor is a crosshair
         w.r3f?.invalidate();
       },
+      syncStrafeMark() {
+        const npc = state.get() ?? null;
+        const look = state.strafe ? strafeMarkLook.on : state.strafeLatch ? strafeMarkLook.latched : null;
+        const last = state.strafeMark;
+        if (npc === last.npc && look === last.look) return; // so another's `over` mark may stay
+        if (last.look !== null && (npc !== last.npc || look === null))
+          last.npc?.setMark({ key: "compass", color: null });
+        if (look !== null) npc?.setMark({ key: "compass", ...look });
+        state.strafeMark = { npc, look };
+      },
       toggleStrafe() {
         state.act({ type: "strafe" });
       },
@@ -716,6 +729,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (on === true && state.get()?.posture !== "stand") return;
         state.strafe = on;
         w.hud?.update(); // its hud-toast shows it
+        state.syncStrafeMark();
         w.r3f?.invalidate();
       },
     }),
@@ -729,6 +743,11 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
 
 /** Where the pointer is taken to point: the floor, or the gun's height whilst armed */
 const aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+/** The strafe arrows at their feet */
+const strafeMarkLook = {
+  on: { color: "#5af", opacity: 0.45 },
+  latched: { color: "#999", opacity: 0.35 },
+};
 const tmpNdc = new THREE.Vector2();
 const tmpHit = new THREE.Vector3();
 /** Where a tap's look lands, written in place each tick: see `lookAt` */
@@ -848,6 +867,8 @@ export type State = {
    * `""` once let go, until they stop
    */
   strafeLatch: null | string;
+  /** Whose feet the strafe arrows were last put at, and how — see `syncStrafeMark` */
+  strafeMark: { npc: null | Npc; look: null | (typeof strafeMarkLook)[keyof typeof strafeMarkLook] };
   /** When each key last went down, for its double tap */
   tapMs: Record<string, number>;
   /** Pending whilst `e` is down over a held aim, not yet long: let go before it, as a tap */
@@ -969,6 +990,8 @@ export type State = {
   followAim(): void;
   /** Psi off, else on — on needs psi */
   togglePsi(): void;
+  /** Arrows at their feet whilst strafing, grey if only until the move keys change */
+  syncStrafeMark(): void;
   /** Strafing or not, saying so. Not whilst aiming, which strafes them */
   toggleStrafe(): void;
   /** Strafing on, else off: the `strafe` action's, for the player */

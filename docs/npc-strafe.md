@@ -41,6 +41,7 @@ turning to it is the usual exponential ease.
   `w.player.aimAtPointer`), so WASD strafes, armed or not, at a walk. Only whilst standing, and only
   where there is no aim already. Gaze mode, a tap's look and a lock-on take over from it.
 - **Any npc may strafe always** (`anim.strafe.always`, the **strafe** badge in their menu's actions): a move left to its default keeps their facing, as aiming does. The player's badge toggles `w.player.strafe` instead.
+- **Its mark.** The player has four arrows round their feet whilst strafing, ahead, behind and either side, selected or not. They are blue whilst it is on, and grey when it lasts only until the move keys change (`strafeLatch`). `w.player.syncStrafeMark` sets them, on change alone, as an `over` mark. See Marks in `docs/npc-fx.md`.
 
 Not to be confused with `NpcAnimation.aimAt`, which aims the crowd at a move's target.
 

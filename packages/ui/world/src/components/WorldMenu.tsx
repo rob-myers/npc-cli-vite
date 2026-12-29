@@ -429,7 +429,7 @@ export function WorldMenu() {
       case "guns":
         state.set({ gunsOpen: true });
         break;
-      case "fx maps":
+      case "npc maps":
         state.set({ fxMapsOpen: true });
         break;
       case "colliders":
@@ -1675,7 +1675,7 @@ export type State = {
   lockstepOpen: boolean;
   /** The guns modal, from the "guns" option */
   gunsOpen: boolean;
-  /** The baked npc fx modal, from the "fx maps" option */
+  /** The baked npc fx modal, from the "npc maps" option */
   fxMapsOpen: boolean;
   /** The column was just dragged, so the button released on swallows its click */
   dragged: boolean;
@@ -1865,7 +1865,7 @@ const savePrefix = "save:";
 const deletePrefix = "delete:";
 
 /** Debug options that each open a modal, picked from "modals" */
-const modalItems = ["fx maps", "graphs", "guns", "lockstep", "room hit", "skins", "skirts"].map((value) => ({
+const modalItems = ["graphs", "guns", "lockstep", "npc maps", "room hit", "skins", "skirts"].map((value) => ({
   key: value,
   value,
 }));

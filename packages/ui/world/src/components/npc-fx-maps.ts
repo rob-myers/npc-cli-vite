@@ -113,7 +113,7 @@ export class NpcFxMaps {
     return ready;
   }
 
-  /** What each channel of `kind`'s map does in the npc material, for the debug menu's **fx maps** */
+  /** What each channel of `kind`'s map does in the npc material, for the debug menu's **npc maps** */
   channelsOf(kind: FxMapKind) {
     return fxMapDefs[kind].channels;
   }

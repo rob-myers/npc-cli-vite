@@ -1863,7 +1863,10 @@ export class NpcAnimation {
         this.npc.resolve.fade("fade");
       }
     }
-    if (shown) this.tickRoomLit(delta);
+    if (shown) {
+      this.tickRoomLit(delta);
+      this.npc.tickMarks(delta);
+    }
 
     const lowering = this.crawl.transition !== null; // down or up, held still in its clip
     if (lowering === false && this.stopSecs > 0 && (this.stopSecs -= delta) <= 0) this.setPose(this.restKey);
