@@ -54,6 +54,12 @@ A pose solved every few frames and eased between lags what it follows: a hand po
   left it.
 - **Return early for the common case.** `syncGait` returns at once for anyone walking without `fast`, as most are.
 
+## Html over the canvas
+
+- **What moves each frame has its own layer** (`will-change`), e.g. `PickMenu`'s menus. Else each move repaints it.
+- **No `getAnimations` in a frame callback.** It forces a style pass. Keep the `Animation` instead (`createPulse`, `WorldHud`).
+- **An unseen infinite animation is paused**, e.g. the veil's dot (`--world-veil-dot`).
+
 ## Measuring
 
 - **Frame rate only on a fresh page.** A dev page that has hot-reloaded for hours, or seen its World rebuilt by an error,

@@ -274,6 +274,7 @@ export default function WorldHud() {
       watchFollow(el) {
         if (el === null || w.r3f == null) return;
         const wordEl = el.querySelector("[data-follow-word]");
+        const pulse = wordEl && createPulse(wordEl);
         return w.e.addFrameCallback(() => {
           // the view follows them, and they the pointer
           const word = w.view.follow === false ? "free" : w.player.gaze ? "follow.aim" : "followed";
@@ -282,7 +283,7 @@ export default function WorldHud() {
           const followAim = word === "follow.aim";
           wordEl.classList.toggle("text-sky-300", followAim);
           wordEl.classList.toggle("italic", followAim);
-          pulse(wordEl, followAim && w.disabled === false);
+          pulse?.(followAim && w.disabled === false);
         });
       },
       watchLook(el) {
@@ -1395,18 +1396,25 @@ const arrowIcons: Record<string, Icon> = {
 /** Opposites cancel: the latest stands alone */
 const keyArrows: Record<string, string> = { ArrowUp: "1,0", ArrowDown: "-1,0", ArrowRight: "0,1", ArrowLeft: "0,-1" };
 
-/** Pulses `el` slowly whilst `on`, in step with any other: follow.aim mode */
-function pulse(el: Element, on: boolean) {
-  const anim = el.getAnimations().find((a) => a.id === pulseId);
-  if (on === (anim !== undefined)) return;
-  if (anim !== undefined) return anim.cancel();
-  const next = el.animate(pulseFrames, {
-    id: pulseId,
-    duration: 3000,
-    iterations: Number.POSITIVE_INFINITY,
-    easing: "ease-in-out",
-  });
-  next.startTime = 0;
+/** Returns a function which pulses `el` slowly whilst `on`, in step with any other: follow.aim mode */
+function createPulse(el: Element) {
+  /** Kept, as `getAnimations` forces a style pass: too slow for each frame */
+  let anim = el.getAnimations().find((a) => a.id === pulseId);
+  return (on: boolean) => {
+    if (on === (anim !== undefined)) return;
+    if (anim !== undefined) {
+      anim.cancel();
+      anim = undefined;
+      return;
+    }
+    anim = el.animate(pulseFrames, {
+      id: pulseId,
+      duration: 3000,
+      iterations: Number.POSITIVE_INFINITY,
+      easing: "ease-in-out",
+    });
+    anim.startTime = 0;
+  };
 }
 
 const pulseId = "follow-aim-pulse";

@@ -383,6 +383,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
           markClass,
           "flex w-max max-w-72 touch-none flex-col items-start rounded font-mono text-[11px] text-white outline-none focus:ring-1 focus:ring-sky-300/60",
           "pointer-events-auto cursor-grab bg-black/40 p-1 active:cursor-grabbing", // dragged by its background
+          "will-change-[transform,opacity]", // moved without a repaint
           // eased into place for a moment, e.g. unpinned, else it lags whom it follows
           "data-settling:transition-[opacity,transform] data-settling:duration-150",
         )}
@@ -1005,7 +1006,7 @@ function nearestOnRect(p: Geom.VectJson, rect: Geom.RectJson): Geom.VectJson {
 
 /** A mark of where a menu is pinned, eased with it whilst it settles */
 const originClass = tw(
-  "absolute top-0 left-0 group-data-settling/origin:transition-[transform,width,height] group-data-settling/origin:duration-150",
+  "absolute top-0 left-0 will-change-transform group-data-settling/origin:transition-[transform,width,height] group-data-settling/origin:duration-150",
 );
 
 /** Writes `el.style[prop]`, unless that is what was last written */

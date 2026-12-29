@@ -1354,6 +1354,7 @@ export function WorldView(props: React.PropsWithChildren) {
         if (veiled(w.key) === false) {
           w.rootEl.style.setProperty("--world-veil-duration", "0ms");
           w.rootEl.style.setProperty("--world-veil", "0");
+          w.rootEl.style.setProperty("--world-veil-dot", "paused");
         }
 
         const ro = new ResizeObserver(([entry]) => {
@@ -1625,6 +1626,7 @@ export function WorldView(props: React.PropsWithChildren) {
         setVeiled(w.key, opaque); // so a fresh root element can be given it back — see `setupDom`
         w.rootEl?.style.setProperty("--world-veil-duration", `${durationMs}ms`);
         w.rootEl?.style.setProperty("--world-veil", `${opaque ? 1 : 0}`);
+        w.rootEl?.style.setProperty("--world-veil-dot", opaque ? "running" : "paused");
         return pause(durationMs);
       },
       setCameraView(next) {
