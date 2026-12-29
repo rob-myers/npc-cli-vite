@@ -158,7 +158,7 @@ const defaultWorldSettings: WorldSettings = {
   decorShown: false,
   raysShown: false,
   contextMenu: true,
-  contextMenuDocked: isTouchDevice(),
+  contextMenuDocked: false,
   contextMenuX: 0,
   contextMenuY: dockTopPx,
   contextMenuSize: dockSize,

@@ -233,9 +233,11 @@ export default function PickDock() {
               })}
             </div>
             <AddNpc />
-            <TipButton tip="float beside them" className={dockButtonClass} onClick={() => state.setDocked(false)}>
-              <PictureInPictureIcon className="size-3.5" />
-            </TipButton>
+            {w.touchDevice === false && (
+              <TipButton tip="float beside them" className={dockButtonClass} onClick={() => state.setDocked(false)}>
+                <PictureInPictureIcon className="size-3.5" />
+              </TipButton>
+            )}
             <TipButton
               tip={state.folded ? "expand" : "collapse"}
               className={dockButtonClass}

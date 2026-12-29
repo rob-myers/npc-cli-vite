@@ -24,7 +24,7 @@ export default function PickMenu() {
     (): State => ({
       active: null,
       boxes: new OverlayBounds(() => w.r3f?.invalidate()),
-      docked: getWorldStore(w.key).read().contextMenuDocked,
+      docked: w.touchDevice || getWorldStore(w.key).read().contextMenuDocked,
       dockSize: getWorldStore(w.key).read().contextMenuSize,
       dockX: getWorldStore(w.key).read().contextMenuX,
       dockY: getWorldStore(w.key).read().contextMenuY,
@@ -704,7 +704,7 @@ export type State = {
   active: null | string;
   /** The canvas and this overlay, as last measured on a resize */
   boxes: OverlayBounds;
-  /** Whether they are tabs under the hud-toasts, else each floats beside its target. Saved */
+  /** Whether they are tabs under the hud-toasts, always so on touch, else each floats beside its target. Saved */
   docked: boolean;
   /** The dock's size, as resized: see `contextMenuSize`. Saved */
   dockSize: WorldSettings["contextMenuSize"];
