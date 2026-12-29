@@ -51,7 +51,8 @@ export function TtyMenu(props: Props & { stateRef?: React.RefObject<State | null
         return Math.min(state.getMaxY(), Math.max(state.minY, v));
       },
       onResize() {
-        state.motionY.set(state.getClampedY(state.motionY.get()));
+        // `jump` ends any ease after a drag, which would undo it
+        state.motionY.jump(state.getClampedY(state.motionY.get()));
         state.update();
       },
       contOrStopInteractive() {

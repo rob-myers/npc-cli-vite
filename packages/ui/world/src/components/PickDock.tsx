@@ -13,6 +13,7 @@ import {
 import { actionClass } from "../service/overlay";
 import { dockZoomOf, labelOf, menuItemClass, menuPopupClass } from "../service/pick-menu";
 import { dockSize, dockTopPx, getWorldStore } from "../service/storage";
+import DockScroll from "./DockScroll";
 import Fold from "./Fold";
 import type { Entry, State } from "./PickMenu";
 import PickMenuRows, { Button, TipButton } from "./PickMenuRows";
@@ -59,50 +60,62 @@ export default function PickDock() {
   const place = () => {
     for (const [key, value] of Object.entries(boxStyle(state, zoom))) boxRef.current?.style.setProperty(key, value);
     spacerRef.current?.style.setProperty("--dock-y", `${state.dockY}px`);
+    boxRef.current?.toggleAttribute("data-over", isOver(state.dockY));
   };
 
+  /** Moved by a transform, so without a layout, until let go */
   const dragTo = (e: PointerEvent) => {
-    const { current: drag } = press;
-    if (drag === null || drag.moved === "done" || drag.pointerId !== e.pointerId) return;
-    const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
+    const [drag, box] = [press.current, boxRef.current];
+    if (drag === null || box === null || drag.moved === "done" || drag.pointerId !== e.pointerId) return;
     if (drag.moved === false) {
+      const [dx, dy] = [e.clientX - drag.x, e.clientY - drag.y];
       if (Math.hypot(drag.scrolls ? 0 : dx, dy) < dockConfig.dragPx) return;
       drag.moved = true;
+      // from here, else it jumps by what a browser holds back of a finger's first moves
+      if (e.pointerType === "touch") Object.assign(drag, { x: e.clientX, y: e.clientY });
       state.el?.setPointerCapture(e.pointerId);
     }
-    const x = Math.max(drag.leftmost, Math.min(drag.fromX + dx / drag.scale, drag.rightmost));
-    state.dockX = Math.abs(x) < dockConfig.snapPx ? 0 : x;
-    state.dockY = Math.max(dockConfig.minPx, Math.min(drag.fromY + dy / drag.scale, drag.lowest));
-    place();
+    const { from, to, scale } = drag;
+    to.x = Math.max(drag.leftmost, Math.min(from.x + (e.clientX - drag.x) / scale, drag.rightmost));
+    to.y = Math.max(dockConfig.minPx, Math.min(from.y + (e.clientY - drag.y) / scale, drag.lowest));
+    box.style.transform = `translate(${(to.x - from.x) / zoom}px, ${(to.y - from.y) / zoom}px)`;
+    box.toggleAttribute("data-over", isOver(to.y));
   };
   const endDrag = (e: PointerEvent) => {
-    if (press.current !== null && press.current.pointerId !== e.pointerId) return; // another finger's
+    const [drag, box] = [press.current, boxRef.current];
+    if (drag !== null && drag.pointerId !== e.pointerId) return; // another finger's
     window.removeEventListener("pointermove", dragTo);
     window.removeEventListener("pointerup", endDrag);
     window.removeEventListener("pointercancel", endDrag);
-    if (press.current?.moved !== true) return void (press.current = null);
-    press.current.moved = "done";
+    if (drag?.moved !== true) return void (press.current = null);
+    drag.moved = "done";
+    const snaps = Math.abs(drag.to.x) < dockConfig.snapPx;
+    state.dockX = snaps ? 0 : drag.to.x;
+    state.dockY = drag.to.y;
+    place();
+    box?.style.removeProperty("transform");
+    if (snaps) box?.animate([{ transform: `translateX(${drag.to.x / zoom}px)` }, { transform: "none" }], 150);
     getWorldStore(w.key).patch({ contextMenuX: state.dockX, contextMenuY: state.dockY });
   };
 
   const startDrag = (e: ReactPointerEvent<HTMLElement>) => {
     if (press.current?.moved === true && e.isPrimary === false) return; // another finger joins a drag
     press.current = null;
-    const [target, area, dock, body] = [e.target as Element, areaRef.current, state.el, bodyRef.current];
-    if (e.button !== 0 || e.isPrimary === false || area === null || dock === null || body === null) return;
+    const [target, area, dock] = [e.target as Element, areaRef.current, state.el];
+    if (e.button !== 0 || e.isPrimary === false || area === null || dock === null) return;
     if (dock.contains(target) === false) return; // a dropdown's, which React bubbles here
     const blank = tabsRef.current?.contains(target) === false;
     if (blank ? target.closest(notBlank) !== null : target.closest("[aria-haspopup]") !== null) return;
-    if (blank && e.pointerType === "touch" && body.scrollHeight > body.clientHeight) return; // it scrolls instead
     const [areaRect, rect, strip] = [area.getBoundingClientRect(), dock.getBoundingClientRect(), tabsRef.current];
     const scale = areaRect.height / area.offsetHeight; // the page may be zoomed
     const spare = (areaRect.width - rect.width) / scale / 2;
+    const from = { x: (rect.left - areaRect.left) / scale - spare, y: spacerRef.current?.offsetHeight ?? 0 };
     press.current = {
       pointerId: e.pointerId,
       x: e.clientX,
       y: e.clientY,
-      fromX: (rect.left - areaRect.left) / scale - spare,
-      fromY: spacerRef.current?.offsetHeight ?? 0,
+      from,
+      to: { ...from },
       leftmost: dockConfig.minPx - spare,
       rightmost: spare - dockConfig.gripPx,
       lowest: area.offsetHeight - rect.height / scale,
@@ -162,13 +175,15 @@ export default function PickDock() {
       <div
         ref={boxRef}
         style={{ zoom, ...boxStyle(state, zoom) }}
-        className="relative flex max-h-(--dock-h) min-h-0 w-(--dock-w) flex-col"
+        data-over={isOver(state.dockY) ? "" : undefined}
+        className="group/dock relative flex max-h-(--dock-h) min-h-0 w-(--dock-w) flex-col will-change-transform"
       >
         <div
           ref={(el) => void (state.el = el)}
           className={cn(
             "pointer-events-auto flex min-h-0 cursor-grab select-none flex-col active:cursor-grabbing",
             "overflow-hidden rounded border border-white/15 bg-black/40 font-mono text-[11px] text-white",
+            "transition-colors group-data-over/dock:bg-black/90", // else the hud-toasts show through
           )}
           onPointerDown={startDrag}
           onClickCapture={(e) => {
@@ -229,11 +244,11 @@ export default function PickDock() {
               {state.folded ? <CaretDownIcon className="size-3.5" /> : <CaretUpIcon className="size-3.5" />}
             </TipButton>
           </div>
-          <div ref={bodyRef} className="min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+          <DockScroll bodyRef={bodyRef}>
             <Fold open={state.folded === false}>
               <Body key={active.menuKey} entry={active} version={active.version} />
             </Fold>
-          </div>
+          </DockScroll>
         </div>
         {state.folded === false && (
           <TipButton
@@ -348,9 +363,12 @@ const dockConfig = {
 };
 
 /** What a press uses or scrolls, so never drags the dock */
-const notBlank = "button, input, [role], [data-scroll-x]";
+const notBlank = "button, input, [role], [data-scroll-x], [data-slider]";
 
 const dockButtonClass = cn(actionClass, "flex shrink-0 items-center rounded-none bg-transparent px-2");
+
+/** Whether the dock covers the hud-toasts, at `y` */
+const isOver = (y: number) => y < dockTopPx;
 
 /** Whether it scrolls sideways */
 const isWide = (el: null | undefined | Element) => !!el && el.scrollWidth > el.clientWidth;
@@ -389,8 +407,9 @@ type Press = {
   x: number;
   y: number;
   /** The dock from the middle then, and its top */
-  fromX: number;
-  fromY: number;
+  from: Geom.VectJson;
+  /** The same as it is dragged */
+  to: Geom.VectJson;
   /** The furthest the dock may go */
   leftmost: number;
   rightmost: number;

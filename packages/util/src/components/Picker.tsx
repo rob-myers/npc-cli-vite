@@ -1,6 +1,15 @@
 import { Select } from "@base-ui/react/select";
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { type ComponentProps, memo, type ReactNode, type SyntheticEvent, useCallback, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  memo,
+  type ReactNode,
+  type SyntheticEvent,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "../service/tailwind-cn";
 import { Tip } from "./Tip";
 
@@ -25,6 +34,8 @@ export function Picker<T extends string>(props: {
   /** The popup is not placed again as its trigger moves, e.g. its `container` moves both */
   movesWithContainer?: boolean;
   popupZoom?: number;
+  /** Its width eases as another is chosen */
+  easesWidth?: boolean;
   title?: string;
   /** Where `title` shows, `top` by default */
   titleSide?: ComponentProps<typeof Tip>["side"];
@@ -42,6 +53,22 @@ export function Picker<T extends string>(props: {
     latest.current.onChange(value);
     setOpen(false);
   }, []);
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const eased = useRef<{ width: number; anim?: Animation }>(null);
+  useLayoutEffect(() => {
+    const { current: el } = triggerRef;
+    if (!props.easesWidth || el === null) return;
+    const widthNow = () => Number.parseFloat(getComputedStyle(el).width);
+    const last = eased.current;
+    const from = last?.anim?.playState === "running" ? widthNow() : last?.width;
+    last?.anim?.cancel();
+    const width = widthNow();
+    const frames = [{ width: `${from}px` }, { width: `${width}px` }];
+    const eases = from !== undefined && from !== width;
+    eased.current = { width, anim: eases ? el.animate(frames, { duration: 200, easing: "ease-out" }) : undefined };
+  }, [label]);
+
   return (
     <Select.Root
       open={open}
@@ -53,6 +80,7 @@ export function Picker<T extends string>(props: {
     >
       <Tip content={props.title} side={props.titleSide}>
         <Select.Trigger
+          ref={triggerRef}
           className={cn(
             "flex items-center gap-1 w-fit max-w-full min-w-0 px-1 py-0.5 rounded border border-zinc-800 bg-zinc-900",
             "text-zinc-300 outline-none cursor-pointer hover:bg-zinc-800 focus-visible:border-zinc-600",

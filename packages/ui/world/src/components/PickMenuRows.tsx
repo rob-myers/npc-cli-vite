@@ -262,6 +262,7 @@ function NpcPickers({ menuKey, npc, touch }: { menuKey: string; npc: Npc; touch(
           value={npc.anim.pose}
           options={sortedClipKeys(npc.clips)}
           title={played === npc.anim.pose ? "anim" : `anim: ${played}`}
+          easesWidth
           className="min-w-0"
           onChange={(next) => {
             if (w.n[npcKey] === undefined) return;
