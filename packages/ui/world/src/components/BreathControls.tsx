@@ -18,7 +18,7 @@ export default function BreathControls({ w }: { w: WorldState }) {
   };
 
   return (
-    <div className="flex w-60 flex-col gap-1 border-t border-white/20 pt-1">
+    <div className="flex w-60 max-w-full flex-col gap-1 border-t border-white/20 pt-1">
       <div className="flex items-center gap-2">
         <button
           type="button"

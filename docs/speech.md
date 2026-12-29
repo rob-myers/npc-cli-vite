@@ -51,6 +51,8 @@ A thread may also hold THOUGHTS, an npc's and not said: jsh `think as:rob "Hmmm 
 
 Every line said also shows over the speaker's head: ONE click-through bubble per npc (`NpcBubbles`), pinned over them each frame. Their menu (room, pose, items, and for the player `BreathControls`) is a `PickMenu`. It opens on right-click with the debug **context menu** on, or from the speech menu's **debug** (`w.pickMenu.toggle`).
 
+Those menus float beside their targets, or are docked as tabs under the hud-toasts (`PickDock`), by default on touch. A button in each view changes to the other, saved as `contextMenuDocked`. Docked, a long press adds a tab, "+" adds another npc, and a caret or a press of the chosen tab folds the dock. The rows are the same in both (`PickMenuRows`).
+
 An ask with replies is `hold`: it stays until someone it addresses speaks (`release`), then runs its last page's `pageSecs` of game time, as any other line does.
 
 A long line is shown a page at a time: whole sentences, at most `pageChars` (120) a page, with a counter, e.g. `2/3`. Only the last page fades. A held line stays on its last page.

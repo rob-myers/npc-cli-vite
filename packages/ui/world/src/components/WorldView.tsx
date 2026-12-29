@@ -1492,6 +1492,13 @@ export function WorldView(props: React.PropsWithChildren) {
         if (at === undefined) return;
         void state.lookAt(at, { animate: true, height: npcDims.height, track, ...opts });
       },
+      lookAtNpc(npcKey) {
+        const npc = w.n?.[npcKey];
+        if (npc === undefined || (state.follow && w.player.is(npcKey))) return; // the followed player is in view already
+        // tracked, as they may walk whilst it pans
+        const track = () => w.n[npcKey]?.point;
+        void state.lookAt(npc.point, { animate: true, height: npcDims.height, track });
+      },
       async lookAt(groundPoint, opts = {}) {
         const { controls } = state;
         if (controls === null) {
@@ -2313,6 +2320,8 @@ export type State = {
       softLanding?: boolean;
     },
   ): Promise<void>;
+  /** Pans to them, even whilst paused, unless they are followed already */
+  lookAtNpc(npcKey: string): void;
   /** Non-zero whilst `lookAt` is animating */
   lookAtAnimId: number;
   /** `0` the world is folded flat, `1` full height — for anything that folds in its shader */

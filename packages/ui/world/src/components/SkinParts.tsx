@@ -52,7 +52,7 @@ export default function SkinParts({ npc, onChange, after }: { npc: Npc; onChange
   };
 
   return (
-    <div className="pointer-events-auto flex w-60 flex-col gap-1 border-t border-white/20 pt-1">
+    <div className="pointer-events-auto flex w-60 max-w-full flex-col gap-1 border-t border-white/20 pt-1">
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -145,50 +145,52 @@ export default function SkinParts({ npc, onChange, after }: { npc: Npc; onChange
           </div>
         </div>
         {/* its height eases between views. Every part is kept, so those outside one fade */}
-        <div
-          className="relative overflow-hidden transition-[height] duration-300 ease-out"
-          style={{ width: frame.width, height: view.height }}
-        >
-          <Figure npc={npc} hover={hover} onHover={setHover} shown={view.parts} />
-          {partLayout.map(({ part, side, top }) => (
-            <div
-              key={part}
-              inert={!view.parts.includes(part)}
-              className={cn(
-                "absolute flex flex-col gap-0.5 transition-opacity duration-300",
-                !view.parts.includes(part) && "opacity-0",
-              )}
-              style={{ [side]: 0, top, width: frame.column }}
-              onPointerEnter={() => setHover({ part, layer: null })}
-              onPointerLeave={() => setHover(null)}
-            >
-              <span
+        <div className="shrink-0 overflow-x-auto [scrollbar-width:none]">
+          <div
+            className="relative overflow-hidden transition-[height] duration-300 ease-out"
+            style={{ width: frame.width, height: view.height }}
+          >
+            <Figure npc={npc} hover={hover} onHover={setHover} shown={view.parts} />
+            {partLayout.map(({ part, side, top }) => (
+              <div
+                key={part}
+                inert={!view.parts.includes(part)}
                 className={cn(
-                  "text-[10px] leading-none",
-                  side === "right" && "text-right",
-                  hover?.part === part ? "text-amber-200" : "text-white/50",
+                  "absolute flex flex-col gap-0.5 transition-opacity duration-300",
+                  !view.parts.includes(part) && "opacity-0",
                 )}
+                style={{ [side]: 0, top, width: frame.column }}
+                onPointerEnter={() => setHover({ part, layer: null })}
+                onPointerLeave={() => setHover(null)}
               >
-                {part === "face" && !layered ? "mask" : part}
-              </span>
-              {pickersOf(npc, part, layered).map(({ layer, value, token }) => (
-                <div
-                  key={token}
-                  onPointerEnter={() => setHover({ part, layer })}
-                  onPointerLeave={() => setHover({ part, layer: null })}
+                <span
+                  className={cn(
+                    "text-[10px] leading-none",
+                    side === "right" && "text-right",
+                    hover?.part === part ? "text-amber-200" : "text-white/50",
+                  )}
                 >
-                  <Picker
-                    value={value}
-                    options={["own", ...skins, ...(value === "mixed" ? [value] : [])]}
-                    title={layer === null ? part : `${part} ${layer}`}
-                    className={cn(pickerClass, value === "own" && "opacity-50")}
-                    popupClassName="font-mono"
-                    onChange={(next) => next !== "mixed" && remap(`${token}:${next}`)}
-                  />
-                </div>
-              ))}
-            </div>
-          ))}
+                  {part === "face" && !layered ? "mask" : part}
+                </span>
+                {pickersOf(npc, part, layered).map(({ layer, value, token }) => (
+                  <div
+                    key={token}
+                    onPointerEnter={() => setHover({ part, layer })}
+                    onPointerLeave={() => setHover({ part, layer: null })}
+                  >
+                    <Picker
+                      value={value}
+                      options={["own", ...skins, ...(value === "mixed" ? [value] : [])]}
+                      title={layer === null ? part : `${part} ${layer}`}
+                      className={cn(pickerClass, value === "own" && "opacity-50")}
+                      popupClassName="font-mono"
+                      onChange={(next) => next !== "mixed" && remap(`${token}:${next}`)}
+                    />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
         <div className="flex justify-center gap-4">
           <Choice options={["head", "all"]} value={all ? "all" : "head"} onPick={() => (toggleAll(), onChange())} />

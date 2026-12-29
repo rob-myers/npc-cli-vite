@@ -3,7 +3,6 @@ import { cn, useStateRef } from "@npc-cli/util";
 import { CaretDownIcon, CaretRightIcon, ChatCircleTextIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useDragControls, useMotionValue } from "motion/react";
 import { type ReactNode, useContext, useEffect, useState } from "react";
-import { npcDims } from "../const.both";
 import { speechConfig, utteranceOf } from "../service/speech";
 import { getWorldStore } from "../service/storage";
 import { type TalkChoice, threadKeyOf } from "../service/talk";
@@ -742,16 +741,7 @@ function NpcKeyMenu({ npcKey, className }: { npcKey: string; className?: string 
               <Menu.Item
                 className={speechMenuItemClassName}
                 closeOnClick={false}
-                // tracked, since they may walk whilst it pans — and it animates on its own frames,
-                // so it works with the world paused. See `lookAtPlayer`, which does the same
-                onClick={() => {
-                  if (w.view.follow && w.player.is(npcKey)) return; // the followed player is in view already
-                  void w.view.lookAt(npc.point, {
-                    animate: true,
-                    height: npcDims.height,
-                    track: () => w.n[npcKey]?.point,
-                  });
-                }}
+                onClick={() => w.view.lookAtNpc(npcKey)}
               >
                 goto
               </Menu.Item>

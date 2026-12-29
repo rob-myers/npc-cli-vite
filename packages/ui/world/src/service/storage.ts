@@ -73,6 +73,8 @@ export type WorldSettings = {
   raysShown: boolean;
   /** Whether a right click or long press opens a menu on an npc, decor or door — see `Debug`'s `contextMenu` */
   contextMenu: boolean;
+  /** Whether those menus are docked as tabs under the hud-toasts, else float beside their target — see `PickMenu` */
+  contextMenuDocked: boolean;
   /** Whether the map's spots are drawn — see `Debug`'s `spotsShown` */
   spotsShown: boolean;
   /** Whether the paths navcat planned are drawn — see `Navpaths` */
@@ -145,6 +147,7 @@ const defaultWorldSettings: WorldSettings = {
   decorShown: false,
   raysShown: false,
   contextMenu: true,
+  contextMenuDocked: isTouchDevice(),
   spotsShown: false,
   navpathsShown: false,
   fallsShown: false,
