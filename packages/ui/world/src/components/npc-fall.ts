@@ -465,6 +465,22 @@ function pinWhilstRising(anim: NpcAnimation) {
   return true;
 }
 
+/**
+ * Getting up, their agent covers their body from hips to head, not only their hips, so no one walks through it.
+ * No wider than whoever stood over them was moved off
+ */
+export function coverRising(anim: NpcAnimation) {
+  const { agent, agentRadius } = anim.npc;
+  const head = anim.upperHead.entry?.bone;
+  if (anim.fall?.rising === undefined || agent === null || head === undefined) return;
+  const h = head.getWorldPosition(tmpRiseFrom);
+  const p = anim.fall.hips.getWorldPosition(tmpRiseTo);
+  agent.position[0] = (h.x + p.x) / 2;
+  agent.position[2] = (h.z + p.z) / 2;
+  const half = Math.hypot(h.x - p.x, h.z - p.z) / 2;
+  agent.radius = Math.max(agentRadius, Math.min(agentRadius + half, deathConfig.lieWidth));
+}
+
 /** Lying, the unit way along the floor from their head to their hips: towards their feet */
 function feetWay(anim: NpcAnimation, hips: THREE.Object3D): Geom.VectJson {
   const head = anim.npc.group?.getObjectByName("head");

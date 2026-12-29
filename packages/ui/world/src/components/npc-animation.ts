@@ -394,6 +394,11 @@ export class NpcAnimation {
     return (this.npc.key === this.w.player?.key ? this.w.npc.breathTune : undefined) ?? defaultBreathTune;
   }
 
+  /** Knocked over or dead on the floor, till they start to get up: walked over, and out of the crowd */
+  get fallen() {
+    return this.fall != null && this.fall.rising === undefined;
+  }
+
   /** Just stood from a crouch, whose pose is still fading out */
   get rising() {
     if (this.crouchLevel !== 0) return false;

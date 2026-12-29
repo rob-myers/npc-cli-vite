@@ -17,7 +17,7 @@ Each tick, after the npcs' (`w.e.addKeyedTick`), it sets `w.npc.boxes`: by npcKe
 
 It goes over those who may have one, never every npc: jsh `predicates` keeps who leans and who crouches (`tracked` in `pred.ts`, by `spawned` and `npc-posed`), and those who heed are the player and `dodgem heed`'s.
 
-Whoever is in a box counts, bar the dead, those lying, crawlers and the crowdless (`w.npc.whoStandsInBox`): they are below any lean, or passed through.
+Whoever is in a box counts, bar the dead, the downed (e.g. koed) until they start to get up, those lying, crawlers and the crowdless (`w.npc.whoStandsInBox`): they are below any lean, or passed through.
 
 | Box | Who | Someone in it |
 | --- | --- | --- |

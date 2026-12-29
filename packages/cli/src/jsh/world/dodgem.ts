@@ -283,7 +283,8 @@ function heedWalk(w: JshCli.WorldState, npc: JshCli.Npc) {
 function heededOf(w: JshCli.WorldState, npc: JshCli.Npc, to: Geom.VectJson) {
   const last = heeding.get(npc.key);
   const held = last === undefined ? undefined : w.n[last.npcKey];
-  const kept = held !== undefined && npc.distanceTo(held.point) <= heedConfig.pass + heedConfig.release;
+  const kept =
+    held !== undefined && !held.anim.fallen && npc.distanceTo(held.point) <= heedConfig.pass + heedConfig.release;
   const other = kept ? held : w.npc.whoStandsInBox(npc, "heed");
   if (other === undefined || !isAhead(npc, other, to)) {
     heeding.delete(npc.key);

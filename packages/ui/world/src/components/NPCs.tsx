@@ -69,6 +69,7 @@ import { Npc, type NpcInit } from "./npc";
 import { clipKeyOf, type Death, emptyAnimationClip, type HitOutcome, postureOf } from "./npc-animation";
 import { hasArrived, isTargetOccupied } from "./npc-arrive";
 import { tickCrawlMode } from "./npc-crawl";
+import { coverRising } from "./npc-fall";
 import { flinch } from "./npc-flinch";
 import { type FxMapKind, NpcFxMaps } from "./npc-fx-maps";
 import type { BoxAhead } from "./npc-geometry";
@@ -441,6 +442,7 @@ export default function NPCs() {
             agent.position[0] = npc.position.x;
             agent.position[2] = npc.position.z;
             if (npc.isMoving() === true) npc.setHardPin(true); // a walk begun whilst pinned ends at once
+            coverRising(npc.anim);
             npc.anim.speed = 0;
             // moved by hand, e.g. stumbling, their body follows into a doorway's sensor
             state.pushBody(npc);
@@ -928,10 +930,11 @@ export default function NPCs() {
       },
       whoStandsInBox(npc, kind) {
         if (npc.crowdless === true) return undefined;
-        // the dead, those lying and crawlers are below any lean, and the crowdless pass through
+        // the dead, the downed, those lying and crawlers are below any lean, and the crowdless pass through
         for (const otherKey of w.physics.boxHits.get(`${kind} ${npc.key}`) ?? noKeys) {
           const o = state.npc[otherKey];
-          if (o === undefined || o.anim.dead === true || o.anim.posture === "lie" || o.anim.inCrawl) continue;
+          if (o === undefined || o.anim.dead === true || o.anim.fallen) continue;
+          if (o.anim.posture === "lie" || o.anim.inCrawl) continue;
           if (o.crowdless !== true) return o;
         }
       },
@@ -1311,7 +1314,7 @@ export type State = {
   lowerFor(npc: Npc): void;
   /** Half crouched, a full crouch for a wall close in front. Clear, half again, after `backSecs` if lowered for someone */
   lowerNearWalls(npc: Npc): void;
-  /** Someone in their `kind` of box, as the worker last found, neither dead nor lying */
+  /** Someone in their `kind` of box, as the worker last found, neither dead, downed nor lying */
   whoStandsInBox(npc: Npc, kind: NpcBoxKinds): undefined | Npc;
   /** Metres of floor in front before a wall, jamb or shut door, up to `wallCast`: a ray cast again once moved or turned, every `wallSecs` */
   roomAheadOf(npc: Npc): number;

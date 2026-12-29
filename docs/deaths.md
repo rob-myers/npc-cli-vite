@@ -217,6 +217,8 @@ the clip they fell by, e.g. `get_up_back` (`startRise`). Its first frame is the 
   then fades in. Nearer, they ease onto the navmesh as they rise.
 - Getting up, they are back in the crowd at once, hard pinned where the rise carries them, so walkers keep off, the player
   too (`pinWhilstRising`). Stood, the pin goes (`leaveFall`).
+  - Their agent covers their body from hips to head, not only their hips (`coverRising`), up to `lieWidth` in radius.
+    So no one walks through their head and chest as they rise. Their legs, still low, may be walked over.
 - The rise starts with the root as `tickFall` left it (`fall.wrote`). The mixer only writes a bone that changes, and
   the get-up's first frame is the fall's last, so the root is held back only once it moves.
 - They are eased onto the navmesh as they rise (the fall's `shift`, to the nearest poly as they start), so the crowd
