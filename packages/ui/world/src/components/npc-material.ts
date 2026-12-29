@@ -273,8 +273,9 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     labelYShiftUniform: uniform(0, "float"),
     labelXZUniform: uniform(new THREE.Vector2()),
     markUniforms: {
-      under: uniform(new THREE.Vector4()),
-      over: uniform(new THREE.Vector4()),
+      // zeroes, as a `Vector4`'s `w` is else `1`: here, shown
+      under: uniform(new THREE.Vector4(0, 0, 0, 0)),
+      over: uniform(new THREE.Vector4(0, 0, 0, 0)),
       layers: uniform(new THREE.Vector2()),
     },
     npcLit: uniform(0),
