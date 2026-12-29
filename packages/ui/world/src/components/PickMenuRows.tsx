@@ -1,7 +1,14 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { cn, Tip, tw } from "@npc-cli/util";
-import { Picker } from "@npc-cli/util/picker";
-import { CaretDownIcon, FireIcon, HeartIcon, NavigationArrowIcon, SkullIcon, TrashIcon } from "@phosphor-icons/react";
+import {
+  CaretDownIcon,
+  FireIcon,
+  HeartIcon,
+  NavigationArrowIcon,
+  SkullIcon,
+  SlidersHorizontalIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
 import {
   type ButtonHTMLAttributes,
   type ComponentProps,
@@ -16,11 +23,14 @@ import { npcFxKinds } from "../const.npc";
 import { gunKinds } from "../service/gun-model";
 import { actionClass } from "../service/overlay";
 import { dockZoomOf, menuItemClass, menuPopupClass } from "../service/pick-menu";
-import BreathControls from "./BreathControls";
+import CopyButton from "./CopyButton";
+import Fold from "./Fold";
 import { canReload, roundsOf } from "./gun-ammo";
+import MenuPicker from "./MenuPicker";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { PickMenuTarget } from "./PickMenu";
+import { dropdownContainer, isWorldPress } from "./pick-dropdown";
 import SkinParts from "./SkinParts";
 import type { State as WorldState } from "./World";
 import { WorldContext } from "./world-context";
@@ -44,31 +54,111 @@ export default function PickMenuRows({
   );
 }
 
-/** Their condition unless `normal`, then going to them and removing them */
-export function NpcTools({ npcKey }: { npcKey: string }) {
-  const w = useContext(WorldContext);
-  const condition = w.n?.[npcKey]?.anim.condition;
-  return (
-    <>
-      {condition !== undefined && condition !== "normal" && (
-        <span className="shrink-0 whitespace-nowrap rounded bg-black/60 px-1.5 py-0.5 text-white/70 italic">
-          {condition}
-        </span>
-      )}
-      <TipButton tip="go to" className={toolClass} onClick={() => w.view.lookAtNpc(npcKey)}>
-        <NavigationArrowIcon className="size-3.5" weight="bold" />
-      </TipButton>
-      <DeleteButton label="remove" onDelete={() => (w.e.removeNpcs(npcKey), w.r3f?.invalidate())} />
-    </>
-  );
-}
-
 /** `touch` renders their menu again, the change announced or not, e.g. a gift */
 function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; touch(): void }) {
   const w = useContext(WorldContext);
   const { press, held } = useHeld(touch);
   const npc = w.n?.[npcKey];
   if (npc === undefined) return null;
+  const hasGun = w.e.gunOf(npcKey) !== undefined;
+  const { dead } = npc.anim;
+  const { pickers } = w.pickMenu;
+  /** Revive undoes any other condition */
+  const normal = npc.anim.condition === "normal";
+  /** Respawned where they are, so stood up at once */
+  const respawn = () => {
+    const near = w.npc.getClosestPoly(npc.point, 0.5);
+    const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
+    void w.npc.spawn({ npcKey, at }).catch(() => {});
+  };
+  const fxKind = fxKindOf(npc);
+  return (
+    <>
+      {/* one row that never wraps: their room, any condition, and what to do to them */}
+      <div className="flex items-center gap-1 self-stretch">
+        <span className="min-w-0 flex-1 truncate px-1 text-white/50">{w.npc.npcToRoom.get(npcKey)?.grKey}</span>
+        {!normal && (
+          <span className="shrink-0 whitespace-nowrap rounded bg-black/60 px-1.5 py-0.5 text-white/70 italic">
+            {npc.anim.condition}
+          </span>
+        )}
+        {/* revive, kill and fire, as one */}
+        <div className="flex shrink-0 overflow-hidden rounded border border-white/20">
+          <TipButton
+            tip="revive, held: respawn"
+            side="left"
+            aria-label="revive"
+            disabled={normal}
+            className={cn(actionClass, iconActionClass)}
+            {...held(respawn)}
+            onClick={() => press.long || (npc.revive(), touch())}
+          >
+            <HeartIcon className="size-3.5" />
+          </TipButton>
+          <TipButton
+            tip="kill"
+            side="left"
+            disabled={dead}
+            className={cn(actionClass, iconActionClass, "border-l")}
+            onClick={() => (void npc.kill(), touch())}
+          >
+            <SkullIcon className="size-3.5" weight="duotone" />
+          </TipButton>
+          <TipButton
+            tip="fire"
+            side="left"
+            disabled={!hasGun || dead}
+            className={cn(actionClass, iconActionClass, "border-l")}
+            onClick={() => (fireOnce(w, npcKey), touch())}
+          >
+            <FireIcon className="size-3.5" weight="duotone" />
+          </TipButton>
+        </div>
+        <TipButton tip="go to" className={toolClass} onClick={() => w.view.lookAtNpc(npcKey)}>
+          <NavigationArrowIcon className="size-3.5" weight="bold" />
+        </TipButton>
+        <DeleteButton label="remove" onDelete={() => (w.e.removeNpcs(npcKey), w.r3f?.invalidate())} />
+        <TipButton
+          tip="pose, props, skin and guns"
+          aria-expanded={pickers}
+          className={cn(toolClass, pickers && "text-white")}
+          onClick={() => w.pickMenu.togglePickers()}
+        >
+          <SlidersHorizontalIcon className="size-3.5" weight="bold" />
+        </TipButton>
+      </div>
+      <div className="-mt-1 self-stretch">
+        <Fold open={pickers} className="flex flex-col items-start gap-1 pt-1">
+          <NpcPickers menuKey={menuKey} npc={npc} touch={touch} />
+        </Fold>
+      </div>
+      <SkinParts
+        menuKey={menuKey}
+        npc={npc}
+        onChange={touch}
+        after={
+          <MenuPicker
+            menuKey={menuKey}
+            value={fxKind}
+            options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "fx" } : kind))}
+            // looks off until chosen
+            className={cn("shrink-0", fxKind === "none" && "opacity-50")}
+            onChange={(next) => {
+              w.n[npcKey]?.setFx(next);
+              w.r3f?.invalidate(); // shown even paused
+              touch();
+            }}
+          />
+        }
+      />
+    </>
+  );
+}
+
+/** Their pose, props, skin, lowness and guns: nothing here is worked out until first unfolded */
+function NpcPickers({ menuKey, npc, touch }: { menuKey: string; npc: Npc; touch(): void }) {
+  const w = useContext(WorldContext);
+  const npcKey = npc.key;
   const isPlayer = npcKey === w.player?.key;
   /** An item they carry or not, given or taken away */
   const itemBadge = (name: "psi" | (typeof gunKinds)[number]): Badge => {
@@ -121,16 +211,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
       </Tip>
     </div>
   );
-  const { dead } = npc.anim;
-  /** Revive undoes any other condition */
-  const normal = npc.anim.condition === "normal";
   const strafes = isPlayer ? w.player.strafe : npc.anim.strafe.always;
-  /** Respawned where they are, so stood up at once */
-  const respawn = () => {
-    const near = w.npc.getClosestPoly(npc.point, 0.5);
-    const at = near.success ? { x: near.position[0], y: near.position[2] } : npc.point;
-    void w.npc.spawn({ npcKey, at }).catch(() => {});
-  };
   const badges: Badge[] = [
     itemBadge("psi"),
     {
@@ -167,20 +248,19 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
       toggle: () => item.action(npcKey),
     })),
   ];
-  const fxKind = npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
   /** The clip their pose plays, e.g. `brain_dead_breathe` for `breathe` */
   const played = npc.clips[npc.anim.pose]?.name ?? npc.anim.pose;
 
   return (
     <>
-      {/* one row that never wraps: their pose, and what to do to them */}
-      <div className="flex max-w-[min(16rem,100%)] items-center gap-1">
-        <Picker
+      {/* one row: their pose and props */}
+      <div className="flex max-w-[min(14rem,100%)] items-center gap-1">
+        <MenuPicker
+          menuKey={menuKey}
           value={npc.anim.pose}
           options={sortedClipKeys(npc.clips)}
           title={played === npc.anim.pose ? "anim" : `anim: ${played}`}
-          className="pointer-events-auto min-w-0 border-white/20 bg-black/60 text-white"
-          popupClassName="font-mono"
+          className="min-w-0"
           onChange={(next) => {
             if (w.n[npcKey] === undefined) return;
             w.n[npcKey].anim.showClip(next);
@@ -188,62 +268,30 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
           }}
         />
         <BadgeMenu menuKey={menuKey} label="prop" className="shrink-0" badges={badges} touch={touch} />
-        {/* revive, kill and fire, as one */}
-        <div className="flex shrink-0 overflow-hidden rounded border border-white/20">
-          <TipButton
-            tip="revive, held: respawn"
-            side="left"
-            aria-label="revive"
-            disabled={normal}
-            className={cn(actionClass, iconActionClass)}
-            {...held(respawn)}
-            onClick={() => press.long || (npc.revive(), touch())}
-          >
-            <HeartIcon className="size-3.5" />
-          </TipButton>
-          <TipButton
-            tip="kill"
-            side="left"
-            disabled={dead}
-            className={cn(actionClass, iconActionClass, "border-l")}
-            onClick={() => (void npc.kill(), touch())}
-          >
-            <SkullIcon className="size-3.5" weight="duotone" />
-          </TipButton>
-          <TipButton
-            tip="fire"
-            side="left"
-            disabled={!hasGun || dead}
-            className={cn(actionClass, iconActionClass, "border-l")}
-            onClick={() => (fireOnce(w, npcKey), touch())}
-          >
-            <FireIcon className="size-3.5" weight="duotone" />
-          </TipButton>
-        </div>
       </div>
       {/* one row: their skin, how low they are, and their guns */}
       <div className="flex max-w-[min(14rem,100%)] items-center gap-1">
-        <Picker
+        <MenuPicker
+          menuKey={menuKey}
           value={npc.skinKey ?? ""}
           options={w.npc.skin.entries.map((entry) => entry.key)}
           title="skin"
           // whatever the row leaves, so a change of skin never moves the rest
-          className="pointer-events-auto min-w-0 flex-1 justify-between border-white/20 bg-black/60 text-white"
-          popupClassName="font-mono"
+          className="min-w-0 flex-1 justify-between"
           onChange={(next) => {
             const amount = w.n[npcKey]?.fxAmount.value;
             w.n[npcKey]?.setSkin(next);
-            w.n[npcKey]?.setFx(fxKind, amount); // the fx picked stays
+            w.n[npcKey]?.setFx(fxKindOf(npc), amount); // the fx picked stays
             w.view.forceUpdate(); // shown even paused
             touch();
           }}
         />
-        <Picker
+        <MenuPicker
+          menuKey={menuKey}
           value={lownessOf(npc.anim)}
           options={[...lownesses]}
           title="stand, crouch or crawl"
-          className="pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white"
-          popupClassName="font-mono"
+          className="shrink-0"
           onChange={(next) => {
             const anim = w.n[npcKey]?.anim;
             if (anim !== undefined) setLowness(anim, next);
@@ -260,28 +308,6 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
           touch={touch}
         />
       </div>
-      <SkinParts
-        npc={npc}
-        onChange={touch}
-        after={
-          <Picker
-            value={fxKind}
-            options={npcFxKinds.map((kind) => (kind === "none" ? { value: kind, label: "fx" } : kind))}
-            // looks off until chosen
-            className={cn(
-              "pointer-events-auto shrink-0 border-white/20 bg-black/60 text-white",
-              fxKind === "none" && "opacity-50",
-            )}
-            popupClassName="font-mono"
-            onChange={(next) => {
-              w.n[npcKey]?.setFx(next);
-              w.r3f?.invalidate(); // shown even paused
-              touch();
-            }}
-          />
-        }
-      />
-      {npcKey === w.player?.key && <BreathControls w={w} />}
     </>
   );
 }
@@ -341,10 +367,7 @@ function BadgeMenu({
     <BaseMenu.Root
       modal={false}
       open={open}
-      onOpenChange={(next, { reason, event }) => {
-        const toWorld = (reason === "outside-press" || reason === "focus-out") && isWorldEvent(w, event);
-        if (next === true || toWorld === false) setOpen(next);
-      }}
+      onOpenChange={(next, details) => (next === false && isWorldPress(w, details)) || setOpen(next)}
     >
       <Tip content={open ? undefined : title}>
         <BaseMenu.Trigger
@@ -359,8 +382,7 @@ function BadgeMenu({
           <CaretDownIcon className="size-3 shrink-0 text-white/50" />
         </BaseMenu.Trigger>
       </Tip>
-      {/* inside a floating menu, so it moves with it. The dock would clip it */}
-      <BaseMenu.Portal container={(docked ? null : w.pickMenu.menus.get(menuKey)?.el) ?? w.rootEl}>
+      <BaseMenu.Portal container={dropdownContainer(w, menuKey)}>
         <BaseMenu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
           <BaseMenu.Popup style={{ zoom: docked ? dockZoomOf(w.touchDevice) : undefined }} className={menuPopupClass}>
             {header && (
@@ -431,19 +453,18 @@ function DecorRows({ decorKey }: { decorKey: string }) {
           </Info>
         ))}
       </div>
-      {def !== undefined && (
-        <div className="flex flex-wrap gap-1">
-          {def.type !== "quad" && (
-            <Toggle
-              on={def.meta?.shown === true}
-              onClick={() => void w.decor.create({ ...def, meta: { ...def.meta, shown: def.meta?.shown !== true } })}
-            >
-              shown
-            </Toggle>
-          )}
-          <DeleteButton onDelete={() => w.decor.remove(decorKey)} />
-        </div>
-      )}
+      <div className="flex flex-wrap gap-1">
+        {def !== undefined && def.type !== "quad" && (
+          <Toggle
+            on={def.meta?.shown === true}
+            onClick={() => void w.decor.create({ ...def, meta: { ...def.meta, shown: def.meta?.shown !== true } })}
+          >
+            shown
+          </Toggle>
+        )}
+        <CopyButton label="copy decorKey" text={decorKey} />
+        {def !== undefined && <DeleteButton onDelete={() => w.decor.remove(decorKey)} />}
+      </div>
     </>
   );
 }
@@ -473,12 +494,6 @@ function DoorRows({ gdKey, touch }: { gdKey: Geomorph.GmDoorKey; touch(): void }
       ))}
     </div>
   );
-}
-
-/** Whether `event` presses the World, or moves focus to it */
-function isWorldEvent(w: WorldState, event: Event) {
-  const target = event instanceof FocusEvent ? event.relatedTarget : event.target;
-  return target instanceof Node && w.view.canvas?.closest("[tabindex]")?.contains(target) === true;
 }
 
 /** A menu's button, out of the tab order: the menu takes the focus */
@@ -578,6 +593,8 @@ function sortedClipKeys(clips: Record<AnimationClipKey, unknown>) {
   sortedClipKeysCache.set(clips, sorted);
   return sorted;
 }
+const fxKindOf = (npc: Npc) => npcFxKinds[npc.fxKind?.value ?? 0] ?? "none";
+
 const sortedClipKeysCache = new WeakMap<object, AnimationClipKey[]>();
 
 /** An action, or a badge if `on` is given */

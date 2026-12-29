@@ -1769,14 +1769,6 @@ export type BreathTune = {
 
 export const defaultBreathTune: BreathTune = { rate: 14, inhale: 0.4, reach: 0.035, glow: 0.6 };
 
-/** `[min, max, step]` of each — see `BreathControls` */
-export const breathTuneRanges = {
-  rate: [2, 40, 0.1],
-  inhale: [0.2, 0.8, 0.05],
-  reach: [0, 0.1, 0.005],
-  glow: [0, 1, 0.05],
-} as const;
-
 /** Lengths are the model's own units, in the chest bone's frame: forward is `-z` */
 export const breathConfig = {
   /** How hard the lungs recoil breathing out: higher empties them sooner, leaving a longer pause */

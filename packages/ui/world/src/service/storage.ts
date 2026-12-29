@@ -75,6 +75,8 @@ export type WorldSettings = {
   contextMenu: boolean;
   /** Whether those menus are docked as tabs under the hud-toasts, else float beside their target — see `PickMenu` */
   contextMenuDocked: boolean;
+  /** Pixels from the top of the World the docked menus were dragged to */
+  contextMenuY: number;
   /** Whether the map's spots are drawn — see `Debug`'s `spotsShown` */
   spotsShown: boolean;
   /** Whether the paths navcat planned are drawn — see `Navpaths` */
@@ -130,6 +132,9 @@ export type WorldSettings = {
 
 export type HudLayout = "bar" | "left" | "right";
 
+/** Where the docked menus are until dragged: under both lines of hud-toasts */
+export const dockTopPx = 72;
+
 const defaultWorldSettings: WorldSettings = {
   cameraMode: "embodied",
   cameraInitial: null,
@@ -148,6 +153,7 @@ const defaultWorldSettings: WorldSettings = {
   raysShown: false,
   contextMenu: true,
   contextMenuDocked: isTouchDevice(),
+  contextMenuY: dockTopPx,
   spotsShown: false,
   navpathsShown: false,
   fallsShown: false,

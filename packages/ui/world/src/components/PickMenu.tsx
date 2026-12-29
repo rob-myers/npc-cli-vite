@@ -9,7 +9,7 @@ import { slotOf } from "../service/room-slots";
 import { getWorldStore } from "../service/storage";
 import Fold from "./Fold";
 import PickDock from "./PickDock";
-import PickMenuRows, { NpcTools, TipButton } from "./PickMenuRows";
+import PickMenuRows, { TipButton } from "./PickMenuRows";
 import { WorldContext } from "./world-context";
 
 /**
@@ -25,10 +25,12 @@ export default function PickMenu() {
       active: null,
       boxes: new OverlayBounds(() => w.r3f?.invalidate()),
       docked: getWorldStore(w.key).read().contextMenuDocked,
+      dockY: getWorldStore(w.key).read().contextMenuY,
       el: null,
       folded: false,
       menus: new Map(),
       observer: new ResizeObserver((items) => state.onResize(items)),
+      pickers: false,
       touches: new Set(),
       waiting: new Map(),
 
@@ -297,6 +299,10 @@ export default function PickMenu() {
         const shown = state.docked === false || (state.getActive()?.menuKey === menuKey && state.folded === false);
         state.menus.has(menuKey) && shown ? state.close(menuKey) : state.open(target);
       },
+      togglePickers() {
+        state.pickers = !state.pickers;
+        state.touch(...state.menus.keys());
+      },
       touch(...menuKeys) {
         const entries = menuKeys.flatMap((menuKey) => state.menus.get(menuKey) ?? []);
         for (const entry of entries) entry.version++;
@@ -428,8 +434,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
         onContextMenu={(e) => e.preventDefault()} // not the browser's
         // the camera still zooms beneath it
         onWheel={(e) => {
-          // a dropdown's list is portalled out, though React bubbles its wheel here: it scrolls the list alone
-          if (e.currentTarget.contains(e.target as Node) === false) return;
+          if ((e.target as Element).closest("[role=listbox]") !== null) return; // scrolls that dropdown alone
           // a sideways scroll over its label scrolls the label
           const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
           if (sideways && (e.target as Element).closest("[data-scroll-x]") !== null) return;
@@ -449,7 +454,6 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
               <ScrollLabel ref={npcMenu ? pivot : undefined} text={labelOf(target)} />
             </span>
           </Tip>
-          {npcMenu && <NpcTools npcKey={target.npcKey} />}
           <span className="flex-1" />
           <TipButton
             tip={collapsed ? "expand" : "collapse"}
@@ -659,6 +663,8 @@ export type State = {
   boxes: OverlayBounds;
   /** Whether they are tabs under the hud-toasts, else each floats beside its target. Saved */
   docked: boolean;
+  /** Pixels from the top of the World to the dock, less if it would not fit. Saved */
+  dockY: number;
   /** The overlay, else the dock */
   el: null | HTMLDivElement;
   /** Whether the dock is folded down to its tabs */
@@ -667,6 +673,8 @@ export type State = {
   menus: Map<string, Entry>;
   /** Measures each menu as it resizes, so `place` reads nothing */
   observer: ResizeObserver;
+  /** Whether every npc's pickers are unfolded, e.g. their pose and skin */
+  pickers: boolean;
   /** Fingers down anywhere over the World, by pointerId */
   touches: Set<number>;
   /** A finger down on a menu, kept for the camera should another join it */
@@ -713,6 +721,8 @@ export type State = {
   /** Eases it and its marks into place for `settleMs`, e.g. unpinned */
   settle(entry: Entry): void;
   toggle(target: PickMenuTarget): void;
+  /** Folds or unfolds every npc's pickers */
+  togglePickers(): void;
   /** Renders these menus again, those out of sight in the dock once shown */
   touch(...menuKeys: string[]): void;
 };

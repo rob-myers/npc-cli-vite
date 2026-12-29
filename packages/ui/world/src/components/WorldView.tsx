@@ -1056,6 +1056,7 @@ export function WorldView(props: React.PropsWithChildren) {
       },
       onKeyDown(e) {
         if (isTypingTarget(e)) return;
+        if (e.key === "Escape" && w.rootEl.querySelector(openDropdowns) !== null) return; // closes that alone
         // a focused menu closes
         if (e.key === "Escape" && w.pickMenu?.closeFocused() === true) return;
         if (state.isControlKey(e)) return;
@@ -2661,6 +2662,8 @@ function initialCameraMode(saved: unknown, touch: boolean): CameraModeType {
   if (mode === "free" || mode === "loose") return mode;
   return touch ? "loose" : mode === "embodied" ? "embodied" : defaultCameraMode;
 }
+
+const openDropdowns = "[role=listbox][data-open], [role=menu][data-open]";
 
 /** What a focused control in the World takes for its own: see `isControlKey`. Letters, e.g. wasd, are still the World's */
 const controlKeys = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", " ", "Home", "End", "Escape"]);

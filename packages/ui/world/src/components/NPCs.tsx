@@ -1227,7 +1227,7 @@ export type State = {
   fold: boolean;
   /** The skin an npc wears unless given another */
   readonly defaultSkinKey: string;
-  /** How the player breathes, persisted — see `BreathControls` */
+  /** How the player breathes, persisted — see `setBreathTune` */
   breathTune: BreathTune;
   /** How much of their skin every npc keeps — see `setBrightness`, and `w.npcBrightness` behind it */
   dimNode: THREE.UniformNode<"float", number>;

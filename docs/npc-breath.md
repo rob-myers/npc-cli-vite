@@ -10,8 +10,7 @@ Nobody, until asked: `npc.anim.setBreathing(true)`. `breath.amount` eases to `br
 **breath** button, beside psi and phaser, switches it for that npc. The player's also comes on
 whilst their psi is raised, and goes as it is lowered (`w.e.setPsi`).
 
-The player breathes by `w.npc.breathTune`, set by the sliders in their menu (`BreathControls`, in `PickMenu`) and
-persisted per World. Anyone else breathes by `defaultBreathTune`.
+The player breathes by `w.npc.breathTune`, set by `w.npc.setBreathTune` and persisted per World. Anyone else breathes by `defaultBreathTune`.
 
 ## The air in their lungs
 

@@ -1,7 +1,6 @@
 import { cn, tw } from "@npc-cli/util";
 import { tryLocalStorageGetParsed, tryLocalStorageSet } from "@npc-cli/util/legacy/generic";
-import { Picker } from "@npc-cli/util/picker";
-import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretRightIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, CaretDownIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { type ReactNode, useContext, useState } from "react";
 import {
   defaultIdleAnimationClipKey,
@@ -10,15 +9,27 @@ import {
   type SkinPart,
   skinParts,
 } from "../const.npc";
+import CopyButton from "./CopyButton";
 import Fold from "./Fold";
+import MenuPicker from "./MenuPicker";
 import type { Npc } from "./npc";
 import { WorldContext } from "./world-context";
 
 /**
- * An npc's skin remap in their menu, folded as `BreathControls` is: a humanoid outline, each part's skin picked beside it.
+ * An npc's skin remap in their menu, folded until asked for: a humanoid outline, each part's skin picked beside it.
  * Its code shows above, to copy or edit — see `npc.remapSkin`
  */
-export default function SkinParts({ npc, onChange, after }: { npc: Npc; onChange(): void; after?: ReactNode }) {
+export default function SkinParts({
+  menuKey,
+  npc,
+  onChange,
+  after,
+}: {
+  menuKey: string;
+  npc: Npc;
+  onChange(): void;
+  after?: ReactNode;
+}) {
   const w = useContext(WorldContext);
   const [hover, setHover] = useState<Hover>(null);
   const [error, setError] = useState<null | string>(null);
@@ -31,9 +42,8 @@ export default function SkinParts({ npc, onChange, after }: { npc: Npc; onChange
   /** A picker per layer, else one for both */
   const [layered, toggleLayered] = useKeptToggle("skin-parts-layers");
   const Caret = open ? CaretDownIcon : CaretRightIcon;
-  /** Whether their remap's code is being edited, and whether it was just copied */
+  /** Whether their remap's code is being edited */
   const [editing, setEditing] = useState(false);
-  const [copied, setCopied] = useState(false);
   const skins = w.npc?.skin.entries.map((entry) => entry.key) ?? [];
   /** The clip set they play instead of their own, by prefix, e.g. `scp_035` for skin `scp-035` */
   const clipsMeta = npc.clipsFrom === null ? null : w.npc?.getSkinMeta(npc.clipsFrom);
@@ -112,20 +122,7 @@ export default function SkinParts({ npc, onChange, after }: { npc: Npc; onChange
               {npc.skinRemap === "" ? "head:medic-1 …" : npc.skinRemap}
             </button>
           )}
-          {npc.skinRemap !== "" && (
-            <button
-              type="button"
-              title="copy"
-              className="cursor-pointer rounded p-0.5 text-white/60 hover:text-white"
-              onClick={() => {
-                void navigator.clipboard.writeText(npc.skinRemap);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1000);
-              }}
-            >
-              {copied ? <CheckIcon className="size-3" /> : <CopyIcon className="size-3" />}
-            </button>
-          )}
+          {npc.skinRemap !== "" && <CopyButton label="copy" text={npc.skinRemap} />}
         </div>
       )}
       {error !== null && <span className="text-[11px] text-red-400">{error}</span>}
@@ -134,12 +131,12 @@ export default function SkinParts({ npc, onChange, after }: { npc: Npc; onChange
         <div className="flex items-center gap-2">
           <span className="text-[10px] leading-none text-white/50">clips</span>
           <div className="min-w-0 flex-1">
-            <Picker
+            <MenuPicker
+              menuKey={menuKey}
               value={worn}
               options={["own", ...clipSets]}
               title="clips played instead of their own"
               className={cn(pickerClass, worn === "own" && "opacity-50")}
-              popupClassName="font-mono"
               onChange={(next) => (npc.setClipsOf(next === "own" ? null : next), onChange())}
             />
           </div>
@@ -178,12 +175,12 @@ export default function SkinParts({ npc, onChange, after }: { npc: Npc; onChange
                     onPointerEnter={() => setHover({ part, layer })}
                     onPointerLeave={() => setHover({ part, layer: null })}
                   >
-                    <Picker
+                    <MenuPicker
+                      menuKey={menuKey}
                       value={value}
                       options={["own", ...skins, ...(value === "mixed" ? [value] : [])]}
                       title={layer === null ? part : `${part} ${layer}`}
                       className={cn(pickerClass, value === "own" && "opacity-50")}
-                      popupClassName="font-mono"
                       onChange={(next) => next !== "mixed" && remap(`${token}:${next}`)}
                     />
                   </div>
@@ -365,7 +362,7 @@ const shapes: Record<(typeof figureParts)[number], { x: number; y: number; width
 /** How far an overlay's shell stands outside its part, in pixels */
 const shell = 2;
 
-const pickerClass = tw("pointer-events-auto w-full justify-between border-white/20 bg-black/60 px-1 text-white");
+const pickerClass = tw("w-full justify-between px-1");
 
 /** What the panel shows: its parts, and how much of the frame from its top */
 const views: Record<"all" | "head", { parts: readonly SkinPart[]; height: number }> = {
