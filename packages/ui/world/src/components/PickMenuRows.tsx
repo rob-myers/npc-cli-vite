@@ -438,22 +438,16 @@ function DecorRows({ decorKey }: { decorKey: string }) {
   const d = w.decor.byKey[decorKey];
   if (d === undefined) return null;
   const def = w.decor.runtime.defByKey[decorKey];
-  const meta = Object.entries(d.meta).filter(([k]) => hiddenMeta.has(k) === false);
+  const { img, grKey } = d.meta;
+  const meta = Object.entries({ type: d.type, ...(typeof img === "string" && { img }), ...d.meta }).filter(
+    ([k]) => hiddenMeta.has(k) === false,
+  );
 
   return (
     <>
-      {/* one wrapping row: what it is, then its meta */}
-      <div className="flex max-w-[min(16rem,100%)] flex-wrap gap-1">
-        <Info label="type">{d.type}</Info>
-        {typeof d.meta.img === "string" && <Info label="img">{d.meta.img}</Info>}
-        <Info label="room">{String(d.meta.grKey ?? "none")}</Info>
-        {meta.map(([k, v]) => (
-          <Info key={k} label={k}>
-            {typeof v === "string" ? v : JSON.stringify(v)}
-          </Info>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-1">
+      {/* one row that never wraps: its room, and what to do to it */}
+      <div className="flex items-center gap-1 self-stretch">
+        <span className="min-w-0 flex-1 truncate px-1 text-white/50">{String(grKey ?? "no room")}</span>
         {def !== undefined && def.type !== "quad" && (
           <Toggle
             on={def.meta?.shown === true}
@@ -464,6 +458,29 @@ function DecorRows({ decorKey }: { decorKey: string }) {
         )}
         <CopyButton label="copy decorKey" text={decorKey} />
         {def !== undefined && <DeleteButton onDelete={() => w.decor.remove(decorKey)} />}
+      </div>
+      {/* its meta, two to a row unless long. A press copies the value */}
+      <div
+        data-scroll-y
+        className="grid max-h-27 w-62 max-w-full grid-flow-dense grid-cols-2 gap-px overflow-y-auto overscroll-contain rounded border border-white/15 bg-white/10 [scrollbar-width:thin]"
+      >
+        {meta.map(([k, v]) => {
+          const text = typeof v === "string" ? v : JSON.stringify(v);
+          return (
+            <CopyButton
+              key={k}
+              label={`copy ${k}`}
+              text={text}
+              className={cn(
+                "gap-2 rounded-none bg-black/80 px-1.5",
+                k.length + text.length > pairChars && "col-span-2",
+              )}
+            >
+              <span className="shrink-0">{k}</span>
+              <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-right text-white/90">{text}</span>
+            </CopyButton>
+          );
+        })}
       </div>
     </>
   );
@@ -485,10 +502,10 @@ function DoorRows({ gdKey, touch }: { gdKey: Geomorph.GmDoorKey; touch(): void }
   ];
 
   return (
-    <div className="flex flex-wrap gap-1">
-      {door.sealed === true && <Info label="door">sealed</Info>}
+    <div className="flex w-62 max-w-full flex-wrap items-center gap-1">
+      {door.sealed === true && <span className="px-1 text-white/50">sealed</span>}
       {rows.map(([text, on, fn]) => (
-        <Toggle key={text} on={on} disabled={door.sealed} onClick={() => (fn(), touch())}>
+        <Toggle key={text} className="grow text-center" on={on} disabled={door.sealed} onClick={() => (fn(), touch())}>
           {text}
         </Toggle>
       ))}
@@ -520,9 +537,8 @@ function Toggle({ on, className, ...props }: ButtonHTMLAttributes<HTMLButtonElem
     <Button
       className={cn(
         actionClass,
-        "opacity-100 disabled:cursor-default disabled:opacity-40",
-        on === true && "text-amber-200 ring-1 ring-amber-300/60",
-        on === false && "text-white/50 hover:text-white/80",
+        "border border-white/25 bg-white/10 px-2 opacity-100 hover:bg-white/20 disabled:pointer-events-none disabled:opacity-40",
+        on === true && "border-amber-300/60 bg-amber-300/15 text-amber-200 hover:bg-amber-300/25",
         className,
       )}
       {...props}
@@ -551,20 +567,13 @@ export function DeleteButton({ label = "delete", onDelete }: { label?: string; o
   );
 }
 
-/** A label and its value, cut short if long */
-function Info({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <span className="max-w-full truncate rounded bg-black/40 px-1.5 py-0.5 text-white/80">
-      <span className="text-white/50">{label} </span>
-      {children}
-    </span>
-  );
-}
+/** The most characters of a name and value which share a row with another */
+const pairChars = 11;
 
 /** Meta shown elsewhere, or only of use within */
 const hiddenMeta = new Set([
   ...["decor", "decorKey", "decorId", "gmId", "roomId", "grKey", "gridMin", "gridMax"],
-  ...["point", "rect", "circle", "quad", "img"],
+  ...["point", "rect", "circle", "quad"],
 ]);
 /** Milliseconds within which a delete is pressed again */
 const confirmMs = 3000;

@@ -1,10 +1,20 @@
 import { cn, Tip } from "@npc-cli/util";
 import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { actionClass } from "../service/overlay";
 
-/** Copies `text`, ticked for a moment once it has */
-export default function CopyButton({ label, text }: { label: string; text: string }) {
+/** Copies `text`, ticked for a moment once it has: an icon whose tooltip is `text`, else `children` */
+export default function CopyButton({
+  label,
+  text,
+  className,
+  children,
+}: {
+  label: string;
+  text: string;
+  className?: string;
+  children?: ReactNode;
+}) {
   const [copied, setCopied] = useState(false);
   const Icon = copied ? CheckIcon : CopyIcon;
 
@@ -15,15 +25,20 @@ export default function CopyButton({ label, text }: { label: string; text: strin
   }, [copied]);
 
   return (
-    <Tip content={label}>
+    <Tip content={children === undefined ? text : undefined}>
       <button
         type="button"
         tabIndex={-1}
         aria-label={label}
-        className={cn(actionClass, "flex items-center px-1 py-1 text-white/50 opacity-100 hover:text-white/80")}
+        className={cn(
+          actionClass,
+          "flex items-center px-1 py-1 text-white/50 opacity-100 hover:text-white/80",
+          className,
+        )}
         onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true), console.warn)}
       >
-        <Icon className="size-3.5" weight="bold" />
+        {children}
+        {(children === undefined || copied) && <Icon className="size-3.5 shrink-0" weight="bold" />}
       </button>
     </Tip>
   );

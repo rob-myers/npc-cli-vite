@@ -113,13 +113,15 @@ export default function PickDock() {
                     chosen ? "bg-white/15 text-white" : "text-white/50",
                   )}
                 >
-                  <Button
-                    aria-expanded={chosen && state.folded === false}
-                    className="max-w-[12ch] cursor-pointer truncate py-1.5 pl-2 hover:text-white"
-                    onClick={() => state.choose(menuKey)}
-                  >
-                    {labelOf(target)}
-                  </Button>
+                  <Tip content={"decorKey" in target ? target.decorKey : undefined}>
+                    <Button
+                      aria-expanded={chosen && state.folded === false}
+                      className="max-w-[12ch] cursor-pointer truncate py-1.5 pl-2 hover:text-white"
+                      onClick={() => state.choose(menuKey)}
+                    >
+                      {labelOf(target)}
+                    </Button>
+                  </Tip>
                   <Button
                     aria-label={`close ${labelOf(target)}`}
                     className="cursor-pointer px-2 py-1.5 text-white/50 hover:text-red-300"

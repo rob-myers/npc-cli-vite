@@ -434,7 +434,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
         onContextMenu={(e) => e.preventDefault()} // not the browser's
         // the camera still zooms beneath it
         onWheel={(e) => {
-          if ((e.target as Element).closest("[role=listbox]") !== null) return; // scrolls that dropdown alone
+          if ((e.target as Element).closest("[role=listbox], [data-scroll-y]") !== null) return; // scrolls that alone
           // a sideways scroll over its label scrolls the label
           const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey;
           if (sideways && (e.target as Element).closest("[data-scroll-x]") !== null) return;
@@ -449,7 +449,7 @@ const Menu = memo(function Menu({ entry, collapsed }: { entry: Entry; version: n
       >
         <div className="flex items-center gap-1 self-stretch">
           {!npcMenu && close}
-          <Tip content={grKey && `room ${grKey}`} side="right">
+          <Tip content={"decorKey" in target ? target.decorKey : grKey && `room ${grKey}`} side="right">
             <span className="flex min-w-0">
               <ScrollLabel ref={npcMenu ? pivot : undefined} text={labelOf(target)} />
             </span>
