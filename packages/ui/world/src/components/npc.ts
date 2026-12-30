@@ -830,12 +830,12 @@ export class Npc {
    * Whether rays to `postHalf` either side of `postMargin` past `depth` along `dir` both run clear.
    * Then what lies `depth` along `dir` is narrow, e.g. a thin wall between doors
    */
-  clearBeside(point: Geom.VectJson, nodeRef: NodeRef, dir: Geom.VectJson, depth: number) {
+  clearBeside(point: Geom.VectJson, nodeRef: NodeRef, dir: Geom.VectJson, depth: number, filter = this.queryFilter) {
     const { postHalf, postMargin } = npcConfig.dist;
     const [x, y] = [point.x + dir.x * (depth + postMargin), point.y + dir.y * (depth + postMargin)];
     return [postHalf, -postHalf].every((side) => {
       const end: Vec3 = [x - side * dir.y, 0, y + side * dir.x];
-      return raycast(this.w.nav.navMesh, nodeRef, [point.x, 0, point.y], end, this.queryFilter).t > 1;
+      return raycast(this.w.nav.navMesh, nodeRef, [point.x, 0, point.y], end, filter).t > 1;
     });
   }
 

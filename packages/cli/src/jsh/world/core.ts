@@ -1444,7 +1444,9 @@ function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli
   /** The gun's side: a wall alongside, or one the arm turns towards */
   const right = { x: -along.y, y: along.x };
   const heading = strafing ? go : { x: go.x + armInLean * right.x, y: go.y + armInLean * right.y };
-  const { room, square, dir } = npc.roomAhead(point, nodeRef, near, along, heading);
+  /** Strafing, a closed door is a wall. Else they may be on their way through it */
+  const filter = strafing ? npc.openDoorsFilter : npc.queryFilter;
+  const { room, square, dir } = npc.roomAhead(point, nodeRef, near, along, heading, filter);
   /** Metres their step goes `along` */
   const onward = strafing ? go.x * face.x + go.y * face.y : step;
   /** Their step goes on past the wall, e.g. through a door just off their way */
@@ -1454,7 +1456,7 @@ function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli
   /** Strafing, they run on by a wall they slip past or reach over */
   const runsOn = () => strafing && ((past && room > wasdConfig.slipRoom) || over());
   /** Square on, and not a post, e.g. a thin wall between doors */
-  const ahead = square >= walkSquare && !runsOn() && npc.clearBeside(point, nodeRef, dir, room) === false;
+  const ahead = square >= walkSquare && !runsOn() && npc.clearBeside(point, nodeRef, dir, room, filter) === false;
   /** A wall by the gun: right of the way they go, else as they face now whilst it is in, e.g. mid-turn */
   const beside = () =>
     npc.roomAhead(point, nodeRef, armInSide, right, right).room < armInSide ||
