@@ -448,10 +448,12 @@ export function turnBearings(npc: Npc, arm: ArmEntry): readonly number[] {
   return Array.from({ length: steps }, (_, i) => from + (turn * (i + 1)) / steps);
 }
 
-/** Radians they have left to turn, stood. A held aim (`rate` 0) never turns them */
-export function turnLeft({ anim: { face, posture }, rotation }: Npc) {
-  if (posture !== "stand" || (face.turn === null && face.rate === 0)) return 0;
-  return deltaAngle(rotation.y, face.turn === null ? face.target : face.turn.start + face.turn.diff);
+/** Radians they have left to turn, stood. A held aim (`rate` 0) never turns them. Strafing, only an aim does */
+export function turnLeft({ anim, rotation }: Npc) {
+  const { aim, turn, rate, target } = anim.face;
+  if (anim.posture !== "stand" || (turn === null && (aim ?? { rate }).rate === 0)) return 0;
+  const to = turn !== null ? turn.start + turn.diff : aim !== null ? anim.bearingOf(aim.at) : target;
+  return deltaAngle(rotation.y, to);
 }
 
 /** Not turning: one list, so none is made each tick */
