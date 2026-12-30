@@ -36,6 +36,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       lookLetGo: { turn: undefined, ms: -Infinity },
       gaze: false,
       strafe: false,
+      drawsInOnTurn: false,
       tapMs: {},
       eTimer: 0,
       qTimer: 0,
@@ -862,6 +863,8 @@ export type State = {
   isGazeYielding(): boolean;
   /** Whilst on they keep their facing, so a move strafes, at a walk. A double tap of Shift toggles it */
   strafe: boolean;
+  /** As an npc's `drawsInOnTurn`, for whoever is the player */
+  drawsInOnTurn: boolean;
   /**
    * The move keys held whilst strafing, by `strafe` or the phaser. Once it ends they strafe on until those change.
    * `""` once let go, until they stop

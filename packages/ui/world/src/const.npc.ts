@@ -1835,6 +1835,8 @@ export const poseConfig = {
   clearM: 0.1,
   /** Radians a second at most a raised phaser lets its aim turn them */
   aimTurnRad: 5,
+  /** Radians a second at most they turn whilst drawing it in. Slower, so the gun is in before it reaches a wall */
+  drawTurnRad: 2,
   /** Metres a gun in hand reaches past the fist, so a right arm holding one draws in further off */
   gunNear: 0.18,
   /** Metres of navmesh along the arm within which a wall draws it in: its reach less the navmesh's 0.25m short of walls */

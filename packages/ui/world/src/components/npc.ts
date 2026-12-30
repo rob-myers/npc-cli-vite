@@ -209,6 +209,8 @@ export class Npc {
   clipsFrom: null | string = null;
   /** Their skin's `muzzleAvoid` meta. `tuck` tucks a raised phaser by walls and draws it in for people, else it flips */
   muzzleAvoid: "flip" | "tuck" = "flip";
+  /** Any far turn draws in their raised gun, else only one that meets a wall or someone. The player goes by `w.player.drawsInOnTurn` instead */
+  drawsInOnTurn = true;
   /** Their skin's `maxWeapons` meta: how many guns they carry */
   maxWeapons = 1;
   /**

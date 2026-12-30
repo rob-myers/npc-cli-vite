@@ -1921,10 +1921,11 @@ export class NpcAnimation {
       }
     } else if (face.rate > 0) {
       const turn = deltaAngle(rotation.y, face.target) * (1 - Math.exp(-5 * delta * face.rate));
-      // a raised phaser swings no faster than `aimTurnRad`
-      const { key, target } = this.upper;
-      const { upper, avoid } = poseConfig.poses.aim;
-      const most = target === 1 && (key === upper || key === avoid) ? poseConfig.aimTurnRad * delta : Infinity;
+      // a raised phaser swings no faster than `aimTurnRad`, slower as it draws in
+      const { key, swap, target } = this.upper;
+      const { aimTurnRad, drawTurnRad, poses } = poseConfig;
+      const raised = target === 1 && (key === poses.aim.upper || key === poses.aim.avoid);
+      const most = raised ? (key === poses.aim.avoid && swap < 1 ? drawTurnRad : aimTurnRad) * delta : Infinity;
       rotation.y += THREE.MathUtils.clamp(turn, -most, most);
     }
   }

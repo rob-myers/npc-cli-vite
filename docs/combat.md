@@ -116,7 +116,7 @@ Drawn in, it stays so at least `holdSecs` (0.5s), and longer whilst something st
 ![which clip a phaser draws in to, by the skin's muzzleAvoid](combat/which-clip.svg)
 
 A skin's `muzzleAvoid` meta (`npc.muzzleAvoid`) is `flip`, the default, or `tuck`. A `tuck` skin plays its own clip
-in place of the flip (`Npc.setAvoidClip`): the draw-in for a wall or someone close, else the tuck. A swap eases from the
+in place of the flip (`Npc.setAvoidClip`): the draw-in for a wall, a turn or someone close, else the tuck. A swap eases from the
 arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 
 - **flip**, `phaser_aim_avoid_out`: the gun up by the shoulder, its muzzle skywards. Any skin's lowered gun held out of the
@@ -125,13 +125,13 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   - Its forearm leans 15° out from the original flip's, `phaser_aim_avoid` (`outLean` in `gen-clip-keys phaser_aim`).
     The gun turns 13° at the grip (`gunWrist`, `outWristRad`), its barrel upright from behind.
   - The original's tight fold puts the gun into the upper arm, but it is 7cm narrower. So whilst the flip shows with
-    under `outRoomM` (0.15m) of navmesh to their right, it plays instead. `wallAtGunSide` probes once a poll, and only
+    under `outRoomM` (0.15m) of navmesh to their right, or turning far, it plays instead, and is kept until the gun comes out. `wallAtGunSide` probes once a poll, and only
     once they move or turn (`recastMoved`). `setAvoidClip` swaps it in under the same key, giving them their own
     clips when first needed. It still pierces a wall about 4cm, side-on at the navmesh's edge.
 - **tuck**, `phaser_aim_tuck`: by an obstacle or shield, a target unseen or an aim too steep, stood or half crouched. Tight at the waist, its
   muzzle still ahead. Stood still, the hips and legs turn with the shoulders (`bladeConfig`). The left hand takes the
   gun too whilst free of psi, a reach or a gesture (`tuckGrip`).
-- **draw-in**, `phaser_aim_draw_in`: a `tuck` skin's, for someone close or a wall or door (`arm.drawsIn`), in any
+- **draw-in**, `phaser_aim_draw_in`: a `tuck` skin's, for someone close, a wall or door, or a turn (`arm.drawsIn`), in any
   crouch. It draws in only as far as the nearest body or wall ahead needs, at most to the hip: the upper arm back 45°,
   the torso turned 20°.
   - It still aims and fires: it is not drawn in (`arm.hip`, so `isDrawnIn` is false).
@@ -213,7 +213,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 - A body is tested along its path, from where it is to where it will be once the arm could be in: the poll's interval
   plus `drawInSecs` on, at its velocity relative to theirs (`leadSecs`), every `pathStepM` (0.1m), at most `pathSteps`
   (8). Else a runner is past both ends before it draws in.
-- Turning to face their aim or look, the gun is tested at up to `turnSteps` (4) bearings `turnStepRad` (0.25) apart
+- Turning to face their aim, look or way, the gun is tested at up to `turnSteps` (4) bearings `turnStepRad` (0.25) apart
   on the way too (`turnBearings`), so a fast turn draws in before it sweeps into someone. What it meets there it
   meets now, so it swaps at the quick pace, as does a swap of the clip under the avoid key (`setAvoidClip`).
 - A raised phaser turns them at most `aimTurnRad` (5 rad/s), as a held gun swings no faster: a half turn takes 0.6s.
@@ -231,9 +231,17 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   them along the gun, and to its outer edge at `reach`. The other two pass either side of a thin wall by a door.
   Stood, the gun is right of their middle, so a jamb meets it before it meets the first ray. Cast from their middle
   instead, the others cut inside a jamb the gun met.
-- Turning, the gun's side is cast at the bearing they turn to as well (`turnBearings`): the worker answers after the
-  turn has begun, so a fast turn would otherwise sweep the gun into a wall first.
-- Both rays end `leadSecs` of their velocity on, so the arm is in before a strafe takes the gun into a wall.
+- **Turning** (`gun-turn.ts`), walking or stood, goes by `npc.drawsInOnTurn`, `true` by default. The player goes by
+  `w.player.drawsInOnTurn` instead, `false` by default. Either way they turn slower as it draws in (`drawTurnRad`, 2 rad/s).
+  - `true`: with over `turnInRad` (0.45, about 25°) left to turn, it is drawn in at once, and no bearing is tested. A
+    `tuck` skin goes to the hip, still able to fire, unless a cast or poll finds something too close for that. Any
+    other flips. It comes out as the turn ends, not held for `holdSecs`.
+  - `false`: only a wall or someone on the way round draws it in. The gun's side is cast at each bearing it sweeps
+    through (`turnBearings`), so a wall beside a door counts, though the way they end up facing is clear.
+  - A turn begun casts at once, not `sampleSecs` after the last (`hasTurnBegun`).
+  - A wall met stays met till the turn ends (`keptWallRoom`). The bearings shift as they turn, so a corner would slip in
+    and out between them, and the gun with it.
+- The rays end `leadSecs` of their velocity on, so the arm is in before a strafe takes the gun into a wall.
 - A closing door draws in any raised arm across it at once (`doorClosing`), whilst still half open. It is judged as the
   reach's cast is, by the lines to `armEnds`, so a door that will be out of reach once shut never draws it in.
 - Paused, a cast's answer is applied as it lands (`sync`), as no tick will. So an arm raised before the first unpause
@@ -556,7 +564,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   | Cast | Rays | When |
   | --- | --- | --- |
   | Reach, for walls (`armEnds`) | 3 stood, 1 sat or lain | each batch |
-  | … the gun's side at the bearing a turn heads to | +1 | whilst turning |
+  | … the gun's side at each bearing a turn sweeps through | up to +4 | whilst turning, not drawn in for it |
   | Sight of whom it is locked on | 1 | whilst locked on |
   | Aim's targeting cast (`endsAlong`, its own request) | 1 | the muzzle moved 1mm or the aim turned |
   | Shotgun spread (`fireSpread`) | 5, plus a bounce off a reflecting shield each bar the middle | as it fires |

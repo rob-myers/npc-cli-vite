@@ -58,8 +58,8 @@ export type ArmEntry = {
   /** The part held is past `pitchMaxRad`, so the arm is drawn in */
   steep: boolean;
   beam: Beam;
-  /** Where they stood, faced, and their target stood, when last cast — `null` is to cast again */
-  cast: null | { x: number; z: number; ry: number; tx: number; tz: number; target: null | string };
+  /** Where they stood, faced, were turning to, and their target stood, when last cast — `null` is to cast again */
+  cast: null | { x: number; z: number; ry: number; turnTo: number; tx: number; tz: number; target: null | string };
   casting: boolean;
   /** World seconds of the last cast */
   castSecs: number;
@@ -99,12 +99,16 @@ export type ArmEntry = {
   muzzleRight: number;
   /** Someone within reach of the arm, as last polled — see `armMeetsNpc` */
   npcHit: boolean;
-  /** Their contact is due before the next poll, so the arm draws in quickly */
+  /** Their contact is due before the next poll, or they have far to turn, so the arm draws in quickly */
   npcSoon: boolean;
-  /** Last drawn in by someone close or a wall, so by the draw-in, only as far as the room needs */
+  /** Last drawn in by someone close, a wall or a turn, so by the draw-in, only as far as the room needs */
   drawsIn: boolean;
   /** Radians the gun last turned at the wrist — see `gunWrist` */
   wrist: number;
+  /** Drawn in for a turn, see `drawInToTurn` */
+  turnIn: boolean;
+  /** This tick's `turnBearings`, whilst raised and not drawn in for the turn */
+  turning: readonly number[];
   /** Where they stood and faced at the last gun-side probe, when, and whether a wall was close — see `wallAtGunSide` */
   sideProbe: { x: number; y: number; ry: number; secs: number; wall: boolean };
   /** Drawn in to the hip (`phaser_aim_draw_in`), from which it still aims and fires */
@@ -434,17 +438,24 @@ export const facingOf = (npc: Npc) => npc.anim.aimBearing() ?? npc.rotation.y;
 export const armBearingOf = (npc: Npc, arm: ArmEntry) =>
   arm.armAim?.at === arm.armAt ? npc.anim.bearingOf({ x: arm.armAt.x, y: arm.armAt.z }) : facingOf(npc);
 
-/** Stood and turning to face their aim or look, the bearings their arm sweeps through on the way: else none */
-export function turnBearings(npc: Npc, arm: ArmEntry) {
-  const { face, posture } = npc.anim;
-  // a held aim (`rate` 0) never turns them, whatever its bearing
-  if (posture !== "stand" || face.rate === 0 || (face.aim === null && face.turn === null)) return [];
-  const turn = deltaAngle(npc.rotation.y, face.target);
+/** The bearings their arm sweeps through as they turn, to their aim, look or way: none if they are not */
+export function turnBearings(npc: Npc, arm: ArmEntry): readonly number[] {
+  const turn = turnLeft(npc);
   const { turnStepRad, turnSteps } = wieldConfig;
   const steps = Math.min(turnSteps, Math.round(Math.abs(turn) / turnStepRad));
+  if (steps === 0) return noBearings;
   const from = armBearingOf(npc, arm);
   return Array.from({ length: steps }, (_, i) => from + (turn * (i + 1)) / steps);
 }
+
+/** Radians they have left to turn, stood. A held aim (`rate` 0) never turns them */
+export function turnLeft({ anim: { face, posture }, rotation }: Npc) {
+  if (posture !== "stand" || (face.turn === null && face.rate === 0)) return 0;
+  return deltaAngle(rotation.y, face.turn === null ? face.target : face.turn.start + face.turn.diff);
+}
+
+/** Not turning: one list, so none is made each tick */
+export const noBearings: readonly number[] = [];
 
 /**
  * Where one sat or lain points their arm: at `on`'s part or chest whilst in reach. Else ahead the way they aim, at the
@@ -668,6 +679,7 @@ export function lower(arm: ArmEntry) {
     steep: false,
     npcSoon: false,
     drawsIn: false,
+    turnIn: false,
     hip: false,
     hipHit: false,
   });

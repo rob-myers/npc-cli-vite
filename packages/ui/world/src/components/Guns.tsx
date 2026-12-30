@@ -53,6 +53,7 @@ import {
   meetObstacles,
   muzzle,
   muzzleAt,
+  noBearings,
   onLine,
   pitchedMuzzle,
   rayNearSeg,
@@ -64,7 +65,6 @@ import {
   type Tilt,
   tipOf,
   turnBearings,
-  wallAtGunSide,
   wieldConfig,
 } from "../service/gun-arm";
 import {
@@ -126,6 +126,7 @@ import {
   strike,
   strikeFiredOver,
 } from "./gun-shot";
+import { drawInToTurn, flipsNarrow, hasTurnBegun, keptWallRoom } from "./gun-turn";
 import type { Npc } from "./npc";
 import { clipKeyOf } from "./npc-animation";
 import { WorldContext } from "./world-context";
@@ -318,6 +319,8 @@ export default function Guns() {
             npcSoon: false,
             drawsIn: false,
             wrist: 0,
+            turnIn: false,
+            turning: noBearings,
             sideProbe: { x: NaN, y: NaN, ry: NaN, secs: -Infinity, wall: false },
             hip: false,
             hipHit: false,
@@ -1127,6 +1130,7 @@ export default function Guns() {
           armed === true && arm.target !== null && arm.target.npcKey !== null ? w.n[arm.target.npcKey] : undefined;
         /** A shot at no one, along their aim */
         const free = armed === true && isFreeShot(arm.target) ? arm.target : null;
+        arm.turning = armed && !arm.turnIn ? turnBearings(npc, arm) : noBearings;
         state.recast(npc, arm, target, secs);
         const { avoid, swingHit } = state.wieldBlock(npc, arm, target, secs);
         state.wieldStance(npc, arm, state.wieldPose(npc, arm, avoid, swingHit));
@@ -1250,6 +1254,7 @@ export default function Guns() {
           state.wieldPoll(npc, arm, secs);
           state.leadWall(npc, arm);
         } else arm.shielded = false;
+        arm.turnIn = armed === true && drawInToTurn(npc, arm, secs);
         const swingHit = meetObstacles(npc, arm);
         /** Locked on someone the last cast looked for and could not see: drawn in until it can */
         const blind =
@@ -1277,7 +1282,7 @@ export default function Guns() {
                     ? "a draw-in by hand"
                     : "too steep an aim";
           // someone close or a wall draws it in as far as the room needs, whatever else does: one clip serves
-          arm.drawsIn = arm.npcHit || arm.reach.wallHit;
+          arm.drawsIn = arm.npcHit || arm.reach.wallHit || arm.turnIn;
         }
         return { avoid: armed === true && arm.holdUntil > secs, swingHit };
       },
@@ -1348,7 +1353,7 @@ export default function Guns() {
         }
         const leadSecs = pollSecs + wieldConfig.drawInSecs;
         /** Its own bearing and, turning, those it sweeps through: what it meets there it meets now */
-        const ahead: Bearings = [undefined, ...turnBearings(npc, arm)];
+        const ahead: Bearings = [undefined, ...arm.turning];
         const met = state.armMeetsNpc(npc, arm, secs, leadSecs, others, ahead);
         arm.npcHit = met !== null;
         arm.npcSoon = met !== null && met <= pollSecs + wieldConfig.quickDrawInSecs;
@@ -1398,12 +1403,7 @@ export default function Guns() {
         // raised, a `tuck` skin draws it in for someone close or a wall, else tucks it. Lowered, it flips
         // a clip being let go of is kept: a swap would swing the arm on the way down
         if (armed === true || anim.upper.target === 1) {
-          /** Shown by a wall at the gun's side, the original flip: the out one reaches 7cm wider */
-          const byWall =
-            anim.upper.key === clips.avoid &&
-            anim.upper.target === 1 &&
-            wallAtGunSide(npc, arm, w.gameTime.now(), npc.key === w.player.key);
-          const flipClip = byWall ? "phaser_aim_avoid" : clips.avoid;
+          const flipClip = flipsNarrow(npc, arm, clips.avoid) ? "phaser_aim_avoid" : clips.avoid;
           // fully crouched, tucked it met their thighs: at the hip it clears them
           const flip =
             npc.muzzleAvoid === "flip" ||
@@ -1519,13 +1519,16 @@ export default function Guns() {
       },
 
       recast(npc, arm, target, secs) {
-        if (arm.armed === false || arm.casting === true || secs - arm.castSecs < wieldConfig.sampleSecs) return;
-        if (isCastCurrent(arm, npc, target) === true) return; // nothing has changed: neither they, their target, nor a door
+        if (arm.armed === false || arm.casting === true) return;
+        const begun = hasTurnBegun(arm);
+        if (begun === false && secs - arm.castSecs < wieldConfig.sampleSecs) return;
+        if (begun === false && isCastCurrent(arm, npc, target) === true) return; // nothing has changed: neither they, their target, nor a door
+        const kept = keptWallRoom(arm, begun);
         const { x, z } = npc.position;
         const ry = armBearingOf(npc, arm);
         const [tx, tz] = target === undefined ? [0, 0] : [target.position.x, target.position.z];
 
-        const cast = { x, z, ry, tx, tz, target: target?.key ?? null };
+        const cast = { x, z, ry, turnTo: arm.turning.at(-1) ?? ry, tx, tz, target: target?.key ?? null };
         arm.cast = cast;
         arm.castSecs = secs;
         arm.casting = true;
@@ -1537,9 +1540,8 @@ export default function Guns() {
         ];
         /** Its muzzle beyond a wall casts nothing: from their point instead */
         const [from, fromRoom] = muzzleRoom === undefined ? [npc.point, pointRoom] : [muzzle, muzzleRoom];
-        /** Turning, the gun's side at the bearing they turn to as well: the cast's answer comes after the turn has begun */
-        const turnTo = turnBearings(npc, arm).at(-1);
-        const ends = [...armEnds(npc, arm, ry), ...(turnTo === undefined ? [] : armEnds(npc, arm, turnTo).slice(-1))];
+        /** Turning, the gun's side at each bearing it sweeps through as well, e.g. past a wall by a door they turn into */
+        const ends = [...armEnds(npc, arm, ry), ...arm.turning.flatMap((at) => armEnds(npc, arm, at).slice(-1))];
         const part = target === undefined ? null : targetPoint(target, arm.target, tmpPart);
         // a seg not cast reads as blocked. A reach ending off the map meets the hull's walls first
         const casts = state.queueCasts([
@@ -1553,10 +1555,10 @@ export default function Guns() {
             /** Its hit's distance ahead along the gun's line, at the ray's bearing. Not cast (`undefined`), it is blocked */
             const along = (p: Geom.VectJson) => (p.x - x) * -Math.sin(at) + (p.y - z) * -Math.cos(at) - lean;
             const ahead = hit === null ? Infinity : hit === undefined ? 0 : along(hit);
-            return { hit: hit !== null, obstacles: results[i]?.obstacles ?? [], ahead };
+            return { obstacles: results[i]?.obstacles ?? [], ahead };
           });
-          const wallRoom = Math.min(...rays.map((r) => r.ahead));
-          return { obstacles: distinctObstacles(rays), wallHit: rays.some((r) => r.hit), wallRoom };
+          const wallRoom = Math.min(kept, ...rays.map((r) => r.ahead));
+          return { obstacles: distinctObstacles(rays), wallHit: wallRoom < Infinity, wallRoom };
         });
         const sight =
           target === undefined
