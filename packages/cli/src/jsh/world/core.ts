@@ -1372,7 +1372,10 @@ async function move_next(
 
     while ((next = pendingMoves.shift() ?? (await pendingRead)) !== api.eof && next) {
       const npc = getNpc();
-      if (npc === undefined) {
+      /** A step `wasd_delta --nav` blocked only turns them. Its point may be past the wall, so none walks to it */
+      const turnOnly = next.meta?.look === true;
+      // strafing, they keep their facing
+      if (npc === undefined || (turnOnly && npc.isStrafing())) {
         pendingRead = api.read();
         continue;
       }
@@ -1381,8 +1384,6 @@ async function move_next(
       heedWalls(w, npc, step);
 
       const unmark = marks.moves(npc.key, [step]);
-      /** A step `wasd_delta --nav` blocked turns them that way instead */
-      const turnOnly = next.meta?.look === true && npc.isStrafing() === false;
 
       await Promise.race([
         (turnOnly
