@@ -195,7 +195,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 - It polls every `sampleSecs` (0.1s) for the player and every `npcPollSecs` (0.3s) for anyone else, jittered.
 - What can meet someone is their gun at full aim (`gunLine`). Stood, it is a fixed segment in their aim's frame
   (`wieldConfig.gun`, measured off `phaser_aim`): from the elbow to the muzzle, beside their right shoulder. Crouched,
-  it is `crouchLean` further ahead (0.24m half, 0.04m full), as is the wall's `reach`. Sat or lain, it is a line
+  it is `crouchLean` further ahead (0.24m half, 0.04m full), and at a run `runLean` (0.24m), as is the wall's `reach`. Sat or lain, it is a line
   `reach` long from their right shoulder bone, the way the arm points (`armBearingOf`).
 - A gun reaching past the phaser's muzzle lengthens the gun line by as much (`gunExtraOf`, from `kindReach`: none for a
   pistol, 0.05 model units for an smg, 0.11 a lightning gun, 0.125 a shotgun, 0.185 a rifle). So it lengthens the gun

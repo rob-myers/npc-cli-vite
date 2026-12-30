@@ -255,7 +255,7 @@ export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = wieldConfig.gun, ry
   const [fx, fz] = [-Math.sin(ry), -Math.cos(ry)];
   if (npc.anim.posture === "stand") {
     const { ahead, from, right } = at;
-    const lean = wieldConfig.crouchLean[npc.anim.crouchLevel];
+    const lean = leanOf(npc);
     const [x, z] = [npc.position.x - fz * right + fx * lean, npc.position.z + fx * right + fz * lean];
     /** Pitched, the arm reaches less far across the ground */
     const cos = at === wieldConfig.hip ? 1 : Math.cos(arm.pitch ?? 0);
@@ -285,6 +285,10 @@ export function pitchedMuzzle(npc: Npc, arm: ArmEntry, out: THREE.Vector3) {
   const [sx, sz, x, z] = shoulderLine(npc, arm);
   return out.set(x, gunY(npc) + Math.hypot(x - sx, z - sz) * Math.tan(arm.pitch ?? 0), z);
 }
+
+/** Metres further ahead their gun is than stood still, as they lean crouched or running */
+export const leanOf = ({ anim }: Npc) =>
+  anim.crouchLevel === 0 && anim.running ? wieldConfig.runLean : wieldConfig.crouchLean[anim.crouchLevel];
 
 /** Metres their gun reaches past the phaser's muzzle */
 export const gunExtraOf = (arm: ArmEntry) => kindReach(arm.look.kind) * npcScale;
@@ -399,7 +403,7 @@ export function armEnds(
   const [fx, fz] = [-Math.sin(at), -Math.cos(at)];
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
   const { armWidth, leadSecs, reach } = wieldConfig;
-  const far = reach + wieldConfig.crouchLean[npc.anim.crouchLevel] + gunExtraOf(arm);
+  const far = reach + leanOf(npc) + gunExtraOf(arm);
   const [x, z] = [npc.position.x + vx * leadSecs + fx * far, npc.position.z + vz * leadSecs + fz * far];
   const from = npc.point;
   if (npc.anim.posture !== "stand") return [{ from, to: { x, y: z }, at }];
@@ -557,6 +561,8 @@ export const wieldConfig = {
   gun: { from: 0.32, ahead: 0.75, right: 0.19 },
   /** Metres further ahead their gun is, by crouch level. A half crouch leans them forward */
   crouchLean: [0, 0.24, 0.04],
+  /** As `crouchLean`, at a run: their shoulder is 0.18 to 0.27 ahead over a stride */
+  runLean: 0.24,
   /** Metres ahead their muzzle reaches stood, drawn in by `0` to `1` (`phaser_aim_draw_in`), evenly spaced */
   drawAhead: [0.78, 0.7, 0.51, 0.38, 0.17],
   /** As `gun`, drawn in to the hip (`phaser_aim_draw_in`) */

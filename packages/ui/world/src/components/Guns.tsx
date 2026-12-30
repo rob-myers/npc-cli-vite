@@ -47,6 +47,7 @@ import {
   holdLineOf,
   isCastCurrent,
   isGunPose,
+  leanOf,
   leaving,
   lockPoint,
   lower,
@@ -1080,13 +1081,10 @@ export default function Guns() {
         if (arm?.armed !== true || arm.cast === null) return null;
         const { wallRoom, obstacles } = arm.reach;
         const near = room + wallOutset;
-        const { gunBelowHead, gunDrop, gunClear, crouchLean } = wieldConfig;
+        const { gunBelowHead, gunDrop, gunClear } = wieldConfig;
         /** A half-crouched gun's underside, which low cover stays under */
         const underside = w.npc.headYByPose.crouch_half * npc.heightScale - gunBelowHead - gunDrop;
-        return (
-          wallRoom + crouchLean[npc.anim.crouchLevel] < near ||
-          obstacles.some((o) => o.dist < near && o.top + gunClear > underside)
-        );
+        return wallRoom + leanOf(npc) < near || obstacles.some((o) => o.dist < near && o.top + gunClear > underside);
       },
       wield(npc, arm, delta) {
         const secs = w.gameTime.now();
@@ -1549,7 +1547,7 @@ export default function Guns() {
           ...(part === null ? [] : [{ src: from, dst: { x: part.x, y: part.z }, grKey: fromRoom }]),
         ]);
         const arms = casts.then((results): ArmReach => {
-          const lean = wieldConfig.crouchLean[npc.anim.crouchLevel];
+          const lean = leanOf(npc);
           const rays = ends.map(({ at }, i) => {
             const hit = results[i]?.hit;
             /** Its hit's distance ahead along the gun's line, at the ray's bearing. Not cast (`undefined`), it is blocked */
