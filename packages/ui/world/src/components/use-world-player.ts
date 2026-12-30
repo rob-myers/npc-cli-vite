@@ -432,19 +432,20 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       },
       qKey(down) {
         if (down) {
-          // a long press toggles the far look
+          // a long press begins a far look, or casts it afresh
           window.clearTimeout(state.qTimer);
           state.qTimer = window.setTimeout(() => {
             state.qTimer = 0;
-            if (w.disabled === false) state.setFarLook(state.look.far === null);
+            if (w.disabled === false) state.setFarLook(true);
           }, longPressMs);
           return;
         }
         if (state.qTimer === 0) return; // was long
-        // a tap toggles psi
         window.clearTimeout(state.qTimer);
         state.qTimer = 0;
-        state.togglePsi();
+        // a tap ends a far look, leaving psi as it is. Else it toggles psi
+        if (state.look.far !== null) state.setFarLook(false);
+        else state.togglePsi();
       },
       pullTrigger() {
         state.act({ type: "fire" });
@@ -529,10 +530,10 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           }
           return void w.r3f?.invalidate();
         }
-        if (was) return;
+        const bearing = state.farBearing(state.farFacing(npc));
+        if (was) return void state.castFarLook(bearing); // afresh, from where they stand
         // its reach as it is until the cast lands
         const reach = state.lookReach() ?? w.view.playerFrontier.reach ?? 0;
-        const bearing = state.farBearing(state.farFacing(npc));
         const { x, z } = npc.position;
         state.look.far = {
           reach,
@@ -878,9 +879,9 @@ export type State = {
   eTimer: number;
   /** `e` toggles the gun. Over a held aim, a long press lets go of it instead, levelling the gun */
   eKey(down: boolean): void;
-  /** Pending whilst `q` is down but not yet long: let go before it, psi toggles */
+  /** Pending whilst `q` is down but not yet long: let go before it, that was a tap */
   qTimer: number;
-  /** A long press of `q` toggles the far look. A tap toggles psi */
+  /** A long press of `q` begins a far look, or casts it afresh. A tap ends it, else toggles psi */
   qKey(down: boolean): void;
   /**
    * `c` held down from crouched or crawling. Crouched, let go untoggled they stand, and a long press crawls.
