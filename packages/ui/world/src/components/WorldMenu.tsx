@@ -341,6 +341,8 @@ export function WorldMenu() {
         return w.debug?.falls?.shown ?? false;
       case "doable polys":
         return w.debug?.doablePolys?.shown ?? false;
+      case "solid grid":
+        return w.debug?.solidGrid?.shown ?? false;
       case "suppress lazy":
         return w.npc?.lazyClipsSuppressed ?? false;
       case "context menu":
@@ -498,6 +500,10 @@ export function WorldMenu() {
         break;
       case "doable polys":
         w.debug?.doablePolys?.toggle();
+        state.update();
+        break;
+      case "solid grid":
+        w.debug?.solidGrid?.toggle();
         state.update();
         break;
       case "rays": {
@@ -1828,6 +1834,7 @@ const debugGroups = {
     "rays",
     "room outlines",
     "doable polys",
+    "solid grid",
   ].map((value) => ({
     key: value,
     value,

@@ -25,6 +25,8 @@ import { type LevelSave, levelStore } from "../service/level-store";
 import { probeWebRtcWhenIdle } from "../service/net-signaling";
 import { rayPolyline, raysDebug, type ShownRay } from "../service/rays-overlay";
 import { alwaysShownSlot, neverShownSlot, slotOf } from "../service/room-slots";
+import { SegGrid } from "../service/seg-grid";
+import { sightOccluders } from "../service/spot-sight";
 import * as persisted from "../service/storage";
 import { besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
@@ -83,6 +85,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       npcAllAccess: new Set(),
       npcToDoors: {},
       pendingUnreachable: {},
+      solidGrid: new SegGrid(1),
       roomWalkers: new Map(),
 
       abortPausedMove(npcKey) {
@@ -213,6 +216,15 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       countPendingMoves(npc, by) {
         state.pendingMoves.set(npc, (state.pendingMoves.get(npc) ?? 0) + by);
+      },
+      createSolidGrid() {
+        state.solidGrid = SegGrid.of(1, sightOccluders(w.gms));
+        for (const { matrix, windows } of w.gms) {
+          for (const { seg } of windows) {
+            const [a, b] = seg.map((p) => matrix.transformPoint({ x: p.x, y: p.y }));
+            state.solidGrid.add([a, b], "window", -1);
+          }
+        }
       },
       dispatchToKeyedListeners(e) {
         for (const listener of state.keyedListener.values()) {
@@ -777,6 +789,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             state.syncFadeRooms(); // the rooms in view are the player's
             break;
           case "nav-updated":
+            state.createSolidGrid();
             // npcs outlived the swap, so any agent holds refs into the mesh that went. NOT keyed on
             // the crowd: one doing something (e.g. abed) has no agent, and still needs re-seating
             if (w.npc !== undefined && Object.keys(w.n).length > 0) {
@@ -2151,6 +2164,10 @@ export type State = {
     act: () => void,
     side?: "left" | "right",
   ): Promise<void>;
+  /** Whatever is solid and at least 0.6m tall, in world coords: `sightOccluders` and windows */
+  solidGrid: SegGrid;
+  /** Makes `solidGrid`, as the navmesh is: on a map's load or edit */
+  createSolidGrid(): void;
   /** Those who last reached with their right, so with neither hand busy they take turns */
   reachedRight: Set<string>;
   /** Grants `psi`, or makes them an item out of nothing — `false` if they have no room */

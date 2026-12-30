@@ -19,6 +19,7 @@ import { DoablePolys } from "./DoablePolys";
 import { Falls } from "./Falls";
 import { Navpaths } from "./Navpaths";
 import { boxAheadOutline } from "./npc-geometry";
+import { SolidGridDebug } from "./SolidGridDebug";
 import { SpotOverlay } from "./SpotOverlay";
 import { WorldContext } from "./world-context";
 
@@ -57,6 +58,7 @@ export function Debug() {
       navpaths: null,
       falls: null,
       doablePolys: null,
+      solidGrid: null,
       raysShown: getWorldStore(w.key).read().raysShown ?? false,
       doorNormalsShown: false,
       gridShown: getWorldStore(w.key).read().gridShown,
@@ -489,6 +491,8 @@ export function Debug() {
 
       <DoablePolys />
 
+      <SolidGridDebug />
+
       {state.navMeshShown && state.navMeshHelper && <primitive object={state.navMeshHelper.object} />}
 
       {state.decorShown && <DecorInspector />}
@@ -615,6 +619,8 @@ export type State = {
   falls: null | import("./Falls").State;
   /** The "doable polys" overlay, once mounted */
   doablePolys: null | import("./DoablePolys").State;
+  /** The "solid grid" overlay, once mounted */
+  solidGrid: null | import("./SolidGridDebug").State;
   /** The rays overlay: each raycast drawn a moment — see `w.e.showRays` */
   raysShown: boolean;
   doorNormalsShown: boolean;

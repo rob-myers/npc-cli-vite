@@ -113,8 +113,8 @@ export const npcConfig = {
     walkSquare: 0.7,
     /** Within this of a wall square ahead they walk. Further, up to `armInNear.run`, a straight run slows instead */
     walkNear: 1,
-    /** A strafing run's guard: metres its fists reach ahead */
-    strafeGuard: { reach: 0.6 },
+    /** A strafing run's guard: metres its fists reach ahead, and how high their underside is */
+    strafeGuard: { reach: 0.6, bottom: 0.75 },
     /** Strafing, `walkNear` by way, blended. `strafeGuard` reaches past the navmesh's edge */
     strafeWalkNear: { run_ahead: 1, run_strafe_right: 0.4, run_backwards: 0, run_strafe_left: 0.4 },
     /** Rays this far either side of a square hit, both clear, make it a post, e.g. a thin wall between doors: they keep running */

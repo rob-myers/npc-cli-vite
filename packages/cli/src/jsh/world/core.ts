@@ -1420,13 +1420,13 @@ function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli
     npc.anim.setNearWall(false);
     return next;
   }
-  const { nodeRef } = npc; // a const stays narrowed inside `beside`
+  const { nodeRef, point } = npc; // a const stays narrowed inside `beside`
   const { armInNear, armInLean, armInSide, walkSquare } = npcConfig.dist;
   const near = armInNear[npc.anim.hurry === true ? "run" : "walk"];
   const to = w.helper.parseGroundPoint(next);
   const go = { x: to.x - npc.position.x, y: to.y - npc.position.z };
-  const ry = npc.rotation.y;
-  const face = { x: -Math.sin(ry), y: -Math.cos(ry) };
+  const step = Math.hypot(go.x, go.y);
+  const face = { x: -Math.sin(npc.rotation.y), y: -Math.cos(npc.rotation.y) };
   const strafing = npc.isStrafing();
   /** Their guard reaches past the navmesh's edge: at a walk they are upright */
   const guarded = strafing && npc.anim.hurry && !npc.anim.crouched;
@@ -1440,24 +1440,39 @@ function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli
     npc.anim.setNearWall(false);
     return next;
   }
-  const [along, heading] = strafing ? [face, go] : [go, { x: go.x - armInLean * go.y, y: go.y + armInLean * go.x }];
-  const { room, square, dir } = npc.roomAhead(npc.point, nodeRef, near, along, heading);
+  const along = strafing ? face : go;
+  /** The gun's side: a wall alongside, or one the arm turns towards */
+  const right = { x: -along.y, y: along.x };
+  const heading = strafing ? go : { x: go.x + armInLean * right.x, y: go.y + armInLean * right.y };
+  const { room, square, dir } = npc.roomAhead(point, nodeRef, near, along, heading);
   /** Metres their step goes `along` */
-  const onward = strafing ? go.x * face.x + go.y * face.y : Math.hypot(go.x, go.y);
+  const onward = strafing ? go.x * face.x + go.y * face.y : step;
   /** Their step goes on past the wall, e.g. through a door just off their way */
   const past = onward > room + wasdConfig.minMove;
-  /** Strafing, they run on by a wall they slip past */
-  const runsOn = strafing && past && room > wasdConfig.slipRoom;
+  /** Mostly alongside what is near, their fists clear it */
+  const over = () => guarded && room < npc.anim.strafe.walkNear && onward <= step / 2 && guardClears(w, npc, dir);
+  /** Strafing, they run on by a wall they slip past or reach over */
+  const runsOn = () => strafing && ((past && room > wasdConfig.slipRoom) || over());
   /** Square on, and not a post, e.g. a thin wall between doors */
-  const ahead = square >= walkSquare && !runsOn && npc.clearBeside(npc.point, nodeRef, dir, room) === false;
-  /** The gun's side, right of the way they face: a wall alongside, or one the arm turns towards */
-  const right = strafing ? { x: -along.y, y: along.x } : { x: -go.y, y: go.x };
+  const ahead = square >= walkSquare && !runsOn() && npc.clearBeside(point, nodeRef, dir, room) === false;
   /** A wall by the gun: right of the way they go, else as they face now whilst it is in, e.g. mid-turn */
   const beside = () =>
-    npc.roomAhead(npc.point, nodeRef, armInSide, right, right).room < armInSide ||
+    npc.roomAhead(point, nodeRef, armInSide, right, right).room < armInSide ||
     (npc.anim.wall.armIn !== null && npc.anim.isWallByArm());
   npc.anim.setNearWall(room < near ? (ahead ? "ahead" : "beside") : beside() ? "beside" : false, room, !past);
   return next;
+}
+
+/** Whether a strafing run's fists clear whatever is in their reach along unit `dir` */
+function guardClears(w: JshCli.WorldState, npc: JshCli.Npc, dir: Geom.VectJson) {
+  const { bottom, reach } = npcConfig.dist.strafeGuard;
+  const { x, y } = npc.point;
+  let clear = true;
+  w.e.solidGrid.forEachOn({ x, y }, { x: x + dir.x * reach, y: y + dir.y * reach }, ({ top = Infinity }) => {
+    clear = top <= bottom * npc.heightScale;
+    return clear === false;
+  });
+  return clear;
 }
 
 /**
