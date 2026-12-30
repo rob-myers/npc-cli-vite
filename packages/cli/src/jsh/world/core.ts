@@ -1434,8 +1434,10 @@ function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli
   const onward = npc.isStrafing() ? go.x * along.x + go.y * along.y : Math.hypot(go.x, go.y);
   /** Their step goes on past the wall, e.g. through a door just off their way */
   const past = onward > room + wasdConfig.minMove;
+  /** Strafing, they run on by a wall they slip past */
+  const runsOn = npc.isStrafing() && past && room > wasdConfig.slipRoom;
   /** Square on, and not a post, e.g. a thin wall between doors */
-  const ahead = square >= walkSquare && npc.clearBeside(npc.point, nodeRef, dir, room) === false;
+  const ahead = square >= walkSquare && !runsOn && npc.clearBeside(npc.point, nodeRef, dir, room) === false;
   /** The gun's side, right of the way they face: a wall alongside, or one the arm turns towards */
   const right = npc.isStrafing() === true ? { x: -along.y, y: along.x } : { x: -go.y, y: go.x };
   /** A wall by the gun: right of the way they go, else as they face now whilst it is in, e.g. mid-turn */
@@ -2899,6 +2901,8 @@ const wasdConfig = {
   stepSecs: 0.4,
   /** Metres: a clamped step shorter than this is the mesh's edge, and nothing is emitted */
   minMove: 0.05,
+  /** Metres from a wall within which a strafing run slows, even slipping past it: its guard would reach the wall */
+  slipRoom: 0.25,
   /** Metres ahead a `--look` point sits: far enough that its bearing holds whilst they shuffle round */
   lookDist: 1,
 } as const;
