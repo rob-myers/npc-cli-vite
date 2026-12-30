@@ -385,7 +385,7 @@ export function distinctObstacles(rays: { obstacles: JshCli.RaycastResult["obsta
 
 /**
  * Lines to where their arm ends at arm's length at bearing `at`, on the ground, led by their velocity: from their middle,
- * and stood, along the gun's side from beside them. A line from their middle would cut inside a door's jamb
+ * and stood, from beside them along the gun, then to its outer side. The others pass either side of a thin wall by a door
  */
 export function armEnds(
   npc: Npc,
@@ -399,10 +399,11 @@ export function armEnds(
   const [x, z] = [npc.position.x + vx * leadSecs + fx * far, npc.position.z + vz * leadSecs + fz * far];
   const from = npc.point;
   if (npc.anim.posture !== "stand") return [{ from, to: { x, y: z }, at }];
-  const [side, right] = [wieldConfig.gun.right, wieldConfig.gun.right + armWidth];
+  const side = wieldConfig.gun.right;
+  const beside = { x: from.x - fz * side, y: from.y + fx * side };
   return [
     { from, to: { x, y: z }, at },
-    { from: { x: from.x - fz * side, y: from.y + fx * side }, to: { x: x - fz * right, y: z + fx * right }, at },
+    ...[side, side + armWidth].map((right) => ({ from: beside, to: { x: x - fz * right, y: z + fx * right }, at })),
   ];
 }
 

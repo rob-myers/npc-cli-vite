@@ -227,9 +227,10 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 
 #### Walls and obstacles
 
-- A wall, door or shield is looked for along two rays (`armEnds`): from their middle ahead, and stood, from beside
-  them along the gun's side to its outer edge at `reach`. Stood, the gun is right of their middle, so a jamb meets it
-  before it meets the first ray. Cast from their middle instead, the second cut inside a jamb the gun met.
+- A wall, door or shield is looked for along three rays (`armEnds`): from their middle ahead, and stood, from beside
+  them along the gun, and to its outer edge at `reach`. The other two pass either side of a thin wall by a door.
+  Stood, the gun is right of their middle, so a jamb meets it before it meets the first ray. Cast from their middle
+  instead, the others cut inside a jamb the gun met.
 - Turning, the gun's side is cast at the bearing they turn to as well (`turnBearings`): the worker answers after the
   turn has begun, so a fast turn would otherwise sweep the gun into a wall first.
 - Both rays end `leadSecs` of their velocity on, so the arm is in before a strafe takes the gun into a wall.
@@ -554,7 +555,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
 
   | Cast | Rays | When |
   | --- | --- | --- |
-  | Reach, for walls (`armEnds`) | 2 stood, 1 sat or lain | each batch |
+  | Reach, for walls (`armEnds`) | 3 stood, 1 sat or lain | each batch |
   | … the gun's side at the bearing a turn heads to | +1 | whilst turning |
   | Sight of whom it is locked on | 1 | whilst locked on |
   | Aim's targeting cast (`endsAlong`, its own request) | 1 | the muzzle moved 1mm or the aim turned |
