@@ -12,6 +12,7 @@ import {
   mix,
   normalize,
   normalLocal,
+  output,
   positionLocal,
   smoothstep,
   uniform,
@@ -23,7 +24,8 @@ import * as THREE from "three/webgpu";
 import { keepInDarkOf } from "../components/fade-rooms";
 import { type GunUniforms, type GunView, seenBy } from "./gun.shader";
 import { type GunPart, gunBoxes, gunColors, gunKinds, gunParts, maxGunBoxes } from "./gun-model";
-import { bayer4, varyingAs } from "./tsl";
+import { OBJECT_PICK_KEY_TO_RED } from "./pick";
+import { bayer4, selectAs, varyingAs } from "./tsl";
 
 export const MAX_GUNS = 256;
 
@@ -36,7 +38,7 @@ export function createGunResources() {
   const quatData = new Float32Array(MAX_GUNS * 4);
   /** Its room slot, whether lit, its kind's index in `gunKinds`, and `1` if scoped */
   const roomData = new Float32Array(MAX_GUNS * 4);
-  /** Its beam's colour */
+  /** Its beam's colour. Then, lying about, its decor's instance id plus one, by which it is picked */
   const tintData = new Float32Array(MAX_GUNS * 4);
   const attrs = [gunData, quatData, roomData, tintData].map((data) =>
     new THREE.InstancedBufferAttribute(data, 4).setUsage(THREE.DynamicDrawUsage),
@@ -176,8 +178,9 @@ export function gunNodes({ paleLift }: GunResources, { gain }: GunUniforms, view
 
   /** Lit from above, so its faces tell apart */
   const lit = turned(normalLocal as THREE.Node<"vec3">).dot(normalize(vec3(0.3, 1, 0.2)));
-  const vMisc = varyingAs<"vec4">(vec4(seenBy(view)(rooms.x, rooms.y), lit.mul(0.3).add(0.7), 0, 0), "vGunMisc");
+  const vMisc = varyingAs<"vec4">(vec4(seenBy(view)(rooms.x, rooms.y), lit.mul(0.3).add(0.7), tint.w, 0), "vGunMisc");
   const [vSeen, vShade] = [vMisc.x, vMisc.y];
+  const pickId = vMisc.z.round();
   /** Where on its cube, and the axis its face is across: its edges are where either other one reaches `0` or `1` */
   const vUnit = varyingAs<"vec3">(positionLocal as THREE.Node<"vec3">, "vGunUnit");
   const vAcross = varyingAs<"vec3">(normalLocal.abs() as THREE.Node<"vec3">, "vGunAcross");
@@ -186,7 +189,9 @@ export function gunNodes({ paleLift }: GunResources, { gain }: GunUniforms, view
     const isPick = view.objectPick.notEqual(0);
     const a = isPick.select(0, vSeen.mul(view.foldNode));
     /** Kept as its room fades in `sense`, as their body is, though darkened by `a` */
-    const kept = isPick.select(0, vSeen.max(keepInDarkOf(view.fadeRoomsFx)).mul(view.foldNode));
+    const drawn = vSeen.max(keepInDarkOf(view.fadeRoomsFx)).mul(view.foldNode);
+    /** Only one lying about is picked, and not whilst its room is hidden */
+    const kept = isPick.select(pickId.greaterThan(0).and(drawn.greaterThan(0.5)).select(1, 0), drawn);
     // dithered away as its room fades, as their body is: a whole gun's branch, so shown it costs nothing
     If(kept.lessThan(1), () => {
       Discard(kept.oneMinus().greaterThan(bayer4()));
@@ -201,7 +206,14 @@ export function gunNodes({ paleLift }: GunResources, { gain }: GunUniforms, view
     return vec4(shaded.mul(a), 1);
   })();
 
-  return { vertexNode, colorNode };
+  const id = pickId.sub(1);
+  const outputNode = selectAs<"vec4">(
+    view.objectPick.notEqual(0),
+    vec4(OBJECT_PICK_KEY_TO_RED.runtimeDecor / 255, id.div(256).floor().div(255), id.mod(256).div(255), 1),
+    output,
+  );
+
+  return { vertexNode, colorNode, outputNode };
 }
 
 export const gunShaderConfig = {

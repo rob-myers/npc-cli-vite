@@ -220,7 +220,7 @@ A skin's `maxWeapons` meta says how many guns its wearer carries (`npc.maxWeapon
 A gun put down, on the floor or a table, is drawn by the gun mesh, not its decor quad (`w.guns.lying`, `lyingGun` in `Guns.tsx`).
 
 - It lies on its side, its barrel along `meta.lie`: put down, the way they face; let go of by the dead, along their forearm. Without one, at an angle seeded by its decor key.
-- Its quad stays, to be taken and saved, but is a ghost: drawn only by the pick pass (`isPoint` 2 in `Decor`).
+- Its quad stays, to be taken and saved, but its instance has no size (`Decor`). The gun mesh is picked instead, by the quad's instance id (`gunNodes`), so only a click on the gun itself takes it. The picked point is its middle.
 - On the floor (below `floorItemAbove`) it has one cuboid fitted to it as it lies, stepped over as any item (`w.decor.addItemBody`). Its `inventoryConfig.height` is its thickness on its side.
 - Put down on the floor, it appears `reachAside` to the right of the spot they turned to, by the hand it came from (`byRightHand`), unless that is in a doorway.
 - Let go of in a doorway, by the dead or swapped at their feet, it lands on the nearest floor out of it (`getSpotNear`).

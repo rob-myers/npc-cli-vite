@@ -397,6 +397,13 @@ export function WorldView(props: React.PropsWithChildren) {
             mesh = getTempInstanceMesh(w.ceil.inst as THREE.InstancedMesh, picked.instanceId);
             break;
           case "decor":
+            // `Guns` draws one lying about, so it lands on its middle
+            if (w.guns?.lying.has(picked.decorKey) === true) {
+              const { bounds, meta } = w.decor.byKey[picked.decorKey];
+              const point = new THREE.Vector3(bounds.center.x, meta.y ?? 0, bounds.center.y);
+              const distance = point.distanceTo(state.raycaster.ray.origin);
+              return { distance, point, object: w.guns.gun.mesh, normal: up };
+            }
             mesh = getTempInstanceMesh(
               w.decor.batchOf(picked.runtime === true, picked.shape === true).inst,
               picked.instanceId,

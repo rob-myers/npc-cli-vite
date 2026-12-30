@@ -756,10 +756,10 @@ export default function Guns() {
         }
 
         // those lying about, as their transforms were worked out once
-        for (const l of state.lying.values()) {
+        for (const [key, l] of state.lying) {
           if (guns === MAX_GUNS) break;
           const { gun } = state;
-          put(gun.tintData, guns, ...l.rgb, 0);
+          put(gun.tintData, guns, ...l.rgb, (w.decor.runtime.decorKeyToId[key] ?? -1) + 1);
           put(gun.roomData, guns, l.slot, 0, l.kindIndex, l.scope ? 1 : 0);
           put(gun.gunData, guns, ...l.at, npcScale);
           put(gun.quatData, guns++, ...l.quat); // `w` not above nought: lowered, see `gunNodes`
