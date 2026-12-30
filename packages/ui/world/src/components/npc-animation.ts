@@ -143,6 +143,8 @@ export class NpcAnimation {
   wall = {
     near: false as false | "ahead" | "beside",
     room: Infinity,
+    /** Whether it stops them, rather than their step slipping past, e.g. through a door beside it */
+    stops: false,
     armIn: null as null | AnimationClipKey,
     armInUntil: 0,
   };
@@ -1318,12 +1320,13 @@ export class NpcAnimation {
   }
 
   /**
-   * A wall close ahead, from `move` on each held step of `wasd_delta --nav`. Stood with a gun in hand, it draws their right arm
-   * in as `phaser_aim_avoid` whilst free, e.g. not raised nor reaching. `room` is how far off the wall is
+   * A wall close ahead, `room` metres off, from `move` on each held step of `wasd_delta --nav`: whether it `stops` them.
+   * Stood with a gun in hand, it draws their right arm in as `phaser_aim_avoid` whilst free, e.g. not raised nor reaching
    */
-  setNearWall(next: false | "ahead" | "beside", room = Infinity) {
+  setNearWall(next: false | "ahead" | "beside", room = Infinity, stops = false) {
     this.wall.near = next;
     this.wall.room = room;
+    this.wall.stops = stops;
     this.syncMaxSpeed();
     const now = this.w.gameTime.now();
     if (next !== false) this.wall.armInUntil = now + npcConfig.time.armInHold;

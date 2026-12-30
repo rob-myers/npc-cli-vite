@@ -1969,6 +1969,15 @@ export const uprightConfig = {
   wallRoom: 0.45,
 };
 
+/** A walk drawn in by a wall square ahead (`tickWall`), else it puts their head and hands through */
+export const wallLeanConfig = {
+  /** Metres of navmesh ahead under which they draw in */
+  room: 0.5,
+  fadeSecs: 0.3,
+  /** Radians turned back from the rest pose, to reach 0.245m: the wall is 0.25m past the navmesh */
+  back: { torso: (3 * Math.PI) / 180, arms: (7 * Math.PI) / 180 },
+};
+
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */
 export const dragConfig = { stride: 0.25, speed: 0.25 } as const;
 

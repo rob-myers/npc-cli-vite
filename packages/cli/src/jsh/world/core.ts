@@ -1430,6 +1430,10 @@ function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli
       ? [{ x: -Math.sin(ry), y: -Math.cos(ry) }, go]
       : [go, { x: go.x - armInLean * go.y, y: go.y + armInLean * go.x }];
   const { room, square, dir } = npc.roomAhead(npc.point, nodeRef, near, along, heading);
+  /** Metres their step goes `along` */
+  const onward = npc.isStrafing() ? go.x * along.x + go.y * along.y : Math.hypot(go.x, go.y);
+  /** Their step goes on past the wall, e.g. through a door just off their way */
+  const past = onward > room + wasdConfig.minMove;
   /** Square on, and not a post, e.g. a thin wall between doors */
   const ahead = square >= walkSquare && npc.clearBeside(npc.point, nodeRef, dir, room) === false;
   /** The gun's side, right of the way they face: a wall alongside, or one the arm turns towards */
@@ -1438,7 +1442,7 @@ function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli
   const beside = () =>
     npc.roomAhead(npc.point, nodeRef, armInSide, right, right).room < armInSide ||
     (npc.anim.wall.armIn !== null && npc.anim.isWallByArm());
-  npc.anim.setNearWall(room < near ? (ahead ? "ahead" : "beside") : beside() ? "beside" : false, room);
+  npc.anim.setNearWall(room < near ? (ahead ? "ahead" : "beside") : beside() ? "beside" : false, room, !past);
 }
 
 /**

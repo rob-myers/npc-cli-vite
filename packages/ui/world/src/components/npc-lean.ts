@@ -6,7 +6,9 @@ import {
   poseConfig,
   squeezeConfig,
   uprightConfig,
+  wallLeanConfig,
 } from "../const.npc";
+import { uprightClip } from "../service/clips";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
 
@@ -19,6 +21,8 @@ export function newLean() {
     upright: { weight: 0, clip: null as null | THREE.AnimationClip },
     /** Leant from someone close beside them: `-1` for on their left, `1` their right */
     beside: 0,
+    /** Drawn in by a wall ahead: whether wanted, and how far */
+    wall: { on: false, weight: 0 },
     /** Whether a leaning skin keeps the lean its clip was keyed with, drawn up by none, e.g. attacking in a clip keyed for its body */
     keyed: false,
   };
@@ -34,7 +38,10 @@ export function tickLean(anim: NpcAnimation, delta: number) {
     hold(anim, anim.npc.clips.duck, smooth(duck.weight));
   }
 
-  if (anim.npc.hidden !== true) tickBeside(anim, delta, stood);
+  if (anim.npc.hidden !== true) {
+    tickBeside(anim, delta, stood);
+    tickWall(anim, delta, stood);
+  }
 
   const leans = anim.npc.leans;
   const clip = leans?.upright ?? null;
@@ -48,6 +55,25 @@ export function tickLean(anim: NpcAnimation, delta: number) {
   if (uprightTo === 0 && upright.weight === 0) return;
   upright.weight = ease(upright.weight, uprightTo, delta / defaultFadeSecs);
   hold(anim, clip, upright.weight, 0);
+}
+
+/**
+ * Draws in the shared walk, as much as it shows, by a wall square ahead which stops them (`setNearWall`).
+ * Let go, it is kept until they are at rest. A leaning skin is drawn up instead
+ */
+function tickWall(anim: NpcAnimation, delta: number, stood: boolean) {
+  const { wall } = anim.lean;
+  const { near, room, stops } = anim.wall;
+  if (room !== Infinity) wall.on = stops && near === "ahead" && room < wallLeanConfig.room;
+  else if (anim.moving === false) wall.on = false;
+  if (wall.on === false && wall.weight === 0) return; // nearly always
+  const { leans, clips, w } = anim.npc;
+  const { walk, breathe } = w.npc.clips;
+  const wanted = wall.on && stood && leans === null && clips.walk === walk;
+  wall.weight = ease(wall.weight, wanted ? 1 : 0, delta / wallLeanConfig.fadeSecs);
+  const action = anim.mixer.clipAction(walk);
+  const shown = action.isScheduled() ? action.getEffectiveWeight() : 0;
+  hold(anim, uprightClip(walk, breathe, wallLeanConfig.back), smooth(wall.weight) * shown, action.time);
 }
 
 /** Leans them from anyone stood close on one side. Not between two, nor aiming */

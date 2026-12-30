@@ -24,14 +24,19 @@ export function mirrorClip(clip: THREE.AnimationClip, name: string) {
  * Additive: how `drawn`'s first frame turns the torso and head from `calm`'s, e.g. `scp_106_breathe_avoid`.
  * The hips' turn is added at the stomach, so laid over any clip it draws a leaning body up, its legs as they were
  */
-export function uprightClip(calm: THREE.AnimationClip, drawn: THREE.AnimationClip) {
+export function uprightClip(
+  calm: THREE.AnimationClip,
+  drawn: THREE.AnimationClip,
+  /** Radians further back, the arms held as `drawn`'s too, in step with `calm` */
+  back?: { torso: number; arms: number },
+) {
   const cached = uprightClips.get(drawn);
   if (cached !== undefined) return cached;
-  /** `bone`'s first frame in `clip`, else none */
-  const at = (clip: THREE.AnimationClip, bone: string) => {
-    const track = clip.tracks.find((t) => t.name === `${bone}.quaternion`);
-    return track === undefined ? new THREE.Quaternion() : new THREE.Quaternion().fromArray(track.values).normalize();
-  };
+  const trackOf = (clip: THREE.AnimationClip, bone: string) => clip.tracks.find((t) => t.name === `${bone}.quaternion`);
+  /** `bone`'s frame `i` in `clip`, else none */
+  const at = (clip: THREE.AnimationClip, bone: string, i = 0) =>
+    new THREE.Quaternion().fromArray(trackOf(clip, bone)?.values ?? [0, 0, 0, 1], i * 4).normalize();
+  const turnX = (radians = 0) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), radians);
   /** The turn from `calm` to `drawn` of `bones` in turn, the first the outermost */
   const turn = (...bones: string[]) => {
     const [from, to] = [calm, drawn].map((clip) =>
@@ -40,18 +45,26 @@ export function uprightClip(calm: THREE.AnimationClip, drawn: THREE.AnimationCli
     return from.invert().multiply(to);
   };
   const tracks = [
-    ["stomach", turn("hips", "stomach")],
+    ["stomach", turn("hips", "stomach").multiply(turnX(back?.torso))],
     ["chest", turn("chest")],
     ["head", turn("head")],
   ] as const;
+  const arms = (back === undefined ? [] : ["leftarm", "leftforearm", "rightarm", "rightforearm"]).map((bone) => {
+    const times = Array.from(trackOf(calm, bone)?.times ?? [0]);
+    const to = at(drawn, bone);
+    if (!bone.endsWith("forearm")) to.premultiply(turnX(-(back?.arms ?? 0))); // they hang, so the other way
+    const values = times.flatMap((_, i) => at(calm, bone, i).invert().multiply(to).toArray());
+    return new THREE.QuaternionKeyframeTrack(`${bone}.quaternion`, times, values);
+  });
   const clip = new THREE.AnimationClip(
     `${drawn.name}_upright`,
-    0,
-    tracks.map(([bone, q]) => new THREE.QuaternionKeyframeTrack(`${bone}.quaternion`, [0], q.toArray())),
+    calm.duration,
+    [...tracks.map(([bone, q]) => new THREE.QuaternionKeyframeTrack(`${bone}.quaternion`, [0], q.toArray())), ...arms],
     THREE.AdditiveAnimationBlendMode,
   );
   uprightClips.set(drawn, clip);
   return clip;
 }
 
+/** By `drawn` */
 const uprightClips = new WeakMap<THREE.AnimationClip, THREE.AnimationClip>();
