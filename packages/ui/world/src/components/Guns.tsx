@@ -295,6 +295,7 @@ export default function Guns() {
             tiltAt: new THREE.Vector3(),
             armed: false,
             armHit: false,
+            obstacleHit: false,
             beam: createBeam(),
             cast: null,
             spread: null,
@@ -1364,8 +1365,8 @@ export default function Guns() {
         const wall = arm.reach.wallRoom - wieldConfig.gunWidth;
         const [room, wide] = [Math.min(bodies, wall), Math.min(wideBodies, wall - poseConfig.clearM)];
         const { upper } = npc.anim;
-        /** An obstacle or shield, not a wall: to the hip */
-        const full = arm.shielded || (arm.armHit === true && arm.reach.wallHit === false);
+        /** An obstacle or shield, whatever wall is behind: to the hip */
+        const full = arm.shielded || arm.obstacleHit;
         const extra = gunExtraOf(arm); // the muzzle reaches further by the gun's length
         /** At the hip a long gun still reaches the wall, so it flips too. Flipped, it needs `clearM` more to come down */
         const hipRoom = wall - extra - (hadHipHit ? poseConfig.clearM : 0);
@@ -1402,12 +1403,12 @@ export default function Guns() {
         // a clip being let go of is kept: a swap would swing the arm on the way down
         if (armed === true || anim.upper.target === 1) {
           const flipClip = flipsNarrow(npc, arm, clips.avoid) ? "phaser_aim_avoid" : clips.avoid;
-          // fully crouched, tucked it met their thighs: at the hip it clears them
+          // fully crouched, tucked it met their thighs: at the hip it clears them, but not an obstacle
           const flip =
             npc.muzzleAvoid === "flip" ||
             armed === false ||
             arm.hipHit ||
-            (arm.drawsIn !== true && anim.crouchLevel === 2);
+            (anim.crouchLevel === 2 && (arm.drawsIn !== true || arm.obstacleHit));
           const clip = flip ? flipClip : arm.drawsIn === true ? "phaser_aim_draw_in" : "phaser_aim_tuck";
           npc.setAvoidClip(clip, arm.npcSoon ? wieldConfig.quickDrawInSecs : undefined); // quick if contact is due
         }

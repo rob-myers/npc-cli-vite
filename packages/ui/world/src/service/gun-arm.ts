@@ -51,6 +51,8 @@ export type ArmEntry = {
   snap: boolean;
   /** A wall, closed door, or obstacle at the gun's height, within reach ahead: worked out each tick */
   armHit: boolean;
+  /** Of those, an obstacle, whatever wall is behind it */
+  obstacleHit: boolean;
   /** Drawn in from outside, e.g. jsh `aim` losing sight of whom it follows — see `drawIn` */
   drawnIn: boolean;
   /** Drawn in so, where whom it followed was last seen, on the ground: faced till seen again */
@@ -416,11 +418,12 @@ export function armEnds(
 }
 
 /**
- * Sets `arm.armHit` from the last cast's wall and the obstacles within reach as they stand now, so a crouch draws in at once.
+ * Sets `arm.armHit` and `arm.obstacleHit` from the last cast, by how they stand now, so a crouch draws in at once.
  * Returns whether a raise or lower would swing the gun through one, between the hand at rest and the gun raised
  */
 export function meetObstacles(npc: Npc, arm: ArmEntry) {
   arm.armHit = arm.reach.wallHit;
+  arm.obstacleHit = false;
   // sat or lain, obstacles are what they sit or lie at
   if (npc.anim.posture !== "stand") return false;
   /** Stood or crouched, the gun's height */
@@ -429,7 +432,8 @@ export function meetObstacles(npc: Npc, arm: ArmEntry) {
   for (const { top, bottom } of arm.reach.obstacles) {
     // a top under the gun's line may still meet the hand and gun, which hang below it
     const underside = atGun - wieldConfig.gunDrop;
-    if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear) arm.armHit = true;
+    if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear)
+      arm.armHit = arm.obstacleHit = true;
     if (top > atGun - wieldConfig.restBelowGun && bottom < atGun) swingHit = true;
   }
   return swingHit;
