@@ -25,6 +25,8 @@ floor `fx.keepInDark` (a uniform, `1 - sightNode`) skips it, and `hiddenFrom` wa
   the breath (`tickBreath`), the eyes, the room tint, a hand on a wound (`tickClutch`), and the wounded's and seated
   dead's postures (`tickWounded`, `tickSlump`). Each picks up where it was as their room fades in. Wounded and seen,
   the posture is about 14µs a tick, and the clutch about 33µs whilst they walk.
+- **Hidden, an idle's added clips wait** (`tickIdle`): the weight on one hip and the deep breaths, about 3µs a tick each.
+  Their timers and chances go on, so lockstep's agree. Not under an arm's pose, as they would move a raised gun.
 - **The wounded posture is worked out every other tick** (`reapply`): in between, each bone takes its last turn again in its own frame, and the shoulder its last drop. A breath is slow enough not to show it. About half its 15µs.
 - **A still clutch reuses its last solve** (`reuseSolve`): the shoulder hangs from the chest, so while the arm's pose and
   the wound in the chest's frame are as they were, the arm takes the same two rotations, about 1µs a tick.
@@ -40,7 +42,7 @@ Hidden, only what nothing else reads may wait. Never these, which play depends o
 - **The phaser's draw-in rays.** A drawn-in arm refuses a shot (`isDrawnIn`, `docs/combat.md`).
 - **The chest held square (`tickSquare`) and the blade turn.** Each moves the shoulders, so the gun.
 - **The head.** Sight takes the eyes from the head bone (`perception.main.ts`), and a phaser aims at it. So the head's
-  turn, the lain look and the stoop go on.
+  turn, an idle's glance, the lain look and the stoop go on.
 - **A hand on a wound** (`tickClutch`), which may be the gun hand.
 
 ## Exact and cheap, not polled

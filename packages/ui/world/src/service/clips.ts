@@ -66,5 +66,19 @@ export function uprightClip(
   return clip;
 }
 
+/** Additive: how `clip` differs from `base`'s first frame, for laying over `base` */
+export function addedClip(clip: THREE.AnimationClip, base: THREE.AnimationClip) {
+  let added = addedClips.get(clip);
+  if (added === undefined) {
+    added = THREE.AnimationUtils.makeClipAdditive(clip.clone(), 0, base);
+    added.name = `${clip.name}_added`;
+    addedClips.set(clip, added);
+  }
+  return added;
+}
+
+/** By `clip` */
+const addedClips = new WeakMap<THREE.AnimationClip, THREE.AnimationClip>();
+
 /** By `drawn` */
 const uprightClips = new WeakMap<THREE.AnimationClip, THREE.AnimationClip>();

@@ -1960,6 +1960,18 @@ export const strafeSpeed = {
 /** Seconds the directional gaits take to follow a change of heading — else a turnabout snaps */
 export const strafeEaseSecs = 0.25;
 
+/** What a stood idle adds to `breathe`, by chance or after a run: see `npc-idle`. Pairs are the least and most */
+export const idleConfig = {
+  /** Seconds these take to go once they do anything else */
+  endSecs: 0.3,
+  /** A glance: seconds between them and held, radians to a side and up or down, and the chance another follows at once */
+  glance: { every: [4, 16], holdSecs: [0.6, 3], yaw: [0.15, 0.7], pitch: [-0.08, 0.1], again: 0.35, rate: 6 },
+  /** Weight onto one hip, as `breathe_shift` has it at `at` seconds: between them and held, and to ease */
+  shift: { every: [8, 30], holdSecs: [6, 20], easeSecs: 1.5, at: 3 },
+  /** Out of breath, `breathe_deep`: seconds of running to be fully so, to recover, and how much faster they then breathe */
+  winded: { runSecs: 6, restSecs: 12, faster: 0.4 },
+} as const;
+
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
 

@@ -71,6 +71,7 @@ import {
   tickSettle,
 } from "./npc-fall";
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
+import { newIdle, resetIdle, tickIdle, turnHeadGlance } from "./npc-idle";
 import { newLean, tickLean } from "./npc-lean";
 import {
   type BodyHull,
@@ -279,6 +280,8 @@ export class NpcAnimation {
     /** The resting pose's clip whose clock their breath has taken — see `breathClock` */
     held: null as null | THREE.AnimationAction,
   };
+  /** What their idle adds by chance, e.g. a glance — see `npc-idle` */
+  idle = newIdle();
   /** In pain, or pacified: the clip shown instead of idle, seconds into it, and what follows it — see `setHurt` */
   hurt = null as null | {
     key: AnimationClipKey;
@@ -594,7 +597,10 @@ export class NpcAnimation {
     Object.assign(this.turn, { aim: 0, target: 0, value: 0, want: 0, head: false, held: 0 });
   }
 
-  /** The way their head faces, as a rotation about the vertical. Their own facing whilst it looks nearly straight up or down */
+  /**
+   * The way their head faces, as a rotation about the vertical. Their own facing whilst it looks nearly straight up or down.
+   * An idle glance is left out, else the camera follows it
+   */
   getLookY() {
     const head = this.upperHead.entry?.bone;
     if (head == null) return this.npc.rotation.y;
@@ -605,7 +611,8 @@ export class NpcAnimation {
     const y = -e[9];
     const z = -e[10];
     const flat = x * x + z * z;
-    return flat < lookFlatMin * (flat + y * y) ? this.npc.rotation.y : Math.atan2(-x, -z);
+    if (flat < lookFlatMin * (flat + y * y)) return this.npc.rotation.y;
+    return Math.atan2(-x, -z) - (this.idle?.glance.yaw ?? 0);
   }
 
   /** Metres their head's pivot is above their feet in `key`, by the clip that plays, e.g. a skin's own */
@@ -1559,6 +1566,7 @@ export class NpcAnimation {
   /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
   snapStill() {
     this.setPose(clipKeyOf(this.idleClip), { fade: 0, force: true });
+    resetIdle(this);
     if (this.stance.held === true) letGo(this.stance);
   }
 
@@ -1789,6 +1797,7 @@ export class NpcAnimation {
   /** The ONLY per-frame work: the mixers, the colour fade, the gait's pace, and the facing */
   tick(delta: number) {
     tickLean(this, delta);
+    tickIdle(this, delta);
     tickStatueHold(this);
     tickHeld(this, delta);
     this.mixer.update(delta);
@@ -2083,8 +2092,9 @@ export class NpcAnimation {
     const dipping = was > 0 || this.crawl.dip > 0; // a last tick at none puts the head back
     const tilt = this.headTilt ?? 0; // undefined on an npc from before hmr
     const tilting = tilt !== 0 || this.headTilted === true;
+    const glancing = this.idle?.glance.on === true;
     if (
-      (this.headShake === null && talking.secs === 0 && talking.weight === 0 && !dipping && !tilting) ||
+      (this.headShake === null && talking.secs === 0 && talking.weight === 0 && !dipping && !tilting && !glancing) ||
       entry === null
     )
       return;
@@ -2093,6 +2103,7 @@ export class NpcAnimation {
     const { bone } = entry;
     this.turnHeadShake(bone.quaternion, delta);
     this.turnHeadTalk(bone.quaternion, delta);
+    if (glancing) turnHeadGlance(this, bone.quaternion);
     dipHead(this, bone.quaternion);
     if (tilt !== 0) bone.quaternion.multiply(tmpQuat.setFromAxisAngle(talkAxis, -tilt));
     [this.headTilted, this.headTilt] = [tilt !== 0, 0];
@@ -2556,7 +2567,7 @@ const onceClips = new Set<AnimationClipKey>([
 
 /** A pose stood still in, whose feet a stance may hold apart */
 function isStill(key: AnimationClipKey) {
-  return key === "idle" || key === "breathe";
+  return key === "idle" || key === "breathe" || key === "breathe_deep";
 }
 
 /** `it` at `time` into `out`, from `under`'s by `mix` if given — see `Upper.draw` */
@@ -2962,6 +2973,7 @@ function airLeft(x: number) {
 const breathClips = new Set<AnimationClipKey>([
   "idle",
   "breathe",
+  "breathe_deep",
   "sit",
   "lie",
   "lie_left",

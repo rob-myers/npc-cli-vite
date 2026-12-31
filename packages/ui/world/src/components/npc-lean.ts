@@ -126,7 +126,7 @@ function uprightShare(anim: NpcAnimation, leans: NonNullable<Npc["leans"]>) {
 }
 
 /** Plays `clip` held at `secs`, else its end, added at `weight`, else stops it at nought */
-function hold(anim: NpcAnimation, clip: THREE.AnimationClip, weight: number, secs = clip.duration) {
+export function hold(anim: NpcAnimation, clip: THREE.AnimationClip, weight: number, secs = clip.duration) {
   const action = anim.mixer.clipAction(clip);
   if (weight === 0) return void action.stop();
   if (action.isScheduled() === false) action.play();
@@ -136,9 +136,9 @@ function hold(anim: NpcAnimation, clip: THREE.AnimationClip, weight: number, sec
 }
 
 /** `from` moved towards `to` by `step` at most */
-function ease(from: number, to: number, step: number) {
+export function ease(from: number, to: number, step: number) {
   return from < to ? Math.min(to, from + step) : Math.max(to, from - step);
 }
 
 /** Smoothstep of `t` from `0` to `1` */
-const smooth = (t: number) => t * t * (3 - 2 * t);
+export const smooth = (t: number) => t * t * (3 - 2 * t);
