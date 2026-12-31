@@ -859,20 +859,26 @@ const always = { from: -1, to: 2, ease: 0.01 };
 const holsterPose = (clip: string, back: number, fore: number) =>
   recipe({
     params: { back, fore, out: 0 },
-    bases: { [clip]: "breathe" },
+    bases: { [clip]: "breathe_deep" },
     tracks: (p) =>
-      fidget(clip, "breathe", { rightarm: [[-p.back, 0, p.out]], rightforearm: bent([p.fore]) }, {}, { over: always }),
+      fidget(
+        clip,
+        "breathe_deep",
+        { rightarm: [[-p.back, 0, p.out]], rightforearm: bent([p.fore]) },
+        {},
+        { over: always },
+      ),
   });
 
 /** The right wrist held before them to be looked at, the head bowed to it: jsh `pose rob as:check_wrist` */
 const wristPose = (clip: string, arm: Triple, foreX: number, bow: number) =>
   recipe({
     params: { bow },
-    bases: { [clip]: "breathe" },
+    bases: { [clip]: "breathe_deep" },
     tracks: (p) =>
       fidget(
         clip,
-        "breathe",
+        "breathe_deep",
         { rightarm: [arm], rightforearm: bent([foreX]) },
         { head: () => [-p.bow, 0, 0] },
         { over: always },
@@ -953,13 +959,13 @@ const lieStretch = (clip: string) =>
 const shower = (clip: string) =>
   recipe({
     params: { tip: 12, arch: 3, scrub: 6, hz: 2, sway: 3 },
-    bases: { [clip]: "breathe" },
+    bases: { [clip]: "breathe_deep" },
     tracks: ({ tip, arch, scrub, hz, sway }) => {
-      const secs = secsOf("breathe");
+      const secs = secsOf("breathe_deep");
       const turnAt = (t: number) => sway * Math.sin((2 * Math.PI * t) / secs);
       return fidget(
         clip,
-        "breathe",
+        "breathe_deep",
         {
           rightarm: [[132.5, -2.5, -5]],
           leftarm: mirror([[132.5, -2.5, -5]]),
@@ -982,11 +988,11 @@ const shower = (clip: string) =>
 const washHands = (clip: string) =>
   recipe({
     params: { stomach: 4.5, chest: 3, bow: 20, rub: 5, hz: 2 },
-    bases: { [clip]: "breathe" },
+    bases: { [clip]: "breathe_deep" },
     tracks: ({ stomach, chest, bow, rub, hz }) =>
       fidget(
         clip,
-        "breathe",
+        "breathe_deep",
         {
           rightarm: [[30, 20, 10]],
           leftarm: mirror([[30, 20, 10]]),
@@ -1041,7 +1047,7 @@ const sitToilet = (clip: string) =>
 const fidgetClips = {
   rub_chin: rubChin(
     "rub_chin",
-    "breathe",
+    "breathe_deep",
     [
       [0, 0, 10],
       [35, 52.5, 15],
@@ -1054,7 +1060,7 @@ const fidgetClips = {
   phaser_holster: holsterPose("phaser_holster", 25, 25),
   /** Crouched, either crouch: the arm swung further back, as the World keeps an arm's pitch over a crouch's lean */
   phaser_holster_crouch: { ...holsterPose("phaser_holster_crouch", 50, 35), own: true },
-  shrug: shrug("shrug", "breathe"),
+  shrug: shrug("shrug", "breathe_deep"),
   sit_rub_chin: rubChin("sit_rub_chin", "sit", [[35, 52.5, 15]], [135]),
   sit_shrug: shrug("sit_shrug", "sit"),
   sit_lean_forward: leanForward("sit_lean_forward"),
