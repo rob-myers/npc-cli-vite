@@ -190,6 +190,8 @@ declare namespace WW {
     /** Their poly, as main knows it; looked up here if stale */
     nodeRef: number;
     grKey: null | string;
+    /** Their skin's `agentRadius` */
+    radius: number;
     /** Doors they may not pass */
     blockedGdKeys: string[];
   };
@@ -204,14 +206,14 @@ declare namespace WW {
         key: "park";
         npcs: NpcQuery[];
         /** Everyone parked, with the seg they stand against */
-        parked: { key: string; point: Geom.VectJson; grKey: string; seg: number[] }[];
+        parked: { key: string; point: Geom.VectJson; radius: number; grKey: string; seg: number[] }[];
       }
     | { key: "boundary"; npc: NpcQuery }
     | {
         key: "pad";
         npcs: NpcQuery[];
         /** Everyone standing in the rooms involved */
-        others: { key: string; point: Geom.VectJson; grKey: string }[];
+        others: { key: string; point: Geom.VectJson; radius: number; grKey: string }[];
         /** The room wanted round each: from walls and doorways, and from everyone else */
         by: { walls: number; npcs: number };
       }

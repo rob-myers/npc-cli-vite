@@ -1,7 +1,8 @@
 import { lowerHead, straighten } from "@npc-cli/ui__world/actions";
 import { geomService } from "@npc-cli/util/geom-service";
 import { ansi } from "../../shell/const";
-import { bodyOf, bodyOffPath, crawls, nearestOnRoute, offPath, radiusOf } from "./redirect";
+import { bodyOf, bodyOffPath, crawls, radiusOf } from "./redirect";
+import { nearestOnRoute, offPath } from "./route";
 import { getRoomDoorKeys } from "./worker.main";
 
 /**

@@ -11,7 +11,8 @@ import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
 import { addProtocol, removeProtocol } from "./protocols";
-import { bendVia, bodyOf, cornerPast, crawls, leanOut, lengthOf, offPath, radiusOf } from "./redirect";
+import { bendVia, bodyOf, cornerPast, crawls, leanOut, radiusOf } from "./redirect";
+import { lengthOf, offPath } from "./route";
 import { keepKnown, settingError } from "./settings";
 import {
   type SidestepBack,

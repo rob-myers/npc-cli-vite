@@ -8,7 +8,8 @@ import { sharedFolder } from "../../shell/session";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { addProtocol, removeProtocol } from "./protocols";
-import { bendVia, bodyOf, cornerPast, crawls, lengthOf, nearestOnRoute, radiusOf, unit } from "./redirect";
+import { bendVia, bodyOf, cornerPast, crawls, radiusOf } from "./redirect";
+import { lengthOf, nearestOnRoute, unit } from "./route";
 import {
   type HeadOnAct,
   type RedirectAct,

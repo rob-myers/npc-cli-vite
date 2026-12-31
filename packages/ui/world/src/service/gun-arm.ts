@@ -371,18 +371,10 @@ export function acrossStop(arm: ArmEntry, tip: THREE.Vector3, end: THREE.Vector3
   return first === last ? null : out.lerpVectors(tip, end, first);
 }
 
-/** Metres from `(px, pz)` to the segment `s` */
-export function toSeg(px: number, pz: number, s: Seg) {
-  const [dx, dz] = [s[2] - s[0], s[3] - s[1]];
-  const t = THREE.MathUtils.clamp(((px - s[0]) * dx + (pz - s[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-  return Math.hypot(px - s[0] - t * dx, pz - s[1] - t * dz);
-}
-
 /** Metres between two segments: zero when they cross */
 export function segsApart(a: Seg, b: Seg) {
-  const side = (px: number, pz: number, s: Seg) => Math.sign((s[2] - s[0]) * (pz - s[1]) - (s[3] - s[1]) * (px - s[0]));
-  if (side(a[0], a[1], b) !== side(a[2], a[3], b) && side(b[0], b[1], a) !== side(b[2], b[3], a)) return 0;
-  return Math.min(toSeg(a[0], a[1], b), toSeg(a[2], a[3], b), toSeg(b[0], b[1], a), toSeg(b[2], b[3], a));
+  const at = (x: number, y: number) => ({ x, y });
+  return geomService.getDistanceBetweenSegs(at(a[0], a[1]), at(a[2], a[3]), at(b[0], b[1]), at(b[2], b[3]));
 }
 
 /** Where the ray from `(ox, oz)` along unit `(fx, fz)` comes within `r` of `s`, and where it leaves: else `null` */

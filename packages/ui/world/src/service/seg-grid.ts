@@ -110,6 +110,11 @@ export function segsHit(p: Geom.VectJson, q: Geom.VectJson, a: Geom.VectJson, b:
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : -1;
 }
 
+/** Whether the ray from `p` along +x crosses `a → b`. `p` is in a polygon if it crosses an odd number of its edges */
+export function rayCrosses(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
+  return a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x;
+}
+
 /** `low` is an obstacle `top` metres tall, which hides only what the line passes under — see `sightOccluders` */
 export type Occluder = {
   a: Geom.VectJson;

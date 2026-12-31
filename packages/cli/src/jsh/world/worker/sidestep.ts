@@ -1,5 +1,6 @@
 import { geomService } from "@npc-cli/util/geom-service";
 import type { NavMesh } from "navcat";
+import { nearestOnRoute, offPath as offRoute } from "../route";
 import { isDoorOpen } from "./handle-perception";
 import { cornersTo, pathTo, queryBoundary, slideTo } from "./plan.worker";
 import { getSpots } from "./spots";
@@ -25,14 +26,14 @@ export async function planSidestep(
   const heading = unit(walker.heading ?? sub(npc.point, walker.point));
   /** The walker's path carried on `pathAhead` along their heading, since a wasd step's path stops short of where they go */
   const path = [...walker.path, add(walker.path[walker.path.length - 1] ?? walker.point, scale(heading, c.pathAhead))];
-  const legs = path.slice(1).map((b, i) => [path[i], b] as const);
   /** The stretch of the walker's path nearest the npc: round a corner, not where the walker heads now */
-  const near = nearestLeg(legs, npc.point);
+  const near = nearestOnRoute(path, npc.point);
   /** The walker's way past the npc */
-  const way = near === null ? heading : unit(sub(near[1], near[0]));
+  const way = near === null ? heading : near.dir;
   /** Across the walker's way, toward the npc's side of it: the normal of that stretch */
-  const across = cross(way, sub(npc.point, near?.[0] ?? walker.point)) >= 0 ? leftOf(way) : scale(leftOf(way), -1);
-  const offPath = (p: Geom.VectJson) => Math.min(...legs.map(([a, b]) => geomService.getDistanceToSeg(p.x, p.y, a, b)));
+  const across =
+    cross(way, sub(npc.point, near === null ? walker.point : path[near.i])) >= 0 ? leftOf(way) : scale(leftOf(way), -1);
+  const offPath = (p: Geom.VectJson) => offRoute(p, path);
   const walls = queryBoundary(npc, navMesh, reach).map(({ s }) => ({
     a: { x: s[0], y: s[2] },
     b: { x: s[3], y: s[5] },
@@ -363,17 +364,6 @@ function outOfBend(path: Geom.VectJson[], p: Geom.VectJson) {
     [found, nearest] = [unit(sub(a, b)), d];
   }
   return found;
-}
-
-/** The leg of `legs` nearest `p`, of some length, else `null` */
-function nearestLeg(legs: (readonly [Geom.VectJson, Geom.VectJson])[], p: Geom.VectJson) {
-  let [best, bestD] = [null as null | readonly [Geom.VectJson, Geom.VectJson], Infinity];
-  for (const leg of legs) {
-    if (dist(leg[0], leg[1]) < 1e-6) continue;
-    const d = geomService.getDistanceToSeg(p.x, p.y, leg[0], leg[1]);
-    if (d < bestD) [best, bestD] = [leg, d];
-  }
-  return best;
 }
 
 /** How far along the ray `p + t·d` it meets the segment `ab`, else `Infinity` */

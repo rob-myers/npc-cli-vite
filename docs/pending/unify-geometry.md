@@ -113,7 +113,9 @@ So someone may be pushed, or fall, across a crawler's legs.
 - `geomService` has `segsCross`, `getDistanceBetweenSegs`, `getConvexHull` and `convexContains`. `segsCross` counts touching, but not a collinear overlap.
 - `getLineSegsIntersection` returns a position along `p` when collinear, and is right for a segment of no length.
 - `facingOf(npc)` is the vector, in `npc-geometry.ts`. The bearing is `aimBearingOf`, in `gun-arm.ts`.
-- Kept: `toSeg`, `segsApart`, `isClearOfWalls`, `segsHit`, and the even-odd tests.
+- `toSeg` and `isClearOfWalls` are gone. `segsApart` wraps `getDistanceBetweenSegs`.
+- `rayCrosses` (`seg-grid.ts`) is the even-odd step, for `contains` and `inPoly`.
+- Kept: `segsHit`, in the raycast's inner loop. It took 40ns against 47ns for `segsCross`.
 - `gun-stand-unaware` replays identically before and after.
 
 It was asked for as:
@@ -142,9 +144,12 @@ It was asked for as:
 
 **3. Routes and guns.** Done, with no change in behaviour.
 
-- `nearestOnRoute` (`redirect.ts`) replaces `nearestOnPath` and `alongRoute`. `offPath` is there too.
+- `nearestOnRoute` (`jsh/world/route.ts`) replaces `nearestOnPath`, `alongRoute` and the worker's `nearestLeg`. `offPath` is there too. Workers may import it.
+- A point as near to two legs gets the earlier.
 - `gunClears` (`gun-arm.ts`) is whether a raised gun passes over an obstacle, for `meetObstacles` and `wallAhead`.
 - `gun-stand-unaware`, and a run of walkers meeting, replay identically before and after.
+
+`act park` and `act pad` send each npc's radius to the worker, so a wide npc keeps wider gaps. This changes behaviour for them alone.
 
 It was asked for as:
 

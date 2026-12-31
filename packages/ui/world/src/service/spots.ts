@@ -3,7 +3,7 @@ import { geomService } from "@npc-cli/util/geom-service";
 import { ANY_QUERY_FILTER, getPolyWallSegments, type NavMesh } from "navcat";
 import { type Spot, type SpotKind, spotKinds } from "../spot.schema";
 import { generateTiledNavMeshResult } from "../worker/generate-tiled-navmesh";
-import type { Occluder, SegGrid } from "./seg-grid";
+import { type Occluder, rayCrosses, type SegGrid } from "./seg-grid";
 import { computeSight, createSightGrid, type PairsJudge, sightConfig } from "./spot-sight";
 
 /** Tuning for `computeSpots`. Lengths in metres */
@@ -399,9 +399,7 @@ function getNavPolys(navMesh: NavMesh) {
 /** Even-odd test over a poly's edges, holes included */
 function inPoly(segs: [Geom.Vect, Geom.Vect][], p: Geom.VectJson) {
   let inside = false;
-  for (const [a, b] of segs) {
-    if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
-  }
+  for (const [a, b] of segs) if (rayCrosses(p, a, b)) inside = !inside;
   return inside;
 }
 

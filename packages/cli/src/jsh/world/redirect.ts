@@ -1,5 +1,6 @@
 import { geomService } from "@npc-cli/util/geom-service";
 import { npcQuery, requestDetached } from "./plan.main";
+import { lengthOf, nearestOnRoute, offPath, unit } from "./route";
 
 /**
  * A corner `walker` may bend via round `stop`, where one of `radius` stands or will, as one walk (`w.e.redirect`).
@@ -78,43 +79,11 @@ export async function bendVia(w: JshCli.WorldState, walker: JshCli.Npc, { via, n
   return w.e.redirect(walker.key, at, next, off) ? null : "not walking";
 }
 
-/** Metres along `route` */
-export const lengthOf = (route: Geom.VectJson[]) => route.slice(1).reduce((sum, p, i) => sum + dist(route[i], p), 0);
-
-/** The point of `route` nearest `p`, the index and way of its leg, and metres to it and along to it. `null` with no leg */
-export function nearestOnRoute(route: Geom.VectJson[], p: Geom.VectJson) {
-  let best: null | { at: Geom.VectJson; i: number; dir: Geom.VectJson; d: number; arc: number } = null;
-  let arc = 0;
-  for (let i = 0; i < route.length - 1; i++) {
-    const [a, b] = [route[i], route[i + 1]];
-    const [ux, uy] = [b.x - a.x, b.y - a.y];
-    const len = Math.hypot(ux, uy);
-    if (len < 1e-6) continue;
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * ux + (p.y - a.y) * uy) / (len * len)));
-    const at = { x: a.x + t * ux, y: a.y + t * uy };
-    const d = dist(p, at);
-    if (best === null || d < best.d) best = { at, i, dir: { x: ux / len, y: uy / len }, d, arc: arc + t * len };
-    arc += len;
-  }
-  return best;
-}
-
-/** Metres from `p` to the nearest leg of `path` */
-export function offPath(p: Geom.VectJson, path: Geom.VectJson[]) {
-  return Math.min(...path.map((a, i) => geomService.getDistanceToSeg(p.x, p.y, a, path[i + 1] ?? a)));
-}
-
 const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
 /** Their body's radius: their agent's, else their skin's */
 export function radiusOf(npc: JshCli.Npc) {
   return npc.agent?.radius ?? npc.agentRadius;
 }
-/** `(x, y)` of length 1, else `null` if too short to say */
-export function unit(x: number, y: number) {
-  const len = Math.hypot(x, y);
-  return len < 1e-6 ? null : { x: x / len, y: y / len };
-}
-
 /** A body on the floor: a capsule of `radius` about the segment `a` to `b`. `out`: the only side to pass it on, if any */
 export type Body = { a: Geom.VectJson; b: Geom.VectJson; radius: number; out: null | Geom.VectJson };
 

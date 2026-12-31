@@ -4,7 +4,7 @@
  * passes are named, nearest first
  */
 import { Mat, Poly } from "@npc-cli/util/geom"; // 🔔 @npc-cli/util breaks worker via react-refresh window undefined
-import { type Occluder, SegGrid, segsHit } from "../service/seg-grid";
+import { type Occluder, rayCrosses, SegGrid, segsHit } from "../service/seg-grid";
 
 /** Walls and obstacles in world coords, as of the last navmesh request */
 let statics: { walls: Seg[]; obstacles: RayObstacle[]; windows: RayWindow[] } = {
@@ -281,8 +281,7 @@ function shieldsPassed(src: Geom.VectJson, dst: Geom.VectJson, stop: number) {
 export function contains(points: Geom.VectJson[], p: Geom.VectJson) {
   let inside = false;
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const [a, b] = [points[i], points[j]];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    if (rayCrosses(p, points[i], points[j])) inside = !inside;
   }
   return inside;
 }
