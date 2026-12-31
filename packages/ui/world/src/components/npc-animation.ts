@@ -227,7 +227,7 @@ export class NpcAnimation {
   /** World seconds at which they last rolled over in bed — see `rollOnto` */
   rolledAt = -Infinity;
   /**
-   * A turn towards a point whilst sat, radians off their facing: eased to `target`, over stomach, chest and head.
+   * A turn towards a point whilst sat, radians off their facing: eased to `target`, over hips, stomach, chest and head.
    * `want` is the turn asked for, unclamped, and `aim` the phaser's — see `tickTurnAim`. `head`: stood, the head's alone.
    * `held` is the torso's share for a hand at their head, eased — see `tickTurn`. `grip`: both hands on a gun, eased
    */
@@ -1193,7 +1193,7 @@ export class NpcAnimation {
       Object.assign(this.upperOf(side), { torso: bonesOf("stomach", "chest"), bones });
     }
     this.upperHead.entry = bonesOf("head")[0] ?? null;
-    this.turn.bones = bonesOf("stomach", "chest", "head");
+    this.turn.bones = bonesOf("hips", "stomach", "chest", "head");
     const [root = null, stomach = null] = bonesOf("skeleton-root", "stomach");
     Object.assign(this.blade, { root, stomach });
     this.breath.chest = null;
@@ -2215,7 +2215,7 @@ export class NpcAnimation {
     this.w.r3f?.invalidate();
   }
 
-  /** Mostly the head's, about the vertical: the torso takes a little, shared by its two bones */
+  /** Mostly the head's, about the vertical: the torso takes a little, shared by its bones. The thighs hang from the root, so stay put */
   tickTurn(delta: number) {
     const { turn } = this;
     if (this.posture !== "sit" && turn.head === false) turn.target = turn.want = 0;
@@ -2261,12 +2261,13 @@ export class NpcAnimation {
     const torso = share + turn.held;
     /** The head's turn on the torso: where they look, as far as the neck lets it from a torso turned with the gun */
     const neck = THREE.MathUtils.clamp(turn.value - torso, -sitTurn.maxRad, sitTurn.maxRad);
-    /** Each bone's parent's world turn, carried down the chain (stomach, chest, head): one walk up the skeleton, not three */
+    /** Each bone's parent's world turn, carried down the chain, hips to head: one walk up the skeleton */
     const chain = turn.bones[0]?.bone.parent?.getWorldQuaternion(tmpChain);
     if (chain == null) return; // no skeleton yet
+    const torsoEach = torso / (turn.bones.length - 1); // all but the head
     for (const { bone, base, written } of turn.bones) {
       base.copy(bone.quaternion);
-      const angle = bone.name === "head" ? neck : torso / 2;
+      const angle = bone.name === "head" ? neck : torsoEach;
       const axis = tmpAxis.set(0, 1, 0).applyQuaternion(tmpQuat.copy(chain).invert());
       written.copy(bone.quaternion.premultiply(tmpQuat.setFromAxisAngle(axis, angle)));
       chain.multiply(bone.quaternion);

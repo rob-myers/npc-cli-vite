@@ -295,6 +295,7 @@ turn eases too (`headTurn`), so it glides.
 
 **Sat** (`sitTurn` in `const.npc`):
 
+- The torso's turn is shared evenly by hips, stomach and chest, so no joint twists far. The legs stay put.
 - A look turns the head up to `maxRad` (90°) either way. It is kept once let go, until they stand.
 - The gun aims from `aimFrom` to `aimTo`, 120° either way. Pointed somewhere it cannot reach, it goes to the limit
   nearer that point, always round the front (`turn.aim`, eased by `tickTurnAim`).
