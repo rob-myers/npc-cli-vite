@@ -45,7 +45,16 @@ import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body"
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { type Grasp, hitDowned, landDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
+import {
+  type Grasp,
+  hitDowned,
+  landDowned,
+  newAttack,
+  tickDowned,
+  tickGrasp,
+  tickStatueHold,
+  tickWoke,
+} from "./npc-attack";
 import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
 import type { BodyTest } from "./npc-crawl";
 import { clearOffBody, dipHead, easeHeadDip, hasRoom, measureDipped, someoneOnBody } from "./npc-crawl";
@@ -330,6 +339,8 @@ export class NpcAnimation {
       next?: AnimationClipKey;
       pinned?: boolean;
       stand?: Geom.VectJson;
+      /** Decked, with `npc-woke` still to come — see `tickWoke` */
+      waking?: boolean;
     };
     /** Seconds into its clip the fall began, e.g. from a crouch */
     begin?: number;
@@ -740,7 +751,7 @@ export class NpcAnimation {
    * Holds the right arm's muzzle (`aim.from`) on `hold` by `weight`, pointing along it turned towards `aim.at` by `aim.weight`.
    * The muzzle may slide along the line, so the upper arm keeps its length: the body moves under the gun
    */
-  holdGun(aim: UpperAim, hold: THREE.Ray, weight: number) {
+  holdGun(aim: UpperAim, hold: THREE.Ray, weight: number, delta = 0) {
     const [entry, foreEntry] = this.upper.bones;
     const [arm, fore] = [entry?.bone, foreEntry?.bone];
     if (arm?.parent == null || fore === undefined) return;
@@ -767,8 +778,20 @@ export class NpcAnimation {
     // the elbow `s` along the line from `hold`'s, as far from the shoulder as the upper arm is long
     const c = tmpWant.copy(origin).sub(muzzle).sub(arm.position);
     const b = c.dot(dir);
-    const root = Math.sqrt(Math.max(0, b * b - c.lengthSq() + upper.lengthSq()));
-    const want = c.addScaledVector(dir, -b + (b < 0 ? -root : root)).normalize(); // the nearer `s`
+    const lengthSq = upper.lengthSq();
+    const drop = c.addScaledVector(dir, -b).length(); // from the shoulder, square on to the line
+    const root = Math.sqrt(Math.max(0, lengthSq - drop ** 2));
+    let elbow = b < 0 ? -root : root; // the nearer `s`
+    const steady = aim.hold?.steady;
+    if (steady !== undefined) {
+      const ahead = arm.position.dot(dir) - tmpToAt.copy(this.npc.position).applyMatrix4(toChest).dot(dir);
+      const lower = steady.lower * toChest.getMaxScaleOnAxis();
+      elbow = THREE.MathUtils.lerp(elbow, steadyAlong(steady, ahead, drop, lower, lengthSq, delta), steady.share);
+    }
+    const want = c
+      .setLength(Math.sqrt(Math.max(0, lengthSq - elbow ** 2)))
+      .addScaledVector(dir, elbow)
+      .normalize();
     const swing = tmpAlign.setFromUnitVectors(upper.normalize(), want);
     entry.written.copy(arm.quaternion.premultiply(tmpPart.identity().slerp(swing, weight)));
     // the forearm along `dir`: that turn as the arm sees it
@@ -1838,7 +1861,7 @@ export class NpcAnimation {
     this.tickHead(delta, this.tickUpper(delta));
     this.tickBlade(delta);
     this.tickTurn(delta);
-    this.tickAimArm();
+    this.tickAimArm(delta);
     this.tickAimLeftArm();
     this.tickRecoil(delta);
     /** Their room is dark, so nothing of them is drawn: what is only for show waits — see `docs/frame-cost.md` */
@@ -1955,11 +1978,11 @@ export class NpcAnimation {
   }
 
   /** After `tickTurn`, so a sat turn of the torso is allowed for */
-  tickAimArm() {
+  tickAimArm(delta: number) {
     const r = this.upper;
     if (r.key === null || r.aim === null) return;
     const { hold } = r.aim;
-    if (hold !== undefined && r.eased > 0) this.holdGun(r.aim, hold.line, hold.weight * r.eased);
+    if (hold !== undefined && r.eased > 0) this.holdGun(r.aim, hold.line, hold.weight * r.eased, delta);
     if (hold?.weight === 1) return; // which aimed it too
     const weight = r.aim.weight * r.eased;
     if (weight > 0) this.aimArm(r.aim, weight);
@@ -2161,6 +2184,7 @@ export class NpcAnimation {
     const { duration } = this.npc.clips[hurt.key];
     if (this.dead === true && hurt.secs >= duration) return; // held on its last frame
     hurt.secs += delta * (hurt.rate ?? 1);
+    tickWoke(this);
     if (hurt.secs < duration && !highEnough(this)) return; // e.g. a crouch asked for blends in early
     if (hurt.next === null) return this.dead === true ? this.holdStill() : this.setHurt(null);
     this.hurt = { key: hurt.next, secs: 0, next: null };
@@ -2595,6 +2619,21 @@ function sampleUpper(
   return under === undefined ? out : out.copy(tmpUnder.fromArray(under.evaluate(time)).slerp(out, mix));
 }
 const tmpUnder = new THREE.Quaternion();
+
+/**
+ * How far ahead of the shoulder the elbow is, along the gun's line, by the shoulder's average place.
+ * By its place this frame, each bob of a stride slid the gun far along its line
+ */
+function steadyAlong(steady: SteadyElbow, ahead: number, drop: number, lower: number, lengthSq: number, delta: number) {
+  if (steady.ahead === null) [steady.ahead, steady.drop] = [ahead, drop - lower];
+  const s = 1 - Math.exp(-delta / steadyConfig.secs);
+  steady.ahead += (ahead - steady.ahead) * s;
+  steady.drop += (drop - lower - steady.drop) * s;
+  const bent = Math.sqrt(Math.max(0, lengthSq - (steady.drop + lower) ** 2));
+  return THREE.MathUtils.clamp(bent - steadyConfig.counter * (ahead - steady.ahead), 0, Math.sqrt(lengthSq));
+}
+/** Seconds the shoulder is averaged over, and how much of its sway ahead the elbow undoes */
+const steadyConfig = { secs: 0.4, counter: 0.5 };
 
 /** Per bone of `upperBodyBones`, the rotation of `clip` at a time, and likewise its `torso`'s — cached per clip */
 function upperTracksOf(clip: THREE.AnimationClip) {
@@ -3036,7 +3075,18 @@ export type UpperAim = {
   /** The most it swings the arm off its pose, `upperAimMaxRad` unless given */
   maxRad?: number;
   /** Stood, the line its muzzle is held on, by `weight` — see `holdGun` */
-  hold?: { line: THREE.Ray; weight: number };
+  hold?: { line: THREE.Ray; weight: number; steady?: SteadyElbow };
+};
+
+/** A bent arm's shoulder over the last strides, in the chest's units: `null` until first held */
+export type SteadyElbow = {
+  /** Ahead of their middle, along the gun's line */
+  ahead: null | number;
+  /** From the gun's line, less its `lower` */
+  drop: number;
+  /** As `heldInOf`, eased as guns are swapped. The average counts by `share` */
+  lower: number;
+  share: number;
 };
 
 /** What a head looks at */

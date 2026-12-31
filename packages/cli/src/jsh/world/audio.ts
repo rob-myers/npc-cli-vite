@@ -568,6 +568,9 @@ function onSoundsEvent(e: JshCli.Event, w: JshCli.WorldState, hearing: Hearing) 
     case "gun-stowed":
       heard(e.npcKey) && playAt(w, e.stowed ? "holster" : "draw", e.npcKey);
       break;
+    case "gun-swapped":
+      heard(e.npcKey) && playAt(w, "draw", e.npcKey);
+      break;
     case "npc-pre-do":
       hearing.settling.add(e.npcKey);
       break;
@@ -753,7 +756,7 @@ const soundRows: Record<string, [string, string, SampleBank[]][]> = {
     ["shot: decked, or knocked over by a shove", "grunt", ["gruntM", "gruntF"]],
     ["shot: koed", "gruntFade", ["gruntM", "gruntF"]],
     ["shot: killed", "gruntCut", ["gruntM", "gruntF"]],
-    ["the decked coming round", "wake", ["wakeM", "wakeF"]],
+    ["the decked getting up", "wake", ["wakeM", "wakeF"]],
     ["wounded, near the player", "pain (held)", ["breathM", "breathF"]],
     ["held in an attack", "held (held)", ["gaspM", "gaspF", "screamM", "screamF", "groanM", "groanF"]],
     ["clawing at themselves", "whimper (held)", ["gaspM", "gaspF", "groanM", "groanF"]],

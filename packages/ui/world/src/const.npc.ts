@@ -981,8 +981,11 @@ export const deathConfig = {
   byHand: { die_side: { way: "left", fellHipsY: 0.3 }, sit_die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
   >,
-  /** Decked, they come round over `secs`: eyes fluttering half open (`blinks`), open at `openSecs`, then up */
-  wake: { secs: 2.4, openSecs: 1.6, blinks: 3 },
+  /**
+   * Decked, they come round over `secs`: eyes fluttering half open (`blinks`), open at `openSecs`, then up.
+   * `npc-woke`, their sigh, is `wokeAt` of the way through getting up
+   */
+  wake: { secs: 2.4, openSecs: 1.6, blinks: 3, wokeAt: 0.25 },
   /**
    * Getting up, a head whose path (sampled `headAt`) crosses a chair or table top slides them along their body, nearest first,
    * in `step`s up to `most`. Moved over `from` metres, they scoot there first, lying: `clip` loops, each cycle's first `push`

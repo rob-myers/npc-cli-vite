@@ -906,13 +906,9 @@ async function* levelSaves(
   toDb?: boolean,
 ) {
   if (cmd === "saved") {
-    // a heading per source, as `lockstep saved`
     const { Grey, Reset } = api.ansi;
-    let heading = "";
-    for (const { name, source, info } of await w.e.mapSaves()) {
-      if (source !== heading) yield `${Grey}${(heading = source)}${Reset}`;
-      yield `  ${name} ${Grey}${info.npcs} npcs ${Math.ceil(info.bytes / 1024)}K${Reset}`;
-    }
+    for (const { name, source, info } of await w.e.mapSaves())
+      yield `${name} ${Grey}${info.npcs} npcs ${Math.ceil(info.bytes / 1024)}K (${source})${Reset}`;
     return;
   }
   if (name === undefined) throw Error(`usage: level ${cmd} {name}`);

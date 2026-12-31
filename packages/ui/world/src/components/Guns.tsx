@@ -43,12 +43,14 @@ import {
   gunWrist,
   gunY,
   handOf,
+  heldInOf,
   hitBones,
   holdLineOf,
   isCastCurrent,
   isGunPose,
   isReloadPose,
   leanOf,
+  leastDrawOf,
   leaving,
   lockPoint,
   lower,
@@ -66,6 +68,7 @@ import {
   shoulderLine,
   shouldersOf,
   type Tilt,
+  tickHeldIn,
   tipOf,
   turnBearings,
   wieldConfig,
@@ -196,7 +199,7 @@ export default function Guns() {
         /** Stood and aimed, the muzzle pitched about the shoulder */
         const pitched = tip === null ? pitchedMuzzle(npc, arm, tmpPitched) : null;
         /** The muzzle's height: stood or crouched pitched from `gunY`, sat, lain or at the hip the tip's */
-        const y = pitched?.y ?? tip?.y ?? gunY(npc);
+        const y = pitched?.y ?? tip?.y ?? gunY(npc, arm);
         const bearing = geomService.getThreeRotationY(tz - az, tx - ax);
         const from =
           pitched !== null
@@ -354,7 +357,7 @@ export default function Guns() {
       fireAlong: (npcKey, end) => fireAlong(w, npcKey, end),
       gunHeight(npcKey) {
         const npc = w.n[npcKey];
-        return npc === undefined ? -wieldConfig.gunBelowHead : gunY(npc);
+        return npc === undefined ? -wieldConfig.gunBelowHead : gunY(npc, state.arms.get(npcKey));
       },
       hipMeetsNpc(npc, arm, pollSecs, others, rys = [undefined]) {
         const lines = rys.map((ry) => gunLine(npc, arm, wieldConfig.hip, ry));
@@ -419,7 +422,11 @@ export default function Guns() {
         const holster = state.holstering.get(npcKey);
         state.reloading.delete(npcKey);
         // in hand, raised or not, it is swapped there and then: their arm, and any aim held, as they were
-        if (holster === undefined && state.holds(npcKey)) return w.e.setHand(npcKey, decorKey);
+        if (holster === undefined && state.holds(npcKey)) {
+          w.e.setHand(npcKey, decorKey);
+          w.events.next({ key: "gun-swapped", npcKey });
+          return true;
+        }
         const draw = () => {
           w.e.setHand(npcKey, decorKey);
           state.unstow(npcKey, raised ? () => state.arm(npcKey) : undefined);
@@ -666,7 +673,7 @@ export default function Guns() {
         const at = bodyPartPoint(target, part, tmpSteep);
         const [sx, sz] = shoulderLine(npc, state.ensure(npcKey));
         const across = Math.max(0.01, Math.hypot(at.x - sx, at.z - sz));
-        return Math.abs(Math.atan2(at.y - gunY(npc), across)) > wieldConfig.pitchMaxRad;
+        return Math.abs(Math.atan2(at.y - gunY(npc, state.arms.get(npcKey)), across)) > wieldConfig.pitchMaxRad;
       },
       whyNoShot(npcKey) {
         if (state.isDrawnIn(npcKey)) return "blocked";
@@ -1108,7 +1115,8 @@ export default function Guns() {
         const near = room + wallOutset;
         const { gunBelowHead, gunDrop, gunClear } = wieldConfig;
         /** A half-crouched gun's underside, which low cover stays under */
-        const underside = w.npc.headYByPose.crouch_half * npc.heightScale - gunBelowHead - gunDrop;
+        const underside =
+          w.npc.headYByPose.crouch_half * npc.heightScale - gunBelowHead - heldInOf(arm).lower - gunDrop;
         return wallRoom + leanOf(npc) < near || obstacles.some((o) => o.dist < near && o.top + gunClear > underside);
       },
       wield(npc, arm, delta) {
@@ -1180,6 +1188,7 @@ export default function Guns() {
         const { armed } = arm;
         const sat = anim.posture === "sit";
         const lain = anim.posture === "lie";
+        if (tickHeldIn(arm, delta)) w.r3f?.invalidate(); // still on its way
         arm.gliding = false;
         // lowered and down, its aim and held line let go of: it follows the beam, as a raise starts from
         if (
@@ -1225,12 +1234,16 @@ export default function Guns() {
         const stood = sat === false && lain === false;
         const drawnIn = anim.upper.key === aimClips(anim.posture).avoid || isReloadPose(anim.upper.key);
         const holding = armed === true && stood && drawnIn === false;
-        const hold = (arm.hold ??= { line: new THREE.Ray(), ramp: 0, weight: 0 });
+        const hold: NonNullable<ArmEntry["hold"]> = (arm.hold ??= { line: new THREE.Ray(), ramp: 0, weight: 0 });
         /** Drawn in by a wall, it lets go as quickly as the pose swaps in */
         const rampSecs = holding === false && arm.armHit === true ? wieldConfig.wallDrawInSecs : upperFadeSecs;
         hold.ramp = THREE.MathUtils.clamp(hold.ramp + (holding ? delta : -delta) / rampSecs, 0, 1);
         hold.weight = eased(hold.ramp);
         if (hold.weight > 0 && stood) holdLineOf(npc, arm, hold.line);
+        /** Held in, the arm is bent, so a stride would slide the gun */
+        const { lower, share } = heldInOf(arm);
+        const bent = hold.weight > 0 && stood && share > 0;
+        hold.steady = bent ? Object.assign(hold.steady ?? { ahead: null, drop: 0 }, { lower, share }) : undefined;
         arm.armAim.hold = hold.weight > 0 && stood ? hold : undefined;
         if (anim.upper.aim === null || anim.upper.aim === arm.armAim) anim.upper.aim = aiming ? arm.armAim : null;
       },
@@ -1365,7 +1378,7 @@ export default function Guns() {
         if (aimNow !== null && heldAt !== null) {
           // about the shoulder, which the line passes through
           const [sx, sz] = shoulderLine(npc, arm);
-          const want = Math.atan2(heldAt.y - gunY(npc), Math.hypot(heldAt.x - sx, heldAt.z - sz));
+          const want = Math.atan2(heldAt.y - gunY(npc, arm), Math.hypot(heldAt.x - sx, heldAt.z - sz));
           // too steep to aim at stood, e.g. someone close and crouched: capped, and drawn in
           arm.steep = Math.abs(want) > pitchMaxRad;
           arm.pitchAt = THREE.MathUtils.clamp(want, -pitchMaxRad, pitchMaxRad);
@@ -1409,13 +1422,14 @@ export default function Guns() {
         const { upper } = npc.anim;
         /** An obstacle or shield, whatever wall is behind: to the hip */
         const full = arm.shielded || arm.obstacleHit;
+        const least = leastDrawOf(arm);
         const extra = gunExtraOf(arm); // the muzzle reaches further by the gun's length
         /** At the hip a long gun still reaches the wall, so it flips too. Flipped, it needs `clearM` more to come down */
         const hipRoom = wall - extra - (hadHipHit ? poseConfig.clearM : 0);
         if (tuck && arm.reach.wallHit && hipRoom < wieldConfig.drawAhead[wieldConfig.drawAhead.length - 1])
           arm.hipHit = true;
         const fit = THREE.MathUtils.clamp(upper.drawTo, drawOf(room - extra), drawOf(wide - extra));
-        upper.drawTo = !tuck || (met === null && arm.reach.wallHit === false) ? 0 : full ? 1 : fit;
+        upper.drawTo = !tuck || (met === null && arm.reach.wallHit === false) ? least : full ? 1 : Math.max(least, fit);
         // in by the next poll, or the draw-in's own time if sooner
         const inSecs = Math.min(pollSecs, wieldConfig[arm.npcSoon ? "quickDrawInSecs" : "drawInSecs"]);
         upper.drawRate = Math.max(0, upper.drawTo - upper.draw) / inSecs;

@@ -7,7 +7,7 @@ import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
 import type { AnimationClipKey } from "../components/NPCs";
 import type { Npc } from "../components/npc";
-import type { NpcAnimation, UpperAim } from "../components/npc-animation";
+import type { NpcAnimation, SteadyElbow, UpperAim } from "../components/npc-animation";
 import { wallHeight } from "../const.env";
 import { hitConfig, npcScale, type PoseEntry, poseConfig, reloadConfig } from "../const.npc";
 import { aimToRay } from "./aim-target";
@@ -23,7 +23,7 @@ import {
   targetPoint,
 } from "./gun-beam";
 import type { GunLook, SpreadRay } from "./gun-look";
-import { kindReach, kindWidth, muzzleOf } from "./gun-model";
+import { type GunKind, kindReach, kindWidth, muzzleOf } from "./gun-model";
 
 export type Tilt = -1 | 0 | 1;
 
@@ -41,7 +41,9 @@ export type ArmEntry = {
   /** The arm's aim we set, down the beam */
   armAim: null | UpperAim;
   /** Stood, the line the muzzle is held on, eased in whilst armed — see `holdLineOf` */
-  hold?: { line: THREE.Ray; ramp: number; weight: number };
+  hold?: { line: THREE.Ray; ramp: number; weight: number; steady?: SteadyElbow };
+  /** How far their gun is held in, `0` to `1`: eased by `tickHeldIn` as guns are swapped */
+  heldIn?: number;
   /** Where the arm points sat or lain, ahead of any beam — see `armAimAt` */
   armAt: THREE.Vector3;
   armed: boolean;
@@ -244,7 +246,8 @@ export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3)
 }
 
 /** Their gun's height at full aim, stood or crouched */
-export const gunY = (npc: Npc) => npc.anim.headHeight.y - wieldConfig.gunBelowHead;
+export const gunY = (npc: Npc, arm: undefined | ArmEntry) =>
+  npc.anim.headHeight.y - wieldConfig.gunBelowHead - heldInOf(arm).lower;
 
 /** The line between their shoulder joints on the ground, as last drawn: else `null` without both bones */
 export function shouldersOf(npc: Npc): null | Seg {
@@ -261,12 +264,15 @@ export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = wieldConfig.gun, ry
   const [fx, fz] = [-Math.sin(ry), -Math.cos(ry)];
   if (npc.anim.posture === "stand") {
     const { ahead, from, right } = at;
+    /** At the hip every gun is as far in */
+    const nearer = at === wieldConfig.hip ? 0 : heldInOf(arm).nearer;
     const lean = leanOf(npc);
     const [x, z] = [npc.position.x - fz * right + fx * lean, npc.position.z + fx * right + fz * lean];
     /** Pitched, the arm reaches less far across the ground */
     const cos = at === wieldConfig.hip ? 1 : Math.cos(arm.pitch ?? 0);
-    const to = (ahead + gunExtraOf(arm)) * cos;
-    return [x + fx * from * cos, z + fz * from * cos, x + fx * to, z + fz * to];
+    const to = (ahead - nearer + gunExtraOf(arm)) * cos;
+    const elbow = Math.max(0, from - nearer) * cos;
+    return [x + fx * elbow, z + fz * elbow, x + fx * to, z + fz * to];
   }
   const { x, z } = npc.anim.upper.bones[0]?.bone.getWorldPosition(tmpShoulder) ?? npc.position;
   const to = wieldConfig.reach + gunExtraOf(arm);
@@ -289,7 +295,7 @@ export function shoulderLine(npc: Npc, arm: ArmEntry) {
 /** Stood, the muzzle at full aim pitched about their shoulder, so it stays in reach */
 export function pitchedMuzzle(npc: Npc, arm: ArmEntry, out: THREE.Vector3) {
   const [sx, sz, x, z] = shoulderLine(npc, arm);
-  return out.set(x, gunY(npc) + Math.hypot(x - sx, z - sz) * Math.tan(arm.pitch ?? 0), z);
+  return out.set(x, gunY(npc, arm) + Math.hypot(x - sx, z - sz) * Math.tan(arm.pitch ?? 0), z);
 }
 
 /** Metres further ahead their gun is than stood still, as they lean crouched or running */
@@ -298,6 +304,28 @@ export const leanOf = ({ anim }: Npc) =>
 
 /** Metres their gun reaches past the phaser's muzzle */
 export const gunExtraOf = (arm: ArmEntry) => kindReach(arm.look.kind) * npcScale;
+
+/** Metres `lower` and `nearer` than at arm's length their gun is aimed, stood or crouched, eased by `share` */
+export function heldInOf(arm: undefined | ArmEntry) {
+  const share = eased(arm?.heldIn ?? heldInGoal(arm));
+  return { lower: wieldConfig.heldIn.lower * share, nearer: wieldConfig.heldIn.nearer * share, share };
+}
+
+/** `1` if their gun is one held in, else `0` */
+const heldInGoal = (arm: undefined | ArmEntry) =>
+  arm?.look !== undefined && wieldConfig.heldIn.kinds.includes(arm.look.kind) ? 1 : 0;
+
+/** Eases `heldIn` to their gun's, at once unless raised. Returns whether it is on its way */
+export function tickHeldIn(arm: ArmEntry, delta: number) {
+  const goal = heldInGoal(arm);
+  const was = arm.heldIn ?? goal;
+  const step = (arm.hold?.weight ?? 0) === 0 ? 1 : delta / wieldConfig.heldIn.secs;
+  arm.heldIn = was + THREE.MathUtils.clamp(goal - was, -step, step);
+  return arm.heldIn !== goal;
+}
+
+/** How far `phaser_aim_draw_in` draws in just to match their gun at full aim */
+export const leastDrawOf = (arm: ArmEntry) => drawOf(wieldConfig.drawAhead[0] - heldInOf(arm).nearer);
 
 /** Metres their gun is wider than the phaser either side */
 export const gunWiderOf = (arm: ArmEntry) => kindWidth(arm.look.kind) * npcScale;
@@ -409,7 +437,8 @@ export function armEnds(
   const [fx, fz] = [-Math.sin(at), -Math.cos(at)];
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
   const { armWidth, leadSecs, reach } = wieldConfig;
-  const far = reach + leanOf(npc) + gunExtraOf(arm);
+  const nearer = npc.anim.posture === "stand" ? wieldConfig.heldIn.nearer * heldInGoal(arm) : 0;
+  const far = reach - nearer + leanOf(npc) + gunExtraOf(arm);
   const [x, z] = [npc.position.x + vx * leadSecs + fx * far, npc.position.z + vz * leadSecs + fz * far];
   const from = npc.point;
   if (npc.anim.posture !== "stand") return [{ from, to: { x, y: z }, at }];
@@ -431,7 +460,7 @@ export function meetObstacles(npc: Npc, arm: ArmEntry) {
   // sat or lain, obstacles are what they sit or lie at
   if (npc.anim.posture !== "stand") return false;
   /** Stood or crouched, the gun's height */
-  const atGun = gunY(npc);
+  const atGun = gunY(npc, arm);
   let swingHit = false;
   for (const { top, bottom } of arm.reach.obstacles) {
     // a top under the gun's line may still meet the hand and gun, which hang below it
@@ -567,6 +596,8 @@ export const wieldConfig = {
   partDepth: 0.12,
   /** Metres of a stood npc's gun at full aim, in their aim's frame: ahead to the elbow and muzzle, and to their right */
   gun: { from: 0.32, ahead: 0.75, right: 0.19 },
+  /** Guns held in from arm's length: metres `lower`, so the elbow bends, which brings them about `nearer`. Eased over `secs` */
+  heldIn: { kinds: ["smg", "shotgun", "rifle", "lightning"] as GunKind[], lower: 0.14, nearer: 0.15, secs: 0.2 },
   /** Metres further ahead their gun is, by crouch level. A half crouch leans them forward */
   crouchLean: [0, 0.24, 0.04],
   /** As `crouchLean`, at a run: their shoulder is 0.18 to 0.27 ahead over a stride */

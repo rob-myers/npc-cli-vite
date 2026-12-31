@@ -104,7 +104,7 @@ Synthesised, over a few recorded layers (`phaser.ts`).
 | `raise` | `guns` armed | a sleeve's rustle, a leather grip, a click as it settles, a soft knock |
 | `lower` | `guns` not armed | a click as it is made safe, a rustle, the leather taking it back |
 | `holster` | `gun-stowed`, stowed | leather taking it, a knock as it seats, the strap's snap |
-| `draw` | `gun-stowed`, drawn | the strap's snap undone, leather letting it go, a rustle |
+| `draw` | `gun-stowed`, drawn, or `gun-swapped`, one in hand for another | the strap's snap undone, leather letting it go, a rustle |
 | `charge` (held) | the desk alone: shots are no longer charged | a low tone throbbing faster as it fills, 3 to 18 times a second, with a swell of air |
 | `arc` (held) | a continuous gun firing (`humWhilst` in jsh `sounds`), let go `humSecs` after its last shot | a sawtooth buzz through a band, stuttering on two unrelated wobbles, a hiss, and sparks looped from a second of scattered clicks, some in runs (`arcVoice`, `sparksOf`) |
 | `charged` | the desk alone | a snap of current |
@@ -181,7 +181,7 @@ On the `world` bus (`body.ts`), from samples other sounds use too.
 | `gruntFade` | `npc-shot` with outcome `koed` | the grunt fading as they go out (`pain.fade`) |
 | `gruntCut` | `npc-shot` with outcome `kill` | the grunt cut off short (`pain.cut`) |
 | `groan` | `npc-shot` with outcome `pacified` | a low groan in their voice (`groanM`, `groanF`), as the gasp |
-| `wake` | `npc-woke`: the decked coming round | groggy, a sigh or a yawn in their voice (`wakeM`, `wakeF`), as the gasp |
+| `wake` | `npc-woke`: the decked, part-way up | groggy, a sigh or a yawn in their voice (`wakeM`, `wakeF`), as the gasp |
 
 A wounded npc within `woundHearMetres` (6m) of the player, the player too, breathes raggedly: the held voice `pain`
 (`syncWounded` in jsh `sounds`, `painVoice`). Breaths alone, no voice (`breathM`, `breathF` by their skin's `voice`
@@ -338,7 +338,7 @@ doorvoice off            # each door its own again
 
 - **What `sounds` does.** Each tick it reads the feet of those `heard`: the player, and the npcs near
   them as above. It plays a step per footfall.
-  - It listens too: `guns` plays `raise` or `lower`, `gun-stowed` `holster` or `draw`, `gun-fired` plays `fire` as a tap (`amount: 0`) at whoever fired,
+  - It listens too: `guns` plays `raise` or `lower`, `gun-stowed` `holster` or `draw`, `gun-swapped` `draw`, `gun-fired` plays `fire` as a tap (`amount: 0`) at whoever fired,
     and `npc-shot` its outcome (`hit`, `ghost`, `armour`) at whoever was shot. `gun-struck` plays `hit` where a
     shot at no one struck, as it would striking anyone.
   - It listens to the doors too: see Door sounds.

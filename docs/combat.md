@@ -48,7 +48,7 @@ Fully crouched on the move, the arms are tucked in too (`crouch_walk`, `crouch_s
 ![heights, from the side](combat/heights.svg)
 
 The head's pivot (`anim.headHeight.y`, from `w.npc.headYByPose`) is 1.18m up stood, 0.91m half crouched and 0.73m fully
-crouched. The gun at full aim is `gunBelowHead` (0.07m) under it. `headHeight.y` eases to a new pose's height over its fade
+crouched. The gun at full aim is `gunBelowHead` (0.07m) under it, and a longer one `heldIn` `lower` (0.14m) more: see [What draws it in](#what-draws-it-in). `headHeight.y` eases to a new pose's height over its fade
 (`headHeight.goal`), so a raised gun rises with the body.
 
 - **Raised, they stay crouched.** `Guns` skips its stance, and the aim's clips play over the head and arms as on the
@@ -211,6 +211,12 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   pistol, 0.05 model units for an smg, 0.11 a lightning gun, 0.125 a shotgun, 0.185 a rifle). So it lengthens the gun
   line, the wall's `reach`, the draw's room and a pointing arm's `gunNear`. One wider than the phaser widens it too
   (`gunWiderOf`), wherever the gun's width counts.
+- A longer gun (smg, shotgun, rifle, lightning) is held in from arm's length (`wieldConfig.heldIn`, read by `heldInOf`), whatever the skin. `holdGun` keeps the muzzle
+  on the aim's line, so the line is `lower` (0.14m), which bends the elbow and brings the gun about `nearer` (0.15m).
+  On the move the elbow keeps its average bend and undoes half the shoulder's sway (`steadyAlong`), else each stride slid the gun
+  0.3m along its line. So mid-stride the gun bobs with the body, up to about 0.06m off the line. The red dot stays on it.
+  Swapped whilst raised for a gun held otherwise, it eases there over `heldIn.secs` (0.2s, `tickHeldIn`).
+  The gun line, wall's `reach`, red dot and shots all follow. A `tuck` skin's draw begins there (`leastDrawOf`), never further out.
 - Drawn in part-way, the gun swings out sideways, up to about 0.04m at half drawn. The draw's room allows `drawSwing`
   (0.03m) for it.
 - Anyone further from it than its reach and their own is passed over by `|dx|` and `|dz|` first, their bones unread.
@@ -450,7 +456,7 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
 
 - **Springing off**: sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`), turning at most `springConfig.offTurn` (0.6 rad) the way it pushed them. Hit from the front (pushed back past `frontCos`), they stay sat. The hit lands as they come off it (`w.guns.riseOnHit`, `springOff` in `npc-spring-up.ts`), and the wounded crouch after. Others nearby are ignored: the crowd gives way. With nowhere to land, or the player, they stay sat.
 - **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
-- **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked come round `rise` game seconds after they land (by default 3, `w.guns.deckedSecs`, `landDowned`): their eyes flutter half open, then open, then they get up (`comeRound`, `deathConfig.wake`). A deck comes round likewise. Both lie with their eyes shut, the koed until revived. A kill whilst down leaves them dead where they lie (`hitDowned`).
+- **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked come round `rise` game seconds after they land (by default 3, `w.guns.deckedSecs`, `landDowned`): their eyes flutter half open, then open, then they get up (`comeRound`, `deathConfig.wake`). They sigh a quarter of the way up (`npc-woke`, `tickWoke`). A deck comes round likewise. Both lie with their eyes shut, the koed until revived. A kill whilst down leaves them dead where they lie (`hitDowned`).
 - Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
 - Whilst on, the **trauma** tab of SkipNet's **protocols** window edits them (`trauma-debug.tsx`): each rule's outcome, getting up and the decked's `rise`. A change applies at once.
 - **Retired settings**: `soldiers:mtf,chaos` and `energy:phaser,lightning`, each a text list in the pane, are now the constants `soldierPrefixes` and `energyGuns` in `trauma.ts`. To bring one back, add it to `TraumaSettings` and `setSettings`.
@@ -507,7 +513,7 @@ Fired with no one targeted (`w.guns.fireAlong`), a shot runs straight along the 
 
 - It is a `FreeShot` beam target, a point rather than an npc. The fades are an npc shot's.
 - Its end keeps its length along the live aim (`freeEndOf`), as the dot does. So a strafe sweeps it along the wall.
-- Once the arm is up, one cast looks along the aim (`castAlong`, over `endsAlong`), from the muzzle's height: stood or crouched `headY - gunBelowHead`, sat or lain the tip's. So a crouched shot meets lower obstacles.
+- Once the arm is up, one cast looks along the aim (`castAlong`, over `endsAlong`), from the muzzle's height: stood or crouched `gunY`, sat or lain the tip's. So a crouched shot meets lower obstacles.
 - Tilted (`tilt`), it slopes: `y + d·tan(pitch)` at `d` metres along the ground.
 - It ends on the first of these:
   - a wall or closed door

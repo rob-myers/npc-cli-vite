@@ -79,16 +79,11 @@ export async function* lockstep(ct: JshCli.RunArg) {
       return;
     }
     case "saved": {
-      // short lines, for a narrow tty: a heading per source, then each one's length, map and size
+      // short lines, for a narrow tty: each one's length, map, size and source
       const { Grey, Reset } = ansi;
-      let heading = "";
       for (const { name, source, info } of await lockstepStore.list()) {
         const brief = `${Grey}${(info.steps / info.hz).toFixed(1)}s ${info.mapKey} ${Math.ceil(info.bytes / 1024)}K${Reset}`;
-        if (source === "latest") yield `${name} ${brief}`;
-        else {
-          if (source !== heading) yield `${Grey}${(heading = source)}${Reset}`;
-          yield `  ${name} ${brief}`;
-        }
+        yield source === "latest" ? `${name} ${brief}` : `${name} ${brief} ${Grey}(${source})${Reset}`;
       }
       return;
     }

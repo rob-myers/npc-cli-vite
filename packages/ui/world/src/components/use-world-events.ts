@@ -1046,6 +1046,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "entered-portal":
           case "exited-portal":
           case "gun-stowed":
+          case "gun-swapped":
           case "gun-reload":
           case "sidestep":
           case "speech":
