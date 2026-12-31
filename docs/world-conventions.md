@@ -29,6 +29,9 @@ Rules for code in `packages/ui/world`.
 - **An npc never walks on the spot**: a gait plays only whilst they cover ground, e.g. a short move is eased or shuffled.
   - A DEV World warns `[on the spot]`: a walk under 0.15m, or stuck walking (`updateStuck`). Check the console after each MCP test, and fix the cause.
 - **A hard pin is always released.** A glide or hold pins an npc (`npc.setHardPin`). `unpin` it in a `finally` that covers every throw after, else anyone it overlaps walks on the spot (`docs/scp-attacks.md`, Held in the crowd).
+- 2D geometry tests are shared, never written out again: `geomService` for segments, hulls and convexes, `rayCrosses` (`seg-grid.ts`) for even-odd, `jsh/world/route.ts` for routes.
+  - Import `@npc-cli/util/geom-service`, never the `@npc-cli/util` barrel. Workers may import it too.
+  - `segsHit` (`seg-grid.ts`) stays apart: the raycast's inner loop, where it is faster than `segsCross`.
 
 ## Decor
 
