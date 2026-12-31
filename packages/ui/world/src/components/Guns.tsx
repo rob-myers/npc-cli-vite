@@ -4,7 +4,6 @@ import { hashText } from "@npc-cli/util/legacy/generic";
 import { deltaAngle } from "maath/misc";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
-import { npcDims } from "../const.both";
 import {
   type AmmoKind,
   decorCuboidHeight,
@@ -2110,7 +2109,7 @@ function bodyLed(other: Npc, holder: Npc, leadSecs: number, underside: number, c
   const run = Math.hypot(lx, lz);
   const { crawling, dead, fallen, posture } = other.anim;
   // out of reach anywhere on their path, whichever way the gun points: their bones go unread
-  const far = 2 * reach + npcDims.agentRadius + 2 * armWidth + run + (crawling ? other.crawlLength : 0);
+  const far = 2 * reach + other.agentRadius + 2 * armWidth + run + (crawling ? other.crawlLength : 0);
   if (Math.abs(x - holder.position.x) > far || Math.abs(z - holder.position.z) > far) return null;
   const over = other.bodyOver(underside);
   if (over === null) return null;
@@ -2123,7 +2122,10 @@ function bodyLed(other: Npc, holder: Npc, leadSecs: number, underside: number, c
       [tmpSeg[0], tmpSeg[1], tmpSeg[2], tmpSeg[3]] = [ax + lx * f, az + lz * f, bx + lx * f, bz + lz * f];
       return tmpSeg;
     },
-    r: s !== null ? torsoDepth + gunWidth : armWidth + (crawling ? over.radius : bodyReach(other)),
+    r:
+      s !== null
+        ? torsoDepth + gunWidth
+        : armWidth + (crawling || posture !== "stand" ? over.radius : bodyReach(other)),
     steps: Math.min(pathSteps, Math.ceil(run / pathStepM)),
   };
 }
@@ -2179,9 +2181,8 @@ function standsStill(npc: Npc) {
   );
 }
 
-/** How far their body reaches from their middle. Stood, as far as their shoulders, which a turn between polls swings round */
+/** How far their body, stood, reaches from their middle: as far as their shoulders, which a turn between polls swings round */
 function bodyReach(npc: Npc) {
-  if (npc.anim.posture !== "stand") return npcDims.agentRadius;
   const s = shouldersOf(npc);
   const { x, z } = npc.position;
   const spread = s === null ? 0 : Math.max(Math.hypot(s[0] - x, s[1] - z), Math.hypot(s[2] - x, s[3] - z));

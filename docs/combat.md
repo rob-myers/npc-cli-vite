@@ -228,8 +228,8 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 - A body standing still is its shoulders' line, `torsoDepth` (0.1m) deep, not as wide whichever way it faces: lower
   down, its arms hang ahead of their joints. It must keep `gunWidth` (0.04m) from the gun's line.
 - Anyone moving or turning is a disc (`bodyReach`), as they may swing round before the next poll: `bodyRadius` beyond
-  their shoulder joints as last drawn, blocky shoulders standing ~0.2m out. One sat or lain is `agentRadius` round their
-  middle. Each must keep `armWidth` (0.1m) from the gun.
+  their shoulder joints as last drawn, blocky shoulders standing ~0.2m out. One sat or lain is their own radius round
+  their middle. Each must keep `armWidth` (0.1m) from the gun.
 - One aiming turns only whilst more than `settledRad` (0.03 rad) off their aim's bearing. Settled, they stand still.
 - A body is tested along its path, from where it is to where it will be once the arm could be in: the poll's interval
   plus `drawInSecs` on, at its velocity relative to theirs (`leadSecs`), every `pathStepM` (0.1m), at most `pathSteps`

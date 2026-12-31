@@ -1,6 +1,5 @@
 import { geomService } from "@npc-cli/util/geom-service";
 import * as THREE from "three/webgpu";
-import { npcDims } from "../const.both";
 import { deathConfig, hitConfig, mirroredClips } from "../const.npc";
 import { bodyCrosses } from "../service/corpse-body";
 import { type Blockers, headsClear, hullBlocker, lieRoom, nearBlockers, seatEdge } from "./lie-floor";
@@ -150,8 +149,6 @@ export function inTheWayBack(anim: NpcAnimation, ry: number, at: Geom.VectJson) 
  * A crawler is in it if any of their body is
  */
 function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, length: number, behind = 0) {
-  /** Their middle stands this far off the fall's line, so the body passes beside them */
-  const clear = deathConfig.lieWidth + npcDims.agentRadius;
   const { near } = anim.w.npc;
   // and those by the doors they are by, so a body falling across a doorway clears whoever stands beyond it
   return near.atDoors(anim.npc.key, near.inReach(anim.npc.key, 0)).flatMap((other) => {
@@ -159,10 +156,12 @@ function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, leng
     const atDoable = typeof anim.w.npc.npcToDoable[other.key] === "string";
     if (atDoable && other.anim.posture !== "stand") return []; // sat or lain, never in a body's way on the floor
     let hit = null as null | { along: number; across: number };
-    const { a, b } = other.floorBody;
+    const { a, b, radius } = other.floorBody;
+    /** Their middle stands this far off the fall's line, so the body passes beside them */
+    const clear = deathConfig.lieWidth + radius;
     for (const p of a === b ? [a] : [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b]) {
       const { along, across } = geomService.alongAcross(p, at, way);
-      if (along < -npcDims.agentRadius - behind || along > length || Math.abs(across) >= clear) continue;
+      if (along < -radius - behind || along > length || Math.abs(across) >= clear) continue;
       if (hit === null || Math.abs(across) < Math.abs(hit.across)) hit = { along, across };
     }
     if (hit === null) return [];
