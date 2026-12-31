@@ -417,11 +417,14 @@ export function isCastCurrent(arm: ArmEntry, npc: Npc, target: undefined | Npc) 
   );
 }
 
-/** The obstacles the rays passed, each once: both rays usually pass the same */
+/** The obstacles the rays passed, each once, where a ray first met it */
 export function distinctObstacles(rays: { obstacles: JshCli.RaycastResult["obstacles"] }[]) {
-  const byKey = new Map(
-    rays.flatMap(({ obstacles }) => obstacles.map((o) => [`${o.gmId} ${o.obstacleId}`, o] as const)),
-  );
+  const byKey = new Map<string, JshCli.RaycastResult["obstacles"][number]>();
+  for (const { obstacles } of rays)
+    for (const o of obstacles) {
+      const key = `${o.gmId} ${o.obstacleId}`;
+      if (o.dist < (byKey.get(key)?.dist ?? Infinity)) byKey.set(key, o);
+    }
   return [...byKey.values()];
 }
 

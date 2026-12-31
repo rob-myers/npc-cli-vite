@@ -397,9 +397,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         }
         if (npc.anim.attack.pair?.role === "victim") throw Error("held");
         if (w.portals?.pocket.has(npcKey) === true) throw Error("in a portal: act exit"); // only out, by `exitPortal`
-        leaveWall(npc);
-        // a doable's pin goes as they step off it, any other only by `setHardPin(false)`
-        if (npc.hardPinned === true && w.npc.npcToDoable[npcKey] == null) {
+        // a doable's or a lean's pin goes as they set off, any other only by `setHardPin(false)`
+        if (npc.hardPinned === true && w.npc.npcToDoable[npcKey] == null && wallRestOf(npc) === undefined) {
           throw Error("hard pinned");
         }
         const { groundPoint, result, doResult } = state.moveTarget(npcKey, to, near);
@@ -436,6 +435,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           ) {
             throw state.roomFull(npc); // inside it, e.g. getting up
           }
+          leaveWall(npc); // not before, as a move refused leaves them leaning
           if (npc.warpSecs !== null) return await state.warpTo(npc, groundPoint);
 
           /** Off a doable on the navmesh: they turn along their way first, rather than slide round */
@@ -779,7 +779,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "door-locked":
             break;
           case "door-toggled":
-            if (e.what === "proximity" && e.on === true && state.doorToNpcs[e.gdKey]?.nearby.size !== 0) {
+            if (e.what === "proximity" && e.on === true && state.doorToNpcs[e.gdKey]?.nearby.size > 0) {
               state.toggleDoor(e.gdKey, { open: true });
             }
             break;
