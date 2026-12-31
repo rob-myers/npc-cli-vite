@@ -15,7 +15,7 @@ import {
   inventoryConfig,
   wallOutset,
 } from "../const.env";
-import { deathConfig, lieAim, npcScale, poseConfig, upperFadeSecs } from "../const.npc";
+import { deathConfig, lieAim, npcScale, poseConfig, reloadConfig, upperFadeSecs } from "../const.npc";
 import { aimToRay } from "../service/aim-target";
 import { boxBody } from "../service/corpse-body";
 import { eased } from "../service/fade";
@@ -47,6 +47,7 @@ import {
   holdLineOf,
   isCastCurrent,
   isGunPose,
+  isReloadPose,
   leanOf,
   leaving,
   lockPoint,
@@ -58,6 +59,7 @@ import {
   onLine,
   pitchedMuzzle,
   rayNearSeg,
+  reloadHand,
   type Seg,
   segsApart,
   shotPast,
@@ -326,6 +328,7 @@ export default function Guns() {
             sideProbe: { x: NaN, y: NaN, ry: NaN, secs: -Infinity, wall: false },
             hip: false,
             hipHit: false,
+            reloadUp: false,
             npcPolledSecs: -Infinity,
             polledCrouch: 0,
             ownAim: null,
@@ -527,11 +530,24 @@ export default function Guns() {
       },
       isRaised(npcKey) {
         const upper = w.n?.[npcKey]?.anim.upper;
-        return state.isArmed(npcKey) && upper !== undefined && isGunPose(upper.key) && upper.blend === 1;
+        return (
+          state.isArmed(npcKey) &&
+          upper !== undefined &&
+          isGunPose(upper.key) &&
+          isReloadPose(upper.key) === false &&
+          upper.blend === 1
+        );
       },
       isLocked(npcKey) {
         const arm = state.arms.get(npcKey);
         return arm?.armed === true && arm.target !== null;
+      },
+      latchReload(npc, arm, reloads, isUp) {
+        const { hands } = gunConfig[state.lookOf(npc.key).kind];
+        const { cast, npcHit, reach, reloadUp, shielded } = arm;
+        const noRoom =
+          npcHit || shielded || (cast !== null && reach.wallRoom < reloadConfig.room[hands] * npc.heightScale);
+        return (arm.reloadUp = reloads && npc.anim.posture !== "lie" && (reloadUp === true || isUp || noRoom));
       },
       leadWall(npc, arm) {
         const { cast, reach } = arm;
@@ -608,6 +624,7 @@ export default function Guns() {
         const secs = gunConfig[def.meta?.item as GunKind].reloadSecs;
         const since = w.gameTime.now();
         state.reloading.set(npcKey, { since, secs });
+        state.ensure(npcKey); // sat or lain with it lowered, they have no arm yet
         w.e.after(secs, () => {
           if (state.reloading.get(npcKey)?.since !== since) return; // called off meanwhile
           state.reloading.delete(npcKey);
@@ -618,6 +635,13 @@ export default function Guns() {
         w.events.next({ key: "gun-reload", npcKey, done: false });
         w.hud?.update();
         return true;
+      },
+      reloadClip(npc) {
+        const { anim, key } = npc;
+        // not `holds`, which is false on a seat or bed
+        if (state.reloading.has(key) === false || state.stowed.has(key) || w.e.gunOf(key) === undefined) return null;
+        if (anim.hurt !== null || anim.dead === true || anim.inCrawl) return null;
+        return reloadConfig.clips[gunConfig[state.lookOf(key).kind].hands];
       },
       reloadOf(npcKey) {
         const at = state.reloading.get(npcKey);
@@ -733,7 +757,7 @@ export default function Guns() {
           if (beam.locked.presence === 1 && beam.to !== arm.struck) strike(w, npc, arm);
           fly(arm, instant ? Number.POSITIVE_INFINITY : delta);
           const hidden = beam.shown.presence === 0 && beam.gun.presence === 0;
-          if (arm.armed === false && hidden && state.holds(srcKey) === false) {
+          if (arm.armed === false && hidden && state.holds(srcKey) === false && state.reloading.has(srcKey) === false) {
             state.arms.delete(srcKey); // no longer held
             fly(arm, Number.POSITIVE_INFINITY); // what is still in flight lands
             // its poses and aims too, else they outlive it: e.g. raised as it was put down, or the next gun's never aiming
@@ -1109,13 +1133,25 @@ export default function Guns() {
           arm.armed === false && upper.target === 1 && upper.key === aimClips(posture).avoid && crouchLevel === 2;
         /** Psi raised, asked only when it may give way to the left hand, or keep it */
         const psi = (arm.armed === true ? steadied || gripClip : heldUp) && w.e.isPsiRaised(npc.key);
-        const leftFree = upperLeft.key === null || isGunPose(upperLeft.key);
+        /** Reloading, the left hand is at its clip's work */
+        const reloads = upperLeft.target === 1 && isReloadPose(upperLeft.key);
+        /** With the muzzle up, it reaches the gun where it is */
+        const reloadHold =
+          reloads && arm.reloadUp === true
+            ? reloadHand(
+                gunConfig[kind].hands,
+                state.reloadOf(npc.key) ?? 1,
+                supportGrips[kind],
+                (arm.reloadGrip ??= []),
+              )
+            : null;
+        const leftFree = reloads === false && (upperLeft.key === null || isGunPose(upperLeft.key));
         /** Steadied, tucked or held up, the left hand takes the gun too, if it is free and psi is not raised */
         const grip = (steadied || shownClip === "phaser_aim_tuck" || heldUp) && leftFree && psi === false;
         /** At the hip, the left hand steadies it, lowering psi */
         const hipGrip = shownClip === "phaser_aim_draw_in" && (leftFree || psi);
-        npc.anim.support.on = (arm.armed === true || heldUp) && (grip || hipGrip);
-        npc.anim.support.grip = supportGrips[kind];
+        npc.anim.support.on = reloadHold?.on ?? ((arm.armed === true || heldUp) && (grip || hipGrip));
+        npc.anim.support.grip = reloadHold?.grip ?? supportGrips[kind];
         if (hipGrip && psi) {
           w.e.setPsi(false, npc.key); // the left hand leaves their temple for the gun
           w.hud?.update();
@@ -1170,11 +1206,15 @@ export default function Guns() {
           // drawn in, it gives way to the pose as that swaps in, and takes over again as it swaps back
           const { key, swap } = anim.upper;
           const s = swap * swap * (3 - 2 * swap);
-          Object.assign(arm.armAim, { at, weight: key === aimClips(anim.posture).avoid ? 1 - s : s, maxRad: Math.PI });
+          Object.assign(arm.armAim, {
+            at,
+            weight: key === aimClips(anim.posture).avoid || isReloadPose(key) ? 1 - s : s,
+            maxRad: Math.PI,
+          });
         } else if (tilted !== null) {
           // tilted, along its pitched aim, as far as tilted: level, the pose's own
           const at = tilted.at(wieldConfig.aimAhead, (arm.tiltAt ??= new THREE.Vector3()));
-          const weight = Math.min(1, Math.abs(arm.pitch) / wieldConfig.pitchFullRad);
+          const weight = isReloadPose(anim.upper.key) ? 0 : Math.min(1, Math.abs(arm.pitch) / wieldConfig.pitchFullRad);
           Object.assign(arm.armAim, { at, weight, maxRad: undefined });
         } else {
           // the arm follows the beam
@@ -1183,7 +1223,8 @@ export default function Guns() {
         arm.armAim.head = sat === true ? 0 : undefined; // sat, their turn has the head on them already
         // stood, the muzzle held on the aim's line, as the red dot is
         const stood = sat === false && lain === false;
-        const holding = armed === true && stood && anim.upper.key !== aimClips(anim.posture).avoid; // not drawn in
+        const drawnIn = anim.upper.key === aimClips(anim.posture).avoid || isReloadPose(anim.upper.key);
+        const holding = armed === true && stood && drawnIn === false;
         const hold = (arm.hold ??= { line: new THREE.Ray(), ramp: 0, weight: 0 });
         /** Drawn in by a wall, it lets go as quickly as the pose swaps in */
         const rampSecs = holding === false && arm.armHit === true ? wieldConfig.wallDrawInSecs : upperFadeSecs;
@@ -1239,6 +1280,7 @@ export default function Guns() {
         // lowered, only whilst coming down or crouched (`tucked`): what it would swing through or meet
         if (
           armed === false &&
+          state.reloading.has(npc.key) === false &&
           anim.crouched === false &&
           anim.running === false &&
           isGunPose(anim.upper.key) === false
@@ -1283,7 +1325,7 @@ export default function Guns() {
           // someone close or a wall draws it in as far as the room needs, whatever else does: one clip serves
           arm.drawsIn = arm.npcHit || arm.reach.wallHit || arm.turnIn;
         }
-        return { avoid: armed === true && arm.holdUntil > secs, swingHit };
+        return { avoid: armed === true && (arm.holdUntil > secs || arm.reloadUp === true), swingHit };
       },
       wieldFacing(npc, arm, target, free) {
         const { anim } = npc;
@@ -1399,12 +1441,15 @@ export default function Guns() {
           armed === false &&
           (anim.crouched || anim.running || (isGunPose(anim.upper.key) && anim.rising)) &&
           state.holds(npc.key);
+        const reload = state.reloadClip(npc);
+        const up = state.latchReload(npc, arm, reload !== null, avoid || tucked);
         // raised, a `tuck` skin draws it in for someone close or a wall, else tucks it. Lowered, it flips
         // a clip being let go of is kept: a swap would swing the arm on the way down
-        if (armed === true || anim.upper.target === 1) {
+        if (armed === true || up || anim.upper.target === 1) {
           const flipClip = flipsNarrow(npc, arm, clips.avoid) ? "phaser_aim_avoid" : clips.avoid;
           // fully crouched, tucked it met their thighs: at the hip it clears them, but not an obstacle
           const flip =
+            up ||
             npc.muzzleAvoid === "flip" ||
             armed === false ||
             arm.hipHit ||
@@ -1413,16 +1458,19 @@ export default function Guns() {
           npc.setAvoidClip(clip, arm.npcSoon ? wieldConfig.quickDrawInSecs : undefined); // quick if contact is due
         }
         arm.hip = armed === true && avoid && npc.clips[clips.avoid] === w.npc.clips.phaser_aim_draw_in;
-        const goal = tucked ? clips.avoid : armed === false || rested ? null : avoid ? clips.avoid : clips.pose;
         const sat = anim.posture === "sit";
         const shown = anim.upper.target === 1 ? anim.upper.key : null;
         const shownLeft = anim.upperLeft.target === 1 ? anim.upperLeft.key : null;
+        /** Begun once the way ahead is known */
+        const begun =
+          reload !== null && (up || lain || shownLeft === reload || (arm.cast !== null && arm.casting === false));
+        const usual = tucked ? clips.avoid : armed === false || rested ? null : avoid ? clips.avoid : clips.pose;
+        const goal = begun ? (up ? clips.avoid : reload) : usual;
         // lowered, at rest or coming down: nothing of ours to put on or let go of
-        if (armed === false && tucked === false && isGunPose(shown) === false && isGunPose(shownLeft) === false)
-          return false;
+        if (goal === null && isGunPose(shown) === false && isGunPose(shownLeft) === false) return false;
         const settled = anim.upper.blend === 1 && anim.upper.swap === 1;
         /** Stood before an obstacle its swing would meet, the arm goes by `avoid` */
-        const via = swingHit && anim.posture === "stand" && tucked === false;
+        const via = swingHit && anim.posture === "stand" && tucked === false && begun === false;
         // raised from rest only once a cast says which way
         const waiting =
           armed === true && goal === clips.pose && shown === null && arm.casting === true && arm.snap !== true;
@@ -1434,6 +1482,7 @@ export default function Guns() {
               fadeSecs: armed ? wieldConfig.lainLowerSecs : undefined,
               // walking, its swing would take the hand out. A folded flip folds back, else its forearm rolls out
               byWall: arm.armHit || (armed === false && anim.moving === false && anim.upper.fold === false),
+              hold: isReloadPose(shown), // done: it never begins again as it fades
             });
         } else if ((pose !== shown || (arm.snap && settled === false)) && (shown === null || isGunPose(shown))) {
           // in before the hand goes through — and a raise from rest keeps the clip's own pace
@@ -1446,15 +1495,28 @@ export default function Guns() {
                 ? undefined
                 : wieldConfig.drawOutSecs;
           // held out of the way, it folds at the elbow first, else a run's lowering swings the hand out
-          anim.setUpper(pose, { swapSecs, past: sat, byWall: arm.armHit, snap: arm.snap, fold: tucked });
+          anim.setUpper(pose, {
+            swapSecs,
+            past: sat,
+            byWall: arm.armHit,
+            snap: arm.snap,
+            fold: tucked || (up && armed === false),
+          });
         }
         // the left arm drawn in with the right, so a run's guard keeps off the wall: only ours, never psi's or a reach
-        const leftPose = pose === clips.avoid && tucked === false ? pose : null;
+        const leftPose = begun ? reload : pose === clips.avoid && tucked === false ? pose : null;
         if (
           (leftPose !== shownLeft || (arm.snap && leftPose !== null)) &&
           (shownLeft === null || isGunPose(shownLeft))
         ) {
-          anim.setUpper(leftPose, { side: "left", fadeSecs: wieldConfig.drawInSecs, snap: arm.snap });
+          const hold = isReloadPose(shownLeft);
+          anim.setUpper(leftPose, { side: "left", fadeSecs: wieldConfig.drawInSecs, past: sat, snap: arm.snap, hold });
+        }
+        if (begun) {
+          // paced by the reload, whatever the clip's length
+          const secs = (state.reloadOf(npc.key) ?? 0) * npc.clips[reload].duration * 0.999;
+          for (const u of [anim.upper, anim.upperLeft]) if (u.key === reload) u.time = secs;
+          w.r3f?.invalidate();
         }
         /**
          * Past an obstacle or by a wall, not before the arm is up: the stance's own arm would swing the gun through it.
@@ -1518,7 +1580,7 @@ export default function Guns() {
       },
 
       recast(npc, arm, target, secs) {
-        if (arm.armed === false || arm.casting === true) return;
+        if ((arm.armed === false && state.reloading.has(npc.key) === false) || arm.casting === true) return;
         const begun = hasTurnBegun(arm);
         if (begun === false && secs - arm.castSecs < wieldConfig.sampleSecs) return;
         if (begun === false && isCastCurrent(arm, npc, target) === true) return; // nothing has changed: neither they, their target, nor a door
@@ -1720,6 +1782,10 @@ export type State = GunUniforms & {
   dropAmmo(npcKey: string, ammo: AmmoKind): boolean;
   /** Starts filling their gun from their spares, over its `reloadSecs`: `false` if full, with none spare, or already */
   reload(npcKey: string): boolean;
+  /** Whether they reload with the muzzle up: it was up, or had no room to level, since the reload began. Never lain */
+  latchReload(npc: Npc, arm: ArmEntry, reloads: boolean, isUp: boolean): boolean;
+  /** The clip their reload plays now, else `null`: none under way, or not whilst hurt or crawling */
+  reloadClip(npc: Npc): null | (typeof reloadConfig.clips)[1 | 2];
   /** How far their reload has got, `0` to `1`, else `null` */
   reloadOf(npcKey: string): null | number;
   /** Their gun's rounds, capacity and spares, else `null` */
@@ -2079,7 +2145,8 @@ function bodyReach(npc: Npc) {
 
 /** Their arm, if up now, meets the gun line `ours`. Of two that would meet, whoever raised first keeps it */
 function raisedArmMeets(ours: Seg, other: Npc, theirs: undefined | ArmEntry, secs: number) {
-  if (theirs === undefined || theirs.armed === false || theirs.holdUntil > secs) return false;
+  if (theirs === undefined || theirs.armed === false || theirs.holdUntil > secs || theirs.reloadUp === true)
+    return false;
   const { reach, armWidth } = wieldConfig;
   /** Further than this from our line's middle, their gun cannot meet ours */
   const far = 2 * (reach + armWidth);

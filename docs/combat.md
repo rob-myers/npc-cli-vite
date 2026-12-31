@@ -63,7 +63,7 @@ crouched. The gun at full aim is `gunBelowHead` (0.07m) under it. `headHeight.y`
 ## Holding the phaser
 
 Psi and the gun run together, an arm each (`anim.upperLeft`, `anim.upper`). Whoever carries a gun (`w.e.gunOf`) and stands
-has it in their right hand, raised or not (`w.guns.holds`). Sat or lain it shows only whilst raised. See [Gun kinds](#gun-kinds).
+has it in their right hand, raised or not (`w.guns.holds`). Sat or lain it shows only whilst raised or reloading. See [Gun kinds](#gun-kinds).
 
 - The gun shows and hides at once, never fading, bar a drop. It stays in hand right through a teleport's fade-out,
   gone only whilst they are faded right out, and back as they fade in.
@@ -85,6 +85,16 @@ has it in their right hand, raised or not (`w.guns.holds`). Sat or lain it shows
   one-handed until set back.
 - **Held up.** Lowered and held up out of the way (the flip), fully crouched, the left hand holds the gun too
   (`heldUp`), so a crouched walk's arm swing never reaches a low obstacle ahead. Stood or half crouched, one hand.
+
+### Reloading
+
+- `Guns.reloadClip` gives the clip whilst `reloading` has them, raised or lowered, and `wieldPose` puts it on both arms.
+- **Muzzle up:** if it is up as the reload begins, or has no room to level (someone, a shield, or a wall ahead nearer than `reloadConfig.room`), it stays up until the reload is done (`latchReload`, `arm.reloadUp`). The same holds if that happens part way. The right arm keeps the muzzle-up pose. The left plays the clip, and reaches the gun by `support` along `reloadConfig.hand` (`reloadHand`), leaving it only for the belt.
+- `wieldPose` sets the clip's time from `reloadOf`, so it takes the gun's `reloadSecs` whatever its length.
+- Level, the clip has its own left hand, so the left hand's steadying (`support`) is off.
+- None plays hurt or crawling. The reload itself goes on.
+- Lain, the muzzle is never kept up, and the way ahead is not waited for. Sat at a table, both arms go past its edge.
+- Lowered, the way ahead is cast only whilst reloading.
 
 ### Each tick
 

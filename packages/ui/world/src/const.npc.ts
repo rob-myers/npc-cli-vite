@@ -1972,6 +1972,41 @@ export const idleConfig = {
   winded: { runSecs: 6, restSecs: 12, faster: 0.4 },
 } as const;
 
+/**
+ * A reload's clips by the hands its gun takes, and metres of room ahead each needs: nearer a wall, the muzzle stays up.
+ * Then the left hand goes by `hand`: off the gun from `away` to `back`, and `at` these places in the right forearm's frame.
+ * Times are shares of the reload
+ */
+export const reloadConfig = {
+  clips: { 1: "reload_pistol", 2: "reload_long" },
+  room: { 1: 0.55, 2: 0.75 },
+  hand: {
+    1: {
+      ...{ away: 0.1, back: 0.36 },
+      at: [
+        [0.1, [0, -0.3, 0.1]],
+        [0.3, [0, -0.3, 0.2]],
+        [0.56, [0, -0.3, 0.2]],
+        [0.63, [0, -0.3, 0.12]],
+        [0.74, [-0.02, -0.36, -0.16]],
+        [0.83, [-0.02, -0.27, -0.16]],
+      ],
+    },
+    2: {
+      ...{ away: 0.23, back: 0.42 },
+      at: [
+        [0.14, [-0.02, -0.34, 0.1]],
+        [0.23, [-0.03, -0.34, 0.22]],
+        [0.575, [-0.02, -0.34, 0.22]],
+        [0.635, [-0.02, -0.34, 0.1]],
+        [0.75, [-0.03, -0.55, -0.04]],
+        [0.81, [-0.03, -0.45, -0.04]],
+        [0.88, [-0.03, -0.55, -0.04]],
+      ],
+    },
+  },
+} as const;
+
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
 

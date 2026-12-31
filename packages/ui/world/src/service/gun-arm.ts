@@ -9,7 +9,7 @@ import type { AnimationClipKey } from "../components/NPCs";
 import type { Npc } from "../components/npc";
 import type { NpcAnimation, UpperAim } from "../components/npc-animation";
 import { wallHeight } from "../const.env";
-import { hitConfig, npcScale, type PoseEntry, poseConfig } from "../const.npc";
+import { hitConfig, npcScale, type PoseEntry, poseConfig, reloadConfig } from "../const.npc";
 import { aimToRay } from "./aim-target";
 import { eased } from "./fade";
 import {
@@ -117,6 +117,10 @@ export type ArmEntry = {
   hip: boolean;
   /** Drawn in to the hip, the gun would meet someone or a wall, as last polled: so it flips instead */
   hipHit: boolean;
+  /** Reloading with the muzzle up, kept so till it is done */
+  reloadUp: boolean;
+  /** Where the left hand then holds the gun: scratch */
+  reloadGrip?: number[];
   /** World seconds of that poll */
   npcPolledSecs: number;
   /** Their crouch level at that poll. A change clears the hits, so they come out without the hysteresis */
@@ -694,6 +698,7 @@ export function lower(arm: ArmEntry) {
     turnIn: false,
     hip: false,
     hipHit: false,
+    reloadUp: false,
   });
   return raised;
 }
@@ -704,8 +709,32 @@ export const leaving = (npc: Npc) => npc.colorScale.value === 0;
 /** Ours to clear, in any posture: never another's upper pose e.g. psi's hands */
 export const isGunPose = (key: null | string) => key !== null && gunPoses.has(key);
 
-/** Every posture's aim clips */
-const gunPoses = new Set<string>((["stand", "sit", "lie"] as const).flatMap((p) => Object.values(aimClips(p))));
+/** Reloading, both arms at the gun */
+export const isReloadPose = (key: null | string) => key !== null && reloadPoses.has(key);
+const reloadPoses = new Set<string>(Object.values(reloadConfig.clips));
+
+/** Where the left hand holds the gun, a share `t` through a muzzle-up reload, and whether it is `on` it. From `grip` and back to it */
+export function reloadHand(hands: 1 | 2, t: number, grip: readonly number[], out: number[]) {
+  const { away, back, at } = reloadConfig.hand[hands];
+  let [from, a]: readonly [number, readonly number[]] = [0, grip];
+  let [to, b]: readonly [number, readonly number[]] = [1, grip];
+  for (const [when, place] of at) {
+    if (when > t) {
+      [to, b] = [when, place];
+      break;
+    }
+    [from, a] = [when, place];
+  }
+  const s = THREE.MathUtils.smoothstep(t, from, to);
+  for (let i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * s;
+  return { on: t < away || t > back, grip: out };
+}
+
+/** Every posture's aim clips, and the reloads */
+const gunPoses = new Set<string>([
+  ...(["stand", "sit", "lie"] as const).flatMap((p) => Object.values(aimClips(p))),
+  ...reloadPoses,
+]);
 
 /** Their right forearm, found once per model: by name it is a search of their whole skeleton */
 export function handOf(npc: Npc, arm: ArmEntry) {
