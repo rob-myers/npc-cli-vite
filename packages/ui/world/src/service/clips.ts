@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 
-/** `clip` mirrored left to right, named `name`: its left and right bones' tracks swap. The rig rests unrotated */
-export function mirrorClip(clip: THREE.AnimationClip, name: string) {
+/** `clip` mirrored left to right, named `name`: its left and right bones' tracks swap. `rig` is the model at rest, unrotated */
+export function mirrorClip(clip: THREE.AnimationClip, name: string, rig: THREE.Object3D) {
   const tracks = clip.tracks.map((track) => {
     const [bone, prop] = track.name.split(".");
     const out = track.clone();
@@ -13,11 +13,50 @@ export function mirrorClip(clip: THREE.AnimationClip, name: string) {
       else if (prop === "position") values[i] = -values[i];
     return out;
   });
-  const mirrored = new THREE.AnimationClip(name, clip.duration, tracks);
+  const mirrored = new THREE.AnimationClip(name, clip.duration, centreLegs(tracks, rig));
   // a victim half's rest in its attacker's frame, mirrored too
   const pairAt = clip.userData.pairAt as undefined | { x: number; z: number; turn: number };
   if (pairAt !== undefined) mirrored.userData = { pairAt: { x: -pairAt.x, z: pairAt.z, turn: -pairAt.turn } };
   return mirrored;
+}
+
+/**
+ * Mirrored `tracks` with each leg bone moved, so it turns about the mirror of the other leg's joint.
+ * The rig's thigh joints are off centre, though its legs are not
+ */
+function centreLegs(tracks: THREE.KeyframeTrack[], rig: THREE.Object3D) {
+  const xOf = (bone: string) => rig.getObjectByName(bone)?.position.x ?? 0;
+  /** From the mirrored joint to the leg's own: the same for both legs */
+  const off = xOf("leftthigh") + xOf("rightthigh");
+  if (Math.abs(off) < 1e-5) return tracks;
+  const moved = new Map<string, THREE.KeyframeTrack>();
+  for (const side of ["left", "right"])
+    for (const part of ["thigh", "shin", "foot"]) {
+      const bone = `${side}${part}`;
+      const rest = rig.getObjectByName(bone)?.position;
+      const turn = tracks.find((t) => t.name === `${bone}.quaternion`);
+      if (rest === undefined || turn === undefined) continue;
+      const own = tracks.find((t) => t.name === `${bone}.position`);
+      const times = [...new Set([...turn.times, ...(own?.times ?? [])])].sort((a, b) => a - b);
+      const [turnAt, ownAt] = [sampler(turn), own && sampler(own)];
+      const values = times.flatMap((time) => {
+        const at = new THREE.Vector3(off, 0, 0).applyQuaternion(new THREE.Quaternion().fromArray(turnAt(time)));
+        if (ownAt === undefined) at.add(rest).setX(at.x - off);
+        else at.add(new THREE.Vector3().fromArray(ownAt(time))).setX(at.x - (part === "thigh" ? 0 : off));
+        return at.toArray();
+      });
+      const name = `${bone}.position`;
+      moved.set(name, new THREE.VectorKeyframeTrack(name, times, values, turn.getInterpolation()));
+    }
+  return [...tracks.filter((t) => !moved.has(t.name)), ...moved.values()];
+}
+
+/** `track`'s value by time */
+function sampler(track: THREE.KeyframeTrack) {
+  const { times, values } = track;
+  const make = track as unknown as { createInterpolant(): { evaluate(time: number): ArrayLike<number> } };
+  const interpolant = times.length > 1 ? make.createInterpolant() : null;
+  return (time: number) => Array.from(interpolant?.evaluate(time) ?? values);
 }
 
 /**
@@ -66,11 +105,23 @@ export function uprightClip(
   return clip;
 }
 
-/** Additive: how `clip` differs from `base`'s first frame, for laying over `base` */
-export function addedClip(clip: THREE.AnimationClip, base: THREE.AnimationClip) {
+/**
+ * Additive: how `clip` differs from `calm`'s first frame, for laying over `calm`. A bone `calm` leaves be is as `rig` rests.
+ * A `mirrored` clip differs from `calm` mirrored, so a planted foot stays planted
+ */
+export function addedClip(clip: THREE.AnimationClip, calm: THREE.AnimationClip, rig: THREE.Object3D, mirrored = false) {
   let added = addedClips.get(clip);
   if (added === undefined) {
-    added = THREE.AnimationUtils.makeClipAdditive(clip.clone(), 0, base);
+    const base = mirrored ? mirrorClip(calm, calm.name, rig) : calm;
+    // without these, their positions would be added whole
+    const rests = clip.tracks.flatMap(({ name }) => {
+      const [bone, prop] = name.split(".");
+      const rest = rig.getObjectByName(bone)?.position;
+      if (prop !== "position" || rest === undefined || base.tracks.some((t) => t.name === name)) return [];
+      return [new THREE.VectorKeyframeTrack(name, [0], rest.toArray())];
+    });
+    const from = new THREE.AnimationClip(base.name, base.duration, [...base.tracks, ...rests]);
+    added = THREE.AnimationUtils.makeClipAdditive(clip.clone(), 0, from);
     added.name = `${clip.name}_added`;
     addedClips.set(clip, added);
   }

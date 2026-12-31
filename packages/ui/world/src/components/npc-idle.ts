@@ -17,8 +17,8 @@ export const newIdle = () => ({
 
 /** Afresh, all it adds gone at once, e.g. respawned: so a lockstep replay draws its chances on the same steps */
 export function resetIdle(anim: NpcAnimation) {
-  const { breathe, breathe_deep, breathe_shift, breathe_shift_left } = anim.npc.w.npc.clips;
-  for (const clip of [breathe_deep, breathe_shift, breathe_shift_left]) hold(anim, addedClip(clip, breathe), 0);
+  const { breathe_deep, breathe_shift, breathe_shift_left } = anim.npc.w.npc.clips;
+  for (const clip of [breathe_deep, breathe_shift, breathe_shift_left]) hold(anim, overBreathe(anim, clip), 0);
   anim.idle = newIdle();
 }
 
@@ -47,7 +47,7 @@ export function tickIdle(anim: NpcAnimation, delta: number) {
   const deepTo = calm ? smooth(idle.winded) : 0;
   if (deepTo !== 0 || idle.deep !== 0) {
     idle.deep = ease(idle.deep, deepTo, delta / endSecs);
-    const action = anim.mixer.clipAction(addedClip(npc.w.npc.clips.breathe_deep, breathe));
+    const action = anim.mixer.clipAction(overBreathe(anim, npc.w.npc.clips.breathe_deep));
     if (idle.deep === 0 || shown === false) action.stop();
     else {
       if (action.isScheduled() === false) action.play();
@@ -65,7 +65,7 @@ export function tickIdle(anim: NpcAnimation, delta: number) {
   if (shiftTo === 0 && shift.weight === 0) return;
   shift.weight = ease(shift.weight, shiftTo, delta / (calm ? idleConfig.shift.easeSecs : endSecs));
   const { breathe_shift, breathe_shift_left } = npc.w.npc.clips;
-  const clip = addedClip(shift.side === 1 ? breathe_shift : breathe_shift_left, breathe);
+  const clip = overBreathe(anim, shift.side === 1 ? breathe_shift : breathe_shift_left);
   hold(anim, clip, shown ? smooth(shift.weight) : 0, idleConfig.shift.at);
 }
 
@@ -107,6 +107,12 @@ function tickGlance(anim: NpcAnimation, delta: number, calm: boolean) {
 export function turnHeadGlance({ idle: { glance } }: NpcAnimation, q: THREE.Quaternion) {
   q.premultiply(tmpQuat.setFromAxisAngle(yAxis, glance.yaw));
   q.multiply(tmpQuat.setFromAxisAngle(xAxis, glance.pitch));
+}
+
+/** `clip` as added over `breathe` */
+function overBreathe({ npc: { w } }: NpcAnimation, clip: THREE.AnimationClip) {
+  const { breathe, breathe_shift_left } = w.npc.clips;
+  return w.npc.gltf === null ? clip : addedClip(clip, breathe, w.npc.gltf.scene, clip === breathe_shift_left);
 }
 
 /** By chance between `least` and `most`, seeded in lockstep */

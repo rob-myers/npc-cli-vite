@@ -693,7 +693,7 @@ export default function NPCs() {
             const clips = {} as Record<AnimationClipKey, THREE.AnimationClip>;
             for (const clip of animations) if (isLazyClip(clip.name)) clips[clip.name as AnimationClipKey] = clip;
             for (const [key, from] of entries(mirroredClips))
-              if (from !== undefined && from in clips) clips[key] = mirrorClip(clips[from], key);
+              if (from !== undefined && from in clips) clips[key] = mirrorClip(clips[from], key, gltf.scene);
             Object.assign(state.clips, clips);
             Object.assign(state.headYByPose, headYByPoseOf(gltf.scene, clips));
             state.resyncSkinClips();
@@ -1149,7 +1149,8 @@ export default function NPCs() {
     );
     // every clip of the glTF too: one new to it plays after a refetch, before its key reaches this module
     for (const anim of anims) (clips as Record<string, THREE.AnimationClip>)[anim.name] ??= anim;
-    for (const [key, from] of entries(mirroredClips)) if (from !== undefined) clips[key] = mirrorClip(clips[from], key);
+    for (const [key, from] of entries(mirroredClips))
+      if (from !== undefined) clips[key] = mirrorClip(clips[from], key, queryData.gltf.scene);
     // only their bend from rest, added over any gait
     for (const key of ["duck", "squeeze_left", "squeeze_right"] as const)
       clips[key] = THREE.AnimationUtils.makeClipAdditive(clips[key].clone());
