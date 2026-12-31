@@ -100,11 +100,12 @@ export function answerSpotQueries(
     });
     return hit;
   };
-  /** Their spots whose region they stand in, where its `always` holds for them too */
+  /** Their spots whose region they stand in, where its lists hold for them too */
   const inRegion = (at: At, npc: undefined | WW.SpotNpc): At =>
     npc === undefined ? at : { ...at, spots: at.spots.filter((s) => inConvex(s.region, npc.point)) };
   /**
    * Whether `a` sees `b` now, and what settled it. Rooms out of view, and pairs the lists never list, are no.
+   * So is one pair never listed, if they stand in both its regions.
    * Spot to spot the lists say. Always listed between spots whose regions they stand in is yes, unless `b` crouches.
    * Only the rest cast lines
    */
@@ -125,6 +126,7 @@ export function answerSpotQueries(
       all.listedAny(inRegion(A, na), inRegion(B, nb), isOpen) === "always"
     )
       return { sees: true, settled: "always" };
+    if (all.someNever(inRegion(A, na), inRegion(B, nb), isOpen)) return { sees: false, settled: "never" };
     return { sees: eyeSees(eyeOf(refA), headOf(refB), na, nb), settled: "lines" };
   };
   /** `judge`'s verdict, cached with an npc by where they stand and how */
@@ -305,6 +307,7 @@ async function createMapSpots(gms: WW.GmForSpots[], hullPairs: [string, string][
       grKey: spot.roomId === null ? null : `g${gmId}r${spot.roomId}`,
       facing: spot.facing === undefined ? undefined : turn(spot.facing),
       wall: turn((2 * Math.PI * spot.depth.indexOf(Math.min(...spot.depth))) / spot.depth.length),
+      radius: file?.radius ?? 0,
       // hulled again in world coords: a mirrored geomorph turns its winding round
       region: spot.rim.length === 0 ? [] : convexHull([spot, ...rimPoints(spot, spot.rim)].map(toWorld)),
       spot,
@@ -529,6 +532,17 @@ class MapSpots {
     return best;
   }
 
+  /**
+   * Whether some pair of their spots is never listed, as the doors stand. Only pairs judged region to region count,
+   * so none from a seat, across geomorphs or further than `radius`
+   */
+  someNever(A: At, B: At, isOpen: (gdKey: string) => boolean) {
+    if (A.seated) return false;
+    return A.spots.some((a) =>
+      B.spots.some((b) => a.gmId === b.gmId && dist(a, b) <= a.radius && this.listed(a, b, false, isOpen) === "never"),
+    );
+  }
+
   /** Every spot `a` may see by its lists, as the doors stand: also across a hull door whose opening it sees */
   seenFrom(a: MapSpot, seated: boolean, isOpen: (gdKey: string) => boolean) {
     const seen = new Set([a.key]);
@@ -578,6 +592,8 @@ type MapSpot = {
   facing: undefined | number;
   /** Radians towards its nearest occluder, its least `depth` */
   wall: number;
+  /** Metres: spots further than this from it were never judged */
+  radius: number;
   /** Its region's hull, in world coords: empty without a `rim` */
   region: Geom.VectJson[];
   spot: Spot;
