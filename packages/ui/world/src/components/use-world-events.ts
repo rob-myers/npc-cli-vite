@@ -775,7 +775,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (w.client === false) state.tryCloseDoor(e.gdKey);
             break;
           case "door-locked":
+            break;
           case "door-toggled":
+            if (e.what === "proximity" && e.on === true && state.doorToNpcs[e.gdKey]?.nearby.size !== 0) {
+              state.toggleDoor(e.gdKey, { open: true });
+            }
             break;
           case "map-changing":
           case "net-changed":
