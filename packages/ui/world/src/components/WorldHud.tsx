@@ -490,11 +490,9 @@ export default function WorldHud() {
   const menus: Record<number, undefined | SlotMenuItem[]> = {};
 
   /** Sets and saves the shot debug's choice */
-  const setShot = (e: React.MouseEvent, shot: Partial<Pick<typeof w.debug, "forceShot" | "shotAuto">>) => {
+  const setShot = (e: React.MouseEvent, shot: Parameters<typeof w.debug.setShot>[0]) => {
     e.stopPropagation();
-    w.debug.set(shot);
-    store.patch(shot);
-    state.update();
+    w.debug.setShot(shot);
     w.view.focus();
   };
   /** Debug hud-toast: how every shot ends (Shift cycles back), beside **auto**, which leaves it to `w.guns.decide`. Its "x" hides it */

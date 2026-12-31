@@ -43,6 +43,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       farCasting: false,
       keepAim: { at: 0, rate: 0, untilRest: false },
       input: { keys: "", moving: false, pointer: null },
+      driven: false,
       inputHook: null,
       lookHeading: 0,
       lookTurn: undefined,
@@ -819,6 +820,8 @@ export type State = {
   input: JshCli.PlayerSample;
   /** Lockstep's: sees each tick's input, which it may replace. Kept over hmr */
   inputHook: null | ((live: JshCli.PlayerSample) => JshCli.PlayerSample);
+  /** A lockstep replay drives them, so live move keys leave their body alone */
+  driven: boolean;
   /** The live input for this tick: the move keys held, and the pointer's point whilst any npc looks at it */
   sampleInput(): JshCli.PlayerSample;
   /** Where the pointer meets the floor, or the gun's height whilst armed: `null` whilst the camera is dragged */

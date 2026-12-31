@@ -82,10 +82,9 @@ function readIndex({ key, extension, nameRegex, infoOf }: Kind) {
   return index;
 }
 
-/** A recording's listing, from its header: as `infoOf` in `service/lockstep-store.ts` */
+/** A recording's listing: as `infoOf` in `service/lockstep-store.ts` */
 function lockstepInfoOf(gzipped: Buffer) {
-  const bytes = zlib.gunzipSync(gzipped);
-  const header = JSON.parse(bytes.subarray(4, 4 + bytes.readUInt32LE(0)).toString("utf8")) as LockstepHeader;
+  const header = JSON.parse(zlib.gunzipSync(gzipped).toString("utf8")) as LockstepHeader;
   return {
     mapKey: header.mapKey,
     hz: header.hz,
@@ -105,7 +104,7 @@ function levelInfoOf(bytes: Buffer) {
 
 /** `nameRegex` is as in the World's stores. A level's is `{mapKey}/{name}` */
 const kinds: Kind[] = [
-  { key: "lockstep", extension: ".lockstep", nameRegex: /^[\w-]+$/, infoOf: lockstepInfoOf },
+  { key: "lockstep", extension: ".json.gz", nameRegex: /^[\w-]+$/, infoOf: lockstepInfoOf },
   { key: "level", extension: ".json", nameRegex: /^[\w+-]+\/[\w-]+$/, infoOf: levelInfoOf },
 ];
 

@@ -1596,6 +1596,14 @@ export class NpcAnimation {
     this.setPose(this.restKey, { fade: 0, force: true });
   }
 
+  /** `snapStill`, their clips and mixer's clock from nought: so a lockstep run blends the same, bit for bit */
+  rewind() {
+    this.mixer.stopAllAction();
+    this.mixer.time = 0;
+    this.snapStill();
+    this.mixer.update(0); // else at their bind pose till a tick
+  }
+
   /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
   snapStill() {
     this.setPose(clipKeyOf(this.idleClip), { fade: 0, force: true });

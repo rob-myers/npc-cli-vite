@@ -1371,13 +1371,15 @@ async function move_next(
       const npc = getNpc();
       /** A step `wasd_delta --nav` blocked only turns them. Its point may be past the wall, so none walks to it */
       const turnOnly = next.meta?.look === true;
+      /** A replay drives them: a key's move is still asked, and dropped, as it offers to take over */
+      const driven = w.player.driven === true && next.meta?.wasd === true && w.player.is(npc?.key ?? "");
       // strafing, they keep their facing
-      if (npc === undefined || (turnOnly && npc.isStrafing())) {
+      if (npc === undefined || (turnOnly && (driven || npc.isStrafing()))) {
         pendingRead = api.read();
         continue;
       }
 
-      const step = heedWalls(w, npc, turnStep(w, npc, next));
+      const step = driven ? next : heedWalls(w, npc, turnStep(w, npc, next));
 
       const unmark = marks.moves(npc.key, [step]);
 

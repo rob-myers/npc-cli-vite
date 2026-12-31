@@ -3,6 +3,7 @@ import { cn, tw } from "@npc-cli/util";
 import { CopyIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import type { DebugModalProps } from "./debug";
+import { helper } from "./helper";
 import {
   isLockstepInput,
   type LockstepEntry,
@@ -144,7 +145,7 @@ function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: Lock
     ...rec.moves.map(({ step, opts }) => ({
       step,
       who: opts.npcKey,
-      what: `move to ${pointOf(opts.to)}${isLockstepInput(opts) ? "" : ` (${opts.src})`}`,
+      what: `${moveLineOf(opts)}${isLockstepInput(opts) ? "" : ` # by ${opts.src}`}`,
     })),
     ...rec.acts.map(({ step, npcKey, action }) => ({ step, who: npcKey ?? "no one", what: actOf(action) })),
   ].sort((a, b) => a.step - b.step);
@@ -206,11 +207,12 @@ function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: Lock
         </table>
       </section>
       <section>
-        <div className={groupClass}>timeline</div>
+        <div className={groupClass}>timeline: step, time</div>
         <table className="w-full font-mono">
           <tbody>
             {timeline.map(({ step, who, what }, i) => (
               <tr key={`${i} ${step}`}>
+                <td className="pr-3 text-right text-slate-500">{step}</td>
                 <td className="pr-3 text-right text-slate-500">{secs(step)}s</td>
                 <td className="pr-3">{who}</td>
                 <td className="text-slate-400">{what}</td>
@@ -224,22 +226,28 @@ function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: Lock
   );
 }
 
-/** A move's target, briefly */
-function pointOf(to: unknown) {
-  if (typeof to === "string") return to;
-  const { x, y, z } = (to ?? {}) as { x?: number; y?: number; z?: number };
-  const along = z ?? y;
-  return typeof x === "number" && typeof along === "number" ? `(${x.toFixed(2)}, ${along.toFixed(2)})` : "?";
+/** A move as the jsh line which asks it, e.g. `move rob to:[15.7,5] fast:true` */
+const moveLineOf = ({ npcKey, to, src: _src, auto: _auto, arrive: _arrive, ...flags }: JshCli.MoveOpts) =>
+  `move ${npcKey} to:${pointOf(to)} ${argsOf(flags)}`.trimEnd();
+
+/** A move's target as a jsh argument: its meta too if it is something to do, e.g. a seat */
+function pointOf(to: JshCli.MoveOpts["to"]) {
+  const { meta, ...point } = helper.parseGroundPoint(to);
+  const [x, y] = [point.x, point.y].map((v) => Number(v.toFixed(2)));
+  return typeof meta?.do === "string" ? `'${JSON.stringify({ x, y, meta })}'` : `[${x},${y}]`;
 }
 
 /** A player action, briefly */
 function actOf(action: JshCli.NpcAction) {
   const { type, ...rest } = action;
-  const detail = Object.entries(rest)
+  return `${type} ${argsOf(rest)}`.trimEnd();
+}
+
+/** `key:value` of each, as jsh takes them */
+const argsOf = (opts: object) =>
+  Object.entries(opts)
     .map(([k, v]) => `${k}:${typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : JSON.stringify(v)}`)
     .join(" ");
-  return detail ? `${type} ${detail}` : type;
-}
 
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 

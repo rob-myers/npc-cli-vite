@@ -271,6 +271,11 @@ export function Debug() {
         polylinesGeo.getAttribute("shape").needsUpdate = true;
         polylinesGeo.getAttribute("lineColor").needsUpdate = true;
       },
+      setShot(shot) {
+        state.set(shot);
+        getWorldStore(w.key).patch(shot);
+        w.hud?.update();
+      },
       toggleDecor() {
         const decorShown = !state.decorShown;
         state.set({ decorShown });
@@ -668,6 +673,8 @@ export type State = {
   drawBoundary(): void;
   /** Writes every shown polyline's discs and joining lines into the one mesh */
   drawPolylines(): void;
+  /** Sets the shot debug badge's choice, saved */
+  setShot(shot: Partial<Pick<State, "forceShot" | "shotAuto">>): void;
   /** Starts or stops decorating, saved */
   toggleDecor(): void;
   /** Shows or hides the floor's grid, saved */

@@ -30,10 +30,13 @@ lockstep replay identical over 318 steps, 4 moves
 ```
 lockstep replay differs at step 341 (5.33s): kate
 kate
-                    x         z      angle        vx         vz    want x     want z
-  recorded  16.268214  6.091483  -0.168559  0.648416  -1.352611  0.648416  -1.352611
-  replayed  16.269150  6.091453  -0.168559  0.644311  -1.354571  0.644311  -1.354571
+                  x       z    angle      vx       vz  want x   want z
+  recorded  16.2682  6.0915  -0.1686  0.6484  -1.3526  0.6484  -1.3526
+  replayed  16.2692  6.0915  -0.1686  0.6443  -1.3546  0.6443  -1.3546
+  differ: x, vx, vz, want x, want z
 ```
+
+One too small to show at first says when it does: `differs at step 194 (3.03s), by over 0.0001 at step 257 (4.02s): rob`.
 
 - **The WorldMenu's "lockstep" modal** (debug, modals) lists every recording, shows one's npcs, stage and timeline, copies its play line, and removes it.
 - **Its hud-toast** stays over the bar from its first run until closed: `lockstep`, green whilst on, with a power button (`lockstep on` or `off`) and close (`lockstep off`, then gone). Record and replay from jsh.
@@ -99,18 +102,21 @@ Whatever an npc does, or has done to the World, goes through `w.e.act(npcKey, ac
 
 `lockstep play` sets the stage, restarts everyone as recorded, asks each move and action after the same step, and compares every step with the recording. It plays to the end, saying where it first differed. It switches lockstep on at the recording's hz, e.g. after a page load.
 
-**The stage.** A recording on another map changes map first, as jsh `level` does. The stage is then applied (`w.e.applyMapState`), npcs not in the recording going with it. **What it replaces is lost**, so first save it by hand: `level save foo`, then `level load foo` after (`docs/jsh-commands.md`, Saving a level). An older recording, without a stage, needs the same npcs present.
+**The stage.** A recording on another map changes map first, as jsh `level` does. The stage is then applied (`w.e.applyMapState`), npcs not in the recording going with it. **What it replaces is lost**, so first save it by hand: `level save foo`, then `level load foo` after (`docs/jsh-commands.md`, Saving a level). It holds each gun's rounds and the spares carried, so check the gun is loaded before recording a shot. An older recording, without a stage, needs the same npcs present. Infinite ammo, the player's strafe and the shot debug badge are set as when recording began too, and stay so after. On **auto**, jsh `trauma`'s rules decide shots, and those are not recorded.
 
 Recording and replaying start the same way (`restart`):
 
 1. Everyone's moves are ended (`npc.rejectAll`), and they are respawned one by one. One respawned beside another may push them.
 2. Each door is set to its recorded open ratio, ending any animation or pending close (`w.door.setRatios`). An auto door left open by the last run would otherwise change the next.
 3. After `0.5`s for pushes to play out, steps 1 and 2 again, in place.
-4. Whoever leaned on a wall leans on it again (`start`'s `wallRest`), as their respawn let it go.
-5. Each is taken to have stood still `stoodSecs` (10s), as idle npcs mostly have (`last.idleTime`). So no behaviour waits out their settling, e.g. sidestep's `stillSecs`, and runs behave as in play.
+4. Everyone's clips and mixer clock are rewound, seated too (`anim.rewind`). Staged whilst paused, each respawn ticks them by `0.01`s, off the steps, and blends then differ in their last digits.
+5. Whoever leaned on a wall leans on it again (`start`'s `wallRest`), as their respawn let it go.
+6. Each is taken to have stood still `stoodSecs` (10s), as idle npcs mostly have (`last.idleTime`). So no behaviour waits out their settling, e.g. sidestep's `stillSecs`, and runs behave as in play.
 
 ## Live input during a replay
 
+- **Live move keys leave the player's body alone** (`w.player.driven`), till they take over. Else one held by a wall draws in their arm, which is no move.
+- **Whilst its stage is set**, moves, actions and the player's keys are dropped. Else a move key pressed then would carry a pose into the run.
 - **The player may take over, once confirmed.** Their first live move or action is dropped, and a hud-toast asks `take over player?`. Until then their live input is dropped and counted, and the replay drives them. Confirmed, the replay skips their recorded moves, actions and input from then on, and no longer compares them. A demo mostly about others then plays on round the player.
 - **A live move for another recorded npc is dropped**, e.g. from jsh. One for an npc not recorded goes through.
 - The report counts each, and says when the player was taken over. For debugging, leave the player be.
@@ -118,15 +124,24 @@ Recording and replaying start the same way (`restart`):
 
 ## Where recordings are kept
 
-One format everywhere: a gzipped buffer holding a u32 header length, the JSON header (map, hz, start, doors, stage, npcs, moves, actions, samples, stalls), then the steps. Each step has a byte per npc, set if they changed, then for each changed npc a 32-bit hash of their seven float64 fields and the fields as float32s. A replay compares hashes, so any difference shows at its step, bit for bit. The report shows the recorded fields as float32s. Idle npcs cost a byte a step. Version 1 recordings, which kept the float64s, are read and hashed exactly.
+One format everywhere: gzipped JSON, so Finder or `gunzip` opens a public one. It holds the map, hz, start, doors, stage, npcs, moves, actions, samples and stalls as they are, then:
+
+- **`hashes`**: 16 bits per step, as base64, of everyone's exact fields. A replay compares these, so any difference shows, bit for bit. One missed by chance (1 in 65536) shows a step later. Once the player is taken over, fields are compared instead, without theirs.
+- **`changes`**: by npc, `step`, the steps they changed at, from 1, and `fields`: `x`, `z`, `angle` and so on at each. They only say who differed and how. Each is rounded to a whole number of `fieldUnit`s (0.0001).
+
+`step` and `fields` are kept as changes: the first as it is, then each less the one before. `x`, `z` and `angle` are so twice over, as they change steadily. Summed they are exact, being whole numbers. E.g. where rob was:
+
+```sh
+gunzip -c packages/app/public/lockstep/foo.json.gz |
+  jq -c 'def sums: [foreach .[] as $d (0; . + ($d // 0))]; .changes.rob.fields.x | sums | sums | map(. / 10000)'
+```
 
 - **The latest** is always IndexedDB's (database `lockstep`, store `recordings`, key `last`).
-- **A named one** is `packages/app/public/lockstep/{name}.lockstep` in DEV, written through the dev server (`vite-plugin-saved-files.ts`, `POST /api/lockstep/file/{name}`). `--db` keeps it in IndexedDB instead, to test that. In prod a named one goes to IndexedDB (`saved:{name}`).
+- **A named one** is `packages/app/public/lockstep/{name}.json.gz` in DEV, written through the dev server (`vite-plugin-saved-files.ts`, `POST /api/lockstep/file/{name}`). `--db` keeps it in IndexedDB instead, to test that. In prod a named one goes to IndexedDB (`saved:{name}`).
 - **Listing**: IndexedDB's, then public ones, from `GET /api/lockstep` in DEV, else the build's `lockstep/index.json`.
 - **Playing a name** looks in IndexedDB first, then the public folder.
 - **Saving a name** to the public folder drops IndexedDB's of that name, which would be played instead.
 - Levels are kept the same way, through the same store (`service/saved-files.ts`): see `docs/jsh-commands.md`, Saving a level.
-- Recordings from before IndexedDB, in localStorage, move over once.
 - Other jsh records through `lockstepApi` (`record`, `saveAs`), e.g. `debug_walks run 41 record:walk-41` (`docs/sidestep.md`).
 
 ## Not covered yet
