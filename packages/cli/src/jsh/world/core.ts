@@ -1866,7 +1866,8 @@ async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshC
     needGun(w, npc.key);
     return aimOne({ api, w }, npc.key, { at }, false);
   }
-  if (!(as in poseConfig.poses) && as in w.npc.clips) return npc.anim.showClip(as as keyof typeof w.npc.clips);
+  if (!(as in poseConfig.poses) && as in w.npc.clips)
+    return w.e.act(npc.key, { type: "pose", clip: as as keyof typeof w.npc.clips });
   if (!(as in poseConfig.poses)) throw Error(`as: expected one of: ${[...keys(poseConfig.poses), "shake"]}, or a clip`);
   const target = at === undefined || at === npc.key ? undefined : w.npc.get(at);
   return poseUpper(api, w, npc, as as PoseKey, target, false);

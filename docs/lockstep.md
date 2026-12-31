@@ -88,6 +88,7 @@ It keeps each door's open ratio too.
 Whatever an npc does, or has done to the World, goes through `w.e.act(npcKey, action)` (`npc-act.ts`, `JshCli.NpcAction`): the player's controls once interpreted, the hud's gun menu, PickMenu's toggles, door presses (by no one, `null`, when keyless), and jsh commands (`look`, `shoot`, `reload`, `wield`, `stow`, `lower`, `psi`, `drop`, `open`, `close`, `lock`, `unlock`). `act` asks `w.e.actHook`, then applies it (`w.e.applyAct`).
 
 - **A recording keeps each action asked outside a tick and not `auto`**, on a recorded npc or by no one, with its npc and step. A replay asks it again after the same step.
+- **A clip shown whole is an action too** (`pose`), e.g. jsh `pose rob as:lean_wall`. A lean's own step to the wall is `auto`: a replay's lean takes it again.
 - **Looks are any npc's** (`npc-look.ts`, `npc.looking`): a base kept till ended, e.g. gaze mode's pointer, and one over it, timed or till replaced, e.g. a tap's. Applied each tick by posture: sat or lain they turn their head. jsh `look` turns once (`at:pointer` is the pointer's point now): ongoing looks are `watch`'s.
 - **The player's controls are bindings.** Gaze mode and the arrow keys give the player's npc looks. The camera's frontier, the far look and the cursor stay with `w.player`.
 - **Per-tick input is sampled.** Looks at the pointer, `aimAtPointer` and `syncRun` read the move keys held and the pointer's floor point, whilst any npc looks at it. `w.player.syncInput()` reads them once a tick (`JshCli.PlayerSample`), and `w.player.inputHook` may replace them. A recording keeps each change. A replay sets it in the microtask after step N, before tick N+1 reads it.
@@ -105,7 +106,8 @@ Recording and replaying start the same way (`restart`):
 1. Everyone's moves are ended (`npc.rejectAll`), and they are respawned one by one. One respawned beside another may push them.
 2. Each door is set to its recorded open ratio, ending any animation or pending close (`w.door.setRatios`). An auto door left open by the last run would otherwise change the next.
 3. After `0.5`s for pushes to play out, steps 1 and 2 again, in place.
-4. Each is taken to have stood still `stoodSecs` (10s), as idle npcs mostly have (`last.idleTime`). So no behaviour waits out their settling, e.g. sidestep's `stillSecs`, and runs behave as in play.
+4. Whoever leaned on a wall leans on it again (`start`'s `wallRest`), as their respawn let it go.
+5. Each is taken to have stood still `stoodSecs` (10s), as idle npcs mostly have (`last.idleTime`). So no behaviour waits out their settling, e.g. sidestep's `stillSecs`, and runs behave as in play.
 
 ## Live input during a replay
 

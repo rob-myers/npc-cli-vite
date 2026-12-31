@@ -47,7 +47,7 @@ import * as npcShove from "./npc-shove";
 import { shotOffSeat } from "./npc-spring-up";
 import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
-import { leaveWall } from "./npc-wall-rest";
+import { leaveWall, snapWallRest, wallRestOf } from "./npc-wall-rest";
 import { moveOntoDoable } from "./onto-doable";
 import type { State as WorldState } from "./World";
 
@@ -1144,6 +1144,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               clips: npc.clipsFrom ?? undefined,
               fx: npc.fx,
               wounded: npc.anim.wounded ? saveWound(npc.anim.clutch) : undefined,
+              wallRest: wallRestOf(npc),
             })),
           },
         });
@@ -1504,7 +1505,22 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
         const npcs = saved?.npcs ?? [];
         for (const npc of npcs) {
-          const { key, at, angle, skinKey, decorKey, lit, access, dead, crouch, skinRemap, clips, fx, wounded } = npc;
+          const {
+            key,
+            at,
+            angle,
+            skinKey,
+            decorKey,
+            lit,
+            access,
+            dead,
+            crouch,
+            skinRemap,
+            clips,
+            fx,
+            wounded,
+            wallRest,
+          } = npc;
           if (key === w.player.key || w.n[key] !== undefined) {
             continue;
           }
@@ -1532,6 +1548,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (clips !== undefined) spawned?.setClipsOf(clips);
             if (fx !== undefined) spawned?.setFx(fx.kind, fx.amount);
             if (wounded !== undefined && dead === undefined) spawned?.anim.setWounded(wounded);
+            if (wallRest !== undefined && spawned !== undefined) snapWallRest(spawned, wallRest);
           } catch (e) {
             warn(`${key}: could not restore`, e); // e.g. no longer placable
           }

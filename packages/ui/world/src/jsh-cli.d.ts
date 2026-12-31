@@ -503,6 +503,11 @@ declare namespace JshCli {
         on: boolean;
       }
     | {
+        /** Shows a clip whole, as jsh `pose … as:`, e.g. `lean_wall`, which finds a wall first */
+        type: "pose";
+        clip: AnimationClipKey;
+      }
+    | {
         /** Runs, or walks */
         type: "hurry";
         /** Else it flips */

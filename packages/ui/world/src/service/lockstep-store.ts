@@ -263,7 +263,7 @@ export type LockstepRecording = {
   mapKey: string;
   hz: number;
   /** Where each npc on the navmesh stood and faced */
-  start: { npcKey: string; x: number; y: number; angle: number }[];
+  start: { npcKey: string; x: number; y: number; angle: number; wallRest?: number }[];
   /** Each door's open ratio, by gdKey */
   doors: { [gdKey: string]: number };
   /** The map's state as recording began, set by a replay. `null` in an older one */

@@ -10,6 +10,7 @@ import { drawnStateOf, getWorldMapStore, getWorldStore } from "../service/storag
 import { isDoorAreaId, largestNavPolyCentre } from "../worker/nav-util";
 import type { Npc } from "./npc";
 import { pointerLooked } from "./npc-look";
+import { snapWallRest } from "./npc-wall-rest";
 import type { State as WorldState } from "./World";
 
 /**
@@ -486,6 +487,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           else if (saved.crouch !== undefined)
             w.n?.[state.key]?.anim.requestCrouch(saved.crouch === "full" ? 2 : 1, true);
           if (gunState === "armed") w.guns?.arm(state.key, { snap: true });
+          const npc = w.n?.[state.key];
+          if (saved.wallRest !== undefined && npc !== undefined) snapWallRest(npc, saved.wallRest);
           return true;
         } catch (e) {
           error(e); // e.g. no longer placable

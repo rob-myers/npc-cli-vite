@@ -19,7 +19,7 @@ export async function restOnWall(npc: Npc) {
     const nav = w.npc.getClosestPoly(at, 0.1);
     const to = nav.success ? { x: nav.position[0], y: nav.position[2] } : at;
     if (Math.hypot(to.x - npc.point.x, to.y - npc.point.y) > thereM)
-      await w.e.move({ npcKey: npc.key, to, near: true, strafe: true, exact: true });
+      await w.e.move({ npcKey: npc.key, to, near: true, strafe: true, exact: true, auto: true });
     await npc.look({ at: geomService.getThreeRotationY(out.y, out.x) });
     if (w.n[npc.key] !== npc || anim.moving || anim.hurt !== null || anim.dead) return;
     anim.setPose("lean_wall", { fade: 0.6 });
@@ -32,11 +32,22 @@ export async function restOnWall(npc: Npc) {
   }
 }
 
+/** Leaning at once where they stand, their body `by` back, e.g. restored */
+export function snapWallRest(npc: Npc, by: number) {
+  npc.anim.setPose("lean_wall", { fade: 0, force: true });
+  pinRest(npc, by, 1);
+}
+
 /** Their lean let go at once, their body back over their agent, e.g. respawned */
 export function dropWallRest(anim: NpcAnimation) {
   leaveWall(anim.npc);
   anim.wallRest = null;
   hold(anim, slideClip, 0);
+}
+
+/** How far back their body is, whilst a lean holds them, to save it by */
+export function wallRestOf({ anim: { wallRest } }: Npc) {
+  return wallRest?.pinned === true ? wallRest.by : undefined;
 }
 
 function pinRest(npc: Npc, by: number, slid: number) {

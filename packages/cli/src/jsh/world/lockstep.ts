@@ -1,3 +1,4 @@
+import { snapWallRest, wallRestOf } from "@npc-cli/ui__world/actions";
 import {
   isLockstepInput,
   latestName,
@@ -152,7 +153,7 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
     await Promise.race([w.e.applyMapState(structuredClone(stage)), killed]);
     const start = Object.values(w.n)
       .filter((n) => n.agent !== null)
-      .map((n) => ({ npcKey: n.key, x: n.position.x, y: n.position.z, angle: n.rotation.y }));
+      .map((n) => ({ npcKey: n.key, x: n.position.x, y: n.position.z, angle: n.rotation.y, wallRest: wallRestOf(n) }));
     // paused, no game time passes for pushes to play out, so it records at once
     if ((await restart(w, { start, doors }, killed, w.disabled === false)) === false) return null; // killed
     if (w.gameTime.step === null) throw Error("lockstep record: switched off whilst starting");
@@ -582,6 +583,9 @@ async function restart(
       await Promise.race([w.npc.spawn({ npcKey, at: { x, y }, angle }), killed]);
       if (stopped) return false;
     }
+    // their respawn let go of the wall
+    for (const { npcKey, wallRest } of start)
+      if (wallRest !== undefined && w.n[npcKey] !== undefined) snapWallRest(w.n[npcKey], wallRest);
     w.door.setRatios(doors);
     if (settling) await Promise.race([w.e.wait(settleSecs), killed]);
     if (stopped) return false;
