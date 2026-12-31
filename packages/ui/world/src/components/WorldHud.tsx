@@ -56,7 +56,6 @@ export default function WorldHud() {
       pressTimer: 0,
       longPressed: false,
       notice: null,
-      noticeTimer: 0,
 
       selected: null,
       y: null as any,
@@ -240,10 +239,11 @@ export default function WorldHud() {
       removeToast(key) {
         if (state.toasts.delete(key)) state.update();
       },
-      say(notice) {
-        window.clearTimeout(state.noticeTimer);
-        state.noticeTimer = window.setTimeout(() => state.set({ notice: null }), noticeMs);
-        if (state.notice !== notice) state.set({ notice }); // the same again only stays longer
+      say(text, color) {
+        const { notice: was } = state;
+        window.clearTimeout(was?.timer);
+        state.notice = { text, color, timer: window.setTimeout(() => state.set({ notice: null }), noticeMs) };
+        if (was?.text !== text || was.color !== color) state.update(); // the same again only stays longer
       },
       syncCompass() {
         const { compassEl: el } = state;
@@ -409,7 +409,7 @@ export default function WorldHud() {
     );
     document.addEventListener("pointerup", onTouchEnd, { signal });
     document.addEventListener("pointercancel", onTouchEnd, { signal });
-    // greyed whilst the World misses keys
+    // the bar is greyed whilst the World misses keys, its toasts not
     for (const type of ["focusin", "focusout"]) document.addEventListener(type, state.syncKeyless, { signal });
     for (const type of ["focus", "blur"]) window.addEventListener(type, state.syncKeyless, { signal });
     state.syncKeyless();
@@ -711,12 +711,7 @@ export default function WorldHud() {
     <>
       {/* at the World's top, clear of the bar wherever it is dragged */}
       <div
-        className={cn(
-          noticesClass,
-          !w.e?.bootedAt && "opacity-0",
-          state.keyless && "grayscale",
-          "transition-[filter] duration-300",
-        )}
+        className={cn(noticesClass, !w.e?.bootedAt && "opacity-0")}
         onPointerDown={state.passRightPress}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -804,8 +799,13 @@ export default function WorldHud() {
         </div>
         <AnimatePresence>
           {state.notice !== null && (
-            <motion.div key="notice" {...toastMotion} className="order-2 rounded bg-neutral-900/90 px-2 py-0.5">
-              {state.notice}
+            <motion.div
+              key="notice"
+              {...toastMotion}
+              className="order-2 rounded bg-neutral-900/90 px-2 py-0.5"
+              style={{ color: state.notice.color }}
+            >
+              {state.notice.text}
             </motion.div>
           )}
         </AnimatePresence>
@@ -1334,23 +1334,22 @@ const itemsClass = tw("pointer-events-none flex min-w-0 overflow-x-auto p-1 [scr
 const columnBarClass = tw("pointer-events-none absolute top-0 z-10 select-none");
 const columnClass = tw("pointer-events-none relative flex flex-col items-center");
 const columnItemsClass = tw("pointer-events-none flex min-h-0 flex-col overflow-y-auto p-0 [scrollbar-width:none]");
-/**
- * The hud-toasts: top centre, clear of the bar. Across the whole width, else a narrow World squeezes them.
- * Hidden until the World arrives, then faded in by the compositor, which a busy boot cannot stall.
- */
+
+/** The bar brightens a moment, grey, as focus leaves the World */
 const keylessFlash: Keyframe[] = [
   { filter: "grayscale(1) brightness(1)" },
   { filter: "grayscale(1) brightness(1.5)" },
   { filter: "grayscale(1) brightness(1)" },
 ];
 
+/**
+ * The hud-toasts: top centre, clear of the bar. Across the whole width, else a narrow World squeezes them.
+ * Hidden until the World arrives, then faded in by the compositor, which a busy boot cannot stall.
+ */
 const noticesClass = tw(
   "pointer-events-none absolute inset-x-0 top-5 z-10 flex select-none flex-col items-center gap-1 whitespace-nowrap text-xs text-amber-200 transition-opacity duration-500",
 );
-/**
- * A kept hud-toast. `gone`, from a frame callback, fades and shrinks its contents and collapses its width, so the others
- * slide along. Inside motion's wrapper, which owns its own opacity and scale, and would take the frame callback's ref
- */
+
 const followTip = "free / followed: f, follow.aim: hold f";
 
 /** Returns a function which pulses `el` slowly whilst `on`, in step with any other: follow.aim mode */
@@ -1377,6 +1376,10 @@ function createPulse(el: Element) {
 const pulseId = "follow-aim-pulse";
 const pulseFrames: Keyframe[] = [{ opacity: 1 }, { opacity: 0.3 }, { opacity: 1 }];
 
+/**
+ * A kept hud-toast. `gone`, from a frame callback, fades and shrinks its contents and collapses its width, so the others
+ * slide along. Inside motion's wrapper, which owns its own opacity and scale, and would take the frame callback's ref
+ */
 const keptClass = tw(
   "grid grid-cols-[1fr] transition-[grid-template-columns,margin] duration-300 [&.blocked]:text-neutral-400 [&.gone]:-mr-0.5 [&.gone]:grid-cols-[0fr] [&.gone>*]:px-0 [&.gone]:duration-600 [&.gone>*]:pointer-events-none [&.gone>*]:duration-600 [&.gone>*]:scale-75 [&.gone>*]:opacity-0 [&.latched>*]:opacity-50",
 );
@@ -1977,10 +1980,9 @@ export type State = {
   y: MotionValue<number>;
   /** Puts an item of the player's at their feet: the slot's "x" */
   drop(name: string): void;
-  /** What the bar says above itself, a moment: something of theirs was refused */
-  notice: null | string;
-  noticeTimer: number;
-  say(notice: string): void;
+  /** What the bar says above itself, a moment, e.g. something of theirs was refused. In a CSS `color`, else amber */
+  notice: null | { text: string; color?: string; timer: number };
+  say(text: string, color?: string): void;
   /** Redraws the compass from `w.view`, as the camera turns */
   syncCompass(): void;
   /** This tab saves the World, in place of another */

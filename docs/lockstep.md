@@ -118,6 +118,7 @@ Recording and replaying start the same way (`restart`):
 - **Live move keys leave the player's body alone** (`w.player.driven`), till they take over. Else one held by a wall draws in their arm, which is no move.
 - **Whilst its stage is set**, moves, actions and the player's keys are dropped. Else a move key pressed then would carry a pose into the run.
 - **The player may take over, once confirmed.** Their first live move or action is dropped, and a hud-toast asks `take over player?`. Until then their live input is dropped and counted, and the replay drives them. Confirmed, the replay skips their recorded moves, actions and input from then on, and no longer compares them. A demo mostly about others then plays on round the player.
+- **A change of player ends it**, and a recording too, which is saved up to there. The bar says so.
 - **A live move for another recorded npc is dropped**, e.g. from jsh. One for an npc not recorded goes through.
 - The report counts each, and says when the player was taken over. For debugging, leave the player be.
 - The lockstep hud-toast's close (`lockstep off`) stops a replay at any time.

@@ -177,6 +177,7 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
       unpaused = null;
     };
     const pauses = w.events.subscribe({ next: (e) => e.key === "enabled" && release() });
+    onPlayerChange(w, rec, () => void stopRecording(w));
     gateInput(
       w,
       (opts) => {
@@ -242,6 +243,15 @@ function unsettled(w: JshCli.WorldState) {
   }
   if (w.door.animTargets.size > 0) out.push("a door moving");
   return out;
+}
+
+/** `end`s a run once someone else is the player, as it assumes one throughout. Till `unhook` */
+function onPlayerChange(w: JshCli.WorldState, { playerKey }: Recording, end: () => void) {
+  w.e.addKeyedListener(lockstepKey, (e) => {
+    if (e.key !== "set-player" || e.playerKey === playerKey) return;
+    w.hud?.say("lockstep ended: player changed", "#f87171");
+    end();
+  });
 }
 
 /** Ends a recording, trims and saves it, saying what it kept, else `null` */
@@ -400,6 +410,7 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
       if (ours || npcKey !== playerKey) w.e.applyAct(npcKey, structuredClone(action));
     moves.filter((m) => m.late === true).forEach(move);
   };
+  onPlayerChange(w, rec, finished.resolve);
   try {
     const restarted = await restart(w, rec, killed);
     void lift(); // not awaited: the replay's first step is due now
@@ -435,15 +446,14 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
   const { moves, acts } = s.dropped;
   if (moves + acts > 0) out.push(`${ansi.Yellow}dropped live input: ${moves} moves, ${acts} actions${ansi.Reset}`);
   if (s.others > 0) out.push(`${ansi.Yellow}${s.others} live moves for npcs not recorded${ansi.Reset}`);
-  if (s.takenOver !== null)
-    out.push(
-      `${ansi.Yellow}player taken over at step ${s.takenOver} (${(s.takenOver / rec.hz).toFixed(2)}s)${ansi.Reset}`,
-    );
-  const asked = `${inputMoves(rec.moves)} moves, ${rec.acts.length} actions`;
+  const when = (step: number) => `step ${step} (${(step / rec.hz).toFixed(2)}s)`;
+  if (s.takenOver !== null) out.push(`${ansi.Yellow}player taken over at ${when(s.takenOver)}${ansi.Reset}`);
+  if (s.steps < rec.steps.length) out.push(`${ansi.Yellow}ended at ${when(s.steps)}: player changed${ansi.Reset}`);
+  const played = (x: { step: number }) => x.step <= s.steps;
+  const asked = `${inputMoves(rec.moves.filter(played))} moves, ${rec.acts.filter(played).length} actions`;
   const diffAt = s.diffAt ?? s.diff?.step ?? null;
   if (diffAt === null)
     return [...out, `lockstep play ${ansi.GreenBright}identical${ansi.Reset} over ${s.steps} steps, ${asked}`];
-  const when = (step: number) => `step ${step} (${(step / rec.hz).toFixed(2)}s)`;
   const differs = `lockstep play ${ansi.Red}differs${ansi.Reset} at ${when(diffAt)}`;
   if (s.diff === null) return [...out, `${differs}, never by more than ${fieldUnit}`];
   const { step, npcKey, was, now } = s.diff;
@@ -519,9 +529,10 @@ async function switchOff(w: JshCli.WorldState) {
   return said;
 }
 
-/** Undoes our tick, wrapper round `w.e.move` and hooks, even those a hot reload lost track of */
+/** Undoes our tick, listener, wrapper round `w.e.move` and hooks, even those a hot reload lost track of */
 function unhook(w: JshCli.WorldState) {
   w.e.keyedTick.delete(lockstepKey);
+  w.e.keyedListener.delete(lockstepKey);
   w.e.move = baseMove(w);
   [w.e.actHook, w.player.inputHook, w.player.driven] = [null, null, false];
 }
