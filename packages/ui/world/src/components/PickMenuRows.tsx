@@ -445,7 +445,7 @@ function DecorRows({ decorKey }: { decorKey: string }) {
   const { img, grKey } = d.meta;
   const pages = toPages(
     Object.entries({ type: d.type, ...(typeof img === "string" && { img }), ...d.meta })
-      .filter(([k]) => hiddenMeta.has(k) === false)
+      .filter(([k, v]) => v !== undefined && hiddenMeta.has(k) === false)
       .map(([k, v]) => ({ k, text: typeof v === "string" ? v : JSON.stringify(v) })),
   );
   const at = Math.min(pageId, pages.length - 1); // its meta may shrink

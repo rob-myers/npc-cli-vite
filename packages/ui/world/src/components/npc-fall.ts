@@ -24,7 +24,7 @@ export function fitDeath(
   const { point, nodeRef } = anim.npc;
   const blockers = nearBlockers(anim);
   /** The shot's way, turned at random, mostly a little: so the fallen do not lie aligned */
-  const off = dir?.clone().applyAxisAngle(upAxis, deathConfig.fallJitter * THREE.MathUtils.randFloatSpread(2) ** 3);
+  const off = dir?.clone().applyAxisAngle(upAxis, deathConfig.fallJitter * (2 * anim.w.gameTime.random() - 1) ** 3);
   const pushed = push > 0 && dir !== undefined ? fitPushed(anim, blockers, key, off, under, dir, push) : null;
   if (pushed !== null) return pushed;
   const clear = fitHere(anim, blockers, key, off, under);
@@ -682,7 +682,11 @@ function handFit(
   const base = (mirroredClips[key] ?? key) as AnimationClipKey;
   const mirror = mirrorOf.get(base) ?? base;
   const both =
-    mirrored === undefined ? (Math.random() < 0.5 ? [base, mirror] : [mirror, base]) : [mirrored ? mirror : base];
+    mirrored === undefined
+      ? anim.w.gameTime.random() < 0.5
+        ? [base, mirror]
+        : [mirror, base]
+      : [mirrored ? mirror : base];
   for (const turn of turnsFrom(0))
     for (const clip of withTucked(both)) {
       const way = fallWay(sideOf(clip), anim.npc.rotation.y + turn + liesOf(clip));
@@ -753,7 +757,7 @@ function fitFall(
   for (const way of ways) {
     const along = way === side && dir !== undefined ? alongShot(way, dir, anim.npc.rotation.y) : 0;
     const both = [deathConfig.die[way], mirrorOf.get(deathConfig.die[way]) ?? deathConfig.die[way]];
-    if (Math.random() < 0.5) both.reverse(); // either way round
+    if (anim.w.gameTime.random() < 0.5) both.reverse(); // either way round
     for (const turn of turnsFrom(along))
       for (const clip of withTucked(both)) {
         const straight = under && way === side && turn === along; // along the shot
@@ -877,7 +881,7 @@ export function seatTopple(anim: NpcAnimation, dir?: THREE.Vector3): null | Fall
     const fall = seatFallSpot(anim, blockers, dir);
     if (fall === null) return null;
     const both = [sitDie, mirrorOf.get(sitDie) ?? sitDie];
-    if (Math.random() < 0.5) both.reverse(); // either way round
+    if (anim.w.gameTime.random() < 0.5) both.reverse(); // either way round
     const key = both.find((clip) => seatHeadsClear(anim, blockers, clip, npc.rotation.y + fall.turn, fall.at));
     if (key === undefined) return null; // its head would pass through a chair or table
     const slide = { x: fall.at.x - npc.point.x, y: fall.at.y - npc.point.y };

@@ -341,6 +341,8 @@ export function WorldMenu() {
         return w.debug?.falls?.shown ?? false;
       case "doable polys":
         return w.debug?.doablePolys?.shown ?? false;
+      case "solid grid":
+        return w.debug?.solidGrid?.shown ?? false;
       case "suppress lazy":
         return w.npc?.lazyClipsSuppressed ?? false;
       case "context menu":
@@ -429,7 +431,7 @@ export function WorldMenu() {
       case "guns":
         state.set({ gunsOpen: true });
         break;
-      case "fx maps":
+      case "npc maps":
         state.set({ fxMapsOpen: true });
         break;
       case "colliders":
@@ -498,6 +500,10 @@ export function WorldMenu() {
         break;
       case "doable polys":
         w.debug?.doablePolys?.toggle();
+        state.update();
+        break;
+      case "solid grid":
+        w.debug?.solidGrid?.toggle();
         state.update();
         break;
       case "rays": {
@@ -1675,7 +1681,7 @@ export type State = {
   lockstepOpen: boolean;
   /** The guns modal, from the "guns" option */
   gunsOpen: boolean;
-  /** The baked npc fx modal, from the "fx maps" option */
+  /** The baked npc fx modal, from the "npc maps" option */
   fxMapsOpen: boolean;
   /** The column was just dragged, so the button released on swallows its click */
   dragged: boolean;
@@ -1828,6 +1834,7 @@ const debugGroups = {
     "rays",
     "room outlines",
     "doable polys",
+    "solid grid",
   ].map((value) => ({
     key: value,
     value,
@@ -1865,7 +1872,7 @@ const savePrefix = "save:";
 const deletePrefix = "delete:";
 
 /** Debug options that each open a modal, picked from "modals" */
-const modalItems = ["fx maps", "graphs", "guns", "lockstep", "room hit", "skins", "skirts"].map((value) => ({
+const modalItems = ["graphs", "guns", "lockstep", "npc maps", "room hit", "skins", "skirts"].map((value) => ({
   key: value,
   value,
 }));

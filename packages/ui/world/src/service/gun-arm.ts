@@ -7,9 +7,9 @@ import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
 import type { AnimationClipKey } from "../components/NPCs";
 import type { Npc } from "../components/npc";
-import type { NpcAnimation, UpperAim } from "../components/npc-animation";
+import type { NpcAnimation, SteadyElbow, UpperAim } from "../components/npc-animation";
 import { wallHeight } from "../const.env";
-import { hitConfig, npcScale, type PoseEntry, poseConfig } from "../const.npc";
+import { hitConfig, npcScale, type PoseEntry, poseConfig, reloadConfig } from "../const.npc";
 import { aimToRay } from "./aim-target";
 import { eased } from "./fade";
 import {
@@ -23,7 +23,7 @@ import {
   targetPoint,
 } from "./gun-beam";
 import type { GunLook, SpreadRay } from "./gun-look";
-import { kindReach, kindWidth, muzzleOf } from "./gun-model";
+import { type GunKind, kindReach, kindWidth, muzzleOf } from "./gun-model";
 
 export type Tilt = -1 | 0 | 1;
 
@@ -41,7 +41,9 @@ export type ArmEntry = {
   /** The arm's aim we set, down the beam */
   armAim: null | UpperAim;
   /** Stood, the line the muzzle is held on, eased in whilst armed — see `holdLineOf` */
-  hold?: { line: THREE.Ray; ramp: number; weight: number };
+  hold?: { line: THREE.Ray; ramp: number; weight: number; steady?: SteadyElbow };
+  /** How far their gun is held in, `0` to `1`: eased by `tickHeldIn` as guns are swapped */
+  heldIn?: number;
   /** Where the arm points sat or lain, ahead of any beam — see `armAimAt` */
   armAt: THREE.Vector3;
   armed: boolean;
@@ -51,6 +53,8 @@ export type ArmEntry = {
   snap: boolean;
   /** A wall, closed door, or obstacle at the gun's height, within reach ahead: worked out each tick */
   armHit: boolean;
+  /** Of those, an obstacle, whatever wall is behind it */
+  obstacleHit: boolean;
   /** Drawn in from outside, e.g. jsh `aim` losing sight of whom it follows — see `drawIn` */
   drawnIn: boolean;
   /** Drawn in so, where whom it followed was last seen, on the ground: faced till seen again */
@@ -58,8 +62,8 @@ export type ArmEntry = {
   /** The part held is past `pitchMaxRad`, so the arm is drawn in */
   steep: boolean;
   beam: Beam;
-  /** Where they stood, faced, and their target stood, when last cast — `null` is to cast again */
-  cast: null | { x: number; z: number; ry: number; tx: number; tz: number; target: null | string };
+  /** Where they stood, faced, were turning to, and their target stood, when last cast — `null` is to cast again */
+  cast: null | { x: number; z: number; ry: number; turnTo: number; tx: number; tz: number; target: null | string };
   casting: boolean;
   /** World seconds of the last cast */
   castSecs: number;
@@ -99,18 +103,26 @@ export type ArmEntry = {
   muzzleRight: number;
   /** Someone within reach of the arm, as last polled — see `armMeetsNpc` */
   npcHit: boolean;
-  /** Their contact is due before the next poll, so the arm draws in quickly */
+  /** Their contact is due before the next poll, or they have far to turn, so the arm draws in quickly */
   npcSoon: boolean;
-  /** Last drawn in by someone close or a wall, so by the draw-in, only as far as the room needs */
+  /** Last drawn in by someone close, a wall or a turn, so by the draw-in, only as far as the room needs */
   drawsIn: boolean;
   /** Radians the gun last turned at the wrist — see `gunWrist` */
   wrist: number;
+  /** Drawn in for a turn, see `drawInToTurn` */
+  turnIn: boolean;
+  /** This tick's `turnBearings`, whilst raised and not drawn in for the turn */
+  turning: readonly number[];
   /** Where they stood and faced at the last gun-side probe, when, and whether a wall was close — see `wallAtGunSide` */
   sideProbe: { x: number; y: number; ry: number; secs: number; wall: boolean };
   /** Drawn in to the hip (`phaser_aim_draw_in`), from which it still aims and fires */
   hip: boolean;
   /** Drawn in to the hip, the gun would meet someone or a wall, as last polled: so it flips instead */
   hipHit: boolean;
+  /** Reloading with the muzzle up, kept so till it is done */
+  reloadUp: boolean;
+  /** Where the left hand then holds the gun: scratch */
+  reloadGrip?: number[];
   /** World seconds of that poll */
   npcPolledSecs: number;
   /** Their crouch level at that poll. A change clears the hits, so they come out without the hysteresis */
@@ -234,7 +246,8 @@ export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3)
 }
 
 /** Their gun's height at full aim, stood or crouched */
-export const gunY = (npc: Npc) => npc.anim.headHeight.y - wieldConfig.gunBelowHead;
+export const gunY = (npc: Npc, arm: undefined | ArmEntry) =>
+  npc.anim.headHeight.y - wieldConfig.gunBelowHead - heldInOf(arm).lower;
 
 /** The line between their shoulder joints on the ground, as last drawn: else `null` without both bones */
 export function shouldersOf(npc: Npc): null | Seg {
@@ -251,12 +264,15 @@ export function gunLine(npc: Npc, arm: ArmEntry, at: GunAt = wieldConfig.gun, ry
   const [fx, fz] = [-Math.sin(ry), -Math.cos(ry)];
   if (npc.anim.posture === "stand") {
     const { ahead, from, right } = at;
-    const lean = wieldConfig.crouchLean[npc.anim.crouchLevel];
+    /** At the hip every gun is as far in */
+    const nearer = at === wieldConfig.hip ? 0 : heldInOf(arm).nearer;
+    const lean = leanOf(npc);
     const [x, z] = [npc.position.x - fz * right + fx * lean, npc.position.z + fx * right + fz * lean];
     /** Pitched, the arm reaches less far across the ground */
     const cos = at === wieldConfig.hip ? 1 : Math.cos(arm.pitch ?? 0);
-    const to = (ahead + gunExtraOf(arm)) * cos;
-    return [x + fx * from * cos, z + fz * from * cos, x + fx * to, z + fz * to];
+    const to = (ahead - nearer + gunExtraOf(arm)) * cos;
+    const elbow = Math.max(0, from - nearer) * cos;
+    return [x + fx * elbow, z + fz * elbow, x + fx * to, z + fz * to];
   }
   const { x, z } = npc.anim.upper.bones[0]?.bone.getWorldPosition(tmpShoulder) ?? npc.position;
   const to = wieldConfig.reach + gunExtraOf(arm);
@@ -279,11 +295,37 @@ export function shoulderLine(npc: Npc, arm: ArmEntry) {
 /** Stood, the muzzle at full aim pitched about their shoulder, so it stays in reach */
 export function pitchedMuzzle(npc: Npc, arm: ArmEntry, out: THREE.Vector3) {
   const [sx, sz, x, z] = shoulderLine(npc, arm);
-  return out.set(x, gunY(npc) + Math.hypot(x - sx, z - sz) * Math.tan(arm.pitch ?? 0), z);
+  return out.set(x, gunY(npc, arm) + Math.hypot(x - sx, z - sz) * Math.tan(arm.pitch ?? 0), z);
 }
+
+/** Metres further ahead their gun is than stood still, as they lean crouched or running */
+export const leanOf = ({ anim }: Npc) =>
+  anim.crouchLevel === 0 && anim.running ? wieldConfig.runLean : wieldConfig.crouchLean[anim.crouchLevel];
 
 /** Metres their gun reaches past the phaser's muzzle */
 export const gunExtraOf = (arm: ArmEntry) => kindReach(arm.look.kind) * npcScale;
+
+/** Metres `lower` and `nearer` than at arm's length their gun is aimed, stood or crouched, eased by `share` */
+export function heldInOf(arm: undefined | ArmEntry) {
+  const share = eased(arm?.heldIn ?? heldInGoal(arm));
+  return { lower: wieldConfig.heldIn.lower * share, nearer: wieldConfig.heldIn.nearer * share, share };
+}
+
+/** `1` if their gun is one held in, else `0` */
+const heldInGoal = (arm: undefined | ArmEntry) =>
+  arm?.look !== undefined && wieldConfig.heldIn.kinds.includes(arm.look.kind) ? 1 : 0;
+
+/** Eases `heldIn` to their gun's, at once unless raised. Returns whether it is on its way */
+export function tickHeldIn(arm: ArmEntry, delta: number) {
+  const goal = heldInGoal(arm);
+  const was = arm.heldIn ?? goal;
+  const step = (arm.hold?.weight ?? 0) === 0 ? 1 : delta / wieldConfig.heldIn.secs;
+  arm.heldIn = was + THREE.MathUtils.clamp(goal - was, -step, step);
+  return arm.heldIn !== goal;
+}
+
+/** How far `phaser_aim_draw_in` draws in just to match their gun at full aim */
+export const leastDrawOf = (arm: ArmEntry) => drawOf(wieldConfig.drawAhead[0] - heldInOf(arm).nearer);
 
 /** Metres their gun is wider than the phaser either side */
 export const gunWiderOf = (arm: ArmEntry) => kindWidth(arm.look.kind) * npcScale;
@@ -375,17 +417,20 @@ export function isCastCurrent(arm: ArmEntry, npc: Npc, target: undefined | Npc) 
   );
 }
 
-/** The obstacles the rays passed, each once: both rays usually pass the same */
+/** The obstacles the rays passed, each once, where a ray first met it */
 export function distinctObstacles(rays: { obstacles: JshCli.RaycastResult["obstacles"] }[]) {
-  const byKey = new Map(
-    rays.flatMap(({ obstacles }) => obstacles.map((o) => [`${o.gmId} ${o.obstacleId}`, o] as const)),
-  );
+  const byKey = new Map<string, JshCli.RaycastResult["obstacles"][number]>();
+  for (const { obstacles } of rays)
+    for (const o of obstacles) {
+      const key = `${o.gmId} ${o.obstacleId}`;
+      if (o.dist < (byKey.get(key)?.dist ?? Infinity)) byKey.set(key, o);
+    }
   return [...byKey.values()];
 }
 
 /**
  * Lines to where their arm ends at arm's length at bearing `at`, on the ground, led by their velocity: from their middle,
- * and stood, along the gun's side from beside them. A line from their middle would cut inside a door's jamb
+ * and stood, from beside them along the gun, then to its outer side. The others pass either side of a thin wall by a door
  */
 export function armEnds(
   npc: Npc,
@@ -395,32 +440,41 @@ export function armEnds(
   const [fx, fz] = [-Math.sin(at), -Math.cos(at)];
   const [vx, , vz] = npc.agent?.velocity ?? [0, 0, 0];
   const { armWidth, leadSecs, reach } = wieldConfig;
-  const far = reach + wieldConfig.crouchLean[npc.anim.crouchLevel] + gunExtraOf(arm);
+  const nearer = npc.anim.posture === "stand" ? wieldConfig.heldIn.nearer * heldInGoal(arm) : 0;
+  const far = reach - nearer + leanOf(npc) + gunExtraOf(arm);
   const [x, z] = [npc.position.x + vx * leadSecs + fx * far, npc.position.z + vz * leadSecs + fz * far];
   const from = npc.point;
   if (npc.anim.posture !== "stand") return [{ from, to: { x, y: z }, at }];
-  const [side, right] = [wieldConfig.gun.right, wieldConfig.gun.right + armWidth];
+  const side = wieldConfig.gun.right;
+  const beside = { x: from.x - fz * side, y: from.y + fx * side };
   return [
     { from, to: { x, y: z }, at },
-    { from: { x: from.x - fz * side, y: from.y + fx * side }, to: { x: x - fz * right, y: z + fx * right }, at },
+    ...[side, side + armWidth].map((right) => ({ from: beside, to: { x: x - fz * right, y: z + fx * right }, at })),
   ];
 }
 
 /**
- * Sets `arm.armHit` from the last cast's wall and the obstacles within reach as they stand now, so a crouch draws in at once.
+ * Sets `arm.armHit` and `arm.obstacleHit` from the last cast, by how they stand now, so a crouch draws in at once.
  * Returns whether a raise or lower would swing the gun through one, between the hand at rest and the gun raised
  */
 export function meetObstacles(npc: Npc, arm: ArmEntry) {
   arm.armHit = arm.reach.wallHit;
+  arm.obstacleHit = false;
   // sat or lain, obstacles are what they sit or lie at
   if (npc.anim.posture !== "stand") return false;
   /** Stood or crouched, the gun's height */
-  const atGun = gunY(npc);
+  const atGun = gunY(npc, arm);
+  const { y, goal } = npc.anim.headHeight;
+  /** The gun's height once down, if crouching */
+  const lowest = atGun - Math.max(0, y - goal);
+  const { barrelFrom, barrelDrop } = wieldConfig.heldIn;
   let swingHit = false;
-  for (const { top, bottom } of arm.reach.obstacles) {
-    // a top under the gun's line may still meet the hand and gun, which hang below it
-    const underside = atGun - wieldConfig.gunDrop;
-    if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear) arm.armHit = true;
+  for (const { top, bottom, dist } of arm.reach.obstacles) {
+    // a top under the gun's line may still meet the hand and gun, which hang below it. Held in, only its barrel is far out
+    const barrel = heldInGoal(arm) === 1 && dist > barrelFrom;
+    const underside = lowest - (barrel ? barrelDrop : wieldConfig.gunDrop);
+    if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear)
+      arm.armHit = arm.obstacleHit = true;
     if (top > atGun - wieldConfig.restBelowGun && bottom < atGun) swingHit = true;
   }
   return swingHit;
@@ -433,17 +487,26 @@ export const facingOf = (npc: Npc) => npc.anim.aimBearing() ?? npc.rotation.y;
 export const armBearingOf = (npc: Npc, arm: ArmEntry) =>
   arm.armAim?.at === arm.armAt ? npc.anim.bearingOf({ x: arm.armAt.x, y: arm.armAt.z }) : facingOf(npc);
 
-/** Stood and turning to face their aim or look, the bearings their arm sweeps through on the way: else none */
-export function turnBearings(npc: Npc, arm: ArmEntry) {
-  const { face, posture } = npc.anim;
-  // a held aim (`rate` 0) never turns them, whatever its bearing
-  if (posture !== "stand" || face.rate === 0 || (face.aim === null && face.turn === null)) return [];
-  const turn = deltaAngle(npc.rotation.y, face.target);
+/** The bearings their arm sweeps through as they turn, to their aim, look or way: none if they are not */
+export function turnBearings(npc: Npc, arm: ArmEntry): readonly number[] {
+  const turn = turnLeft(npc);
   const { turnStepRad, turnSteps } = wieldConfig;
   const steps = Math.min(turnSteps, Math.round(Math.abs(turn) / turnStepRad));
+  if (steps === 0) return noBearings;
   const from = armBearingOf(npc, arm);
   return Array.from({ length: steps }, (_, i) => from + (turn * (i + 1)) / steps);
 }
+
+/** Radians they have left to turn, stood. A held aim (`rate` 0) never turns them. Strafing, only an aim does */
+export function turnLeft({ anim, rotation }: Npc) {
+  const { aim, turn, rate, target } = anim.face;
+  if (anim.posture !== "stand" || (turn === null && (aim ?? { rate }).rate === 0)) return 0;
+  const to = turn !== null ? turn.start + turn.diff : aim !== null ? anim.bearingOf(aim.at) : target;
+  return deltaAngle(rotation.y, to);
+}
+
+/** Not turning: one list, so none is made each tick */
+export const noBearings: readonly number[] = [];
 
 /**
  * Where one sat or lain points their arm: at `on`'s part or chest whilst in reach. Else ahead the way they aim, at the
@@ -541,8 +604,17 @@ export const wieldConfig = {
   partDepth: 0.12,
   /** Metres of a stood npc's gun at full aim, in their aim's frame: ahead to the elbow and muzzle, and to their right */
   gun: { from: 0.32, ahead: 0.75, right: 0.19 },
+  /** Guns held in from arm's length: metres `lower`, so the elbow bends, which brings them about `nearer`. Eased over `secs` */
+  heldIn: {
+    kinds: ["smg", "shotgun", "rifle", "lightning"] as GunKind[],
+    ...{ lower: 0.14, nearer: 0.15, secs: 0.2 },
+    /** Metres ahead only the barrel reaches past, both hands within `0.57`, and how far it hangs below the gun's line */
+    ...{ barrelFrom: 0.65, barrelDrop: 0.04 },
+  },
   /** Metres further ahead their gun is, by crouch level. A half crouch leans them forward */
   crouchLean: [0, 0.24, 0.04],
+  /** As `crouchLean`, at a run: their shoulder is 0.18 to 0.27 ahead over a stride */
+  runLean: 0.24,
   /** Metres ahead their muzzle reaches stood, drawn in by `0` to `1` (`phaser_aim_draw_in`), evenly spaced */
   drawAhead: [0.78, 0.7, 0.51, 0.38, 0.17],
   /** As `gun`, drawn in to the hip (`phaser_aim_draw_in`) */
@@ -667,8 +739,10 @@ export function lower(arm: ArmEntry) {
     steep: false,
     npcSoon: false,
     drawsIn: false,
+    turnIn: false,
     hip: false,
     hipHit: false,
+    reloadUp: false,
   });
   return raised;
 }
@@ -679,8 +753,32 @@ export const leaving = (npc: Npc) => npc.colorScale.value === 0;
 /** Ours to clear, in any posture: never another's upper pose e.g. psi's hands */
 export const isGunPose = (key: null | string) => key !== null && gunPoses.has(key);
 
-/** Every posture's aim clips */
-const gunPoses = new Set<string>((["stand", "sit", "lie"] as const).flatMap((p) => Object.values(aimClips(p))));
+/** Reloading, both arms at the gun */
+export const isReloadPose = (key: null | string) => key !== null && reloadPoses.has(key);
+const reloadPoses = new Set<string>(Object.values(reloadConfig.clips));
+
+/** Where the left hand holds the gun, a share `t` through a muzzle-up reload, and whether it is `on` it. From `grip` and back to it */
+export function reloadHand(hands: 1 | 2, t: number, grip: readonly number[], out: number[]) {
+  const { away, back, at } = reloadConfig.hand[hands];
+  let [from, a]: readonly [number, readonly number[]] = [0, grip];
+  let [to, b]: readonly [number, readonly number[]] = [1, grip];
+  for (const [when, place] of at) {
+    if (when > t) {
+      [to, b] = [when, place];
+      break;
+    }
+    [from, a] = [when, place];
+  }
+  const s = THREE.MathUtils.smoothstep(t, from, to);
+  for (let i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * s;
+  return { on: t < away || t > back, grip: out };
+}
+
+/** Every posture's aim clips, and the reloads */
+const gunPoses = new Set<string>([
+  ...(["stand", "sit", "lie"] as const).flatMap((p) => Object.values(aimClips(p))),
+  ...reloadPoses,
+]);
 
 /** Their right forearm, found once per model: by name it is a search of their whole skeleton */
 export function handOf(npc: Npc, arm: ArmEntry) {

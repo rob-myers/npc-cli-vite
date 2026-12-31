@@ -19,6 +19,7 @@ import { DoablePolys } from "./DoablePolys";
 import { Falls } from "./Falls";
 import { Navpaths } from "./Navpaths";
 import { boxAheadOutline } from "./npc-geometry";
+import { SolidGridDebug } from "./SolidGridDebug";
 import { SpotOverlay } from "./SpotOverlay";
 import { WorldContext } from "./world-context";
 
@@ -57,6 +58,7 @@ export function Debug() {
       navpaths: null,
       falls: null,
       doablePolys: null,
+      solidGrid: null,
       raysShown: getWorldStore(w.key).read().raysShown ?? false,
       doorNormalsShown: false,
       gridShown: getWorldStore(w.key).read().gridShown,
@@ -268,6 +270,11 @@ export function Debug() {
         inst.instanceMatrix.needsUpdate = true;
         polylinesGeo.getAttribute("shape").needsUpdate = true;
         polylinesGeo.getAttribute("lineColor").needsUpdate = true;
+      },
+      setShot(shot) {
+        state.set(shot);
+        getWorldStore(w.key).patch(shot);
+        w.hud?.update();
       },
       toggleDecor() {
         const decorShown = !state.decorShown;
@@ -489,6 +496,8 @@ export function Debug() {
 
       <DoablePolys />
 
+      <SolidGridDebug />
+
       {state.navMeshShown && state.navMeshHelper && <primitive object={state.navMeshHelper.object} />}
 
       {state.decorShown && <DecorInspector />}
@@ -615,6 +624,8 @@ export type State = {
   falls: null | import("./Falls").State;
   /** The "doable polys" overlay, once mounted */
   doablePolys: null | import("./DoablePolys").State;
+  /** The "solid grid" overlay, once mounted */
+  solidGrid: null | import("./SolidGridDebug").State;
   /** The rays overlay: each raycast drawn a moment — see `w.e.showRays` */
   raysShown: boolean;
   doorNormalsShown: boolean;
@@ -662,6 +673,8 @@ export type State = {
   drawBoundary(): void;
   /** Writes every shown polyline's discs and joining lines into the one mesh */
   drawPolylines(): void;
+  /** Sets the shot debug badge's choice, saved */
+  setShot(shot: Partial<Pick<State, "forceShot" | "shotAuto">>): void;
   /** Starts or stops decorating, saved */
   toggleDecor(): void;
   /** Shows or hides the floor's grid, saved */

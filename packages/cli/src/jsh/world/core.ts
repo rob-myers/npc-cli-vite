@@ -1,4 +1,4 @@
-import { bodyPartPoint } from "@npc-cli/ui__world/actions";
+import { bodyPartPoint, type NpcMarkKey, npcMarkKeys } from "@npc-cli/ui__world/actions";
 import { type EyesKey, eyeFrames, npcDims } from "@npc-cli/ui__world/const.both";
 import {
   type AmmoKind,
@@ -7,6 +7,7 @@ import {
   gunConfig,
   type ItemKind,
   inventoryConfig,
+  wallOutset,
 } from "@npc-cli/ui__world/const.env";
 import {
   agentConfig,
@@ -905,13 +906,9 @@ async function* levelSaves(
   toDb?: boolean,
 ) {
   if (cmd === "saved") {
-    // a heading per source, as `lockstep saved`
     const { Grey, Reset } = api.ansi;
-    let heading = "";
-    for (const { name, source, info } of await w.e.mapSaves()) {
-      if (source !== heading) yield `${Grey}${(heading = source)}${Reset}`;
-      yield `  ${name} ${Grey}${info.npcs} npcs ${Math.ceil(info.bytes / 1024)}K${Reset}`;
-    }
+    for (const { name, source, info } of await w.e.mapSaves())
+      yield `${name} ${Grey}${info.npcs} npcs ${Math.ceil(info.bytes / 1024)}K (${source})${Reset}`;
     return;
   }
   if (name === undefined) throw Error(`usage: level ${cmd} {name}`);
@@ -968,7 +965,9 @@ export function lock(
  * look at:kate rob with:head
  * look at:kate rob,sue with:head
  * look at:pointer kate
+ * look rob
  * ```
+ * Without `at:` or a pipe, any look they hold ends, a `watch` or a pose's too. Stood, they keep their facing.
  * `at:pointer` is where the pointer meets the floor now.
  * `with:head` turns their head alone, once, their body left as it is. To keep it on an npc, `watch … via:head`.
  */
@@ -981,6 +980,7 @@ export async function look(
     "--force": "force",
   }),
 ) {
+  if (opts.at === undefined && ct.api.isTtyAt(0)) return resetLook(ct, opts);
   if (opts.with === "head") return lookWithHead(ct, opts);
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
   if (opts.at === "pointer") {
@@ -1025,6 +1025,21 @@ type LookCmdOpts = {
   rate?: number;
   with?: string;
 };
+
+/** `look` alone: each npc's looks end, held or tracked, and their head faces ahead */
+function resetLook({ api, args, w }: JshCli.RunArg, opts: LookCmdOpts) {
+  for (const npcKey of namedNpcs({ api, args, w }, opts)) {
+    heads.get(npcKey)?.();
+    for (const via of ["body", "head"]) watching.get(`${npcKey}:${via}`)?.();
+    w.e.act(npcKey, { type: "look", at: null, hold: "over" });
+    if (w.player.is(npcKey) && w.player.gaze) w.player.toggleGaze();
+    else w.e.act(npcKey, { type: "look", at: null, hold: "on" });
+    const { anim } = w.n[npcKey];
+    anim.turnHeadTo(null);
+    anim.lieLook.on = false; // lain, else held
+    w.r3f?.invalidate();
+  }
+}
 
 /** `look … with:head`: each npc's head alone, turned once to an npc or point */
 async function lookWithHead({ api, args, w }: JshCli.RunArg, opts: LookCmdOpts) {
@@ -1372,17 +1387,19 @@ async function move_next(
 
     while ((next = pendingMoves.shift() ?? (await pendingRead)) !== api.eof && next) {
       const npc = getNpc();
-      if (npc === undefined) {
+      /** A step `wasd_delta --nav` blocked only turns them. Its point may be past the wall, so none walks to it */
+      const turnOnly = next.meta?.look === true;
+      /** A replay drives them: a key's move is still asked, and dropped, as it offers to take over */
+      const driven = w.player.driven === true && next.meta?.wasd === true && w.player.is(npc?.key ?? "");
+      // strafing, they keep their facing
+      if (npc === undefined || (turnOnly && (driven || npc.isStrafing()))) {
         pendingRead = api.read();
         continue;
       }
 
-      const step = turnStep(w, npc, next);
-      heedWalls(w, npc, step);
+      const step = driven ? next : heedWalls(w, npc, turnStep(w, npc, next));
 
       const unmark = marks.moves(npc.key, [step]);
-      /** A step `wasd_delta --nav` blocked turns them that way instead */
-      const turnOnly = next.meta?.look === true && npc.isStrafing() === false;
 
       await Promise.race([
         (turnOnly
@@ -1412,32 +1429,102 @@ function turnStep(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli.
 
 /**
  * On a held step of `wasd_delta --nav`, `npc` heeds a wall near the way they go, by one ray: strafing, along their facing leant
- * the way they go, else along the way they go leant right. Else none: at rest, `startIdle` clears it. See `docs/npc-strafe.md`
+ * the way they go, else along it leant right. Returns the step, or one dodging a doorway's frame. See `docs/npc-strafe.md`
  */
 function heedWalls(w: JshCli.WorldState, npc: JshCli.Npc, next: MaybeMeta<JshCli.PointAnyFormat>) {
-  // not in a doorway, whose sides would read as a wall
-  if (next.meta?.preventArrive !== true || npc.nodeRef === null || (w.e.npcToDoors[npc.key]?.inside ?? null) !== null)
-    return npc.anim.setNearWall(false);
-  const { nodeRef } = npc; // a const stays narrowed inside `beside`
+  if (next.meta?.preventArrive !== true || npc.nodeRef === null) {
+    npc.anim.setNearWall(false);
+    return next;
+  }
+  const { nodeRef, point } = npc; // a const stays narrowed inside `beside`
   const { armInNear, armInLean, armInSide, walkSquare } = npcConfig.dist;
   const near = armInNear[npc.anim.hurry === true ? "run" : "walk"];
   const to = w.helper.parseGroundPoint(next);
   const go = { x: to.x - npc.position.x, y: to.y - npc.position.z };
-  const ry = npc.rotation.y;
-  const [along, heading] =
-    npc.isStrafing() === true
-      ? [{ x: -Math.sin(ry), y: -Math.cos(ry) }, go]
-      : [go, { x: go.x - armInLean * go.y, y: go.y + armInLean * go.x }];
-  const { room, square, dir } = npc.roomAhead(npc.point, nodeRef, near, along, heading);
+  const step = Math.hypot(go.x, go.y);
+  const face = { x: -Math.sin(npc.rotation.y), y: -Math.cos(npc.rotation.y) };
+  const strafing = npc.isStrafing();
+  /** Their guard reaches past the navmesh's edge: at a walk they are upright */
+  const guarded = strafing && npc.anim.hurry && !npc.anim.crouched;
+  const dodge = guarded ? dodgeFrame(w, npc, go, face) : null;
+  if (dodge !== null) {
+    npc.anim.setNearWall("beside", dodge.room);
+    return { ...dodge.to, meta: next.meta };
+  }
+  // not in a doorway, whose sides would read as a wall
+  if ((w.e.npcToDoors[npc.key]?.inside ?? null) !== null) {
+    npc.anim.setNearWall(false);
+    return next;
+  }
+  const along = strafing ? face : go;
+  /** The gun's side: a wall alongside, or one the arm turns towards */
+  const right = { x: -along.y, y: along.x };
+  const heading = strafing ? go : { x: go.x + armInLean * right.x, y: go.y + armInLean * right.y };
+  /** Strafing, a closed door is a wall. Else they may be on their way through it */
+  const filter = strafing ? npc.openDoorsFilter : npc.queryFilter;
+  const { room, square, dir } = npc.roomAhead(point, nodeRef, near, along, heading, filter);
+  /** Metres their step goes `along` */
+  const onward = strafing ? go.x * face.x + go.y * face.y : step;
+  /** Their step goes on past the wall, e.g. through a door just off their way */
+  const past = onward > room + wasdConfig.minMove;
+  /** Mostly alongside what is near, their fists clear it */
+  const over = () => guarded && room < npc.anim.strafe.walkNear && onward <= step / 2 && guardClears(w, npc, dir);
+  /** Strafing, they run on by a wall they slip past or reach over */
+  const runsOn = () => strafing && ((past && room > wasdConfig.slipRoom) || over());
   /** Square on, and not a post, e.g. a thin wall between doors */
-  const ahead = square >= walkSquare && npc.clearBeside(npc.point, nodeRef, dir, room) === false;
-  /** The gun's side, right of the way they face: a wall alongside, or one the arm turns towards */
-  const right = npc.isStrafing() === true ? { x: -along.y, y: along.x } : { x: -go.y, y: go.x };
+  const ahead = square >= walkSquare && !runsOn() && npc.clearBeside(point, nodeRef, dir, room, filter) === false;
   /** A wall by the gun: right of the way they go, else as they face now whilst it is in, e.g. mid-turn */
   const beside = () =>
-    npc.roomAhead(npc.point, nodeRef, armInSide, right, right).room < armInSide ||
+    npc.roomAhead(point, nodeRef, armInSide, right, right).room < armInSide ||
     (npc.anim.wall.armIn !== null && npc.anim.isWallByArm());
-  npc.anim.setNearWall(room < near ? (ahead ? "ahead" : "beside") : beside() ? "beside" : false, room);
+  npc.anim.setNearWall(room < near ? (ahead ? "ahead" : "beside") : beside() ? "beside" : false, room, !past);
+  return next;
+}
+
+/** Whether a strafing run's fists clear whatever is in their reach along unit `dir` */
+function guardClears(w: JshCli.WorldState, npc: JshCli.Npc, dir: Geom.VectJson) {
+  const { bottom, reach } = npcConfig.dist.strafeGuard;
+  const { x, y } = npc.point;
+  let clear = true;
+  w.e.solidGrid.forEachOn({ x, y }, { x: x + dir.x * reach, y: y + dir.y * reach }, ({ top = Infinity }) => {
+    clear = top <= bottom * npc.heightScale;
+    return clear === false;
+  });
+  return clear;
+}
+
+/**
+ * Strafing at a run through a doorway whose side they face, the step `to` which backs `npc` off its frame, on through it.
+ * `room` is how far off the frame is. `null` if none is too near, in it or crossing it by their step `go`
+ */
+function dodgeFrame(w: JshCli.WorldState, npc: JshCli.Npc, go: Geom.VectJson, face: Geom.VectJson) {
+  const { x, y } = npc.point;
+  const doors = w.e.npcToDoors[npc.key];
+  const { dodgeMin, dodgeOn } = wasdConfig;
+  for (const gdKey of doors?.nearby ?? []) {
+    const { normal, src, dst } = w.d[gdKey];
+    if (Math.abs(face.x * normal.x + face.y * normal.y) > Math.SQRT1_2) continue; // they face through it
+    const inside = doors.inside === gdKey;
+    /** The share of their step at which they cross it */
+    const t = inside ? 0 : ((src.x - x) * normal.x + (src.y - y) * normal.y) / (go.x * normal.x + go.y * normal.y);
+    if (!(t >= 0 && t <= 1)) continue; // parallel, `t` may be `NaN`
+    /** Metres to its ends the way they face, from where they cross it */
+    const ends = [src, dst].map((end) => (end.x - x - t * go.x) * face.x + (end.y - y - t * go.y) * face.y);
+    const [behind, ahead] = [Math.min(...ends), Math.max(...ends)];
+    if (inside === false && (ahead < 0 || behind > 0)) continue; // past its ends
+    const room = ahead - wallOutset;
+    const back = npcConfig.dist.strafeGuard.reach - ahead;
+    if (back < dodgeMin) return null;
+    const step = Math.hypot(go.x, go.y);
+    /** On at least as far as back, so at most 45 degrees off */
+    const on = Math.max(back, dodgeOn);
+    /** A whole step long: the crowd slows them near a target */
+    const scale = step / Math.hypot(on, back);
+    const [u, v] = [(on * scale) / step, back * scale];
+    const slide = npc.getSlideResult({ x: go.x * u - face.x * v, y: go.y * u - face.y * v });
+    return slide === null ? null : { room, to: slide.groundPoint };
+  }
+  return null;
 }
 
 /**
@@ -1649,10 +1736,7 @@ async function aimAtPart(
   /** The player in follow.aim locks on: let go once out of it */
   const lockOn = npcKey === w.player.key && w.player.gaze;
   let lost = false;
-  if (lockOn) {
-    w.player.unlockArrows(); // it replaces any arrow lock
-    w.hud?.update(); // the follow hud-toast shows the lock
-  }
+  if (lockOn) w.hud?.update(); // the follow hud-toast shows the lock
   const task = new Task();
   const handlers = api.handleStatus({ cleanup: () => task.cancel() });
   try {
@@ -1798,7 +1882,8 @@ async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshC
     needGun(w, npc.key);
     return aimOne({ api, w }, npc.key, { at }, false);
   }
-  if (!(as in poseConfig.poses) && as in w.npc.clips) return npc.anim.showClip(as as keyof typeof w.npc.clips);
+  if (!(as in poseConfig.poses) && as in w.npc.clips)
+    return w.e.act(npc.key, { type: "pose", clip: as as keyof typeof w.npc.clips });
   if (!(as in poseConfig.poses)) throw Error(`as: expected one of: ${[...keys(poseConfig.poses), "shake"]}, or a clip`);
   const target = at === undefined || at === npc.key ? undefined : w.npc.get(at);
   return poseUpper(api, w, npc, as as PoseKey, target, false);
@@ -2076,6 +2161,37 @@ export async function ray(
     return result;
   } else {
     return result.hit === null;
+  }
+}
+
+/**
+ * Paint marks at the feet of npc(s), or take them away: `circle` or `compass`, white unless coloured
+ * ```sh
+ * mark rob circle:red
+ * mark npc:rob circle:red
+ * mark rob kate circle:#4f4 compass
+ * mark rob circle:none
+ * mark rob
+ * ```
+ */
+export function mark(
+  { api, args, w }: JshCli.RunArg,
+  { npcKey, ...opts }: { npcKey?: string } & Record<string, unknown> = api.jsArg(args, { npc: "npcKey" }),
+) {
+  const isMark = (key: string): key is NpcMarkKey => (npcMarkKeys as readonly string[]).includes(key);
+  const words = getUnknownNakeds(opts).filter((key) => !isMark(key));
+  const npcs = [...listOf(npcKey), ...words].map((key) => w.npc.get(key));
+  if (npcs.length === 0) throw Error("expected an npc, e.g. `mark rob circle:red`");
+  const given = Object.keys(opts).filter((key) => !words.includes(key));
+  const unknown = given.find((key) => !isMark(key));
+  if (unknown !== undefined) throw Error(`mark "${unknown}" not found: try ${npcMarkKeys.join(", ")}`);
+  const marks = given.filter(isMark);
+  for (const npc of npcs) {
+    if (marks.length === 0) for (const key of npcMarkKeys) npc.setMark({ key, color: null });
+    for (const key of marks) {
+      const color = opts[key] === true ? undefined : `${opts[key]}`;
+      npc.setMark({ key, color: color === "none" ? null : color });
+    }
   }
 }
 
@@ -2863,6 +2979,12 @@ const wasdConfig = {
   stepSecs: 0.4,
   /** Metres: a clamped step shorter than this is the mesh's edge, and nothing is emitted */
   minMove: 0.05,
+  /** Metres from a wall within which a strafing run slows, even slipping past it: its guard would reach the wall */
+  slipRoom: 0.25,
+  /** Metres too near a doorway's frame, under which none dodges it */
+  dodgeMin: 0.03,
+  /** Metres on their way per dodge, at least: a slight one is no sharp turn */
+  dodgeOn: 0.2,
   /** Metres ahead a `--look` point sits: far enough that its bearing holds whilst they shuffle round */
   lookDist: 1,
 } as const;

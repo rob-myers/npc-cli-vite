@@ -39,24 +39,27 @@ export async function* spots(ct: JshCli.RunArg) {
 
 /**
  * Npcs: those of the operands whom `by` sees, else of `by` who see a lone operand, else each pair `a b`. Exits 1 if none.
- * `by` is comma-separated. `--los` asks for line of sight alone, whatever their eyes and facing.
+ * `by` is comma-separated. `--360` asks for line of sight alone, whatever their eyes and facing.
  * Spots: whether `by` sees one, doors shut, else the door it would through. Alone, every spot it sees
  *
  * ```sh
  * seen abe cal by:rob
  * seen cal by:abe,ben
  * seen abe ben cal by:abe,ben,cal
- * seen --los abe by:ben
+ * seen --360 abe by:ben
  * seen g0r4-7 by:g0r4-0
  * seen by:g0r4-0
  * ```
  */
 export async function* seen(ct: JshCli.RunArg) {
-  const { by, los } = ct.api.jsArg(ct.args, { "--los": "los" }) as { by?: string | string[]; los?: boolean };
+  const { by, allRound } = ct.api.jsArg(ct.args, { "--360": "allRound" }) as {
+    by?: string | string[];
+    allRound?: boolean;
+  };
   const [watchers, targets] = [listOf(by), operandsOf(ct.args)];
-  if (watchers.length === 0) throw Error("usage: seen [--los] key… by:key,…");
+  if (watchers.length === 0) throw Error("usage: seen [--360] key… by:key,…");
   if (targets.length > 0 && [...watchers, ...targets].every((key) => ct.w.n[key] !== undefined)) {
-    const found = await perceive(ct, pairsOf(watchers, targets), los === true);
+    const found = await perceive(ct, pairsOf(watchers, targets), allRound === true);
     if (found.length === 0) throw ct.api.getShError("", 1);
     yield* found.map(([u, v]) => (watchers.length === 1 ? v : targets.length === 1 ? u : `${u} ${v}`));
     return;
@@ -70,31 +73,38 @@ export async function* seen(ct: JshCli.RunArg) {
 }
 
 /**
- * Until killed, whether each of `with` senses each operand: each pair as `{ a, b, sees }`, then again as that changes.
- * By sight alone for now (`via:sight`), sound and psi to come. `with` is a list.
- * `--debug` says why instead, drawing the rays it needed, npcs or spots. To turn them to face someone, `watch`
+ * Until killed, whether each of `with` senses each operand yielded as `{ a, b, sees }`.
+ * - `--debug` says why instead drawing the rays it needed, npcs or spots.
+ * - `with` is a list.
+ * - `--360` asks for line of sight alone, whatever their eyes and facing.
+ * - By sight alone for now (`via:sight`), sound and psi to come.
+ *
+ * To turn them to face someone use `watch` instead.
  *
  * ```sh
  * sense abe cal with:rob
  * sense scp-173 with:d-0,d-1,d-2
+ * # sense each other
+ * sense abe cal
  * sense --debug kate with:rob
- * sense --los abe with:ben
+ * sense --360 abe with:ben
  * ```
  */
 export async function* sense(ct: JshCli.RunArg) {
-  const flags = { "--los": "los", "--debug": "debug" };
-  type Opts = { with?: string | string[]; via?: string; los?: boolean; debug?: boolean };
+  const flags = { "--360": "allRound", "--debug": "debug" };
+  type Opts = { with?: string | string[]; via?: string; allRound?: boolean; debug?: boolean };
   const opts = ct.api.jsArg(ct.args, flags) as Opts;
-  if (opts.via !== undefined && opts.via !== "sight") throw Error("via: only sight, for now");
+  if (opts.via !== undefined && opts.via !== "sight") throw Error("via: must be sight for now");
   const [watchers, targets] = [listOf(opts.with), operandsOf(ct.args)];
-  if (watchers.length === 0 || targets.length === 0) throw Error("usage: sense [--debug] [--los] key… with:key,…");
+  if (targets.length === 0) throw Error("usage: sense [--debug] [--360] key… [with:key,…]");
+  if (watchers.length === 0) watchers.push(...targets);
   const pairs = pairsOf(watchers, targets);
   if (opts.debug === true) {
-    yield* watchSight(ct, pairs, opts.los === true);
+    yield* watchSeesDebug(ct, pairs, opts.allRound === true);
     return;
   }
   if ([...watchers, ...targets].some((key) => ct.w.n[key] === undefined)) throw Error("expected npcs");
-  yield* watchSees(ct, pairs, opts.los === true);
+  yield* watchSees(ct, pairs, opts.allRound === true);
 }
 
 /**
@@ -127,7 +137,7 @@ function operandsOf(args: string[]) {
  * Until killed, why each pair's first sees the second or not: said at first, then each time that changes.
  * The rays a verdict needed are drawn, to the centre then either side until one is clear, kept up each tick
  */
-async function* watchSight(ct: JshCli.RunArg, pairs: [string, string][], los: boolean) {
+async function* watchSeesDebug(ct: JshCli.RunArg, pairs: [string, string][], allRound: boolean) {
   const { api, w } = ct;
   /** Those npcs at first: one removed is gone, not taken for a spot */
   const npcKeys = new Set(pairs.flat().filter((key) => w.n[key] !== undefined));
@@ -139,7 +149,7 @@ async function* watchSight(ct: JshCli.RunArg, pairs: [string, string][], los: bo
   const handlers = api.handleStatus({ cleanup: () => killed() });
   try {
     while (true) {
-      const looks = await explainPairs(ct, pairs, los, npcKeys);
+      const looks = await explainPairs(ct, pairs, allRound, npcKeys);
       const changed = looks.filter(({ pair, sees, reason }) => {
         const [key, now] = [pair.join(" "), `${sees} ${reason}`];
         if (said.get(key) === now) return false;
@@ -167,7 +177,7 @@ async function* watchSight(ct: JshCli.RunArg, pairs: [string, string][], los: bo
 }
 
 /** Until killed, whether each pair's first sees the second: at first, then each time that changes. One absent sees and is seen by none */
-async function* watchSees(ct: JshCli.RunArg, pairs: [string, string][], los: boolean) {
+async function* watchSees(ct: JshCli.RunArg, pairs: [string, string][], allRound: boolean) {
   const { api, w } = ct;
   /** By pair, whether last seen */
   const said = new Map<string, boolean>();
@@ -177,7 +187,7 @@ async function* watchSees(ct: JshCli.RunArg, pairs: [string, string][], los: boo
   try {
     while (true) {
       const present = pairs.filter((pair) => pair.every((key) => w.n[key] !== undefined));
-      const found = new Set((await perceive(ct, present, los)).map((pair) => pair.join(" ")));
+      const found = new Set((await perceive(ct, present, allRound)).map((pair) => pair.join(" ")));
       for (const [a, b] of pairs) {
         const sees = found.has(`${a} ${b}`);
         if (said.get(`${a} ${b}`) === sees) continue;
@@ -194,11 +204,11 @@ async function* watchSees(ct: JshCli.RunArg, pairs: [string, string][], los: boo
 }
 
 /** Each pair's verdict and why: gone, or eyes and facing, on main, else the worker's `explain` */
-async function explainPairs(ct: JshCli.RunArg, pairs: [string, string][], los: boolean, npcKeys: Set<string>) {
+async function explainPairs(ct: JshCli.RunArg, pairs: [string, string][], allRound: boolean, npcKeys: Set<string>) {
   const isNpc = (key: string) => ct.w.n[key] !== undefined;
   const why = pairs.map(([a, b]) => {
     if ([a, b].some((key) => npcKeys.has(key) && !isNpc(key))) return "gone";
-    return los || !isNpc(a) || !isNpc(b) ? null : unfaced(ct.w, a, b);
+    return allRound || !isNpc(a) || !isNpc(b) ? null : unfaced(ct.w, a, b);
   });
   const asked = pairs.filter((_, i) => why[i] === null);
   const answers =

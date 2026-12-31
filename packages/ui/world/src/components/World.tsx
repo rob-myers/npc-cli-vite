@@ -2,7 +2,7 @@ import type { StarShipGeomorphKey } from "@npc-cli/media/starship-symbol";
 import { isPlaygroundMapKey, isPlaygroundSymbolKey } from "@npc-cli/ui__map-edit/editor.schema";
 import { devMessageFromServer } from "@npc-cli/ui__map-edit/map-node-api";
 import { isWorldUiMeta } from "@npc-cli/ui-sdk/discriminator";
-import { UiContext } from "@npc-cli/ui-sdk/UiContext";
+import { type ThemeName, UiContext } from "@npc-cli/ui-sdk/UiContext";
 import { Broadcaster, type UseStateRef, useBeforeUnloadOrVisibilityChange, useStateRef } from "@npc-cli/util";
 import { fetchParsed, getDevCacheBustQueryParam } from "@npc-cli/util/fetch-parsed";
 import { isTouchDevice, loadImage } from "@npc-cli/util/legacy/dom";
@@ -47,6 +47,7 @@ import { GmRoomGraph } from "../service/gm-room-graph";
 import { helper } from "../service/helper";
 import { levelStore } from "../service/level-store";
 import { mapRenameError, retireMapFile, saveMapFileAs } from "../service/map-rename";
+import { createNpcMarksTex } from "../service/npc-marks";
 import { queryClientApi } from "../service/query-client";
 import { recomputeAssetsViaDrafts } from "../service/recompute-assets";
 import { flushWorldStores, getSiteStore, getWorldStore, renameWorldMapStores } from "../service/storage";
@@ -166,6 +167,7 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
         gpu: true, // a readback waits on a busy GPU: seconds of a cold boot
       }),
       texNpcLabel: new TexArray({ ctKey: "npc-labels", width: 256, height: 64, numTextures: MAX_NPCS, anisotropy: 4 }),
+      texNpcBase: createNpcMarksTex(),
       texSkinSlices: new TexArray({
         ctKey: "skin-slices",
         width: skinSliceDims.cell,
@@ -469,12 +471,12 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
         state.reqAnimId = 0;
       },
     }),
-    { reset: { helper: true } },
   );
 
   state.disabled = meta.disabled;
   state.mapKey = meta.mapKey;
   state.themeKey = `${theme}-theme`;
+  state.helper = helper;
 
   useEffect(() => {
     if (state.hash !== 0) state.e.onChangeTheme();
@@ -677,21 +679,32 @@ export default function World({ meta }: { meta: WorldUiMeta }) {
 }
 
 export type State = {
+  /** The id of ui inside allotment layout */
   id: string;
+  /**
+   * Another unique identifier e.g. `world-0`.
+   * A client world needn't have same key.
+   */
   key: WorldUiMeta["worldKey"];
   /** `w.net.isClient()` as a field — kept in sync by `use-world-net`'s `setPhase`/`teardown` */
   client: boolean;
+  /** Mirrors ui disabled flag */
   disabled: boolean;
+  /** Current map e.g. "301-only" */
   mapKey: string;
   /** Follows the site theme: what draws from `getTheme` redraws on it */
-  themeKey: `${import("@npc-cli/ui-sdk/UiContext").ThemeName}-theme`;
+  themeKey: `${ThemeName}-theme`;
+  /** For selecting react queries */
   worldQueryPrefix: ["world", worldKey: string];
 
+  /** The theme's brightness, else the menu slider's override of it for that theme */
   brightness: number;
   /** The theme's `npcs.brightness`, else the menu slider's override of it for that theme */
   npcBrightness: number;
 
+  /** World events, avoiding per-tick ones */
   events: Broadcaster<JshCli.Event>;
+  /** Pointer to `rootState` provided by `onCreate` */
   r3f: OverrideProperties<
     RootState,
     {
@@ -699,41 +712,54 @@ export type State = {
       gl: THREE.WebGPURenderer;
     }
   >;
+  /** From `useReactThreeFiberStore` */
   r3fStore: RootStore;
   /** Game time, scaled. Behaviours, animations, timers and detection run on it */
   gameTime: GameTime;
   /** Real time, never scaled. The camera and UI marks run on it */
   realTime: RealTime;
   realTickSecs: number;
+  /** Requested animation frame return id */
   reqAnimId: number;
   /** Whether a tick is running: a move asked for outside one is input, e.g. to `lockstep record` */
   ticking: boolean;
+  /** Is three.js ready? */
   threeReady: boolean;
+  /** Did the World mount as a touchDevice? */
   touchDevice: boolean;
 
+  /** Parsed geomorph assets and themes */
   assets: WorldAssets;
+  /** Instantiated geomorphs indexed by `gmId` */
   gms: Geomorph.LayoutInstance[];
+  /** Data derived from `gms` */
   gmsData: DerivedGmsData;
+  /** Nodes are geomorphs and edges are hull doors */
   gmGraph: GmGraph;
+  /** Nodes are rooms and edges are doors */
   gmRoomGraph: GmRoomGraph;
+  /** Navmesh and auxiliary data computed via navcat */
   nav: WW.TiledNavMeshResponse;
   /**
    * Ordered by first time seen in `gms`.
    * Thus `seenGmKeys.indexOf(gmKey)` provides `texId`.
    */
   seenGmKeys: StarShipGeomorphKey[];
+  /** Spritesheets i.e. mapping from key to page and rect */
   sheets: SheetsType;
 
   /** Hash of `w.assets` */
   hash: number;
   /** Hash of `w.gms` */
   gmsHash: number;
+  /** When last hot reload of World.tsx occurred */
   lastHmr: number;
   /** Last time the world query succeeded */
   lastQuery: number;
   /**
-   * Ideally `assets`, then `nav` and `decor` side by side, then `null`.
-   * However, nav/decor could be triggered by HMR.
+   * Indicates pending dependencies.
+   * - Ideally `assets`, then `nav` and `decor` side by side, then `null`.
+   * - They can also be triggered by HMR.
    */
   pending: Partial<Record<PendingKey, true>>;
 
@@ -744,6 +770,8 @@ export type State = {
   texDoorLabel: TexArray;
   texRoomLabel: TexArray;
   texNpcLabel: TexArray;
+  /** The marks at an npc's feet, a layer each — see `npc.setMark` */
+  texNpcBase: TexArray;
   /** A layer per skin, as `texSkin` has them: a grid of slices drawn over the face — see `docs/skin-slices.md` */
   texSkinSlices: TexArray;
   texSkin: TexArray;
@@ -853,8 +881,8 @@ declare module "@react-three/fiber" {
   }
 }
 
-import.meta.hot?.on("vite:beforeUpdate", (foo) => {
-  const updatedThisFile = foo.updates.some((payload) => payload.path.endsWith("World.tsx"));
+import.meta.hot?.on("vite:beforeUpdate", (payload) => {
+  const updatedThisFile = payload.updates.some((update) => update.path.endsWith("World.tsx"));
   if (import.meta.hot && updatedThisFile) {
     // used to ignore stale queryFn and trigger fresh one
     import.meta.hot.data.__JUST_HMR_WORLD__ = true;

@@ -46,12 +46,14 @@ import {
   nervesConfig,
   npcFxKinds,
   npcMaterialConfig,
+  npcScale,
   type SkinPart,
   shroudConfig,
   skinPartGroups,
   skinParts,
 } from "../const.npc";
 import { noirTone } from "../service/extra-fx";
+import { type NpcMarkLayer, npcMarkHalf } from "../service/npc-marks";
 import { OBJECT_PICK_KEY_TO_RED } from "../service/pick";
 import { type Apertures, apertureNodes } from "../service/portal-aperture";
 import { alwaysShownSlot } from "../service/room-slots";
@@ -77,6 +79,10 @@ export type NpcUniforms = {
   labelYShiftUniform: THREE.UniformNode<"float", number>;
   /** Their label's offset across their model's xz, e.g. over their body as they are pulled off a bed */
   labelXZUniform: THREE.UniformNode<"vec2", THREE.Vector2>;
+  /** Each mark's colour, its opacity as `w`, and the layers of `w.texNpcBase` shown `under` then `over` — see `npc.setMark` */
+  markUniforms: Record<NpcMarkLayer, THREE.UniformNode<"vec4", THREE.Vector4>> & {
+    layers: THREE.UniformNode<"vec2", THREE.Vector2>;
+  };
   npcLit: THREE.UniformNode<"float", number>;
   /** `1` to show the head overlay's sides from within too — see `setOverlayBackfaces` */
   overlayBackfaces: THREE.UniformNode<"float", number>;
@@ -130,7 +136,7 @@ type NpcShared = {
 };
 
 /**
- * An npc's material and its uniforms: their body, and their label in the same draw.
+ * An npc's material and its uniforms: their body, their label and the marks at their feet in the same draw.
  * `shared` is every npc's — see `NPCs`' `ambientNode`, `dimNode` and `sameRoomNode`
  */
 export function createNpcMaterial(w: World, pickId: number, skinIndex: number, shared: NpcShared): NpcMaterial {
@@ -147,9 +153,10 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   // as the world folds around it — see `setWorldFold`
   const fold = w.view.foldNode;
 
-  // Per-vertex groupId: 0=body, 1=label
+  // Per-vertex groupId: 0=body, 1=label, 2=marks
   const groupIdAttr = attribute<"float">("groupId", "float");
-  const isLabel = groupIdAttr.greaterThan(0.5);
+  const isLabel = groupIdAttr.equal(1);
+  const isMarks = groupIdAttr.equal(2);
   const isMain = groupIdAttr.lessThan(0.5);
   const isPickMode = w.view.objectPick.notEqual(0);
 
@@ -180,6 +187,8 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
     labelFade,
   );
 
+  const marks = marksColor(w, u, isPickMode, labelFade.mul(fold));
+
   // Output node: the pick's `g` is the joint drawn — see `npcJointToPickGreen`
   const bodyPart = attribute<"float">("bodyPart", "float").round(); // interpolated, if all alike
   const npcPickId = bodyPart.mul(256).add(u.pickIdUniform);
@@ -199,16 +208,24 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
   // - label/body fade in during unfold
   // - label fades in/out with room, whereas the body is cut away rather than faded
   // - the body's 0.9 is copied by the Blockbench plugin `npc-preview` (`cutAlpha`)
-  material.alphaTestNode = selectAs(isLabel, float(0.1).mul(fold).mul(roomFade), float(0.9).mul(fold));
-  material.vertexNode = vertexPosition(u, isLabel);
+  material.alphaTestNode = selectAs(
+    isMain,
+    float(0.9).mul(fold),
+    selectAs(isLabel, float(0.1).mul(fold).mul(roomFade), float(0.01)),
+  );
+  material.vertexNode = vertexPosition(u, isLabel, isMarks);
   material.colorNode = w.view.fadeRoomsFx.dropPickWhenHidden(
-    (select as any)(isLabel, label, mainColor), // `bodyTint` is applied at the output, below
+    (select as any)(isMain, mainColor, selectAs(isLabel, label, marks)), // `bodyTint` is applied at the output, below
     roomFade,
     w.view.objectPick,
   );
   // blacked out at the OUTPUT: `colorNode` is only the albedo, and a standard material still
   // adds specular off the scene lights to an albedo of zero
-  const beauty = selectAs(isMain, vec4(w.view.fadeRoomsFx.fadeRgb(graded(u, output.rgb), bodyTint), output.a), output);
+  const beauty = selectAs(
+    isMain,
+    vec4(w.view.fadeRoomsFx.fadeRgb(graded(u, output.rgb), bodyTint), output.a),
+    selectAs(isMarks, marks, output),
+  ); // unlit
   material.outputNode = selectAs(isPickMode, npcPick, beauty);
 
   // The silhouette the border is grown from — see `service/npc-outline`. The BODY only: the
@@ -233,7 +250,7 @@ export function createNpcMaterial(w: World, pickId: number, skinIndex: number, s
     npcMask: selectAs(
       isMain,
       vec4(maskAmount, 0, maskAmount.mul(u.outlineLight).mul(farness.oneMinus()), 1),
-      vec4(0, 1, 0, label.a),
+      selectAs(isLabel, vec4(0, 1, 0, label.a), vec4(0)),
     ),
   });
   // attached only whilst the scene pass declares the extra output — see `syncOutlineMask`
@@ -255,6 +272,12 @@ function createUniforms(pickId: number, skinIndex: number): NpcUniforms {
     labelRectUniform: uniform(new THREE.Vector4(0, 0, 1, 1)),
     labelYShiftUniform: uniform(0, "float"),
     labelXZUniform: uniform(new THREE.Vector2()),
+    markUniforms: {
+      // zeroes, as a `Vector4`'s `w` is else `1`: here, shown
+      under: uniform(new THREE.Vector4(0, 0, 0, 0)),
+      over: uniform(new THREE.Vector4(0, 0, 0, 0)),
+      layers: uniform(new THREE.Vector2()),
+    },
     npcLit: uniform(0),
     overlayBackfaces: uniform(0),
     // ONE uniform for both uses, so renumbering is a value write rather than a rebuilt material
@@ -324,8 +347,8 @@ function shownFace(u: NpcUniforms) {
   return mix(u.overlayBackfaces.mul(inHeadSides), float(1), float(frontFacing));
 }
 
-/** Billboard expansion for the label, standard skinned MVP otherwise */
-function vertexPosition(u: NpcUniforms, isLabel: THREE.Node<"bool">) {
+/** Billboard expansion for the label, the ground at their feet for their marks, standard skinned MVP otherwise */
+function vertexPosition(u: NpcUniforms, isLabel: THREE.Node<"bool">, isMarks: THREE.Node<"bool">) {
   const { labelHalfWidth, labelHalfHeight } = npcMaterialConfig;
   const sign = attribute<"vec2">("billboardOffset", "vec2");
   const anchor = vec4(
@@ -338,7 +361,11 @@ function vertexPosition(u: NpcUniforms, isLabel: THREE.Node<"bool">) {
   const labelPos = cameraProjectionMatrix.mul(
     viewCtr.add(vec4(sign.x.mul(labelHalfWidth), sign.y.mul(labelHalfHeight), 0, 0)),
   );
-  const stdPos = cameraProjectionMatrix.mul(cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(positionLocal, 1))));
+  // never skinned, and of no size without a mark
+  const half = select(hasMarks(u), float(npcMarkHalf / npcScale), float(0));
+  const marksAt = vec3(sign.x.mul(half), marksLift, sign.y.mul(half).negate());
+  const local = selectAs<"vec3">(isMarks, marksAt, positionLocal);
+  const stdPos = cameraProjectionMatrix.mul(cameraViewMatrix.mul(modelWorldMatrix.mul(vec4(local, 1))));
   return selectAs(isLabel, labelPos, stdPos);
 }
 
@@ -642,6 +669,30 @@ function labelColor(w: World, u: NpcUniforms, isPickMode: THREE.Node<"bool">, fo
   const alpha = selectAs<"float">(isPickMode, float(0), labelTex.a);
   return vec4(labelTex.rgb, alpha.mul(u.colorScale).mul(fold));
 }
+
+/** Whether either mark shows at all */
+function hasMarks({ markUniforms: { under, over } }: NpcUniforms) {
+  return under.w.add(over.w).greaterThan(0);
+}
+
+/** The marks at their feet, one painted over the other, never picked. A uniform branch: an npc with none reads no texture */
+function marksColor(w: World, u: NpcUniforms, isPickMode: THREE.Node<"bool">, fade: THREE.Node<"float">) {
+  const { under, over, layers } = u.markUniforms;
+  return Fn(() => {
+    const out = vec4(0).toVar();
+    If(isPickMode.not().and(hasMarks(u)), () => {
+      const underA = tslTexture(w.texNpcBase.tex, uv()).depth(layers.x).a.mul(under.w);
+      const overA = tslTexture(w.texNpcBase.tex, uv()).depth(layers.y).a.mul(over.w);
+      const alpha = overA.add(underA.mul(overA.oneMinus()));
+      const rgb = mix(under.xyz, over.xyz, overA.div(alpha.max(0.001)));
+      out.assign(vec4(rgb, alpha.mul(u.colorScale).mul(fade)));
+    });
+    return out;
+  })();
+}
+
+/** Model units above their feet, clearing their select ring */
+const marksLift = 0.02;
 
 const staticKind = npcFxKinds.indexOf("static");
 const noirKind = npcFxKinds.indexOf("noir");

@@ -45,7 +45,16 @@ import { bodyOf, type CorpseBody, corpseCollider } from "../service/corpse-body"
 import { helper } from "../service/helper";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
-import { type Grasp, hitDowned, landDowned, newAttack, tickDowned, tickGrasp, tickStatueHold } from "./npc-attack";
+import {
+  type Grasp,
+  hitDowned,
+  landDowned,
+  newAttack,
+  tickDowned,
+  tickGrasp,
+  tickStatueHold,
+  tickWoke,
+} from "./npc-attack";
 import { newClutch, restoreWound, type SavedWound, takeClutch, tickClutch } from "./npc-clutch";
 import type { BodyTest } from "./npc-crawl";
 import { clearOffBody, dipHead, easeHeadDip, hasRoom, measureDipped, someoneOnBody } from "./npc-crawl";
@@ -71,6 +80,7 @@ import {
   tickSettle,
 } from "./npc-fall";
 import { type Flinch, flinch, tickFlinch, undoFlinch } from "./npc-flinch";
+import { newIdle, resetIdle, tickIdle, turnHeadGlance } from "./npc-idle";
 import { newLean, tickLean } from "./npc-lean";
 import {
   type BodyHull,
@@ -85,6 +95,7 @@ import { centreHeld, tickHeld } from "./npc-pair";
 import { pushSlump, type Slump, tickSlump, undoSlump } from "./npc-slump";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
 import { type Palm, tickPalm } from "./npc-touch-face";
+import { dropWallRest, leaveWall, restOnWall, tickWallRest } from "./npc-wall-rest";
 import {
   limpScale,
   newWoundPose,
@@ -143,6 +154,8 @@ export class NpcAnimation {
   wall = {
     near: false as false | "ahead" | "beside",
     room: Infinity,
+    /** Whether it stops them, rather than their step slipping past, e.g. through a door beside it */
+    stops: false,
     armIn: null as null | AnimationClipKey,
     armInUntil: 0,
   };
@@ -224,7 +237,7 @@ export class NpcAnimation {
   /** World seconds at which they last rolled over in bed — see `rollOnto` */
   rolledAt = -Infinity;
   /**
-   * A turn towards a point whilst sat, radians off their facing: eased to `target`, over stomach, chest and head.
+   * A turn towards a point whilst sat, radians off their facing: eased to `target`, over hips, stomach, chest and head.
    * `want` is the turn asked for, unclamped, and `aim` the phaser's — see `tickTurnAim`. `head`: stood, the head's alone.
    * `held` is the torso's share for a hand at their head, eased — see `tickTurn`. `grip`: both hands on a gun, eased
    */
@@ -277,6 +290,10 @@ export class NpcAnimation {
     /** The resting pose's clip whose clock their breath has taken — see `breathClock` */
     held: null as null | THREE.AnimationAction,
   };
+  /** What their idle adds by chance, e.g. a glance — see `npc-idle` */
+  idle = newIdle();
+  /** Leant on a wall: metres their body slides back `by`, how far it has, and whether the lean holds their hard pin — see `npc-wall-rest` */
+  wallRest = null as null | { by: number; slid: number; pinned: boolean };
   /** In pain, or pacified: the clip shown instead of idle, seconds into it, and what follows it — see `setHurt` */
   hurt = null as null | {
     key: AnimationClipKey;
@@ -322,6 +339,8 @@ export class NpcAnimation {
       next?: AnimationClipKey;
       pinned?: boolean;
       stand?: Geom.VectJson;
+      /** Decked, with `npc-woke` still to come — see `tickWoke` */
+      waking?: boolean;
     };
     /** Seconds into its clip the fall began, e.g. from a crouch */
     begin?: number;
@@ -592,7 +611,10 @@ export class NpcAnimation {
     Object.assign(this.turn, { aim: 0, target: 0, value: 0, want: 0, head: false, held: 0 });
   }
 
-  /** The way their head faces, as a rotation about the vertical. Their own facing whilst it looks nearly straight up or down */
+  /**
+   * The way their head faces, as a rotation about the vertical. Their own facing whilst it looks nearly straight up or down.
+   * An idle glance is left out, else the camera follows it
+   */
   getLookY() {
     const head = this.upperHead.entry?.bone;
     if (head == null) return this.npc.rotation.y;
@@ -603,7 +625,8 @@ export class NpcAnimation {
     const y = -e[9];
     const z = -e[10];
     const flat = x * x + z * z;
-    return flat < lookFlatMin * (flat + y * y) ? this.npc.rotation.y : Math.atan2(-x, -z);
+    if (flat < lookFlatMin * (flat + y * y)) return this.npc.rotation.y;
+    return Math.atan2(-x, -z) - (this.idle?.glance.yaw ?? 0);
   }
 
   /** Metres their head's pivot is above their feet in `key`, by the clip that plays, e.g. a skin's own */
@@ -728,7 +751,7 @@ export class NpcAnimation {
    * Holds the right arm's muzzle (`aim.from`) on `hold` by `weight`, pointing along it turned towards `aim.at` by `aim.weight`.
    * The muzzle may slide along the line, so the upper arm keeps its length: the body moves under the gun
    */
-  holdGun(aim: UpperAim, hold: THREE.Ray, weight: number) {
+  holdGun(aim: UpperAim, hold: THREE.Ray, weight: number, delta = 0) {
     const [entry, foreEntry] = this.upper.bones;
     const [arm, fore] = [entry?.bone, foreEntry?.bone];
     if (arm?.parent == null || fore === undefined) return;
@@ -755,8 +778,20 @@ export class NpcAnimation {
     // the elbow `s` along the line from `hold`'s, as far from the shoulder as the upper arm is long
     const c = tmpWant.copy(origin).sub(muzzle).sub(arm.position);
     const b = c.dot(dir);
-    const root = Math.sqrt(Math.max(0, b * b - c.lengthSq() + upper.lengthSq()));
-    const want = c.addScaledVector(dir, -b + (b < 0 ? -root : root)).normalize(); // the nearer `s`
+    const lengthSq = upper.lengthSq();
+    const drop = c.addScaledVector(dir, -b).length(); // from the shoulder, square on to the line
+    const root = Math.sqrt(Math.max(0, lengthSq - drop ** 2));
+    let elbow = b < 0 ? -root : root; // the nearer `s`
+    const steady = aim.hold?.steady;
+    if (steady !== undefined) {
+      const ahead = arm.position.dot(dir) - tmpToAt.copy(this.npc.position).applyMatrix4(toChest).dot(dir);
+      const lower = steady.lower * toChest.getMaxScaleOnAxis();
+      elbow = THREE.MathUtils.lerp(elbow, steadyAlong(steady, ahead, drop, lower, lengthSq, delta), steady.share);
+    }
+    const want = c
+      .setLength(Math.sqrt(Math.max(0, lengthSq - elbow ** 2)))
+      .addScaledVector(dir, elbow)
+      .normalize();
     const swing = tmpAlign.setFromUnitVectors(upper.normalize(), want);
     entry.written.copy(arm.quaternion.premultiply(tmpPart.identity().slerp(swing, weight)));
     // the forearm along `dir`: that turn as the arm sees it
@@ -1146,6 +1181,7 @@ export class NpcAnimation {
     this.setDuck(clip === "duck");
     this.requestCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
     if (this.npc.clips[clip].blendMode === THREE.AdditiveAnimationBlendMode) return; // e.g. `duck`
+    if (clip === "lean_wall") return void restOnWall(this.npc);
     if (this.crawl.transition === null) this.setPose(clip); // rising, their crouch shows once up
   }
 
@@ -1165,7 +1201,8 @@ export class NpcAnimation {
     for (const u of [this.upper, this.upperLeft]) {
       if (u.key !== key || u.blend === 0) continue;
       for (const b of u.bones) b.from.copy(b.written);
-      Object.assign(u, { swap: 0, swapSecs: secs });
+      // one under way keeps its pace, e.g. drawn in by an obstacle
+      Object.assign(u, { swap: 0, swapSecs: u.swap < 1 ? Math.min(secs, u.swapSecs) : secs });
     }
   }
 
@@ -1184,7 +1221,7 @@ export class NpcAnimation {
       Object.assign(this.upperOf(side), { torso: bonesOf("stomach", "chest"), bones });
     }
     this.upperHead.entry = bonesOf("head")[0] ?? null;
-    this.turn.bones = bonesOf("stomach", "chest", "head");
+    this.turn.bones = bonesOf("hips", "stomach", "chest", "head");
     const [root = null, stomach = null] = bonesOf("skeleton-root", "stomach");
     Object.assign(this.blade, { root, stomach });
     this.breath.chest = null;
@@ -1259,7 +1296,8 @@ export class NpcAnimation {
       : key !== null && down && pacified === false
         ? (hitConfig.next[key] ?? held)
         : held;
-    const rate = key !== null && dieClips.has(key) ? THREE.MathUtils.randFloat(...deathConfig.dieRate) : 1;
+    const rate =
+      key !== null && dieClips.has(key) ? THREE.MathUtils.lerp(...deathConfig.dieRate, this.w.gameTime.random()) : 1;
     if (key !== null && this.crawl.transition !== null) this.endCrawlTransition(); // hurt going down or up, it ends at once
     this.hurt = key === null ? null : { key, secs: 0, next, rate };
     if (key !== null) {
@@ -1318,12 +1356,13 @@ export class NpcAnimation {
   }
 
   /**
-   * A wall close ahead, from `move` on each held step of `wasd_delta --nav`. Stood with a gun in hand, it draws their right arm
-   * in as `phaser_aim_avoid` whilst free, e.g. not raised nor reaching. `room` is how far off the wall is
+   * A wall close ahead, `room` metres off, from `move` on each held step of `wasd_delta --nav`: whether it `stops` them.
+   * Stood with a gun in hand, it draws their right arm in as `phaser_aim_avoid` whilst free, e.g. not raised nor reaching
    */
-  setNearWall(next: false | "ahead" | "beside", room = Infinity) {
+  setNearWall(next: false | "ahead" | "beside", room = Infinity, stops = false) {
     this.wall.near = next;
     this.wall.room = room;
+    this.wall.stops = stops;
     this.syncMaxSpeed();
     const now = this.w.gameTime.now();
     if (next !== false) this.wall.armInUntil = now + npcConfig.time.armInHold;
@@ -1352,6 +1391,7 @@ export class NpcAnimation {
     // a new pose ends a stop under way. The same pose shown again, e.g. on new clips, leaves it be
     if (next !== this.pose) this.stopSecs = 0;
     this.stalled = false; // a pose shown ends a stall
+    if (next !== "lean_wall") leaveWall(this.npc);
     if (next === this.pose && force === false) {
       return;
     }
@@ -1364,6 +1404,9 @@ export class NpcAnimation {
       from === undefined ? (i === 0 ? 1 : 0) : (this.mixer.existingAction(this.npc.clips[from[i]])?.weight ?? 0);
     const { clips } = this.npc;
 
+    // the mixer saves a bone's rest as a clip first plays on it: never one still turned, e.g. sat
+    const turned = this.turn.written ? this.turn.bones.filter((b) => b.bone.quaternion.equals(b.written)) : [];
+    for (const b of turned) putBack(b);
     const action = this.mixer.clipAction(clips[next]);
     // held on its last frame, so it does not wrap as it fades out. A skin's own clip by its name, e.g. `scp_017_lie`
     const once = onceClips.has(next) || onceClips.has(clips[next].name as AnimationClipKey);
@@ -1381,6 +1424,7 @@ export class NpcAnimation {
       other.weight = weightOf(i + 1);
       if (kept === false && fade > 0) other.fadeIn(fade); // else `syncStrafe` eases them in from nought
     }
+    for (const { bone, written } of turned) bone.quaternion.copy(written);
     this.strafe.shown = shown.length > 1;
     // walk <-> run: the phase carries over, else the feet pop
     const prev = this.mixer.existingAction(clips[this.pose]);
@@ -1553,9 +1597,19 @@ export class NpcAnimation {
     this.setPose(this.restKey, { fade: 0, force: true });
   }
 
+  /** `snapStill`, their clips and mixer's clock from nought: so a lockstep run blends the same, bit for bit */
+  rewind() {
+    this.mixer.stopAllAction();
+    this.mixer.time = 0;
+    this.snapStill();
+    this.mixer.update(0); // else at their bind pose till a tick
+  }
+
   /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
   snapStill() {
     this.setPose(clipKeyOf(this.idleClip), { fade: 0, force: true });
+    dropWallRest(this);
+    resetIdle(this);
     if (this.stance.held === true) letGo(this.stance);
   }
 
@@ -1786,6 +1840,8 @@ export class NpcAnimation {
   /** The ONLY per-frame work: the mixers, the colour fade, the gait's pace, and the facing */
   tick(delta: number) {
     tickLean(this, delta);
+    tickIdle(this, delta);
+    tickWallRest(this, delta);
     tickStatueHold(this);
     tickHeld(this, delta);
     this.mixer.update(delta);
@@ -1801,8 +1857,7 @@ export class NpcAnimation {
     undoSlump(this);
     // as the pose and its arms' clips left them, before either reads them again
     if (this.turn.written === true) {
-      for (const { bone, base, written } of this.turn.bones)
-        if (bone.quaternion.equals(written)) bone.quaternion.copy(base);
+      for (const b of this.turn.bones) putBack(b);
       this.turn.written = false;
     }
     putBack(this.blade.root);
@@ -1816,7 +1871,7 @@ export class NpcAnimation {
     this.tickHead(delta, this.tickUpper(delta));
     this.tickBlade(delta);
     this.tickTurn(delta);
-    this.tickAimArm();
+    this.tickAimArm(delta);
     this.tickAimLeftArm();
     this.tickRecoil(delta);
     /** Their room is dark, so nothing of them is drawn: what is only for show waits — see `docs/frame-cost.md` */
@@ -1843,7 +1898,9 @@ export class NpcAnimation {
 
     const { aim } = face;
     // sat or lain their body keeps its facing, e.g. a seat's: else an aim not yet let go turns it. Crawling, nothing does
-    if (aim && face.turn === null && this.posture === "stand" && this.inCrawl === false) {
+    // leant on a wall, nor does the player's own, e.g. `follow.aim`
+    const turns = this.posture === "stand" && this.inCrawl === false && this.pose !== "lean_wall";
+    if (aim && face.turn === null && turns) {
       face.target = this.bearingOf(aim.at);
       face.rate = aim.rate;
     }
@@ -1863,7 +1920,10 @@ export class NpcAnimation {
         this.npc.resolve.fade("fade");
       }
     }
-    if (shown) this.tickRoomLit(delta);
+    if (shown) {
+      this.tickRoomLit(delta);
+      this.npc.tickMarks(delta);
+    }
 
     const lowering = this.crawl.transition !== null; // down or up, held still in its clip
     if (lowering === false && this.stopSecs > 0 && (this.stopSecs -= delta) <= 0) this.setPose(this.restKey);
@@ -1918,20 +1978,21 @@ export class NpcAnimation {
       }
     } else if (face.rate > 0) {
       const turn = deltaAngle(rotation.y, face.target) * (1 - Math.exp(-5 * delta * face.rate));
-      // a raised phaser swings no faster than `aimTurnRad`
-      const { key, target } = this.upper;
-      const { upper, avoid } = poseConfig.poses.aim;
-      const most = target === 1 && (key === upper || key === avoid) ? poseConfig.aimTurnRad * delta : Infinity;
+      // a raised phaser swings no faster than `aimTurnRad`, slower as it draws in
+      const { key, swap, target } = this.upper;
+      const { aimTurnRad, drawTurnRad, poses } = poseConfig;
+      const raised = target === 1 && (key === poses.aim.upper || key === poses.aim.avoid);
+      const most = raised ? (key === poses.aim.avoid && swap < 1 ? drawTurnRad : aimTurnRad) * delta : Infinity;
       rotation.y += THREE.MathUtils.clamp(turn, -most, most);
     }
   }
 
   /** After `tickTurn`, so a sat turn of the torso is allowed for */
-  tickAimArm() {
+  tickAimArm(delta: number) {
     const r = this.upper;
     if (r.key === null || r.aim === null) return;
     const { hold } = r.aim;
-    if (hold !== undefined && r.eased > 0) this.holdGun(r.aim, hold.line, hold.weight * r.eased);
+    if (hold !== undefined && r.eased > 0) this.holdGun(r.aim, hold.line, hold.weight * r.eased, delta);
     if (hold?.weight === 1) return; // which aimed it too
     const weight = r.aim.weight * r.eased;
     if (weight > 0) this.aimArm(r.aim, weight);
@@ -2076,8 +2137,9 @@ export class NpcAnimation {
     const dipping = was > 0 || this.crawl.dip > 0; // a last tick at none puts the head back
     const tilt = this.headTilt ?? 0; // undefined on an npc from before hmr
     const tilting = tilt !== 0 || this.headTilted === true;
+    const glancing = this.idle?.glance.on === true;
     if (
-      (this.headShake === null && talking.secs === 0 && talking.weight === 0 && !dipping && !tilting) ||
+      (this.headShake === null && talking.secs === 0 && talking.weight === 0 && !dipping && !tilting && !glancing) ||
       entry === null
     )
       return;
@@ -2086,6 +2148,7 @@ export class NpcAnimation {
     const { bone } = entry;
     this.turnHeadShake(bone.quaternion, delta);
     this.turnHeadTalk(bone.quaternion, delta);
+    if (glancing) turnHeadGlance(this, bone.quaternion);
     dipHead(this, bone.quaternion);
     if (tilt !== 0) bone.quaternion.multiply(tmpQuat.setFromAxisAngle(talkAxis, -tilt));
     [this.headTilted, this.headTilt] = [tilt !== 0, 0];
@@ -2131,6 +2194,7 @@ export class NpcAnimation {
     const { duration } = this.npc.clips[hurt.key];
     if (this.dead === true && hurt.secs >= duration) return; // held on its last frame
     hurt.secs += delta * (hurt.rate ?? 1);
+    tickWoke(this);
     if (hurt.secs < duration && !highEnough(this)) return; // e.g. a crouch asked for blends in early
     if (hurt.next === null) return this.dead === true ? this.holdStill() : this.setHurt(null);
     this.hurt = { key: hurt.next, secs: 0, next: null };
@@ -2197,7 +2261,7 @@ export class NpcAnimation {
     this.w.r3f?.invalidate();
   }
 
-  /** Mostly the head's, about the vertical: the torso takes a little, shared by its two bones */
+  /** Mostly the head's, about the vertical: the torso takes a little, shared by its bones. The thighs hang from the root, so stay put */
   tickTurn(delta: number) {
     const { turn } = this;
     if (this.posture !== "sit" && turn.head === false) turn.target = turn.want = 0;
@@ -2243,12 +2307,13 @@ export class NpcAnimation {
     const torso = share + turn.held;
     /** The head's turn on the torso: where they look, as far as the neck lets it from a torso turned with the gun */
     const neck = THREE.MathUtils.clamp(turn.value - torso, -sitTurn.maxRad, sitTurn.maxRad);
-    /** Each bone's parent's world turn, carried down the chain (stomach, chest, head): one walk up the skeleton, not three */
+    /** Each bone's parent's world turn, carried down the chain, hips to head: one walk up the skeleton */
     const chain = turn.bones[0]?.bone.parent?.getWorldQuaternion(tmpChain);
     if (chain == null) return; // no skeleton yet
+    const torsoEach = torso / (turn.bones.length - 1); // all but the head
     for (const { bone, base, written } of turn.bones) {
       base.copy(bone.quaternion);
-      const angle = bone.name === "head" ? neck : torso / 2;
+      const angle = bone.name === "head" ? neck : torsoEach;
       const axis = tmpAxis.set(0, 1, 0).applyQuaternion(tmpQuat.copy(chain).invert());
       written.copy(bone.quaternion.premultiply(tmpQuat.setFromAxisAngle(axis, angle)));
       chain.multiply(bone.quaternion);
@@ -2549,7 +2614,7 @@ const onceClips = new Set<AnimationClipKey>([
 
 /** A pose stood still in, whose feet a stance may hold apart */
 function isStill(key: AnimationClipKey) {
-  return key === "idle" || key === "breathe";
+  return key === "idle" || key === "breathe" || key === "breathe_deep";
 }
 
 /** `it` at `time` into `out`, from `under`'s by `mix` if given — see `Upper.draw` */
@@ -2564,6 +2629,21 @@ function sampleUpper(
   return under === undefined ? out : out.copy(tmpUnder.fromArray(under.evaluate(time)).slerp(out, mix));
 }
 const tmpUnder = new THREE.Quaternion();
+
+/**
+ * How far ahead of the shoulder the elbow is, along the gun's line, by the shoulder's average place.
+ * By its place this frame, each bob of a stride slid the gun far along its line
+ */
+function steadyAlong(steady: SteadyElbow, ahead: number, drop: number, lower: number, lengthSq: number, delta: number) {
+  if (steady.ahead === null) [steady.ahead, steady.drop] = [ahead, drop - lower];
+  const s = 1 - Math.exp(-delta / steadyConfig.secs);
+  steady.ahead += (ahead - steady.ahead) * s;
+  steady.drop += (drop - lower - steady.drop) * s;
+  const bent = Math.sqrt(Math.max(0, lengthSq - (steady.drop + lower) ** 2));
+  return THREE.MathUtils.clamp(bent - steadyConfig.counter * (ahead - steady.ahead), 0, Math.sqrt(lengthSq));
+}
+/** Seconds the shoulder is averaged over, and how much of its sway ahead the elbow undoes */
+const steadyConfig = { secs: 0.4, counter: 0.5 };
 
 /** Per bone of `upperBodyBones`, the rotation of `clip` at a time, and likewise its `torso`'s — cached per clip */
 function upperTracksOf(clip: THREE.AnimationClip) {
@@ -2955,6 +3035,8 @@ function airLeft(x: number) {
 const breathClips = new Set<AnimationClipKey>([
   "idle",
   "breathe",
+  "breathe_deep",
+  "lean_wall",
   "sit",
   "lie",
   "lie_left",
@@ -3003,7 +3085,18 @@ export type UpperAim = {
   /** The most it swings the arm off its pose, `upperAimMaxRad` unless given */
   maxRad?: number;
   /** Stood, the line its muzzle is held on, by `weight` — see `holdGun` */
-  hold?: { line: THREE.Ray; weight: number };
+  hold?: { line: THREE.Ray; weight: number; steady?: SteadyElbow };
+};
+
+/** A bent arm's shoulder over the last strides, in the chest's units: `null` until first held */
+export type SteadyElbow = {
+  /** Ahead of their middle, along the gun's line */
+  ahead: null | number;
+  /** From the gun's line, less its `lower` */
+  drop: number;
+  /** As `heldInOf`, eased as guns are swapped. The average counts by `share` */
+  lower: number;
+  share: number;
 };
 
 /** What a head looks at */

@@ -967,12 +967,27 @@ export function landDowned(anim: NpcAnimation) {
 /** `secs` into coming round: eyes flutter half open, then open, then they get up — see `deathConfig.wake` */
 function comeRound(anim: NpcAnimation, secs: number) {
   const { wake } = deathConfig;
-  if (secs >= wake.secs) return anim.setHurt(null);
+  if (secs >= wake.secs) {
+    anim.setHurt(null);
+    const rising = anim.fall?.rising;
+    if (rising !== undefined) rising.waking = true;
+    else anim.w.events.next({ key: "npc-woke", npcKey: anim.npc.key }); // no get-up, e.g. in a seat
+    return;
+  }
   const look = secs < wake.openSecs ? "half" : "open";
   if (anim.eyes.look === look) return;
   anim.setEyes(look);
   anim.blink(look === "half" ? wake.blinks : 1);
-  if (look === "half") anim.w.events.next({ key: "npc-woke", npcKey: anim.npc.key });
+}
+
+/** Getting up after being decked, `npc-woke` once `deathConfig.wake.wokeAt` of the way */
+export function tickWoke(anim: NpcAnimation) {
+  const { hurt, fall, npc } = anim;
+  const rising = fall?.rising;
+  if (rising?.waking !== true || hurt === null) return;
+  if (hurt.secs < npc.clips[rising.key].duration * deathConfig.wake.wokeAt) return;
+  rising.waking = false;
+  anim.w.events.next({ key: "npc-woke", npcKey: npc.key });
 }
 
 /**

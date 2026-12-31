@@ -48,7 +48,7 @@ The plan ops (`park`, `pad`, `nudge`, `boundary`) share the worker and its setup
 
 ## `seen` and `sense` with an npc
 
-`seen abe cal by:rob` says whom `rob` sees: their spots in sight, eyes open, within 60° of facing, and not crouched behind cover. `seen cal by:abe,ben` says which of `abe` and `ben` see `cal`. With several on both sides, e.g. `seen abe ben cal by:abe,ben,cal`, it gives each pair `a b` where `a` sees `b`, never one with themself. `--los` asks for line of sight alone, ignoring eyes and facing, e.g. `seen --los abe by:ben`. It exits 1 if none, for `if` and `while`.
+`seen abe cal by:rob` says whom `rob` sees: their spots in sight, eyes open, within 60° of facing, and not crouched behind cover. `seen cal by:abe,ben` says which of `abe` and `ben` see `cal`. With several on both sides, e.g. `seen abe ben cal by:abe,ben,cal`, it gives each pair `a b` where `a` sees `b`, never one with themself. `--360` asks for line of sight alone, ignoring eyes and facing, e.g. `seen --360 abe by:ben`. It exits 1 if none, for `if` and `while`.
 
 `sense abe cal with:rob` runs until killed: each pair as `{ a, b, sees }` at first, then again as that changes, looked at every quarter game second (`sightConfig.secs`). `sense scp-173 with:d-0,d-1` follows who sees one. An npc removed sees and is seen by none. It senses by sight alone for now (`via:sight`): sound and psi are to come.
 
@@ -57,7 +57,7 @@ The plan ops (`park`, `pad`, `nudge`, `boundary`) share the worker and its setup
 Each step only runs if the one before leaves it open:
 1. **Eyes and head facing,** on main (`perceive` in `spot.ts`).
 2. **Rooms:** `b` must be in a room `a` has in view.
-3. **The lists,** over every pair of their spots: never listed is no. `always` is yes unless `b` is crouched, but between npcs only from spots whose region each stands in: inside the hull of its rim samples (`rim`, `MapSpot.region`). Within 1.25 m of a spot, round a corner from it, is outside its region.
+3. **The lists,** over every pair of their spots: never listed is no. `always` is yes unless `b` is crouched, but between npcs only from spots whose region each stands in: inside the hull of its rim samples (`rim`, `MapSpot.region`). Within 1.25 m of a spot, round a corner from it, is outside its region. One pair never listed is also no, if each npc stands in its region of the two (`someNever`). Only their point is tested, as eyes and head sway whilst idle, which would flip the reason. E.g. a wall spot near `a` may see into a room, yet the floor `a` stands on never does. It skips seated watchers, pairs across a hull door, and pairs too far apart to have been judged.
 4. **Lines,** for the rest: from `a`'s eyes to `b`'s head: its centre, and 0.15 m either side across the line. An npc's eyes are on the front of their head as last posed, and its centre inside it, from its bone (`headOf` in `perception.main.ts`), so they follow a crouch, a seat, a bed or a top bunk. Which way `b` faces does not move the lines. A spot's are 1.37 m up. A low obstacle stops a line passing at or below its top. Lines to a fully crouched npc end 0.6 m up by rule, though their head clears a desk, so cover `crouchHideHeight` tall hides them.
 
 **The cache** (`seesCache` in `worker/spots.ts`) holds steps 2 to 4's verdict, seen or not, for a pair with an npc in it.
@@ -80,7 +80,7 @@ Each step only runs if the one before leaves it open:
 - **Unsafe** is every spot the watchers' spots may see by the lists, as the doors stand. So are those seen from where they are walking to.
 - **`hide`** picks the best spot not unsafe, with no lines. With `strict`, as jsh `act hide` asks, every spot it would count as at must be unsafe-free with its room's doors open, as the hider opens one going in or stands by one.
 - **`hidden`** asks whether none of the hider's spots are unsafe, their rooms' doors open: `act hide`'s judgement on arrival. It names those seen.
-- jsh `act avoid` picks with `hide` alone, and judges on arrival by lines from the watchers' eyes (`explain`, as `seen --los`).
+- jsh `act avoid` picks with `hide` alone, and judges on arrival by lines from the watchers' eyes (`explain`, as `seen --360`).
 
 ## Across hull doors
 
@@ -97,4 +97,4 @@ Each step only runs if the one before leaves it open:
 - The default profile runs `spots auto`, which runs `spots show` once the overlay is turned on (event `spots-overlay`), or at once if it was left on. Until then it costs nothing.
 - A right click on one, or a long press on touch, chooses it in an open Decorator alone (event `spot-chosen`), which says "decorator selected" on the player's bar. The overlay still colours from the player, and the Decorator's own choice never reaches it. A press walks there, as on the floor.
 
-**`sense --debug b with:a`** runs until killed, from the worker's `explain` query. It prints each pair and why, e.g. `rob → kate fov`, again whenever that changes, seen pairs first: the arrow green if seen, red if not. It draws the rays a verdict needed, at the heights it tested: green clear, red stopped, amber stopped by a low obstacle in a pair still seen (`partial`). It looks again every tick whilst it draws rays, as they follow the heads, else every quarter game second. An npc removed meanwhile is `gone`, and picked up again if they return. `--los` ignores eyes and facing. It takes spots too.
+**`sense --debug b with:a`** runs until killed, from the worker's `explain` query. It prints each pair and why, e.g. `rob → kate fov`, again whenever that changes, seen pairs first: the arrow green if seen, red if not. It draws the rays a verdict needed, at the heights it tested: green clear, red stopped, amber stopped by a low obstacle in a pair still seen (`partial`). It looks again every tick whilst it draws rays, as they follow the heads, else every quarter game second. An npc removed meanwhile is `gone`, and picked up again if they return. `--360` ignores eyes and facing. It takes spots too.

@@ -112,6 +112,17 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
   - A knee bends with the thigh `+x` and the shin `-x`, as in `crouch`.
 - `scp_106_*`: stooped and slack, the head lolling, the arms limp. Its walk limps, the right leg dragging stiff. Its stoop reaches about 0.5 m ahead, so `scp_106_breathe_avoid` draws it up straight, the head raised, to about 0.25 m. `scp_106_backwards`, `_strafe_left` and `_strafe_right` are the shared gaits with the arms turned out a third as far (about 4°, as its walk) and held back (40% of the swing, 12° back), so its stoop doesn't carry its hands into whoever it backs from: 0.23m ahead, not 0.44m.
 
+## Idles, the wall lean and reloads
+
+- `breathe`: 3.5s, the shared idle. It leans 4° forward at the hips, the head level, so one stopping from a walk straightens less. `breathe_shift` leans alike. Only the chest and shoulders move, about 0.1px at the head. The legs are still, so the feet stay planted.
+- `breathe_deep`: 2.5s, the older, stronger breath. Laid over `breathe` by chance, and whilst out of breath after a run. Only its upper body, so the feet stay planted, and only how it differs from its own fullest moment, so the lean is kept. The stood fidgets are made from it (`gen-clip-keys`).
+- `breathe_shift`: 6s, weight on the right hip, most at 3s, where no breath is keyed. The idle holds that frame. `breathe_shift_left` is mirrored at load.
+- What an idle adds, by chance or after a run, is in `npc-idle.ts`, tuned by `idleConfig`. `addedClip` makes each clip additive against `breathe`'s first frame, and a bone `breathe` leaves be against the rig at rest. `breathe_shift_left` is taken against `breathe` mirrored: its feet stand off centre, so they would slide 6cm otherwise. The clips themselves stay plain poses, to choose by hand.
+  - A glance is code alone, with no clip: the head turns to a random side, for a random time. Nothing else may have the head or an arm.
+  - Only the shared `breathe` gets these. A skin's own idle, e.g. `scp_096_breathe`, does not.
+- `lean_wall`: 3.5s, the shoulders back on a wall 0.235m behind their centre, the head level. Chosen by hand, `restOnWall` (`npc-wall-rest.ts`) steps them to the nearest flat wall within `wallRestConfig.within` and turns their back to it first. With none, they shake their head. Leant, they are hard pinned where their agent stands, at the navmesh's edge, and their body alone slides back over the gap (`tickWallRest`). Any move or other pose lets go of the pin (`leaveWall`). No aim turns them whilst they lean, e.g. the player's `follow.aim`.
+- `reload_pistol` (1.25s), `reload_long` (2s): upper clips for both arms, by the hands a gun takes (`reloadConfig`). See `docs/combat.md`, Reloading.
+
 ## The duck
 
 `duck` is a stoop: the back bent forward, the knees a little bent, the head tilted up to look ahead. It is a 0.25s clip from rest to the stoop.
@@ -164,7 +175,7 @@ A robot's own idle and gaits, then its death and get-up, each of those mirrored 
 
 Some clips are made at load by mirroring another, so they are in neither the `.bbmodel` nor the glTF. `mirroredClips` in `const.npc.ts` lists each by the clip it mirrors, and `NPCs` builds them with `mirrorClip` (`service/clips.ts`).
 
-- **How.** Left and right bones' tracks swap, rotations' `y` and `z` are negated, and positions' `x`. That is exact only because the rig rests unrotated and symmetric: keep it so.
+- **How.** Left and right bones' tracks swap, rotations' `y` and `z` are negated, and positions' `x`. That is exact only because the rig rests unrotated: keep it so. The thigh joints are off centre, at 2.63 and -1.63, though the legs are not. So each mirrored leg bone gets a position track, which has it turn about the mirror of the other leg's joint (`centreLegs`).
 - **Which.** The left or right take of a symmetric clip: `attack_touch_left` (and its `_mid` and `_low`), `crouch_left`, `drop_left`, `pick_up_left`, `lie_right`, `pain_arm_right`, `pain_leg_right`, and the left crouch strafes. Each matched its old Blockbench take to 0°. Also each death's mirror, `die_back_mirror` and `die_forward_mirror`, which a death plays at random, and each get-up's, `get_up_back_mirror` and `get_up_forward_mirror`.
 - **Editing one.** Edit the clip it mirrors: its mirror follows on the next export. Never make the mirror in Blockbench too, as the made one replaces it.
 - **Not for** clips whose sides differ on purpose, e.g. `strafe_*`, `shuffle_step_*` and `run_strafe_*`, whose lead foot or timing differs. Nor for one holding something in a hand: the item stays in the right hand whilst the arms swap.

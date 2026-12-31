@@ -3,11 +3,12 @@ import { cn, Tip } from "@npc-cli/util";
 import { Rect } from "@npc-cli/util/geom/rect";
 import { preventPopupGestures, useSvgZoom } from "@npc-cli/util/use-svg-zoom";
 import { ArrowSquareOutIcon, XIcon } from "@phosphor-icons/react";
-import { type ContextType, useContext, useEffect, useMemo, useState } from "react";
+import { type ContextType, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { WorldContext } from "../components/world-context";
 import { eyeFrames, skinSliceDims } from "../const.both";
 import { gmFloorExtraScale, roomHitTextureScaleDown, worldToSguScale } from "../const.env";
 import { type GunPreview, renderGunPreviews } from "./gun-preview";
+import { npcMarkKeys } from "./npc-marks";
 import { renderSkirtPreviews, skirtKinds } from "./skirt-panels";
 import { getWorldStore } from "./storage";
 
@@ -508,16 +509,18 @@ export function GunsModal({ open, onOpenChange, container }: DebugModalProps) {
   );
 }
 
-/** Each baked npc effect's map, a channel at a time: a click on it steps on, and its text says what the shader does with it */
+/** Each baked npc effect's map, a channel at a time: a click on it steps on, and its text says what the shader does with it. Then the marks at an npc's feet */
 export function FxMapsModal({ open, onOpenChange, container }: DebugModalProps) {
   const w = useContext(WorldContext);
   const [maps, setMaps] = useState<Awaited<ReturnType<typeof readFxMaps>>>([]);
+  const [marks, setMarks] = useState<ReturnType<typeof readNpcMarks>>([]);
   const [shown, setShown] = useState<Record<string, number>>({});
   const [reads, setReads] = useState(0);
 
   useEffect(() => {
     if (open === false || w.r3f == null || w.npc == null) return;
     let live = true;
+    setMarks(readNpcMarks(w));
     void readFxMaps(w).then((next) => live && setMaps(next));
     return () => void (live = false);
   }, [open, reads]);
@@ -535,8 +538,10 @@ export function FxMapsModal({ open, onOpenChange, container }: DebugModalProps) 
         >
           <div className="flex items-center justify-between gap-4 px-4 py-3 border-b border-slate-700">
             <div className="flex items-baseline gap-2">
-              <Dialog.Title className="text-sm font-semibold text-slate-200">Baked npc fx</Dialog.Title>
-              <span className="text-xs text-slate-500">{maps.length} in use, docs/npc-fx.md</span>
+              <Dialog.Title className="text-sm font-semibold text-slate-200">Npc fx and marks</Dialog.Title>
+              <span className="text-xs text-slate-500">
+                {maps.length} baked, {marks.length} marks, docs/npc-fx.md
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -559,11 +564,7 @@ export function FxMapsModal({ open, onOpenChange, container }: DebugModalProps) 
               const channel = shown[kind] ?? 0;
               const show = (next: number) => setShown((s) => ({ ...s, [kind]: next }));
               return (
-                <figure key={kind} className="flex w-72 flex-col gap-2 rounded-md border border-slate-700/70 p-2">
-                  <figcaption className="flex items-baseline justify-between text-xs">
-                    <span className="font-medium text-slate-200">{kind}</span>
-                    <span className="font-mono text-slate-500">{size}px</span>
-                  </figcaption>
+                <MapCard key={kind} name={kind} size={size}>
                   <button
                     type="button"
                     className="aspect-square w-full cursor-pointer rounded bg-slate-800 [&>canvas]:size-full [&>canvas]:[image-rendering:pixelated]"
@@ -589,14 +590,48 @@ export function FxMapsModal({ open, onOpenChange, container }: DebugModalProps) 
                   <p className="min-h-12 text-xs leading-snug text-slate-300">
                     {w.npc.fxMaps.channelsOf(kind)[fxMapChannels[channel]]}
                   </p>
-                </figure>
+                </MapCard>
               );
             })}
+            <h3 className="w-full text-xs font-medium text-slate-400">Marks, tinted by the npc material</h3>
+            {marks.map(({ key, size, canvas }) => (
+              <MapCard key={key} name={key} size={size}>
+                <div
+                  className="aspect-square w-full rounded bg-slate-800 [&>canvas]:size-full"
+                  ref={(el) => void el?.replaceChildren(canvas)}
+                />
+              </MapCard>
+            ))}
           </div>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+function MapCard({ name, size, children }: { name: string; size: number; children: ReactNode }) {
+  return (
+    <figure className="flex w-72 flex-col gap-2 rounded-md border border-slate-700/70 p-2">
+      <figcaption className="flex items-baseline justify-between text-xs">
+        <span className="font-medium text-slate-200">{name}</span>
+        <span className="font-mono text-slate-500">{size}px</span>
+      </figcaption>
+      {children}
+    </figure>
+  );
+}
+
+/** Each layer of `w.texNpcBase` as a canvas */
+function readNpcMarks(w: ContextType<typeof WorldContext>) {
+  const { opts, tex } = w.texNpcBase;
+  const { width, height } = opts;
+  const bytes = width * height * 4;
+  return npcMarkKeys.map((key, i) => {
+    const pixels = new Uint8ClampedArray((tex.image.data as Uint8Array).subarray(i * bytes, (i + 1) * bytes));
+    const canvas = Object.assign(document.createElement("canvas"), { width, height });
+    canvas.getContext("2d")?.putImageData(new ImageData(pixels, width, height), 0, 0);
+    return { key, size: width, canvas };
+  });
 }
 
 /** Each baked map read back as a grey canvas per channel */

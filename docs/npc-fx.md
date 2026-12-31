@@ -16,6 +16,18 @@ Effects on an npc's look, all drawn by the npc material itself (`components/npc-
 - A `burning` flame is all glow, added after the light, whatever it is, for burning npcs alone (`flameGlow`). Its share rides above `1` in the effect's alpha, so it still costs one fetch.
 - `burning`'s flicker and the embers run on game time (`w.npc.gameSecsNode`, set each tick), so they hold whilst paused.
 
+## Marks
+
+A mark is painted on the ground at an npc's feet, e.g. a red circle for an enemy. It is apart from their select ring, and from their effect.
+
+- `npc.setMark({ key: "circle", color: "red" })` sets one, and a `null` colour takes it away.
+- jsh: `mark rob circle:red` or `mark npc:rob circle:red`. `mark rob circle:none` takes it away, and `mark rob` every one.
+- A mark's key fixes its layer, `under` or `over` (`npcMarks`). Each layer shows one, so an npc may show two at once. The player's strafe `compass` is `over` (`docs/npc-strafe.md`).
+- The keys are `circle`, inside the select ring, and `compass`, four small open chevrons on it.
+- They show only whilst the npc stands: not sat, lain or crawling. They fade with the label, are never picked, and are not saved.
+- They add no draw call. A second quad is merged into the npc's geometry beside the label's, and the vertex shader lays it flat, unskinned (`marksColor`, `vertexPosition`). Without a mark it has no size.
+- Each is a layer of `w.texNpcBase`, drawn in white and tinted by the material. To add one, add it to `npcMarks`, and its drawing to `draw`, in `service/npc-marks.ts`, then reload. The World menu's debug **npc maps** shows them all, below the baked effects.
+
 ## The effects
 
 | Effect | Look | How |
@@ -50,7 +62,7 @@ An effect painted on the body is baked once into a 256px texture in the skin's u
   - It compiles with its target set, and draws a `Scene`, not a bare mesh. Else the draw cannot use the compiled pipeline and makes another synchronously, a stall on a cold GPU.
   - Its rows run down, as a texture's: the bake puts uv `v` at the top. The wrong way round, the head reads the legs.
   - `resetMaterials` alone leaves the mesh on its old material, so `setFx` then changes nothing. Respawn the npc instead.
-- **Seeing them.** The World menu's debug **fx maps** shows each map in use as stored, then its channels alone (`FxMapsModal`, `service/debug.tsx`).
+- **Seeing them.** The World menu's debug **npc maps** shows each map in use as stored, then its channels alone (`FxMapsModal`, `service/debug.tsx`).
 - **In DEV** an edit to an fx svg bakes again (`watch-fx-svgs.ts`, after a `pnpm dev` restart), as does any `NPCs` hot reload, e.g. of `const.npc` (`fxMaps.reset`).
 
 ### Worn parts

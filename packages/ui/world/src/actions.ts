@@ -19,5 +19,7 @@ export { scare } from "./components/npc-scare";
 export { approach, canBeShoved, glide, lineClear, shoveNow, stumbleOff, unpin } from "./components/npc-shove";
 export { springOff, standUp } from "./components/npc-spring-up";
 export { touchFaceNow, walkBeside } from "./components/npc-touch-face";
+export { snapWallRest, wallRestOf } from "./components/npc-wall-rest";
 export { straighten } from "./components/npc-wounded";
 export { bodyPartPoint } from "./service/gun-beam";
+export { type NpcMarkKey, npcMarkKeys } from "./service/npc-marks";

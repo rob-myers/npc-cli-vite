@@ -41,6 +41,22 @@
 
 ### Animation and Npc
 
+- ✅ lie look puts head back down when look behind
+- ✅ can we absorb shuffle into move?
+  - ✅ sidestep return uses `exact` instead of `shuffle`
+- ✅ partial drop shadows on chair
+- ✅ fix chair look with 2-handed weapon
+- ✅ don't turn before getting on a chair
+- ✅ face in direction we get off chairs
+- ✅ robots don't breathe, have own idle/walk/run
+- ✅ `look` should support npcs in chairs or bed
+- ❌ saw bad sidestep when player was strafing and scp-610 pinned it to edge of navmesh
+- ✅ avoid slow shuffle (e.g. backwards) before do
+- ✅ sidestep responsiveness?
+- ❌ hand-to-hand attacks?
+  - grabbing
+  - slashing
+
 - ✅ easier to make an npc look/aim
   - ✅ `look at:rob kate`
   - ✅ `setPlayer kate`
@@ -147,6 +163,8 @@
 
 ### Camera
 
+- ❌ player has key for resetting focal length to short
+
 - ✅ zoomed in rgb-shift is too large
 - ✅ support restricting look frontier via look
   - for quick-look and recon-mode
@@ -171,6 +189,11 @@
 
 ### Cleanliness
 
+- ✅ go through console warns
+- ✅ clean up `Guns.tsx` (post guns-refactor PR)
+  - move a shot's flight, landings, avoidable tests, doors and rooms into a module of their own, e.g. `components/gun-flight.ts`
+  - keep `Guns.tsx` to arming, aiming, casting and drawing
+
 - ❌ clean up unused parts of WorldMenu theme (textarea)
 
 - ❌ consider using `npc.getSlideResult` instead of worker in `nudge` and `demo_back_off`
@@ -184,6 +207,19 @@
 - ✅ keep track of all "nearby npc polling"
 
 ### Controls
+
+- ✅ controls rethink:
+  - free/follow/follow.aim via f key short/long
+  - r would become reload
+  - q is psi and also max-look
+  - space is fire
+  - point-n-shoot command, something like:
+    - `pick meta.npc as:'meta.npcKey meta.part' | aim $( playerKey )`
+- ❌ drop fast strafe?
+- ✅ icon to indicate stand/half-crouch/crouch also for mobile toggle
+  - via npc contextmenu
+- ✅ drop "prev pick" toast
+- ✅ clean up npc contextmenu
 
 - ✅ non-unital timeScale always shown in toast with reset
 - ✅ arrow keys mirror wasd, [/] for timeScale
@@ -234,6 +270,9 @@
 
 ### Inventory
 
+- ✅ player only picks up guns when standing next to them
+- ✅ prevent dropping a gun in a doorway, so guns don't intersect closed doors
+
 - ✅ follow cam shows closable inventory toast
 - ✅ support `take rob item:phaser`
 - ✅ can `give rob item:book` and `take book from:rob`
@@ -266,6 +305,11 @@
 - ✅ try eliminate some draw calls
 
 ### Player and PlayerLight
+
+- ✅ lockstep should support player better
+- ❌ wasd player doesn't intersect others but saw planned movement intersect heads
+  - is player dynamic sensor only used by wasd?
+- ❌ saw wasd avoidance oscillation against follower
 
 - ✅ faced npc too dark when not very far away
 
@@ -305,6 +349,25 @@
 - ✅ spot overlay: white unreachable spots should be black
 
 ### Phaser and Psi
+
+- ❌ refine mocked psi actions
+  - tell them to crouch/walk-backwards/strafe-left/right
+- ❌ blue/hollow laser dot when not over someone
+- ✅ non-follow.aim mode click-to-shoot command
+  - ✅ `pick meta.npc as:meta | aim $( playerKey )` since meta extends `{ npcKey, bodyPart }`
+  - ✅ can fire via context-menu
+- ✅ follow.aim mode lock-on aim
+  - player + follow.aim only
+  - `pick --long --drift meta.npc as:meta | aim $( playerKey )`
+- ❌ saw `fire rob at:npc-0 part:head` fail without non-zero exit code
+  - ✅ use `shoot at:npc-0 part:head`
+- ✅ toast "phaser suppressed" -> "weapon suppressed"
+  - phaser's can remain suppressed when move through shield
+  - other weapons aren't but are suppressed when inside shield
+- ✅ smg bursts: keep earlier shots flying, rather than `landAll` on relaunch
+  - else hits beyond 15m land early, and earlier tracers vanish mid-flight
+- ✅ can fire on mobile
+  - can use contextmenu
 
 - ✅ phaser -> phaser, pistol, shotgun, smg, rifle
   - remove phaser attachments
@@ -574,6 +637,21 @@
 
 ## Jsh and Jobs
 
+- ✅ support basic multi-move
+  - ✅ `act will kate follow:rob`
+  - ✅ `act will kate follow:rob to:$( pick 1 )`
+  - ✅ `act will kate follow:rob to:$( pick 2 )`
+  - ✅ `pick --long | act will kate follow:rob`
+- ✅ support `spawn mtf-2 scp-106 at:$( pick 2 )`
+- ✅ replace pre-lockstep save + toast with manual CLI world save/restore
+  - `level save {saveKey}`
+  - `level load {saveKeyOrMapKey}`
+  - `level {saveKeyOrMapKey}`
+- ✅ reproduced tty copy issue by selecting with pointer then pointerup over World
+- ✅ improve `phaser` command readability
+  - removed
+  - use `aim` or `shoot` or `inventory rob`
+
 - ✅ move structure out of Scenarios
   - ✅ remove characters
   - ✅ move graphs into Decorator
@@ -611,6 +689,8 @@
 
 ## MapEdit
 
+- ✅ 301 bridge curved surface with sink needs refined walls behind it
+
 - ✅ MapEdit: can select sub-symbol without unlocking folder
 - ✅ MapEdit uses allotment for 2 panes
 - ✅ finish geomorph 101
@@ -628,6 +708,13 @@
   - ✅ extra--fresher--024
 
 ## Site and Theme
+
+- ✅ fix for multiple tabs open overwriting saves
+- ✅ SkipNet protocols ui
+  - ✅ discard some inputs
+  - ✅ succinct tooltips
+- ✅ light mode darkness less dark on mobile?
+- ✅ SkipNet layout refactor: avoid overlap and easily pan/zoom
 
 - ✅ light-theme needs to be darker?
 

@@ -2,7 +2,7 @@ import { createSavedFiles, type SavedSource } from "./saved-files";
 import type { MapStage } from "./storage";
 
 /**
- * Lockstep recordings: one gzipped format, kept in IndexedDB or as `public/lockstep/{name}.lockstep` (`docs/lockstep.md`).
+ * Lockstep recordings: gzipped JSON, kept in IndexedDB or as `public/lockstep/{name}.json.gz` (`docs/lockstep.md`).
  * The latest is always IndexedDB's. Named ones are public files in DEV, unless asked otherwise.
  */
 export const lockstepStore = {
@@ -15,7 +15,6 @@ export const lockstepStore = {
   /** `name`'s recording, IndexedDB's before a public one's, else `null`. Without a name, the latest */
   async load(name: string = latestName): Promise<null | { rec: LockstepRecording; source: LockstepSource }> {
     if (name === latestName) {
-      await files.migrated();
       const latest = await files.db.get(latestKey);
       return latest === undefined ? null : { rec: await decodeRecording(latest.bytes), source: "latest" };
     }
@@ -25,7 +24,6 @@ export const lockstepStore = {
   /** Forgets `name`: IndexedDB's, else in DEV its public file. Whether there was one */
   async remove(name: string): Promise<boolean> {
     if (name !== latestName) return files.remove(name);
-    await files.migrated();
     if ((await files.db.get(latestKey)) === undefined) return false;
     await files.db.delete(latestKey);
     return true;
@@ -35,7 +33,6 @@ export const lockstepStore = {
     const bytes = await encodeRecording(rec);
     const kept = { bytes, info: infoOf(rec, bytes.length) };
     if (name !== latestName) return { bytes: bytes.length, where: await files.save(name, kept, toDb) };
-    await files.migrated();
     await files.db.put(latestKey, kept);
     return { bytes: bytes.length, where: "IndexedDB" };
   },
@@ -44,148 +41,130 @@ export const lockstepStore = {
 /** Whether a move is one of its own, which a replay asks. Else the World asked it, and will again (`src`) */
 export const isLockstepInput = ({ src = "move" }: Pick<JshCli.MoveOpts, "src">) => src === "move";
 
-/** Its size and length, as listed: from its header alone */
-export function infoOf(rec: Omit<LockstepRecording, "steps"> & { stepCount: number }, bytes: number): LockstepInfo;
-export function infoOf(rec: LockstepRecording, bytes: number): LockstepInfo;
-export function infoOf(
-  rec: LockstepRecording | (Omit<LockstepRecording, "steps"> & { stepCount: number }),
-  bytes: number,
-) {
-  const stepCount = "steps" in rec ? rec.steps.length : rec.stepCount;
+/** Its size and length, as listed */
+function infoOf(rec: LockstepRecording, bytes: number): LockstepInfo {
   return {
     mapKey: rec.mapKey,
     hz: rec.hz,
-    steps: stepCount,
+    steps: rec.steps.length,
     npcs: rec.npcKeys.length,
     moves: rec.moves.filter(({ opts }) => isLockstepInput(opts)).length,
     acts: rec.acts.length,
     bytes,
-  } satisfies LockstepInfo;
+  };
 }
 
-/**
- * One buffer, gzipped: a u32 header length, the JSON header, then each step's changed npcs.
- * A step has a byte per npc, set if they changed, then each changed one's hash and float32 fields
- */
+/** Gzipped JSON: all but its steps as they are, then a hash per step, and each npc's `changes` */
 export async function encodeRecording(rec: LockstepRecording) {
   const { steps, ...rest } = rec;
-  const header = new TextEncoder().encode(JSON.stringify({ ...rest, version, stepCount: steps.length }));
+  const hashes = toBase64(new Uint8Array(Uint16Array.from(steps, ({ hash }) => hash).buffer));
+  const changes = Object.fromEntries(rec.npcKeys.map((npcKey, i) => [npcKey, changesOf(steps, i)]));
+  const kept: Kept = { ...rest, version, stepCount: steps.length, fieldUnit, hashes, changes };
+  return gzip(new TextEncoder().encode(JSON.stringify(kept)));
+}
+
+/** The steps where npc `i`'s rounded fields changed, by column */
+function changesOf(steps: LockstepStep[], i: number): Changes {
   const width = lockstepStateFields.length;
-  const npcs = rec.npcKeys.length;
-  const masks = steps.map((step, s) =>
-    Array.from({ length: npcs }, (_, i) => s === 0 || step.hashes[i] !== steps[s - 1].hashes[i]),
-  );
-  const rows = masks.reduce((sum, mask) => sum + mask.filter(Boolean).length, 0);
-  const buffer = new ArrayBuffer(4 + header.length + steps.length * npcs + rows * (4 + width * 4));
-  const view = new DataView(buffer);
-  const bytes = new Uint8Array(buffer);
-  view.setUint32(0, header.length, true);
-  bytes.set(header, 4);
-  let at = 4 + header.length;
-  steps.forEach((step, s) => {
-    masks[s].forEach((on, i) => void (bytes[at + i] = on ? 1 : 0));
-    at += npcs;
-    masks[s].forEach((on, i) => {
-      if (on === false) return;
-      view.setUint32(at, step.hashes[i], true);
-      at += 4;
-      for (let j = 0; j < width; j++, at += 4) view.setFloat32(at, step.values[i * width + j], true);
-    });
+  const at: number[] = [];
+  const rows: (null | number)[][] = [];
+  steps.forEach(({ values }, s) => {
+    const row = Array.from(values.subarray(i * width, (i + 1) * width), unitsOf);
+    const last = rows.at(-1);
+    if (last?.every((x, j) => x === row[j])) return;
+    at.push(s + 1);
+    rows.push(row);
   });
-  return gzip(bytes);
+  const columns = lockstepStateFields.map((field, j) => {
+    const deltas = deltasOf(rows.map((row) => row[j]));
+    return [field, steadyFields.has(field) ? deltasOf(deltas) : deltas];
+  });
+  return { step: deltasOf(at) as number[], fields: Object.fromEntries(columns) };
 }
 
-export async function decodeRecording(gzipped: Uint8Array<ArrayBuffer>): Promise<LockstepRecording> {
-  const bytes = await gunzip(gzipped);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const headerLength = view.getUint32(0, true);
-  const {
-    stepCount,
-    version: from,
-    ...header
-  } = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + headerLength))) as Omit<LockstepRecording, "steps"> & {
-    stepCount: number;
-    version: number;
-  };
+/** A field as a whole number of `fieldUnit`s, never `-0`. `null` for an npc gone */
+export const unitsOf = (value: number) => (Number.isFinite(value) ? Math.round(value / fieldUnit) + 0 : null);
+
+/** Each whole number less the one before, so `sumsOf` gives them back exactly. `null` is passed over */
+function deltasOf(xs: (null | number)[]) {
+  let last = 0;
+  return xs.map((x) => {
+    if (x === null) return null;
+    const delta = x - last;
+    last = x;
+    return delta;
+  });
+}
+
+function sumsOf(deltas: (null | number)[]) {
+  let sum = 0;
+  return deltas.map((delta) => (delta === null ? null : (sum += delta)));
+}
+
+/** The steps from `hashes` and `changes` */
+function stepsOf({ npcKeys, stepCount, fieldUnit: unit, hashes, changes }: Kept) {
   const width = lockstepStateFields.length;
-  const npcs = header.npcKeys.length;
+  const hashAt = new Uint16Array(fromBase64(hashes).buffer);
+  const npcs = npcKeys.map((npcKey) => {
+    const { step, fields } = changes[npcKey];
+    const columns = lockstepStateFields.map((field) => {
+      const sums = sumsOf(fields[field]);
+      return steadyFields.has(field) ? sumsOf(sums) : sums;
+    });
+    return { rowAt: new Map(sumsOf(step).map((s, row) => [s, row])), columns };
+  });
   const steps: LockstepStep[] = [];
-  /** Version 1 kept each changed row as float64s, from which the hash is exact */
-  let rows = from === 1 ? new Float64Array(npcs * width) : null;
-  let at = 4 + headerLength;
   for (let s = 0; s < stepCount; s++) {
-    const mask = bytes.subarray(at, at + npcs);
-    at += npcs;
-    if (rows !== null) {
-      rows = rows.slice();
-      for (let i = 0; i < npcs; i++)
-        if (mask[i] !== 0) for (let j = 0; j < width; j++, at += 8) rows[i * width + j] = view.getFloat64(at, true);
-      steps.push(lockstepStepOf(rows));
-      continue;
-    }
-    const prev = steps[s - 1];
-    const step = {
-      hashes: prev?.hashes.slice() ?? new Uint32Array(npcs),
-      values: prev?.values.slice() ?? new Float32Array(npcs * width),
-    };
-    for (let i = 0; i < npcs; i++) {
-      if (mask[i] === 0) continue;
-      step.hashes[i] = view.getUint32(at, true);
-      at += 4;
-      for (let j = 0; j < width; j++, at += 4) step.values[i * width + j] = view.getFloat32(at, true);
-    }
-    steps.push(step);
+    const values = steps[s - 1]?.values.slice() ?? new Float32Array(npcs.length * width);
+    npcs.forEach(({ rowAt, columns }, i) => {
+      const row = rowAt.get(s + 1);
+      if (row === undefined) return;
+      columns.forEach((column, j) => void (values[i * width + j] = (column[row] ?? Number.NaN) * unit));
+    });
+    steps.push({ hash: hashAt[s], values });
   }
-  const acts = (header.acts ?? []).map((act) => actOf(act, header.playerKey ?? null)).filter((act) => act !== null);
-  return { ...emptyParts, ...header, acts, steps };
+  return steps;
 }
 
-/** An action as kept, with its npc: an older recording's are the player's, renamed as they now are */
-function actOf(kept: { step: number; npcKey?: null | string; action: unknown }, playerKey: null | string) {
-  const { step } = kept;
-  const npcKey = kept.npcKey !== undefined ? kept.npcKey : playerKey;
-  const old = kept.action as { type: string } & Record<string, unknown>;
-  const action = ((): null | JshCli.NpcAction => {
-    if (kept.npcKey !== undefined) return old as JshCli.NpcAction;
-    switch (old.type) {
-      case "look":
-        return { type: "look", at: { x: old.x as number, y: old.z as number }, hold: legacyLookSecs };
-      case "lookAlong":
-        return { type: "look", at: old.turn as number, hold: legacyLookSecs };
-      case "run":
-        return { type: "hurry", on: old.on as boolean, tap: true };
-      case "release":
-        return { type: "ceaseFire" };
-      case "gun":
-      case "gaze":
-      case "tether":
-      case "unlock":
-      case "aimLock":
-      case "lookKeys":
-        return null; // a player's binding, not kept as an action
-      default:
-        return old as JshCli.NpcAction;
-    }
-  })();
-  return action === null ? null : { step, npcKey, action };
+export async function decodeRecording(kept: Uint8Array<ArrayBuffer>): Promise<LockstepRecording> {
+  const gzipped = kept[0] === 0x1f && kept[1] === 0x8b; // a server may unzip a `.gz` on its way here
+  const bytes = gzipped ? await gunzip(kept) : kept;
+  const json = JSON.parse(new TextDecoder().decode(bytes)) as Kept;
+  if (json.version !== version) throw Error(`lockstep: cannot read version ${json.version}`);
+  const { version: _v, stepCount: _s, fieldUnit: _u, hashes: _h, changes: _c, ...rest } = json;
+  return { ...rest, steps: stepsOf(json) };
 }
 
 /** A step as kept from each npc's float64 fields, `lockstepStateFields` to an npc */
-export function lockstepStepOf(rows: Float64Array): LockstepStep {
+export const lockstepStepOf = (rows: Float64Array): LockstepStep => ({
+  hash: lockstepHash(rows),
+  values: Float32Array.from(rows),
+});
+
+/** Everyone's fields hashed bit for bit, to 16 bits, so any change shows. One missed by chance shows a step later */
+export function lockstepHash(rows: Float64Array) {
   const width = lockstepStateFields.length;
-  const hashes = Uint32Array.from({ length: rows.length / width }, (_, i) =>
-    lockstepHash(rows.subarray(i * width, (i + 1) * width)),
+  return hashOfHashes(
+    Uint32Array.from({ length: rows.length / width }, (_, i) =>
+      fnv1a(new Uint32Array(rows.buffer, rows.byteOffset + i * width * 8, width * 2)),
+    ),
   );
-  return { hashes, values: Float32Array.from(rows) };
 }
 
-/** An npc's fields hashed bit for bit (FNV-1a), so any change shows */
-export function lockstepHash(row: Float64Array) {
-  const words = new Uint32Array(row.buffer, row.byteOffset, row.length * 2);
+/** One hash of each npc's, to 16 bits */
+function hashOfHashes(hashes: Uint32Array) {
+  const hash = fnv1a(hashes);
+  return (hash ^ (hash >>> 16)) & 0xffff;
+}
+
+function fnv1a(words: Uint32Array) {
   let hash = 2166136261;
   for (const word of words) hash = Math.imul(hash ^ word, 16777619) >>> 0;
   return hash;
 }
+
+const toBase64 = (bytes: Uint8Array) => btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 async function gzip(bytes: Uint8Array<ArrayBuffer>) {
   const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
@@ -197,38 +176,6 @@ async function gunzip(bytes: Uint8Array<ArrayBuffer>) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-/** Moves localStorage's recordings in, from before IndexedDB */
-async function migrate(putNamed: PutRecording, put: PutRecording) {
-  for (const key of Object.keys(localStorage).filter((k) => k.startsWith(legacyPrefix))) {
-    try {
-      const json = localStorage.getItem(key);
-      if (json !== null) {
-        const rec = fromLegacy(json);
-        const bytes = await encodeRecording(rec);
-        const kept = { bytes, info: infoOf(rec, bytes.length) };
-        if (key === `${legacyPrefix}last`) await put(latestKey, kept);
-        else await putNamed(key.slice(`${legacyPrefix}saved:`.length), kept);
-      }
-    } catch (e) {
-      console.warn(`lockstep: could not migrate ${key}`, e);
-    }
-    localStorage.removeItem(key);
-  }
-}
-
-/** A recording as localStorage kept it: its steps base64, Float64s `width` to a step */
-function fromLegacy(json: string): LockstepRecording {
-  const { steps, width, ...rec } = JSON.parse(json) as Omit<LockstepRecording, "steps"> & {
-    steps: string;
-    width: number;
-  };
-  const all = new Float64Array(Uint8Array.from(atob(steps), (c) => c.charCodeAt(0)).buffer);
-  const split = Array.from({ length: width === 0 ? 0 : all.length / width }, (_, i) =>
-    lockstepStepOf(all.slice(i * width, (i + 1) * width)),
-  );
-  return { ...emptyParts, ...rec, steps: split };
-}
-
 /** Per npc per step: where, facing, velocity, and the velocity they want */
 export const lockstepStateFields = ["x", "z", "angle", "vx", "vz", "want x", "want z"];
 
@@ -236,34 +183,21 @@ export const lockstepStateFields = ["x", "z", "angle", "vx", "vz", "want x", "wa
 export const latestName = "latest";
 
 const latestKey = "last";
-/** localStorage's keys, before IndexedDB */
-const legacyPrefix = "lockstep:";
-const version = 2;
-/** Seconds an older recording's look lasted: the player's tap */
-const legacyLookSecs = 1.2;
-
-/** What an older recording lacks */
-const emptyParts = {
-  stage: null,
-  playerKey: null,
-  acts: [],
-  samples: [],
-  stalls: null,
-} satisfies Partial<LockstepRecording>;
-
+const version = 5;
+/** A kept field's precision, in metres, radians or m/s: only shown, as the hash tells any change */
+export const fieldUnit = 1e-4;
+/** Fields that change steadily as they walk or turn, so kept as the change in their change */
+const steadyFields = new Set(["x", "z", "angle"]);
 const files = createSavedFiles<LockstepInfo>({
-  ...{ kind: "lockstep", dbName: "lockstep", storeName: "recordings", extension: ".lockstep" },
+  ...{ kind: "lockstep", dbName: "lockstep", storeName: "recordings", extension: ".json.gz" },
   nameRegex: /^[\w-]+$/,
-  migrate,
 });
-
-type PutRecording = (key: string, kept: { bytes: Uint8Array<ArrayBuffer>; info: LockstepInfo }) => Promise<unknown>;
 
 export type LockstepRecording = {
   mapKey: string;
   hz: number;
   /** Where each npc on the navmesh stood and faced */
-  start: { npcKey: string; x: number; y: number; angle: number }[];
+  start: { npcKey: string; x: number; y: number; angle: number; wallRest?: number }[];
   /** Each door's open ratio, by gdKey */
   doors: { [gdKey: string]: number };
   /** The map's state as recording began, set by a replay. `null` in an older one */
@@ -272,13 +206,16 @@ export type LockstepRecording = {
   playerKey: null | string;
   /** Whether firing spent nothing, as recording began: a World setting, not the stage's. Absent in an older one */
   infiniteAmmo?: boolean;
+  /** Whether the player's strafe was on, as recording began: not the stage's either. Absent in an older one */
+  strafe?: boolean;
+  /** The shot debug badge as recording began: whether shown, its outcome, and **auto**. Absent in an older one */
+  shotDebug?: { shown: boolean; forceShot: JshCli.ShotOutcome; shotAuto: boolean };
   npcKeys: string[];
   /**
    * Each move, after how many steps: the World's own too, told by `src`, which a replay skips.
    * `late`: asked whilst paused, so it set off after that step's actions
    */
   moves: { step: number; opts: JshCli.MoveOpts; late?: true }[];
-  /** Each of the player's actions, after how many steps */
   /** Each action asked for, by whom (`null`: no one, e.g. a game master's door), after how many steps */
   acts: { step: number; npcKey: null | string; action: JshCli.NpcAction }[];
   /** The player's per-tick input whenever it changed, read in the tick after `step` */
@@ -289,8 +226,27 @@ export type LockstepRecording = {
   steps: LockstepStep[];
 };
 
-/** Each npc's fields hashed, to tell any change, and as float32s, to show one */
-export type LockstepStep = { hashes: Uint32Array; values: Float32Array };
+/** Everyone's fields hashed, to tell any change, and each npc's rounded, to show one: float32s till saved, then to `fieldUnit` */
+export type LockstepStep = { hash: number; values: Float32Array };
+
+/** A recording as kept, before gzip */
+type Kept = Omit<LockstepRecording, "steps"> & {
+  version: number;
+  stepCount: number;
+  /** What `changes`' fields are in units of */
+  fieldUnit: number;
+  /** Each step's hash, as base64 of 16 bits, low byte first */
+  hashes: string;
+  changes: { [npcKey: string]: Changes };
+};
+
+/** An npc's changes by column. Numbers are each less the one before, the first as it is */
+type Changes = {
+  /** The steps they changed at, from `1` */
+  step: number[];
+  /** By `lockstepStateFields`, in `fieldUnit`s: `null` once gone. `steadyFields` are less the one before twice over */
+  fields: { [field: string]: (null | number)[] };
+};
 
 export type LockstepInfo = {
   mapKey: string;

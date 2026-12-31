@@ -37,7 +37,7 @@ export default function LightSweep() {
       /** A far look, aiming too, extends it a little past the first wall. Any other look caps it */
       const far = w.player.farAhead(tmpFar) ? tmpFar : null;
       // the way their head faces, which is not always their body's
-      w.view.playerFrontier.update(player.lookY, far, w.player.look.far ? null : w.player.lookReach());
+      w.view.playerFrontier.update(player.lookY, far, w.player.farInForce() ? null : w.player.lookReach());
     }
     // the rays overlay draws the frontier the camera frames
     const line = w.debug?.raysShown === true ? frontierLineOf(w) : null;
@@ -63,7 +63,7 @@ function frontierLineOf(w: UseStateRef<WorldState>): null | Polyline {
       [x + tmpAhead.x * from, z + tmpAhead.z * from, frontierLineY],
       [x + tmpAhead.x, z + tmpAhead.z, frontierLineY],
     ],
-    color: w.player.look.far !== null ? "#40b0ff" : "#ffffff",
+    color: w.player.farInForce() !== null ? "#40b0ff" : "#ffffff",
   };
 }
 

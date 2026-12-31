@@ -25,6 +25,8 @@ import { type LevelSave, levelStore } from "../service/level-store";
 import { probeWebRtcWhenIdle } from "../service/net-signaling";
 import { rayPolyline, raysDebug, type ShownRay } from "../service/rays-overlay";
 import { alwaysShownSlot, neverShownSlot, slotOf } from "../service/room-slots";
+import { SegGrid } from "../service/seg-grid";
+import { sightOccluders } from "../service/spot-sight";
 import * as persisted from "../service/storage";
 import { besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
 import type { Polyline } from "./Debug";
@@ -45,6 +47,7 @@ import * as npcShove from "./npc-shove";
 import { shotOffSeat } from "./npc-spring-up";
 import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
+import { leaveWall, snapWallRest, wallRestOf } from "./npc-wall-rest";
 import { moveOntoDoable } from "./onto-doable";
 import type { State as WorldState } from "./World";
 
@@ -83,6 +86,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       npcAllAccess: new Set(),
       npcToDoors: {},
       pendingUnreachable: {},
+      solidGrid: new SegGrid(1),
       roomWalkers: new Map(),
 
       abortPausedMove(npcKey) {
@@ -213,6 +217,15 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       },
       countPendingMoves(npc, by) {
         state.pendingMoves.set(npc, (state.pendingMoves.get(npc) ?? 0) + by);
+      },
+      createSolidGrid() {
+        state.solidGrid = SegGrid.of(1, sightOccluders(w.gms));
+        for (const { matrix, windows } of w.gms) {
+          for (const { seg } of windows) {
+            const [a, b] = seg.map((p) => matrix.transformPoint({ x: p.x, y: p.y }));
+            state.solidGrid.add([a, b], "window", -1);
+          }
+        }
       },
       dispatchToKeyedListeners(e) {
         for (const listener of state.keyedListener.values()) {
@@ -384,8 +397,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         }
         if (npc.anim.attack.pair?.role === "victim") throw Error("held");
         if (w.portals?.pocket.has(npcKey) === true) throw Error("in a portal: act exit"); // only out, by `exitPortal`
-        // a doable's pin goes as they step off it, any other only by `setHardPin(false)`
-        if (npc.hardPinned === true && w.npc.npcToDoable[npcKey] == null) {
+        // a doable's or a lean's pin goes as they set off, any other only by `setHardPin(false)`
+        if (npc.hardPinned === true && w.npc.npcToDoable[npcKey] == null && wallRestOf(npc) === undefined) {
           throw Error("hard pinned");
         }
         const { groundPoint, result, doResult } = state.moveTarget(npcKey, to, near);
@@ -422,6 +435,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           ) {
             throw state.roomFull(npc); // inside it, e.g. getting up
           }
+          leaveWall(npc); // not before, as a move refused leaves them leaning
           if (npc.warpSecs !== null) return await state.warpTo(npc, groundPoint);
 
           /** Off a doable on the navmesh: they turn along their way first, rather than slide round */
@@ -763,7 +777,11 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (w.client === false) state.tryCloseDoor(e.gdKey);
             break;
           case "door-locked":
+            break;
           case "door-toggled":
+            if (e.what === "proximity" && e.on === true && state.doorToNpcs[e.gdKey]?.nearby.size > 0) {
+              state.toggleDoor(e.gdKey, { open: true });
+            }
             break;
           case "map-changing":
           case "net-changed":
@@ -777,6 +795,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             state.syncFadeRooms(); // the rooms in view are the player's
             break;
           case "nav-updated":
+            state.createSolidGrid();
             // npcs outlived the swap, so any agent holds refs into the mesh that went. NOT keyed on
             // the crowd: one doing something (e.g. abed) has no agent, and still needs re-seating
             if (w.npc !== undefined && Object.keys(w.n).length > 0) {
@@ -997,6 +1016,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (e.decorKey !== null && w.guns?.isArmed(e.npcKey)) w.guns.disarm(e.npcKey);
             setDoing(npc, w.gameTime.now(), false);
             break;
+          case "npc-posed":
+            // sat or lain ends strafing
+            if (e.npcKey === w.player?.key && w.player.strafe && npc.posture !== "stand") w.player.flipStrafe(false);
+            break;
           case "enter-doorway":
             // a doorway belongs to two rooms, and a lit npc standing in one lights both
             if (state.syncLitRoom(npc, e.nextGmRoomId) === true) {
@@ -1008,7 +1031,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "guard-spotted":
           case "item-handled":
           case "npc-toggled":
-          case "npc-posed":
           case "corpse-stepped":
           case "npc-fell":
           case "npc-sparked":
@@ -1027,6 +1049,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "entered-portal":
           case "exited-portal":
           case "gun-stowed":
+          case "gun-swapped":
           case "gun-reload":
           case "sidestep":
           case "speech":
@@ -1125,6 +1148,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
               clips: npc.clipsFrom ?? undefined,
               fx: npc.fx,
               wounded: npc.anim.wounded ? saveWound(npc.anim.clutch) : undefined,
+              wallRest: wallRestOf(npc),
             })),
           },
         });
@@ -1485,7 +1509,22 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
       async restoreNpcs(saved = persisted.getWorldMapStore(w.key, w.mapKey).read().npcs) {
         const npcs = saved?.npcs ?? [];
         for (const npc of npcs) {
-          const { key, at, angle, skinKey, decorKey, lit, access, dead, crouch, skinRemap, clips, fx, wounded } = npc;
+          const {
+            key,
+            at,
+            angle,
+            skinKey,
+            decorKey,
+            lit,
+            access,
+            dead,
+            crouch,
+            skinRemap,
+            clips,
+            fx,
+            wounded,
+            wallRest,
+          } = npc;
           if (key === w.player.key || w.n[key] !== undefined) {
             continue;
           }
@@ -1513,6 +1552,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (clips !== undefined) spawned?.setClipsOf(clips);
             if (fx !== undefined) spawned?.setFx(fx.kind, fx.amount);
             if (wounded !== undefined && dead === undefined) spawned?.anim.setWounded(wounded);
+            if (wallRest !== undefined && spawned !== undefined) snapWallRest(spawned, wallRest);
           } catch (e) {
             warn(`${key}: could not restore`, e); // e.g. no longer placable
           }
@@ -2151,6 +2191,10 @@ export type State = {
     act: () => void,
     side?: "left" | "right",
   ): Promise<void>;
+  /** Whatever is solid and at least 0.6m tall, in world coords: `sightOccluders` and windows */
+  solidGrid: SegGrid;
+  /** Makes `solidGrid`, as the navmesh is: on a map's load or edit */
+  createSolidGrid(): void;
   /** Those who last reached with their right, so with neither hand busy they take turns */
   reachedRight: Set<string>;
   /** Grants `psi`, or makes them an item out of nothing — `false` if they have no room */

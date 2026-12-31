@@ -3,6 +3,7 @@ import { helper } from "../service/helper";
 import { doableSidesOf, isBeside, nearestStand, stopBeside } from "./doable-sides";
 import type { Npc } from "./npc";
 import { isShuffle } from "./npc-walk";
+import { leaveWall } from "./npc-wall-rest";
 import type { State as WorldState } from "./World";
 
 /** Onto the doable `dst`: faded on, unless `fades` walking up beside it first. Stops if another move takes over */
@@ -20,6 +21,7 @@ export async function moveOntoDoable(
 
   const fromFloor = npc.agentId !== null && w.npc.npcToDoable[npc.key] == null;
   const way = wayUpTo(w, npc, dst, meta, fades);
+  if (way.via !== null || !way.refused) leaveWall(npc); // refused where they are, they keep leaning
   const walked = way.via !== null && (await walkUpTo(w, npc, dst, meta, { ...way, via: way.via, fromFloor }, opts));
   if (npc.last.dst !== dst) return;
   if (way.refused) throw w.e.roomFull(npc);

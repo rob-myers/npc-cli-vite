@@ -20,6 +20,8 @@ export function npcAct(w: UseStateRef<WorldState>, npcKey: null | string, action
       return npc.anim.requestCrouch(action.level);
     case "crawl":
       return npc.anim.setCrawlPending(action.on);
+    case "pose":
+      return npc.anim.showClip(action.clip);
     case "hurry": {
       const on = action.on ?? !npc.anim.hurry;
       if (action.tap === true) {

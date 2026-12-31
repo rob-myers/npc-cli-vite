@@ -640,6 +640,7 @@ export default function Decor() {
           if (state.hasInstance(decor)) state.pushInstance(decor, true);
         }
         batches.forEach(state.flush);
+        w.guns?.sync(); // those lying about are picked by these ids
       },
       tintDecor(colorRep, ...decorKeys) {
         const batches = [state.runtime, state.runtimeShapes, state.static, state.staticShapes];
@@ -707,7 +708,8 @@ export default function Decor() {
         );
 
         if (decor.type === "quad") {
-          batch.inst.setMatrixAt(id, quadMatrix(decor, entry, tmpMat4));
+          // a gun lying about is drawn and picked by `Guns`, by this id
+          batch.inst.setMatrixAt(id, isGunKind(decor.meta.item) ? zeroMat4 : quadMatrix(decor, entry, tmpMat4));
         } else {
           tmpMat.setMatrixValue(decor.transform);
           // a flat face-up quad
@@ -725,8 +727,7 @@ export default function Decor() {
             ? (decorSidesOfImg[decor.meta.img as string] ?? "#000")
             : (inventoryConfig.sideOf[decor.meta.item] ?? inventoryConfig.sides));
         tmpColor.set(sides).toArray(batch.sideRgb, id * 3);
-        // a gun lying about is drawn by `Guns`: its quad a ghost, unseen yet picked
-        batch.isPoint[id] = decor.type === "point" ? 1 : isGunKind(decor.meta.item) ? 2 : 0;
+        batch.isPoint[id] = decor.type === "point" ? 1 : 0;
         return true;
       },
     }),
@@ -845,21 +846,15 @@ export default function Decor() {
           w.view.playerLight.applyLightRgba(vec4(attribute<"vec3">("sideRgb", "vec3").mul(facing), 1)),
           fade,
         );
-        sides.opacityNode = w.view.fadeRoomsFx.dropPickWhenHidden(float(1), fade, w.view.objectPick);
-        sides.outputNode = shadeWhenHidden(
-          selectAs(
-            attribute<"float">("isPoint", "float").greaterThan(0.5),
-            vec4(0, 0, 0, 0),
-            w.view.withPickOutput(typeId),
-          ),
-        );
+        const isPoint = attribute<"float">("isPoint", "float");
+        // at nought `alphaTest` discards it: merely clear, it would still hide e.g. a ring behind it
+        const sidesOpacity = selectAs<"float">(isPoint.greaterThan(0.5), float(0), float(1));
+        sides.opacityNode = w.view.fadeRoomsFx.dropPickWhenHidden(sidesOpacity, fade, w.view.objectPick);
+        sides.outputNode = shadeWhenHidden(w.view.withPickOutput(typeId));
         const top = createMaterial("decor-tops");
         top.colorNode = lit(texNode.mul(vec4(attribute<"vec3">("tint", "vec3").mul(0.4), 1)));
         // opaque, else blending scrambles the id — and a transparent icon is hard to pick
         top.outputNode = shadeWhenHidden(w.view.withPickOutput(typeId, 1));
-        // a ghost (`isPoint` 2) is gone but whilst picking
-        const ghost = attribute<"float">("isPoint", "float").greaterThan(1.5);
-        top.opacityNode = selectAs<"float">(w.view.objectPick.notEqual(0).or(ghost.not()), float(1), float(0));
         return [sides, top];
       };
 

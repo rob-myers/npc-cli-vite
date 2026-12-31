@@ -4,14 +4,6 @@ import { itemIconUrl } from "@npc-cli/media/icon";
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { soundMute } from "@npc-cli/util/sound-mute";
 import {
-  ArrowDownIcon,
-  ArrowDownLeftIcon,
-  ArrowDownRightIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ArrowUpIcon,
-  ArrowUpLeftIcon,
-  ArrowUpRightIcon,
   CaretDownIcon,
   CaretLeftIcon,
   CaretRightIcon,
@@ -19,7 +11,6 @@ import {
   CheckIcon,
   CrosshairSimpleIcon,
   GearSixIcon,
-  type Icon,
   LockIcon,
   PlugsIcon,
   PowerIcon,
@@ -65,7 +56,6 @@ export default function WorldHud() {
       pressTimer: 0,
       longPressed: false,
       notice: null,
-      noticeTimer: 0,
 
       selected: null,
       y: null as any,
@@ -249,10 +239,11 @@ export default function WorldHud() {
       removeToast(key) {
         if (state.toasts.delete(key)) state.update();
       },
-      say(notice) {
-        window.clearTimeout(state.noticeTimer);
-        state.noticeTimer = window.setTimeout(() => state.set({ notice: null }), noticeMs);
-        if (state.notice !== notice) state.set({ notice }); // the same again only stays longer
+      say(text, color) {
+        const { notice: was } = state;
+        window.clearTimeout(was?.timer);
+        state.notice = { text, color, timer: window.setTimeout(() => state.set({ notice: null }), noticeMs) };
+        if (was?.text !== text || was.color !== color) state.update(); // the same again only stays longer
       },
       syncCompass() {
         const { compassEl: el } = state;
@@ -299,15 +290,20 @@ export default function WorldHud() {
           const framed = w.view.follow === true && w.view.cameraMode === "embodied";
           const reach = framed ? w.player.lookReach() : null;
           const far = framed ? w.player.look.far : null;
-          const blocked = armed ? w.guns.isDrawnIn(key) === true : gaze && w.player.isGazeYielding();
+          /** A max look is kept, but does nothing in follow.aim, nor followed unless strafing */
+          const suppressed = far !== null && w.player.farInForce() === null;
+          const blocked = suppressed || (armed ? w.guns.isDrawnIn(key) === true : gaze && w.player.isGazeYielding());
           el.classList.toggle("gone", !(armed || gaze || reach !== null));
           el.classList.toggle("blocked", blocked);
-          // raised: "aim" whilst a far look is on, else "drawn". Lowered: the focal distance
-          const word = armed ? (w.player.look.far !== null ? "aim" : "drawn") : `focal${far !== null ? " max" : ""}`;
+          const max = (armed ? w.player.look.far : far) !== null;
+          // raised: "aim.max" whilst a far look is on, else "aim". Lowered: the focal distance
+          const word = armed ? (max ? "aim.max" : "aim") : max ? "focal.max" : "focal";
           if (wordEl && wordEl.textContent !== word) wordEl.textContent = word;
+          /** Blue whilst a far look is on, unless greyed */
+          wordEl?.classList.toggle("text-sky-300", max && !blocked);
           /** Out through a hull window: no range to read, so the last stays, greyed */
-          const out = armed ? w.npcFocus?.endsInNothing(key) === true : far?.out === true;
-          const target = out ? null : armed ? (w.npcFocus?.reachOf(key) ?? null) : reach;
+          const out = armed ? w.npcFocus?.endsInNothing(key) === true : far?.out === true && !suppressed;
+          const target = out ? null : armed ? (w.npcFocus?.reachOf(key) ?? null) : suppressed ? null : reach;
           const now = performance.now();
           const alpha = 1 - Math.exp((-readoutRate * (now - lastMs)) / 1000);
           // never a NaN: eased, it would stick
@@ -318,8 +314,8 @@ export default function WorldHud() {
           lastMs = now;
           setReadout(reachEl, shown);
           reachEl?.classList.toggle("out", out);
-          /** Not the tap's distance but a passing one: steered by gaze mode, or a max look */
-          const steered = framed && !armed && (far !== null || w.player.look.steer !== null);
+          /** Not the tap's distance but a passing one, steered by gaze mode */
+          const steered = framed && !armed && w.player.look.steer !== null;
           reachEl?.classList.toggle("steer", steered && !out);
         });
       },
@@ -333,10 +329,10 @@ export default function WorldHud() {
           shown = strafe || (latched && shown);
           el.classList.toggle("gone", !shown);
           el.classList.toggle("latched", latched && shown);
-          // greyed whilst overridden: sat or lain, or their facing an aim's, e.g. a lock-on
+          // greyed whilst their facing is an aim's, e.g. a lock-on
           const { key } = w.player;
           const aimed = w.guns?.holdsAim(key) === true || w.guns?.isLocked(key) === true;
-          el.classList.toggle("blocked", w.player.get()?.posture !== "stand" || aimed);
+          el.classList.toggle("blocked", aimed);
         });
       },
     }),
@@ -413,7 +409,7 @@ export default function WorldHud() {
     );
     document.addEventListener("pointerup", onTouchEnd, { signal });
     document.addEventListener("pointercancel", onTouchEnd, { signal });
-    // greyed whilst the World misses keys
+    // the bar is greyed whilst the World misses keys, its toasts not
     for (const type of ["focusin", "focusout"]) document.addEventListener(type, state.syncKeyless, { signal });
     for (const type of ["focus", "blur"]) window.addEventListener(type, state.syncKeyless, { signal });
     state.syncKeyless();
@@ -494,11 +490,9 @@ export default function WorldHud() {
   const menus: Record<number, undefined | SlotMenuItem[]> = {};
 
   /** Sets and saves the shot debug's choice */
-  const setShot = (e: React.MouseEvent, shot: Partial<Pick<typeof w.debug, "forceShot" | "shotAuto">>) => {
+  const setShot = (e: React.MouseEvent, shot: Parameters<typeof w.debug.setShot>[0]) => {
     e.stopPropagation();
-    w.debug.set(shot);
-    store.patch(shot);
-    state.update();
+    w.debug.setShot(shot);
     w.view.focus();
   };
   /** Debug hud-toast: how every shot ends (Shift cycles back), beside **auto**, which leaves it to `w.guns.decide`. Its "x" hides it */
@@ -641,11 +635,9 @@ export default function WorldHud() {
     );
   };
 
-  /** A kept hud-toast: its word, then its "x" (or arrow) */
-  /** In follow.aim, the arrow keys' lock, shown in the follow hud-toast */
-  const LockArrow = w.player?.gaze === true && w.player.aimLock !== null ? arrowIconOf(w.player.aimLock.codes) : null;
   /** In follow.aim, whom a held aim locks on to, e.g. a piped jsh `aim`: shown in the follow hud-toast */
   const lockedOn = w.player?.gaze === true && w.guns?.holdsAim(w.player.key) === true;
+  /** A kept hud-toast: its word, then its "x" */
   const keptToast = ({ label, title, end }: Kept) => (
     <motion.div
       key={label}
@@ -676,20 +668,6 @@ export default function WorldHud() {
                 <span data-follow-word={label === "follow" ? "" : undefined}>
                   {label === "follow" ? "followed" : label}
                 </span>
-              </Tip>
-            )}
-            {label === "follow" && LockArrow !== null && (
-              <Tip content="unlock facing: hold f" side="bottom">
-                <button
-                  type="button"
-                  className={toastButtonClass}
-                  onClick={() => {
-                    w.player.unlockAim();
-                    w.view.focus();
-                  }}
-                >
-                  <LockArrow className="size-3 text-sky-300" weight="bold" />
-                </button>
               </Tip>
             )}
             {label === "follow" && lockedOn && (
@@ -733,12 +711,7 @@ export default function WorldHud() {
     <>
       {/* at the World's top, clear of the bar wherever it is dragged */}
       <div
-        className={cn(
-          noticesClass,
-          !w.e?.bootedAt && "opacity-0",
-          state.keyless && "grayscale",
-          "transition-[filter] duration-300",
-        )}
+        className={cn(noticesClass, !w.e?.bootedAt && "opacity-0")}
         onPointerDown={state.passRightPress}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -826,8 +799,13 @@ export default function WorldHud() {
         </div>
         <AnimatePresence>
           {state.notice !== null && (
-            <motion.div key="notice" {...toastMotion} className="order-2 rounded bg-neutral-900/90 px-2 py-0.5">
-              {state.notice}
+            <motion.div
+              key="notice"
+              {...toastMotion}
+              className="order-2 rounded bg-neutral-900/90 px-2 py-0.5"
+              style={{ color: state.notice.color }}
+            >
+              {state.notice.text}
             </motion.div>
           )}
         </AnimatePresence>
@@ -1045,7 +1023,7 @@ function PlayerButtons({ column }: { column: boolean }) {
   const tipSide = tipSideOf(w.hud?.getLayout() ?? "bar");
   const follow = w.view?.follow === true; // the view mounts after us
   const followFlash = useChangeCount(follow);
-  const farLook = w.player?.look.far != null;
+  const farLook = w.player?.farInForce() != null;
   /** A tap toggles follow; held whilst not following, a pan to the player */
   const followPress = useLongPress(
     () => w.view.setFollow(!follow),
@@ -1284,7 +1262,7 @@ function CompassFov() {
     const place = () => {
       const [player, theta] = [w.player?.get(), w.view.controls?.spherical.theta];
       if (player === undefined || theta === undefined) return;
-      const bearing = w.player.look.far?.aim ?? w.player.farBearing(player.lookY);
+      const bearing = w.player.farInForce()?.aim ?? w.player.farBearing(player.lookY);
       // as the rose's own marker: up the screen is the way the camera faces
       const at = `rotate(${((deltaAngle(bearing, theta) * 180) / Math.PI).toFixed(1)})`;
       if (at !== shown) ref.current?.setAttribute("transform", (shown = at));
@@ -1356,45 +1334,23 @@ const itemsClass = tw("pointer-events-none flex min-w-0 overflow-x-auto p-1 [scr
 const columnBarClass = tw("pointer-events-none absolute top-0 z-10 select-none");
 const columnClass = tw("pointer-events-none relative flex flex-col items-center");
 const columnItemsClass = tw("pointer-events-none flex min-h-0 flex-col overflow-y-auto p-0 [scrollbar-width:none]");
-/**
- * The hud-toasts: top centre, clear of the bar. Across the whole width, else a narrow World squeezes them.
- * Hidden until the World arrives, then faded in by the compositor, which a busy boot cannot stall.
- */
+
+/** The bar brightens a moment, grey, as focus leaves the World */
 const keylessFlash: Keyframe[] = [
   { filter: "grayscale(1) brightness(1)" },
   { filter: "grayscale(1) brightness(1.5)" },
   { filter: "grayscale(1) brightness(1)" },
 ];
 
+/**
+ * The hud-toasts: top centre, clear of the bar. Across the whole width, else a narrow World squeezes them.
+ * Hidden until the World arrives, then faded in by the compositor, which a busy boot cannot stall.
+ */
 const noticesClass = tw(
   "pointer-events-none absolute inset-x-0 top-5 z-10 flex select-none flex-col items-center gap-1 whitespace-nowrap text-xs text-amber-200 transition-opacity duration-500",
 );
-/**
- * A kept hud-toast. `gone`, from a frame callback, fades and shrinks its contents and collapses its width, so the others
- * slide along. Inside motion's wrapper, which owns its own opacity and scale, and would take the frame callback's ref
- */
+
 const followTip = "free / followed: f, follow.aim: hold f";
-
-/** An arrow icon for arrow keys `codes`, two held a diagonal */
-function arrowIconOf(codes: string[]): Icon {
-  const has = (code: string) => (codes.includes(code) ? 1 : 0);
-  const up = has("ArrowUp") - has("ArrowDown");
-  const right = has("ArrowRight") - has("ArrowLeft");
-  return arrowIcons[`${up},${right}`] ?? arrowIcons[keyArrows[codes[codes.length - 1]] ?? ""] ?? ArrowUpIcon;
-}
-
-const arrowIcons: Record<string, Icon> = {
-  "1,0": ArrowUpIcon,
-  "-1,0": ArrowDownIcon,
-  "0,1": ArrowRightIcon,
-  "0,-1": ArrowLeftIcon,
-  "1,1": ArrowUpRightIcon,
-  "1,-1": ArrowUpLeftIcon,
-  "-1,1": ArrowDownRightIcon,
-  "-1,-1": ArrowDownLeftIcon,
-};
-/** Opposites cancel: the latest stands alone */
-const keyArrows: Record<string, string> = { ArrowUp: "1,0", ArrowDown: "-1,0", ArrowRight: "0,1", ArrowLeft: "0,-1" };
 
 /** Returns a function which pulses `el` slowly whilst `on`, in step with any other: follow.aim mode */
 function createPulse(el: Element) {
@@ -1420,6 +1376,10 @@ function createPulse(el: Element) {
 const pulseId = "follow-aim-pulse";
 const pulseFrames: Keyframe[] = [{ opacity: 1 }, { opacity: 0.3 }, { opacity: 1 }];
 
+/**
+ * A kept hud-toast. `gone`, from a frame callback, fades and shrinks its contents and collapses its width, so the others
+ * slide along. Inside motion's wrapper, which owns its own opacity and scale, and would take the frame callback's ref
+ */
 const keptClass = tw(
   "grid grid-cols-[1fr] transition-[grid-template-columns,margin] duration-300 [&.blocked]:text-neutral-400 [&.gone]:-mr-0.5 [&.gone]:grid-cols-[0fr] [&.gone>*]:px-0 [&.gone]:duration-600 [&.gone>*]:pointer-events-none [&.gone>*]:duration-600 [&.gone>*]:scale-75 [&.gone>*]:opacity-0 [&.latched>*]:opacity-50",
 );
@@ -2020,10 +1980,9 @@ export type State = {
   y: MotionValue<number>;
   /** Puts an item of the player's at their feet: the slot's "x" */
   drop(name: string): void;
-  /** What the bar says above itself, a moment: something of theirs was refused */
-  notice: null | string;
-  noticeTimer: number;
-  say(notice: string): void;
+  /** What the bar says above itself, a moment, e.g. something of theirs was refused. In a CSS `color`, else amber */
+  notice: null | { text: string; color?: string; timer: number };
+  say(text: string, color?: string): void;
   /** Redraws the compass from `w.view`, as the camera turns */
   syncCompass(): void;
   /** This tab saves the World, in place of another */
@@ -2045,9 +2004,9 @@ export type State = {
   toasts: Map<string, () => null | HudToast>;
   /** The follow's hud-toast: "follow.aim" whilst gaze mode steers them to the pointer, else "followed" */
   watchFollow(el: null | HTMLDivElement): undefined | (() => void);
-  /** The one hud-toast of looking: "drawn" (or "aim") and the red dot's range whilst raised, else "focal" and the cap's reach. Its number eases between them */
+  /** The one hud-toast of looking: "aim" (or "aim.max") and the red dot's range whilst raised, else "focal" and the cap's reach. Its number eases between them */
   watchLook(el: null | HTMLDivElement): undefined | (() => void);
-  /** The strafe hud-toast: half transparent whilst strafe mode is off but latched, a move key still held, else hidden whilst off. Greyed whilst sat, lain or an aim owns their facing */
+  /** The strafe hud-toast: half transparent whilst strafe mode is off but latched, a move key still held, else hidden whilst off. Greyed whilst an aim owns their facing */
   watchStrafe(el: null | HTMLDivElement): undefined | (() => void);
 };
 

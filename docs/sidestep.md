@@ -68,6 +68,11 @@ The report tables what `coming` tested: see sidestep --report.
 
 A slow npc (`anim.pace` under 1, e.g. brain dead) is always bent round, whatever the walker's `bend`: once found `coming`, the walker tries a corner past them (`bendPast`), and asks them to make way only if there is none, or the bend fails. A brain dead body is too slow to step aside in time.
 
+Someone leaning on a wall (`pose … as:lean_wall`) is always bent round too, and is never asked to make way: they are hard pinned.
+- The corner is on the side away from their wall (`leanOut`).
+- A walker held up beside them is already too near for the usual clearance. They bend past by `squeeze` (0.7) of the gap, at most every `askedSecs`.
+- By wasd, `dodgem` turns the player instead.
+
 ![a bend's corner, from above](sidestep/redirect-corner.svg)
 
 - **Who:** every `lookSecs`, before `coming`, an idle npc within `ahead` (3m) of the walker, ahead of them, their corners passing nearer than both radii and `pass` (0.15m), and free. They need not have settled: a bend moves the walker, never them. Never a walker by wasd.

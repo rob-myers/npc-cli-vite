@@ -130,14 +130,15 @@ export class SidestepLookout {
 
   /**
    * Each idle npc within `ahead` of a walker, their way passing nearer than both radii and `pass`, given once a walk.
-   * Each walker's own `tuneOf`, else they bend round no one. Not walkers by wasd. Looked at every `lookSecs`
+   * Only whom `mayBend` allows. Not walkers by wasd. Looked at every `lookSecs`
    */
   *bendable(
     w: JshCli.WorldState,
     now: number,
     isFree: IsFree,
     ignore: Ignore,
-    tuneOf: (walkerKey: string) => null | { ahead: number; pass: number },
+    { ahead, pass }: { ahead: number; pass: number },
+    mayBend: (walkerKey: string, npc: JshCli.Npc) => boolean,
   ): Generator<{ walker: JshCli.Npc; npc: JshCli.Npc }> {
     // with no walker it waits for one, so its looks keep time with the first walk, e.g. in a `lockstep` replay
     if (now < this.nextBend || this.walkers.size === 0) return;
@@ -145,14 +146,13 @@ export class SidestepLookout {
     for (const [key, walker] of this.walkers) {
       const by = w.n[key];
       if (by?.agent == null || by.isMoving() === false || ignore(key) || by.last.dst.meta?.wasd === true) continue;
-      const tune = tuneOf(key);
-      if (tune === null) continue;
-      const { ahead, pass } = tune;
       const [heading, path] = [headingOf(by), pathOf(by)];
       if (heading === null) continue;
       for (const npc of this.candidates(w, walker, key, path, ahead)) {
-        const [dx, dy, pair] = [npc.position.x - by.position.x, npc.position.z - by.position.z, `${npc.key} ${key}`];
+        const [dx, dy] = [npc.position.x - by.position.x, npc.position.z - by.position.z];
         if (npc.isMoving() || Math.hypot(dx, dy) > ahead || heading.x * dx + heading.y * dy <= 0) continue;
+        if (mayBend(key, npc) === false) continue; // after the cheap tests, as few may
+        const pair = `${npc.key} ${key}`;
         if (this.bent.has(pair) || this.asked.get(npc.key)?.walker === key) continue;
         if (bodyOffPath(bodyOf(npc), path) > by.agent.radius + (npc.agent?.radius ?? 0) + pass || isFree(npc) !== null)
           continue;

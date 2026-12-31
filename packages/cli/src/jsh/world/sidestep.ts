@@ -11,7 +11,7 @@ import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
 import { addProtocol, removeProtocol } from "./protocols";
-import { bendVia, bodyOf, cornerPast, crawls, lengthOf } from "./redirect";
+import { bendVia, bodyOf, cornerPast, crawls, leanOut, lengthOf, radiusOf } from "./redirect";
 import { keepKnown, settingError } from "./settings";
 import {
   type SidestepBack,
@@ -259,13 +259,14 @@ function watchWalkers(w: JshCli.WorldState, kept: undefined | Sidestep, choices:
       w.n[key]?.anim.attack.stumble != null || (isOwnMover(s, key) && choicesFor(s, key).chain !== true);
 
     look.forget(w, now);
-    // a bend moves the walker, never the npc, so one just stopped need not settle first
+    // a bend moves the walker, never the npc, so one just stopped need not settle first, nor one leaning be unpinned
     for (const { walker, npc } of look.bendable(
       w,
       now,
-      (npc) => isFree(npc, true),
+      (npc) => (leanOut(npc) !== null ? null : isFree(npc, true)),
       ownMove,
-      (key) => bendOf(s, key),
+      sidestepConfig.bend,
+      (key, npc) => leanOut(npc) !== null || choicesFor(s, key).bend === "corner",
     ))
       bendPast(w, s, look, walker, npc, now);
     for (const { walker, npc, eta, passing, hemmed } of look.coming(w, now, askable, ownMove)) {
@@ -282,9 +283,14 @@ function watchWalkers(w: JshCli.WorldState, kept: undefined | Sidestep, choices:
     }
     const besides = look.besides(w, ownMove);
     const near = new Set<string>();
-    for (const { walker, npc, why, seg } of look.heldUp(w, besides, now, (npc) => askable(npc, true))) {
+    for (const { walker, npc, why, seg } of look.heldUp(w, besides, now, (npc) =>
+      leanOut(npc) !== null ? null : askable(npc, true),
+    )) {
       near.add(npc.key);
-      if (why === null) {
+      if (why === null && leanOut(npc) !== null) {
+        look.noteAsked(npc.key, walker.key, now);
+        if (walker.last.dst.meta?.wasd !== true) bendPast(w, s, look, walker, npc, now, true); // else dodgem's to turn
+      } else if (why === null) {
         look.noteAsked(npc.key, walker.key, now);
         makeWay(w, npc, walker, s, { cause: "held up", skipSettle: true });
       } else {
@@ -821,9 +827,6 @@ function choicesOf(defaults: SidestepDebugState, rule?: SidestepRule): SidestepD
 
 /** How `npcKey` makes way and goes back: their rule on this map over the pane's */
 const choicesFor = (s: Sidestep, npcKey: string) => choicesOf(s.choices, sidestepRules.get().get(npcKey));
-/** The bend's limits, else `null` if by their own choices the walker bends round no one */
-const bendOf = (s: Sidestep, walkerKey: string) =>
-  choicesFor(s, walkerKey).bend === "corner" ? sidestepConfig.bend : null;
 
 /** A rule as `for:` takes it, e.g. `kind:wall reach:2`. Another kind's tuning is prefixed, e.g. `aside.by:1` */
 function ruleText({ kind, back, chain, leave, brush, bend, tune = {}, orElse = {} }: SidestepRule) {
@@ -908,7 +911,7 @@ function turnSideOn(w: JshCli.WorldState, s: Sidestep, npcKey: string, walkerKey
 
 /**
  * `walker` bends round idle `npc` via one corner, rather than `npc` stepping aside, which it is asked not to meanwhile.
- * `true` if it set off to. Refused, sidestep goes on as it would
+ * `true` if it set off to. Refused, sidestep goes on as it would. `close`: already beside them, it may squeeze past
  */
 function bendPast(
   w: JshCli.WorldState,
@@ -917,11 +920,13 @@ function bendPast(
   walker: JshCli.Npc,
   npc: JshCli.Npc,
   now: number,
+  close = false,
 ) {
   if (crawls(walker)) return false; // a crawler never bends round others
-  const { pass, longer } = sidestepConfig.bend;
+  const { pass, longer, squeeze } = sidestepConfig.bend;
+  const beside = squeeze * walker.distanceTo(npc.point) - radiusOf(walker) - radiusOf(npc);
   const corner = cornerPast(walker, pathOf(walker), bodyOf(npc), {
-    pass,
+    pass: close ? Math.min(pass, beside) : pass,
     detour: longer,
   });
   if (typeof corner === "string") return void emit(w, npc.key, walker.key, "bend", false, corner);
@@ -1184,8 +1189,8 @@ const sidestepConfig = {
   returns: { clear: 1.5, idle: 1 },
   /** The most one brushed turns towards side-on, in radians */
   brushAngle: Math.PI / 4,
-  /** A walker bends round idle npcs within `ahead` metres, clearing both bodies by `pass`, adding at most `longer` */
-  bend: { ahead: 3, pass: 0.15, longer: 1 },
+  /** A walker bends round idle npcs within `ahead` metres, clearing both bodies by `pass`, adding at most `longer`. Beside them, by `squeeze` of the gap */
+  bend: { ahead: 3, pass: 0.15, longer: 1, squeeze: 0.7 },
   /** The chance they say something as they make way, and what */
   says: { chance: 0, lines: ["Sorry.", "Excuse me."] },
   /** Seconds after stopping or collapsing before they step aside, so an arrival settles first */

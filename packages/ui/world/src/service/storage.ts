@@ -299,6 +299,8 @@ export type PersistedNpc = {
   phaser?: GunState;
   /** Set whilst they crouched, or crawled */
   crouch?: "half" | "full" | "crawl";
+  /** Set whilst they leaned on a wall: how far back their body was, in metres — see `snapWallRest` */
+  wallRest?: number;
   /** Their skin remap, if any, e.g. `head:medic-1` — see `npc.remapSkin` */
   skinRemap?: string;
   /** Whose skin's clips they play, if not their own, e.g. `scp-035` — see `npc.setClipsOf` */

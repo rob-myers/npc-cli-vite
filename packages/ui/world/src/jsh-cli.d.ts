@@ -147,6 +147,11 @@ declare namespace JshCli {
         stowed: boolean;
       }
     | {
+        /** The gun in their hand was swapped for another they carry, there and then */
+        key: "gun-swapped";
+        npcKey: string;
+      }
+    | {
         /** A shot left `by`'s phaser: at someone as its beam locks on, else along its aim */
         key: "gun-fired";
         by: string;
@@ -234,7 +239,7 @@ declare namespace JshCli {
         dead: boolean;
       }
     | {
-        /** Knocked down alive, they come round: eyes fluttering open, then up — see `tickDowned` */
+        /** Decked, they came round and are part-way up — see `tickWoke` */
         key: "npc-woke";
         npcKey: string;
       }
@@ -501,6 +506,11 @@ declare namespace JshCli {
         /** Goes down on their belly, or rises into a full crouch */
         type: "crawl";
         on: boolean;
+      }
+    | {
+        /** Shows a clip whole, as jsh `pose … as:`, e.g. `lean_wall`, which finds a wall first */
+        type: "pose";
+        clip: AnimationClipKey;
       }
     | {
         /** Runs, or walks */

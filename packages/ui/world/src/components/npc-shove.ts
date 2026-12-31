@@ -245,7 +245,7 @@ export function canBeShoved(npc: Npc) {
   const { anim } = npc;
   return (
     npc.agent !== null &&
-    npc.hardPinned !== true &&
+    (npc.hardPinned !== true || anim.wallRest?.pinned === true) &&
     anim.posture === "stand" &&
     anim.inCrawl === false && // a stumble's clips are stood
     anim.hurt === null &&

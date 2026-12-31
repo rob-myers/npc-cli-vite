@@ -113,7 +113,9 @@ export const npcConfig = {
     walkSquare: 0.7,
     /** Within this of a wall square ahead they walk. Further, up to `armInNear.run`, a straight run slows instead */
     walkNear: 1,
-    /** Strafing, `walkNear` by way, blended. A run's guard reaches 0.57m ahead, 0.32m past the navmesh's edge */
+    /** A strafing run's guard: metres its fists reach ahead, and how high their underside is */
+    strafeGuard: { reach: 0.6, bottom: 0.75 },
+    /** Strafing, `walkNear` by way, blended. `strafeGuard` reaches past the navmesh's edge */
     strafeWalkNear: { run_ahead: 1, run_strafe_right: 0.4, run_backwards: 0, run_strafe_left: 0.4 },
     /** Rays this far either side of a square hit, both clear, make it a post, e.g. a thin wall between doors: they keep running */
     postHalf: 0.6,
@@ -323,6 +325,9 @@ export const fromAnimationClipKey = {
   brain_dead_strafe_right: true,
   brain_dead_walk: true,
   breathe: true,
+  breathe_deep: true,
+  breathe_shift: true,
+  breathe_shift_left: true,
   burning_flail: true,
   check_wrist: true,
   collapse: true,
@@ -378,6 +383,7 @@ export const fromAnimationClipKey = {
   get_up_side_mirror: true,
   idle: true,
   infected_claw: true,
+  lean_wall: true,
   lie: true,
   lie_left: true,
   lie_pacified: true,
@@ -409,6 +415,8 @@ export const fromAnimationClipKey = {
   robot_get_up_back_mirror: true,
   robot_get_up_forward: true,
   robot_get_up_forward_mirror: true,
+  reload_long: true,
+  reload_pistol: true,
   rub_chin: true,
   run: true,
   run_ahead: true,
@@ -536,6 +544,7 @@ export const mirroredClips: Partial<Record<ClipKey, ClipKey>> = {
   attack_grab_turn_mirror: "attack_grab_turn",
   attack_grab_turn_mirror_victim: "attack_grab_turn_victim",
   attack_stumble_right_loop_victim: "attack_stumble_left_loop_victim",
+  breathe_shift_left: "breathe_shift",
   crawl_low_strafe_left: "crawl_low_strafe_right",
   crouch_left: "crouch",
   crouch_strafe_left: "crouch_strafe_right",
@@ -972,8 +981,11 @@ export const deathConfig = {
   byHand: { die_side: { way: "left", fellHipsY: 0.3 }, sit_die_side: { way: "left", fellHipsY: 0.3 } } as Partial<
     Record<ClipKey, { way: "left" | "right" | "forward"; fellHipsY: number }>
   >,
-  /** Decked, they come round over `secs`: eyes fluttering half open (`blinks`), open at `openSecs`, then up */
-  wake: { secs: 2.4, openSecs: 1.6, blinks: 3 },
+  /**
+   * Decked, they come round over `secs`: eyes fluttering half open (`blinks`), open at `openSecs`, then up.
+   * `npc-woke`, their sigh, is `wokeAt` of the way through getting up
+   */
+  wake: { secs: 2.4, openSecs: 1.6, blinks: 3, wokeAt: 0.25 },
   /**
    * Getting up, a head whose path (sampled `headAt`) crosses a chair or table top slides them along their body, nearest first,
    * in `step`s up to `most`. Moved over `from` metres, they scoot there first, lying: `clip` loops, each cycle's first `push`
@@ -1550,6 +1562,9 @@ export const fadeSecs: Record<
   brain_dead_strafe_right: {},
   brain_dead_walk: {},
   breathe: { shuffle: 0.15, shuffle_step: 0.2, crouch_half: halfCrouchFadeSecs },
+  breathe_deep: {},
+  breathe_shift: {},
+  breathe_shift_left: {},
   burning_flail: {},
   check_wrist: {},
   collapse: { collapsed: 0 },
@@ -1605,6 +1620,7 @@ export const fadeSecs: Record<
   get_up_side_mirror: {},
   idle: { shuffle: 0.15, shuffle_step: 0.2 },
   infected_claw: {},
+  lean_wall: { walk: 0.4 },
   lie: { lie_left: 0.5, lie_right: 0.5 },
   lie_left: { lie: 0.5, lie_right: 0.6 },
   lie_pacified: {},
@@ -1636,6 +1652,8 @@ export const fadeSecs: Record<
   robot_get_up_back_mirror: {},
   robot_get_up_forward: {},
   robot_get_up_forward_mirror: {},
+  reload_long: {},
+  reload_pistol: {},
   rub_chin: {},
   run: { shuffle: 0.15, walk: 0.25 },
   run_ahead: { shuffle: 0.15, walk: 0.25 },
@@ -1835,6 +1853,8 @@ export const poseConfig = {
   clearM: 0.1,
   /** Radians a second at most a raised phaser lets its aim turn them */
   aimTurnRad: 5,
+  /** Radians a second at most they turn whilst drawing it in. Slower, so the gun is in before it reaches a wall */
+  drawTurnRad: 2,
   /** Metres a gun in hand reaches past the fist, so a right arm holding one draws in further off */
   gunNear: 0.18,
   /** Metres of navmesh along the arm within which a wall draws it in: its reach less the navmesh's 0.25m short of walls */
@@ -1943,6 +1963,68 @@ export const strafeSpeed = {
 /** Seconds the directional gaits take to follow a change of heading — else a turnabout snaps */
 export const strafeEaseSecs = 0.25;
 
+/** What a stood idle adds to `breathe`, by chance or after a run: see `npc-idle`. Pairs are the least and most */
+export const idleConfig = {
+  /** Seconds these take to go once they do anything else */
+  endSecs: 0.3,
+  /** A glance: seconds between them and held, radians to a side and up or down, and the chance another follows at once */
+  glance: { every: [4, 16], holdSecs: [0.6, 3], yaw: [0.15, 0.7], pitch: [-0.08, 0.1], again: 0.35, rate: 6 },
+  /** Weight onto one hip, as `breathe_shift` has it at `at` seconds: between them and held, and to ease */
+  shift: { every: [8, 30], holdSecs: [6, 20], easeSecs: 1.5, at: 3 },
+  /** Breathing as if winded, by chance: between them, and growing so */
+  deepen: { every: [20, 60], holdSecs: [4, 6] },
+  /** Out of breath, `breathe_deep`: seconds of running to be fully so, to recover, and how much faster they then breathe */
+  winded: { runSecs: 6, restSecs: 12, faster: 0.4 },
+} as const;
+
+/**
+ * `lean_wall`: metres they look for a wall, and stand from it. They pass it over unless it is flat to `flatM` behind them.
+ * Its clip reaches `reach` back, and their body slides `slideMax` at most to meet the wall, over `slideSecs`
+ */
+export const wallRestConfig = {
+  within: 1.5,
+  stand: 0.25,
+  flatM: 0.03,
+  reach: 0.235,
+  slideMax: 0.15,
+  slideSecs: 0.4,
+} as const;
+
+/**
+ * A reload's clips by the hands its gun takes, and metres of room ahead each needs: nearer a wall, the muzzle stays up.
+ * Then the left hand goes by `hand`: off the gun from `away` to `back`, and `at` these places in the right forearm's frame.
+ * Times are shares of the reload
+ */
+export const reloadConfig = {
+  clips: { 1: "reload_pistol", 2: "reload_long" },
+  room: { 1: 0.55, 2: 0.75 },
+  hand: {
+    1: {
+      ...{ away: 0.1, back: 0.36 },
+      at: [
+        [0.1, [0, -0.3, 0.1]],
+        [0.3, [0, -0.3, 0.2]],
+        [0.56, [0, -0.3, 0.2]],
+        [0.63, [0, -0.3, 0.12]],
+        [0.74, [-0.02, -0.36, -0.16]],
+        [0.83, [-0.02, -0.27, -0.16]],
+      ],
+    },
+    2: {
+      ...{ away: 0.23, back: 0.42 },
+      at: [
+        [0.14, [-0.02, -0.34, 0.1]],
+        [0.23, [-0.03, -0.34, 0.22]],
+        [0.575, [-0.02, -0.34, 0.22]],
+        [0.635, [-0.02, -0.34, 0.1]],
+        [0.75, [-0.03, -0.55, -0.04]],
+        [0.81, [-0.03, -0.45, -0.04]],
+        [0.88, [-0.03, -0.55, -0.04]],
+      ],
+    },
+  },
+} as const;
+
 /** A stoop under a lintel, added over any gait (`duck`, additive): seconds it takes to ease in or out */
 export const duckConfig = { fadeSecs: 0.25 };
 
@@ -1965,6 +2047,15 @@ export const uprightConfig = {
   moving: 0.35,
   /** Metres of floor ahead, times their height, under which a leaning skin draws up: its hunch would reach a wall or shut door */
   wallRoom: 0.45,
+};
+
+/** A walk drawn in by a wall square ahead (`tickWall`), else it puts their head and hands through */
+export const wallLeanConfig = {
+  /** Metres of navmesh ahead under which they draw in */
+  room: 0.5,
+  fadeSecs: 0.3,
+  /** Radians turned back from the rest pose, to reach 0.245m: the wall is 0.25m past the navmesh */
+  back: { torso: (3 * Math.PI) / 180, arms: (7 * Math.PI) / 180 },
 };
 
 /** One collapsed scoots back-first (`collapsed_drag`): metres a cycle covers, and metres per second */

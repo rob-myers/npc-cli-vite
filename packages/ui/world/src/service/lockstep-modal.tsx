@@ -3,6 +3,7 @@ import { cn, tw } from "@npc-cli/util";
 import { CopyIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import type { DebugModalProps } from "./debug";
+import { argsOf, moveLineOf, scriptOf } from "./lockstep-script";
 import {
   isLockstepInput,
   type LockstepEntry,
@@ -42,10 +43,13 @@ export function LockstepModal({ open, onOpenChange, container }: DebugModalProps
     return () => void (live = false);
   }, [chosen]);
 
+  const copy = (text: string, what = text) =>
+    void navigator.clipboard.writeText(text).then(
+      () => setNote(`copied: ${what}`),
+      (e) => setNote(`${e}`),
+    );
   const copyPlay = () => {
-    if (chosen === null) return;
-    const line = chosen.name === latestName ? "lockstep play" : `lockstep play ${chosen.name}`;
-    void navigator.clipboard.writeText(line).then(() => setNote(`copied: ${line}`));
+    if (chosen !== null) copy(chosen.name === latestName ? "lockstep play" : `lockstep play ${chosen.name}`);
   };
   const remove = () => {
     if (chosen === null) return;
@@ -115,6 +119,7 @@ export function LockstepModal({ open, onOpenChange, container }: DebugModalProps
                 <Contents
                   rec={rec}
                   entry={chosen}
+                  onCopyScript={(script) => copy(script, `${chosen.name} as jsh`)}
                   actions={
                     <div className="flex gap-2">
                       <button type="button" className={buttonClass} onClick={copyPlay}>
@@ -137,20 +142,21 @@ export function LockstepModal({ open, onOpenChange, container }: DebugModalProps
   );
 }
 
-/** A recording's header, npcs, stage and timeline */
-function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: LockstepEntry; actions: React.ReactNode }) {
+/** A recording's header, npcs, stage, timeline and script */
+function Contents({ rec, entry, actions, onCopyScript }: ContentsProps) {
   const secs = (step: number) => (step / rec.hz).toFixed(2);
   const timeline = [
     ...rec.moves.map(({ step, opts }) => ({
       step,
       who: opts.npcKey,
-      what: `move to ${pointOf(opts.to)}${isLockstepInput(opts) ? "" : ` (${opts.src})`}`,
+      what: `${moveLineOf(opts)}${isLockstepInput(opts) ? "" : ` # by ${opts.src}`}`,
     })),
     ...rec.acts.map(({ step, npcKey, action }) => ({ step, who: npcKey ?? "no one", what: actOf(action) })),
   ].sort((a, b) => a.step - b.step);
   const seated = rec.stage?.npcs?.npcs.filter((npc) => npc.decorKey !== undefined) ?? [];
   const carriers = Object.entries(rec.stage?.carried ?? {}).filter(([, had]) => had.items.length > 0);
   const { stalls } = rec;
+  const script = scriptOf(rec);
   const asked = rec.moves.filter(({ opts }) => isLockstepInput(opts)).length;
   return (
     <div className="flex flex-col gap-3">
@@ -206,11 +212,12 @@ function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: Lock
         </table>
       </section>
       <section>
-        <div className={groupClass}>timeline</div>
+        <div className={groupClass}>timeline: step, time</div>
         <table className="w-full font-mono">
           <tbody>
             {timeline.map(({ step, who, what }, i) => (
               <tr key={`${i} ${step}`}>
+                <td className="pr-3 text-right text-slate-500">{step}</td>
                 <td className="pr-3 text-right text-slate-500">{secs(step)}s</td>
                 <td className="pr-3">{who}</td>
                 <td className="text-slate-400">{what}</td>
@@ -220,25 +227,32 @@ function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: Lock
         </table>
         {timeline.length === 0 && <p className="text-slate-500">nothing asked</p>}
       </section>
+      <section>
+        <div className="flex items-center justify-between">
+          <div className={groupClass}>as jsh, roughly</div>
+          <button type="button" className={buttonClass} onClick={() => onCopyScript(script)}>
+            <CopyIcon className="size-3.5" /> copy
+          </button>
+        </div>
+        <pre className="mt-1 overflow-x-auto rounded border border-slate-700 bg-slate-950 p-2 font-mono select-text">
+          {script}
+        </pre>
+      </section>
     </div>
   );
 }
 
-/** A move's target, briefly */
-function pointOf(to: unknown) {
-  if (typeof to === "string") return to;
-  const { x, y, z } = (to ?? {}) as { x?: number; y?: number; z?: number };
-  const along = z ?? y;
-  return typeof x === "number" && typeof along === "number" ? `(${x.toFixed(2)}, ${along.toFixed(2)})` : "?";
-}
+type ContentsProps = {
+  rec: LockstepRecording;
+  entry: LockstepEntry;
+  actions: React.ReactNode;
+  onCopyScript(script: string): void;
+};
 
 /** A player action, briefly */
 function actOf(action: JshCli.NpcAction) {
   const { type, ...rest } = action;
-  const detail = Object.entries(rest)
-    .map(([k, v]) => `${k}:${typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : JSON.stringify(v)}`)
-    .join(" ");
-  return detail ? `${type} ${detail}` : type;
+  return `${type} ${argsOf(rest)}`.trimEnd();
 }
 
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
