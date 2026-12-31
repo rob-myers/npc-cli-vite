@@ -295,9 +295,12 @@ export default function WorldHud() {
           const blocked = suppressed || (armed ? w.guns.isDrawnIn(key) === true : gaze && w.player.isGazeYielding());
           el.classList.toggle("gone", !(armed || gaze || reach !== null));
           el.classList.toggle("blocked", blocked);
-          // raised: "aim" whilst a far look is on, else "drawn". Lowered: the focal distance
-          const word = armed ? (w.player.look.far !== null ? "aim" : "drawn") : `focal${far !== null ? " max" : ""}`;
+          const max = (armed ? w.player.look.far : far) !== null;
+          // raised: "aim.max" whilst a far look is on, else "aim". Lowered: the focal distance
+          const word = armed ? (max ? "aim.max" : "aim") : max ? "focal.max" : "focal";
           if (wordEl && wordEl.textContent !== word) wordEl.textContent = word;
+          /** Blue whilst a far look is on, unless greyed */
+          wordEl?.classList.toggle("text-sky-300", max && !blocked);
           /** Out through a hull window: no range to read, so the last stays, greyed */
           const out = armed ? w.npcFocus?.endsInNothing(key) === true : far?.out === true && !suppressed;
           const target = out ? null : armed ? (w.npcFocus?.reachOf(key) ?? null) : suppressed ? null : reach;
@@ -311,8 +314,8 @@ export default function WorldHud() {
           lastMs = now;
           setReadout(reachEl, shown);
           reachEl?.classList.toggle("out", out);
-          /** Not the tap's distance but a passing one: steered by gaze mode, or a max look */
-          const steered = framed && !armed && (far !== null || w.player.look.steer !== null);
+          /** Not the tap's distance but a passing one, steered by gaze mode */
+          const steered = framed && !armed && w.player.look.steer !== null;
           reachEl?.classList.toggle("steer", steered && !out);
         });
       },
@@ -2001,7 +2004,7 @@ export type State = {
   toasts: Map<string, () => null | HudToast>;
   /** The follow's hud-toast: "follow.aim" whilst gaze mode steers them to the pointer, else "followed" */
   watchFollow(el: null | HTMLDivElement): undefined | (() => void);
-  /** The one hud-toast of looking: "drawn" (or "aim") and the red dot's range whilst raised, else "focal" and the cap's reach. Its number eases between them */
+  /** The one hud-toast of looking: "aim" (or "aim.max") and the red dot's range whilst raised, else "focal" and the cap's reach. Its number eases between them */
   watchLook(el: null | HTMLDivElement): undefined | (() => void);
   /** The strafe hud-toast: half transparent whilst strafe mode is off but latched, a move key still held, else hidden whilst off. Greyed whilst sat, lain or an aim owns their facing */
   watchStrafe(el: null | HTMLDivElement): undefined | (() => void);
