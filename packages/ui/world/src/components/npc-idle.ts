@@ -4,12 +4,14 @@ import { addedClip } from "../service/clips";
 import type { NpcAnimation } from "./npc-animation";
 import { ease, hold, smooth } from "./npc-lean";
 
-/** What a stood idle adds to `breathe`: glances, weight onto one hip, and deep breaths after a run. See `idleConfig` */
+/** What a stood idle adds to `breathe`: glances, weight onto one hip, and deep breaths, by chance or after a run. See `idleConfig` */
 export const newIdle = () => ({
   /** `secs` till the next change. The head's `yaw` and `pitch` go to `toYaw` and `toPitch`, at `speed` and `pitchSpeed` */
   glance: { on: false, away: false, secs: 2, yaw: 0, pitch: 0, toYaw: 0, toPitch: 0, speed: 0, pitchSpeed: 0 },
   /** The hip their weight is on, `1` their right, eased in by `weight` */
   shift: { side: 1, on: false, secs: 5, weight: 0 },
+  /** Growing winded by chance, `secs` till the next change */
+  deepen: { on: false, secs: 15 },
   /** How out of breath they are, and how far it shows, `0` to `1` */
   winded: 0,
   deep: 0,
@@ -24,8 +26,9 @@ export function resetIdle(anim: NpcAnimation) {
 
 /** Before the mixer runs. Its chances are drawn whether or not they are seen, so lockstep's agree */
 export function tickIdle(anim: NpcAnimation, delta: number) {
-  const { shift } = (anim.idle ??= newIdle()); // none from before a hot reload
+  if (anim.idle?.deepen === undefined) resetIdle(anim); // from before a hot reload
   const { idle, npc } = anim;
+  const { shift, deepen } = idle;
   const { breathe } = npc.w.npc.clips;
   /** Stood at rest in the shared idle, not a skin's own */
   const calm =
@@ -43,7 +46,9 @@ export function tickIdle(anim: NpcAnimation, delta: number) {
   tickGlance(anim, delta, calm); // seen or not: sight is taken from the head
 
   const { winded, endSecs } = idleConfig;
-  idle.winded = ease(idle.winded, anim.running ? 1 : 0, delta / (anim.running ? winded.runSecs : winded.restSecs));
+  if (calm) tickChance(anim, deepen, idleConfig.deepen, delta);
+  const tiring = anim.running || (calm && deepen.on);
+  idle.winded = ease(idle.winded, tiring ? 1 : 0, delta / (tiring ? winded.runSecs : winded.restSecs));
   const deepTo = calm ? smooth(idle.winded) : 0;
   if (deepTo !== 0 || idle.deep !== 0) {
     idle.deep = ease(idle.deep, deepTo, delta / endSecs);
@@ -56,11 +61,8 @@ export function tickIdle(anim: NpcAnimation, delta: number) {
     }
   }
 
-  if (calm && (shift.secs -= delta) <= 0) {
-    shift.on = !shift.on;
-    shift.secs = between(anim, idleConfig.shift[shift.on ? "holdSecs" : "every"]);
-    if (shift.on && shift.weight === 0) shift.side = anim.w.gameTime.random() < 0.5 ? 1 : -1;
-  }
+  if (calm && tickChance(anim, shift, idleConfig.shift, delta) && shift.weight === 0)
+    shift.side = anim.w.gameTime.random() < 0.5 ? 1 : -1;
   const shiftTo = calm && shift.on ? 1 : 0;
   if (shiftTo === 0 && shift.weight === 0) return;
   shift.weight = ease(shift.weight, shiftTo, delta / (calm ? idleConfig.shift.easeSecs : endSecs));
@@ -111,8 +113,23 @@ export function turnHeadGlance({ idle: { glance } }: NpcAnimation, q: THREE.Quat
 
 /** `clip` as added over `breathe` */
 function overBreathe({ npc: { w } }: NpcAnimation, clip: THREE.AnimationClip) {
-  const { breathe, breathe_shift_left } = w.npc.clips;
-  return w.npc.gltf === null ? clip : addedClip(clip, breathe, w.npc.gltf.scene, clip === breathe_shift_left);
+  const { breathe, breathe_deep, breathe_shift_left } = w.npc.clips;
+  if (w.npc.gltf === null) return clip;
+  const as = clip === breathe_deep ? "upper" : clip === breathe_shift_left ? "mirrored" : undefined;
+  return addedClip(clip, breathe, w.npc.gltf.scene, as);
+}
+
+/** Turns `chance` on or off once its time is up. Returns whether it just came on */
+function tickChance(
+  anim: NpcAnimation,
+  chance: { on: boolean; secs: number },
+  { every, holdSecs }: Record<"every" | "holdSecs", readonly [number, number]>,
+  delta: number,
+) {
+  if ((chance.secs -= delta) > 0) return false;
+  chance.on = !chance.on;
+  chance.secs = between(anim, chance.on ? holdSecs : every);
+  return chance.on;
 }
 
 /** By chance between `least` and `most`, seeded in lockstep */

@@ -1971,6 +1971,8 @@ export const idleConfig = {
   glance: { every: [4, 16], holdSecs: [0.6, 3], yaw: [0.15, 0.7], pitch: [-0.08, 0.1], again: 0.35, rate: 6 },
   /** Weight onto one hip, as `breathe_shift` has it at `at` seconds: between them and held, and to ease */
   shift: { every: [8, 30], holdSecs: [6, 20], easeSecs: 1.5, at: 3 },
+  /** Breathing as if winded, by chance: between them, and growing so */
+  deepen: { every: [20, 60], holdSecs: [4, 6] },
   /** Out of breath, `breathe_deep`: seconds of running to be fully so, to recover, and how much faster they then breathe */
   winded: { runSecs: 6, restSecs: 12, faster: 0.4 },
 } as const;

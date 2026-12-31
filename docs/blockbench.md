@@ -114,8 +114,8 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 
 ## Idles, the wall lean and reloads
 
-- `breathe`: 3.5s, the shared idle. Only the chest and shoulders move, about 0.1px at the head. The legs are still, so the feet stay planted.
-- `breathe_deep`: 2.5s, the older, stronger breath. Laid over `breathe` whilst out of breath after a run. The stood fidgets are made from it (`gen-clip-keys`).
+- `breathe`: 3.5s, the shared idle. It leans 4° forward at the hips, the head level, so one stopping from a walk straightens less. `breathe_shift` leans alike. Only the chest and shoulders move, about 0.1px at the head. The legs are still, so the feet stay planted.
+- `breathe_deep`: 2.5s, the older, stronger breath. Laid over `breathe` by chance, and whilst out of breath after a run. Only its upper body, so the feet stay planted, and only how it differs from its own fullest moment, so the lean is kept. The stood fidgets are made from it (`gen-clip-keys`).
 - `breathe_shift`: 6s, weight on the right hip, most at 3s, where no breath is keyed. The idle holds that frame. `breathe_shift_left` is mirrored at load.
 - What an idle adds, by chance or after a run, is in `npc-idle.ts`, tuned by `idleConfig`. `addedClip` makes each clip additive against `breathe`'s first frame, and a bone `breathe` leaves be against the rig at rest. `breathe_shift_left` is taken against `breathe` mirrored: its feet stand off centre, so they would slide 6cm otherwise. The clips themselves stay plain poses, to choose by hand.
   - A glance is code alone, with no clip: the head turns to a random side, for a random time. Nothing else may have the head or an arm.

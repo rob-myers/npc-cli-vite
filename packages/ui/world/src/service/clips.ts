@@ -107,12 +107,17 @@ export function uprightClip(
 
 /**
  * Additive: how `clip` differs from `calm`'s first frame, for laying over `calm`. A bone `calm` leaves be is as `rig` rests.
- * A `mirrored` clip differs from `calm` mirrored, so a planted foot stays planted
+ * `mirrored`, it is from `calm` mirrored, so a planted foot stays planted. `upper`, it is a breath: from its own middle, in full, without the root and legs
  */
-export function addedClip(clip: THREE.AnimationClip, calm: THREE.AnimationClip, rig: THREE.Object3D, mirrored = false) {
+export function addedClip(
+  clip: THREE.AnimationClip,
+  calm: THREE.AnimationClip,
+  rig: THREE.Object3D,
+  as?: "mirrored" | "upper",
+) {
   let added = addedClips.get(clip);
   if (added === undefined) {
-    const base = mirrored ? mirrorClip(calm, calm.name, rig) : calm;
+    const base = as === "mirrored" ? mirrorClip(calm, calm.name, rig) : as === "upper" ? clip : calm;
     // without these, their positions would be added whole
     const rests = clip.tracks.flatMap(({ name }) => {
       const [bone, prop] = name.split(".");
@@ -121,7 +126,8 @@ export function addedClip(clip: THREE.AnimationClip, calm: THREE.AnimationClip, 
       return [new THREE.VectorKeyframeTrack(name, [0], rest.toArray())];
     });
     const from = new THREE.AnimationClip(base.name, base.duration, [...base.tracks, ...rests]);
-    added = THREE.AnimationUtils.makeClipAdditive(clip.clone(), 0, from);
+    added = THREE.AnimationUtils.makeClipAdditive(clip.clone(), as === "upper" ? (clip.duration / 2) * 30 : 0, from);
+    if (as === "upper") added.tracks = added.tracks.filter((t) => !/^skeleton-root|thigh|shin|foot/.test(t.name));
     added.name = `${clip.name}_added`;
     addedClips.set(clip, added);
   }
