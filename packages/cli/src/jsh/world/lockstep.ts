@@ -160,6 +160,7 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
       infiniteAmmo: w.debug.hudDebugShown.includes("ammo"),
       ...{ npcKeys: start.map((s) => s.npcKey), moves: [], acts: [], samples: [], stalls: null, steps: [] },
     };
+    const cast = castOf(rec);
     w.gameTime.resetStalls();
     recorded = rec;
     /** Whilst paused, recorded moves set off on unpausing, as a replay asks them: a redraw would start them early */
@@ -172,19 +173,19 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
     const input = gateInput(
       w,
       (opts) => {
-        if (rec.npcKeys.includes(opts.npcKey) === false) return true;
+        if (cast.has(opts.npcKey) === false) return true;
         const move = { step: rec.steps.length, opts: copyOf(opts) };
         rec.moves.push(w.disabled === true ? { ...move, late: true } : move);
         return w.disabled === true ? (unpaused ??= Promise.withResolvers<void>()).promise : true;
       },
       (opts) => {
-        if (rec.npcKeys.includes(opts.npcKey)) rec.moves.push({ step: rec.steps.length, opts: copyOf(opts) });
+        if (cast.has(opts.npcKey)) rec.moves.push({ step: rec.steps.length, opts: copyOf(opts) });
       },
     );
     let lastSample = "";
     // input acts on a recorded npc, or on the World by no one: none a tick or a behaviour asks (`auto`)
     w.e.actHook = (npcKey, action) => {
-      if (isInput(w, action) && (npcKey === null || rec.npcKeys.includes(npcKey)))
+      if (isInput(w, action) && (npcKey === null || cast.has(npcKey)))
         rec.acts.push({ step: rec.steps.length, npcKey, action: structuredClone(action) });
       return true;
     };
@@ -216,6 +217,10 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
   const named = as === null ? "" : `, to save as ${as.name}`;
   return `lockstep recording ${recorded?.npcKeys.length ?? 0} npcs${named}, until lockstep stop or play`;
 }
+
+/** Whose moves and actions are recorded: those compared, and the rest of its stage, e.g. seated */
+const castOf = ({ npcKeys, stage }: Recording) =>
+  new Set([...npcKeys, ...(stage?.npcs?.npcs ?? []).map(({ key }) => key)]);
 
 /** What is mid-way, so a recording begun whilst paused would not replay the same */
 function unsettled(w: JshCli.WorldState) {
@@ -329,6 +334,7 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
   };
   const { playerKey } = rec;
   const playerIndex = playerKey === null ? -1 : rec.npcKeys.indexOf(playerKey);
+  const cast = castOf(rec);
   const finished = Promise.withResolvers<void>();
   const offerTakeover = () =>
     w.hud?.addToast(takeoverKey, () => ({
@@ -345,7 +351,7 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
   };
   const input = gateInput(w, (opts) => {
     if (opts.npcKey === playerKey && s.takenOver !== null) return true;
-    if (rec.npcKeys.includes(opts.npcKey) === false) {
+    if (cast.has(opts.npcKey) === false) {
       s.others++;
       return true;
     }
@@ -356,7 +362,7 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
   w.e.actHook = (npcKey, action) => {
     if (isInput(w, action) === false) return true;
     if (npcKey === playerKey && s.takenOver !== null) return true;
-    if (npcKey !== null && rec.npcKeys.includes(npcKey) === false) {
+    if (npcKey !== null && cast.has(npcKey) === false) {
       s.others++;
       return true;
     }
@@ -647,6 +653,7 @@ function byStep<T extends { step: number }>(xs: T[]) {
 /** A copy whose `to` keeps its class, e.g. a `Vector3`, as a later change to it must not change the recording */
 function copyOf(opts: JshCli.MoveOpts): JshCli.MoveOpts {
   const { to } = opts;
+  if (Array.isArray(to)) return { ...opts, to: structuredClone(to) };
   return { ...opts, to: typeof to === "object" ? Object.assign(Object.create(Object.getPrototypeOf(to)), to) : to };
 }
 

@@ -132,9 +132,10 @@ One format everywhere: a gzipped buffer holding a u32 header length, the JSON he
 ## Not covered yet
 
 - **An action asked in a pause mid-walk**, e.g. lowering the gun: its redraw is an extra tick of their body, so a replay's facing may differ from there. One asked whilst all are still, e.g. as a paused recording starts, replays exactly, bar a look with a gun raised, whose turn may differ slightly.
-- **`Math.random()` elsewhere**, e.g. a death's fall, and anything not yet drawing from `w.gameTime.random()`.
+- **A trimmed start.** The idle steps cut from the front put idle clips and random draws out of step, so a replay differs slightly, e.g. in an aim. A first move or action within `leadSecs` trims nothing, and replays exactly.
+- **`Math.random()` elsewhere**, i.e. anything not yet drawing from `w.gameTime.random()`. A death's fall does.
 - **Behaviours other than sidestep and separate**, e.g. `act patrol`, until their moves are marked `auto`.
-- **Seated npcs** are staged seated, but not respawned or compared.
+- **Seated npcs** are staged seated, and their moves and actions recorded, but they are not respawned or compared.
 - **jsh aiming**: `aim`, and `shoot … at:`'s aim, track by sight in jsh and are not actions. Only the shots are.
 - **A play button in the modal**, e.g. through a World event jsh listens for.
 

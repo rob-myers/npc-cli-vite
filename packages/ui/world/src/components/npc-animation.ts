@@ -1295,7 +1295,8 @@ export class NpcAnimation {
       : key !== null && down && pacified === false
         ? (hitConfig.next[key] ?? held)
         : held;
-    const rate = key !== null && dieClips.has(key) ? THREE.MathUtils.randFloat(...deathConfig.dieRate) : 1;
+    const rate =
+      key !== null && dieClips.has(key) ? THREE.MathUtils.lerp(...deathConfig.dieRate, this.w.gameTime.random()) : 1;
     if (key !== null && this.crawl.transition !== null) this.endCrawlTransition(); // hurt going down or up, it ends at once
     this.hurt = key === null ? null : { key, secs: 0, next, rate };
     if (key !== null) {
