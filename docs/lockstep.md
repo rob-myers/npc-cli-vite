@@ -38,7 +38,7 @@ kate
 
 One too small to show at first says when it does: `differs at step 194 (3.03s), by over 0.0001 at step 257 (4.02s): rob`.
 
-- **The WorldMenu's "lockstep" modal** (debug, modals) lists every recording, shows one's npcs, stage and timeline, copies its play line, and removes it.
+- **The WorldMenu's "lockstep" modal** (debug, modals) lists every recording, shows one's npcs, stage and timeline, copies its play line, and removes it. It also shows the recording as jsh lines, `wSleep`s between (`service/lockstep-script.ts`). Run, they play roughly alike: the stage's items, ammo and doors are not set.
 - **Its hud-toast** stays over the bar from its first run until closed: `lockstep`, green whilst on, with a power button (`lockstep on` or `off`) and close (`lockstep off`, then gone). Record and replay from jsh.
 - **Ctrl-C** ends `lockstep record` or `lockstep replay` at once, even whilst the World is paused. A replay's npcs still moving stop.
 - **A replay plays to the end** of its recording, even once it differs, and says where it first did.

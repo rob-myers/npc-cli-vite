@@ -965,7 +965,9 @@ export function lock(
  * look at:kate rob with:head
  * look at:kate rob,sue with:head
  * look at:pointer kate
+ * look rob
  * ```
+ * Without `at:` or a pipe, any look they hold ends, a `watch` or a pose's too. Stood, they keep their facing.
  * `at:pointer` is where the pointer meets the floor now.
  * `with:head` turns their head alone, once, their body left as it is. To keep it on an npc, `watch … via:head`.
  */
@@ -978,6 +980,7 @@ export async function look(
     "--force": "force",
   }),
 ) {
+  if (opts.at === undefined && ct.api.isTtyAt(0)) return resetLook(ct, opts);
   if (opts.with === "head") return lookWithHead(ct, opts);
   opts.npcKey ??= getFirstUnknownNaked(opts) as string;
   if (opts.at === "pointer") {
@@ -1022,6 +1025,21 @@ type LookCmdOpts = {
   rate?: number;
   with?: string;
 };
+
+/** `look` alone: each npc's looks end, held or tracked, and their head faces ahead */
+function resetLook({ api, args, w }: JshCli.RunArg, opts: LookCmdOpts) {
+  for (const npcKey of namedNpcs({ api, args, w }, opts)) {
+    heads.get(npcKey)?.();
+    for (const via of ["body", "head"]) watching.get(`${npcKey}:${via}`)?.();
+    w.e.act(npcKey, { type: "look", at: null, hold: "over" });
+    if (w.player.is(npcKey) && w.player.gaze) w.player.toggleGaze();
+    else w.e.act(npcKey, { type: "look", at: null, hold: "on" });
+    const { anim } = w.n[npcKey];
+    anim.turnHeadTo(null);
+    anim.lieLook.on = false; // lain, else held
+    w.r3f?.invalidate();
+  }
+}
 
 /** `look … with:head`: each npc's head alone, turned once to an npc or point */
 async function lookWithHead({ api, args, w }: JshCli.RunArg, opts: LookCmdOpts) {

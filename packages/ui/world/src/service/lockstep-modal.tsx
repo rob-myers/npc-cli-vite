@@ -3,7 +3,7 @@ import { cn, tw } from "@npc-cli/util";
 import { CopyIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import type { DebugModalProps } from "./debug";
-import { helper } from "./helper";
+import { argsOf, moveLineOf, scriptOf } from "./lockstep-script";
 import {
   isLockstepInput,
   type LockstepEntry,
@@ -43,10 +43,13 @@ export function LockstepModal({ open, onOpenChange, container }: DebugModalProps
     return () => void (live = false);
   }, [chosen]);
 
+  const copy = (text: string, what = text) =>
+    void navigator.clipboard.writeText(text).then(
+      () => setNote(`copied: ${what}`),
+      (e) => setNote(`${e}`),
+    );
   const copyPlay = () => {
-    if (chosen === null) return;
-    const line = chosen.name === latestName ? "lockstep play" : `lockstep play ${chosen.name}`;
-    void navigator.clipboard.writeText(line).then(() => setNote(`copied: ${line}`));
+    if (chosen !== null) copy(chosen.name === latestName ? "lockstep play" : `lockstep play ${chosen.name}`);
   };
   const remove = () => {
     if (chosen === null) return;
@@ -116,6 +119,7 @@ export function LockstepModal({ open, onOpenChange, container }: DebugModalProps
                 <Contents
                   rec={rec}
                   entry={chosen}
+                  onCopyScript={(script) => copy(script, `${chosen.name} as jsh`)}
                   actions={
                     <div className="flex gap-2">
                       <button type="button" className={buttonClass} onClick={copyPlay}>
@@ -138,8 +142,8 @@ export function LockstepModal({ open, onOpenChange, container }: DebugModalProps
   );
 }
 
-/** A recording's header, npcs, stage and timeline */
-function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: LockstepEntry; actions: React.ReactNode }) {
+/** A recording's header, npcs, stage, timeline and script */
+function Contents({ rec, entry, actions, onCopyScript }: ContentsProps) {
   const secs = (step: number) => (step / rec.hz).toFixed(2);
   const timeline = [
     ...rec.moves.map(({ step, opts }) => ({
@@ -152,6 +156,7 @@ function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: Lock
   const seated = rec.stage?.npcs?.npcs.filter((npc) => npc.decorKey !== undefined) ?? [];
   const carriers = Object.entries(rec.stage?.carried ?? {}).filter(([, had]) => had.items.length > 0);
   const { stalls } = rec;
+  const script = scriptOf(rec);
   const asked = rec.moves.filter(({ opts }) => isLockstepInput(opts)).length;
   return (
     <div className="flex flex-col gap-3">
@@ -222,32 +227,33 @@ function Contents({ rec, entry, actions }: { rec: LockstepRecording; entry: Lock
         </table>
         {timeline.length === 0 && <p className="text-slate-500">nothing asked</p>}
       </section>
+      <section>
+        <div className="flex items-center justify-between">
+          <div className={groupClass}>as jsh, roughly</div>
+          <button type="button" className={buttonClass} onClick={() => onCopyScript(script)}>
+            <CopyIcon className="size-3.5" /> copy
+          </button>
+        </div>
+        <pre className="mt-1 overflow-x-auto rounded border border-slate-700 bg-slate-950 p-2 font-mono select-text">
+          {script}
+        </pre>
+      </section>
     </div>
   );
 }
 
-/** A move as the jsh line which asks it, e.g. `move rob to:[15.7,5] fast:true` */
-const moveLineOf = ({ npcKey, to, src: _src, auto: _auto, arrive: _arrive, ...flags }: JshCli.MoveOpts) =>
-  `move ${npcKey} to:${pointOf(to)} ${argsOf(flags)}`.trimEnd();
-
-/** A move's target as a jsh argument: its meta too if it is something to do, e.g. a seat */
-function pointOf(to: JshCli.MoveOpts["to"]) {
-  const { meta, ...point } = helper.parseGroundPoint(to);
-  const [x, y] = [point.x, point.y].map((v) => Number(v.toFixed(2)));
-  return typeof meta?.do === "string" ? `'${JSON.stringify({ x, y, meta })}'` : `[${x},${y}]`;
-}
+type ContentsProps = {
+  rec: LockstepRecording;
+  entry: LockstepEntry;
+  actions: React.ReactNode;
+  onCopyScript(script: string): void;
+};
 
 /** A player action, briefly */
 function actOf(action: JshCli.NpcAction) {
   const { type, ...rest } = action;
   return `${type} ${argsOf(rest)}`.trimEnd();
 }
-
-/** `key:value` of each, as jsh takes them */
-const argsOf = (opts: object) =>
-  Object.entries(opts)
-    .map(([k, v]) => `${k}:${typeof v === "number" && !Number.isInteger(v) ? v.toFixed(2) : JSON.stringify(v)}`)
-    .join(" ");
 
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
