@@ -48,7 +48,7 @@ The plan ops (`park`, `pad`, `nudge`, `boundary`) share the worker and its setup
 
 ## `seen` and `sense` with an npc
 
-`seen abe cal by:rob` says whom `rob` sees: their spots in sight, eyes open, within 60° of facing, and not crouched behind cover. `seen cal by:abe,ben` says which of `abe` and `ben` see `cal`. With several on both sides, e.g. `seen abe ben cal by:abe,ben,cal`, it gives each pair `a b` where `a` sees `b`, never one with themself. `--los` asks for line of sight alone, ignoring eyes and facing, e.g. `seen --los abe by:ben`. It exits 1 if none, for `if` and `while`.
+`seen abe cal by:rob` says whom `rob` sees: their spots in sight, eyes open, within 60° of facing, and not crouched behind cover. `seen cal by:abe,ben` says which of `abe` and `ben` see `cal`. With several on both sides, e.g. `seen abe ben cal by:abe,ben,cal`, it gives each pair `a b` where `a` sees `b`, never one with themself. `--360` asks for line of sight alone, ignoring eyes and facing, e.g. `seen --360 abe by:ben`. It exits 1 if none, for `if` and `while`.
 
 `sense abe cal with:rob` runs until killed: each pair as `{ a, b, sees }` at first, then again as that changes, looked at every quarter game second (`sightConfig.secs`). `sense scp-173 with:d-0,d-1` follows who sees one. An npc removed sees and is seen by none. It senses by sight alone for now (`via:sight`): sound and psi are to come.
 
@@ -80,7 +80,7 @@ Each step only runs if the one before leaves it open:
 - **Unsafe** is every spot the watchers' spots may see by the lists, as the doors stand. So are those seen from where they are walking to.
 - **`hide`** picks the best spot not unsafe, with no lines. With `strict`, as jsh `act hide` asks, every spot it would count as at must be unsafe-free with its room's doors open, as the hider opens one going in or stands by one.
 - **`hidden`** asks whether none of the hider's spots are unsafe, their rooms' doors open: `act hide`'s judgement on arrival. It names those seen.
-- jsh `act avoid` picks with `hide` alone, and judges on arrival by lines from the watchers' eyes (`explain`, as `seen --los`).
+- jsh `act avoid` picks with `hide` alone, and judges on arrival by lines from the watchers' eyes (`explain`, as `seen --360`).
 
 ## Across hull doors
 
@@ -97,4 +97,4 @@ Each step only runs if the one before leaves it open:
 - The default profile runs `spots auto`, which runs `spots show` once the overlay is turned on (event `spots-overlay`), or at once if it was left on. Until then it costs nothing.
 - A right click on one, or a long press on touch, chooses it in an open Decorator alone (event `spot-chosen`), which says "decorator selected" on the player's bar. The overlay still colours from the player, and the Decorator's own choice never reaches it. A press walks there, as on the floor.
 
-**`sense --debug b with:a`** runs until killed, from the worker's `explain` query. It prints each pair and why, e.g. `rob → kate fov`, again whenever that changes, seen pairs first: the arrow green if seen, red if not. It draws the rays a verdict needed, at the heights it tested: green clear, red stopped, amber stopped by a low obstacle in a pair still seen (`partial`). It looks again every tick whilst it draws rays, as they follow the heads, else every quarter game second. An npc removed meanwhile is `gone`, and picked up again if they return. `--los` ignores eyes and facing. It takes spots too.
+**`sense --debug b with:a`** runs until killed, from the worker's `explain` query. It prints each pair and why, e.g. `rob → kate fov`, again whenever that changes, seen pairs first: the arrow green if seen, red if not. It draws the rays a verdict needed, at the heights it tested: green clear, red stopped, amber stopped by a low obstacle in a pair still seen (`partial`). It looks again every tick whilst it draws rays, as they follow the heads, else every quarter game second. An npc removed meanwhile is `gone`, and picked up again if they return. `--360` ignores eyes and facing. It takes spots too.

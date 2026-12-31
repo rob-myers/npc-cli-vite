@@ -43,10 +43,10 @@ function askWorker(w: JshCli.WorldState, uid: string, op: WW.SpotsOp, signal: Ab
 
 /**
  * The pairs whose first sees the second: eyes open, within `sightHalfArc` of where their head faces, then in sight.
- * The worker decides the last, e.g. a low obstacle hiding one crouched. `los` asks only that
+ * The worker decides the last, e.g. a low obstacle hiding one crouched. `allRound` asks only that
  */
-export async function perceive(ct: Pick<JshCli.RunArg, "api" | "w">, pairs: [string, string][], los: boolean) {
-  const facing = pairs.filter(([a, b]) => los || unfaced(ct.w, a, b) === null);
+export async function perceive(ct: Pick<JshCli.RunArg, "api" | "w">, pairs: [string, string][], allRound: boolean) {
+  const facing = pairs.filter(([a, b]) => allRound || unfaced(ct.w, a, b) === null);
   if (facing.length === 0) return [];
   const answers = await spotQuery(
     ct,
