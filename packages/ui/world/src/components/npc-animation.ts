@@ -86,6 +86,7 @@ import { centreHeld, tickHeld } from "./npc-pair";
 import { pushSlump, type Slump, tickSlump, undoSlump } from "./npc-slump";
 import { letGo, newStance, takeStance, tickStance } from "./npc-stance";
 import { type Palm, tickPalm } from "./npc-touch-face";
+import { dropWallRest, leaveWall, restOnWall, tickWallRest } from "./npc-wall-rest";
 import {
   limpScale,
   newWoundPose,
@@ -282,6 +283,8 @@ export class NpcAnimation {
   };
   /** What their idle adds by chance, e.g. a glance — see `npc-idle` */
   idle = newIdle();
+  /** Leant on a wall: metres their body slides back `by`, how far it has, and whether the lean holds their hard pin — see `npc-wall-rest` */
+  wallRest = null as null | { by: number; slid: number; pinned: boolean };
   /** In pain, or pacified: the clip shown instead of idle, seconds into it, and what follows it — see `setHurt` */
   hurt = null as null | {
     key: AnimationClipKey;
@@ -1155,6 +1158,7 @@ export class NpcAnimation {
     this.setDuck(clip === "duck");
     this.requestCrouch(clip === "crouch_cover" ? 2 : clip === "crouch_half" ? 1 : 0);
     if (this.npc.clips[clip].blendMode === THREE.AdditiveAnimationBlendMode) return; // e.g. `duck`
+    if (clip === "lean_wall") return void restOnWall(this.npc);
     if (this.crawl.transition === null) this.setPose(clip); // rising, their crouch shows once up
   }
 
@@ -1362,6 +1366,7 @@ export class NpcAnimation {
     // a new pose ends a stop under way. The same pose shown again, e.g. on new clips, leaves it be
     if (next !== this.pose) this.stopSecs = 0;
     this.stalled = false; // a pose shown ends a stall
+    if (next !== "lean_wall") leaveWall(this.npc);
     if (next === this.pose && force === false) {
       return;
     }
@@ -1566,6 +1571,7 @@ export class NpcAnimation {
   /** Stood still at once, e.g. respawned: the rest pose without a fade, and no stance holding the feet where they were */
   snapStill() {
     this.setPose(clipKeyOf(this.idleClip), { fade: 0, force: true });
+    dropWallRest(this);
     resetIdle(this);
     if (this.stance.held === true) letGo(this.stance);
   }
@@ -1798,6 +1804,7 @@ export class NpcAnimation {
   tick(delta: number) {
     tickLean(this, delta);
     tickIdle(this, delta);
+    tickWallRest(this, delta);
     tickStatueHold(this);
     tickHeld(this, delta);
     this.mixer.update(delta);
@@ -1855,7 +1862,9 @@ export class NpcAnimation {
 
     const { aim } = face;
     // sat or lain their body keeps its facing, e.g. a seat's: else an aim not yet let go turns it. Crawling, nothing does
-    if (aim && face.turn === null && this.posture === "stand" && this.inCrawl === false) {
+    // leant on a wall, nor does the player's own, e.g. `follow.aim`
+    const turns = this.posture === "stand" && this.inCrawl === false && this.pose !== "lean_wall";
+    if (aim && face.turn === null && turns) {
       face.target = this.bearingOf(aim.at);
       face.rate = aim.rate;
     }
@@ -2975,6 +2984,7 @@ const breathClips = new Set<AnimationClipKey>([
   "idle",
   "breathe",
   "breathe_deep",
+  "lean_wall",
   "sit",
   "lie",
   "lie_left",

@@ -47,6 +47,7 @@ import * as npcShove from "./npc-shove";
 import { shotOffSeat } from "./npc-spring-up";
 import * as npcTouchFace from "./npc-touch-face";
 import * as npcWalk from "./npc-walk";
+import { leaveWall } from "./npc-wall-rest";
 import { moveOntoDoable } from "./onto-doable";
 import type { State as WorldState } from "./World";
 
@@ -396,6 +397,7 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         }
         if (npc.anim.attack.pair?.role === "victim") throw Error("held");
         if (w.portals?.pocket.has(npcKey) === true) throw Error("in a portal: act exit"); // only out, by `exitPortal`
+        leaveWall(npc);
         // a doable's pin goes as they step off it, any other only by `setHardPin(false)`
         if (npc.hardPinned === true && w.npc.npcToDoable[npcKey] == null) {
           throw Error("hard pinned");

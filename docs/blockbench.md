@@ -112,7 +112,7 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
   - A knee bends with the thigh `+x` and the shin `-x`, as in `crouch`.
 - `scp_106_*`: stooped and slack, the head lolling, the arms limp. Its walk limps, the right leg dragging stiff. Its stoop reaches about 0.5 m ahead, so `scp_106_breathe_avoid` draws it up straight, the head raised, to about 0.25 m. `scp_106_backwards`, `_strafe_left` and `_strafe_right` are the shared gaits with the arms turned out a third as far (about 4°, as its walk) and held back (40% of the swing, 12° back), so its stoop doesn't carry its hands into whoever it backs from: 0.23m ahead, not 0.44m.
 
-## Idles and reloads
+## Idles, the wall lean and reloads
 
 - `breathe`: 3.5s, the shared idle. Only the chest and shoulders move, about 0.1px at the head. The legs are still, so the feet stay planted.
 - `breathe_deep`: 2.5s, the older, stronger breath. Laid over `breathe` whilst out of breath after a run. The stood fidgets are made from it (`gen-clip-keys`).
@@ -120,6 +120,7 @@ A skin's meta can name a prefix, `clips=scp_096`. Its wearer then plays each cli
 - What an idle adds, by chance or after a run, is in `npc-idle.ts`, tuned by `idleConfig`. `addedClip` makes each clip additive against `breathe`'s first frame. The clips themselves stay plain poses, to choose by hand.
   - A glance is code alone, with no clip: the head turns to a random side, for a random time. Nothing else may have the head or an arm.
   - Only the shared `breathe` gets these. A skin's own idle, e.g. `scp_096_breathe`, does not.
+- `lean_wall`: 3.5s, the shoulders back on a wall 0.235m behind their centre, the head level. Chosen by hand, `restOnWall` (`npc-wall-rest.ts`) steps them to the nearest flat wall within `wallRestConfig.within` and turns their back to it first. With none, they shake their head. Leant, they are hard pinned where their agent stands, at the navmesh's edge, and their body alone slides back over the gap (`tickWallRest`). Any move or other pose lets go of the pin (`leaveWall`). No aim turns them whilst they lean, e.g. the player's `follow.aim`.
 - `reload_pistol` (1.25s), `reload_long` (2s): upper clips for both arms, by the hands a gun takes (`reloadConfig`). See `docs/combat.md`, Reloading.
 
 ## The duck

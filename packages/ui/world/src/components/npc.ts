@@ -1197,6 +1197,7 @@ export class Npc {
   /** Holds them where their agent stands, e.g. at a doable on the navmesh, or lets them go as idle */
   setHardPin(pinned: boolean) {
     pinned = Boolean(pinned);
+    if (this.anim.wallRest != null) this.anim.wallRest.pinned = false; // no longer a lean's to let go
     if (pinned === false && this.hardPinned === false) return; // every walk lets go, and few were held
     if (pinned === true && this.isMoving() === true) {
       // pinned, they never arrive: so their walk ends here

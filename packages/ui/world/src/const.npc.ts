@@ -1973,6 +1973,19 @@ export const idleConfig = {
 } as const;
 
 /**
+ * `lean_wall`: metres they look for a wall, and stand from it. They pass it over unless it is flat to `flatM` behind them.
+ * Its clip reaches `reach` back, and their body slides `slideMax` at most to meet the wall, over `slideSecs`
+ */
+export const wallRestConfig = {
+  within: 1.5,
+  stand: 0.25,
+  flatM: 0.03,
+  reach: 0.235,
+  slideMax: 0.15,
+  slideSecs: 0.4,
+} as const;
+
+/**
  * A reload's clips by the hands its gun takes, and metres of room ahead each needs: nearer a wall, the muzzle stays up.
  * Then the left hand goes by `hand`: off the gun from `away` to `back`, and `at` these places in the right forearm's frame.
  * Times are shares of the reload
