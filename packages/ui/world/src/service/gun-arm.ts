@@ -258,6 +258,13 @@ export function gunUnderside(
   return headY - wieldConfig.gunBelowHead - heldInOf(arm).lower - wieldConfig.gunDrop;
 }
 
+/** Whether their raised gun passes over an obstacle `dist` off with its `top` there. Held in, only its barrel is far out */
+export function gunClears(npc: Npc, arm: ArmEntry, { top, dist }: { top: number; dist: number }, headY?: number) {
+  const { gunClear, gunDrop, heldIn } = wieldConfig;
+  const barrel = heldInGoal(arm) === 1 && dist > heldIn.barrelFrom;
+  return gunUnderside(npc, arm, headY) + (barrel ? gunDrop - heldIn.barrelDrop : 0) >= top + gunClear;
+}
+
 /** The line between their shoulder joints on the ground, as last drawn: else `null` without both bones */
 export function shouldersOf(npc: Npc): null | Seg {
   const l = npc.anim.upperOf("left").bones[0]?.bone.matrixWorld.elements;
@@ -473,15 +480,10 @@ export function meetObstacles(npc: Npc, arm: ArmEntry) {
   if (npc.anim.posture !== "stand") return false;
   /** Stood or crouched, the gun's height */
   const atGun = gunY(npc, arm);
-  const lowest = gunUnderside(npc, arm);
-  const { barrelFrom, barrelDrop } = wieldConfig.heldIn;
   let swingHit = false;
-  for (const { top, bottom, dist } of arm.reach.obstacles) {
-    // a top under the gun's line may still meet the hand and gun, which hang below it. Held in, only its barrel is far out
-    const barrel = heldInGoal(arm) === 1 && dist > barrelFrom;
-    const underside = lowest + (barrel ? wieldConfig.gunDrop - barrelDrop : 0);
-    if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear)
-      arm.armHit = arm.obstacleHit = true;
+  for (const obstacle of arm.reach.obstacles) {
+    const { top, bottom } = obstacle;
+    if (atGun > bottom - wieldConfig.gunClear && !gunClears(npc, arm, obstacle)) arm.armHit = arm.obstacleHit = true;
     if (top > atGun - wieldConfig.restBelowGun && bottom < atGun) swingHit = true;
   }
   return swingHit;

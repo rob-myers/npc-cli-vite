@@ -36,6 +36,7 @@ import {
   drawOf,
   type Flight,
   glideArmAt,
+  gunClears,
   gunExtraOf,
   gunLine,
   gunRoll,
@@ -1125,11 +1126,8 @@ export default function Guns() {
         const { wallRoom, obstacles } = arm.reach;
         const near = room + wallOutset;
         /** Half crouched, which low cover stays under */
-        const underside = gunUnderside(npc, arm, w.npc.headYByPose.crouch_half * npc.heightScale);
-        return (
-          wallRoom + leanOf(npc) < near ||
-          obstacles.some((o) => o.dist < near && o.top + wieldConfig.gunClear > underside)
-        );
+        const headY = w.npc.headYByPose.crouch_half * npc.heightScale;
+        return wallRoom + leanOf(npc) < near || obstacles.some((o) => o.dist < near && !gunClears(npc, arm, o, headY));
       },
       wield(npc, arm, delta) {
         const secs = w.gameTime.now();

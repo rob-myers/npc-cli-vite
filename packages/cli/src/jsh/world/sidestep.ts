@@ -11,7 +11,7 @@ import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { sidestepRules } from "./pred";
 import { addProtocol, removeProtocol } from "./protocols";
-import { bendVia, bodyOf, cornerPast, crawls, leanOut, lengthOf, radiusOf } from "./redirect";
+import { bendVia, bodyOf, cornerPast, crawls, leanOut, lengthOf, offPath, radiusOf } from "./redirect";
 import { keepKnown, settingError } from "./settings";
 import {
   type SidestepBack,
@@ -23,7 +23,7 @@ import {
   type SidestepRule,
   type SidestepRules,
 } from "./sidestep-debug";
-import { heading, headingOf, offPath, pathOf, pathOnTo, SidestepLookout, table } from "./sidestep-lookout";
+import { heading, headingOf, pathOf, pathOnTo, SidestepLookout, table } from "./sidestep-lookout";
 
 /**
  * Npcs make way for a walker coming at them or held up by them

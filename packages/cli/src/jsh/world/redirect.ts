@@ -65,7 +65,7 @@ function bodyPointNear({ a, b }: Body, route: Geom.VectJson[]) {
   let [best, least] = [a, Infinity];
   for (let i = 0; i <= bodySamples; i++) {
     const p = { x: a.x + ((b.x - a.x) * i) / bodySamples, y: a.y + ((b.y - a.y) * i) / bodySamples };
-    const d = nearestOnRoute(route, p)?.d ?? dist(p, route[0] ?? p);
+    const d = offPath(p, route);
     if (d < least) [best, least] = [p, d];
   }
   return best;
@@ -81,9 +81,10 @@ export async function bendVia(w: JshCli.WorldState, walker: JshCli.Npc, { via, n
 /** Metres along `route` */
 export const lengthOf = (route: Geom.VectJson[]) => route.slice(1).reduce((sum, p, i) => sum + dist(route[i], p), 0);
 
-/** The point of `route` nearest `p`, the index of its stretch, and that stretch's way, else `null` */
-function nearestOnRoute(route: Geom.VectJson[], p: Geom.VectJson) {
-  let best: null | { at: Geom.VectJson; i: number; dir: Geom.VectJson; d: number } = null;
+/** The point of `route` nearest `p`, the index and way of its leg, and metres to it and along to it. `null` with no leg */
+export function nearestOnRoute(route: Geom.VectJson[], p: Geom.VectJson) {
+  let best: null | { at: Geom.VectJson; i: number; dir: Geom.VectJson; d: number; arc: number } = null;
+  let arc = 0;
   for (let i = 0; i < route.length - 1; i++) {
     const [a, b] = [route[i], route[i + 1]];
     const [ux, uy] = [b.x - a.x, b.y - a.y];
@@ -92,9 +93,15 @@ function nearestOnRoute(route: Geom.VectJson[], p: Geom.VectJson) {
     const t = Math.max(0, Math.min(1, ((p.x - a.x) * ux + (p.y - a.y) * uy) / (len * len)));
     const at = { x: a.x + t * ux, y: a.y + t * uy };
     const d = dist(p, at);
-    if (best === null || d < best.d) best = { at, i, dir: { x: ux / len, y: uy / len }, d };
+    if (best === null || d < best.d) best = { at, i, dir: { x: ux / len, y: uy / len }, d, arc: arc + t * len };
+    arc += len;
   }
   return best;
+}
+
+/** Metres from `p` to the nearest leg of `path` */
+export function offPath(p: Geom.VectJson, path: Geom.VectJson[]) {
+  return Math.min(...path.map((a, i) => geomService.getDistanceToSeg(p.x, p.y, a, path[i + 1] ?? a)));
 }
 
 const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);

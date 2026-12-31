@@ -1,7 +1,7 @@
 import { lowerHead, straighten } from "@npc-cli/ui__world/actions";
 import { geomService } from "@npc-cli/util/geom-service";
 import { ansi } from "../../shell/const";
-import { bodyOf, bodyOffPath, crawls } from "./redirect";
+import { bodyOf, bodyOffPath, crawls, nearestOnRoute, offPath } from "./redirect";
 import { getRoomDoorKeys } from "./worker.main";
 
 /**
@@ -208,7 +208,7 @@ export class SidestepLookout {
           continue;
         }
         // 3. on their way: near enough that their bodies meet
-        const onPath = nearestOnPath(npc.point, path);
+        const onPath = nearestOnRoute(path, npc.point)?.at ?? path[0];
         if (doorway === false && dist(npc.point, onPath) > agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin) {
           yield { walker: by, npc, why: "path clear", seg: [npc.point, onPath] };
           continue;
@@ -498,11 +498,6 @@ function carriedOn(path: Geom.VectJson[], heading: null | Geom.VectJson, metres:
   return [...path, { x: end.x + (heading.x / length) * metres, y: end.y + (heading.y / length) * metres }];
 }
 
-/** Metres from `p` to the nearest leg of `path` */
-export function offPath(p: Geom.VectJson, path: Geom.VectJson[]) {
-  return Math.min(...path.map((a, i) => geomService.getDistanceToSeg(p.x, p.y, a, path[i + 1] ?? a)));
-}
-
 /** Whether `walker`'s `path` heads between `npc` and another idle npc, too close together to pass */
 function hemmed(w: JshCli.WorldState, walker: JshCli.Npc, npc: JshCli.Npc, path: Geom.VectJson[]) {
   const within = 4 * (walker.agent?.radius ?? 0) + lookoutConfig.pathMargin;
@@ -510,19 +505,6 @@ function hemmed(w: JshCli.WorldState, walker: JshCli.Npc, npc: JshCli.Npc, path:
     const mid = { x: (npc.point.x + o.point.x) / 2, y: (npc.point.y + o.point.y) / 2 };
     return o !== walker && o.isMoving() === false && offPath(mid, path) < dist / 2;
   });
-}
-
-/** The point of `path` nearest `p`, on any leg */
-export function nearestOnPath(p: Geom.VectJson, path: Geom.VectJson[]) {
-  let [nearest, least] = [path[0], Infinity];
-  for (const [i, a] of path.entries()) {
-    const b = path[i + 1] ?? a;
-    const [ex, ey] = [b.x - a.x, b.y - a.y];
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / (ex * ex + ey * ey || 1)));
-    const q = { x: a.x + ex * t, y: a.y + ey * t };
-    if (dist(p, q) < least) [nearest, least] = [q, dist(p, q)];
-  }
-  return nearest;
 }
 
 const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);

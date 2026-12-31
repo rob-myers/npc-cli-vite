@@ -327,7 +327,7 @@ cost (real ms)
 - green: their step, as the route it walks, via any `via`
 - violet: their facing after
 - held-up's skips, each with the walker's path (`skipStyles`):
-  - faint green: `kate clear of rob`, the gap from them to the walker's path (`nearestOnPath`), over 0.5m so their bodies won't meet
+  - faint green: `kate clear of rob`, the gap from them to the walker's path (`nearestOnRoute`), over 0.5m so their bodies won't meet
   - dashed amber: `rob passed near kate`, from the walker to them, level with or behind his heading
 - teal: their way back, said as `kate returns: last 0.8m, rob 1.6m off` or `kate returns: home 1.2m after 2 steps, rob stopped 1.1m off`, else `kate didn't return: …` in red
 

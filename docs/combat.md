@@ -268,7 +268,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 - Paused, a cast's answer is applied as it lands (`sync`), as no tick will. So an arm raised before the first unpause
   draws in. The arm is posed at once (`poseNow`), then the gun drawn again from it.
 - Stood or crouched, an obstacle blocks too if the gun is within its span, with `gunClear` to spare. Its top is tested
-  against the gun's underside, `gunDrop` below the gun's line, as the hand and the gun's body hang below it (see
+  (`gunClears`) against the gun's underside, `gunDrop` below the gun's line, as the hand and the gun's body hang below it (see
   [Heights](#heights)). A longer gun is held in, so an obstacle over `heldIn.barrelFrom` (0.65m) off meets only its
   barrel, `barrelDrop` (0.04m) below the line: half crouched, a rifle clears a 0.6m table there. Sat or lain, obstacles are ignored, being what they sit or lie at.
 - A cast keeps every obstacle within reach, at any height (`arm.reach.obstacles`), and each tick tests them against

@@ -1,6 +1,6 @@
 # Pending: one set of npc-vs-npc and npc-vs-geometry helpers
 
-Steps 1 and 2 are done, and step 3 is not. This is a brief for a fresh Claude session on a new branch. It came out of a review of PR 108 (`more-intersect-fixes`).
+All three steps are done. This was the brief for them. It came out of a review of PR 108 (`more-intersect-fixes`).
 
 ## Goal
 
@@ -130,7 +130,7 @@ It was asked for as:
 - `npc.floorBody` is the capsule, replacing `crawlSpan`. The push path, `fallRoomBack`, `stripClear` and `inStrip` use it.
 - `npc.bodyOver(y)` is what of it rises over height `y`, else `null`. It goes by height, never by posture. `bodyLed`, `isNpcAlong` and `whoStandsInBox` use it.
 - `geomService` has `alongAcross` and `segInStrip`.
-- `gunUnderside` (`gun-arm.ts`) is the gun's underside, for `meetObstacles`, `wallAhead` and `bodyLed`. So only the obstacle test of step 3's guns is left.
+- `gunUnderside` (`gun-arm.ts`) is the gun's underside, for `meetObstacles`, `wallAhead` and `bodyLed`. The obstacle test itself was left to step 3.
 - After editing `redirect.ts`, restart `sidestep` and `separate` in the page: a running one keeps the old module.
 
 It was asked for as:
@@ -140,7 +140,13 @@ It was asked for as:
 - One predicate for "below a raised arm", used by `bodyLed`, `whoStandsInBox` and `isNpcAlong`. Ask the user first whether a crawler should count as below it. `whoStandsInBox` says yes.
 - One helper giving `{ along, across }` for a point, a way and an origin.
 
-**3. Routes and guns.**
+**3. Routes and guns.** Done, with no change in behaviour.
+
+- `nearestOnRoute` (`redirect.ts`) replaces `nearestOnPath` and `alongRoute`. `offPath` is there too.
+- `gunClears` (`gun-arm.ts`) is whether a raised gun passes over an obstacle, for `meetObstacles` and `wallAhead`.
+- `gun-stand-unaware`, and a run of walkers meeting, replay identically before and after.
+
+It was asked for as:
 
 - One nearest-on-route helper returning `{ at, i, dir, d, arc }`, or `null`.
 - One function for whether a gun's underside clears an obstacle, for `meetObstacles` and `wallAhead`.
