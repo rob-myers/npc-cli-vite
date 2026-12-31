@@ -329,10 +329,10 @@ export default function WorldHud() {
           shown = strafe || (latched && shown);
           el.classList.toggle("gone", !shown);
           el.classList.toggle("latched", latched && shown);
-          // greyed whilst overridden: sat or lain, or their facing an aim's, e.g. a lock-on
+          // greyed whilst their facing is an aim's, e.g. a lock-on
           const { key } = w.player;
           const aimed = w.guns?.holdsAim(key) === true || w.guns?.isLocked(key) === true;
-          el.classList.toggle("blocked", w.player.get()?.posture !== "stand" || aimed);
+          el.classList.toggle("blocked", aimed);
         });
       },
     }),
@@ -2006,7 +2006,7 @@ export type State = {
   watchFollow(el: null | HTMLDivElement): undefined | (() => void);
   /** The one hud-toast of looking: "aim" (or "aim.max") and the red dot's range whilst raised, else "focal" and the cap's reach. Its number eases between them */
   watchLook(el: null | HTMLDivElement): undefined | (() => void);
-  /** The strafe hud-toast: half transparent whilst strafe mode is off but latched, a move key still held, else hidden whilst off. Greyed whilst sat, lain or an aim owns their facing */
+  /** The strafe hud-toast: half transparent whilst strafe mode is off but latched, a move key still held, else hidden whilst off. Greyed whilst an aim owns their facing */
   watchStrafe(el: null | HTMLDivElement): undefined | (() => void);
 };
 

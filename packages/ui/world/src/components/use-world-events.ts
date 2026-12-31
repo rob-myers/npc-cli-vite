@@ -1016,6 +1016,10 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             if (e.decorKey !== null && w.guns?.isArmed(e.npcKey)) w.guns.disarm(e.npcKey);
             setDoing(npc, w.gameTime.now(), false);
             break;
+          case "npc-posed":
+            // sat or lain ends strafing
+            if (e.npcKey === w.player?.key && w.player.strafe && npc.posture !== "stand") w.player.flipStrafe(false);
+            break;
           case "enter-doorway":
             // a doorway belongs to two rooms, and a lit npc standing in one lights both
             if (state.syncLitRoom(npc, e.nextGmRoomId) === true) {
@@ -1027,7 +1031,6 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           case "guard-spotted":
           case "item-handled":
           case "npc-toggled":
-          case "npc-posed":
           case "corpse-stepped":
           case "npc-fell":
           case "npc-sparked":

@@ -548,6 +548,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         }
         w.e.setNpcLit(w.n[npcKey], false);
         state.assign(npcKey);
+        if (w.n[npcKey].posture !== "stand") state.flipStrafe(false);
         state.update();
         // retargets the dynamic light, snapping it so it shows whilst paused
         state.persist();
@@ -721,7 +722,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.act({ type: "strafe" });
       },
       flipStrafe(on = !state.strafe) {
-        // sat or lain they never strafe, so it may be turned off but not on
+        // sat or lain they never strafe, see `npc-posed`
         if (on === true && state.get()?.posture !== "stand") return;
         state.strafe = on;
         w.hud?.update(); // its hud-toast shows it
