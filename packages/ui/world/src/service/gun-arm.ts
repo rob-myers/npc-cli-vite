@@ -462,10 +462,14 @@ export function meetObstacles(npc: Npc, arm: ArmEntry) {
   /** Stood or crouched, the gun's height */
   const atGun = gunY(npc, arm);
   const { y, goal } = npc.anim.headHeight;
-  /** A top under the gun's line may still meet the hand and gun, which hang below it: once down, if crouching */
-  const underside = atGun - Math.max(0, y - goal) - wieldConfig.gunDrop;
+  /** The gun's height once down, if crouching */
+  const lowest = atGun - Math.max(0, y - goal);
+  const { barrelFrom, barrelDrop } = wieldConfig.heldIn;
   let swingHit = false;
-  for (const { top, bottom } of arm.reach.obstacles) {
+  for (const { top, bottom, dist } of arm.reach.obstacles) {
+    // a top under the gun's line may still meet the hand and gun, which hang below it. Held in, only its barrel is far out
+    const barrel = heldInGoal(arm) === 1 && dist > barrelFrom;
+    const underside = lowest - (barrel ? barrelDrop : wieldConfig.gunDrop);
     if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear)
       arm.armHit = arm.obstacleHit = true;
     if (top > atGun - wieldConfig.restBelowGun && bottom < atGun) swingHit = true;
@@ -598,7 +602,12 @@ export const wieldConfig = {
   /** Metres of a stood npc's gun at full aim, in their aim's frame: ahead to the elbow and muzzle, and to their right */
   gun: { from: 0.32, ahead: 0.75, right: 0.19 },
   /** Guns held in from arm's length: metres `lower`, so the elbow bends, which brings them about `nearer`. Eased over `secs` */
-  heldIn: { kinds: ["smg", "shotgun", "rifle", "lightning"] as GunKind[], lower: 0.14, nearer: 0.15, secs: 0.2 },
+  heldIn: {
+    kinds: ["smg", "shotgun", "rifle", "lightning"] as GunKind[],
+    ...{ lower: 0.14, nearer: 0.15, secs: 0.2 },
+    /** Metres ahead only the barrel reaches past, both hands within `0.57`, and how far it hangs below the gun's line */
+    ...{ barrelFrom: 0.65, barrelDrop: 0.04 },
+  },
   /** Metres further ahead their gun is, by crouch level. A half crouch leans them forward */
   crouchLean: [0, 0.24, 0.04],
   /** As `crouchLean`, at a run: their shoulder is 0.18 to 0.27 ahead over a stride */
