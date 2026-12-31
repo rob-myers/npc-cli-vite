@@ -375,7 +375,7 @@ export function Jobs(props: Props) {
                             />
                           }
                         >
-                          {p.src || "[empty]"}
+                          {p.src || emptySrcLabel}
                         </Popover.Trigger>
                         <Popover.Portal>
                           <Popover.Positioner side="top" sideOffset={6} className="z-10001">
@@ -383,15 +383,21 @@ export function Jobs(props: Props) {
                               <span className={tipBodyCss}>
                                 <span className="flex min-w-0 flex-col gap-1.5">
                                   <code className={tipCodeCss}>
-                                    <Highlighted src={p.src} />
+                                    {p.src ? (
+                                      <Highlighted src={p.src} />
+                                    ) : (
+                                      <span className="text-neutral-400">{emptySrcLabel}</span>
+                                    )}
                                   </code>
                                   <JobPtags pid={p.pid} session={session} onToggle={state.changeProcess} />
                                 </span>
-                                <CopyButton
-                                  copied={state.copiedSrc === p.src}
-                                  className={tipCopyCss}
-                                  onClick={() => state.copySrc(p.src)}
-                                />
+                                {p.src && (
+                                  <CopyButton
+                                    copied={state.copiedSrc === p.src}
+                                    className={tipCopyCss}
+                                    onClick={() => state.copySrc(p.src)}
+                                  />
+                                )}
                               </span>
                             </Popover.Popup>
                           </Popover.Positioner>
@@ -505,6 +511,9 @@ function getJobPtags(session: undefined | Session, pgid: number) {
 const controlCss = cn(
   "flex items-center justify-center w-7 px-2 py-0.5 cursor-pointer transition-colors hover:bg-term-hover-strong",
 );
+
+/** Shown for a job without source, e.g. an idle interactive one */
+const emptySrcLabel = "[empty]";
 
 /** The "ptags" label before a job's ptags */
 const ptagLabelCss = tw("py-0.5 font-sans text-[11px] text-neutral-400");
