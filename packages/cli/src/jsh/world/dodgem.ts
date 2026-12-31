@@ -6,6 +6,7 @@ import { DodgemDebug } from "./dodgem-debug";
 import { powerOption } from "./power";
 import { dodgemRules, tracked } from "./pred";
 import { addProtocol, removeProtocol } from "./protocols";
+import { leanOut } from "./redirect";
 import { settingError } from "./settings";
 import { liveFn } from "./shared.service";
 
@@ -291,9 +292,18 @@ function heededOf(w: JshCli.WorldState, npc: JshCli.Npc, to: Geom.VectJson) {
     return null;
   }
   const off = bearingOff(npc, other, to);
-  /** Away from them. Nearly dead ahead, the way they last turned, else anticlockwise */
+  const out = leanOut(other);
+  /** Away from them, or from the wall they lean on. Nearly dead ahead, the way they last turned, else anticlockwise */
   const side: 1 | -1 =
-    Math.abs(off) < heedConfig.deadAhead && last?.npcKey === other.key ? last.side : off > 0 ? -1 : 1;
+    out !== null
+      ? (to.x - npc.position.x) * out.y - (to.y - npc.position.z) * out.x >= 0
+        ? 1
+        : -1
+      : Math.abs(off) < heedConfig.deadAhead && last?.npcKey === other.key
+        ? last.side
+        : off > 0
+          ? -1
+          : 1;
   heeding.set(npc.key, { npcKey: other.key, side });
   return { other, side };
 }

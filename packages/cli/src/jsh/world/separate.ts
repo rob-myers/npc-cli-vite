@@ -291,7 +291,8 @@ function redirectPast(w: JshCli.WorldState, s: Separate) {
     }
     const stop = routeOf(other).at(-1);
     /** Where they stop: at rest all along their body, a crawler's */
-    const body = other.isMoving() === false ? bodyOf(other) : stop && { a: stop, b: stop, radius: radiusOf(other) };
+    const body =
+      other.isMoving() === false ? bodyOf(other) : stop && { a: stop, b: stop, radius: radiusOf(other), out: null };
     const corner = body === undefined ? "no route" : cornerPast(walker, routeOf(walker), body, separateConfig.redirect);
     if (typeof corner === "string") {
       refuse(corner);

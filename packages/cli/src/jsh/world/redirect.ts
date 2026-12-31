@@ -14,6 +14,8 @@ export function cornerPast(
   const on = nearestOnRoute(route, stop);
   if (on === null) return "no route";
   const away = unit(on.at.x - stop.x, on.at.y - stop.y) ?? { x: -on.dir.y, y: on.dir.x };
+  const { out } = body;
+  if (out !== null && away.x * out.x + away.y * out.y < 0) [away.x, away.y] = [-away.x, -away.y];
   const [by, next, was] = [radiusOf(walker) + body.radius + pass, route[on.i + 1], lengthOf(route.slice(0, on.i + 2))];
   // pushed out until both straight lines through it keep `by` from their body, or the detour is too long
   let [via, detour] = [stop, Infinity];
@@ -34,9 +36,15 @@ export function bodyOf(npc: JshCli.Npc): Body {
   const span = npc.crawlSpan;
   if (span === null) {
     const at = npc.point;
-    return { a: at, b: at, radius: radiusOf(npc) };
+    return { a: at, b: at, radius: radiusOf(npc), out: leanOut(npc) };
   }
-  return { a: span[0], b: span[1], radius: radiusOf(npc) };
+  return { a: span[0], b: span[1], radius: radiusOf(npc), out: null };
+}
+
+/** The way out from the wall they lean on, else `null`. Pinned, they never make way: walkers go round them on this side */
+export function leanOut(npc: JshCli.Npc): null | Geom.VectJson {
+  if (npc.anim.wallRest?.pinned !== true) return null;
+  return { x: -Math.sin(npc.rotation.y), y: -Math.cos(npc.rotation.y) };
 }
 
 /** Crawling, or going down or up: they never make way, yield nor bend */
@@ -121,8 +129,8 @@ export function unit(x: number, y: number) {
   return len < 1e-6 ? null : { x: x / len, y: y / len };
 }
 
-/** A body on the floor: a capsule of `radius` about the segment `a` to `b` */
-export type Body = { a: Geom.VectJson; b: Geom.VectJson; radius: number };
+/** A body on the floor: a capsule of `radius` about the segment `a` to `b`. `out`: the only side to pass it on, if any */
+export type Body = { a: Geom.VectJson; b: Geom.VectJson; radius: number; out: null | Geom.VectJson };
 
 /** Points tried along a body for the one nearest a route */
 const bodySamples = 8;
