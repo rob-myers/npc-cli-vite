@@ -89,7 +89,7 @@ Whatever an npc does, or has done to the World, goes through `w.e.act(npcKey, ac
 
 - **A recording keeps each action asked outside a tick and not `auto`**, on a recorded npc or by no one, with its npc and step. A replay asks it again after the same step.
 - **Looks are any npc's** (`npc-look.ts`, `npc.looking`): a base kept till ended, e.g. gaze mode's pointer, and one over it, timed or till replaced, e.g. a tap's. Applied each tick by posture: sat or lain they turn their head. jsh `look` turns once (`at:pointer` is the pointer's point now): ongoing looks are `watch`'s.
-- **The player's controls are bindings.** Gaze mode and the arrow-key lock give the player's npc looks. The camera's frontier, the far look and the cursor stay with `w.player`.
+- **The player's controls are bindings.** Gaze mode and the arrow keys give the player's npc looks. The camera's frontier, the far look and the cursor stay with `w.player`.
 - **Per-tick input is sampled.** Looks at the pointer, `aimAtPointer` and `syncRun` read the move keys held and the pointer's floor point, whilst any npc looks at it. `w.player.syncInput()` reads them once a tick (`JshCli.PlayerSample`), and `w.player.inputHook` may replace them. A recording keeps each change. A replay sets it in the microtask after step N, before tick N+1 reads it.
 - **Look keys keep their heading.** The view's heading is taken as an arrow key goes down, so a held one keeps it if the view turns.
 - **The far look isn't recorded.** It moves only the view.

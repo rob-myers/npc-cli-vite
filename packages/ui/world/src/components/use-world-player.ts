@@ -31,8 +31,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       look: { base: finiteOrNull(getWorldStore(w.key).read().lookBase), steer: null, far: null },
       lookMarked: true,
       lookCodes: new Set(),
-      aimLock: null,
-      lockCodes: new Set(),
       lookLetGo: { turn: undefined, ms: -Infinity },
       gaze: false,
       strafe: false,
@@ -71,7 +69,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         state.lookAt = tapped ? tapSpot : null;
         if (state.lookWasOver === true && applied?.over !== true) state.persistLook(); // the distance it set
         state.lookWasOver = applied?.over === true;
-        const free = w.guns?.isLocked(state.key) !== true && w.guns?.holdsAim(state.key) !== true;
+        const free = state.isAimed() === false;
         const { posture } = npc;
         // a strafe that ends mid-move goes on until the move keys change, else they turn and walk off
         const { keys } = state.input;
@@ -93,13 +91,10 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (applied === null) return;
         const { bearing } = applied;
         const reach = Math.hypot(applied.x - npc.position.x, applied.y - npc.position.z);
+        state.recastFarLook(bearing); // in force, a far look follows it, the focal distance kept for after
         if (applied.target === "pointer") {
-          // gaze mode holds the focus near, unless a far look is on, which follows the pointer too
-          state.look.steer = followAimMetres;
-          state.recastFarLook(bearing);
-        } else if (state.look.far !== null) {
-          state.recastFarLook(bearing); // a max look follows it instead, the focal distance kept for after
-        } else if (tapped) {
+          state.look.steer = followAimMetres; // gaze mode holds the focus near
+        } else if (tapped && state.farInForce() === null) {
           [state.look.base, state.look.steer] = [reach, null]; // a tap's look sets the distance
         }
       },
@@ -171,7 +166,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (far?.doors.includes(gdKey) === true) state.castFarLook(far.angle, far.from);
       },
       farAhead(out) {
-        const { far } = state.look;
+        const far = state.farInForce();
         if (far === null || far.landed === false) return false;
         const reach = (state.farReach() ?? 0) + frontierConfig.farPadMetres;
         [out.x, out.z] = [-Math.sin(far.angle) * reach, -Math.cos(far.angle) * reach];
@@ -182,10 +177,17 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       },
       farFacing(npc) {
         const { moving, shuffling, strafe, backwards } = npc.anim;
-        if (moving === false || shuffling === true) return npc.lookY;
+        // stood, never the head: a glance, or a gait's sway as it stops, would swing the look
+        if (moving === false || shuffling === true) return npc.posture === "stand" ? npc.rotation.y : npc.lookY;
         const [vx, , vz] = npc.agent?.desiredVelocity ?? [0, 0, 0];
         // where a walk is turning them, so the look need not wait for the turn. Else their body's facing
         return strafe.on || backwards || Math.hypot(vx, vz) < farHeadingSpeed ? npc.rotation.y : Math.atan2(-vx, -vz);
+      },
+      farInForce() {
+        // touch cannot strafe, so its compass's far look always holds
+        if (w.view?.follow !== true || w.touchDevice) return state.look.far;
+        const strafes = (state.strafe || state.isAimed()) && state.get()?.posture === "stand";
+        return state.gaze === false && strafes ? state.look.far : null;
       },
       farReach() {
         const { far } = state.look;
@@ -197,7 +199,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         return Math.max(0, far.reach - come);
       },
       followAim() {
-        // already in follow.aim, it stays so, unlocked
+        // already in follow.aim, it stays so, any lock-on let go
         if (state.gaze === true) return state.unlockAim();
         if (w.view.follow === false) w.view.setFollow(true);
         state.flipGaze();
@@ -207,6 +209,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       },
       is(npcKey) {
         return npcKey === state.key;
+      },
+      isAimed() {
+        return w.guns?.isLocked(state.key) === true || w.guns?.holdsAim(state.key) === true;
       },
       isDoubleTap(key, ms) {
         const double = ms - (state.tapMs[key] ?? -Infinity) < doubleTapMs;
@@ -232,15 +237,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         // held long enough to come round
         state.act({ type: "look", at: { x, y: z }, hold: lookHoldMs / 1000 });
       },
-      lockAim(code) {
-        if (w.guns?.holdsAim(state.key) === true) state.act({ type: "level" }); // it takes over from a lock on an npc
-        state.lockCodes.add(code);
-        const codes = [...state.lockCodes];
-        const turn = state.turnOfCodes(codes, state.viewHeading());
-        state.aimLock = { codes, turn };
-        state.act({ type: "look", at: turn, hold: "on" }); // over the pointer, as gaze mode's base
-        w.hud?.update();
-      },
       lookByKeys() {
         if (state.lookCodes.size === 0) return;
         // held, till the keys are let go
@@ -261,18 +257,10 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       unlockAim() {
         // a held aim too, e.g. a jsh `aim` locked on
         if (w.guns?.holdsAim(state.key) === true) state.act({ type: "level" });
-        state.unlockArrows();
-      },
-      unlockArrows() {
-        if (state.aimLock === null) return;
-        state.aimLock = null;
-        if (state.gaze === true) state.act({ type: "look", at: "pointer", hold: "on" });
-        w.hud?.update();
-        w.r3f?.invalidate();
       },
       lookReach() {
-        const { base, steer, far } = state.look;
-        return far !== null ? state.farReach() : (steer ?? base);
+        const { base, steer } = state.look;
+        return state.farInForce() !== null ? state.farReach() : (steer ?? base);
       },
       lookTowards(clientX, clientY) {
         const npc = state.get();
@@ -333,10 +321,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
             state.act({ type: "hurry", on: true, tap: true });
           return void Object.assign(tap, { code: e.code, ms: e.timeStamp });
         }
-        // in follow.aim, the arrow keys lock the way they face instead
-        if (lookTurnByCode[e.code] !== undefined && state.gaze === true) return state.lockAim(e.code);
         if (lookTurnByCode[e.code] !== undefined) {
           if (state.get()?.anim.crawl.pending === true) return; // crawlers ignore look keys
+          if (state.gaze === true) state.toggleGaze(); // back to followed
           // last in the set is the latest pressed
           state.lookCodes.delete(e.code);
           state.lookCodes.add(e.code);
@@ -348,7 +335,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (e.code === "KeyE") state.eKey(true);
       },
       onKeyUp(e) {
-        state.lockCodes.delete(e.code);
         if (state.lookCodes.delete(e.code) === true) {
           const { lookLetGo: letGo, lookTurn } = state;
           // two let go together keep their diagonal
@@ -422,7 +408,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           window.clearTimeout(state.eTimer);
           state.eTimer = window.setTimeout(() => {
             state.eTimer = 0;
-            state.unlockAim(); // every lock let go, still raised
+            state.unlockAim(); // still raised
           }, longPressMs);
           return;
         }
@@ -453,6 +439,9 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       recastFarLook(bearing) {
         const { far } = state.look;
         if (far === null) return;
+        // suppressed, its last cast goes stale, so it is cast afresh once back in force
+        if (state.farInForce() === null) return void (far.landed = false);
+        if (far.landed === false) state.castFarLook(bearing);
         const now = performance.now();
         // sampled each `farRecastRad`, so a tick's jitter is no turn
         const step = Math.abs(deltaAngle(far.aim, bearing));
@@ -517,14 +506,14 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         return true;
       },
       setFarLook(on) {
-        // the cursor a crosshair whilst aiming, written direct: a render of the view would cost more
-        w.view.canvas?.toggleAttribute("data-aiming", on && w.guns?.isArmed(state.key) === true);
         const npc = state.get();
         const was = state.look.far !== null;
         if (on === false || npc === undefined) {
+          const inForce = state.farInForce() !== null;
           state.look.far = null;
+          state.syncLockCursor(); // paused, no tick would
           if (was) {
-            state.look.base = farEndMetres;
+            if (inForce) state.look.base = farEndMetres;
             state.persistLook();
             w.hud?.update(); // the compass's arc thins
           }
@@ -573,7 +562,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
           // held look keys let go, as if by their key-up
           if (state.lookCodes.size > 0 && state.lookTurn !== undefined) state.lookAlong(state.lookTurn);
           state.lookCodes.clear();
-          state.lockCodes.clear();
           w.hud?.update();
         };
         const onTouch = (e: TouchEvent) => state.onTouch(e);
@@ -654,8 +642,10 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       syncLockCursor() {
         const el = w.view.canvas;
         if (el == null) return;
+        // written direct: a render of the view would cost more
+        el.toggleAttribute("data-aiming", state.farInForce() !== null && w.guns?.isArmed(state.key) === true);
         const lockedOn = state.gaze && w.guns?.holdsAim(state.key) === true;
-        const cursor = lockedOn ? lockOnCursor : state.gaze && state.aimLock !== null ? lockCursor : "";
+        const cursor = lockedOn ? lockOnCursor : "";
         if (el.style.cursor !== cursor) el.style.cursor = cursor;
       },
       syncRun() {
@@ -776,15 +766,6 @@ const lookLetGoMs = 150;
 const lookMarkerDeadMetres = 0.05;
 /** Metres off that a tap past the horizon is taken to be */
 const lookFarMetres = 500;
-/** Four short arrows out from the middle of a 24px square */
-const fourArrows = [0, 90, 180, 270]
-  .map((deg) => `<path transform="rotate(${deg} 12 12)" d="M12 9V2M10 4l2-2 2 2"/>`)
-  .join("");
-/** In follow.aim and locked by an arrow key: four white arrows, outlined in black */
-const lockCursor = `url("data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
-    `<g stroke="black" stroke-width="3">${fourArrows}</g><g stroke="white" stroke-width="1.25">${fourArrows}</g></svg>`,
-)}") 12 12, crosshair`;
 /** In follow.aim and locked on to an npc: follow.aim's crosshair, smaller, its dark lines tinted orange */
 const lockOnCursor = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="11" height="11">' +
@@ -888,6 +869,8 @@ export type State = {
    * Crawling, they rise into a full crouch at once, and a long press half
    */
   crouchHold: null | { crawling: boolean; toggled: boolean };
+  /** Whether another has their aim, e.g. a lock-on, which strafes them */
+  isAimed(): boolean;
   /** Whether a press at `ms` follows one of the same key within `doubleTapMs` */
   isDoubleTap(key: string, ms: number): boolean;
   /** The aim strafing gives the player: at `rate` `0` it turns them not at all. Ours alone to clear, so kept over hmr */
@@ -898,24 +881,17 @@ export type State = {
   runTap: { code: string; ms: number; on: boolean };
   /** Ends that run once its keys are let go, or cancel out. Each tick */
   syncRun(): void;
-  /** In follow.aim, the way an arrow key locked them to face, overriding the pointer: `codes` the arrows */
-  aimLock: null | { codes: string[]; turn: number };
-  /** In follow.aim, the arrow keys held, so two lock a diagonal */
-  lockCodes: Set<string>;
-  /** In follow.aim, an arrow key down locks their facing that way. A long press of `f` unlocks */
-  lockAim(code: string): void;
-  /** Locked on to an npc, the cursor is follow.aim's crosshair, tinted orange. Locked by an arrow, four arrows. Else the class's */
+  /** Locked on to an npc, the cursor is follow.aim's crosshair, tinted orange. Else the class's, a crosshair whilst aiming. Each tick */
   syncLockCursor(): void;
   /** The world bearing look keys `codes` head from view `heading`: two between their axes */
   turnOfCodes(codes: string[], heading: number): number;
+  /** Lets go of a held aim, e.g. a lock-on, the gun still raised */
   unlockAim(): void;
-  /** In follow.aim, lets go of the arrow keys' lock alone, e.g. as a held aim locks on */
-  unlockArrows(): void;
   /** The floor point a tap's look is at, whilst it lasts — see `LookMark`. Read off their npc's look each tick */
   lookAt: null | Geom.VectJson;
   /**
    * How far they look, which caps their frontier: `base` a tap's, kept; `steer` only whilst gaze mode is on;
-   * `far` only whilst a far look is on, which extends it instead. The first of `far`, `steer` and `base` is in force
+   * `far` only whilst a far look is on, which extends it instead. The first of `far`, unless suppressed, `steer` and `base` is in force
    */
   look: { base: null | number; steer: null | number; far: null | FarLook };
   /** The distance in force: see `look` */
@@ -970,13 +946,15 @@ export type State = {
   releaseTrigger(): void;
   /** Arms them, unlocks them if locked on, else disarms them — arming needs a phaser */
   toggleArm(): void;
-  /** A long press of `q`: a look as far as sight goes along their facing, which extends their frontier. In gaze mode along the pointer. Raised, along the muzzle's line, the cursor a crosshair */
+  /** A long press of `q`: a look as far as sight goes along their facing, which extends their frontier. See `farInForce`. Raised, along the muzzle's line, the cursor a crosshair */
   setFarLook(on: boolean): void;
   /** The bearing a far look casts along: raised, the muzzle's line, else `bearing` */
   farBearing(bearing: number): number;
+  /** The far look, unless suppressed: following, it needs them strafing, a lock-on's too, and never follow.aim. On touch it always holds */
+  farInForce(): null | FarLook;
   /** The far look's reach, less how far they have walked along it since its cast. `null` without one */
   farReach(): null | number;
-  /** Their head's facing. In a gait, where it heads them, as every gait sways the head. Strafing or backwards, their body's */
+  /** Stood, their body's facing, or in a gait where it heads them. Sat or lain, their head's */
   farFacing(npc: JshCli.Npc): number;
   /** Casts the far look along `bearing` from where they stand, one cast at a time. Else from `held`, the line it holds, which it only extends */
   castFarLook(bearing: number, held?: { x: number; z: number }): Promise<void>;
@@ -990,7 +968,7 @@ export type State = {
   toggleGaze(): void;
   /** Gaze mode flipped: their npc looks at the pointer, else stops */
   flipGaze(): void;
-  /** `follow.aim` on, following too. Already on, it unlocks the arrow keys' lock: a long press of `f` */
+  /** `follow.aim` on, following too. Already on, it lets go of a lock-on: a long press of `f` */
   followAim(): void;
   /** Psi off, else on — on needs psi */
   togglePsi(): void;

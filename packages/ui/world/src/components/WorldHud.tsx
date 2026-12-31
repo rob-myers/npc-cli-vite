@@ -4,14 +4,6 @@ import { itemIconUrl } from "@npc-cli/media/icon";
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { soundMute } from "@npc-cli/util/sound-mute";
 import {
-  ArrowDownIcon,
-  ArrowDownLeftIcon,
-  ArrowDownRightIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ArrowUpIcon,
-  ArrowUpLeftIcon,
-  ArrowUpRightIcon,
   CaretDownIcon,
   CaretLeftIcon,
   CaretRightIcon,
@@ -19,7 +11,6 @@ import {
   CheckIcon,
   CrosshairSimpleIcon,
   GearSixIcon,
-  type Icon,
   LockIcon,
   PlugsIcon,
   PowerIcon,
@@ -299,15 +290,17 @@ export default function WorldHud() {
           const framed = w.view.follow === true && w.view.cameraMode === "embodied";
           const reach = framed ? w.player.lookReach() : null;
           const far = framed ? w.player.look.far : null;
-          const blocked = armed ? w.guns.isDrawnIn(key) === true : gaze && w.player.isGazeYielding();
+          /** A max look is kept, but does nothing in follow.aim, nor followed unless strafing */
+          const suppressed = far !== null && w.player.farInForce() === null;
+          const blocked = suppressed || (armed ? w.guns.isDrawnIn(key) === true : gaze && w.player.isGazeYielding());
           el.classList.toggle("gone", !(armed || gaze || reach !== null));
           el.classList.toggle("blocked", blocked);
           // raised: "aim" whilst a far look is on, else "drawn". Lowered: the focal distance
           const word = armed ? (w.player.look.far !== null ? "aim" : "drawn") : `focal${far !== null ? " max" : ""}`;
           if (wordEl && wordEl.textContent !== word) wordEl.textContent = word;
           /** Out through a hull window: no range to read, so the last stays, greyed */
-          const out = armed ? w.npcFocus?.endsInNothing(key) === true : far?.out === true;
-          const target = out ? null : armed ? (w.npcFocus?.reachOf(key) ?? null) : reach;
+          const out = armed ? w.npcFocus?.endsInNothing(key) === true : far?.out === true && !suppressed;
+          const target = out ? null : armed ? (w.npcFocus?.reachOf(key) ?? null) : suppressed ? null : reach;
           const now = performance.now();
           const alpha = 1 - Math.exp((-readoutRate * (now - lastMs)) / 1000);
           // never a NaN: eased, it would stick
@@ -641,11 +634,9 @@ export default function WorldHud() {
     );
   };
 
-  /** A kept hud-toast: its word, then its "x" (or arrow) */
-  /** In follow.aim, the arrow keys' lock, shown in the follow hud-toast */
-  const LockArrow = w.player?.gaze === true && w.player.aimLock !== null ? arrowIconOf(w.player.aimLock.codes) : null;
   /** In follow.aim, whom a held aim locks on to, e.g. a piped jsh `aim`: shown in the follow hud-toast */
   const lockedOn = w.player?.gaze === true && w.guns?.holdsAim(w.player.key) === true;
+  /** A kept hud-toast: its word, then its "x" */
   const keptToast = ({ label, title, end }: Kept) => (
     <motion.div
       key={label}
@@ -676,20 +667,6 @@ export default function WorldHud() {
                 <span data-follow-word={label === "follow" ? "" : undefined}>
                   {label === "follow" ? "followed" : label}
                 </span>
-              </Tip>
-            )}
-            {label === "follow" && LockArrow !== null && (
-              <Tip content="unlock facing: hold f" side="bottom">
-                <button
-                  type="button"
-                  className={toastButtonClass}
-                  onClick={() => {
-                    w.player.unlockAim();
-                    w.view.focus();
-                  }}
-                >
-                  <LockArrow className="size-3 text-sky-300" weight="bold" />
-                </button>
               </Tip>
             )}
             {label === "follow" && lockedOn && (
@@ -1045,7 +1022,7 @@ function PlayerButtons({ column }: { column: boolean }) {
   const tipSide = tipSideOf(w.hud?.getLayout() ?? "bar");
   const follow = w.view?.follow === true; // the view mounts after us
   const followFlash = useChangeCount(follow);
-  const farLook = w.player?.look.far != null;
+  const farLook = w.player?.farInForce() != null;
   /** A tap toggles follow; held whilst not following, a pan to the player */
   const followPress = useLongPress(
     () => w.view.setFollow(!follow),
@@ -1284,7 +1261,7 @@ function CompassFov() {
     const place = () => {
       const [player, theta] = [w.player?.get(), w.view.controls?.spherical.theta];
       if (player === undefined || theta === undefined) return;
-      const bearing = w.player.look.far?.aim ?? w.player.farBearing(player.lookY);
+      const bearing = w.player.farInForce()?.aim ?? w.player.farBearing(player.lookY);
       // as the rose's own marker: up the screen is the way the camera faces
       const at = `rotate(${((deltaAngle(bearing, theta) * 180) / Math.PI).toFixed(1)})`;
       if (at !== shown) ref.current?.setAttribute("transform", (shown = at));
@@ -1374,27 +1351,6 @@ const noticesClass = tw(
  * slide along. Inside motion's wrapper, which owns its own opacity and scale, and would take the frame callback's ref
  */
 const followTip = "free / followed: f, follow.aim: hold f";
-
-/** An arrow icon for arrow keys `codes`, two held a diagonal */
-function arrowIconOf(codes: string[]): Icon {
-  const has = (code: string) => (codes.includes(code) ? 1 : 0);
-  const up = has("ArrowUp") - has("ArrowDown");
-  const right = has("ArrowRight") - has("ArrowLeft");
-  return arrowIcons[`${up},${right}`] ?? arrowIcons[keyArrows[codes[codes.length - 1]] ?? ""] ?? ArrowUpIcon;
-}
-
-const arrowIcons: Record<string, Icon> = {
-  "1,0": ArrowUpIcon,
-  "-1,0": ArrowDownIcon,
-  "0,1": ArrowRightIcon,
-  "0,-1": ArrowLeftIcon,
-  "1,1": ArrowUpRightIcon,
-  "1,-1": ArrowUpLeftIcon,
-  "-1,1": ArrowDownRightIcon,
-  "-1,-1": ArrowDownLeftIcon,
-};
-/** Opposites cancel: the latest stands alone */
-const keyArrows: Record<string, string> = { ArrowUp: "1,0", ArrowDown: "-1,0", ArrowRight: "0,1", ArrowLeft: "0,-1" };
 
 /** Returns a function which pulses `el` slowly whilst `on`, in step with any other: follow.aim mode */
 function createPulse(el: Element) {

@@ -1720,10 +1720,7 @@ async function aimAtPart(
   /** The player in follow.aim locks on: let go once out of it */
   const lockOn = npcKey === w.player.key && w.player.gaze;
   let lost = false;
-  if (lockOn) {
-    w.player.unlockArrows(); // it replaces any arrow lock
-    w.hud?.update(); // the follow hud-toast shows the lock
-  }
+  if (lockOn) w.hud?.update(); // the follow hud-toast shows the lock
   const task = new Task();
   const handlers = api.handleStatus({ cleanup: () => task.cancel() });
   try {

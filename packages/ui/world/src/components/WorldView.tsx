@@ -877,7 +877,7 @@ export function WorldView(props: React.PropsWithChildren) {
         const now = performance.now();
         // paused, held where it is: a look running out stops with the World. Also whilst a finger steers a far
         // look, else the view swims under it. Either way it eases on again once let go
-        if (w.disabled === true || (w.player?.look.far != null && controls.isDraggingLook())) {
+        if (w.disabled === true || (w.player?.farInForce() != null && controls.isDraggingLook())) {
           state.frontierMs = state.frontierResumeMs = now;
           state.frontierSpeed = 0;
           return;
@@ -900,7 +900,7 @@ export function WorldView(props: React.PropsWithChildren) {
         const rate =
           player?.agentId === null || player?.isFading() === true
             ? frontierConfig.calmRate
-            : remaining < 0 && w.player?.look.far == null
+            : remaining < 0 && w.player?.farInForce() == null
               ? frontierConfig.backRate
               : frontierConfig.smoothRate;
         // unpaused, back up to speed: an ease is fastest as it sets off
@@ -928,7 +928,7 @@ export function WorldView(props: React.PropsWithChildren) {
         const { controls } = state;
         const { minDistance: min, maxDistance: outer } = state.ctrlOpts;
         // `holdFrontier` only pans. Nor on touch, where the zoom is the pinch's alone, but for a far look's
-        const framed = w.touchDevice === false || w.player?.look.far != null;
+        const framed = w.touchDevice === false || w.player?.farInForce() != null;
         const player = state.follow === true && framed ? w.player?.get() : undefined;
         let wanted = outer;
         let wantedMin = min;
@@ -944,7 +944,7 @@ export function WorldView(props: React.PropsWithChildren) {
           const far = Math.max(frontierConfig.panFrac, 1 - frontierConfig.panFrac) * frontierConfig.margin;
           const fit = Math.max((alongX * far) / (halfTan * camera.aspect), (alongY * far) / halfTan);
           /** The furthest the inner stop goes. A far look, aiming too, may lie past the outer stop */
-          const cap = w.player.look.far !== null ? outer * frontierConfig.farOuterScale : outer;
+          const cap = w.player.farInForce() !== null ? outer * frontierConfig.farOuterScale : outer;
           // zoomed in, a follow is as far out as a free look zoomed out: the fov is too narrow for nearer
           wantedMin = Math.min(cap, Math.max(min + (outer - min) * frontierConfig.nearFrac, fit));
           // zoomed out, further by the persisted stops' own ratio, but no further than without the dot
@@ -1192,7 +1192,7 @@ export function WorldView(props: React.PropsWithChildren) {
         state.canvas?.closest<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
       },
       framesFrontier() {
-        return state.isEmbodied() || w.player?.look.far != null;
+        return state.isEmbodied() || w.player?.farInForce() != null;
       },
       isEmbodied(mode = state.cameraMode) {
         return mode === "embodied" || (mode === "loose" && w.touchDevice === false);
