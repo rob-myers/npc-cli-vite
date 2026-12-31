@@ -1379,6 +1379,9 @@ export class NpcAnimation {
       from === undefined ? (i === 0 ? 1 : 0) : (this.mixer.existingAction(this.npc.clips[from[i]])?.weight ?? 0);
     const { clips } = this.npc;
 
+    // the mixer saves a bone's rest as a clip first plays on it: never one still turned, e.g. sat
+    const turned = this.turn.written ? this.turn.bones.filter((b) => b.bone.quaternion.equals(b.written)) : [];
+    for (const b of turned) putBack(b);
     const action = this.mixer.clipAction(clips[next]);
     // held on its last frame, so it does not wrap as it fades out. A skin's own clip by its name, e.g. `scp_017_lie`
     const once = onceClips.has(next) || onceClips.has(clips[next].name as AnimationClipKey);
@@ -1396,6 +1399,7 @@ export class NpcAnimation {
       other.weight = weightOf(i + 1);
       if (kept === false && fade > 0) other.fadeIn(fade); // else `syncStrafe` eases them in from nought
     }
+    for (const { bone, written } of turned) bone.quaternion.copy(written);
     this.strafe.shown = shown.length > 1;
     // walk <-> run: the phase carries over, else the feet pop
     const prev = this.mixer.existingAction(clips[this.pose]);
@@ -1820,8 +1824,7 @@ export class NpcAnimation {
     undoSlump(this);
     // as the pose and its arms' clips left them, before either reads them again
     if (this.turn.written === true) {
-      for (const { bone, base, written } of this.turn.bones)
-        if (bone.quaternion.equals(written)) bone.quaternion.copy(base);
+      for (const b of this.turn.bones) putBack(b);
       this.turn.written = false;
     }
     putBack(this.blade.root);
