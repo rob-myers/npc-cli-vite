@@ -315,6 +315,8 @@ turn eases too (`headTurn`), so it glides.
 
 **Lain** (`lieAim` in `const.npc`, radians off their facing, which is towards their feet):
 
+Only the phaser and pistol may be raised (`w.guns.refusesLain`). Whilst one is raised, no other kind can be chosen.
+
 | pose | aims | head |
 | --- | --- | --- |
 | `lie`, on their back | -45° to 0°: never to their left, where the arm would lie across them | lifts, or tips back |

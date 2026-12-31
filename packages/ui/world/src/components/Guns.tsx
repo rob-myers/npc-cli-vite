@@ -228,6 +228,7 @@ export default function Guns() {
         if (anim?.hurt != null) return; // nor in pain, or pacified
         if (anim?.inCrawl === true) return; // nor crawling
         if (w.portals?.pocket.has(npcKey) === true) return; // nor beyond a portal
+        if (state.refusesLain(npcKey)) return;
         const at = opts.at ?? null;
         if (at !== null && at !== npcKey && state.isDrawnIn(npcKey)) return; // no shot leaves `phaser_aim_avoid`
         const holster = state.holstering.get(npcKey);
@@ -417,8 +418,10 @@ export default function Guns() {
         if (w.n?.[npcKey]?.anim.inCrawl === true) return false; // nor crawling
         const had = w.e.gunOf(npcKey);
         if (had === undefined || had.key === decorKey) return false;
-        if (w.e.gunsOf(npcKey).some((def) => def.key === decorKey) === false) return false;
+        const next = w.e.gunsOf(npcKey).find((def) => def.key === decorKey);
+        if (next === undefined) return false;
         const raised = state.isArmed(npcKey);
+        if (raised && state.refusesLain(npcKey, next.meta?.item as GunKind)) return false; // the other stays raised
         const holster = state.holstering.get(npcKey);
         state.reloading.delete(npcKey);
         // in hand, raised or not, it is swapped there and then: their arm, and any aim held, as they were
@@ -624,6 +627,11 @@ export default function Guns() {
       },
       dropAmmo(npcKey, ammo) {
         return dropAmmo(w, npcKey, ammo);
+      },
+      refusesLain(npcKey, kind = state.lookOf(npcKey).kind) {
+        if (w.n?.[npcKey]?.anim.posture !== "lie" || !wieldConfig.heldIn.kinds.includes(kind)) return false;
+        if (npcKey === w.player.key) w.hud?.say(`${kind}: not whilst lying`);
+        return true;
       },
       reload(npcKey) {
         const def = w.e.gunOf(npcKey);
@@ -1681,6 +1689,8 @@ export default function Guns() {
         else if (e.key === "door-opening") state.dropImpacts(e.gdKey); // none left hanging in the doorway
         // whoever carries one has it in hand: on taking one up, standing up, or arriving
         if (e.key === "carried") state.syncHand(e.npcKey);
+        // e.g. posed lying, a rifle raised
+        if (e.key === "npc-posed" && state.isArmed(e.npcKey) && state.refusesLain(e.npcKey)) state.disarm(e.npcKey);
         if (e.key === "decor-created" || e.key === "decor-removed") state.syncLying(e.decorKeys);
         if (e.key === "npc-hurt") state.onHurt(e.npcKey);
         if (e.key === "carried" || e.key === "npc-do" || e.key === "spawned") state.hold(e.npcKey);
@@ -1796,6 +1806,8 @@ export type State = GunUniforms & {
   dropAmmo(npcKey: string, ammo: AmmoKind): boolean;
   /** Starts filling their gun from their spares, over its `reloadSecs`: `false` if full, with none spare, or already */
   reload(npcKey: string): boolean;
+  /** Whether they lie, where no gun of `wieldConfig.heldIn.kinds` is raised. By default the one in hand. The player is told */
+  refusesLain(npcKey: string, kind?: GunKind): boolean;
   /** Whether they reload with the muzzle up: it was up, or had no room to level, since the reload began. Never lain */
   latchReload(npc: Npc, arm: ArmEntry, reloads: boolean, isUp: boolean): boolean;
   /** The clip their reload plays now, else `null`: none under way, or not whilst hurt or crawling */
