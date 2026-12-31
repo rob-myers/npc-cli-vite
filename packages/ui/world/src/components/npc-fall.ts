@@ -2,7 +2,7 @@ import { geomService } from "@npc-cli/util/geom-service";
 import * as THREE from "three/webgpu";
 import { deathConfig, hitConfig, mirroredClips } from "../const.npc";
 import { bodyCrosses } from "../service/corpse-body";
-import { type Blockers, headsClear, hullBlocker, lieRoom, nearBlockers, seatEdge } from "./lie-floor";
+import { type Blockers, headGraze, headsClear, hullBlocker, lieRoom, nearBlockers, seatEdge } from "./lie-floor";
 import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
@@ -761,62 +761,26 @@ function fitFall(
 }
 
 /**
- * Where one falling back from `from`, by default where they stand, facing `ry`, slides to lie clear of walls:
- * forward by as much as the room behind is short, and off a short side, as `roomToLie` does a death
+ * Whether they may lie toppled back off their seat to `at`, facing `ry`: clear of walls, the dead, and those who make
+ * no way, as the rest step aside. Chairs and tables may be over them. Slid off a wall beside their middle, still so
  */
-export function lieShiftBack(anim: NpcAnimation, ry: number, from = anim.npc.point, everyone = true, under = false) {
-  const shift = new THREE.Vector2();
-  const near = anim.w.npc.getClosestPoly(from, 0.5);
-  if (near.success === false) return shift;
-  const length = deathConfig.lieLength.back;
-  const way = fallWay("back", ry);
-  const at = { x: near.position[0], y: near.position[2] };
-  shift.set(-way.x, -way.y).multiplyScalar(length - fallRoomBack(anim, ry, at, near.nodeRef, everyone, under));
-  const body = { x: at.x + shift.x + (way.x * length) / 2, y: at.y + shift.y + (way.y * length) / 2 };
-  const mid = anim.w.npc.getClosestPoly(body, 0.5);
-  if (mid.success) shift.add(roomToLie(anim, ry, { x: mid.position[0], y: mid.position[2] }, mid.nodeRef, under));
-  return shift;
-}
-
-/**
- * Metres of floor behind them at `at`, turned to face `ry`, up to a body's length: short of walls and doors they may
- * not pass, and of `everyone` in the way, else only those who make no way, e.g. a statue
- */
-function fallRoomBack(
-  anim: NpcAnimation,
-  ry: number,
-  at: Geom.VectJson,
-  nodeRef: null | number,
-  everyone = true,
-  under = false,
-) {
-  const { npc } = anim;
-  const way = fallWay("back", ry);
-  let room = deathConfig.lieLength.back;
-  if (nodeRef !== null) room = lieRoom(anim, at, nodeRef, room, way, npc.queryFilter, under);
-  for (const other of anim.w.npc.near.inReach(npc.key, 0)) {
-    if (!everyone && !other.isStatue && !other.hardPinned) continue;
+function fallsBackTo(anim: NpcAnimation, blockers: Blockers, ry: number, at: Geom.VectJson, nodeRef: number) {
+  const { npc, w } = anim;
+  const { lieLength, othersWidth, sitDie } = deathConfig;
+  if (!fallFits(anim, blockers, sitDie, ry - npc.rotation.y, at, nodeRef, "dead", undefined, true)) return false;
+  const [way, length] = [fallWay("back", ry), lieLength.back];
+  if (lieRoom(anim, at, nodeRef, length, way, npc.queryFilter, true) < length) return false;
+  const stays = w.npc.near.inReach(npc.key, 0).some((other) => {
+    if (!other.isStatue && !other.hardPinned) return false;
     const { a, b, radius } = other.floorBody;
-    const met = geomService.segInStrip([a, b], at, way, deathConfig.othersWidth + radius);
-    if (met !== null && met[1] > 0) room = Math.min(room, Math.max(0, met[0] - radius));
-  }
-  return room;
-}
-
-/**
- * Whether they have room to fall back from `from`, by default where they stand, turned to face `ry`: walls, the dead,
- * and those who make no way, as the rest step aside. Slid off a wall beside their middle, their whole length too.
- * If `under`, they may lie under chairs and tables
- */
-function fallsBackFrom(anim: NpcAnimation, blockers: Blockers, ry: number, from = anim.npc.point, under = false) {
-  const at = anim.w.npc.getClosestPoly(from, 0.5); // e.g. held, they have no agent
-  if (at.success === false) return false;
-  const point = { x: at.position[0], y: at.position[2] };
-  const turn = ry - anim.npc.rotation.y;
-  if (!fallFits(anim, blockers, deathConfig.die.back, turn, point, at.nodeRef, "dead", undefined, under)) return false;
-  if (fallRoomBack(anim, ry, point, at.nodeRef, false, under) < deathConfig.lieLength.back) return false; // e.g. a statue
-  const slide = lieShiftBack(anim, ry, point, false, under); // the room behind them is whole, so only off a wall beside them
-  return bodyFits(anim, blockers, deathConfig.die.back, ry, { x: point.x + slide.x, y: point.y + slide.y }, under);
+    const met = geomService.segInStrip([a, b], at, way, othersWidth + radius);
+    return met !== null && met[1] > 0 && met[0] - radius < length;
+  });
+  if (stays) return false;
+  const mid = w.npc.getClosestPoly({ x: at.x + (way.x * length) / 2, y: at.y + (way.y * length) / 2 }, 0.5);
+  if (mid.success === false) return true;
+  const { x, y } = roomToLie(anim, ry, { x: mid.position[0], y: mid.position[2] }, mid.nodeRef, true);
+  return (x === 0 && y === 0) || bodyFits(anim, blockers, sitDie, ry, { x: at.x + x, y: at.y + y }, true);
 }
 
 /** Sat and pushed forward along `dir`, the clip they pitch off their seat by, turned along it within `sitShotTurn` */
@@ -861,30 +825,56 @@ function slideOff(anim: NpcAnimation, blockers: Blockers, clip: AnimationClipKey
   return stripClear(anim, point, way, length, deathConfig.othersWidth) ? slide : null;
 }
 
-/** Sat, their topple off the seat the one way a shot along `dir` pushes them, if it has room. Else `null` */
+/**
+ * Sat, their topple off the seat the way a shot along `dir` pushes them most, if it has room. To a side with none, back
+ * if it pushes them that way too. Else `null`
+ */
 export function seatTopple(anim: NpcAnimation, dir?: THREE.Vector3): null | Fall {
   const { npc } = anim;
-  const { sitDie, sitSlide } = deathConfig;
+  const { sitBackWithin, sitSlide } = deathConfig;
   const push = seatPushOf(dir, npc.rotation.y);
   const blockers = nearBlockers(anim);
-  if (push === "back") {
-    const fall = seatFallSpot(anim, blockers, dir);
-    if (fall === null) return null;
-    const both = [sitDie, mirrorOf.get(sitDie) ?? sitDie];
-    if (anim.w.gameTime.random() < 0.5) both.reverse(); // either way round
-    const key = both.find((clip) => seatHeadsClear(anim, blockers, clip, npc.rotation.y + fall.turn, fall.at));
-    if (key === undefined) return null; // its head would pass through a chair or table
-    const slide = { x: fall.at.x - npc.point.x, y: fall.at.y - npc.point.y };
-    return fallBy(key, fall.turn, { slide, under: true, seated: sitSlide.back });
-  }
-  if (dir === undefined) return null; // unshot, they were pushed back
+  if (push === "back" || dir === undefined) return toppleBack(anim, blockers, dir); // unshot, they were pushed back
   const fall = push === "forward" ? seatForwardSpot(anim, blockers, dir) : seatSideSpot(anim, blockers, dir);
-  return fall && fallBy(fall.clip, fall.turn, { slide: fall.slide, seated: sitSlide });
+  if (fall !== null) return fallBy(fall.clip, fall.turn, { slide: fall.slide, seated: sitSlide });
+  const backToo = push === "side" && Math.abs(alongShot("back", dir, npc.rotation.y)) <= sitBackWithin;
+  return backToo ? toppleBack(anim, blockers, dir) : null;
+}
+
+/**
+ * Sat, their topple back off the seat, turned along the shot `dir` within `sitShotTurn`. Short of room, by `sitBackShares`.
+ * It lands on the navmesh past the seat's back. Else `null`
+ */
+function toppleBack(anim: NpcAnimation, blockers: Blockers, dir?: THREE.Vector3): null | Fall {
+  const { npc, w } = anim;
+  const { sitBackShares, sitDie, sitShotTurn, sitSlide } = deathConfig;
+  const { x, y } = npc.point;
+  const both = [sitDie, mirrorOf.get(sitDie) ?? sitDie];
+  if (w.gameTime.random() < 0.5) both.reverse(); // either way round
+  const along =
+    dir === undefined ? 0 : THREE.MathUtils.clamp(alongShot("back", dir, npc.rotation.y), -sitShotTurn, sitShotTurn);
+  for (const turn of along === 0 ? [0] : sitBackShares.turn.map((share) => along * share)) {
+    const ry = npc.rotation.y + turn;
+    const way = fallWay("back", ry);
+    const off = offSeat(anim, sitDie, ry, way);
+    for (const share of sitBackShares.further) {
+      const by = off + share * sitSlide.back.further;
+      const near = w.npc.getClosestPoly({ x: x + way.x * by, y: y + way.y * by }, 0.1);
+      if (near.success === false) continue;
+      const at = { x: near.position[0], y: near.position[2] };
+      const slide = { x: at.x - x, y: at.y - y };
+      if (slide.x * way.x + slide.y * way.y < by / 2) continue; // before the seat, not behind it
+      const key = both.find((clip) => seatHeadsClear(anim, blockers, clip, ry, at));
+      if (key !== undefined && fallsBackTo(anim, blockers, ry, at, near.nodeRef))
+        return fallBy(key, turn, { slide, under: true, seated: sitSlide.back });
+    }
+  }
+  return null;
 }
 
 /**
  * Whether `clip`'s head, toppling back off their seat facing `ry` and slid to `at` as `sitSlide.back` eases it,
- * never passes through a chair or table top — see `headsClear`
+ * never passes through a chair or table top, bar its edge — see `headsClear`
  */
 function seatHeadsClear(anim: NpcAnimation, blockers: Blockers, clip: AnimationClipKey, ry: number, at: Geom.VectJson) {
   const heads = footprintOf(anim, clip)?.heads;
@@ -895,7 +885,7 @@ function seatHeadsClear(anim: NpcAnimation, blockers: Blockers, clip: AnimationC
     const slid = THREE.MathUtils.smoothstep(deathConfig.footprint.headAt[i], from, from + over);
     return { x: point.x + slid * (at.x - point.x), y: point.y + slid * (at.y - point.y) };
   });
-  return headsClear(anim, blockers, path);
+  return headsClear(anim, blockers, path, headGraze);
 }
 
 /** A head's path `heads`, measured in their frame, in the world at their size: its `i`th from `at(i)`, as they face `ry` */
@@ -917,25 +907,6 @@ function headsAt(
 export function deadPoseOf(anim: NpcAnimation, posture: string) {
   const pose = deathConfig.dead[posture];
   return pose !== undefined && robotic(anim.npc) ? (deathConfig.robotDead[pose] ?? pose) : pose;
-}
-
-/**
- * Sat, where they topple back off their seat from, along the shot `dir` within `sitShotTurn`, and the radians they turn:
- * the navmesh past the seat's back, under chairs and tables. Else `null`
- */
-function seatFallSpot(anim: NpcAnimation, blockers: Blockers, dir?: THREE.Vector3) {
-  const { npc } = anim;
-  const { sitShotTurn } = deathConfig;
-  const turn =
-    dir === undefined ? 0 : THREE.MathUtils.clamp(alongShot("back", dir, npc.rotation.y), -sitShotTurn, sitShotTurn);
-  const [ry, { x, y }] = [npc.rotation.y + turn, npc.point];
-  const way = fallWay("back", ry);
-  const by = offSeat(anim, deathConfig.sitDie, ry, way) + deathConfig.sitSlide.back.further;
-  const near = anim.w.npc.getClosestPoly({ x: x + way.x * by, y: y + way.y * by }, 0.1);
-  if (near.success === false) return null;
-  const at = { x: near.position[0], y: near.position[2] };
-  if ((at.x - x) * way.x + (at.y - y) * way.y < by / 2) return null; // behind them, not the floor before the seat
-  return fallsBackFrom(anim, blockers, ry, at, true) ? { at, turn } : null; // slid there as they fall
 }
 
 /**
@@ -1017,7 +988,7 @@ export function bodyBlocker(
   const blocker = hullBlocker(anim, blockers, footprint.hull.map(place), under);
   if (blocker !== null) return blocker;
   const heads = headsAt(anim, footprint.heads, ry, () => from);
-  return headsClear(anim, blockers, heads) ? null : "head through";
+  return headsClear(anim, blockers, heads, under ? headGraze : 0) ? null : "head through";
 }
 
 /** Metres a fall off their seat by `clip`, facing `ry`, slides along world `way`, so its body lands clear of the seat */

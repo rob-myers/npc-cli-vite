@@ -127,7 +127,7 @@ It was asked for as:
 
 **2. One floor body, one test for being below an arm.** Done. This changes behaviour.
 
-- `npc.floorBody` is the capsule, replacing `crawlSpan`. The push path, `fallRoomBack`, `stripClear` and `inStrip` use it.
+- `npc.floorBody` is the capsule, replacing `crawlSpan`. The push path, `fallsBackTo` (once `fallRoomBack`), `stripClear` and `inStrip` use it.
 - `npc.bodyOver(y)` is what of it rises over height `y`, else `null`. It goes by height, never by posture. `bodyLed`, `isNpcAlong` and `whoStandsInBox` use it.
 - `geomService` has `alongAcross` and `segInStrip`.
 - `gunUnderside` (`gun-arm.ts`) is the gun's underside, for `meetObstacles`, `wallAhead` and `bodyLed`. The obstacle test itself was left to step 3.
