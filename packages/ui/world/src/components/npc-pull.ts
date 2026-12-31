@@ -4,6 +4,7 @@ import { bodyPart } from "../service/gun-beam";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { NpcAnimation } from "./npc-animation";
+import { facingOf } from "./npc-geometry";
 
 /** Which way one sat is pulled off their seat by both shoulders: from in front, behind, or a side */
 export type ShoulderWay = "front" | "back" | "side" | "side_mirror";
@@ -146,11 +147,6 @@ function rigOf(npc: Npc) {
     head: local(head.getWorldPosition(new THREE.Vector3())),
     reach: shoulder.distanceTo(elbow) + elbow.distanceTo(tip),
   };
-}
-
-/** `npc`'s facing on the floor, unit: its ahead is `-z` */
-function facingOf(npc: Npc) {
-  return { x: -Math.sin(npc.rotation.y), y: -Math.cos(npc.rotation.y) };
 }
 
 /** `v` turned by `rad` on the floor: negative turns a facing to its right */

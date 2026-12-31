@@ -1,3 +1,4 @@
+import { geomService } from "@npc-cli/util/geom-service";
 import { npcQuery, requestDetached } from "./plan.main";
 
 /**
@@ -61,9 +62,7 @@ export function bodyOffPath(body: Body, path: Geom.VectJson[]) {
 
 /** Metres from `body`'s middle line to the segment `p` to `q` */
 function bodyDist({ a, b }: Body, p: Geom.VectJson, q: Geom.VectJson) {
-  if (a === b) return segDist(a, p, q); // a point, as anyone not crawling
-  if (crosses(a, b, p, q)) return 0;
-  return Math.min(segDist(a, p, q), segDist(b, p, q), segDist(p, a, b), segDist(q, a, b));
+  return geomService.getDistanceBetweenSegs(a, b, p, q);
 }
 
 /** The point of `body`'s middle line nearest `route` */
@@ -75,13 +74,6 @@ function bodyPointNear({ a, b }: Body, route: Geom.VectJson[]) {
     if (d < least) [best, least] = [p, d];
   }
   return best;
-}
-
-/** Whether segments `a`-`b` and `p`-`q` cross */
-function crosses(a: Geom.VectJson, b: Geom.VectJson, p: Geom.VectJson, q: Geom.VectJson) {
-  const side = (u: Geom.VectJson, v: Geom.VectJson, r: Geom.VectJson) =>
-    (v.x - u.x) * (r.y - u.y) - (v.y - u.y) * (r.x - u.x);
-  return side(a, b, p) * side(a, b, q) < 0 && side(p, q, a) * side(p, q, b) < 0;
 }
 
 /** Checks `corner` on the fast worker, then bends `walker` via it: `null`, else why not */
@@ -108,14 +100,6 @@ function nearestOnRoute(route: Geom.VectJson[], p: Geom.VectJson) {
     if (best === null || d < best.d) best = { at, i, dir: { x: ux / len, y: uy / len }, d };
   }
   return best;
-}
-
-/** Metres from `p` to the segment `a` to `b` */
-function segDist(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
-  const [ux, uy] = [b.x - a.x, b.y - a.y];
-  const lenSq = ux * ux + uy * uy;
-  const t = lenSq < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * ux + (p.y - a.y) * uy) / lenSq));
-  return Math.hypot(p.x - a.x - t * ux, p.y - a.y - t * uy);
 }
 
 const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);

@@ -109,26 +109,10 @@ export function headsClear(anim: NpcAnimation, blockers: Blockers, heads: { x: n
 
 /** Whether segment `u, v` crosses convex polygon `poly`'s edges, or lies within it */
 function crossesConvex(poly: Geom.VectJson[], u: Geom.VectJson, v: Geom.VectJson) {
-  return insideConvex(poly, u) || poly.some((p, i) => segsCross(p, poly[(i + 1) % poly.length], u, v));
-}
-
-/** Whether `p` is inside convex polygon `poly`, wound either way */
-function insideConvex(poly: Geom.VectJson[], p: Geom.VectJson) {
-  let sign = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const [a, b] = [poly[i], poly[(i + 1) % poly.length]];
-    const side = Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
-    if (side !== 0 && sign !== 0 && side !== sign) return false;
-    sign ||= side;
-  }
-  return true;
-}
-
-/** Whether segments `a, b` and `c, d` cross */
-function segsCross(a: Geom.VectJson, b: Geom.VectJson, c: Geom.VectJson, d: Geom.VectJson) {
-  const orient = (p: Geom.VectJson, q: Geom.VectJson, r: Geom.VectJson) =>
-    Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-  return orient(a, b, c) !== orient(a, b, d) && orient(c, d, a) !== orient(c, d, b);
+  return (
+    geomService.convexContains(poly, u) ||
+    poly.some((p, i) => geomService.segsCross(p, poly[(i + 1) % poly.length], u, v))
+  );
 }
 
 /**

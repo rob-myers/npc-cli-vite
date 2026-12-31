@@ -25,6 +25,7 @@ import {
   type ArmReach,
   type ArmSight,
   acrossStop,
+  aimBearingOf,
   aimClips,
   armAimAt,
   armBearingOf,
@@ -34,7 +35,6 @@ import {
   distinctObstacles,
   drawOf,
   type Flight,
-  facingOf,
   glideArmAt,
   gunExtraOf,
   gunLine,
@@ -837,7 +837,7 @@ export default function Guns() {
         const hand = arm.hand?.bone;
         if (tip === null || hand === undefined) return -1;
         const { beam } = arm;
-        const ry = facingOf(npc); // with the sat turn, which `bearingPast` adds to: else each feeds the other
+        const ry = aimBearingOf(npc); // with the sat turn, which `bearingPast` adds to: else each feeds the other
         arm.muzzleRight = (tip.x - npc.position.x) * Math.cos(ry) - (tip.z - npc.position.z) * Math.sin(ry);
         const along = tmpAlong.set(0, -1, 0).transformDirection(hand.matrixWorld); // the forearm, towards the hand
         /** Their phaser's own, looked up once: the frequencies it knows, and those it is dead to */

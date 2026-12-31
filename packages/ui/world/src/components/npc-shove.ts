@@ -9,6 +9,7 @@ import type { Npc } from "./npc";
 import { endStatueHold, nextTickOr, shoveOff, whileActing } from "./npc-attack";
 import { pushedBack } from "./npc-fall";
 import { flinch } from "./npc-flinch";
+import { facingOf } from "./npc-geometry";
 import { fallIn, portalEdge } from "./npc-portal";
 import type { State as WorldState } from "./World";
 
@@ -75,7 +76,7 @@ export async function shoveNow(
     });
   }
   /** Their push: the attacker's facing, whose ahead is `-z` */
-  const dir = { x: -Math.sin(by.rotation.y), y: -Math.cos(by.rotation.y) };
+  const dir = facingOf(by);
   /** The portal they are pushed into, if given, and its edge: they go as far as it along their push */
   const portal = into === undefined || victim.isStatue ? null : { key: into, edge: portalEdge(w, into) };
   const edge = portal?.edge ?? null;

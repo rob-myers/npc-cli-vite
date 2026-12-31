@@ -481,11 +481,11 @@ export function meetObstacles(npc: Npc, arm: ArmEntry) {
 }
 
 /** The way they aim: turned sat, or ahead of how they lie */
-export const facingOf = (npc: Npc) => npc.anim.aimBearing() ?? npc.rotation.y;
+export const aimBearingOf = (npc: Npc) => npc.anim.aimBearing() ?? npc.rotation.y;
 
 /** The way their arm points: lain, anywhere in their pose's arc, so at `armAt` whilst it aims by it */
 export const armBearingOf = (npc: Npc, arm: ArmEntry) =>
-  arm.armAim?.at === arm.armAt ? npc.anim.bearingOf({ x: arm.armAt.x, y: arm.armAt.z }) : facingOf(npc);
+  arm.armAim?.at === arm.armAt ? npc.anim.bearingOf({ x: arm.armAt.x, y: arm.armAt.z }) : aimBearingOf(npc);
 
 /** The bearings their arm sweeps through as they turn, to their aim, look or way: none if they are not */
 export function turnBearings(npc: Npc, arm: ArmEntry): readonly number[] {
@@ -515,7 +515,8 @@ export const noBearings: readonly number[] = [];
 export function armAimAt(npc: Npc, arm: ArmEntry, on: undefined | Npc, inReach: boolean, out: THREE.Vector3) {
   if (on !== undefined && inReach === true) return bodyPartPoint(on, arm.target?.part ?? "chest", out);
   const { anim } = npc;
-  const ry = (anim.posture === "lie" && arm.pointAt !== null ? anim.lieAimBearing(arm.pointAt) : null) ?? facingOf(npc);
+  const ry =
+    (anim.posture === "lie" && arm.pointAt !== null ? anim.lieAimBearing(arm.pointAt) : null) ?? aimBearingOf(npc);
   const { x, y, z } = npc.position;
   const ahead = wieldConfig.aimAhead;
   return out.set(

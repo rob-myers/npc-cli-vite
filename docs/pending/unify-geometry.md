@@ -1,6 +1,6 @@
 # Pending: one set of npc-vs-npc and npc-vs-geometry helpers
 
-Not built. This is a brief for a fresh Claude session on a new branch. It came out of a review of PR 108 (`more-intersect-fixes`).
+Step 1 is done, and steps 2 and 3 are not. This is a brief for a fresh Claude session on a new branch. It came out of a review of PR 108 (`more-intersect-fixes`).
 
 ## Goal
 
@@ -108,7 +108,16 @@ So someone may be pushed, or fall, across a crawler's legs.
 
 ## Proposed steps
 
-**1. Pure helpers, no change in behaviour.**
+**1. Pure helpers, no change in behaviour.** Done.
+
+- `geomService` has `segsCross`, `getDistanceBetweenSegs`, `getConvexHull` and `convexContains`. `segsCross` counts touching, but not a collinear overlap.
+- `getLineSegsIntersection` returns a position along `p` when collinear, and is right for a segment of no length.
+- `facingOf(npc)` is the vector, in `npc-geometry.ts`. The bearing is `aimBearingOf`, in `gun-arm.ts`.
+- Kept: `toSeg`, `segsApart`, `isClearOfWalls`, `segsHit`, and the even-odd tests.
+- `gun-stand-unaware` replays identically before and after.
+
+It was asked for as:
+
 
 - Point the point-to-segment copies at `geomService`. Leave `toSeg` and `isClearOfWalls` unless a measurement shows no cost.
 - Add to `geomService`: segments cross, distance between segments, convex hull, inside a convex of either winding. Move the callers over.

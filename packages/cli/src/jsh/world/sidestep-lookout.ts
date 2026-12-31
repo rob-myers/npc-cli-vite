@@ -552,17 +552,8 @@ function linesDist(u: Geom.VectJson[], v: Geom.VectJson[]) {
     p.length === 1 ? [[p[0], p[0]] as const] : p.slice(1).map((b, i) => [p[i], b] as const);
   const [us, vs] = [segs(u), segs(v)];
   let least = Infinity;
-  for (const a of us) for (const b of vs) least = Math.min(least, segsDist(a, b));
+  for (const a of us) for (const b of vs) least = Math.min(least, geomService.getDistanceBetweenSegs(...a, ...b));
   return least;
-}
-
-/** Metres between two segments on the ground plane: `0` if they cross */
-function segsDist([a, b]: readonly [Geom.VectJson, Geom.VectJson], [c, d]: readonly [Geom.VectJson, Geom.VectJson]) {
-  const side = (p: Geom.VectJson, q: Geom.VectJson, r: Geom.VectJson) =>
-    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return 0;
-  const toSeg = (p: Geom.VectJson, u: Geom.VectJson, v: Geom.VectJson) => geomService.getDistanceToSeg(p.x, p.y, u, v);
-  return Math.min(toSeg(a, c, d), toSeg(b, c, d), toSeg(c, a, b), toSeg(d, a, b));
 }
 
 /** Metres a second `agent` goes along `path`: folding round whom it touches, its speed is mostly sideways */

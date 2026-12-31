@@ -1,5 +1,6 @@
 import { useStateRef } from "@npc-cli/util";
 import type { Poly } from "@npc-cli/util/geom";
+import { geomService } from "@npc-cli/util/geom-service";
 import { useContext, useEffect, useMemo } from "react";
 import { attribute, cos, float, mix, positionGeometry, sin, step, vec2, vec3, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
@@ -237,14 +238,11 @@ function distToTri(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson, c: Geom
   const side = (u: Geom.VectJson, v: Geom.VectJson) => (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x);
   const [s, t, u] = [side(a, b), side(b, c), side(c, a)];
   if ((s >= 0 && t >= 0 && u >= 0) || (s <= 0 && t <= 0 && u <= 0)) return 0;
-  return Math.min(distToSeg(p, a, b), distToSeg(p, b, c), distToSeg(p, c, a));
-}
-
-function distToSeg(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const lengthSq = dx * dx + dy * dy;
-  const along = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq));
-  return Math.hypot(p.x - a.x - along * dx, p.y - a.y - along * dy);
+  return Math.min(
+    geomService.getDistanceToSeg(p.x, p.y, a, b),
+    geomService.getDistanceToSeg(p.x, p.y, b, c),
+    geomService.getDistanceToSeg(p.x, p.y, c, a),
+  );
 }
 
 /** A `0`-`1` hash of `cell`, with no trig in it (Hoskins' `hash12`) */

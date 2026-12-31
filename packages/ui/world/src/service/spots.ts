@@ -88,7 +88,7 @@ export async function computeSpots(layout: Geomorph.Layout, navMesh: NavMesh, ju
     segs: origPoly.clone().applyMatrix(new Mat(transform)).lineSegs,
   }));
   const navPolys = getNavPolys(navMesh);
-  const onMesh = (p: Geom.VectJson) => navPolys.some((poly) => inConvex(poly, p));
+  const onMesh = (p: Geom.VectJson) => navPolys.some((poly) => geomService.convexContains(poly, p));
 
   // stood, sight is blocked by walls, shut doors and tall obstacles
   const grid = createSightGrid(layout);
@@ -394,18 +394,6 @@ function getNavPolys(navMesh: NavMesh) {
   return Object.values(navMesh.tiles).flatMap((tile) =>
     tile.polys.map(({ vertices }) => vertices.map((i) => ({ x: tile.vertices[3 * i], y: tile.vertices[3 * i + 2] }))),
   );
-}
-
-function inConvex(vs: Geom.VectJson[], p: Geom.VectJson) {
-  let sign = 0;
-  for (let i = 0; i < vs.length; i++) {
-    const [a, b] = [vs[i], vs[(i + 1) % vs.length]];
-    const z = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-    if (z === 0) continue;
-    if (sign === 0) sign = Math.sign(z);
-    else if (Math.sign(z) !== sign) return false;
-  }
-  return true;
 }
 
 /** Even-odd test over a poly's edges, holes included */

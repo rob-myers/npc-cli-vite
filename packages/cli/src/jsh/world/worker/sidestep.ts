@@ -209,8 +209,7 @@ export async function planSidestep(
       };
       const wall = nearestWall(npc.point, walls, t.wall.reach, offTheirWay);
       if (wall === null) return `no wall within ${t.wall.reach}m, off their way`;
-      const q = closestOnSeg(npc.point, wall.a, wall.b);
-      const d = dist(npc.point, q);
+      const { dst: d, ...q } = geomService.getClosestOnSeg(npc.point, wall.a, wall.b);
       const out = d > 0.01 ? unit(sub(npc.point, q)) : across;
       const to = d < c.minMove ? null : slide(npc, q);
       if (to !== null && offPath(to) < offPath(npc.point) - c.reached) return "the wall is on their way";
@@ -342,8 +341,7 @@ const sidestepConfig = {
 function nearestWall(p: Geom.VectJson, walls: Wall[], within: number, keep = (_q: Geom.VectJson) => true): null | Wall {
   let [found, nearest] = [null as null | Wall, within];
   for (const wall of walls) {
-    const q = closestOnSeg(p, wall.a, wall.b);
-    const d = dist(p, q);
+    const { dst: d, ...q } = geomService.getClosestOnSeg(p, wall.a, wall.b);
     if (d <= nearest && keep(q)) [found, nearest] = [wall, d];
   }
   return found;
@@ -386,12 +384,6 @@ function rayHit(p: Geom.VectJson, d: Geom.VectJson, a: Geom.VectJson, b: Geom.Ve
   const ap = sub(a, p);
   const [t, u] = [cross(ap, e) / den, cross(ap, d) / den];
   return t >= 0 && u >= 0 && u <= 1 ? t : Infinity;
-}
-
-function closestOnSeg(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
-  const e = sub(b, a);
-  const t = Math.max(0, Math.min(1, dot(sub(p, a), e) / (dot(e, e) || 1)));
-  return add(a, scale(e, t));
 }
 
 const seg = ({ a, b }: Wall) => [a, b];

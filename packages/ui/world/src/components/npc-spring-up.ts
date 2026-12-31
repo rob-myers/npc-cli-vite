@@ -7,6 +7,7 @@ import type { AnimationClipKey, State as NPCsState } from "./NPCs";
 import type { Npc } from "./npc";
 import { fells } from "./npc-fall";
 import { flinch } from "./npc-flinch";
+import { facingOf } from "./npc-geometry";
 import { unpin } from "./npc-shove";
 import { robotic } from "./npc-wounded";
 import type { State as WorldState } from "./World";
@@ -164,8 +165,5 @@ function clear(w: UseStateRef<WorldState>, npc: Npc, at: Geom.VectJson, room?: {
   const others = room === undefined ? [] : w.npc.near.inRooms([room], npc.key);
   return others.every((o) => o.distanceTo(at) > o.agentRadius + npc.agentRadius);
 }
-
-/** The way they face, unit, on the floor plane */
-const facingOf = (npc: Npc) => ({ x: -Math.sin(npc.rotation.y), y: -Math.cos(npc.rotation.y) });
 
 type Impact = NonNullable<Parameters<NPCsState["hit"]>[2]>;
