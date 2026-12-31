@@ -47,7 +47,7 @@ A crawler blocking a walker lowers their head (`lowerHead`, also in `@npc-cli/ui
 
 - **Player.** A long press of `c` crouched crawls, else shakes their head. Crawling, a tap rises into a full crouch, a long press a half one. Crawlers ignore gaze mode and the arrow keys. A double tap of w, a, s or d crawls `fastScale` (1.8) times faster.
 - **jsh.** `pose rob as:crawl`, and any other pose, e.g. `pose rob as:crouch_half`, rises first. The npc menu's posture picker has **crawl**.
-- **sidestep and separate.** A crawler never makes way, yields, slows or bends round others (`crawls` in `redirect.ts`). Their body is a capsule along it (`npc.crawlSpan`).
+- **sidestep and separate.** A crawler never makes way, yields, slows or bends round others (`crawls` in `redirect.ts`). Their body is a capsule along it (`npc.floorBody`). A push or a fall meets the whole of it.
 - **Shadow and ring** are a capsule along their body, growing with the crawl's blend (`bodyCapsule`). Everyone else's is a circle.
 - **Hurt.** Shot crawling they stay down: `crawl_low_pacified` pacified, `crawl_low_dead` killed, with no fall. Wounded, the wound pose and clutch ease off, so no arm goes through the floor. Revived, decked or koed, they come round crawling.
 - **Saved** with their map as crawling (`PersistedNpc.crouch`), the dead too, so walkers still step over them.

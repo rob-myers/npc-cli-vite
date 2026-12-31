@@ -1849,6 +1849,8 @@ export const poseConfig = {
   reach: 0.6,
   /** Metres from the arm within which someone's middle or head draws it in: a crouch leans the head out */
   bodyNear: 0.3,
+  /** Metres an arm put out, with its hand and a held gun, clears whoever is below its line by */
+  bodyUnder: 0.17,
   /** Metres further off someone must be before an arm they drew in comes out: an idle's sway never toggles it */
   clearM: 0.1,
   /** Radians a second at most a raised phaser lets its aim turn them */

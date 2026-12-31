@@ -5,6 +5,12 @@ import { Rect } from "./rect.js";
 import { Vect } from "./vect.js";
 
 class GeomService {
+  /** Metres `p` is from `from` along unit `way`, then across it: positive to its left where `y` is down the page */
+  alongAcross(p: Geom.VectJson, from: Geom.VectJson, way: Geom.VectJson) {
+    const [dx, dy] = [p.x - from.x, p.y - from.y];
+    return { along: dx * way.x + dy * way.y, across: dx * way.y - dy * way.x };
+  }
+
   /**
    * Angled rects are rotated about `(rect.x, rect.y)`
    */
@@ -342,6 +348,27 @@ class GeomService {
     const side = (p: Geom.VectJson, q: Geom.VectJson, r: Geom.VectJson) =>
       Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
     return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
+  }
+
+  /** How far along unit `way` from `from` the segment `a` -- `b` runs within `half` of it, least then most: else `null` */
+  segInStrip(
+    [a, b]: readonly [Geom.VectJson, Geom.VectJson],
+    from: Geom.VectJson,
+    way: Geom.VectJson,
+    half: number,
+  ): null | [number, number] {
+    const [p, q] = [this.alongAcross(a, from, way), this.alongAcross(b, from, way)];
+    const [run, over] = [q.along - p.along, q.across - p.across];
+    let [t0, t1] = [0, 1];
+    if (Math.abs(over) < 1e-9) {
+      if (Math.abs(p.across) > half) return null;
+    } else {
+      const [s, t] = [(-half - p.across) / over, (half - p.across) / over];
+      [t0, t1] = [Math.max(0, Math.min(s, t)), Math.min(1, Math.max(s, t))];
+      if (t0 > t1) return null;
+    }
+    const [u, v] = [p.along + t0 * run, p.along + t1 * run];
+    return u < v ? [u, v] : [v, u];
   }
 
   /**

@@ -249,6 +249,15 @@ export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3)
 export const gunY = (npc: Npc, arm: undefined | ArmEntry) =>
   npc.anim.headHeight.y - wieldConfig.gunBelowHead - heldInOf(arm).lower;
 
+/** The underside of their gun raised, its hand and body hanging below its line. By default as low as they are crouching to */
+export function gunUnderside(
+  { anim: { headHeight } }: Npc,
+  arm: undefined | ArmEntry,
+  headY = Math.min(headHeight.y, headHeight.goal),
+) {
+  return headY - wieldConfig.gunBelowHead - heldInOf(arm).lower - wieldConfig.gunDrop;
+}
+
 /** The line between their shoulder joints on the ground, as last drawn: else `null` without both bones */
 export function shouldersOf(npc: Npc): null | Seg {
   const l = npc.anim.upperOf("left").bones[0]?.bone.matrixWorld.elements;
@@ -464,15 +473,13 @@ export function meetObstacles(npc: Npc, arm: ArmEntry) {
   if (npc.anim.posture !== "stand") return false;
   /** Stood or crouched, the gun's height */
   const atGun = gunY(npc, arm);
-  const { y, goal } = npc.anim.headHeight;
-  /** The gun's height once down, if crouching */
-  const lowest = atGun - Math.max(0, y - goal);
+  const lowest = gunUnderside(npc, arm);
   const { barrelFrom, barrelDrop } = wieldConfig.heldIn;
   let swingHit = false;
   for (const { top, bottom, dist } of arm.reach.obstacles) {
     // a top under the gun's line may still meet the hand and gun, which hang below it. Held in, only its barrel is far out
     const barrel = heldInGoal(arm) === 1 && dist > barrelFrom;
-    const underside = lowest - (barrel ? barrelDrop : wieldConfig.gunDrop);
+    const underside = lowest + (barrel ? wieldConfig.gunDrop - barrelDrop : 0);
     if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear)
       arm.armHit = arm.obstacleHit = true;
     if (top > atGun - wieldConfig.restBelowGun && bottom < atGun) swingHit = true;

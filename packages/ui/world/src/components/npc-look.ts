@@ -1,7 +1,9 @@
 import type { UseStateRef } from "@npc-cli/util";
+import { geomService } from "@npc-cli/util/geom-service";
 import { deltaAngle } from "maath/misc";
 import * as THREE from "three/webgpu";
 import type { Npc } from "./npc";
+import { facingOf } from "./npc-geometry";
 import type { State as WorldState } from "./World";
 
 /**
@@ -138,15 +140,14 @@ export function pointerLooked(w: UseStateRef<WorldState>) {
 function clampBeside(npc: Npc, others: Npc[], at: Geom.VectJson) {
   const { position: p, rotation } = npc;
   const ry = rotation.y;
-  const [rx, rz] = [Math.cos(ry), -Math.sin(ry)];
   /** Radians they may turn to their right (negative) and left */
   let [lo, hi] = [-Math.PI, Math.PI];
   for (const other of others) {
     if (other.anim.dead !== true || other.anim.posture !== "sit") continue;
     const [dx, dz] = [other.position.x - p.x, other.position.z - p.z];
-    const [across, along] = [dx * rx + dz * rz, -dx * Math.sin(ry) - dz * Math.cos(ry)];
+    const { along, across } = geomService.alongAcross(other.point, npc.point, facingOf(npc));
     if (Math.hypot(dx, dz) > besideMetres || Math.abs(along) > Math.abs(across)) continue; // not beside them
-    if (across > 0) lo = -sitBesideRad;
+    if (across < 0) lo = -sitBesideRad;
     else hi = sitBesideRad;
   }
   const off = deltaAngle(ry, npc.anim.bearingOf(at));

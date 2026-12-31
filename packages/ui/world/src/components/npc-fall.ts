@@ -1,3 +1,4 @@
+import { geomService } from "@npc-cli/util/geom-service";
 import * as THREE from "three/webgpu";
 import { npcDims } from "../const.both";
 import { deathConfig, hitConfig, mirroredClips } from "../const.npc";
@@ -158,9 +159,9 @@ function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, leng
     const atDoable = typeof anim.w.npc.npcToDoable[other.key] === "string";
     if (atDoable && other.anim.posture !== "stand") return []; // sat or lain, never in a body's way on the floor
     let hit = null as null | { along: number; across: number };
-    for (const p of bodyPointsOf(other)) {
-      const [dx, dz] = [p.x - at.x, p.y - at.y];
-      const [along, across] = [dx * way.x + dz * way.y, dx * way.y - dz * way.x];
+    const { a, b } = other.floorBody;
+    for (const p of a === b ? [a] : [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b]) {
+      const { along, across } = geomService.alongAcross(p, at, way);
       if (along < -npcDims.agentRadius - behind || along > length || Math.abs(across) >= clear) continue;
       if (hit === null || Math.abs(across) < Math.abs(hit.across)) hit = { along, across };
     }
@@ -169,14 +170,6 @@ function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, leng
     const by = (Math.sign(across) || 1) * clear;
     return [{ npc: other, to: { x: at.x + along * way.x + by * way.y, y: at.y + along * way.y - by * way.x } }];
   });
-}
-
-/** Where `npc` is on the floor: their point, else crawling, their body's head, middle and tail */
-function bodyPointsOf(npc: Npc) {
-  const span = npc.crawlSpan;
-  if (span === null) return [npc.point];
-  const [a, b] = span;
-  return [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b];
 }
 
 /** Falling, they leave the crowd: the clip carries them, and the npc goes with their hips — see `tickFall` */
@@ -804,11 +797,9 @@ function fallRoomBack(
   if (nodeRef !== null) room = lieRoom(anim, at, nodeRef, room, way, npc.queryFilter, under);
   for (const other of anim.w.npc.near.inReach(npc.key, 0)) {
     if (!everyone && !other.isStatue && !other.hardPinned) continue;
-    const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];
-    const along = dx * way.x + dz * way.y;
-    const off = Math.abs(dx * way.y - dz * way.x);
-    if (along > 0 && off < deathConfig.othersWidth + other.agentRadius)
-      room = Math.min(room, Math.max(0, along - other.agentRadius));
+    const { a, b, radius } = other.floorBody;
+    const met = geomService.segInStrip([a, b], at, way, deathConfig.othersWidth + radius);
+    if (met !== null && met[1] > 0) room = Math.min(room, Math.max(0, met[0] - radius));
   }
   return room;
 }
@@ -1060,9 +1051,9 @@ function stripClear(
     const body = bodyOfFall(other.anim);
     if (body != null) return bodyCrosses(body, at, way, length, half) === false;
     if (living === false) return true;
-    const [dx, dz] = [other.position.x - at.x, other.position.z - at.y];
-    const along = dx * way.x + dz * way.y;
-    return along < 0 || along > length || Math.abs(dx * way.y - dz * way.x) > half;
+    const { a, b } = other.floorBody;
+    const met = geomService.segInStrip([a, b], at, way, half);
+    return met === null || met[1] < 0 || met[0] > length;
   });
 }
 

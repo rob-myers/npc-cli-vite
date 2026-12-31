@@ -34,12 +34,7 @@ export function cornerPast(
 
 /** Their body on the floor: a capsule from `a` to `b`. A crawler's runs along their body, else `b` is `a` */
 export function bodyOf(npc: JshCli.Npc): Body {
-  const span = npc.crawlSpan;
-  if (span === null) {
-    const at = npc.point;
-    return { a: at, b: at, radius: radiusOf(npc), out: leanOut(npc) };
-  }
-  return { a: span[0], b: span[1], radius: radiusOf(npc), out: null };
+  return { ...npc.floorBody, out: leanOut(npc) };
 }
 
 /** The way out from the wall they lean on, else `null`. Pinned, they never make way: walkers go round them on this side */

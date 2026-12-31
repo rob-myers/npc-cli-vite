@@ -1,6 +1,6 @@
 # Pending: one set of npc-vs-npc and npc-vs-geometry helpers
 
-Step 1 is done, and steps 2 and 3 are not. This is a brief for a fresh Claude session on a new branch. It came out of a review of PR 108 (`more-intersect-fixes`).
+Steps 1 and 2 are done, and step 3 is not. This is a brief for a fresh Claude session on a new branch. It came out of a review of PR 108 (`more-intersect-fixes`).
 
 ## Goal
 
@@ -125,7 +125,15 @@ It was asked for as:
 - Fix the collinear case of `getLineSegsIntersection`, or have callers ask only whether they cross.
 - Add `facingOf(npc)` to `components/npc-geometry.ts`, the vector. Rename the bearing one in `gun-arm.ts`. Use it where a line gets shorter, not everywhere.
 
-**2. One floor body, one test for being below an arm.** This changes behaviour.
+**2. One floor body, one test for being below an arm.** Done. This changes behaviour.
+
+- `npc.floorBody` is the capsule, replacing `crawlSpan`. The push path, `fallRoomBack`, `stripClear` and `inStrip` use it.
+- `npc.bodyOver(y)` is what of it rises over height `y`, else `null`. It goes by height, never by posture. `bodyLed`, `isNpcAlong` and `whoStandsInBox` use it.
+- `geomService` has `alongAcross` and `segInStrip`.
+- `gunUnderside` (`gun-arm.ts`) is the gun's underside, for `meetObstacles`, `wallAhead` and `bodyLed`. So only the obstacle test of step 3's guns is left.
+- After editing `redirect.ts`, restart `sidestep` and `separate` in the page: a running one keeps the old module.
+
+It was asked for as:
 
 - One capsule `{ a, b, radius }` for anyone living, built on `crawlSpan`. `redirect.ts` adds its own `out`.
 - Use it in the push path, `fallRoomBack` and `stripClear`, so a crawler counts whole.

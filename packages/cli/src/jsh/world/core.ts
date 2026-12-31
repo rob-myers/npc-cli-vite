@@ -2003,7 +2003,7 @@ async function poseUpper(
         }
         if (secs - npcPolled >= wallPollSecs) {
           const near = poseConfig.bodyNear + (byNpc ? poseConfig.clearM : 0);
-          [byNpc, npcPolled] = [isNpcAlong(w, npc, side, way, poseConfig.reach + gun, near), secs];
+          [byNpc, npcPolled] = [isNpcAlong(w, npc, side, way, poseConfig.reach + gun, near, fixed), secs];
         }
         if (unseen || byWall || byNpc) holdUntil = secs + poseConfig.holdSecs;
       }
@@ -2054,7 +2054,7 @@ function isWallAlong(npc: JshCli.Npc, way: Geom.VectJson, reach: number) {
   return nodeRef !== null && npc.roomAhead(point, nodeRef, reach, way, way).room < reach;
 }
 
-/** Someone's middle or head within `near` of their arm: `reach` along `way` from its shoulder. Not one lain */
+/** Someone's body or head within `near` of their arm: `reach` along `way` from its shoulder, towards `on` if given. Not one below it */
 function isNpcAlong(
   w: JshCli.WorldState,
   npc: JshCli.Npc,
@@ -2062,6 +2062,7 @@ function isNpcAlong(
   way: Geom.VectJson,
   reach: number,
   near: number,
+  on: null | { y: number },
 ) {
   const unit = Math.hypot(way.x, way.y) || 1;
   const [fx, fz] = [way.x / unit, way.y / unit];
@@ -2071,12 +2072,18 @@ function isNpcAlong(
   armFrom.y = shoulder?.[14] ?? npc.position.z;
   armTo.x = armFrom.x + fx * reach;
   armTo.y = armFrom.y + fz * reach;
+  const shoulderY = shoulder?.[13] ?? npc.position.y + npc.anim.headHeight.y;
+  /** Up at the shoulder, or at arm's length if they point down */
+  const armY =
+    on === null ? shoulderY : Math.min(shoulderY, shoulderY + (on.y - shoulderY) * Math.min(1, reach / unit));
   /** Further than this from the shoulder, their middle and head are out of reach */
-  const farSq = (reach + near + headLeanM) ** 2;
+  const far = reach + near + headLeanM;
   for (const other of w.npc.near.atDoors(npc.key, w.npc.near.inReach(npc.key, 0))) {
     const { x, z } = other.position;
-    if (other.anim.posture === "lie" || (x - armFrom.x) ** 2 + (z - armFrom.y) ** 2 > farSq) continue;
-    if (nearArm(x, z, near)) return true;
+    if (Math.hypot(x - armFrom.x, z - armFrom.y) > far + (other.anim.crawling ? other.crawlLength : 0)) continue;
+    const over = other.bodyOver(armY - poseConfig.bodyUnder);
+    if (over === null) continue;
+    if (geomService.getDistanceBetweenSegs(over.a, over.b, armFrom, armTo) < near) return true;
     const head = other.anim.upperHead.entry?.bone.matrixWorld.elements;
     if (head !== undefined && nearArm(head[12], head[14], near)) return true;
   }

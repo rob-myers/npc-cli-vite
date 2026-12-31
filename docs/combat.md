@@ -118,8 +118,13 @@ carried costs only steps 1, 2, 9 and the checks.
 ## Avoidance
 
 An arm is drawn in for a wall or closed door within reach, a shield, a target out of sight, an aim too steep, or
-someone in the way. Not for someone lying down or dead: they are below the arm. A corpse sat or held up still counts.
-Drawn in, it stays so at least `holdSecs` (0.5s), and longer whilst something stays in reach.
+someone in the way. Drawn in, it stays so at least `holdSecs` (0.5s), and longer whilst something stays in reach.
+
+Whoever is under the gun is not in its way (`npc.bodyOver`): the top of their head is below its underside
+(`gunUnderside`), which is lower if it tilts down. Once drawn in by someone, it needs `gunClear` more to come out.
+
+- Over a crawler, a phaser stays out stood or half crouched. Fully crouched, their head draws it in but their legs do not.
+- Someone falling never counts.
 
 ### Which clip
 
@@ -287,8 +292,8 @@ jsh `point`, and any upper pose with an avoid clip in `poseConfig.poses` (`point
 by `poseUpper` in `core.ts`. One with none, e.g. `check_wrist`, never does.
 
 - **Someone.** A line from the shoulder bone as drawn, `reach` (0.6m) the way it points, plus `gunNear` (0.18m)
-  holding a phaser. Anyone's middle or head bone within `bodyNear` (0.3m) of it draws it in (`isNpcAlong`): a crouch
-  leans the head out ahead of their middle. Not one lain. Those tested are in their room, or near a door they are near.
+  holding a phaser. Anyone's body or head bone within `bodyNear` (0.3m) of it draws it in (`isNpcAlong`): a crouch
+  leans the head out ahead of their middle. Not one `bodyUnder` (0.17m) or more below the arm. Those tested are in their room, or near a door they are near.
   Drawn in for someone, they must be `clearM` (0.1m) further off before it comes out.
 - **A wall.** A navmesh ray along the arm (`isWallAlong`), `wallNear` (0.4m) plus the gun.
 - **Unseen.** Pointed at someone out of sight, it draws in, pointing where they were last seen.

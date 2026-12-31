@@ -3,6 +3,7 @@ import { deltaAngle } from "maath/misc";
 import { getNodeByRef, moveAlongSurface } from "navcat";
 import * as THREE from "three/webgpu";
 import { deathConfig, flinchConfig, gaitStride, shoveConfig, statueFrames } from "../const.npc";
+import { rayNearSeg, type Seg } from "../service/gun-arm";
 import { decodeDoorAreaId, isDoorAreaId } from "../worker/nav-util";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
@@ -423,13 +424,13 @@ function roomToStumble(w: UseStateRef<WorldState>, npc: Npc, dir: Geom.VectJson,
   for (const other of w.npc.near.inReach(npc.key, 0)) {
     if (other.anim.dead === true || other.anim.fall != null) continue; // a body is stepped over
     if (other === leads) continue;
-    const [dx, dz] = [other.position.x - point.x, other.position.z - point.y];
-    const along = dx * way.x + dz * way.y;
-    const gap = npc.agentRadius + other.agentRadius;
-    const off = Math.abs(dx * way.y - dz * way.x);
-    if (along <= 0 || off > gap * Math.sin(shoveConfig.meetRad)) continue; // grazed, the crowd nudges them aside
+    const { a, b, radius } = other.floorBody;
+    const [body, gap]: [Seg, number] = [[a.x, a.y, b.x, b.y], npc.agentRadius + radius];
+    const square = rayNearSeg(point.x, point.y, way.x, way.y, body, gap * Math.sin(shoveConfig.meetRad));
+    if (square === null || square[0] + square[1] <= 0) continue; // grazed, the crowd nudges them aside. Or behind
     // where the bodies first touch: later the further off the line they stand
-    const contact = Math.max(0, along - Math.sqrt(gap ** 2 - off ** 2) - shoveConfig.contactGap);
+    const [touch] = rayNearSeg(point.x, point.y, way.x, way.y, body, gap) ?? square;
+    const contact = Math.max(0, touch - shoveConfig.contactGap);
     if (contact < length) [length, met] = [contact, other];
   }
   return { length, met, way, room, doors };

@@ -190,6 +190,19 @@ export function bodyPartPoint(npc: Npc, part: null | string, out: THREE.Vector3)
   return found.box.getCenter(out).applyMatrix4(found.bone.matrixWorld);
 }
 
+/** Metres up the top of `part` on `npc` is, in world space, as posed */
+export function bodyPartTop(npc: Npc, part: string) {
+  const found = bodyPart(npc, part);
+  if (found === null) return npc.position.y + npc.anim.headHeight.y + beamConfig.headAbove;
+  const { bone, box } = found;
+  bone.updateWorldMatrix(true, false); // else a frame stale: the frameloop is on demand
+  const e = bone.matrixWorld.elements;
+  // a corner's height is linear in it: each axis takes whichever end is higher
+  const { min, max } = box;
+  const y = e[13] + Math.max(e[1] * min.x, e[1] * max.x) + Math.max(e[5] * min.y, e[5] * max.y);
+  return y + Math.max(e[9] * min.z, e[9] * max.z);
+}
+
 /** A shin's box reaches the sole, so its middle is halfway from knee to ankle instead */
 const limbEnds: Partial<Record<string, string>> = { leftshin: "leftfoot", rightshin: "rightfoot" };
 const tmpEnd = new THREE.Vector3();

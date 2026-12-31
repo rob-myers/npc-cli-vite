@@ -43,7 +43,7 @@ import {
 import { type BodyShape, bodyShapeOf, fullBodyShape, skinSizeOf } from "../service/body-shape";
 import { uprightClip } from "../service/clips";
 import { setBodyShape } from "../service/geometry";
-import { bodyPartPoint } from "../service/gun-beam";
+import { bodyPartPoint, bodyPartTop } from "../service/gun-beam";
 import { helper } from "../service/helper";
 import { type NpcMark, type NpcMarkLayer, npcMarkKeys, npcMarks } from "../service/npc-marks";
 import { addBodyKeyUidRelation, npcToBodyKey } from "../service/physics-bijection";
@@ -53,6 +53,9 @@ import { clipKeyOf, NpcAnimation } from "./npc-animation";
 import { endCrawl } from "./npc-crawl";
 import { isFxMapKind } from "./npc-fx-maps";
 import { type NpcUniforms, setOverlayBackfaces } from "./npc-material";
+
+/** A body on the floor: a capsule of `radius` about the segment `a` to `b` */
+export type FloorBody = { a: Geom.VectJson; b: Geom.VectJson; radius: number };
 
 export class Npc {
   key: string;
@@ -243,6 +246,19 @@ export class Npc {
     return this.skinClips ?? this.w.npc.clips;
   }
 
+  /** Their body on the floor: a capsule about `a` to `b`. Crawling these are its head end and tail end, else one point */
+  get floorBody(): FloorBody {
+    const [at, radius] = [this.point, this.agent?.radius ?? this.agentRadius];
+    if (this.anim.crawling === false) return { a: at, b: at, radius };
+    const [bx, bz] = [Math.sin(this.rotation.y), Math.cos(this.rotation.y)];
+    const [ahead, behind] = [crawlConfig.headAhead - radius, this.crawlLength - crawlConfig.headAhead - radius];
+    return {
+      a: { x: at.x - bx * ahead, y: at.y - bz * ahead },
+      b: { x: at.x + bx * behind, y: at.y + bz * behind },
+      radius,
+    };
+  }
+
   /** A statue, never seen to move: one whose skin warps it, e.g. 173 — see `statueFrames` */
   get isStatue() {
     return this.warpSecs !== null;
@@ -261,18 +277,6 @@ export class Npc {
   /** The way their head faces, as a rotation about the vertical: not always their body's, e.g. sat and turned, or lain on a side */
   get lookY() {
     return this.anim.getLookY();
-  }
-
-  /** Crawling, the segment their body's capsule runs along on the floor, head end then tail end: else `null` */
-  get crawlSpan(): null | [Geom.VectJson, Geom.VectJson] {
-    if (this.anim.crawling === false) return null;
-    const [bx, bz] = [Math.sin(this.rotation.y), Math.cos(this.rotation.y)];
-    const [{ x, z }, r] = [this.position, this.agentRadius];
-    const [ahead, behind] = [crawlConfig.headAhead - r, this.crawlLength - crawlConfig.headAhead - r];
-    return [
-      { x: x - bx * ahead, y: z - bz * ahead },
-      { x: x + bx * behind, y: z + bz * behind },
-    ];
   }
 
   /** Metres their body reaches crawling: their skin's `crawlLength` meta, else `crawlConfig.length` */
@@ -837,6 +841,19 @@ export class Npc {
       const end: Vec3 = [x - side * dir.y, 0, y + side * dir.x];
       return raycast(this.w.nav.navMesh, nodeRef, [point.x, 0, point.y], end, filter).t > 1;
     });
+  }
+
+  /**
+   * What of their floor body rises over world height `y`, e.g. an arm's underside: else `null`, as when falling.
+   * A crawler's may be their head's end alone
+   */
+  bodyOver(y: number): null | FloorBody {
+    const { crawl, crawling, fall, landing } = this.anim;
+    if (landing != null || (fall != null && fall.landed !== true && fall.rising === undefined)) return null;
+    if (bodyPartTop(this, "head") <= y) return null;
+    const body = this.floorBody;
+    // `crawl.body`'s top leaves out a head higher than the rest
+    return crawling && crawl.body != null && crawl.body.top <= y ? { ...body, b: this.point } : body;
   }
 
   /**
