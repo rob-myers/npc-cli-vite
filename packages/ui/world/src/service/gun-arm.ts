@@ -461,10 +461,11 @@ export function meetObstacles(npc: Npc, arm: ArmEntry) {
   if (npc.anim.posture !== "stand") return false;
   /** Stood or crouched, the gun's height */
   const atGun = gunY(npc, arm);
+  const { y, goal } = npc.anim.headHeight;
+  /** A top under the gun's line may still meet the hand and gun, which hang below it: once down, if crouching */
+  const underside = atGun - Math.max(0, y - goal) - wieldConfig.gunDrop;
   let swingHit = false;
   for (const { top, bottom } of arm.reach.obstacles) {
-    // a top under the gun's line may still meet the hand and gun, which hang below it
-    const underside = atGun - wieldConfig.gunDrop;
     if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear)
       arm.armHit = arm.obstacleHit = true;
     if (top > atGun - wieldConfig.restBelowGun && bottom < atGun) swingHit = true;

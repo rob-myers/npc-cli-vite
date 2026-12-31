@@ -1201,7 +1201,8 @@ export class NpcAnimation {
     for (const u of [this.upper, this.upperLeft]) {
       if (u.key !== key || u.blend === 0) continue;
       for (const b of u.bones) b.from.copy(b.written);
-      Object.assign(u, { swap: 0, swapSecs: secs });
+      // one under way keeps its pace, e.g. drawn in by an obstacle
+      Object.assign(u, { swap: 0, swapSecs: u.swap < 1 ? Math.min(secs, u.swapSecs) : secs });
     }
   }
 
