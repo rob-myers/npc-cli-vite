@@ -5,7 +5,7 @@ import * as THREE from "three/webgpu";
 import { gunConfig } from "../const.env";
 import { hitConfig } from "../const.npc";
 import { type Aim, aimToRay, alongAim, npcOnRay } from "../service/aim-target";
-import type { PartHit, ShotDoors, StruckKind } from "../service/gun-beam";
+import { hitFacing, type PartHit, type ShotDoors, type StruckKind } from "../service/gun-beam";
 import { helper } from "../service/helper";
 import { markClass, OverlayBounds, pin, showMark, toScreen } from "../service/overlay";
 import type { Npc } from "./npc";
@@ -106,7 +106,7 @@ export default function NpcFocus() {
           const aiming = entry.aim != null;
           const on = aiming ? w.n?.[entry.npcKey ?? ""] : undefined;
           // the player's dot: on whom they target, where a shot would land, else where one at no one would
-          if (on !== undefined && entry.endEl != null) state.placeOn(entry, toScreenAt);
+          if (on !== undefined && entry.endEl != null) state.placeOn(entry, toScreenAt, on, camera);
           else state.placeEnd(entry, toScreenAt, aiming && on === undefined);
         }
       },
@@ -116,13 +116,17 @@ export default function NpcFocus() {
         showMark(endEl, at !== null);
         if (at === null || endEl == null) return;
         endEl.toggleAttribute("data-on", false);
+        endEl.toggleAttribute("data-behind", false);
         pin(endEl, toScreenAt(at));
       },
-      placeOn(entry, toScreenAt) {
+      placeOn(entry, toScreenAt, on, camera) {
         const { endEl, met } = entry;
         showMark(endEl, met != null);
         if (met == null || endEl == null) return;
         endEl.toggleAttribute("data-on", true);
+        const facing = hitFacing(on, met, tmpEye.setFromMatrixPosition(camera.matrixWorld));
+        // unchanged near edge-on, else it flickers as they sway
+        if (Math.abs(facing) > npcFocusConfig.edgeOn) endEl.toggleAttribute("data-behind", facing < 0);
         pin(endEl, toScreenAt(tmpEnd.copy(met.point)));
       },
       reachOf(by) {
@@ -267,7 +271,7 @@ export default function NpcFocus() {
       {guns.map(
         (entry) =>
           state.showsDot(entry.by) === true && (
-            // pulsing on whom it targets (`laser-pulse`)
+            // pulsing on whom it targets (`laser-pulse`), faded if seen from behind
             <span
               key={entry.by}
               ref={(el) => void (entry.endEl = el)}
@@ -276,7 +280,7 @@ export default function NpcFocus() {
             >
               <span
                 className={cn(
-                  "rounded-full group-data-paused/focus:[animation-play-state:paused]",
+                  "rounded-full transition-opacity group-data-paused/focus:[animation-play-state:paused] group-data-behind:opacity-40",
                   // on a light floor, dark red with a white rim, so it shows on the floor and on whom it meets
                   w.themeKey === "light-theme"
                     ? "size-1.5 bg-red-800 shadow-[0_0_0_1px_rgb(255_255_255/0.9),0_0_4px_2px_rgb(153_27_27/0.6)] group-data-on:animate-[laser-pulse-soft_1100ms_ease-in-out_infinite]"
@@ -373,6 +377,7 @@ function endsDiffer(a: GunEntry["end"], b: GunEntry["end"]) {
 }
 
 const tmpEnd = new THREE.Vector3();
+const tmpEye = new THREE.Vector3();
 const tmpRay = new THREE.Ray();
 const tmpDoorRay = new THREE.Ray();
 const tmpNear: Npc[] = [];
@@ -385,6 +390,8 @@ const npcFocusConfig = {
   /** Metres the muzzle moves, and radians the aim turns or tilts, before casting again: any move, but a still aim casts no more */
   castMovedM: 0.001,
   castTurnedRad: 0.0001,
+  /** How near edge-on (`hitFacing`) the dot stays as it was, faded or not */
+  edgeOn: 0.05,
 } as const;
 
 /** A phaser targeting whoever its ray meets: the player's whilst raised, anyone else's until fired or cancelled */
@@ -446,8 +453,8 @@ export type State = {
   place(): void;
   /** Pins `entry`'s dot where a shot at no one would land, whilst `shown`: no one is crossed */
   placeEnd(entry: GunEntry, toScreenAt: (point: THREE.Vector3) => Geom.VectJson, shown: boolean): void;
-  /** Pins `entry`'s dot where its ray meets whom it targets */
-  placeOn(entry: GunEntry, toScreenAt: (point: THREE.Vector3) => Geom.VectJson): void;
+  /** Pins `entry`'s dot where its ray meets `on`, whom it targets: faded if `camera` sees it from behind */
+  placeOn(entry: GunEntry, toScreenAt: (point: THREE.Vector3) => Geom.VectJson, on: Npc, camera: THREE.Camera): void;
   /** Metres along the ground from `by` to their red dot: on whom they target, else where a shot would land. `null` unless aiming */
   reachOf(by: string): null | number;
   /** `by`'s shot would hit nothing, e.g. out through a hull window: no red dot, and no range */
