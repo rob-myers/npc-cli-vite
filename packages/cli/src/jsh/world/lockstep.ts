@@ -13,7 +13,6 @@ import {
 import { Task } from "@npc-cli/util";
 import { ansi } from "../../shell/const";
 import { getUnknownNakeds } from "./core";
-import { powerToast } from "./power";
 import { heading, table } from "./sidestep-lookout";
 
 /**
@@ -37,7 +36,7 @@ import { heading, table } from "./sidestep-lookout";
  */
 export async function* lockstep(ct: JshCli.RunArg) {
   const { api, args, w } = ct;
-  powerToast(ct, lockstepKey, lockstep, () => w.gameTime.step !== null, true);
+  showToast(ct);
   const opts = api.jsArg(args, { "--db": "db" }) as { hz?: number; db?: boolean };
   const [cmd, name] = getUnknownNakeds(opts);
   const toDb = opts.db === true;
@@ -61,8 +60,8 @@ export async function* lockstep(ct: JshCli.RunArg) {
       yield await killable(api, (killed) => record(w, killed, name === undefined ? null : { name, toDb }));
       return;
     case "stop": {
-      const said = await stopRecording(w);
-      yield* said === null ? ["lockstep: not recording"] : said;
+      const said = await stopAny(w);
+      yield* said === null ? ["lockstep: not recording, nor playing"] : said;
       return;
     }
     case "replay":
@@ -113,6 +112,35 @@ export async function* lockstep(ct: JshCli.RunArg) {
   if (step !== null) yield stallsOf(w.gameTime.stalls);
 }
 
+/**
+ * Its hud-toast from its first run on, green whilst on: stop whilst playing or recording, else play, then close.
+ * Play replays from the start the one last played, else the latest. They print to that tty, its process since ended
+ */
+function showToast({ api, w }: JshCli.RunArg) {
+  const say = (lines: unknown[]) => lines.forEach((line) => api.writeInfo(`${line}`));
+  const run = (act: () => Promise<unknown[]>) =>
+    void act()
+      .then(say)
+      .catch((e) => api.writeInfo(e instanceof Error ? e.message : `${e}`));
+  const play = () => run(() => replay(w, new Promise(() => {}), lastPlayed));
+  const stop = () => run(async () => (await stopAny(w)) ?? []);
+  const close = () => {
+    run(() => switchOff(w));
+    w.hud?.removeToast(lockstepKey);
+  };
+  w.hud?.addToast(lockstepKey, () => ({
+    label: lockstepKey,
+    title: "see `lockstep`",
+    on: w.gameTime.step !== null,
+    buttons: [
+      playing !== null || recording !== null
+        ? { icon: "stop", title: "`lockstep stop`", active: true, run: stop }
+        : { icon: "replay", title: `\`lockstep play${lastPlayed === undefined ? "" : ` ${lastPlayed}`}\``, run: play },
+      { icon: "close", title: "`lockstep off`, and close", run: close },
+    ],
+  }));
+}
+
 /** For other jsh, e.g. `debug_walks`: an object, so no command */
 export const lockstepApi = {
   record: (w: JshCli.WorldState, killed: Promise<void>) => record(w, killed, null),
@@ -130,6 +158,7 @@ export const lockstepApi = {
  * then keeps each step's state, the moves asked for and the player's actions. `as` saves it by name too, once stopped
  */
 async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording_["as"]) {
+  if (playing !== null) throw Error("lockstep record: playing, so `lockstep stop` first");
   const busy = w.disabled === true ? unsettled(w) : [];
   if (busy.length > 0) throw Error(`lockstep record: unpause first, not settled: ${busy.join(", ")}`);
   if (w.gameTime.step === null) {
@@ -217,6 +246,7 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
         release();
       },
     };
+    w.hud?.update();
   } finally {
     askDeferred(); // after `gateInput`, so recorded at step 0, where a replay asks them
   }
@@ -254,12 +284,20 @@ function onPlayerChange(w: JshCli.WorldState, { playerKey }: Recording, end: () 
   });
 }
 
+/** Ends a replay, else a recording, saying so, else `null` */
+async function stopAny(w: JshCli.WorldState) {
+  if (playing === null) return stopRecording(w);
+  playing.stop();
+  return ["lockstep: stopped playing"];
+}
+
 /** Ends a recording, trims and saves it, saying what it kept, else `null` */
 async function stopRecording(w: JshCli.WorldState) {
   if (recording === null) return null;
   const { rec, as } = recording;
   recording.stop();
-  recording = null;
+  [recording, lastPlayed] = [null, undefined]; // play gives this one next
+  w.hud?.update();
   rec.stalls = { ...w.gameTime.stalls };
   const [lead, tail] = trim(rec);
   const cut = lead + tail === 0 ? "" : `, trimmed ${(lead / rec.hz).toFixed(1)}s + ${(tail / rec.hz).toFixed(1)}s idle`;
@@ -319,24 +357,48 @@ async function lastRecording() {
  * and says where it first differs. `name` is a saved one, else the latest
  */
 async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string) {
+  playing?.stop(); // e.g. from another tty: it would never finish
+  const stopped = Promise.withResolvers<void>();
+  const ours = { stop: stopped.resolve };
+  const ended = Promise.race([killed, stopped.promise]);
+  const release = () => {
+    if (playing === ours) playing = null;
+    w.hud?.update();
+  };
+  playing = ours;
+  w.hud?.update();
+  void ended.then(release); // killed mid-stage whilst paused, it never reaches the finally
+  try {
+    return await playTill(w, ended, name);
+  } finally {
+    release();
+  }
+}
+
+/** As `replay`, until `ended`: killed, or stopped */
+async function playTill(w: JshCli.WorldState, ended: Promise<void>, name?: string) {
   const out: unknown[] = (await stopRecording(w)) ?? []; // a recording under way ends first
   const rec = name === undefined ? await lastRecording() : ((await lockstepStore.load(name))?.rec ?? null);
   if (rec === null) throw Error(name === undefined ? "lockstep play: nothing recorded" : `lockstep play: no ${name}`);
+  lastPlayed = name;
 
+  /** Ended whilst setting up, e.g. its hud-toast closed: then no stage is set, nor lockstep switched on */
+  let over = false;
+  void ended.then(() => (over = true));
   const lift = await veilWhilst(w, name ?? latestName);
   let staged = false;
   const abandon = () => {
     unhook(w);
     void lift(); // the World shown again
   };
-  void killed.then(abandon); // a kill mid-stage leaves its wait hanging, e.g. paused, so never reaching a finally
+  void ended.then(abandon); // a kill mid-stage leaves its wait hanging, e.g. paused, so never reaching a finally
   dropInput(w); // else a move key pressed now has the player set off, their pose carried into the run
   try {
-    staged = await stageOf(w, rec, killed);
+    staged = over === false && (await stageOf(w, rec, ended));
   } finally {
-    if (staged === false) abandon(); // killed or failed
+    if (staged === false) abandon(); // ended or failed
   }
-  if (staged === false) return out; // killed
+  if (staged === false || over) return out;
   if (w.gameTime.step !== 1 / rec.hz) {
     w.gameTime.setStep(1 / rec.hz); // on at the recording's hz, as `record` switches it on
     w.hud?.update();
@@ -351,94 +413,69 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
     /** Live input: dropped for the recorded, else let through */
     dropped: { moves: 0, acts: 0 },
     others: 0,
-    /** The step the player was handed over at, if they were */
-    takenOver: null as null | number,
     sample: null as null | JshCli.PlayerSample,
   };
   const { playerKey } = rec;
-  const playerIndex = playerKey === null ? -1 : rec.npcKeys.indexOf(playerKey);
   const cast = castOf(rec);
   const finished = Promise.withResolvers<void>();
-  const offerTakeover = () =>
-    w.hud?.addToast(takeoverKey, () => ({
-      label: "take over player?",
-      title: "the replay drives them till then",
-      buttons: [
-        { icon: "check", title: "take over the player", run: () => takeOver() },
-        { icon: "close", title: "leave the replay driving them", run: () => w.hud?.removeToast(takeoverKey) },
-      ],
-    }));
-  const takeOver = () => {
-    s.takenOver ??= s.steps;
-    w.player.driven = false;
-    w.hud?.removeToast(takeoverKey);
-  };
   const moveNow = gateInput(w, (opts) => {
-    if (opts.npcKey === playerKey && s.takenOver !== null) return true;
     if (cast.has(opts.npcKey) === false) {
       s.others++;
       return true;
     }
     s.dropped.moves++;
-    if (opts.npcKey === playerKey) offerTakeover();
+    if (opts.npcKey === playerKey) w.hud?.flashToast(lockstepKey);
     return false;
   });
   w.e.actHook = (npcKey, action) => {
     if (isInput(w, action) === false) return true;
-    if (npcKey === playerKey && s.takenOver !== null) return true;
     if (npcKey !== null && cast.has(npcKey) === false) {
       s.others++;
       return true;
     }
     s.dropped.acts++;
-    if (npcKey === playerKey) offerTakeover();
+    if (npcKey === playerKey) w.hud?.flashToast(lockstepKey);
     return false;
   };
-  w.player.inputHook = (live) => (s.takenOver !== null ? live : (s.sample ?? restSample));
+  w.player.inputHook = () => s.sample ?? restSample;
   /** What was asked after each step */
   const due = { samples: byStep(rec.samples), moves: byStep(rec.moves), acts: byStep(rec.acts) };
-  /** Asks what was asked after `step` steps, outside the tick as it was. The player's only till handed over */
+  /** Asks what was asked after `step` steps, outside the tick as it was */
   const ask = (step: number) => {
-    const ours = s.takenOver === null;
     for (const sample of due.samples.get(step) ?? []) s.sample = sample.sample;
-    const moves = (due.moves.get(step) ?? []).filter(
-      ({ opts }) => isLockstepInput(opts) && (ours || opts.npcKey !== playerKey),
-    );
+    const moves = (due.moves.get(step) ?? []).filter(({ opts }) => isLockstepInput(opts));
     const move = ({ opts }: (typeof moves)[number]) => void moveNow(copyOf(opts)).catch(() => {});
     moves.filter((m) => m.late !== true).forEach(move);
-    for (const { npcKey, action } of due.acts.get(step) ?? [])
-      if (ours || npcKey !== playerKey) w.e.applyAct(npcKey, structuredClone(action));
+    for (const { npcKey, action } of due.acts.get(step) ?? []) w.e.applyAct(npcKey, structuredClone(action));
     moves.filter((m) => m.late === true).forEach(move);
   };
   onPlayerChange(w, rec, finished.resolve);
   try {
-    const restarted = await restart(w, rec, killed);
+    const restarted = await restart(w, rec, ended);
     void lift(); // not awaited: the replay's first step is due now
-    if (restarted === false) return out; // killed
+    if (restarted === false) return out; // ended
     w.gameTime.resetStalls();
     ask(0);
     w.e.addKeyedTick(lockstepKey, () => {
       if (w.gameTime.step === null) return finished.resolve(); // switched off, e.g. by its hud-toast
       if (w.ticking === false) return; // a redraw whilst paused is no step
       s.steps++;
-      // the first, played on to the end. Once handed over, the player's own is theirs
+      // the first, played on to the end
       const now = stateOf(w, rec.npcKeys);
-      const ours = s.takenOver === null;
-      if (ours && s.diffAt === null && lockstepHash(now) !== rec.steps[s.steps - 1].hash) s.diffAt = s.steps;
-      if (s.diffAt !== null || ours === false) s.diff ??= divergenceOf(rec, s.steps, now, ours ? -1 : playerIndex);
+      if (s.diffAt === null && lockstepHash(now) !== rec.steps[s.steps - 1].hash) s.diffAt = s.steps;
+      if (s.diffAt !== null) s.diff ??= divergenceOf(rec, s.steps, now);
       const step = s.steps;
       queueMicrotask(() => ask(step)); // the last step's too: asked as it stopped, e.g. a door shut
       if (s.steps >= rec.steps.length) return finished.resolve();
     });
-    // killed, those moving stop where they are
+    // ended, those moving stop where they are
     await Promise.race([
       finished.promise,
-      killed.then(() => rec.npcKeys.forEach((key) => w.n[key]?.isMoving() && w.n[key].rejectAll(Error("killed")))),
+      ended.then(() => rec.npcKeys.forEach((key) => w.n[key]?.isMoving() && w.n[key].rejectAll(Error("ended")))),
     ]);
   } finally {
     void lift(); // lifted already, unless the restart threw
     unhook(w);
-    w.hud?.removeToast(takeoverKey);
   }
   if (w.gameTime.step === null) return [...out, "lockstep play: lockstep was switched off"];
 
@@ -447,11 +484,10 @@ async function replay(w: JshCli.WorldState, killed: Promise<void>, name?: string
   if (moves + acts > 0) out.push(`${ansi.Yellow}dropped live input: ${moves} moves, ${acts} actions${ansi.Reset}`);
   if (s.others > 0) out.push(`${ansi.Yellow}${s.others} live moves for npcs not recorded${ansi.Reset}`);
   const when = (step: number) => `step ${step} (${(step / rec.hz).toFixed(2)}s)`;
-  if (s.takenOver !== null) out.push(`${ansi.Yellow}player taken over at ${when(s.takenOver)}${ansi.Reset}`);
-  if (s.steps < rec.steps.length) out.push(`${ansi.Yellow}ended at ${when(s.steps)}: player changed${ansi.Reset}`);
+  if (s.steps < rec.steps.length) out.push(`${ansi.Yellow}ended at ${when(s.steps)}${ansi.Reset}`);
   const played = (x: { step: number }) => x.step <= s.steps;
   const asked = `${inputMoves(rec.moves.filter(played))} moves, ${rec.acts.filter(played).length} actions`;
-  const diffAt = s.diffAt ?? s.diff?.step ?? null;
+  const { diffAt } = s;
   if (diffAt === null)
     return [...out, `lockstep play ${ansi.GreenBright}identical${ansi.Reset} over ${s.steps} steps, ${asked}`];
   const differs = `lockstep play ${ansi.Red}differs${ansi.Reset} at ${when(diffAt)}`;
@@ -525,6 +561,7 @@ async function switchOff(w: JshCli.WorldState) {
   const said = (await stopRecording(w)) ?? [];
   unhook(w);
   w.gameTime.setStep(null);
+  playing?.stop(); // after, so it says it was switched off
   w.hud?.update();
   return said;
 }
@@ -672,11 +709,11 @@ function stateOf(w: JshCli.WorldState, npcKeys: string[]) {
   return out;
 }
 
-/** The first npc at `step` whose fields differ from the recording's once rounded, bar the `skip`th, else `null` */
-function divergenceOf(rec: Recording, step: number, now: Float64Array, skip: number): null | Divergence {
+/** The first npc at `step` whose fields differ from the recording's once rounded, else `null` */
+function divergenceOf(rec: Recording, step: number, now: Float64Array): null | Divergence {
   const { values } = rec.steps[step - 1];
   const width = stateFields.length;
-  const at = values.findIndex((x, k) => Math.floor(k / width) !== skip && unitsOf(x) !== unitsOf(now[k]));
+  const at = values.findIndex((x, k) => unitsOf(x) !== unitsOf(now[k]));
   if (at === -1) return null;
   const i = Math.floor(at / width);
   const [from, to] = [i * width, (i + 1) * width];
@@ -728,6 +765,10 @@ const fixed = (x: number) => (Number.isNaN(x) ? "-" : ((unitsOf(x) ?? 0) * field
 
 /** The recording running, else `null` */
 let recording: null | Recording_ = null;
+/** What stops the replay playing, its stage being set included, else `null` */
+let playing: null | { stop(): void } = null;
+/** The name last played, `undefined` for the latest */
+let lastPlayed: undefined | string;
 /** The last recording, `undefined` until read back from IndexedDB */
 let recorded: undefined | null | Recording;
 
@@ -746,8 +787,8 @@ type Wrapped = JshCli.WorldState["e"]["move"] & { base?: JshCli.WorldState["e"][
 type Divergence = { step: number; npcKey: string; was: Float32Array; now: Float64Array };
 
 const lockstepKey = "lockstep";
-/** Hud-toasts: taking over the player mid-replay, and its stage being set */
-const [takeoverKey, stagingKey] = ["lockstep-player", "lockstep-staging"];
+/** The hud-toast of its stage being set */
+const stagingKey = "lockstep-staging";
 /** Real ms the World fades out and in over, whilst a replay sets its stage */
 const stageVeilMs = 400;
 

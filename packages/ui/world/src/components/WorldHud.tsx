@@ -4,18 +4,18 @@ import { itemIconUrl } from "@npc-cli/media/icon";
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { soundMute } from "@npc-cli/util/sound-mute";
 import {
+  ArrowCounterClockwiseIcon,
   CaretDownIcon,
   CaretLeftIcon,
   CaretRightIcon,
   CaretUpIcon,
-  CheckIcon,
   CrosshairSimpleIcon,
   GearSixIcon,
   LockIcon,
   PlugsIcon,
-  PowerIcon,
   SpeakerHighIcon,
   SpeakerSlashIcon,
+  StopIcon,
   UserFocusIcon,
   XIcon,
 } from "@phosphor-icons/react";
@@ -104,6 +104,11 @@ export default function WorldHud() {
         if (button == null || state.keptEl?.contains(document.activeElement) === true) return false;
         button.focus();
         return true;
+      },
+      flashToast(key) {
+        const button = state.keptEl?.querySelector(`[data-toast="${key}"] button`);
+        if (button == null || button.getAnimations().length > 0) return; // mid-flash
+        button.animate(toastFlash, { duration: 300, iterations: 2, easing: "ease-in-out" });
       },
       getToasts() {
         return [...state.toasts].flatMap(([key, get]) => {
@@ -764,7 +769,7 @@ export default function WorldHud() {
           <div className="order-1 flex items-center gap-0.5 empty:hidden">
             <AnimatePresence initial={false} mode="popLayout">
               {toasts.map((toast) => (
-                <motion.div key={toast.key} {...toastMotion}>
+                <motion.div key={toast.key} data-toast={toast.key} {...toastMotion}>
                   <JshToast toast={toast} />
                 </motion.div>
               ))}
@@ -1399,7 +1404,9 @@ const toastIconLitClass = tw(
   "border-green-400 bg-green-400/20 text-green-300 hover:border-green-300 hover:text-green-200",
 );
 /** A jsh hud-toast's icons by name, as jsh imports no React */
-const toastIcons = { power: PowerIcon, close: XIcon, check: CheckIcon };
+const toastIcons = { close: XIcon, replay: ArrowCounterClockwiseIcon, stop: StopIcon };
+/** A jsh hud-toast's button, asked for: see `flashToast` */
+const toastFlash = [{}, { backgroundColor: "#f87171", color: "#fff", transform: "scale(1.5)" }, {}];
 /** jsh's hud-toasts are green like a tty's text, with no box */
 const jshToastClass = tw("pointer-events-auto flex items-center gap-1 py-0.5 pr-0.5 pl-2 text-green-400");
 /** A hud-toast fades and scales in and out, the others sliding along: no sudden jumps */
@@ -1999,6 +2006,8 @@ export type State = {
   pressGun(i: number): void;
   /** Options jsh added to the bar's options menu, by key */
   options: Map<string, () => HudOption>;
+  /** Flashes a jsh hud-toast's first button, e.g. `lockstep`'s stop. Outside React, as held keys ask often */
+  flashToast(key: string): void;
   removeToast(key: string): void;
   /** Hud-toasts jsh added, by key: `null` hides one */
   toasts: Map<string, () => null | HudToast>;

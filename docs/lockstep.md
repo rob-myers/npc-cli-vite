@@ -9,7 +9,7 @@ lockstep on        # fixed steps of 1/64s game time
 lockstep rec       # switches it on if off, keeps the stage, respawns everyone where they stand, then records
 lockstep rec foo   # the same, saved as foo too once stopped
 # ... move npcs: jsh `move`, clicks, keys; the player as they like ...
-lockstep stop      # optional: a replay ends a recording first
+lockstep stop      # ends a recording (optional: a replay does too), or a replay
 lockstep play      # the latest recording, as often as you like. `record` and `replay` are long for `rec` and `play`
 lockstep play foo  # foo, leaving the latest be
 lockstep save foo  # keeps the latest as foo
@@ -39,7 +39,7 @@ kate
 One too small to show at first says when it does: `differs at step 194 (3.03s), by over 0.0001 at step 257 (4.02s): rob`.
 
 - **The WorldMenu's "lockstep" modal** (debug, modals) lists every recording, shows one's npcs, stage and timeline, copies its play line, and removes it. It also shows the recording as jsh lines, `wSleep`s between (`service/lockstep-script.ts`). Run, they play roughly alike: the stage's items, ammo and doors are not set.
-- **Its hud-toast** stays over the bar from its first run until closed: `lockstep`, green whilst on, with a power button (`lockstep on` or `off`) and close (`lockstep off`, then gone). Record and replay from jsh.
+- **Its hud-toast** stays over the bar from its first run until closed: `lockstep`, green whilst on, with a replay button (a reset's arrow), a stop button in its place whilst playing or recording (`lockstep stop`), and close (`lockstep off`, then gone). It replays from the start whichever was last played, else the latest recording. Record from jsh.
 - **Ctrl-C** ends `lockstep record` or `lockstep replay` at once, even whilst the World is paused. A replay's npcs still moving stop.
 - **A replay plays to the end** of its recording, even once it differs, and says where it first did.
 - **To debug a bad case**, record it once, then replay it whilst changing code. A change that alters the run shows as a difference at the step it first takes effect.
@@ -115,12 +115,12 @@ Recording and replaying start the same way (`restart`):
 
 ## Live input during a replay
 
-- **Live move keys leave the player's body alone** (`w.player.driven`), till they take over. Else one held by a wall draws in their arm, which is no move.
+- **Live move keys leave the player's body alone** (`w.player.driven`). Else one held by a wall draws in their arm, which is no move.
 - **Whilst its stage is set**, moves, actions and the player's keys are dropped. Else a move key pressed then would carry a pose into the run.
-- **The player may take over, once confirmed.** Their first live move or action is dropped, and a hud-toast asks `take over player?`. Until then their live input is dropped and counted, and the replay drives them. Confirmed, the replay skips their recorded moves, actions and input from then on, and no longer compares them. A demo mostly about others then plays on round the player.
+- **The player's own input is dropped**, each move or action flashing the hud-toast's stop button (`w.hud.flashToast`). `lockstep stop` ends the replay where it is, those moving stopping too, and the player is theirs again. Lockstep stays on.
 - **A change of player ends it**, and a recording too, which is saved up to there. The bar says so.
 - **A live move for another recorded npc is dropped**, e.g. from jsh. One for an npc not recorded goes through.
-- The report counts each, and says when the player was taken over. For debugging, leave the player be.
+- The report counts each.
 - The lockstep hud-toast's close (`lockstep off`) stops a replay at any time.
 
 ## Where recordings are kept
