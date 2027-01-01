@@ -8,7 +8,7 @@ lastPicked () {
   echo /shared/pred/lastPicked
 }
 
-# lastPicked emitted last
+# lastPicked last
 picked () {
   # /shared/pred/picked | map Array.from
   /shared/pred/picked | split

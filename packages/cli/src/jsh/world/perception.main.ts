@@ -121,6 +121,7 @@ function namedIn(q: WW.SpotQuery): string[] {
     case "seenBy":
       return [q.a];
     case "at":
+    case "squad":
       return [];
     case "hide":
     case "hidden":

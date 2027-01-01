@@ -108,6 +108,7 @@ declare namespace WW {
         /** Where any of `from` are walking to */
         ahead?: Geom.VectJson[];
       }
+    | SquadQuery
     | {
         /** Every spot's sight from `from`, by the lists alone as the doors stand: see `SpotHow` */
         q: "view";
@@ -122,6 +123,25 @@ declare namespace WW {
         /** Who is seen: a spot or an npc */
         b: string;
       };
+
+  /** The corners of a regular polygon for `npcs` to walk to, about `to`, else places in a line to it — see `worker/squad.ts` */
+  type SquadQuery = {
+    q: "squad";
+    npcs: SquadWalker[];
+    /** On the navmesh, unless what is nearest is in another room */
+    to: Geom.VectJson;
+    /** The room `to` is in */
+    grKey: string;
+    /** Those stood in the room, not of the squad */
+    others: { point: Geom.VectJson; radius: number }[];
+  };
+  /** Where one stands now, their top speed, and the doors they may not pass */
+  type SquadWalker = {
+    point: Geom.VectJson;
+    radius: number;
+    speed: number;
+    blockedGdKeys: string[];
+  };
 
   /** A spot in world coords; `sees` counts the spots it sees */
   type SpotJson = {
@@ -162,6 +182,17 @@ declare namespace WW {
     /** `seen`: their spots any watcher may see, how far off, and who may see each from where */
     | { hidden: boolean; seen: { spot: string; metres: number; by: string }[] }
     | { view: Record<string, SpotHow> }
+    /**
+     * `corners` go round the polygon, or along the line if `inLine`. Aligned with `npcs`: each one's `routes`, ending at theirs,
+     * and the seconds it `waits` so that none touch, bar `clashes` pairs
+     */
+    | {
+        corners: Geom.VectJson[];
+        inLine: boolean;
+        routes: Geom.VectJson[][];
+        waits: number[];
+        clashes: number;
+      }
     | {
         sees: boolean;
         settled: SeesSettled;
