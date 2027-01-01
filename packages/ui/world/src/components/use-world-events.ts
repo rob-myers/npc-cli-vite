@@ -28,7 +28,7 @@ import { alwaysShownSlot, neverShownSlot, slotOf } from "../service/room-slots";
 import { SegGrid } from "../service/seg-grid";
 import { sightOccluders } from "../service/spot-sight";
 import * as persisted from "../service/storage";
-import { besideDoable, inFront, obstacleKey, passesOther } from "./beside-doable";
+import { besideDoable, inFront, obstacleKey, passesOther, stepOffTurnCost } from "./beside-doable";
 import type { Polyline } from "./Debug";
 import { MODE_FADE_SECS, roomsInViewFrom } from "./fade-rooms";
 import * as itemDrop from "./item-drop";
@@ -114,8 +114,8 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
         state.timers.add(timer);
         return () => void state.timers.delete(timer);
       },
-      besideDoable(at, toward, grKey, decorKey, body, exclude) {
-        return besideDoable(w, at, toward, grKey, decorKey, body, exclude);
+      besideDoable(at, toward, grKey, decorKey, body, exclude, turnCost) {
+        return besideDoable(w, at, toward, grKey, decorKey, body, exclude, turnCost);
       },
       canAutoCloseDoor(door) {
         const closeNpcs = state.doorToNpcs[door.gdKey];
@@ -1798,8 +1798,9 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
           return void (await npc.fadeSpawn({ at, facingTarget: true }));
         }
         if (npc.agentId !== null) return void w.npc.setNpcDo(npc.key, null); // on the navmesh already: they walk off
+        const doable = w.npc.npcToDoable[npc.key];
         const beside =
-          (await state.besideDoable(npc.point, toward, grKey, w.npc.npcToDoable[npc.key], bodyOf(npc), npc.key)) ??
+          (await state.besideDoable(npc.point, toward, grKey, doable, bodyOf(npc), npc.key, stepOffTurnCost)) ??
           (grKey === undefined ? null : state.closestExitFrom(grKey, npc)); // nowhere in the room: out of its door
         if (beside === null) throw Error("not navigable");
         await npc.fadeSpawn({ at: beside, facingTarget: true });
@@ -2398,7 +2399,7 @@ export type State = {
   /** Walks a paused move on to its target. `false` whilst they move, look or have another move pending */
   resumeMove(npcKey: string): boolean;
   /**
-   * A navigable point of room `grKey` beside the doable at `at`, the nearest by `besideTurnCost` metres per radian off the way to `toward`.
+   * A navigable point of room `grKey` beside the doable at `at`, the nearest by `turnCost` metres per radian off the way to `toward`.
    * One with no wall or other obstacle between first, then one in sight. Straight out of its front, if `decorKey`'s doable is `meta.front-only`.
    * Given `body`, within `doableLook` of any part of it. Clear of others in the room, bar `exclude`, where it can be
    */
@@ -2409,6 +2410,7 @@ export type State = {
     decorKey?: null | string,
     body?: null | CorpseBody,
     exclude?: string | string[],
+    turnCost?: number,
   ): Promise<null | Geom.VectJson>;
   /**
    * Whether a fade to `dst` keeps to the front of a `meta.front-only` doable it leaves or takes.

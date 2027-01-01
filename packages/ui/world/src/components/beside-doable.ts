@@ -5,7 +5,7 @@ import { helper } from "../service/helper";
 import type { State as WorldState } from "./World";
 
 /**
- * A navigable point of room `grKey` beside the doable at `at`, the nearest by `besideTurnCost` metres per radian off the way to `toward`.
+ * A navigable point of room `grKey` beside the doable at `at`, the nearest by `turnCost` metres per radian off the way to `toward`.
  * One with no wall or other obstacle between first, then one in sight. Straight out of its front, if `decorKey`'s doable is `meta.front-only`.
  * Each way goes on to `besideClear` from others in the room, bar `exclude`, e.g. the npc going there
  */
@@ -17,6 +17,7 @@ export async function besideDoable(
   decorKey: null | string = null,
   body: null | CorpseBody = null,
   exclude?: string | string[],
+  turnCost: number = besideTurnCost,
 ): Promise<null | Geom.VectJson> {
   const { doableLook } = w.npc.config.dist;
   const front = w.e.frontOf(decorKey);
@@ -51,7 +52,7 @@ export async function besideDoable(
         w.findRoomContaining(p, true)?.grKey === grKey
       ) {
         const clear = others.every((o) => o.distanceTo(p) >= besideClear);
-        const cost = d + besideTurnCost * turn + (clear ? 0 : besideCrowdCost);
+        const cost = d + turnCost * turn + (clear ? 0 : besideCrowdCost);
         if (best === null || cost < best.cost) best = { p, cost };
         if (clear) break;
       }
@@ -64,6 +65,8 @@ export async function besideDoable(
 
 /** Metres between the points `besideDoable` tries, the ways it tries round the doable, and metres a radian off costs */
 const [besideStep, besideRays, besideTurnCost] = [0.1, 16, 0.3] as const;
+/** Getting up, the nearer end of a row of chairs beats the one on their way: they walk round */
+export const stepOffTurnCost = 0.1;
 /** Metres from others a landing beside a doable keeps. A way with none costs `besideCrowdCost` more */
 const [besideClear, besideCrowdCost] = [0.65, 10] as const;
 const [tmpBox2, tmpVec2] = [new THREE.Box2(), new THREE.Vector2()];
