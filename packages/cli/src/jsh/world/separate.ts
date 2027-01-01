@@ -8,7 +8,8 @@ import { sharedFolder } from "../../shell/session";
 import { npcQuery, requestDetached } from "./plan.main";
 import { powerOption } from "./power";
 import { addProtocol, removeProtocol } from "./protocols";
-import { bendVia, bodyOf, cornerPast, crawls, lengthOf, radiusOf, unit } from "./redirect";
+import { bendVia, bodyOf, cornerPast, crawls, radiusOf } from "./redirect";
+import { lengthOf, nearestOnRoute, unit } from "./route";
 import {
   type HeadOnAct,
   type RedirectAct,
@@ -411,7 +412,7 @@ function say(s: Separate, line: string) {
 function stopsInWay(follower: JshCli.Npc, leader: JshCli.Npc) {
   const route = routeOf(leader);
   const stop = route.at(-1);
-  const on = stop === undefined ? null : alongRoute(routeOf(follower), stop);
+  const on = stop === undefined ? null : nearestOnRoute(routeOf(follower), stop);
   if (on === null || on.d > clearance(follower, leader)) return false;
   // at their move's pace: just set off, they are still slow
   const reach = on.arc / (follower.anim.maxSpeedFor() || walkSpeed);
@@ -421,7 +422,7 @@ function stopsInWay(follower: JshCli.Npc, leader: JshCli.Npc) {
 
 /** Whether `walker`'s route through their corners passes within both bodies and `margin` of `npc` */
 function cornersReach(walker: JshCli.Npc, npc: JshCli.Npc) {
-  const on = alongRoute(routeOf(walker), npc.point);
+  const on = nearestOnRoute(routeOf(walker), npc.point);
   return on !== null && on.d <= clearance(walker, npc);
 }
 
@@ -617,29 +618,13 @@ function leaderOf(follower: JshCli.Npc, walkers: JshCli.Npc[], routes: Map<JshCl
     const touching = radiusOf(follower) + radiusOf(leader);
     const gap = follower.distanceTo(leader.point) - touching;
     if (gap >= c.closeGap || gap >= (nearest?.gap ?? Infinity)) continue;
-    const on = alongRoute(route, leader.point);
+    const on = nearestOnRoute(route, leader.point);
     if (on === null || on.arc <= 0 || on.d > touching + c.margin) continue;
     const way = wayOf(routes.get(leader) ?? []);
     if (way === null || dot(on.dir, way) < c.sameWay) continue;
     nearest = { leader, gap };
   }
   return nearest;
-}
-
-/** The point of `route` nearest `p`: how far from it, how far along, and the route's direction there */
-function alongRoute(route: Geom.VectJson[], p: Geom.VectJson) {
-  let [arc, best] = [0, null as null | { d: number; arc: number; dir: Geom.VectJson }];
-  for (let i = 0; i < route.length - 1; i++) {
-    const [a, b] = [route[i], route[i + 1]];
-    const [ux, uy] = [b.x - a.x, b.y - a.y];
-    const len = Math.hypot(ux, uy);
-    if (len < 1e-6) continue;
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * ux + (p.y - a.y) * uy) / (len * len)));
-    const d = Math.hypot(p.x - a.x - t * ux, p.y - a.y - t * uy);
-    if (best === null || d < best.d) best = { d, arc: arc + t * len, dir: { x: ux / len, y: uy / len } };
-    arc += len;
-  }
-  return best;
 }
 
 /** The way `route` heads from its start, else `null` */

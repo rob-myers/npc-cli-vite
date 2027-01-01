@@ -171,11 +171,7 @@ function longestEdgeAngle(outline: Geom.Vect[]) {
 
 /** Metres from `p` to `poly`, `0` if inside */
 function distToPoly(p: Geom.VectJson, poly: Geom.Poly) {
-  if (poly.contains(p)) return 0;
-  const { outline } = poly;
-  return Math.min(
-    ...outline.map((a, i) => geomService.getDistanceToSeg(p.x, p.y, a, outline[(i + 1) % outline.length])),
-  );
+  return poly.contains(p) ? 0 : geomService.getDistanceToOutline(p, poly.outline);
 }
 
 /** A counter to sit at has `surface` alone */

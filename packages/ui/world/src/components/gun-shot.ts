@@ -9,7 +9,6 @@ import {
   armBearingOf,
   type Flight,
   hitBones,
-  lower,
   muzzleAt,
   shotPast,
   tipOf,
@@ -783,11 +782,6 @@ function land(
   else if (outcome === "armour") void staggerFromShot(w, dst, at.clone().sub(from), push / 2, npc.key);
   w.events.next({ key: "npc-shot", by: npc.key, npcKey: dst.key, part, outcome });
   if (hits === false && npc.key === w.player.key) w.hud?.say(outcome);
-  // lowered here, not by `disarm`, whose `sync` would tick again mid-tick
-  const theirs = w.guns.arms.get(dst.key);
-  const down = dst.anim.hurt !== null || dst.anim.staggering === true;
-  if (hits && down && theirs !== undefined && lower(theirs))
-    w.events.next({ key: "guns", armed: false, npcKeys: [dst.key] });
 }
 
 /** Its spread, or whom it meets beyond, is still being found */

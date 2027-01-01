@@ -1,3 +1,4 @@
+import { geomService } from "@npc-cli/util/geom-service";
 import { deltaAngle } from "maath/misc";
 import { raycast } from "navcat";
 import * as THREE from "three/webgpu";
@@ -248,14 +249,12 @@ function releaseCrawlBody(npc: Npc) {
 
 /** Whether anyone stands where their body lies, or would going down, from their hands back to their feet */
 export function someoneOnBody(npc: Npc) {
-  const [bx, bz] = [Math.sin(npc.rotation.y), Math.cos(npc.rotation.y)];
-  const { x, z } = npc.position;
+  const back = { x: Math.sin(npc.rotation.y), y: Math.cos(npc.rotation.y) };
   const { headAhead } = crawlConfig;
   return npc.w.npc.near.inReach(npc.key, 0).some((other) => {
-    const [dx, dz] = [other.position.x - x, other.position.z - z];
-    const along = dx * bx + dz * bz;
+    const { along, across } = geomService.alongAcross(other.point, npc.point, back);
     if (along < -headAhead || along > npc.crawlLength - headAhead) return false;
-    return Math.abs(dx * bz - dz * bx) < npc.agentRadius + other.agentRadius;
+    return Math.abs(across) < npc.agentRadius + other.agentRadius;
   });
 }
 

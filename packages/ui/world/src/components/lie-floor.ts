@@ -92,16 +92,23 @@ export function seatEdge(anim: NpcAnimation, way: Geom.VectJson) {
 
 /**
  * Whether a head's path (world `x, y`, height `h`), falling or getting up, never passes through a nearby chair or table's top:
- * never into its thickness, nor from above it to below
+ * never into its thickness, nor from above it to below. It may cut in by `graze` metres from the top's edge
  */
-export function headsClear(anim: NpcAnimation, blockers: Blockers, heads: { x: number; y: number; h: number }[]) {
+export function headsClear(
+  anim: NpcAnimation,
+  blockers: Blockers,
+  heads: { x: number; y: number; h: number }[],
+  graze = 0,
+) {
   const { room, obstacles } = blockers;
   if (room === null) return false;
   const gm = anim.w.gms[room.gmId];
   const local = heads.map(({ x, y, h }) => ({ ...gm.inverseMatrix.transformPoint({ x, y }), h }));
   return obstacles.every((s) => {
     if (!s.over) return true;
-    const over = local.filter((p) => s.rect.contains(p) && s.poly.contains(p));
+    const over = local.filter(
+      (p) => s.rect.contains(p) && s.poly.contains(p) && geomService.getDistanceToOutline(p, s.poly.outline) >= graze,
+    );
     const into = over.some(({ h }) => h + headRadius > s.top - s.thick && h - headRadius < s.top);
     return !into && (!over.some(({ h }) => h >= s.top) || !over.some(({ h }) => h < s.top - s.thick));
   });
@@ -109,26 +116,10 @@ export function headsClear(anim: NpcAnimation, blockers: Blockers, heads: { x: n
 
 /** Whether segment `u, v` crosses convex polygon `poly`'s edges, or lies within it */
 function crossesConvex(poly: Geom.VectJson[], u: Geom.VectJson, v: Geom.VectJson) {
-  return insideConvex(poly, u) || poly.some((p, i) => segsCross(p, poly[(i + 1) % poly.length], u, v));
-}
-
-/** Whether `p` is inside convex polygon `poly`, wound either way */
-function insideConvex(poly: Geom.VectJson[], p: Geom.VectJson) {
-  let sign = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const [a, b] = [poly[i], poly[(i + 1) % poly.length]];
-    const side = Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
-    if (side !== 0 && sign !== 0 && side !== sign) return false;
-    sign ||= side;
-  }
-  return true;
-}
-
-/** Whether segments `a, b` and `c, d` cross */
-function segsCross(a: Geom.VectJson, b: Geom.VectJson, c: Geom.VectJson, d: Geom.VectJson) {
-  const orient = (p: Geom.VectJson, q: Geom.VectJson, r: Geom.VectJson) =>
-    Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
-  return orient(a, b, c) !== orient(a, b, d) && orient(c, d, a) !== orient(c, d, b);
+  return (
+    geomService.convexContains(poly, u) ||
+    poly.some((p, i) => geomService.segsCross(p, poly[(i + 1) % poly.length], u, v))
+  );
 }
 
 /**
@@ -201,6 +192,8 @@ const lieStep = 0.1;
 const underClear = 0.3;
 /** Metres round a head's middle, which may not reach into a chair or table's top */
 const headRadius = 0.1;
+/** Metres a head may cut into the edge of a chair or table's top, falling where it may lie under one */
+export const headGraze = 0.15;
 /** Metres round where they stand that a fall, its leeway or a stagger may reach */
 const nearBy = 3.5;
 const blockersByGm = new WeakMap<Geomorph.LayoutInstance, Omit<Blockers, "room">>();

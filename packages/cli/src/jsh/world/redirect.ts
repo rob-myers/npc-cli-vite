@@ -1,4 +1,6 @@
+import { geomService } from "@npc-cli/util/geom-service";
 import { npcQuery, requestDetached } from "./plan.main";
+import { dist, lengthOf, nearestOnRoute, offPath, unit } from "./route";
 
 /**
  * A corner `walker` may bend via round `stop`, where one of `radius` stands or will, as one walk (`w.e.redirect`).
@@ -33,12 +35,7 @@ export function cornerPast(
 
 /** Their body on the floor: a capsule from `a` to `b`. A crawler's runs along their body, else `b` is `a` */
 export function bodyOf(npc: JshCli.Npc): Body {
-  const span = npc.crawlSpan;
-  if (span === null) {
-    const at = npc.point;
-    return { a: at, b: at, radius: radiusOf(npc), out: leanOut(npc) };
-  }
-  return { a: span[0], b: span[1], radius: radiusOf(npc), out: null };
+  return { ...npc.floorBody, out: leanOut(npc) };
 }
 
 /** The way out from the wall they lean on, else `null`. Pinned, they never make way: walkers go round them on this side */
@@ -61,9 +58,7 @@ export function bodyOffPath(body: Body, path: Geom.VectJson[]) {
 
 /** Metres from `body`'s middle line to the segment `p` to `q` */
 function bodyDist({ a, b }: Body, p: Geom.VectJson, q: Geom.VectJson) {
-  if (a === b) return segDist(a, p, q); // a point, as anyone not crawling
-  if (crosses(a, b, p, q)) return 0;
-  return Math.min(segDist(a, p, q), segDist(b, p, q), segDist(p, a, b), segDist(q, a, b));
+  return geomService.getDistanceBetweenSegs(a, b, p, q);
 }
 
 /** The point of `body`'s middle line nearest `route` */
@@ -71,17 +66,10 @@ function bodyPointNear({ a, b }: Body, route: Geom.VectJson[]) {
   let [best, least] = [a, Infinity];
   for (let i = 0; i <= bodySamples; i++) {
     const p = { x: a.x + ((b.x - a.x) * i) / bodySamples, y: a.y + ((b.y - a.y) * i) / bodySamples };
-    const d = nearestOnRoute(route, p)?.d ?? dist(p, route[0] ?? p);
+    const d = offPath(p, route);
     if (d < least) [best, least] = [p, d];
   }
   return best;
-}
-
-/** Whether segments `a`-`b` and `p`-`q` cross */
-function crosses(a: Geom.VectJson, b: Geom.VectJson, p: Geom.VectJson, q: Geom.VectJson) {
-  const side = (u: Geom.VectJson, v: Geom.VectJson, r: Geom.VectJson) =>
-    (v.x - u.x) * (r.y - u.y) - (v.y - u.y) * (r.x - u.x);
-  return side(a, b, p) * side(a, b, q) < 0 && side(p, q, a) * side(p, q, b) < 0;
 }
 
 /** Checks `corner` on the fast worker, then bends `walker` via it: `null`, else why not */
@@ -91,46 +79,13 @@ export async function bendVia(w: JshCli.WorldState, walker: JshCli.Npc, { via, n
   return w.e.redirect(walker.key, at, next, off) ? null : "not walking";
 }
 
-/** Metres along `route` */
-export const lengthOf = (route: Geom.VectJson[]) => route.slice(1).reduce((sum, p, i) => sum + dist(route[i], p), 0);
-
-/** The point of `route` nearest `p`, the index of its stretch, and that stretch's way, else `null` */
-function nearestOnRoute(route: Geom.VectJson[], p: Geom.VectJson) {
-  let best: null | { at: Geom.VectJson; i: number; dir: Geom.VectJson; d: number } = null;
-  for (let i = 0; i < route.length - 1; i++) {
-    const [a, b] = [route[i], route[i + 1]];
-    const [ux, uy] = [b.x - a.x, b.y - a.y];
-    const len = Math.hypot(ux, uy);
-    if (len < 1e-6) continue;
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * ux + (p.y - a.y) * uy) / (len * len)));
-    const at = { x: a.x + t * ux, y: a.y + t * uy };
-    const d = dist(p, at);
-    if (best === null || d < best.d) best = { at, i, dir: { x: ux / len, y: uy / len }, d };
-  }
-  return best;
-}
-
-/** Metres from `p` to the segment `a` to `b` */
-function segDist(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
-  const [ux, uy] = [b.x - a.x, b.y - a.y];
-  const lenSq = ux * ux + uy * uy;
-  const t = lenSq < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * ux + (p.y - a.y) * uy) / lenSq));
-  return Math.hypot(p.x - a.x - t * ux, p.y - a.y - t * uy);
-}
-
-const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
 /** Their body's radius: their agent's, else their skin's */
 export function radiusOf(npc: JshCli.Npc) {
   return npc.agent?.radius ?? npc.agentRadius;
 }
-/** `(x, y)` of length 1, else `null` if too short to say */
-export function unit(x: number, y: number) {
-  const len = Math.hypot(x, y);
-  return len < 1e-6 ? null : { x: x / len, y: y / len };
-}
 
 /** A body on the floor: a capsule of `radius` about the segment `a` to `b`. `out`: the only side to pass it on, if any */
-export type Body = { a: Geom.VectJson; b: Geom.VectJson; radius: number; out: null | Geom.VectJson };
+export type Body = JshCli.Npc["floorBody"] & { out: null | Geom.VectJson };
 
 /** Points tried along a body for the one nearest a route */
 const bodySamples = 8;

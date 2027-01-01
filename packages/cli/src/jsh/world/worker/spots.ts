@@ -1,7 +1,9 @@
 import type { SegGrid } from "@npc-cli/ui__world/seg-grid";
 import { type Spot, SpotsFileSchema, spotAliasesOf, spotKeyRe } from "@npc-cli/ui__world/spot.schema";
-import { convexHull, inConvex, rimPoints, sightConfig, sightIdStride } from "@npc-cli/ui__world/spot-sight";
+import { rimPoints, sightConfig, sightIdStride } from "@npc-cli/ui__world/spot-sight";
 import { fetchParsed, getDevCacheBustQueryParam } from "@npc-cli/util/fetch-parsed";
+import { geomService } from "@npc-cli/util/geom-service";
+import { dist } from "../route";
 
 /**
  * The map's spots, worker-side: each geomorph's under a map-wide key `g{gmId}s{id}` and in world coords,
@@ -102,7 +104,7 @@ export function answerSpotQueries(
   };
   /** Their spots whose region they stand in, where its lists hold for them too */
   const inRegion = (at: At, npc: undefined | WW.SpotNpc): At =>
-    npc === undefined ? at : { ...at, spots: at.spots.filter((s) => inConvex(s.region, npc.point)) };
+    npc === undefined ? at : { ...at, spots: at.spots.filter((s) => geomService.convexContains(s.region, npc.point)) };
   /**
    * Whether `a` sees `b` now, and what settled it. Rooms out of view, and pairs the lists never list, are no.
    * So is one pair never listed, if they stand in both its regions.
@@ -309,7 +311,7 @@ async function createMapSpots(gms: WW.GmForSpots[], hullPairs: [string, string][
       wall: turn((2 * Math.PI * spot.depth.indexOf(Math.min(...spot.depth))) / spot.depth.length),
       radius: file?.radius ?? 0,
       // hulled again in world coords: a mirrored geomorph turns its winding round
-      region: spot.rim.length === 0 ? [] : convexHull([spot, ...rimPoints(spot, spot.rim)].map(toWorld)),
+      region: spot.rim.length === 0 ? [] : geomService.getConvexHull([spot, ...rimPoints(spot, spot.rim)].map(toWorld)),
       spot,
     }));
   });
@@ -454,9 +456,9 @@ class MapSpots {
       (s) =>
         placeKinds.includes(s.kind) &&
         (npc.grKeys.length === 0 || (s.grKey !== null && npc.grKeys.includes(s.grKey))) &&
-        legs.every(([a, b]) => distToSeg(s, a, b) >= clear) &&
+        legs.every(([a, b]) => geomService.getDistanceToSeg(s, a, b) >= clear) &&
         others.every((p) => dist(s, p) >= clear) &&
-        distToSeg(walker, npc.point, s) >= makeWay.pass,
+        geomService.getDistanceToSeg(walker, npc.point, s) >= makeWay.pass,
     );
   }
 
@@ -636,14 +638,6 @@ function cacheKeyOf(ref: string, npc?: WW.SpotNpc) {
 const maxRings = 20;
 
 const cellKey = (x: number, y: number) => `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)}`;
-const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
-
-/** From `p` to the segment `a` `b` */
-function distToSeg(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
 
 function push<T>(map: Map<string, T[]>, key: string, value: T) {
   map.get(key)?.push(value) ?? map.set(key, [value]);

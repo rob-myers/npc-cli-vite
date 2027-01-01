@@ -5,6 +5,12 @@ import { Rect } from "./rect.js";
 import { Vect } from "./vect.js";
 
 class GeomService {
+  /** Metres `p` is from `from` along unit `way`, then across it: positive to its left where `y` is down the page */
+  alongAcross(p: Geom.VectJson, from: Geom.VectJson, way: Geom.VectJson) {
+    const [dx, dy] = [p.x - from.x, p.y - from.y];
+    return { along: dx * way.x + dy * way.y, across: dx * way.y - dy * way.x };
+  }
+
   /**
    * Angled rects are rotated about `(rect.x, rect.y)`
    */
@@ -50,6 +56,19 @@ class GeomService {
       // Outset
       return Poly.union([polygon.clone()].concat(outerQuads, ...holesQuads));
     }
+  }
+
+  /** Whether `p` is inside or on convex `poly`, wound either way. Never, with under three points */
+  convexContains(poly: Geom.VectJson[], p: Geom.VectJson) {
+    if (poly.length < 3) return false;
+    let sign = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const [a, b] = [poly[i], poly[(i + 1) % poly.length]];
+      const side = Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+      if (side !== 0 && sign !== 0 && side !== sign) return false;
+      sign ||= side;
+    }
+    return true;
   }
 
   createOutset(polygon: Geom.Poly, amount: number) {
@@ -110,17 +129,52 @@ class GeomService {
     return { dst, x: xx, y: yy };
   }
 
+  /** The anticlockwise convex hull of `points`. Drops corners whose cross product is at most `tolerance` */
+  getConvexHull<T extends Geom.VectJson>(points: T[], tolerance = 0): T[] {
+    const sorted = points.slice().sort((p, q) => p.x - q.x || p.y - q.y);
+    const cross = (o: T, a: T, b: T) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const half = (ps: T[]) => {
+      const out: T[] = [];
+      for (const p of ps) {
+        while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= tolerance) out.pop();
+        out.push(p);
+      }
+      out.pop(); // the other half starts with it
+      return out;
+    };
+    return [...half(sorted), ...half(sorted.reverse())];
+  }
+
   getDeltaDirection(direction: Geom.Direction, delta: 0 | 1 | 2 | 3): Geom.Direction {
     return ((direction + delta) % 4) as Geom.Direction;
   }
 
   /** Distance from `p` to segment `a` -- `b` */
-  getDistanceToSeg(px: number, py: number, a: Geom.VectJson, b: Geom.VectJson) {
+  getDistanceToSeg(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
     const abx = b.x - a.x;
     const abz = b.y - a.y;
     const lengthSq = abx * abx + abz * abz;
-    const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((px - a.x) * abx + (py - a.y) * abz) / lengthSq));
-    return Math.hypot(px - (a.x + abx * t), py - (a.y + abz * t));
+    const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * abz) / lengthSq));
+    return Math.hypot(p.x - (a.x + abx * t), p.y - (a.y + abz * t));
+  }
+
+  /** Distance from `p` to the nearest edge of closed `outline`, inside it or out */
+  getDistanceToOutline(p: Geom.VectJson, outline: Geom.VectJson[]) {
+    let least = Infinity;
+    for (let i = 0; i < outline.length; i++)
+      least = Math.min(least, this.getDistanceToSeg(p, outline[i], outline[(i + 1) % outline.length]));
+    return least;
+  }
+
+  /** Distance between segments `a` -- `b` and `c` -- `d`: zero if they cross */
+  getDistanceBetweenSegs(a: Geom.VectJson, b: Geom.VectJson, c: Geom.VectJson, d: Geom.VectJson) {
+    if (this.segsCross(a, b, c, d)) return 0;
+    return Math.min(
+      this.getDistanceToSeg(a, c, d),
+      this.getDistanceToSeg(b, c, d),
+      this.getDistanceToSeg(c, a, b),
+      this.getDistanceToSeg(d, a, b),
+    );
   }
 
   getFlippedDirection(direction: Geom.Direction, axis: "x" | "y"): Geom.Direction {
@@ -157,6 +211,7 @@ class GeomService {
    *
    * If they intersect, return `lambda` ∊ [0, 1] s.t. intersection is
    * `p0 + (p1 - p0) * lambda`, else return `null`.
+   * Where they overlap along a line, `lambda` is the first point they share.
    */
   getLineSegsIntersection(
     p0: Geom.VectJson,
@@ -182,18 +237,12 @@ class GeomService {
        * the same dot product w.r.t latter.
        */
       if (p0.x * -dpy + p0.y * dpx === q0.x * -dpy + q0.y * dpx) {
-        /**
-         * Check if p0 or p1 lies between both q0 and q1.
-         */
-        t = dqx * dqx + dqy * dqy;
-        s = (p0.x - q0.x) * dqx + (p0.y - q0.y) * dqy;
-        if (0 <= s && s <= t) {
-          return s / t;
-        }
-        s = (p1.x - q0.x) * dqx + (p1.y - q0.y) * dqy;
-        if (0 <= s && s <= t) {
-          return s / t;
-        }
+        const lenSq = dpx * dpx + dpy * dpy;
+        if (lenSq === 0) return this.getDistanceToSeg(p0, q0, q1) === 0 ? 0 : null;
+        s = ((q0.x - p0.x) * dpx + (q0.y - p0.y) * dpy) / lenSq;
+        t = ((q1.x - p0.x) * dpx + (q1.y - p0.y) * dpy) / lenSq;
+        const first = Math.max(0, Math.min(s, t));
+        return first <= Math.min(1, Math.max(s, t)) ? first : null;
       }
       return null;
     }
@@ -300,6 +349,34 @@ class GeomService {
       j = i;
     }
     return c;
+  }
+
+  /** Whether segments `a` -- `b` and `c` -- `d` cross or touch. Not if parallel, even where they overlap */
+  segsCross(a: Geom.VectJson, b: Geom.VectJson, c: Geom.VectJson, d: Geom.VectJson) {
+    const side = (p: Geom.VectJson, q: Geom.VectJson, r: Geom.VectJson) =>
+      Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+    return side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b);
+  }
+
+  /** How far along unit `way` from `from` the segment `a` -- `b` runs within `half` of it, least then most: else `null` */
+  segInStrip(
+    [a, b]: readonly [Geom.VectJson, Geom.VectJson],
+    from: Geom.VectJson,
+    way: Geom.VectJson,
+    half: number,
+  ): null | [number, number] {
+    const [p, q] = [this.alongAcross(a, from, way), this.alongAcross(b, from, way)];
+    const [run, over] = [q.along - p.along, q.across - p.across];
+    let [t0, t1] = [0, 1];
+    if (Math.abs(over) < 1e-9) {
+      if (Math.abs(p.across) > half) return null;
+    } else {
+      const [s, t] = [(-half - p.across) / over, (half - p.across) / over];
+      [t0, t1] = [Math.max(0, Math.min(s, t)), Math.min(1, Math.max(s, t))];
+      if (t0 > t1) return null;
+    }
+    const [u, v] = [p.along + t0 * run, p.along + t1 * run];
+    return u < v ? [u, v] : [v, u];
   }
 
   /**

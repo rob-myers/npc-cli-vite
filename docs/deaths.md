@@ -42,7 +42,7 @@ flowchart TD
   anyone -->|no| collapse[die_collapse where they stand]
 
   push{"seatPushOf:<br/>the push's biggest share"}
-  push -->|back| back{"seatFallSpot:<br/>floor past the seat's back,<br/>the body fits?"}
+  push -->|back| back{"toppleBack:<br/>floor past the seat's back,<br/>the body fits?"}
   back -->|yes| sitBack[sit_die_back over the seat]
   back -->|no| slouch[slouched back in the seat,<br/>against a wall behind if near]
   push -->|forward| fwd{"seatForwardSpot fits?"}
@@ -52,19 +52,20 @@ flowchart TD
   ahead -->|no| slouch
   push -->|side| side{"seatSideSpot fits,<br/>never back towards the shooter?"}
   side -->|yes| sitSide[sit_die_side off the seat,<br/>mirrored if pushed right]
+  side -->|no, but pushed<br/>back too| back
   side -->|no| beside{"no one, nor a seat,<br/>close that side?"}
   beside -->|yes| slumpSide[slumped to that side in the seat]
   beside -->|no| slouch
 ```
 
-- **Fits** means the fall's footprint lies clear of walls, windows, shut doors they may not open (`doorPassable`) and obstacles, its middle on floor, its head never through a chair or table (`bodyFits`, `headsClear`). The head is its crown, `footprint.crown` up the head from its bone, sampled every tenth of the fall's second half, before which it is above any top (`footprint.headAt`, measured at load). It may not reach into a top, `headRadius` round it, as thick as its `meta.h` says, nor pass from above one to below. A topple back off a seat is checked by its own clip, slid as it plays (`seatHeadsClear`). Off a seat, its own seat counts too.
+- **Fits** means the fall's footprint lies clear of walls, windows, shut doors they may not open (`doorPassable`) and obstacles, its middle on floor, its head never through a chair or table (`bodyFits`, `headsClear`). The head is its crown, `footprint.crown` up the head from its bone, sampled every tenth of the fall's second half, before which it is above any top (`footprint.headAt`, measured at load). It may not reach into a top, `headRadius` round it, as thick as its `meta.h` says, nor pass from above one to below. A topple back off a seat is checked by its own clip, slid as it plays (`seatHeadsClear`). Off a seat, its own seat counts too. A fall that may go under a table may cut its head into the edge of the top, up to `headGraze` (0.15m).
 - **Carried back.** Shot stood, the shot's momentum carries the fall back along it first: `fellPush.least`, else its gun's
   push (`gunForce.stagger`) times `scale`, e.g. 0.35m for a phaser, 1.2m for a shotgun. Its way must be clear of walls and
   people and the fall fit there, else less (`shares`), else none (`fitPushed`). It is the fall's slide, eased in as they fall.
 - **Clear of everyone** is tried first, then of the dead alone (the living make way, `makeWayFor`), then of no one.
 - **Turns** tried for a stood fall: along the shot, then their own facing, then `fitTurns` about the shot. Never back towards the shooter.
 - **A stagger** goes only where a fall fits. Behind them they stumble there first; ahead, the fall slides them there under its stumble.
-- **Off a seat** they slide just clear of it (`offSeat`), the slide eased in once they tip (`sitSlide`). Only the one topple the push picks is tried.
+- **Off a seat** they slide just clear of it (`offSeat`), the slide eased in once they tip (`sitSlide`). Only the topple the push picks is tried, but for a side with no room: then back, if the shot is within `sitBackWithin` (60°) of straight back.
 - **Already dead**, a shot only jolts them: never sprung off a seat.
 - Every fall lands as a stood death's does, so it gets up by that death's get-up (`deathConfig.getUp`).
 
@@ -90,8 +91,8 @@ A `kill` holds them still once its clip ends (`anim.dead`, `holdStill`).
 - Sat or lain, a kill wherever it lands puts them straight into `deathConfig.dead`'s pose for it: no pain clip leads there.
 - **No slump onto anyone.** Dead in a seat, they topple off it along the shot where the body fits. Else they slump the way it pushed them only if no one sat or stood is close that way, else they slouch back.
 - Sat, lain or already collapsed, their pose freezes (`deathConfig.dead`, paused at `deadSecs`), at once if it is where the kill put them. Sat, a kill is a flinch, a hold, then a topple or a slump. The jolt along the shot, damped so it never swings back (`killFlinchConfig`), is held `slump.holdSecs`.
-- **Toppling off a seat**, only ever the one way the shot pushes them most, in their own frame (`seatPushOf`): back, forward or a side. No room that way, they slump instead. Back or forward, they turn along the shot at most `sitShotTurn`.
-  - Pushed back, `sit_die_back` or its mirror (`seatFallSpot`), landing as `die_back`, under chairs and tables too.
+- **Toppling off a seat**, the way the shot pushes them most, in their own frame (`seatPushOf`): back, forward or a side. A side with no room, they topple back if the shot pushes them that way too (`sitBackWithin`). No room that way, they slump instead. Back or forward, they turn along the shot at most `sitShotTurn`.
+  - Pushed back, `sit_die_back` or its mirror (`toppleBack`), landing as `die_back`, under chairs and tables too. Short of room, they turn less along the shot, or slide less far (`sitBackShares`).
   - Pushed forward, `sit_die_forward` or its mirror (`seatForwardSpot`), landing as `die_forward`.
   - Pushed to a side, `sit_die_side` (`seatSideSpot`): the mirror to their right. It lands as `die_side`, never back towards the shooter.
   - A robot topples by `robot_sit_die_back`, `_forward` or `_side` (`deathConfig.robotDie`).

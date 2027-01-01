@@ -1,3 +1,4 @@
+import { geomService } from "@npc-cli/util/geom-service";
 import * as THREE from "three/webgpu";
 import type { Npc } from "../components/npc";
 import { corpseConfig } from "../const.npc";
@@ -73,7 +74,7 @@ export function bodyOfMesh(
       corners.push(toBody(p.x - x, p.z - z, ry, new THREE.Vector2()));
       part.top = Math.max(part.top, p.y);
     }
-    part.hull = convexHull(corners);
+    part.hull = geomService.getConvexHull(corners);
     part.box.setFromPoints(part.hull);
     points.push(...corners);
     parts.push(part);
@@ -83,14 +84,14 @@ export function bodyOfMesh(
   if (head !== null && capHead)
     head.top = Math.min(head.top, Math.max(...parts.filter((p) => p !== head).map((p) => p.top)));
   if (points.length === 0) return null;
-  const hull = convexHull(points);
+  const hull = geomService.getConvexHull(points);
   const top = Math.max(...parts.map((p) => p.top));
   return { x, z, ry, hull, box: new THREE.Box2().setFromPoints(hull), top, parts };
 }
 
 /** A rigid box's body, e.g. an item on the floor: its middle at `x, z` facing `ry`, `hw` across and `hd` ahead either way, and its top */
 export function boxBody(x: number, z: number, ry: number, hw: number, hd: number, top: number): CorpseBody {
-  const hull = convexHull([-1, 1].flatMap((u) => [-1, 1].map((v) => new THREE.Vector2(u * hw, v * hd))));
+  const hull = geomService.getConvexHull([-1, 1].flatMap((u) => [-1, 1].map((v) => new THREE.Vector2(u * hw, v * hd))));
   const box = new THREE.Box2().setFromPoints(hull);
   /** A foot sinks into a body by `sink`, but into a box not at all */
   const height = top + corpseConfig.sink;
@@ -234,23 +235,6 @@ function lineMeet(a: THREE.Vector2, b: THREE.Vector2, c: THREE.Vector2, d: THREE
   if (Math.abs(den) < 1e-9) return null;
   const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
   return new THREE.Vector2(a.x + t * rx, a.y + t * ry);
-}
-
-/** The anticlockwise convex hull of `points` (Andrew's monotone chain) */
-function convexHull(points: THREE.Vector2[]) {
-  const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
-  const cross = (o: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) =>
-    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const half = (list: THREE.Vector2[]) => {
-    const out: THREE.Vector2[] = [];
-    for (const p of list) {
-      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
-      out.push(p);
-    }
-    out.pop(); // the other half starts with it
-    return out;
-  };
-  return [...half(sorted), ...half(sorted.reverse())];
 }
 
 /** The least and most of `points` along `n` */

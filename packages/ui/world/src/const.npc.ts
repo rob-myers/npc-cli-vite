@@ -941,6 +941,10 @@ export const deathConfig = {
   sitSlide: { from: 0.3, over: 0.4, back: { from: 0.1, over: 0.3, further: 0.2, drop: 0.4 } },
   /** Radians at most toppling back off a seat turns along the shot */
   sitShotTurn: 0.8,
+  /** Radians off straight back a shot may push them, to topple them back when their side has no room */
+  sitBackWithin: Math.PI / 3,
+  /** Short of room behind a seat, the shares tried of that turn, and at each of `sitSlide.back.further` */
+  sitBackShares: { turn: [1, 0.75, 0.5, 0.25, 0], further: [1, 0.5] },
   /** Clip set of one who has lost control of their body, e.g. `brain_dead_breathe`, `brain_dead_walk`. Shoved over, they fall limp */
   limpSet: "brain_dead",
   /** Their share of every gait's speed whilst wearing `limpSet`: sleepy */
@@ -1849,6 +1853,8 @@ export const poseConfig = {
   reach: 0.6,
   /** Metres from the arm within which someone's middle or head draws it in: a crouch leans the head out */
   bodyNear: 0.3,
+  /** Metres an arm put out, with its hand and a held gun, clears whoever is below its line by */
+  bodyUnder: 0.17,
   /** Metres further off someone must be before an arm they drew in comes out: an idle's sway never toggles it */
   clearM: 0.1,
   /** Radians a second at most a raised phaser lets its aim turn them */

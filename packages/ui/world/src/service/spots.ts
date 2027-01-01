@@ -3,7 +3,7 @@ import { geomService } from "@npc-cli/util/geom-service";
 import { ANY_QUERY_FILTER, getPolyWallSegments, type NavMesh } from "navcat";
 import { type Spot, type SpotKind, spotKinds } from "../spot.schema";
 import { generateTiledNavMeshResult } from "../worker/generate-tiled-navmesh";
-import type { Occluder, SegGrid } from "./seg-grid";
+import { type Occluder, rayCrosses, type SegGrid } from "./seg-grid";
 import { computeSight, createSightGrid, type PairsJudge, sightConfig } from "./spot-sight";
 
 /** Tuning for `computeSpots`. Lengths in metres */
@@ -88,7 +88,7 @@ export async function computeSpots(layout: Geomorph.Layout, navMesh: NavMesh, ju
     segs: origPoly.clone().applyMatrix(new Mat(transform)).lineSegs,
   }));
   const navPolys = getNavPolys(navMesh);
-  const onMesh = (p: Geom.VectJson) => navPolys.some((poly) => inConvex(poly, p));
+  const onMesh = (p: Geom.VectJson) => navPolys.some((poly) => geomService.convexContains(poly, p));
 
   // stood, sight is blocked by walls, shut doors and tall obstacles
   const grid = createSightGrid(layout);
@@ -396,29 +396,15 @@ function getNavPolys(navMesh: NavMesh) {
   );
 }
 
-function inConvex(vs: Geom.VectJson[], p: Geom.VectJson) {
-  let sign = 0;
-  for (let i = 0; i < vs.length; i++) {
-    const [a, b] = [vs[i], vs[(i + 1) % vs.length]];
-    const z = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-    if (z === 0) continue;
-    if (sign === 0) sign = Math.sign(z);
-    else if (Math.sign(z) !== sign) return false;
-  }
-  return true;
-}
-
 /** Even-odd test over a poly's edges, holes included */
 function inPoly(segs: [Geom.Vect, Geom.Vect][], p: Geom.VectJson) {
   let inside = false;
-  for (const [a, b] of segs) {
-    if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
-  }
+  for (const [a, b] of segs) if (rayCrosses(p, a, b)) inside = !inside;
   return inside;
 }
 
 function distToSeg(p: Geom.VectJson, [a, b]: [Geom.VectJson, Geom.VectJson]) {
-  return geomService.getDistanceToSeg(p.x, p.y, a, b);
+  return geomService.getDistanceToSeg(p, a, b);
 }
 
 /** An obstacle stood in, by id, or a door spot's own door, by `-(doorId + 1)` */

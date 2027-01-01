@@ -57,7 +57,7 @@ export const ops: {
       const parked = [...standing.values()].filter((o) => o.grKey === npc.grKey);
       const segs = queryBoundary(npc, navMesh).map(({ s }) => s);
       const corners = cornersOf(segs);
-      const walls = segs.flatMap((s) => prepareWall(s, corners, doors, parked) ?? []);
+      const walls = segs.flatMap((s) => prepareWall(s, corners, doors, parked, widerOf(npc)) ?? []);
       if (walls.length === 0) {
         plans.set(npc.key, null);
         continue;
@@ -72,7 +72,10 @@ export const ops: {
       if (grKey !== null) {
         for (const c of cands) {
           c.near = cands.filter(
-            (o) => o !== c && Math.hypot(o.npc.point.x - c.npc.point.x, o.npc.point.y - c.npc.point.y) <= parkReach,
+            (o) =>
+              o !== c &&
+              Math.hypot(o.npc.point.x - c.npc.point.x, o.npc.point.y - c.npc.point.y) <=
+                parkReach + widerOf(o.npc) + widerOf(c.npc),
           );
         }
       }
@@ -114,14 +117,14 @@ export const ops: {
         result.plans.set(npc.key, toPlan(npc.key, pick.guess));
 
         if (grKey !== null) {
-          standing.set(npc.key, { key: npc.key, point: at, grKey, seg: wall.s });
+          standing.set(npc.key, { key: npc.key, point: at, radius: npc.radius, grKey, seg: wall.s });
           // their spot cuts the walls of those in reach, whose first choice may move — which
           // changes what THEIR neighbours have to spare
           const dirty = new Set<Cand>();
           for (const o of pick.near) {
             if (left.has(o) === false) continue;
             for (const w of o.walls) {
-              const span = npcSpan(w, at, wall.s);
+              const span = npcSpan(w, at, wall.s, widerOf(npc) + widerOf(o.npc));
               if (span !== null) w.cut.push(span);
             }
             const guess = guessSpot(o.walls, o.npc.point);
@@ -149,7 +152,7 @@ export const ops: {
   *pad(op, navMesh) {
     const rooms = new Map<null | string, PadCand[]>();
     for (const [index, npc] of op.npcs.entries()) {
-      const cand = { npc, index, spots: findPadSpots(npc, navMesh, op.by.walls) };
+      const cand = { npc, index, spots: findPadSpots(npc, navMesh, op.by.walls + widerOf(npc)) };
       rooms.set(npc.grKey, [...(rooms.get(npc.grKey) ?? []), cand]);
       yield; // a breath between npcs
     }
@@ -157,7 +160,7 @@ export const ops: {
     const plans: (null | WW.PadPlan)[] = op.npcs.map(() => null);
     const padding = new Set(op.npcs.map((npc) => npc.key)); // their old spots no longer count
     for (const [grKey, cands] of rooms) {
-      const others = op.others.flatMap((o) => (o.grKey === grKey && padding.has(o.key) === false ? o.point : []));
+      const others = op.others.flatMap((o) => (o.grKey === grKey && padding.has(o.key) === false ? o : []));
       // whoever found no spot goes first next time, keeping the pass with the fewest
       const first = new Set<PadCand>();
       let best = yield* padRoom(cands, others, op.by.npcs, first);
@@ -193,7 +196,7 @@ export const ops: {
       if (corners === null) return "no corners";
       let p = from.point;
       for (const q of corners) {
-        const d = geomService.getDistanceToSeg(off.at.x, off.at.y, p, q);
+        const d = geomService.getDistanceToSeg(off.at, p, q);
         if (d < off.by) return `its corners pass ${d.toFixed(2)}m off`;
         p = q;
       }
@@ -266,7 +269,7 @@ export function queryBoundary(npc: WW.NpcQuery, navMesh: NavMesh, range: number 
     if (walls.success === false) continue;
     for (let k = 0; k < walls.segmentVerts.length; k += 6) {
       const s = walls.segmentVerts.slice(k, k + 6);
-      const d = geomService.getDistanceToSeg(npc.point.x, npc.point.y, { x: s[0], y: s[2] }, { x: s[3], y: s[5] });
+      const d = geomService.getDistanceToSeg(npc.point, { x: s[0], y: s[2] }, { x: s[3], y: s[5] });
       if (d <= range) found.push({ d, s });
     }
   }
@@ -323,7 +326,8 @@ function prepareWall(
   s: number[],
   corners: Geom.VectJson[],
   doors: WW.DoorFrame[],
-  parked: { point: Geom.VectJson; seg: number[] }[],
+  parked: { point: Geom.VectJson; radius: number; seg: number[] }[],
+  wider: number,
 ) {
   const a = { x: s[0], y: s[2] };
   const len = Math.hypot(s[3] - a.x, s[5] - a.y);
@@ -331,15 +335,15 @@ function prepareWall(
   const wall: Wall = { s, a, d: { x: (s[3] - a.x) / len, y: (s[5] - a.y) / len }, len, base: [], cut: [] };
   // a corner is stood clear of, either side: wedged into one is as bad as stuck out past one
   for (const c of corners) {
-    const span = cornerSpan(wall, c);
+    const span = cornerSpan(wall, c, parkCornerClearance + wider);
     if (span !== null) wall.base.push(span);
   }
   for (const door of doors) {
-    const span = doorwayInterval(a, wall.d, door);
+    const span = doorwayInterval(a, wall.d, door, wider);
     if (span !== null) wall.base.push(span);
   }
   for (const o of parked) {
-    const span = npcSpan(wall, o.point, o.seg);
+    const span = npcSpan(wall, o.point, o.seg, wider + widerOf(o));
     if (span !== null) wall.base.push(span);
   }
   wall.cut = wall.base.slice();
@@ -352,14 +356,14 @@ function cornersOf(segs: number[][]) {
 }
 
 /**
- * Where along `wall` lies within `parkCornerClearance` of the corner `c`, else `null`.
+ * Where along `wall` lies within `by` of the corner `c`, else `null`.
  * Measured straight from it, as a chamfer leaves the bend off the end of the wall beside it
  */
-function cornerSpan(wall: Wall, c: Geom.VectJson): null | Span {
+function cornerSpan(wall: Wall, c: Geom.VectJson, by: number): null | Span {
   const t = along(wall, c);
   const off = Math.abs((c.x - wall.a.x) * wall.d.y - (c.y - wall.a.y) * wall.d.x);
-  if (off >= parkCornerClearance) return null;
-  const half = Math.sqrt(parkCornerClearance ** 2 - off ** 2);
+  if (off >= by) return null;
+  const half = Math.sqrt(by ** 2 - off ** 2);
   return t + half < 0 || t - half > wall.len ? null : [t - half, t + half];
 }
 
@@ -385,12 +389,12 @@ function along({ a, d }: Wall, p: Geom.VectJson) {
 
 /**
  * The stretch of `wall` an npc parked at `point` against `seg` takes: a body's width where they
- * stand along this wall, and more where they stand across the way, which would make a choke
+ * stand along this wall, and more where they stand across the way, which would make a choke. `wider` is added to either
  */
-function npcSpan(wall: Wall, point: Geom.VectJson, seg: number[]): null | Span {
+function npcSpan(wall: Wall, point: Geom.VectJson, seg: number[], wider: number): null | Span {
   const { a, d } = wall;
   const across = (seg[3] - seg[0]) * d.x + (seg[5] - seg[2]) * d.y < 0;
-  const radius = across ? parkNpcClearance : parkNpcBesideClearance;
+  const radius = (across ? parkNpcClearance : parkNpcBesideClearance) + wider;
   const t0 = along(wall, point);
   const half = Math.sqrt(radius ** 2 - Math.hypot(a.x + d.x * t0 - point.x, a.y + d.y * t0 - point.y) ** 2);
   return Number.isNaN(half) ? null : [t0 - half, t0 + half]; // NaN: too far off
@@ -457,7 +461,7 @@ function getSlack(c: Cand, left: Set<Cand>) {
     const spans = wall.cut.slice();
     for (const o of c.near) {
       if (left.has(o) === false) continue;
-      const span = npcSpan(wall, o.guess.at, o.guess.wall.s);
+      const span = npcSpan(wall, o.guess.at, o.guess.wall.s, widerOf(c.npc) + widerOf(o.npc));
       if (span !== null) spans.push(span);
     }
     slack += freeLength(wall, spans);
@@ -478,17 +482,22 @@ function tighter(c: Cand, p: Cand, first: Set<Cand>) {
  * a jamb `along` falls outside, so the wall BESIDE a door is clear to stand against. Both bounds
  * are linear in `t`, so each is a half-line: `c0 + c1·t within (lo, hi)`
  */
-function doorwayInterval(a: Geom.VectJson, d: Geom.VectJson, door: WW.DoorFrame): null | [number, number] {
+function doorwayInterval(
+  a: Geom.VectJson,
+  d: Geom.VectJson,
+  door: WW.DoorFrame,
+  wider: number,
+): null | [number, number] {
   const [dx, dy] = [door.dst.x - door.src.x, door.dst.y - door.src.y];
   const len = Math.hypot(dx, dy);
-  const r = agentRadius;
+  const [r, through] = [agentRadius + wider, doorwayClearance + wider];
   const bounds: [c0: number, c1: number, lo: number, hi: number][] = [
     [((a.x - door.src.x) * dx + (a.y - door.src.y) * dy) / len, (d.x * dx + d.y * dy) / len, -r, len + r],
     [
       (a.x - door.src.x) * door.normal.x + (a.y - door.src.y) * door.normal.y,
       d.x * door.normal.x + d.y * door.normal.y,
-      -doorwayClearance,
-      doorwayClearance,
+      -through,
+      through,
     ],
   ];
   let tLo = Number.NEGATIVE_INFINITY;
@@ -504,6 +513,12 @@ function doorwayInterval(a: Geom.VectJson, d: Geom.VectJson, door: WW.DoorFrame)
   }
   return tLo < tHi ? [tLo, tHi] : null;
 }
+
+/** Metres a body is wider than the clearances are made for, added to each */
+const widerOf = ({ radius }: { radius: number }) => Math.max(0, radius - agentRadius);
+
+/** Someone to keep clear of */
+type Body = { point: Geom.VectJson; radius: number };
 
 /** An npc to pad: their place in `op.npcs`, and the spots with room from the walls, nearest first */
 type PadCand = { npc: WW.NpcQuery; index: number; spots: Geom.VectJson[] };
@@ -524,15 +539,21 @@ function findPadSpots(npc: WW.NpcQuery, navMesh: NavMesh, by: number): Geom.Vect
   const hood = findLocalNeighbourhood(navMesh, nodeRef, [x, 0, y], padQueryRange + by, filter);
   if (hood.success === false) return [];
 
-  const polys: number[][] = []; // outlines `[x, z, ...]`
-  const walls: number[] = []; // segments `[x1, y1, z1, x2, y2, z2, ...]`
+  const polys: Geom.VectJson[][] = [];
+  const walls: [Geom.VectJson, Geom.VectJson][] = [];
   for (const ref of hood.nodeRefs) {
     const found = getTileAndPolyByRef(ref, navMesh);
     if (found.success === false) continue;
     const vs = found.tile.vertices;
-    polys.push(found.poly.vertices.flatMap((i) => [vs[i * 3], vs[i * 3 + 2]]));
+    polys.push(found.poly.vertices.map((i) => ({ x: vs[i * 3], y: vs[i * 3 + 2] })));
     const segs = getPolyWallSegments(navMesh, ref, filter, false);
-    if (segs.success === true) walls.push(...segs.segmentVerts);
+    if (segs.success === false) continue;
+    const { segmentVerts: s } = segs;
+    for (let k = 0; k < s.length; k += 6)
+      walls.push([
+        { x: s[k], y: s[k + 2] },
+        { x: s[k + 3], y: s[k + 5] },
+      ]);
   }
 
   const spots: Geom.VectJson[] = [];
@@ -540,30 +561,11 @@ function findPadSpots(npc: WW.NpcQuery, navMesh: NavMesh, by: number): Geom.Vect
     for (let i = 0; i < (ring === 0 ? 1 : padDirs); i++) {
       const angle = (i / padDirs) * Math.PI * 2;
       const p = { x: x + Math.cos(angle) * ring * padStep, y: y + Math.sin(angle) * ring * padStep };
-      if (polys.some((poly) => inConvexPoly(p, poly)) && isClearOfWalls(p, walls, by)) spots.push(p);
+      const inside = polys.some((poly) => geomService.convexContains(poly, p));
+      if (inside && walls.every(([a, b]) => geomService.getDistanceToSeg(p, a, b) >= by)) spots.push(p);
     }
   }
   return spots;
-}
-
-/** On or inside a convex outline `[x, z, ...]`, whichever way it winds */
-function inConvexPoly(p: Geom.VectJson, poly: number[]) {
-  let sign = 0;
-  for (let i = 0, j = poly.length - 2; i < poly.length; j = i, i += 2) {
-    const cross = (poly[i] - poly[j]) * (p.y - poly[j + 1]) - (poly[i + 1] - poly[j + 1]) * (p.x - poly[j]);
-    if (cross !== 0 && sign !== 0 && cross > 0 !== sign > 0) return false;
-    if (cross !== 0) sign = cross;
-  }
-  return true;
-}
-
-function isClearOfWalls(p: Geom.VectJson, walls: number[], by: number) {
-  for (let i = 0; i < walls.length; i += 6) {
-    const [ax, ay, dx, dy] = [walls[i], walls[i + 2], walls[i + 3] - walls[i], walls[i + 5] - walls[i + 2]];
-    const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / (dx * dx + dy * dy || 1)));
-    if ((p.x - ax - dx * t) ** 2 + (p.y - ay - dy * t) ** 2 < by ** 2) return false;
-  }
-  return true;
 }
 
 /**
@@ -572,15 +574,16 @@ function isClearOfWalls(p: Geom.VectJson, walls: number[], by: number) {
  * nearest. Arithmetic only, so a re-run costs no navmesh query — but every pick recounts the
  * room, so there is a breath after each
  */
-function* padRoom(cands: PadCand[], others: Geom.VectJson[], by: number, first: Set<PadCand>) {
+function* padRoom(cands: PadCand[], others: Body[], by: number, first: Set<PadCand>) {
   const taken = others.slice();
   const left = new Set(cands);
   const picks = new Map<PadCand, Geom.VectJson>();
   const failed: PadCand[] = [];
   // `by` is wanted from what they stand clear OF — a wall is its line, an npc is their body, so
   // theirs is `by` beyond it. Measured centre to centre the two then leave the same gap
-  const gap = by + agentRadius;
-  const free = (c: PadCand) => c.spots.filter((s) => taken.every((t) => Math.hypot(t.x - s.x, t.y - s.y) >= gap));
+  const gap = ({ npc }: PadCand, o: Body) => by + agentRadius + widerOf(npc) + widerOf(o);
+  const free = (c: PadCand) =>
+    c.spots.filter((s) => taken.every((o) => Math.hypot(o.point.x - s.x, o.point.y - s.y) >= gap(c, o)));
 
   while (left.size > 0) {
     let [pick, spots, rank] = [undefined as undefined | PadCand, [] as Geom.VectJson[], Number.POSITIVE_INFINITY];
@@ -594,7 +597,7 @@ function* padRoom(cands: PadCand[], others: Geom.VectJson[], by: number, first: 
     if (spots.length === 0) failed.push(pick);
     else {
       picks.set(pick, spots[0]);
-      taken.push(spots[0]);
+      taken.push({ point: spots[0], radius: pick.npc.radius });
     }
     yield;
   }

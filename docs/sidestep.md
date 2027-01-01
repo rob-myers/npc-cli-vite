@@ -96,7 +96,7 @@ Someone leaning on a wall (`pose … as:lean_wall`) is always bent round too, an
 The worker works out the kind asked for: where to, else why there is no room. Failing, it tries that kind's `else`, if any, in the same op (`orElse`). Every kind starts from the same ground, worked out once:
 - `heading`: the walker's heading (desired velocity, else velocity), else from the walker towards the npc.
 - `path`: where the walker stands, their next corners, then a straight leg on to where they go (`pathOnTo`), unless walking by wasd. The crowd keeps only their next four corners, so without the leg a spot on their last stretch looked clear. Then it is carried on `pathAhead` (2m) along `heading`, as a wasd step's path ends only 0.6m ahead. Every test against the walker's path uses it. Whether they come at someone at all is judged by their corners alone (`pathOf`).
-- `way`: the direction of the stretch of `path` nearest the npc (`nearestLeg`). Round a corner, that is the walker's way past them, not where they head now.
+- `way`: the direction of the stretch of `path` nearest the npc (`nearestOnRoute`). Round a corner, that is the walker's way past them, not where they head now.
 - `across`: the normal of that stretch, towards the npc's side.
 - **The way to step**: along `across`, to its outer side. Within `bendNear` (1.5m) of a corner of `path` turning by 20° or more (`bendLeast`), that is the outside of the bend (`outOfBend`, along `a - b` for the walker coming in along `a` and out along `b`), away from the path and what it bends round. Else the npc's own side.
 - `walls`: the navmesh's edge within what this kind looks across: 2m (`reach`), `wall`'s `reach` if further, or for `back` the width `max` on.
@@ -327,7 +327,7 @@ cost (real ms)
 - green: their step, as the route it walks, via any `via`
 - violet: their facing after
 - held-up's skips, each with the walker's path (`skipStyles`):
-  - faint green: `kate clear of rob`, the gap from them to the walker's path (`nearestOnPath`), over 0.5m so their bodies won't meet
+  - faint green: `kate clear of rob`, the gap from them to the walker's path (`nearestOnRoute`), over 0.5m so their bodies won't meet
   - dashed amber: `rob passed near kate`, from the walker to them, level with or behind his heading
 - teal: their way back, said as `kate returns: last 0.8m, rob 1.6m off` or `kate returns: home 1.2m after 2 steps, rob stopped 1.1m off`, else `kate didn't return: …` in red
 

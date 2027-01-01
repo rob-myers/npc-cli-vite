@@ -63,7 +63,7 @@ export default function Portals() {
           const s0 = Math.max(lo, Math.min(hi, along));
           /** Clear of doors and, placing one, of decor and obstacles, with the navmesh before it */
           const isClear = (at: Geom.VectJson) =>
-            doorSegs.every(({ seg: [da, db] }) => distToSeg(at, da, db) >= clear) &&
+            doorSegs.every(({ seg: [da, db] }) => geomService.getDistanceToSeg(at, da, db) >= clear) &&
             (width === 0 || state.isPlaceClear(gm.matrix, at, d, front, margin, awayFrom));
           let foot = null as null | Geom.VectJson;
           for (let k = 0; foot === null && k * slideStep <= hi - lo; k++) {
@@ -324,13 +324,6 @@ function outlinesMeet(a: Geom.VectJson[], b: Geom.VectJson[]) {
   return a.some((p, i) =>
     b.some((q, j) => geomService.getLineSegsIntersection(p, a[(i + 1) % a.length], q, b[(j + 1) % b.length]) !== null),
   );
-}
-
-/** Metres from `p` to the segment `a` to `b` */
-function distToSeg(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 
 const portalConfig = {

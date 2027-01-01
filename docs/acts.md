@@ -51,6 +51,7 @@ Predicates over npcs are Sets and Maps by npcKey in `/shared/map/{mapKey}/pred` 
 
 **Parked npcs are jsh state**, not the World's: `parked`, persisted with the rest of `/shared`. It holds the wall segment each stands against.
 
+- `park` and `pad` widen their gaps for a wide npc, e.g. `scp-1000`, by what their radius exceeds the usual. One may find no room where a usual npc does.
 - `act park` records via `parked.mark`. A move, respawn or removal unparks.
 - `padded` beside it is the same for `act pad`: by npcKey, the room they were stood with to walk right round them (`by`, from walls and from others).
 - An npc is parked or padded, never both.

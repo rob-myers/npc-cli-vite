@@ -13,6 +13,7 @@ import {
   whileActing,
 } from "@npc-cli/ui__world/actions";
 import { crowdConfig, deathConfig, shoveConfig } from "@npc-cli/ui__world/const.npc";
+import { geomService } from "@npc-cli/util/geom-service";
 import * as THREE from "three/webgpu";
 import { placedAt, pullUp } from "./pull-up";
 
@@ -156,13 +157,13 @@ function pushAside(w: JshCli.WorldState, by: JshCli.Npc, victim: JshCli.Npc) {
     for (const { npc, dist } of w.npc.near.beside(by.key, pushAhead)) {
       if (npc === victim || now - (pushedAt.get(npc.key) ?? -Infinity) < repushSecs || !canBeShoved(npc)) continue;
       const [dx, dz] = [npc.position.x - by.position.x, npc.position.z - by.position.z];
-      const [along, across] = [dx * ux + dz * uz, dz * ux - dx * uz]; // `across` to its left, positive
+      const { along, across } = geomService.alongAcross(npc.point, by.point, { x: ux, y: uz });
       const reach = by.agentRadius + npc.agentRadius;
       const inWay = stalled ? dist < reach + 0.15 : along > -0.1 && Math.abs(across) < reach;
       if (!inWay) continue;
       pushedAt.set(npc.key, now);
       // stalled, straight away from it. Else aside, the way they already stand, and a little on
-      const side = across >= 0 ? 1 : -1;
+      const side = across <= 0 ? 1 : -1;
       const [px, pz] = stalled
         ? [dx / (dist || 1), dz / (dist || 1)]
         : [-uz * side * 0.9 + ux * 0.4, ux * side * 0.9 + uz * 0.4];

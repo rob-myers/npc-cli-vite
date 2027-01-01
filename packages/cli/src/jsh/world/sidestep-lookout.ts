@@ -1,7 +1,8 @@
 import { lowerHead, straighten } from "@npc-cli/ui__world/actions";
 import { geomService } from "@npc-cli/util/geom-service";
 import { ansi } from "../../shell/const";
-import { bodyOf, bodyOffPath, crawls } from "./redirect";
+import { bodyOf, bodyOffPath, crawls, radiusOf } from "./redirect";
+import { dist, nearestOnRoute, offPath } from "./route";
 import { getRoomDoorKeys } from "./worker.main";
 
 /**
@@ -44,8 +45,10 @@ export class SidestepLookout {
       const { agent } = by;
       const speed = Math.hypot(agent.velocity[0], agent.velocity[2]);
       const heading = headingOf(by);
-      /** The furthest apart they can be, for the walker to reach them in time */
-      const reach = speed * c.anticipateSecs + 2 * agent.radius;
+      /** How far the walker gets in time */
+      const ahead = speed * c.anticipateSecs;
+      /** The furthest off one of its own radius can be, for the walker to reach them in time */
+      const reach = ahead + 2 * agent.radius;
       /** Passing through, e.g. a wasd step, their path stops short of where they go */
       const passing = by.anim.arrive === false;
       const path = passing ? carriedOn(pathOf(by), heading, reach) : pathOf(by);
@@ -55,9 +58,11 @@ export class SidestepLookout {
       // 2. candidates
       for (const npc of this.candidates(w, walker, key, path, reach)) {
         const [dx, dy] = [npc.position.x - by.position.x, npc.position.z - by.position.z];
-        nearest = Math.min(nearest, Math.max(Math.abs(dx), Math.abs(dy)));
+        const bodies = agent.radius + radiusOf(npc);
+        const apart = Math.max(Math.abs(dx), Math.abs(dy)) - bodies;
+        nearest = Math.min(nearest, apart);
         // 3. box
-        if (Math.abs(dx) > reach || Math.abs(dy) > reach) {
+        if (apart > ahead) {
           this.note(npc.key, "failed-box");
           continue;
         }
@@ -67,9 +72,9 @@ export class SidestepLookout {
           continue;
         }
         const between = Math.hypot(dx, dy);
-        const eta = Math.max(0, between - agent.radius - (npc.agent?.radius ?? 0)) / Math.max(speed, c.headingMin);
+        const eta = Math.max(0, between - bodies) / Math.max(speed, c.headingMin);
         // a wounded one straightens for whoever is on course for them, soon, free to make way or not
-        const radii = agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin;
+        const radii = bodies + c.pathMargin;
         /** How near their body, a crawler's all along it, comes to the walker's path */
         const off = bodyOffPath(bodyOf(npc), path);
         if (npc.anim.wounded && eta <= c.anticipateSecs && off <= radii) straighten(npc, eta + c.straightenSecs);
@@ -101,11 +106,12 @@ export class SidestepLookout {
         if (door.beyond !== null && w.door.byKey[door.gdKey]?.open === true && crossesWithin(path, door, Infinity))
           nearest = Math.min(
             nearest,
-            Math.max(Math.abs(door.centre.x - by.position.x), Math.abs(door.centre.y - by.position.z)),
+            Math.max(Math.abs(door.centre.x - by.position.x), Math.abs(door.centre.y - by.position.z)) -
+              2 * agent.radius,
           );
 
       // 8. next look: no sooner than they could be in reach of the nearest
-      const wait = (nearest - 2 * agent.radius) / Math.max(agent.maxSpeed, c.headingMin) - c.anticipateSecs;
+      const wait = nearest / Math.max(agent.maxSpeed, c.headingMin) - c.anticipateSecs;
       walker.nextLook = now + Math.min(c.lookMaxSecs, Math.max(c.lookSecs, wait));
     }
   }
@@ -154,8 +160,7 @@ export class SidestepLookout {
         if (mayBend(key, npc) === false) continue; // after the cheap tests, as few may
         const pair = `${npc.key} ${key}`;
         if (this.bent.has(pair) || this.asked.get(npc.key)?.walker === key) continue;
-        if (bodyOffPath(bodyOf(npc), path) > by.agent.radius + (npc.agent?.radius ?? 0) + pass || isFree(npc) !== null)
-          continue;
+        if (bodyOffPath(bodyOf(npc), path) > by.agent.radius + radiusOf(npc) + pass || isFree(npc) !== null) continue;
         this.bent.set(pair, key);
         yield { walker: by, npc };
       }
@@ -208,8 +213,8 @@ export class SidestepLookout {
           continue;
         }
         // 3. on their way: near enough that their bodies meet
-        const onPath = nearestOnPath(npc.point, path);
-        if (doorway === false && dist(npc.point, onPath) > agent.radius + (npc.agent?.radius ?? 0) + c.pathMargin) {
+        const onPath = nearestOnRoute(path, npc.point)?.at ?? path[0];
+        if (doorway === false && dist(npc.point, onPath) > agent.radius + radiusOf(npc) + c.pathMargin) {
           yield { walker: by, npc, why: "path clear", seg: [npc.point, onPath] };
           continue;
         }
@@ -498,34 +503,15 @@ function carriedOn(path: Geom.VectJson[], heading: null | Geom.VectJson, metres:
   return [...path, { x: end.x + (heading.x / length) * metres, y: end.y + (heading.y / length) * metres }];
 }
 
-/** Metres from `p` to the nearest leg of `path` */
-export function offPath(p: Geom.VectJson, path: Geom.VectJson[]) {
-  return Math.min(...path.map((a, i) => geomService.getDistanceToSeg(p.x, p.y, a, path[i + 1] ?? a)));
-}
-
 /** Whether `walker`'s `path` heads between `npc` and another idle npc, too close together to pass */
 function hemmed(w: JshCli.WorldState, walker: JshCli.Npc, npc: JshCli.Npc, path: Geom.VectJson[]) {
-  const within = 4 * (walker.agent?.radius ?? 0) + lookoutConfig.pathMargin;
-  return w.npc.near.beside(npc.key, within).some(({ npc: o, dist }) => {
+  const within = 2 * radiusOf(walker) + radiusOf(npc) + lookoutConfig.pathMargin;
+  return w.npc.near.beside(npc.key, Infinity).some(({ npc: o, dist }) => {
+    if (dist >= within + radiusOf(o)) return false;
     const mid = { x: (npc.point.x + o.point.x) / 2, y: (npc.point.y + o.point.y) / 2 };
     return o !== walker && o.isMoving() === false && offPath(mid, path) < dist / 2;
   });
 }
-
-/** The point of `path` nearest `p`, on any leg */
-export function nearestOnPath(p: Geom.VectJson, path: Geom.VectJson[]) {
-  let [nearest, least] = [path[0], Infinity];
-  for (const [i, a] of path.entries()) {
-    const b = path[i + 1] ?? a;
-    const [ex, ey] = [b.x - a.x, b.y - a.y];
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / (ex * ex + ey * ey || 1)));
-    const q = { x: a.x + ex * t, y: a.y + ey * t };
-    if (dist(p, q) < least) [nearest, least] = [q, dist(p, q)];
-  }
-  return nearest;
-}
-
-const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
 
 /**
  * Their arms on the ground plane as drawn last frame: hand, elbow and shoulder, then the other's in reverse.
@@ -552,17 +538,8 @@ function linesDist(u: Geom.VectJson[], v: Geom.VectJson[]) {
     p.length === 1 ? [[p[0], p[0]] as const] : p.slice(1).map((b, i) => [p[i], b] as const);
   const [us, vs] = [segs(u), segs(v)];
   let least = Infinity;
-  for (const a of us) for (const b of vs) least = Math.min(least, segsDist(a, b));
+  for (const a of us) for (const b of vs) least = Math.min(least, geomService.getDistanceBetweenSegs(...a, ...b));
   return least;
-}
-
-/** Metres between two segments on the ground plane: `0` if they cross */
-function segsDist([a, b]: readonly [Geom.VectJson, Geom.VectJson], [c, d]: readonly [Geom.VectJson, Geom.VectJson]) {
-  const side = (p: Geom.VectJson, q: Geom.VectJson, r: Geom.VectJson) =>
-    (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return 0;
-  const toSeg = (p: Geom.VectJson, u: Geom.VectJson, v: Geom.VectJson) => geomService.getDistanceToSeg(p.x, p.y, u, v);
-  return Math.min(toSeg(a, c, d), toSeg(b, c, d), toSeg(c, a, b), toSeg(d, a, b));
 }
 
 /** Metres a second `agent` goes along `path`: folding round whom it touches, its speed is mostly sideways */

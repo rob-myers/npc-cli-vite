@@ -1,4 +1,5 @@
 import { Mat } from "@npc-cli/util/geom";
+import { geomService } from "@npc-cli/util/geom-service";
 import * as THREE from "three/webgpu";
 import { decorCuboidHeight, decorTiltGap, sguToWorldScale } from "../const.env";
 import { embedXZMat4, getRotAxisMatrix, setRotMatrixAboutPoint } from "./geometry";
@@ -52,24 +53,7 @@ export function quadBox(decor: Geomorph.DecorQuad, entry: QuadImage): WW.RayDeco
     points.push({ x: v.x, y: v.z });
     [bottom, top] = [Math.min(bottom, v.y), Math.max(top, v.y)];
   }
-  return { decorKey: decor.key, outline: hullOf(points), top, bottom };
-}
-
-/** Its convex hull, anticlockwise: monotone chain */
-function hullOf(points: Geom.VectJson[]) {
-  const sorted = [...points].sort((p, q) => p.x - q.x || p.y - q.y);
-  const cross = (o: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) =>
-    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const half = (ps: Geom.VectJson[]) => {
-    const out: Geom.VectJson[] = [];
-    for (const p of ps) {
-      while (out.length >= 2 && cross(out[out.length - 2], out[out.length - 1], p) <= 1e-9) out.pop();
-      out.push(p);
-    }
-    out.pop();
-    return out;
-  };
-  return [...half(sorted), ...half(sorted.reverse())];
+  return { decorKey: decor.key, outline: geomService.getConvexHull(points, 1e-9), top, bottom };
 }
 
 type QuadImage = { originalWidth: number; originalHeight: number };

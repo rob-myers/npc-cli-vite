@@ -1,4 +1,5 @@
 import { Mat } from "@npc-cli/util/geom/mat";
+import { geomService } from "@npc-cli/util/geom-service";
 import type { Spot } from "../spot.schema";
 import { type Occluder, SegGrid, segsHit } from "./seg-grid";
 
@@ -514,15 +515,15 @@ function withinArc(p: Geom.VectJson, q: Geom.VectJson, facing: number, arc: numb
 
 /** Nothing occludes the convex hull of `ps`, so every line between them is clear */
 function hullClear(grid: SegGrid, ps: Geom.VectJson[], skip: Set<number>) {
-  const hull = convexHull(ps);
+  const hull = geomService.getConvexHull(ps);
   const xs = hull.map((p) => p.x);
   const ys = hull.map((p) => p.y);
   const occs = grid.inBox(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
   return occs.every(
     (o) =>
       isSkipped(o, skip) ||
-      (inConvex(hull, o.a) === false &&
-        inConvex(hull, o.b) === false &&
+      (geomService.convexContains(hull, o.a) === false &&
+        geomService.convexContains(hull, o.b) === false &&
         hull.every((h, k) => segsHit(o.a, o.b, h, hull[(k + 1) % hull.length]) === -1)),
   );
 }
@@ -592,35 +593,8 @@ function someAngleIn(angles: number[], lo: number, hi: number, fn: (angle: numbe
   return false;
 }
 
-export function convexHull(ps: Geom.VectJson[]) {
-  const sorted = ps.slice().sort((u, v) => u.x - v.x || u.y - v.y);
-  const cross = (o: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) =>
-    (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-  const half = (pts: Geom.VectJson[]) => {
-    const h: Geom.VectJson[] = [];
-    for (const p of pts) {
-      while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop();
-      h.push(p);
-    }
-    return h.slice(0, -1);
-  };
-  return [...half(sorted), ...half(sorted.slice().reverse())];
-}
-
-/** Whether `p` is inside or on convex `vs`, anticlockwise as `convexHull` gives them */
-export function inConvex(vs: Geom.VectJson[], p: Geom.VectJson) {
-  if (vs.length < 3) return false;
-  for (let i = 0; i < vs.length; i++) {
-    const [a, b] = [vs[i], vs[(i + 1) % vs.length]];
-    if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) < 0) return false;
-  }
-  return true;
-}
-
 function distToSeg(p: Geom.VectJson, { a, b }: { a: Geom.VectJson; b: Geom.VectJson }) {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+  return geomService.getDistanceToSeg(p, a, b);
 }
 
 /** An obstacle stood in, by id, or a door spot's own door, by `-(doorId + 1)`: whoever stands there holds it open */

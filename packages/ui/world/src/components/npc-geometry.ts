@@ -9,6 +9,11 @@ export function aheadOf(npc: Npc, metres: number): Geom.VectJson {
   return { x: point.x - Math.sin(rotation.y) * metres, y: point.y - Math.cos(rotation.y) * metres };
 }
 
+/** The way they face in plan, a unit vector */
+export function facingOf({ rotation }: Npc): Geom.VectJson {
+  return { x: -Math.sin(rotation.y), y: -Math.cos(rotation.y) };
+}
+
 /** Their head's pivot in plan, as last drawn. Else where they stand */
 export function headPointOf(npc: Npc): Geom.VectJson {
   const bone = npc.anim.upperHead.entry?.bone;

@@ -4,7 +4,6 @@ import { hashText } from "@npc-cli/util/legacy/generic";
 import { deltaAngle } from "maath/misc";
 import { useContext, useEffect } from "react";
 import * as THREE from "three/webgpu";
-import { npcDims } from "../const.both";
 import {
   type AmmoKind,
   decorCuboidHeight,
@@ -25,6 +24,7 @@ import {
   type ArmReach,
   type ArmSight,
   acrossStop,
+  aimBearingOf,
   aimClips,
   armAimAt,
   armBearingOf,
@@ -34,11 +34,12 @@ import {
   distinctObstacles,
   drawOf,
   type Flight,
-  facingOf,
   glideArmAt,
+  gunClears,
   gunExtraOf,
   gunLine,
   gunRoll,
+  gunUnderside,
   gunWiderOf,
   gunWrist,
   gunY,
@@ -257,12 +258,13 @@ export default function Guns() {
       },
       armMeetsNpc(npc, arm, secs, leadSecs, others, rys = [undefined]) {
         const lines = rys.map((ry) => gunLine(npc, arm, undefined, ry));
+        const underside = undersideOver(npc, arm);
         /** The player gives way to no npc's arm */
         const player = npc.key === w.player.key;
         const clear = (arm.npcHit ? poseConfig.clearM : 0) + gunWiderOf(arm);
         let soonest = Infinity;
         for (const other of others) {
-          const at = bodyMeetsGun(other, npc, lines, leadSecs, false, clear);
+          const at = bodyMeetsGun(other, npc, lines, leadSecs, underside, false, clear);
           if (at !== null) soonest = Math.min(soonest, at * leadSecs);
           else if (
             player === false &&
@@ -363,8 +365,9 @@ export default function Guns() {
       hipMeetsNpc(npc, arm, pollSecs, others, rys = [undefined]) {
         const lines = rys.map((ry) => gunLine(npc, arm, wieldConfig.hip, ry));
         const clear = (arm.hipHit ? poseConfig.clearM : 0) + gunWiderOf(arm);
+        const underside = undersideOver(npc, arm);
         // led only until the next poll: someone closing meets the draw-in first
-        return others.some((other) => bodyMeetsGun(other, npc, lines, pollSecs, true, clear) !== null);
+        return others.some((other) => bodyMeetsGun(other, npc, lines, pollSecs, underside, true, clear) !== null);
       },
       hold(npcKey) {
         if (state.arms.has(npcKey) || w.n?.[npcKey] === undefined || state.holds(npcKey) === false) return;
@@ -446,6 +449,8 @@ export default function Guns() {
         const anim = w.n?.[npcKey]?.anim;
         if (anim === undefined) return;
         const inHand = state.holds(npcKey) || state.isArmed(npcKey); // sat, only raised
+        // killed or knocked down, their arms fall with them
+        if ((anim.dead === true || anim.attack.downed !== null) && state.isArmed(npcKey)) state.disarm(npcKey);
         if (anim.dead === true) {
           state.drawAfterDown.delete(npcKey);
           if (inHand) state.dropping.add(npcKey);
@@ -837,7 +842,7 @@ export default function Guns() {
         const hand = arm.hand?.bone;
         if (tip === null || hand === undefined) return -1;
         const { beam } = arm;
-        const ry = facingOf(npc); // with the sat turn, which `bearingPast` adds to: else each feeds the other
+        const ry = aimBearingOf(npc); // with the sat turn, which `bearingPast` adds to: else each feeds the other
         arm.muzzleRight = (tip.x - npc.position.x) * Math.cos(ry) - (tip.z - npc.position.z) * Math.sin(ry);
         const along = tmpAlong.set(0, -1, 0).transformDirection(hand.matrixWorld); // the forearm, towards the hand
         /** Their phaser's own, looked up once: the frequencies it knows, and those it is dead to */
@@ -1121,11 +1126,9 @@ export default function Guns() {
         if (arm?.armed !== true || arm.cast === null) return null;
         const { wallRoom, obstacles } = arm.reach;
         const near = room + wallOutset;
-        const { gunBelowHead, gunDrop, gunClear } = wieldConfig;
-        /** A half-crouched gun's underside, which low cover stays under */
-        const underside =
-          w.npc.headYByPose.crouch_half * npc.heightScale - gunBelowHead - heldInOf(arm).lower - gunDrop;
-        return wallRoom + leanOf(npc) < near || obstacles.some((o) => o.dist < near && o.top + gunClear > underside);
+        /** Half crouched, which low cover stays under */
+        const headY = w.npc.headYByPose.crouch_half * npc.heightScale;
+        return wallRoom + leanOf(npc) < near || obstacles.some((o) => o.dist < near && !gunClears(npc, arm, o, headY));
       },
       wield(npc, arm, delta) {
         const secs = w.gameTime.now();
@@ -1461,6 +1464,7 @@ export default function Guns() {
         // still rising from a crouch, it stays up: let down at once, it ran ahead of the body
         const tucked =
           armed === false &&
+          anim.hurt === null && // e.g. not as they fall
           (anim.crouched || anim.running || (isGunPose(anim.upper.key) && anim.rising)) &&
           state.holds(npc.key);
         const reload = state.reloadClip(npc);
@@ -2071,10 +2075,19 @@ function heldPoint(w: import("./World").State, holder: Npc, arm: ArmEntry) {
 /**
  * When their body meets one of their gun's `lines`, where it is or `leadSecs` on at its velocity relative to the holder:
  * a fraction of `leadSecs`, else `null`. Any line but the first, a bearing a turn sweeps through, meets them now (`0`).
- * `close` takes their shoulders as drawn even if turning, for a lead too short for a turn to matter. `clear` widens it
+ * `close` takes their shoulders as drawn even if turning, for a lead too short for a turn to matter. `clear` widens it.
+ * Whatever of them is under `underside` is clear of it
  */
-function bodyMeetsGun(other: Npc, holder: Npc, lines: Seg[], leadSecs: number, close = false, clear = 0) {
-  const body = bodyLed(other, holder, leadSecs, close);
+function bodyMeetsGun(
+  other: Npc,
+  holder: Npc,
+  lines: Seg[],
+  leadSecs: number,
+  underside: number,
+  close = false,
+  clear = 0,
+) {
+  const body = bodyLed(other, holder, leadSecs, underside, close);
   if (body === null) return null;
   const { r, steps } = body;
   // along their path relative to the holder, so one closing fast is met in between
@@ -2088,30 +2101,34 @@ function bodyMeetsGun(other: Npc, holder: Npc, lines: Seg[], leadSecs: number, c
 
 /**
  * Their body as a holder's gun meets it, led `leadSecs` relative to them: `at(f)` is its shoulders' line (else its
- * middle) a fraction `f` along, `r` how far round it a gun must keep, `steps` along the lead. `null` lain or out of reach
+ * middle) a fraction `f` along, `r` how far round it a gun must keep, `steps` along the lead. `null` under `underside` or out of reach
  */
-function bodyLed(other: Npc, holder: Npc, leadSecs: number, close = false) {
-  // lain, or a corpse neither sat nor held up: below the arm
-  const upright = other.anim.posture === "sit" || other.anim.attack.pair?.role === "victim";
-  if (other.anim.posture === "lie" || (other.anim.dead === true && !upright)) return null;
+function bodyLed(other: Npc, holder: Npc, leadSecs: number, underside: number, close = false) {
   const [vx, , vz] = other.agent?.velocity ?? still;
   const [hx, , hz] = holder.agent?.velocity ?? still;
   const [lx, lz] = [(vx - hx) * leadSecs, (vz - hz) * leadSecs];
   const { x, z } = other.position;
   const { armWidth, gunWidth, reach, pathStepM, pathSteps, torsoDepth } = wieldConfig;
   const run = Math.hypot(lx, lz);
+  const { crawling, dead, fallen, posture } = other.anim;
   // out of reach anywhere on their path, whichever way the gun points: their bones go unread
-  const far = 2 * reach + npcDims.agentRadius + 2 * armWidth + run;
+  const far = 2 * reach + other.agentRadius + 2 * armWidth + run + (crawling ? other.crawlLength : 0);
   if (Math.abs(x - holder.position.x) > far || Math.abs(z - holder.position.z) > far) return null;
-  /** Still and stood, or dead in a seat: their shoulders' line with its depth, not a body as wide whichever way they face */
-  const s = close || standsStill(other) || other.anim.dead === true ? shouldersOf(other) : null;
-  const [ax, az, bx, bz] = s ?? [x, z, x, z];
+  const over = other.bodyOver(underside);
+  if (over === null) return null;
+  /** Still and stood, or down: their shoulders' line with its depth, not a body as wide whichever way they face */
+  const flat = close || standsStill(other) || dead === true || fallen || posture === "lie";
+  const s = flat && !crawling ? shouldersOf(other) : null;
+  const [ax, az, bx, bz] = s ?? [over.a.x, over.a.y, over.b.x, over.b.y];
   return {
     at: (f: number): Seg => {
       [tmpSeg[0], tmpSeg[1], tmpSeg[2], tmpSeg[3]] = [ax + lx * f, az + lz * f, bx + lx * f, bz + lz * f];
       return tmpSeg;
     },
-    r: s === null ? bodyReach(other) + armWidth : torsoDepth + gunWidth,
+    r:
+      s !== null
+        ? torsoDepth + gunWidth
+        : armWidth + (crawling || posture !== "stand" ? over.radius : bodyReach(other)),
     steps: Math.min(pathSteps, Math.ceil(run / pathStepM)),
   };
 }
@@ -2123,6 +2140,7 @@ function bodyLed(other: Npc, holder: Npc, leadSecs: number, close = false) {
 function roomAhead(holder: Npc, arm: ArmEntry, others: Npc[], leadSecs: number, rys: Bearings, clear: number) {
   if (holder.anim.posture !== "stand") return [0, 0]; // sat or lain, at the hip
   const { drawSwing, gun } = wieldConfig;
+  const underside = undersideOver(holder, arm);
   /** Wider by the gun's kind, and by its swing as it draws in */
   const wider = gunWiderOf(arm) + drawSwing;
   /** Each bearing's ray: from beside them, along it */
@@ -2134,7 +2152,7 @@ function roomAhead(holder: Npc, arm: ArmEntry, others: Npc[], leadSecs: number, 
   });
   let [room, wide] = [Infinity, Infinity];
   for (const other of others) {
-    const body = bodyLed(other, holder, leadSecs);
+    const body = bodyLed(other, holder, leadSecs, underside);
     if (body === null) continue;
     const r = body.r + wider;
     for (let i = 0; i <= body.steps; i++) {
@@ -2149,6 +2167,12 @@ function roomAhead(holder: Npc, arm: ArmEntry, others: Npc[], leadSecs: number, 
   return [room, wide];
 }
 
+/** World height a body must stay under to be clear of their raised gun: lower tilted down, or once drawn in by someone */
+function undersideOver(npc: Npc, arm: ArmEntry) {
+  const tilt = wieldConfig.reach * Math.max(0, -Math.tan(arm.pitch ?? 0));
+  return npc.position.y + gunUnderside(npc, arm) - tilt - (arm.npcHit ? wieldConfig.gunClear : 0);
+}
+
 /** Stood, neither moving nor turning: their shoulders stay put until the next poll. An aim settled on its bearing turns no one */
 function standsStill(npc: Npc) {
   const { aim, target } = npc.anim.face;
@@ -2160,9 +2184,8 @@ function standsStill(npc: Npc) {
   );
 }
 
-/** How far their body reaches from their middle. Stood, as far as their shoulders, which a turn between polls swings round */
+/** How far their body, stood, reaches from their middle: as far as their shoulders, which a turn between polls swings round */
 function bodyReach(npc: Npc) {
-  if (npc.anim.posture !== "stand") return npcDims.agentRadius;
   const s = shouldersOf(npc);
   const { x, z } = npc.position;
   const spread = s === null ? 0 : Math.max(Math.hypot(s[0] - x, s[1] - z), Math.hypot(s[2] - x, s[3] - z));

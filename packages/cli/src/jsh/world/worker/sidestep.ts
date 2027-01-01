@@ -1,5 +1,6 @@
 import { geomService } from "@npc-cli/util/geom-service";
 import type { NavMesh } from "navcat";
+import { dist, lengthOf, nearestOnRoute, offPath as offRoute } from "../route";
 import { isDoorOpen } from "./handle-perception";
 import { cornersTo, pathTo, queryBoundary, slideTo } from "./plan.worker";
 import { getSpots } from "./spots";
@@ -25,14 +26,14 @@ export async function planSidestep(
   const heading = unit(walker.heading ?? sub(npc.point, walker.point));
   /** The walker's path carried on `pathAhead` along their heading, since a wasd step's path stops short of where they go */
   const path = [...walker.path, add(walker.path[walker.path.length - 1] ?? walker.point, scale(heading, c.pathAhead))];
-  const legs = path.slice(1).map((b, i) => [path[i], b] as const);
   /** The stretch of the walker's path nearest the npc: round a corner, not where the walker heads now */
-  const near = nearestLeg(legs, npc.point);
+  const near = nearestOnRoute(path, npc.point);
   /** The walker's way past the npc */
-  const way = near === null ? heading : unit(sub(near[1], near[0]));
+  const way = near === null ? heading : near.dir;
   /** Across the walker's way, toward the npc's side of it: the normal of that stretch */
-  const across = cross(way, sub(npc.point, near?.[0] ?? walker.point)) >= 0 ? leftOf(way) : scale(leftOf(way), -1);
-  const offPath = (p: Geom.VectJson) => Math.min(...legs.map(([a, b]) => geomService.getDistanceToSeg(p.x, p.y, a, b)));
+  const across =
+    cross(way, sub(npc.point, near === null ? walker.point : path[near.i])) >= 0 ? leftOf(way) : scale(leftOf(way), -1);
+  const offPath = (p: Geom.VectJson) => offRoute(p, path);
   const walls = queryBoundary(npc, navMesh, reach).map(({ s }) => ({
     a: { x: s[0], y: s[2] },
     b: { x: s[3], y: s[5] },
@@ -49,7 +50,7 @@ export async function planSidestep(
   const at = (p: Geom.VectJson): WW.NpcQuery => ({ ...npc, point: p, nodeRef: -1 });
   /** Metres from the walker over a step: from where they stand to `lead` on along their heading */
   const fromWalker = (p: Geom.VectJson) =>
-    geomService.getDistanceToSeg(p.x, p.y, walker.point, add(walker.point, scale(heading, c.lead)));
+    geomService.getDistanceToSeg(p, walker.point, add(walker.point, scale(heading, c.lead)));
   /** The route a step walks along the navmesh, via `via`, else `null` */
   const routeOf = (to: Geom.VectJson, via: null | Geom.VectJson = null) => {
     const route = [npc.point];
@@ -93,7 +94,7 @@ export async function planSidestep(
     if (corners === null) return "no near route";
     const route = [npc.point, ...corners];
     if (dist(route[route.length - 1], spot) > c.reached) return `over ${c.spotCorners} corners`;
-    const detour = route.slice(1).reduce((sum, p, i) => sum + dist(route[i], p), 0) - dist(npc.point, spot);
+    const detour = lengthOf(route) - dist(npc.point, spot);
     return detour > c.detour ? `detour ${detour.toFixed(2)}m` : (tooNear(route) ?? route);
   };
   const [own, far] = [roomTo(npc.point, across), roomTo(npc.point, scale(across, -1))];
@@ -209,8 +210,7 @@ export async function planSidestep(
       };
       const wall = nearestWall(npc.point, walls, t.wall.reach, offTheirWay);
       if (wall === null) return `no wall within ${t.wall.reach}m, off their way`;
-      const q = closestOnSeg(npc.point, wall.a, wall.b);
-      const d = dist(npc.point, q);
+      const { dst: d, ...q } = geomService.getClosestOnSeg(npc.point, wall.a, wall.b);
       const out = d > 0.01 ? unit(sub(npc.point, q)) : across;
       const to = d < c.minMove ? null : slide(npc, q);
       if (to !== null && offPath(to) < offPath(npc.point) - c.reached) return "the wall is on their way";
@@ -342,8 +342,7 @@ const sidestepConfig = {
 function nearestWall(p: Geom.VectJson, walls: Wall[], within: number, keep = (_q: Geom.VectJson) => true): null | Wall {
   let [found, nearest] = [null as null | Wall, within];
   for (const wall of walls) {
-    const q = closestOnSeg(p, wall.a, wall.b);
-    const d = dist(p, q);
+    const { dst: d, ...q } = geomService.getClosestOnSeg(p, wall.a, wall.b);
     if (d <= nearest && keep(q)) [found, nearest] = [wall, d];
   }
   return found;
@@ -367,17 +366,6 @@ function outOfBend(path: Geom.VectJson[], p: Geom.VectJson) {
   return found;
 }
 
-/** The leg of `legs` nearest `p`, of some length, else `null` */
-function nearestLeg(legs: (readonly [Geom.VectJson, Geom.VectJson])[], p: Geom.VectJson) {
-  let [best, bestD] = [null as null | readonly [Geom.VectJson, Geom.VectJson], Infinity];
-  for (const leg of legs) {
-    if (dist(leg[0], leg[1]) < 1e-6) continue;
-    const d = geomService.getDistanceToSeg(p.x, p.y, leg[0], leg[1]);
-    if (d < bestD) [best, bestD] = [leg, d];
-  }
-  return best;
-}
-
 /** How far along the ray `p + t·d` it meets the segment `ab`, else `Infinity` */
 function rayHit(p: Geom.VectJson, d: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
   const e = sub(b, a);
@@ -386,12 +374,6 @@ function rayHit(p: Geom.VectJson, d: Geom.VectJson, a: Geom.VectJson, b: Geom.Ve
   const ap = sub(a, p);
   const [t, u] = [cross(ap, e) / den, cross(ap, d) / den];
   return t >= 0 && u >= 0 && u <= 1 ? t : Infinity;
-}
-
-function closestOnSeg(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
-  const e = sub(b, a);
-  const t = Math.max(0, Math.min(1, dot(sub(p, a), e) / (dot(e, e) || 1)));
-  return add(a, scale(e, t));
 }
 
 const seg = ({ a, b }: Wall) => [a, b];
@@ -414,7 +396,6 @@ const sub = (u: Geom.VectJson, v: Geom.VectJson) => ({ x: u.x - v.x, y: u.y - v.
 const scale = (u: Geom.VectJson, k: number) => ({ x: u.x * k, y: u.y * k });
 const dot = (u: Geom.VectJson, v: Geom.VectJson) => u.x * v.x + u.y * v.y;
 const cross = (u: Geom.VectJson, v: Geom.VectJson) => u.x * v.y - u.y * v.x;
-const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
 const unit = (u: Geom.VectJson) => scale(u, 1 / (Math.hypot(u.x, u.y) || 1));
 /** `u` turned a quarter anticlockwise */
 const leftOf = (u: Geom.VectJson) => ({ x: -u.y, y: u.x });

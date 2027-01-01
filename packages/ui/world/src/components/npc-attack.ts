@@ -11,6 +11,7 @@ import { bodyPart } from "../service/gun-beam";
 import type { AnimationClipKey } from "./NPCs";
 import type { Npc } from "./npc";
 import type { HitImpact, NpcAnimation } from "./npc-animation";
+import { facingOf } from "./npc-geometry";
 import { reachShoulders, type ShoulderHold, shoulderHoldOf, standForShoulders } from "./npc-pull";
 import { approach, canBeShoved, glide, stumble, stumbleWay, unpin } from "./npc-shove";
 import { pushSlump } from "./npc-slump";
@@ -699,7 +700,7 @@ async function haulSide(w: UseStateRef<WorldState>, p: PullPlan) {
   w.npc.placeNpcAt(victim, w.npc.getClosestPoly(victim.point, 4), victim.point);
   victim.setHardPin(true);
   [victim.position.x, victim.position.z] = [px, pz];
-  const f = { x: -Math.sin(victim.rotation.y), y: -Math.cos(victim.rotation.y) };
+  const f = facingOf(victim);
   /** Metres along unit `u` till they are clear of their seat, else `fallback` */
   const clearOf = (u: Geom.VectJson, fallback: number) =>
     p.seat === null

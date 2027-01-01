@@ -1,7 +1,6 @@
 import type { WorldState } from "@npc-cli/ui__world";
 import { type Spot, type SpotsFile, spotAliasesOf } from "@npc-cli/ui__world/spot.schema";
 import {
-  convexHull,
   createWorldSightGrid,
   obstaclesAt,
   rimPoints,
@@ -11,6 +10,7 @@ import {
   visionPolygon,
 } from "@npc-cli/ui__world/spot-sight";
 import { Poly, Vect } from "@npc-cli/util/geom";
+import { geomService } from "@npc-cli/util/geom-service";
 import { memo, useMemo } from "react";
 import { inkOf, type SpotPick } from "./use-spots";
 
@@ -190,7 +190,8 @@ function ChosenSpot({ spot, file }: { spot: Spot; file: SpotsFile }) {
 /** A spot's region, the hull of it and its `rim` samples, as a closed subpath. None without a rim */
 function regionPath(s: Spot) {
   if (s.rim.length === 0) return "";
-  return `M${convexHull([s, ...rimPoints(s, s.rim)])
+  return `M${geomService
+    .getConvexHull([s, ...rimPoints(s, s.rim)])
     .map((p) => `${p.x},${p.y}`)
     .join("L")}Z`;
 }

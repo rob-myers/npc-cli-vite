@@ -249,6 +249,22 @@ export function shotPast(arm: ArmEntry, from: THREE.Vector3, out: THREE.Vector3)
 export const gunY = (npc: Npc, arm: undefined | ArmEntry) =>
   npc.anim.headHeight.y - wieldConfig.gunBelowHead - heldInOf(arm).lower;
 
+/** The underside of their gun raised, its hand and body hanging below its line. By default as low as they are crouching to */
+export function gunUnderside(
+  { anim: { headHeight } }: Npc,
+  arm: undefined | ArmEntry,
+  headY = Math.min(headHeight.y, headHeight.goal),
+) {
+  return headY - wieldConfig.gunBelowHead - heldInOf(arm).lower - wieldConfig.gunDrop;
+}
+
+/** Whether their raised gun passes over an obstacle `dist` off with its `top` there. Held in, only its barrel is far out */
+export function gunClears(npc: Npc, arm: ArmEntry, { top, dist }: { top: number; dist: number }, headY?: number) {
+  const { gunClear, gunDrop, heldIn } = wieldConfig;
+  const barrel = heldInGoal(arm) === 1 && dist > heldIn.barrelFrom;
+  return gunUnderside(npc, arm, headY) + (barrel ? gunDrop - heldIn.barrelDrop : 0) >= top + gunClear;
+}
+
 /** The line between their shoulder joints on the ground, as last drawn: else `null` without both bones */
 export function shouldersOf(npc: Npc): null | Seg {
   const l = npc.anim.upperOf("left").bones[0]?.bone.matrixWorld.elements;
@@ -355,18 +371,10 @@ export function acrossStop(arm: ArmEntry, tip: THREE.Vector3, end: THREE.Vector3
   return first === last ? null : out.lerpVectors(tip, end, first);
 }
 
-/** Metres from `(px, pz)` to the segment `s` */
-export function toSeg(px: number, pz: number, s: Seg) {
-  const [dx, dz] = [s[2] - s[0], s[3] - s[1]];
-  const t = THREE.MathUtils.clamp(((px - s[0]) * dx + (pz - s[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-  return Math.hypot(px - s[0] - t * dx, pz - s[1] - t * dz);
-}
-
 /** Metres between two segments: zero when they cross */
 export function segsApart(a: Seg, b: Seg) {
-  const side = (px: number, pz: number, s: Seg) => Math.sign((s[2] - s[0]) * (pz - s[1]) - (s[3] - s[1]) * (px - s[0]));
-  if (side(a[0], a[1], b) !== side(a[2], a[3], b) && side(b[0], b[1], a) !== side(b[2], b[3], a)) return 0;
-  return Math.min(toSeg(a[0], a[1], b), toSeg(a[2], a[3], b), toSeg(b[0], b[1], a), toSeg(b[2], b[3], a));
+  const at = (x: number, y: number) => ({ x, y });
+  return geomService.getDistanceBetweenSegs(at(a[0], a[1]), at(a[2], a[3]), at(b[0], b[1]), at(b[2], b[3]));
 }
 
 /** Where the ray from `(ox, oz)` along unit `(fx, fz)` comes within `r` of `s`, and where it leaves: else `null` */
@@ -464,28 +472,21 @@ export function meetObstacles(npc: Npc, arm: ArmEntry) {
   if (npc.anim.posture !== "stand") return false;
   /** Stood or crouched, the gun's height */
   const atGun = gunY(npc, arm);
-  const { y, goal } = npc.anim.headHeight;
-  /** The gun's height once down, if crouching */
-  const lowest = atGun - Math.max(0, y - goal);
-  const { barrelFrom, barrelDrop } = wieldConfig.heldIn;
   let swingHit = false;
-  for (const { top, bottom, dist } of arm.reach.obstacles) {
-    // a top under the gun's line may still meet the hand and gun, which hang below it. Held in, only its barrel is far out
-    const barrel = heldInGoal(arm) === 1 && dist > barrelFrom;
-    const underside = lowest - (barrel ? barrelDrop : wieldConfig.gunDrop);
-    if (atGun > bottom - wieldConfig.gunClear && underside < top + wieldConfig.gunClear)
-      arm.armHit = arm.obstacleHit = true;
+  for (const obstacle of arm.reach.obstacles) {
+    const { top, bottom } = obstacle;
+    if (atGun > bottom - wieldConfig.gunClear && !gunClears(npc, arm, obstacle)) arm.armHit = arm.obstacleHit = true;
     if (top > atGun - wieldConfig.restBelowGun && bottom < atGun) swingHit = true;
   }
   return swingHit;
 }
 
 /** The way they aim: turned sat, or ahead of how they lie */
-export const facingOf = (npc: Npc) => npc.anim.aimBearing() ?? npc.rotation.y;
+export const aimBearingOf = (npc: Npc) => npc.anim.aimBearing() ?? npc.rotation.y;
 
 /** The way their arm points: lain, anywhere in their pose's arc, so at `armAt` whilst it aims by it */
 export const armBearingOf = (npc: Npc, arm: ArmEntry) =>
-  arm.armAim?.at === arm.armAt ? npc.anim.bearingOf({ x: arm.armAt.x, y: arm.armAt.z }) : facingOf(npc);
+  arm.armAim?.at === arm.armAt ? npc.anim.bearingOf({ x: arm.armAt.x, y: arm.armAt.z }) : aimBearingOf(npc);
 
 /** The bearings their arm sweeps through as they turn, to their aim, look or way: none if they are not */
 export function turnBearings(npc: Npc, arm: ArmEntry): readonly number[] {
@@ -515,7 +516,8 @@ export const noBearings: readonly number[] = [];
 export function armAimAt(npc: Npc, arm: ArmEntry, on: undefined | Npc, inReach: boolean, out: THREE.Vector3) {
   if (on !== undefined && inReach === true) return bodyPartPoint(on, arm.target?.part ?? "chest", out);
   const { anim } = npc;
-  const ry = (anim.posture === "lie" && arm.pointAt !== null ? anim.lieAimBearing(arm.pointAt) : null) ?? facingOf(npc);
+  const ry =
+    (anim.posture === "lie" && arm.pointAt !== null ? anim.lieAimBearing(arm.pointAt) : null) ?? aimBearingOf(npc);
   const { x, y, z } = npc.position;
   const ahead = wieldConfig.aimAhead;
   return out.set(

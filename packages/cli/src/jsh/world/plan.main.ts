@@ -23,6 +23,7 @@ export function npcQuery(w: JshCli.WorldState, npc: JshCli.Npc): WW.NpcQuery {
     point: npc.point,
     nodeRef,
     grKey,
+    radius: npc.agentRadius,
     blockedGdKeys: doors.filter(
       (gdKey) => w.e.npcCanAccess(npc.key, gdKey) === false || w.e.refusesWalker(gdKey, npc.key),
     ),
@@ -86,7 +87,9 @@ export function roomOthers(w: JshCli.WorldState, npcs: JshCli.Npc[]) {
     npcs.flatMap((npc) => {
       const at = w.npc.npcToRoom.get(npc.key);
       if (at === undefined) return [];
-      return w.npc.near.inRooms([at]).map(({ key, point }) => [key, { key, point, grKey: at.grKey }] as const);
+      return w.npc.near
+        .inRooms([at])
+        .map((o) => [o.key, { key: o.key, point: o.point, radius: o.agentRadius, grKey: at.grKey }] as const);
     }),
   );
   return [...others.values()];
@@ -96,7 +99,9 @@ export function roomOthers(w: JshCli.WorldState, npcs: JshCli.Npc[]) {
 export function parkedNow(w: JshCli.WorldState) {
   return [...parked.get()].flatMap(([key, seg]) => {
     const grKey = w.npc.npcToRoom.get(key)?.grKey;
-    const point = w.n[key]?.point; // persisted: they may not be here this time
-    return grKey === undefined || point === undefined ? [] : [{ key, point, grKey, seg }];
+    const npc = w.n[key]; // persisted: they may not be here this time
+    return grKey === undefined || npc === undefined
+      ? []
+      : [{ key, point: npc.point, radius: npc.agentRadius, grKey, seg }];
   });
 }

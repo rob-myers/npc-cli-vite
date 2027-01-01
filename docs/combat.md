@@ -118,8 +118,13 @@ carried costs only steps 1, 2, 9 and the checks.
 ## Avoidance
 
 An arm is drawn in for a wall or closed door within reach, a shield, a target out of sight, an aim too steep, or
-someone in the way. Not for someone lying down or dead: they are below the arm. A corpse sat or held up still counts.
-Drawn in, it stays so at least `holdSecs` (0.5s), and longer whilst something stays in reach.
+someone in the way. Drawn in, it stays so at least `holdSecs` (0.5s), and longer whilst something stays in reach.
+
+Whoever is under the gun is not in its way (`npc.bodyOver`): the top of their head is below its underside
+(`gunUnderside`), which is lower if it tilts down. Once drawn in by someone, it needs `gunClear` more to come out.
+
+- Over a crawler, a phaser stays out stood or half crouched. Fully crouched, their head draws it in but their legs do not.
+- Someone falling never counts.
 
 ### Which clip
 
@@ -223,8 +228,8 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 - A body standing still is its shoulders' line, `torsoDepth` (0.1m) deep, not as wide whichever way it faces: lower
   down, its arms hang ahead of their joints. It must keep `gunWidth` (0.04m) from the gun's line.
 - Anyone moving or turning is a disc (`bodyReach`), as they may swing round before the next poll: `bodyRadius` beyond
-  their shoulder joints as last drawn, blocky shoulders standing ~0.2m out. One sat or lain is `agentRadius` round their
-  middle. Each must keep `armWidth` (0.1m) from the gun.
+  their shoulder joints as last drawn, blocky shoulders standing ~0.2m out. One sat or lain is their own radius round
+  their middle. Each must keep `armWidth` (0.1m) from the gun.
 - One aiming turns only whilst more than `settledRad` (0.03 rad) off their aim's bearing. Settled, they stand still.
 - A body is tested along its path, from where it is to where it will be once the arm could be in: the poll's interval
   plus `drawInSecs` on, at its velocity relative to theirs (`leadSecs`), every `pathStepM` (0.1m), at most `pathSteps`
@@ -263,7 +268,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
 - Paused, a cast's answer is applied as it lands (`sync`), as no tick will. So an arm raised before the first unpause
   draws in. The arm is posed at once (`poseNow`), then the gun drawn again from it.
 - Stood or crouched, an obstacle blocks too if the gun is within its span, with `gunClear` to spare. Its top is tested
-  against the gun's underside, `gunDrop` below the gun's line, as the hand and the gun's body hang below it (see
+  (`gunClears`) against the gun's underside, `gunDrop` below the gun's line, as the hand and the gun's body hang below it (see
   [Heights](#heights)). A longer gun is held in, so an obstacle over `heldIn.barrelFrom` (0.65m) off meets only its
   barrel, `barrelDrop` (0.04m) below the line: half crouched, a rifle clears a 0.6m table there. Sat or lain, obstacles are ignored, being what they sit or lie at.
 - A cast keeps every obstacle within reach, at any height (`arm.reach.obstacles`), and each tick tests them against
@@ -287,8 +292,8 @@ jsh `point`, and any upper pose with an avoid clip in `poseConfig.poses` (`point
 by `poseUpper` in `core.ts`. One with none, e.g. `check_wrist`, never does.
 
 - **Someone.** A line from the shoulder bone as drawn, `reach` (0.6m) the way it points, plus `gunNear` (0.18m)
-  holding a phaser. Anyone's middle or head bone within `bodyNear` (0.3m) of it draws it in (`isNpcAlong`): a crouch
-  leans the head out ahead of their middle. Not one lain. Those tested are in their room, or near a door they are near.
+  holding a phaser. Anyone's body or head bone within `bodyNear` (0.3m) of it draws it in (`isNpcAlong`): a crouch
+  leans the head out ahead of their middle. Not one `bodyUnder` (0.17m) or more below the arm. Those tested are in their room, or near a door they are near.
   Drawn in for someone, they must be `clearM` (0.1m) further off before it comes out.
 - **A wall.** A navmesh ray along the arm (`isWallAlong`), `wallNear` (0.4m) plus the gun.
 - **Unseen.** Pointed at someone out of sight, it draws in, pointing where they were last seen.
@@ -460,7 +465,7 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
 
 - **Springing off**: sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`), turning at most `springConfig.offTurn` (0.6 rad) the way it pushed them. Hit from the front (pushed back past `frontCos`), they stay sat. The hit lands as they come off it (`w.guns.riseOnHit`, `springOff` in `npc-spring-up.ts`), and the wounded crouch after. Others nearby are ignored: the crowd gives way. With nowhere to land, or the player, they stay sat.
 - **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
-- **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked come round `rise` game seconds after they land (by default 3, `w.guns.deckedSecs`, `landDowned`): their eyes flutter half open, then open, then they get up (`comeRound`, `deathConfig.wake`). They sigh a quarter of the way up (`npc-woke`, `tickWoke`). A deck comes round likewise. Both lie with their eyes shut, the koed until revived. A kill whilst down leaves them dead where they lie (`hitDowned`).
+- **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked come round `rise` game seconds after they land (by default 3, `w.guns.deckedSecs`, `landDowned`): their eyes flutter half open, then open, then they get up (`comeRound`, `deathConfig.wake`). They sigh a quarter of the way up (`npc-woke`, `tickWoke`). A deck comes round likewise. Both lie with their eyes shut, the koed until revived. A kill whilst down leaves them dead where they lie (`hitDowned`). Killed or knocked down, a raised gun is lowered as they fall, so both arms go with the clip (`w.guns.onHurt`). Got up, it stays lowered.
 - Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
 - Whilst on, the **trauma** tab of SkipNet's **protocols** window edits them (`trauma-debug.tsx`): each rule's outcome, getting up and the decked's `rise`. A change applies at once.
 - **Retired settings**: `soldiers:mtf,chaos` and `energy:phaser,lightning`, each a text list in the pane, are now the constants `soldierPrefixes` and `energyGuns` in `trauma.ts`. To bring one back, add it to `TraumaSettings` and `setSettings`.

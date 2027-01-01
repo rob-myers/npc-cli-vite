@@ -54,6 +54,7 @@ import {
   createSkinnedLabelQuad,
   mergeWithGroupAttr,
 } from "../service/geometry";
+import { gunUnderside } from "../service/gun-arm";
 import { helper } from "../service/helper";
 import { npcHot, swapNpcClasses } from "../service/npc-hot";
 import { type NpcBoxKinds, npcBoxKinds, npcToBodyKey, runningBoxBit } from "../service/physics-bijection";
@@ -937,12 +938,12 @@ export default function NPCs() {
       },
       whoStandsInBox(npc, kind) {
         if (npc.crowdless === true) return undefined;
-        // the dead, the downed, those lying and crawlers are below any lean, and the crowdless pass through
+        /** A half-crouched gun's underside. Whoever is lower, off what they are on, is in no one's way */
+        const low = gunUnderside(npc, w.guns?.arms.get(npc.key), state.headYByPose.crouch_half * npc.heightScale);
         for (const otherKey of w.physics.boxHits.get(`${kind} ${npc.key}`) ?? noKeys) {
           const o = state.npc[otherKey];
-          if (o === undefined || o.anim.dead === true || o.anim.fallen) continue;
-          if (o.anim.posture === "lie" || o.anim.inCrawl) continue;
-          if (o.crowdless !== true) return o;
+          if (o === undefined || o.anim.dead === true || o.crowdless === true) continue; // the crowdless pass through
+          if (o.bodyOver(o.position.y + low) !== null) return o;
         }
       },
       wallAhead(npc) {
