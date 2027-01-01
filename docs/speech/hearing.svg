@@ -21,12 +21,12 @@
 
     <rect x="390" y="54" width="230" height="28" rx="6" fill="#262a31" stroke="#3a404a"/>
     <text x="404" y="73" fill="#e6e6e6">the lift by</text>
-    <text x="390" y="110" fill="#5aa0f0" font-size="11">1.2s</text>
+    <text x="390" y="110" fill="#5aa0f0" font-size="11">2.4s</text>
 
     <rect x="630" y="54" width="90" height="28" rx="6" fill="#262a31" stroke="#3a404a"/>
     <text x="644" y="73" fill="#e6e6e6">six</text>
-    <text x="630" y="110" fill="#5aa0f0" font-size="11">2.4s</text>
-    <text x="730" y="73" fill="#9aa0a6" font-size="12">then read, 2s</text>
+    <text x="630" y="110" fill="#5aa0f0" font-size="11">4.8s</text>
+    <text x="730" y="73" fill="#9aa0a6" font-size="12">then read, 4s</text>
   </g>
 
   <!-- listeners -->

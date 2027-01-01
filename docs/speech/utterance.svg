@@ -5,17 +5,17 @@
     </marker>
   </defs>
   <rect width="960" height="430" rx="10" fill="#1b1d22"/>
-  <text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">a line as said: a word each 0.4s, heard 3 words at a time, then read</text>
+  <text x="24" y="32" fill="#e6e6e6" font-size="15" font-weight="600">a line as said: a word each 0.8s, heard 3 words at a time, then read</text>
 
-  <!-- axis: 150px a second, from x=140 -->
+  <!-- axis: 75px a second, from x=140 -->
   <line x1="140" y1="150" x2="900" y2="150" stroke="#3a404a"/>
   <path d="M890,150 L900,150" stroke="#7a8290" marker-end="url(#next)"/>
   <g fill="#5aa0f0" font-size="11">
     <text x="140" y="166">0s</text>
-    <text x="320" y="166">1.2s</text>
-    <text x="500" y="166">2.4s</text>
-    <text x="560" y="166">2.8s</text>
-    <text x="860" y="166">4.8s</text>
+    <text x="320" y="166">2.4s</text>
+    <text x="500" y="166">4.8s</text>
+    <text x="560" y="166">5.6s</text>
+    <text x="860" y="166">9.6s</text>
   </g>
 
   <!-- words -->
@@ -29,7 +29,7 @@
     <rect x="440" y="66" width="58" height="24" rx="4" fill="#262a31" stroke="#3a404a"/><text x="448" y="83" fill="#e6e6e6">by</text>
     <rect x="500" y="66" width="58" height="24" rx="4" fill="#262a31" stroke="#3a404a"/><text x="508" y="83" fill="#e6e6e6">six.</text>
     <rect x="560" y="66" width="300" height="24" rx="4" fill="none" stroke="#3a404a" stroke-dasharray="4 3"/>
-    <text x="574" y="83" fill="#9aa0a6">read, 2s: then the next page, or a 1s fade</text>
+    <text x="574" y="83" fill="#9aa0a6">read, 4s: then the next page, or a 1s fade</text>
   </g>
 
   <!-- chunks -->
@@ -47,8 +47,8 @@
   <line x1="558" y1="56" x2="558" y2="176" stroke="#5aa0f0" stroke-dasharray="3 3"/>
   <text x="566" y="186" fill="#5aa0f0" font-size="11">spokenSecs: being said until here. Earshot is judged as each chunk starts</text>
 
-  <!-- the bubble at 1.6s -->
-  <text x="24" y="232" fill="#e6e6e6" font-weight="600">over their head at 1.6s</text>
+  <!-- the bubble at 3.2s -->
+  <text x="24" y="232" fill="#e6e6e6" font-weight="600">over their head at 3.2s</text>
   <g font-size="13">
     <rect x="140" y="250" width="250" height="34" rx="14" fill="#000" stroke="#555"/>
     <text x="156" y="272" fill="#f2f2f2">Meet me at the lift</text>
@@ -67,5 +67,5 @@
     <text x="24" y="372">Each word rises into place as it is said, and the bubble swells a little (sayWord). Pages and words are written to the DOM, never by a render.</text>
     <text x="24" y="392">Only a line to or from the player is kept inside the World's edges. Any other goes off screen with its speaker.</text>
   </g>
-  <text x="24" y="416" fill="#5aa0f0" font-size="12">utteranceOf (service/speech.ts) · speechConfig { wordSecs 0.4, readSecs 2, chunkWords 3, hearMetres 8 }</text>
+  <text x="24" y="416" fill="#5aa0f0" font-size="12">utteranceOf (service/speech.ts) · speechConfig { wordSecs 0.8, readSecs 4, chunkWords 3, hearMetres 8 }</text>
 </svg>

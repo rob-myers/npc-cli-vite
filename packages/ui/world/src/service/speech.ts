@@ -1,9 +1,9 @@
 /** A line's pace as said, and who hears it — see `docs/speech.md` */
 export const speechConfig = {
   /** Seconds each word takes to say */
-  wordSecs: 0.4,
+  wordSecs: 0.8,
   /** Seconds a page stays once said, to be read */
-  readSecs: 2,
+  readSecs: 4,
   /** Words heard or missed together */
   chunkWords: 3,
   /** Within this, and through open doors, a line is heard */
