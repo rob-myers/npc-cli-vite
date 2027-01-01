@@ -30,7 +30,8 @@ import { inSight } from "./in-sight";
 /**
  * Raises their phaser and targets whoever its line crosses, as the player's raised phaser does.
  * `at` an npc tracks their `part` (default chest) until killed, lowered or replaced, or until either dies.
- * `at` a point turns them to it once. `with:hand` points instead, as they walk too, as does one with no gun `at` an npc.
+ * `at` a point turns them to it once. `with:hand` points instead, at an npc or a point, as they walk too.
+ * One with no gun points `at` an npc.
  * `tilt` is down, level or up.
  * Several npcs aim alike, the player if none is named. `pose … as:aim` aims once.
  * Piped `{ npcKey, bodyPart? }` without `at`, each re-aims them, e.g. a pick of an npc. Themself is ignored.
@@ -42,6 +43,7 @@ import { inSight } from "./in-sight";
  * aim at:rob kate &
  * aim at:rob kate part:head &
  * aim at:rob kate with:hand &
+ * aim at:$( pick 1 ) kate with:hand &
  * aim at:$( pick 1 ) kate
  * aim kate tilt:down
  * aim at:rob guard-{0..2} &
@@ -55,7 +57,8 @@ export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
   const npcKeys = namedNpcs({ api, args, w }, opts, { orPlayer: true });
   if (opts.at === undefined && opts.with === undefined && api.isTtyAt(0) === false)
     return aimPiped({ api, w }, npcKeys, opts);
-  if (opts.with === "hand" && typeof opts.at !== "string") throw Error("with:hand: expected at:npcKey");
+  if (opts.with === "hand" && typeof opts.at !== "string" && !w.helper.isPointAnyFormat(opts.at))
+    throw Error("with:hand: expected at:npcKey or a point");
   for (const key of npcKeys) if (pointsAt(w, key, opts) === null) assertGun(w, key);
   await Promise.all(npcKeys.map((npcKey) => aimOrPoint({ api, w }, npcKey, opts)));
 }
@@ -65,12 +68,17 @@ async function aimOrPoint({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: 
   const target = pointsAt(w, npcKey, opts);
   if (target === null) return aimOne({ api, w }, npcKey, opts, true);
   if (target === npcKey) throw Error(`${npcKey}: cannot aim at themself`);
-  await poseUpper(api, w, w.npc.get(npcKey), "point", w.npc.get(target), true, opts.part);
+  const npc = w.npc.get(npcKey);
+  if (typeof target === "string") return poseUpper(api, w, npc, "point", w.npc.get(target), true, opts.part);
+  const { x, y } = w.helper.parseGroundPoint(target);
+  const height = w.helper.parse3dHeight(target) ?? npc.position.y + npc.anim.headHeight.y;
+  await poseUpper(api, w, npc, "point", { point: { x, y }, y: height }, true);
 }
 
-/** Whom they point at by hand: `with:hand`, or no gun, `at` an npc. Else `null` */
+/** Whom or where they point by hand: `with:hand`, or no gun, `at` an npc. Else `null` */
 function pointsAt(w: JshCli.RunArg["w"], npcKey: string, opts: AimOpts) {
-  if (typeof opts.at !== "string") return null;
+  if (typeof opts.at === "number" || opts.at === undefined) return null;
+  if (typeof opts.at !== "string") return opts.with === "hand" ? opts.at : null;
   return opts.with === "hand" || w.e.gunOf(npcKey) === undefined ? opts.at : null;
 }
 
@@ -1906,6 +1914,7 @@ async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshC
 /**
  * An upper-body pose of one arm, facing and pointing at `target`'s `part`, else head: where they stand now, or wherever they go if `track`.
  * Held until they are armed, die, or it is killed or replaced. Untracked, until they move. Tracked, until `target` dies.
+ * `to` may be a spot instead, `y` metres up, which stays put.
  * Drawn in by a neighbour or a wall
  */
 async function poseUpper(
@@ -1913,10 +1922,11 @@ async function poseUpper(
   w: JshCli.WorldState,
   npc: JshCli.Npc,
   as: PoseKey,
-  target: undefined | JshCli.Npc,
+  to: undefined | JshCli.Npc | { point: Geom.VectJson; y: number },
   track: boolean,
   part?: string,
 ) {
+  const target = to !== undefined && "key" in to ? to : undefined;
   const entry: PoseEntry = poseConfig.poses[as];
   const { side } = entry;
   const { face } = npc.anim;
@@ -1933,8 +1943,8 @@ async function poseUpper(
     bodyPartPoint(t, part, partAt);
     return { point: { x: partAt.x, y: partAt.z }, y: partAt.y };
   };
-  /** Where they point on `target`, kept as it is now unless tracked */
-  const fixed = target === undefined ? null : pointOn(target);
+  /** Where they point, kept as it is now unless `target` is tracked */
+  const fixed = to === undefined ? null : "key" in to ? pointOn(to) : to;
   /** Tracked, whether they see `target`: out of sight, they point where it was last seen, drawn in */
   const followed = track === true && target !== undefined ? inSight.follow(w, npc.key, target.key) : null;
   /** A gun held up whilst crouched, not raised, gives way */
