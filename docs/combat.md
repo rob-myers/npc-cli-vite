@@ -220,6 +220,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   on the aim's line, so the line is `lower` (0.14m), which bends the elbow and brings the gun about `nearer` (0.15m).
   On the move the elbow keeps its average bend and undoes half the shoulder's sway (`steadyAlong`), else each stride slid the gun
   0.3m along its line. So mid-stride the gun bobs with the body, up to about 0.06m off the line. The red dot stays on it.
+  At rest it rises and falls with their breath, by `share` of the shoulder's (`breathBob`, at most 0.02m), else it seems to float. Shots, the red dot and what it meets keep to the line.
   Swapped whilst raised for a gun held otherwise, it eases there over `heldIn.secs` (0.2s, `tickHeldIn`).
   The gun line, wall's `reach`, red dot and shots all follow. A `tuck` skin's draw begins there (`leastDrawOf`), never further out.
 - Drawn in part-way, the gun swings out sideways, up to about 0.04m at half drawn. The draw's room allows `drawSwing`

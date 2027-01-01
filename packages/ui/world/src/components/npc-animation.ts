@@ -758,7 +758,13 @@ export class NpcAnimation {
     // in the chest's frame: the hold is brought in once, then the bones' own turns suffice
     arm.parent.updateWorldMatrix(true, false);
     const toChest = tmpToChest.copy(arm.parent.matrixWorld).invert();
-    const origin = tmpOrigin.copy(hold.origin).applyMatrix4(toChest);
+    const origin = tmpOrigin.copy(hold.origin);
+    if (aim.hold?.steady !== undefined) {
+      const { y } = tmpWant.copy(arm.position).applyMatrix4(arm.parent.matrixWorld);
+      const height = y - this.npc.position.y - this.headHeight.y;
+      origin.y += breathBob(aim.hold.steady, height, this.moving, delta) * aim.hold.steady.share;
+    }
+    origin.applyMatrix4(toChest);
     const dir = tmpDir.copy(hold.direction).transformDirection(toChest);
     if (aim.weight > 0) {
       // turned towards `aim.at`, as `aimArm` would
@@ -2645,6 +2651,18 @@ function steadyAlong(steady: SteadyElbow, ahead: number, drop: number, lower: nu
 /** Seconds the shoulder is averaged over, and how much of its sway ahead the elbow undoes */
 const steadyConfig = { secs: 0.4, counter: 0.5 };
 
+/** Metres a gun held at rest rises with the shoulder's breath, from its average `height`. None on the move */
+function breathBob(steady: SteadyElbow, height: number, moving: boolean, delta: number) {
+  const { averageSecs, easeSecs, share, most } = bobConfig;
+  steady.height ??= height;
+  steady.height += (height - steady.height) * (1 - Math.exp(-delta / averageSecs));
+  const to = moving ? 0 : THREE.MathUtils.clamp(share * (height - steady.height), -most, most);
+  steady.bob = THREE.MathUtils.lerp(steady.bob ?? 0, to, 1 - Math.exp(-delta / easeSecs));
+  return steady.bob;
+}
+/** The average outlasts a breath. `share` of the shoulder's rise is followed, `most` metres either way */
+const bobConfig = { averageSecs: 2, easeSecs: 0.1, share: 0.8, most: 0.02 };
+
 /** Per bone of `upperBodyBones`, the rotation of `clip` at a time, and likewise its `torso`'s — cached per clip */
 function upperTracksOf(clip: THREE.AnimationClip) {
   let cached = upperTracks.get(clip);
@@ -3097,6 +3115,9 @@ export type SteadyElbow = {
   /** As `heldInOf`, eased as guns are swapped. The average counts by `share` */
   lower: number;
   share: number;
+  /** The shoulder's average height from the head's, and how far the gun is off its line by breath, in metres */
+  height?: number;
+  bob?: number;
 };
 
 /** What a head looks at */
