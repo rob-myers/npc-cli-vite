@@ -354,6 +354,13 @@ export async function* reduce({ api, args, datum }: JshCli.RunArg) {
 }
 
 /**
+ * Reverse a finite stream
+ */
+export async function* rev(ct: JshCli.RunArg) {
+  for await (const items of sponge(ct)) yield ct.api.dataChunk(items.reverse());
+}
+
+/**
  * Like `head` but outputs nothing.
  */
 export async function sink(ct: JshCli.RunArg) {
