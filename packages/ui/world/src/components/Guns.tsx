@@ -449,6 +449,8 @@ export default function Guns() {
         const anim = w.n?.[npcKey]?.anim;
         if (anim === undefined) return;
         const inHand = state.holds(npcKey) || state.isArmed(npcKey); // sat, only raised
+        // killed or knocked down, their arms fall with them
+        if ((anim.dead === true || anim.attack.downed !== null) && state.isArmed(npcKey)) state.disarm(npcKey);
         if (anim.dead === true) {
           state.drawAfterDown.delete(npcKey);
           if (inHand) state.dropping.add(npcKey);
@@ -1462,6 +1464,7 @@ export default function Guns() {
         // still rising from a crouch, it stays up: let down at once, it ran ahead of the body
         const tucked =
           armed === false &&
+          anim.hurt === null && // e.g. not as they fall
           (anim.crouched || anim.running || (isGunPose(anim.upper.key) && anim.rising)) &&
           state.holds(npc.key);
         const reload = state.reloadClip(npc);
