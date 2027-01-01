@@ -1,3 +1,9 @@
+follow () {
+  followed=$1
+  shift 1
+  act $@ follow:$followed
+}
+
 lastPicked () {
   echo /shared/pred/lastPicked
 }
