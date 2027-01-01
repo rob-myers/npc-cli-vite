@@ -132,7 +132,11 @@ export default function WorldHud() {
           });
         // off, shown whilst latched: see `watchStrafe`
         if (w.player.strafe)
-          kept.push({ label: "strafe", title: "stop strafing: shift twice", end: () => w.player.toggleStrafe() });
+          kept.push({
+            label: "strafe",
+            title: "stop strafing: shift",
+            end: () => w.player.act({ type: "strafe", on: false }),
+          });
         else if (stood) kept.push({ label: "strafe", title: "strafing on until the move keys change" });
         // one hud-toast for the look and the raised phaser's aim, so its number eases from one to the other: see `watchLook`
         if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.guns?.disarm(key) });

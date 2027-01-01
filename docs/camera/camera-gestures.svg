@@ -13,7 +13,7 @@
 <text x="24" y="116" fill="#e6e6e6" font-size="13" text-anchor="start">right drag</text>
 <text x="250" y="116" fill="#9aa0a6" font-size="13" text-anchor="start">turns</text>
 <text x="500" y="116" fill="#e6e6e6" font-size="13" text-anchor="start">turns</text>
-<text x="24" y="142" fill="#e6e6e6" font-size="13" text-anchor="start">Shift, ctrl or alt held</text>
+<text x="24" y="142" fill="#e6e6e6" font-size="13" text-anchor="start">Ctrl or alt held</text>
 <text x="250" y="142" fill="#9aa0a6" font-size="13" text-anchor="start">swaps left and right</text>
 <text x="500" y="142" fill="#e6e6e6" font-size="13" text-anchor="start">swaps left and right</text>
 <text x="24" y="168" fill="#e6e6e6" font-size="13" text-anchor="start">middle button, wheel</text>

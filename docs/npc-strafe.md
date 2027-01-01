@@ -37,7 +37,7 @@ turning to it is the usual exponential ease.
   replaces or clears only an aim it set, so a look still turns them. Armed at nobody, it sets no aim,
   so they turn to face their path, the gun still raised.
 - Psi sets no aim: the phaser's is the only one.
-- **The player strafing** (a double tap of Shift toggles it) gets an aim at `rate` `0` (`keepAim`, set and cleared each tick by
+- **The player strafing** (a tap of Shift toggles it) gets an aim at `rate` `0` (`keepAim`, set and cleared each tick by
   `w.player.aimAtPointer`), so WASD strafes, armed or not, at a walk. Only whilst standing: a pose sat or lain turns it off
   (`npc-posed`), for good. Only where there is no aim already. Gaze mode, a tap's look and a lock-on take over from it.
 - **Any npc may strafe always** (`anim.strafe.always`, the **strafe** badge in their menu's actions): a move left to its default keeps their facing, as aiming does. The player's badge toggles `w.player.strafe` instead.

@@ -1124,12 +1124,13 @@ export function WorldView(props: React.PropsWithChildren) {
         const last = state.lastPointer;
         clearTimeout(last.longPressTimer);
         last.downId = e.pointerId;
+        w.player.shiftMs = null; // a shift-click is no tap of Shift
         last.down.copy(getRelativePointer(e));
         last.epochMs = Date.now();
         last.longPress = false;
         last.rightPress = isRMB(e.nativeEvent);
 
-        const modifier = e.shiftKey === true || e.ctrlKey === true || e.altKey === true;
+        const modifier = e.ctrlKey === true || e.altKey === true;
         state.canvas.style.cursor = modifier ? "grabbing" : "move";
 
         last.multi = state.otherPointerDown(e);
