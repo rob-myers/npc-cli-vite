@@ -708,6 +708,7 @@ export default function NPCs() {
       },
       repinPushed({ agent, agentId, last }, now) {
         if (agentId === null || agent?.targetRef == null || now - last.idleTime < npcConfig.time.rest) return;
+        if (agent.maxSpeed === 0) return; // about to walk: their target is where to
         const { corridor, position: at, targetPosition: pin } = agent;
         if (Math.max(Math.abs(pin[0] - at[0]), Math.abs(pin[2] - at[2])) > npcConfig.dist.repin)
           crowdApi.requestMoveTarget(state.crowd, agentId, corridor.path[0], at);
