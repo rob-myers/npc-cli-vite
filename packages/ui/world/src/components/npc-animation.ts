@@ -1673,11 +1673,11 @@ export class NpcAnimation {
       // pin ahead by stopping distance v²/2a so agent decelerates without reversing
       const speed = Math.hypot(vx, vz);
       const pinAhead = speed ** 2 / (2 * agentConfig.maxAcceleration.idle);
-      const pinX = this.npc.position.x + (vx / (speed || 1)) * pinAhead;
-      const pinZ = this.npc.position.z + (vz / (speed || 1)) * pinAhead;
-      const ahead = this.w.npc.getClosestPoly({ x: pinX, y: pinZ }, 0.1);
-      // past an edge they are pressed against, ahead is off the navmesh: pinned where they stand instead
-      if (this.npc.pinTo(ahead) === false) this.npc.pinTo(this.w.npc.getClosestPoly(this.npc.point, 0.1));
+      const scale = pinAhead / (speed || 1);
+      /** Stopped by walls as they will be, else they slide back to a pin short of it */
+      const ahead = this.npc.getSlideResult({ x: vx * scale, y: vz * scale });
+      if (ahead === null || this.npc.pinTo(ahead) === false)
+        this.npc.pinTo(this.w.npc.getClosestPoly(this.npc.point, 0.1));
     }
 
     this.face.rate = 0;
