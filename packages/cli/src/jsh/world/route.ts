@@ -24,7 +24,7 @@ export function nearestOnRoute(route: Geom.VectJson[], p: Geom.VectJson) {
 export function offPath(p: Geom.VectJson, route: Geom.VectJson[]) {
   let least = Infinity;
   for (let i = 0; i < route.length; i++)
-    least = Math.min(least, geomService.getDistanceToSeg(p.x, p.y, route[i], route[i + 1] ?? route[i]));
+    least = Math.min(least, geomService.getDistanceToSeg(p, route[i], route[i + 1] ?? route[i]));
   return least;
 }
 
@@ -34,4 +34,5 @@ export function unit(x: number, y: number) {
   return len < 1e-6 ? null : { x: x / len, y: y / len };
 }
 
-const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
+/** Metres from `u` to `v` */
+export const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);

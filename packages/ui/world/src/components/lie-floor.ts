@@ -106,15 +106,12 @@ export function headsClear(
   const local = heads.map(({ x, y, h }) => ({ ...gm.inverseMatrix.transformPoint({ x, y }), h }));
   return obstacles.every((s) => {
     if (!s.over) return true;
-    const over = local.filter((p) => s.rect.contains(p) && s.poly.contains(p) && !nearEdge(s.poly, p, graze));
+    const over = local.filter(
+      (p) => s.rect.contains(p) && s.poly.contains(p) && geomService.getDistanceToOutline(p, s.poly.outline) >= graze,
+    );
     const into = over.some(({ h }) => h + headRadius > s.top - s.thick && h - headRadius < s.top);
     return !into && (!over.some(({ h }) => h >= s.top) || !over.some(({ h }) => h < s.top - s.thick));
   });
-}
-
-/** Whether `p` is nearer `poly`'s outline than `by` metres */
-function nearEdge({ outline }: Poly, p: Geom.VectJson, by: number) {
-  return outline.some((u, i) => geomService.getDistanceToSeg(p.x, p.y, u, outline[(i + 1) % outline.length]) < by);
 }
 
 /** Whether segment `u, v` crosses convex polygon `poly`'s edges, or lies within it */

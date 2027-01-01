@@ -63,7 +63,7 @@ export default function Portals() {
           const s0 = Math.max(lo, Math.min(hi, along));
           /** Clear of doors and, placing one, of decor and obstacles, with the navmesh before it */
           const isClear = (at: Geom.VectJson) =>
-            doorSegs.every(({ seg: [da, db] }) => geomService.getDistanceToSeg(at.x, at.y, da, db) >= clear) &&
+            doorSegs.every(({ seg: [da, db] }) => geomService.getDistanceToSeg(at, da, db) >= clear) &&
             (width === 0 || state.isPlaceClear(gm.matrix, at, d, front, margin, awayFrom));
           let foot = null as null | Geom.VectJson;
           for (let k = 0; foot === null && k * slideStep <= hi - lo; k++) {

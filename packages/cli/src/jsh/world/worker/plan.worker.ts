@@ -196,7 +196,7 @@ export const ops: {
       if (corners === null) return "no corners";
       let p = from.point;
       for (const q of corners) {
-        const d = geomService.getDistanceToSeg(off.at.x, off.at.y, p, q);
+        const d = geomService.getDistanceToSeg(off.at, p, q);
         if (d < off.by) return `its corners pass ${d.toFixed(2)}m off`;
         p = q;
       }
@@ -269,7 +269,7 @@ export function queryBoundary(npc: WW.NpcQuery, navMesh: NavMesh, range: number 
     if (walls.success === false) continue;
     for (let k = 0; k < walls.segmentVerts.length; k += 6) {
       const s = walls.segmentVerts.slice(k, k + 6);
-      const d = geomService.getDistanceToSeg(npc.point.x, npc.point.y, { x: s[0], y: s[2] }, { x: s[3], y: s[5] });
+      const d = geomService.getDistanceToSeg(npc.point, { x: s[0], y: s[2] }, { x: s[3], y: s[5] });
       if (d <= range) found.push({ d, s });
     }
   }
@@ -562,7 +562,7 @@ function findPadSpots(npc: WW.NpcQuery, navMesh: NavMesh, by: number): Geom.Vect
       const angle = (i / padDirs) * Math.PI * 2;
       const p = { x: x + Math.cos(angle) * ring * padStep, y: y + Math.sin(angle) * ring * padStep };
       const inside = polys.some((poly) => geomService.convexContains(poly, p));
-      if (inside && walls.every(([a, b]) => geomService.getDistanceToSeg(p.x, p.y, a, b) >= by)) spots.push(p);
+      if (inside && walls.every(([a, b]) => geomService.getDistanceToSeg(p, a, b) >= by)) spots.push(p);
     }
   }
   return spots;

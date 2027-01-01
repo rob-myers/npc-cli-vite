@@ -1850,14 +1850,13 @@ export default function useWorldEvents(w: UseStateRef<WorldState>) {
             const done =
               door === undefined ||
               sideOfDoor(head, door) * ducked.side < -clear ||
-              geomService.getDistanceToSeg(head.x, head.y, door.src, door.dst) > leave;
+              geomService.getDistanceToSeg(head, door.src, door.dst) > leave;
             if (done) state.duckInDoorway(npcKey, null);
             continue;
           }
           for (const gdKey of nearby) {
             const door = w.door.byKey[gdKey];
-            if (door === undefined || geomService.getDistanceToSeg(head.x, head.y, door.src, door.dst) >= reach)
-              continue;
+            if (door === undefined || geomService.getDistanceToSeg(head, door.src, door.dst) >= reach) continue;
             // stood under its lintel, or heading through it: not passing by
             const under =
               state.insideDoorways.get(npcKey)?.gdKey === gdKey && Math.abs(sideOfDoor(head, door)) <= clear;

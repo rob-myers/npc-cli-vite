@@ -2074,8 +2074,7 @@ function isNpcAlong(
   armTo.y = armFrom.y + fz * reach;
   const shoulderY = shoulder?.[13] ?? npc.position.y + npc.anim.headHeight.y;
   /** Up at the shoulder, or at arm's length if they point down */
-  const armY =
-    on === null ? shoulderY : Math.min(shoulderY, shoulderY + (on.y - shoulderY) * Math.min(1, reach / unit));
+  const armY = shoulderY + Math.min(0, (on?.y ?? shoulderY) - shoulderY) * Math.min(1, reach / unit);
   /** Further than this from the shoulder, their middle and head are out of reach */
   const far = reach + near + headLeanM;
   for (const other of w.npc.near.atDoors(npc.key, w.npc.near.inReach(npc.key, 0))) {
@@ -2085,14 +2084,10 @@ function isNpcAlong(
     if (over === null) continue;
     if (geomService.getDistanceBetweenSegs(over.a, over.b, armFrom, armTo) < near) return true;
     const head = other.anim.upperHead.entry?.bone.matrixWorld.elements;
-    if (head !== undefined && nearArm(head[12], head[14], near)) return true;
+    if (head !== undefined && geomService.getDistanceToSeg({ x: head[12], y: head[14] }, armFrom, armTo) < near)
+      return true;
   }
   return false;
-}
-
-/** Within `near` of the arm `isNpcAlong` last set */
-function nearArm(x: number, z: number, near: number) {
-  return geomService.getDistanceToSeg(x, z, armFrom, armTo) < near;
 }
 
 /** Metres a head may lean out from their middle, e.g. crouched */

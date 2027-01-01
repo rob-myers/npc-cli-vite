@@ -2,7 +2,7 @@ import { lowerHead, straighten } from "@npc-cli/ui__world/actions";
 import { geomService } from "@npc-cli/util/geom-service";
 import { ansi } from "../../shell/const";
 import { bodyOf, bodyOffPath, crawls, radiusOf } from "./redirect";
-import { nearestOnRoute, offPath } from "./route";
+import { dist, nearestOnRoute, offPath } from "./route";
 import { getRoomDoorKeys } from "./worker.main";
 
 /**
@@ -512,8 +512,6 @@ function hemmed(w: JshCli.WorldState, walker: JshCli.Npc, npc: JshCli.Npc, path:
     return o !== walker && o.isMoving() === false && offPath(mid, path) < dist / 2;
   });
 }
-
-const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
 
 /**
  * Their arms on the ground plane as drawn last frame: hand, elbow and shoulder, then the other's in reverse.

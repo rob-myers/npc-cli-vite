@@ -404,7 +404,7 @@ function inPoly(segs: [Geom.Vect, Geom.Vect][], p: Geom.VectJson) {
 }
 
 function distToSeg(p: Geom.VectJson, [a, b]: [Geom.VectJson, Geom.VectJson]) {
-  return geomService.getDistanceToSeg(p.x, p.y, a, b);
+  return geomService.getDistanceToSeg(p, a, b);
 }
 
 /** An obstacle stood in, by id, or a door spot's own door, by `-(doorId + 1)` */

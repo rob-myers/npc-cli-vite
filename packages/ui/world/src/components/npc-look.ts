@@ -142,11 +142,11 @@ function clampBeside(npc: Npc, others: Npc[], at: Geom.VectJson) {
   const ry = rotation.y;
   /** Radians they may turn to their right (negative) and left */
   let [lo, hi] = [-Math.PI, Math.PI];
+  const facing = facingOf(npc);
   for (const other of others) {
     if (other.anim.dead !== true || other.anim.posture !== "sit") continue;
-    const [dx, dz] = [other.position.x - p.x, other.position.z - p.z];
-    const { along, across } = geomService.alongAcross(other.point, npc.point, facingOf(npc));
-    if (Math.hypot(dx, dz) > besideMetres || Math.abs(along) > Math.abs(across)) continue; // not beside them
+    const { along, across } = geomService.alongAcross(other.point, npc.point, facing);
+    if (Math.hypot(along, across) > besideMetres || Math.abs(along) > Math.abs(across)) continue; // not beside them
     if (across < 0) lo = -sitBesideRad;
     else hi = sitBesideRad;
   }

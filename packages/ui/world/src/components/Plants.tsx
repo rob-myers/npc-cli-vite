@@ -239,9 +239,9 @@ function distToTri(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson, c: Geom
   const [s, t, u] = [side(a, b), side(b, c), side(c, a)];
   if ((s >= 0 && t >= 0 && u >= 0) || (s <= 0 && t <= 0 && u <= 0)) return 0;
   return Math.min(
-    geomService.getDistanceToSeg(p.x, p.y, a, b),
-    geomService.getDistanceToSeg(p.x, p.y, b, c),
-    geomService.getDistanceToSeg(p.x, p.y, c, a),
+    geomService.getDistanceToSeg(p, a, b),
+    geomService.getDistanceToSeg(p, b, c),
+    geomService.getDistanceToSeg(p, c, a),
   );
 }
 

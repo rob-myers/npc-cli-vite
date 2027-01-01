@@ -1,6 +1,6 @@
 import { geomService } from "@npc-cli/util/geom-service";
 import type { NavMesh } from "navcat";
-import { nearestOnRoute, offPath as offRoute } from "../route";
+import { dist, lengthOf, nearestOnRoute, offPath as offRoute } from "../route";
 import { isDoorOpen } from "./handle-perception";
 import { cornersTo, pathTo, queryBoundary, slideTo } from "./plan.worker";
 import { getSpots } from "./spots";
@@ -50,7 +50,7 @@ export async function planSidestep(
   const at = (p: Geom.VectJson): WW.NpcQuery => ({ ...npc, point: p, nodeRef: -1 });
   /** Metres from the walker over a step: from where they stand to `lead` on along their heading */
   const fromWalker = (p: Geom.VectJson) =>
-    geomService.getDistanceToSeg(p.x, p.y, walker.point, add(walker.point, scale(heading, c.lead)));
+    geomService.getDistanceToSeg(p, walker.point, add(walker.point, scale(heading, c.lead)));
   /** The route a step walks along the navmesh, via `via`, else `null` */
   const routeOf = (to: Geom.VectJson, via: null | Geom.VectJson = null) => {
     const route = [npc.point];
@@ -94,7 +94,7 @@ export async function planSidestep(
     if (corners === null) return "no near route";
     const route = [npc.point, ...corners];
     if (dist(route[route.length - 1], spot) > c.reached) return `over ${c.spotCorners} corners`;
-    const detour = route.slice(1).reduce((sum, p, i) => sum + dist(route[i], p), 0) - dist(npc.point, spot);
+    const detour = lengthOf(route) - dist(npc.point, spot);
     return detour > c.detour ? `detour ${detour.toFixed(2)}m` : (tooNear(route) ?? route);
   };
   const [own, far] = [roomTo(npc.point, across), roomTo(npc.point, scale(across, -1))];
@@ -396,7 +396,6 @@ const sub = (u: Geom.VectJson, v: Geom.VectJson) => ({ x: u.x - v.x, y: u.y - v.
 const scale = (u: Geom.VectJson, k: number) => ({ x: u.x * k, y: u.y * k });
 const dot = (u: Geom.VectJson, v: Geom.VectJson) => u.x * v.x + u.y * v.y;
 const cross = (u: Geom.VectJson, v: Geom.VectJson) => u.x * v.y - u.y * v.x;
-const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
 const unit = (u: Geom.VectJson) => scale(u, 1 / (Math.hypot(u.x, u.y) || 1));
 /** `u` turned a quarter anticlockwise */
 const leftOf = (u: Geom.VectJson) => ({ x: -u.y, y: u.x });

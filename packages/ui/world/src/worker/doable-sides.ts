@@ -111,10 +111,7 @@ function navPointNear(navMesh: NavMesh, at: Geom.VectJson): null | Geom.VectJson
 
 /** Metres from `p` to the edge of `outline`: `0` within it */
 function distToOutline(p: Geom.VectJson, outline: Geom.VectJson[]) {
-  if (contains(outline, p)) return 0;
-  return Math.min(
-    ...outline.map((a, i) => geomService.getDistanceToSeg(p.x, p.y, a, outline[(i + 1) % outline.length])),
-  );
+  return contains(outline, p) ? 0 : geomService.getDistanceToOutline(p, outline);
 }
 
 /** Ways round a doable, evenly from +x */

@@ -3,6 +3,7 @@ import { type Spot, SpotsFileSchema, spotAliasesOf, spotKeyRe } from "@npc-cli/u
 import { rimPoints, sightConfig, sightIdStride } from "@npc-cli/ui__world/spot-sight";
 import { fetchParsed, getDevCacheBustQueryParam } from "@npc-cli/util/fetch-parsed";
 import { geomService } from "@npc-cli/util/geom-service";
+import { dist } from "../route";
 
 /**
  * The map's spots, worker-side: each geomorph's under a map-wide key `g{gmId}s{id}` and in world coords,
@@ -455,9 +456,9 @@ class MapSpots {
       (s) =>
         placeKinds.includes(s.kind) &&
         (npc.grKeys.length === 0 || (s.grKey !== null && npc.grKeys.includes(s.grKey))) &&
-        legs.every(([a, b]) => geomService.getDistanceToSeg(s.x, s.y, a, b) >= clear) &&
+        legs.every(([a, b]) => geomService.getDistanceToSeg(s, a, b) >= clear) &&
         others.every((p) => dist(s, p) >= clear) &&
-        geomService.getDistanceToSeg(walker.x, walker.y, npc.point, s) >= makeWay.pass,
+        geomService.getDistanceToSeg(walker, npc.point, s) >= makeWay.pass,
     );
   }
 
@@ -637,7 +638,6 @@ function cacheKeyOf(ref: string, npc?: WW.SpotNpc) {
 const maxRings = 20;
 
 const cellKey = (x: number, y: number) => `${Math.floor(x / cellSize)},${Math.floor(y / cellSize)}`;
-const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
 
 function push<T>(map: Map<string, T[]>, key: string, value: T) {
   map.get(key)?.push(value) ?? map.set(key, [value]);

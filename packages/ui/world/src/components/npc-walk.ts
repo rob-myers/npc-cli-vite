@@ -135,7 +135,7 @@ export function pastVia(npc: Npc, { from, at, next, off }: NonNullable<Npc["via"
   const [dx, dz] = [npc.position.x - at.x, npc.position.z - at.y];
   if (Math.hypot(dx, dz) <= agentConfig.viaReach || dx * (at.x - from.x) + dz * (at.y - from.y) >= 0) return true;
   const here = { x: npc.position.x, y: npc.position.z };
-  return geomService.getDistanceToSeg(off.at.x, off.at.y, here, next) >= off.by;
+  return geomService.getDistanceToSeg(off.at, here, next) >= off.by;
 }
 
 /**

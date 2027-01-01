@@ -150,22 +150,30 @@ class GeomService {
   }
 
   /** Distance from `p` to segment `a` -- `b` */
-  getDistanceToSeg(px: number, py: number, a: Geom.VectJson, b: Geom.VectJson) {
+  getDistanceToSeg(p: Geom.VectJson, a: Geom.VectJson, b: Geom.VectJson) {
     const abx = b.x - a.x;
     const abz = b.y - a.y;
     const lengthSq = abx * abx + abz * abz;
-    const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((px - a.x) * abx + (py - a.y) * abz) / lengthSq));
-    return Math.hypot(px - (a.x + abx * t), py - (a.y + abz * t));
+    const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.y - a.y) * abz) / lengthSq));
+    return Math.hypot(p.x - (a.x + abx * t), p.y - (a.y + abz * t));
+  }
+
+  /** Distance from `p` to the nearest edge of closed `outline`, inside it or out */
+  getDistanceToOutline(p: Geom.VectJson, outline: Geom.VectJson[]) {
+    let least = Infinity;
+    for (let i = 0; i < outline.length; i++)
+      least = Math.min(least, this.getDistanceToSeg(p, outline[i], outline[(i + 1) % outline.length]));
+    return least;
   }
 
   /** Distance between segments `a` -- `b` and `c` -- `d`: zero if they cross */
   getDistanceBetweenSegs(a: Geom.VectJson, b: Geom.VectJson, c: Geom.VectJson, d: Geom.VectJson) {
     if (this.segsCross(a, b, c, d)) return 0;
     return Math.min(
-      this.getDistanceToSeg(a.x, a.y, c, d),
-      this.getDistanceToSeg(b.x, b.y, c, d),
-      this.getDistanceToSeg(c.x, c.y, a, b),
-      this.getDistanceToSeg(d.x, d.y, a, b),
+      this.getDistanceToSeg(a, c, d),
+      this.getDistanceToSeg(b, c, d),
+      this.getDistanceToSeg(c, a, b),
+      this.getDistanceToSeg(d, a, b),
     );
   }
 
@@ -230,7 +238,7 @@ class GeomService {
        */
       if (p0.x * -dpy + p0.y * dpx === q0.x * -dpy + q0.y * dpx) {
         const lenSq = dpx * dpx + dpy * dpy;
-        if (lenSq === 0) return this.getDistanceToSeg(p0.x, p0.y, q0, q1) === 0 ? 0 : null;
+        if (lenSq === 0) return this.getDistanceToSeg(p0, q0, q1) === 0 ? 0 : null;
         s = ((q0.x - p0.x) * dpx + (q0.y - p0.y) * dpy) / lenSq;
         t = ((q1.x - p0.x) * dpx + (q1.y - p0.y) * dpy) / lenSq;
         const first = Math.max(0, Math.min(s, t));

@@ -159,7 +159,7 @@ function inStrip(anim: NpcAnimation, at: Geom.VectJson, way: Geom.VectJson, leng
     const { a, b, radius } = other.floorBody;
     /** Their middle stands this far off the fall's line, so the body passes beside them */
     const clear = deathConfig.lieWidth + radius;
-    for (const p of a === b ? [a] : [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b]) {
+    for (const p of [a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b]) {
       const { along, across } = geomService.alongAcross(p, at, way);
       if (along < -radius - behind || along > length || Math.abs(across) >= clear) continue;
       if (hit === null || Math.abs(across) < Math.abs(hit.across)) hit = { along, across };

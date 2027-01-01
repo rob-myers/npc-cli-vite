@@ -1,6 +1,6 @@
 import { geomService } from "@npc-cli/util/geom-service";
 import { npcQuery, requestDetached } from "./plan.main";
-import { lengthOf, nearestOnRoute, offPath, unit } from "./route";
+import { dist, lengthOf, nearestOnRoute, offPath, unit } from "./route";
 
 /**
  * A corner `walker` may bend via round `stop`, where one of `radius` stands or will, as one walk (`w.e.redirect`).
@@ -79,13 +79,13 @@ export async function bendVia(w: JshCli.WorldState, walker: JshCli.Npc, { via, n
   return w.e.redirect(walker.key, at, next, off) ? null : "not walking";
 }
 
-const dist = (u: Geom.VectJson, v: Geom.VectJson) => Math.hypot(u.x - v.x, u.y - v.y);
 /** Their body's radius: their agent's, else their skin's */
 export function radiusOf(npc: JshCli.Npc) {
   return npc.agent?.radius ?? npc.agentRadius;
 }
+
 /** A body on the floor: a capsule of `radius` about the segment `a` to `b`. `out`: the only side to pass it on, if any */
-export type Body = { a: Geom.VectJson; b: Geom.VectJson; radius: number; out: null | Geom.VectJson };
+export type Body = JshCli.Npc["floorBody"] & { out: null | Geom.VectJson };
 
 /** Points tried along a body for the one nearest a route */
 const bodySamples = 8;
