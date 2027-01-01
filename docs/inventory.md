@@ -239,10 +239,10 @@ Holding, raising and aiming it, crouching, what draws it in, and shooting are in
 
 - **On a gun**, the player takes it only if beside it, else the bar says "too far away". Beside is within
   `inventoryConfig.reach` (plus `takeSlack`) of its middle, or on the floor touching its collider
-  (`npc.anim.overBody.items`), e.g. the end of a long one. jsh `take item:smg-1 kate` still walks up to one.
+  (`npc.anim.overBody.items`), e.g. the end of a long one. Sat or lain, they reach none on the floor. jsh `take item:smg-1 kate` still walks up to one.
 - **On any other item**, the player walks up to it, stopping `standOff` short, or as near as the navmesh allows, e.g.
   beside its table. They take it if then within `inventoryConfig.reach`: tight for one on the floor, looser for one
-  whose top (`y3d`) is higher. Sat or lain in reach, they take it from there. A newer press abandons it.
+  whose top (`y3d`) is higher. Sat or lain in reach, they take it from there, unless it is on the floor: then they get up first. A newer press abandons it.
 - **On the player's own right arm**, a raised phaser is lowered, its target forgotten. A press elsewhere on them does
   nothing.
 - **On the player's own LEFT arm**, psi is lowered, phaser drawn or not.

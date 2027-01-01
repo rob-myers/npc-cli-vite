@@ -752,9 +752,16 @@ async function takeOnPress(w: JshCli.WorldState, npcKey: string, decorKey: strin
 /** Whether a gun is within their reach, or they touch its collider on the floor, e.g. the end of a long one */
 function isBesideGun(w: JshCli.WorldState, npcKey: string, decorKey: string) {
   const npc = w.npc.get(npcKey);
-  if (npc.anim.overBody.items.has(decorKey)) return true;
   const { bounds, meta } = w.decor.byKey[decorKey];
-  return npc.distanceTo(bounds.center) <= takeReach(w, npcKey, meta.y ?? 0) + takeSlack;
+  if (canReach(w, npcKey, bounds.center, meta.y)) return true;
+  return npc.posture === "stand" && npc.anim.overBody.items.has(decorKey);
+}
+
+/** Whether an item `y` up is within their reach. Sat or lain, one on the floor never is */
+function canReach(w: JshCli.WorldState, npcKey: string, at: Geom.VectJson, y = 0) {
+  const npc = w.n[npcKey];
+  if (npc === undefined || (npc.posture !== "stand" && y < inventoryConfig.reach.lowFrom)) return false;
+  return npc.distanceTo(at) <= takeReach(w, npcKey, y) + takeSlack;
 }
 
 /** They walk up to an item on the map and start taking it: why not, else `null`. `still` false gives up */
@@ -776,7 +783,7 @@ async function walkUpAndTake(
     return isGunKind(kind) && w.e.hasItem(npcKey, kind) ? `already has a ${kind}` : "no room for it";
   }
   const reach = takeReach(w, npcKey, decor.meta.y ?? 0);
-  const inReach = () => (w.n[npcKey]?.distanceTo(at) ?? Infinity) <= reach + takeSlack;
+  const inReach = () => canReach(w, npcKey, at, decor.meta.y);
   const from = w.n[npcKey]?.point;
   if (from === undefined) return "not here";
   // in reach and in its room, so never through a wall
