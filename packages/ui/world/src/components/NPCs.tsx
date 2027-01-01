@@ -78,6 +78,7 @@ import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces, skinCellPartI
 import { removeCorpseCollider } from "./npc-over-body";
 import { warnThroughObstacle } from "./npc-through-obstacle";
 import { pastVia } from "./npc-walk";
+import { wallRestOf } from "./npc-wall-rest";
 import useNearbyNpcs from "./use-nearby-npcs";
 import { WorldContext } from "./world-context";
 
@@ -918,6 +919,7 @@ export default function NPCs() {
       },
       lowerFor(npc) {
         if (npc.anim.crouchLevel !== 1 && !state.loweredFor.has(npc.key)) return;
+        if (wallRestOf(npc) !== undefined) return; // a crouch would end their lean
         npc.anim.requestCrouch(2);
         state.loweredFor.set(npc.key, w.gameTime.now());
       },
@@ -926,7 +928,7 @@ export default function NPCs() {
         // crouched half or stood by another since: no longer ours to undo
         if (anim.crouchLevel !== 2) state.loweredFor.delete(key);
         const lastSeen = state.loweredFor.get(key);
-        if (lastSeen === undefined && anim.crouchLevel !== 1) return;
+        if ((lastSeen === undefined && anim.crouchLevel !== 1) || wallRestOf(npc) !== undefined) return;
         const now = w.gameTime.now();
         if (state.wallAhead(npc)) {
           anim.requestCrouch(2);
