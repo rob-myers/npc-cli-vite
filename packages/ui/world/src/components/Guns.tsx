@@ -127,6 +127,7 @@ import {
   freeEndOf,
   landAll,
   launch,
+  leaveNow,
   type ShotDecide,
   shoot,
   shotWaits,
@@ -773,7 +774,8 @@ export default function Guns() {
           if (arm.shot?.to === beam.to && shotWaits(w, arm.shot)) {
             beam.shown.presence = Math.min(beam.shown.presence, 1e-3);
             beam.locked.presence = Math.min(beam.locked.presence, 1e-3);
-          }
+            if (arm.flight != null) arm.flight.waits = true;
+          } else leaveNow(npc, arm);
           if (beam.locked.presence === 1 && beam.to !== arm.struck) strike(w, npc, arm);
           fly(arm, instant ? Number.POSITIVE_INFINITY : delta);
           const hidden = beam.shown.presence === 0 && beam.gun.presence === 0;

@@ -503,7 +503,7 @@ One who already looks a ghost (`npc.ghost`: their effect is `ghost`, e.g. jsh `a
 
 - As the shot locks on (`shoot`, `ghost`), their body becomes a stipple over `inSecs`: up to `ghostConfig.stipple` of their screen pixels dropped, evenly. It is the npc's `stipple` uniform, which leaves their label and outline be.
 - `static` makes a dot screen instead, its dots fixed on the screen (`dots`, as `dotScreen` in `extra-fx`). It is the npc's `dotScreen` uniform.
-- The shot waits, unseen, until they are a ghost (`isGhosting`), then passes through them, as one aimed beside them would (`shot.through`, `shot.past`): on to whom it meets beyond (`passOn`), else the wall. Fired over meanwhile, it strikes at once and flies on (`strikeFiredOver`). No clip plays, but `npc-shot` is emitted.
+- The shot waits, unseen, until they are a ghost (`isGhosting`), then leaves the muzzle (`leaveNow`) and passes through them, as one aimed beside them would (`shot.through`, `shot.past`): on to whom it meets beyond (`passOn`), else the wall. Fired over meanwhile, it strikes at once and flies on (`strikeFiredOver`). No clip plays, but `npc-shot` is emitted.
 - Meanwhile no phaser targets them (`syncTarget`): its dot passes through them to the wall, or whoever is behind.
 - They stay so `holdSecs` after it strikes, else `missSecs` after it locked on, then come back over `outSecs`.
 

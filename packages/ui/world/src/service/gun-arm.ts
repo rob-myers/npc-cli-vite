@@ -212,6 +212,8 @@ export type Flight = {
   spread?: null | SpreadRay[];
   /** Cast on past a door that opened as it got there: they keep hold of their target meanwhile — see `extendShot` */
   hold?: boolean;
+  /** Unseen whilst it waits, it has yet to leave — see `shotWaits` */
+  waits?: boolean;
   /** The rooms along it, by slot, and metres along it to where each begins: it fades with each — see `roomsOn` */
   rooms?: null | { slot: number; from: number }[];
 };

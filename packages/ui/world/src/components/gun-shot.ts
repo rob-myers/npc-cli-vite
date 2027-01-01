@@ -398,11 +398,25 @@ export function launch(npc: Npc, arm: ArmEntry, to: BeamTarget): void {
     last.spread = arm.spreadHit;
     (arm.earlier ??= []).push(last);
   }
+  const { speed, trail } = gunLooks[kind];
+  arm.flight = { to, from: leavesFrom(npc, arm), end: null, dist, speed, landings: [], far: 0, trail, met: arm.met };
+}
+
+/** Their shot has waited unseen, so it leaves only now, else its front is far past its end. A continuous beam is held */
+export function leaveNow(npc: Npc, arm: ArmEntry): void {
+  const f = arm.flight;
+  if (f?.waits !== true) return;
+  f.waits = false;
+  if (gunConfig[arm.look.kind].fire === "continuous") return;
+  [f.from, f.dist] = [leavesFrom(npc, arm), 0];
+}
+
+/** Their muzzle as it is now, where a shot leaves */
+function leavesFrom(npc: Npc, arm: ArmEntry): THREE.Vector3 {
   const hand = arm.hand?.bone;
   hand?.updateWorldMatrix(true, false);
-  const from = hand?.localToWorld(new THREE.Vector3().fromArray(muzzleOf(kind))) ?? npc.position.clone();
-  const { speed, trail } = gunLooks[kind];
-  arm.flight = { to, from, end: null, dist, speed, landings: [], far: 0, trail, met: arm.met };
+  const muzzle = new THREE.Vector3().fromArray(muzzleOf(arm.look?.kind ?? "phaser"));
+  return hand?.localToWorld(muzzle) ?? npc.position.clone();
 }
 
 /** Their shots' fronts `delta` game seconds on, landing what they have passed. Earlier ones go once spent */
@@ -479,6 +493,7 @@ export function strikeFiredOver(w: UseStateRef<WorldState>, npc: Npc, arm: ArmEn
   if (f == null || f.to !== to || arm.struck === to || target === null || sameTarget(target, to)) return false;
   if (gunConfig[arm.look.kind].fire === "continuous") return false;
   if (shot?.to === to && isCasting(shot) && f.dist < wieldConfig.alongMax) return true; // no longer, if a cast is lost
+  leaveNow(npc, arm);
   strike(w, npc, arm);
   f.spread = arm.spreadHit;
   (arm.earlier ??= []).push(f);
