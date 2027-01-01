@@ -28,7 +28,7 @@ The model is `packages/media/src/blockbench/current/current.bbmodel`. Export it 
 - The dev server, and the pre-commit hook, write `current.glb` from it (`gen-current-glb`), which production loads. It is deduped, pruned and resampled: a keyframe its neighbours' line matches to within about 2° goes (`resampleTolerance`, 5e-4). Rotation keys are then stored as normalised shorts (`quantizeRotations`), within about 0.004°, which three's loader reads back as floats. That keeps it smaller than a 24 export's, about 83KB brotlied.
 - **Lazy clips** go in `current-lazy.glb` instead (`isLazyClip`, in `@npc-cli/media/clips`): the SCPs' own (`scp_*`) and the attacks' (`attack_*`), with the bones alone, about 89KB brotlied.
   - It loads once a skin with `clips` meta is worn (`w.npc.loadLazyClips`). Until then they play the shared clips.
-  - A DEV World holds them back from the gltf alike. The debug menu's **animations**, **suppress lazy** keeps them unloaded, as a slow network would.
+  - A DEV World holds them back from the gltf alike. `w.npc.suppressLazyClips(true)` keeps them unloaded, as a slow network would, until the page reloads.
 - A clip they must show at once stays in `current.glb` (`lazyEagerClips`), e.g. `scp_173_breathe`: a statue must never be seen breathing.
 - **The victim rig.** `current.bbmodel` holds a second rig, `victim` (bones `victim_*`), resting in front of the main one, facing it. An attack clip keys both, the attacker on the main rig.
   - `gen-current-glb` splits each attack clip (`attack_*`, or a skin's own `scp_*`, e.g. `scp_610_infect`: `isAttackClip`): the victim's keys become a clip of their own, `{name}_victim` (`victimClipOf`), on the main rig's bones. A clip that keys only the victim, e.g. a stumble, leaves that alone.

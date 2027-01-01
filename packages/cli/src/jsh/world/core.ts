@@ -2637,7 +2637,7 @@ export function wield({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string }
 }
 
 /**
- * Their gun's rounds and spares. `infinite` makes firing spend nothing, as the bar's **ammo** debug, and `finite` ends it
+ * Their gun's rounds and spares. `infinite` makes firing spend nothing, as the debug gun toast's ∞, and `finite` ends it
  * ```sh
  * ammo rob
  * ammo infinite

@@ -504,9 +504,9 @@ export default function WorldHud() {
     w.debug.setShot(shot);
     w.view.focus();
   };
-  /** Debug hud-toast: how every shot ends (Shift cycles back), beside **auto**, which leaves it to `w.guns.decide`. Its "x" hides it */
-  const shotDebug = w.debug?.hudDebugShown.includes("phaser") === true && (
-    <motion.div key="shot" {...toastMotion}>
+  /** Debug hud-toast: how every shot ends (Shift cycles back), **auto**, which leaves it to `w.guns.decide`, and infinite ammo */
+  const gunToast = w.debug?.gunToastShown === true && (
+    <motion.div key="gun" {...toastMotion}>
       <div className={cn(keptInnerClass, "pl-0.5")}>
         <div className="flex">
           <Tip content="shot debug: how every shot ends. Shift goes back" side="bottom">
@@ -527,19 +527,36 @@ export default function WorldHud() {
           <Tip content="shot debug auto: jsh trauma decides each shot" side="bottom">
             <button
               type="button"
-              className={cn(debugBadgeClass, "rounded-l-none border-l-0", !w.debug.shotAuto && "text-neutral-500")}
+              className={cn(debugBadgeClass, "rounded-none border-l-0", !w.debug.shotAuto && "text-neutral-500")}
               onClick={(e) => setShot(e, { shotAuto: !w.debug.shotAuto })}
             >
               auto
             </button>
           </Tip>
+          <Tip content={`infinite ammo: ${w.debug.infiniteAmmo ? "on" : "off"}`} side="bottom">
+            <button
+              type="button"
+              aria-label="infinite ammo"
+              aria-pressed={w.debug.infiniteAmmo}
+              className={cn(debugBadgeClass, "rounded-l-none border-l-0", !w.debug.infiniteAmmo && "text-neutral-500")}
+              onClick={(e) => {
+                e.stopPropagation();
+                const on = !w.debug.infiniteAmmo;
+                w.e.act(null, { type: "infiniteAmmo", on }); // so lockstep records it
+                w.hud.say(on ? "infinite ammo" : "finite ammo");
+                w.view.focus();
+              }}
+            >
+              ∞
+            </button>
+          </Tip>
         </div>
-        <Tip content="hide shot debug" side="bottom">
+        <Tip content="hide gun toast" side="bottom">
           <button
             type="button"
             className={toastButtonClass}
             onClick={() => {
-              w.debug.toggleHudDebug("phaser", false);
+              w.debug.toggleGunToast(false);
               w.view.focus();
             }}
           >
@@ -783,7 +800,7 @@ export default function WorldHud() {
           <div className="flex items-center gap-0.5">
             <AnimatePresence initial={false} mode="popLayout">
               {kept.map(keptToast)}
-              {shotDebug}
+              {gunToast}
             </AnimatePresence>
             <Tip content={muted ? "unmute sound" : "mute sound"} side="bottom">
               <motion.button
@@ -844,7 +861,7 @@ export default function WorldHud() {
                 plain: true,
                 drop: gunDef?.key,
                 onLong: hasGun && !stowed ? () => w.player.act({ type: "stow" }) : undefined,
-                // dropped without drawing it first, and with the phaser debug its look
+                // dropped without drawing it first, and with the gun toast its look
                 menu:
                   gunKind !== undefined
                     ? [
@@ -856,7 +873,7 @@ export default function WorldHud() {
                           run: () => w.player.act({ type: "reload" }) === false && state.say("cannot reload"),
                         },
                         { label: "drop", run: () => state.drop(gunDef?.key as string) },
-                        ...(w.debug?.hudDebugShown.includes("phaser") === true ? state.lookMenu() : []),
+                        ...(w.debug?.gunToastShown === true ? state.lookMenu() : []),
                       ]
                     : undefined,
               },
@@ -1967,7 +1984,7 @@ export type State = {
   fitColumns(): void;
   /** How far up and down it may be dragged, as `y` offsets */
   getDragBounds(): { top: number; bottom: number };
-  /** Along the bottom, or a column on either side: the debug "hud" select */
+  /** Along the bottom, or a column on either side: the debug "hud layout" select */
   getLayout(): HudLayout;
   /** Where it was last dragged to, in its layout */
   getSavedY(): number;

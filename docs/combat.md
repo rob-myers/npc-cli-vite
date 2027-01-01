@@ -441,8 +441,8 @@ w.guns.decide = null; // stop deciding
 
 **The debug badge** (`w.debug.forceShot`), whilst shown, decides every shot, overriding `decide`, e.g. jsh `trauma`. Its **auto** button beside it (`w.debug.shotAuto`, persisted per World) hands shots back to `decide`, greying the badge, and a press on the badge takes over again. Hidden, the badge decides only what `decide` leaves.
 
-- It is a hud-toast, "shot debug" in its tooltips, shown whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World). Its "x" unticks it (`w.debug.toggleHudDebug`).
-- A click cycles it through `hit`, `wounded`, `pacified`, `decked`, `koed`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
+- It is in the gun toast, a hud-toast shown whilst **gun toast** is on under **debug** in the World menu (`w.debug.gunToastShown`, persisted per World). Its "x" turns that off (`w.debug.toggleGunToast`). Its ∞ is infinite ammo (`docs/inventory.md`, Ammo).
+- A click cycles it through `hit`, `wounded`, `pacified`, `decked`, `koed`, `ghost`, `static`, `armour` and `kill`. Hiding the toast resets it to `hit`.
 
 ## Trauma
 
@@ -643,7 +643,7 @@ A gun's look is its kind, and its beam's style and colour (`GunLook`, `service/g
   - `give phaser to:rob beam:lightning color:#4cf`
   - `give phaser to:rob --plain` drops the override.
   - `inventory rob` prints it, with their laser and frequencies.
-- With the bar's phaser debug shown, the phaser slot's right-click menu does the same for the player: each of gun, beam and color cycles on a press, the menu kept open (`lookMenu` in `WorldHud`).
+- With the gun toast shown, the phaser slot's right-click menu does the same for the player: each of gun, beam and color cycles on a press, the menu kept open (`lookMenu` in `WorldHud`).
 - Changing a look recasts.
 - Each gun and each beam segment carries its own colour (`gunTint`, `beamColor`). Over a pale deck it is drawn as its hue, fully saturated at `gunLook.paleLightness` (`beamRgb`).
 - A beam is drawn as one or more segments (`beamSegments`), an instance of the beam mesh apiece. Each carries its style, a seed, and whether its end's ball is lit (`beamLook`).

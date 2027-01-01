@@ -29,7 +29,7 @@ nor guns are mirrored.
 | keys | how many doors they hold keys to | nothing; right-click splits a key off |
 | items | what else they carry, at most `inventoryConfig.maxCarried` | selects it, or lets it go |
 
-The World menu's **hud** select has two sections: **debug** (`phaser`) and **layout** (`bar`, `left` or `right`, exactly one). The shot's badge is a hud-toast (`docs/combat.md`). Debug uis mounted from outside the World, e.g. jsh `sidestep`'s, are SkipNet panes (`docs/skip-net.md`).
+The World menu's **hud layout** select, under **debug**, is one of `bar`, `left` or `right`. Debug uis mounted from outside the World, e.g. jsh `sidestep`'s, are SkipNet panes (`docs/skip-net.md`).
 
 After the slots come buttons for the player themself. A client gets only these. One that is on is white, else grey.
 
@@ -37,7 +37,7 @@ After the slots come buttons for the player themself. A client gets only these. 
 - **follow**: a press turns it on or off, as a tap of `f` does. A hud-toast over the bar says "free", or "followed" with an "x" turning it off, or "follow.aim" (light blue and italic, pulsing unless paused) whilst gaze mode steers them to the pointer, which a long press of `f` turns on (and once on, lets go of any lock-on), and a tap or an arrow key ends. In follow.aim, the "x" ends gaze mode alone, leaving "followed".
 - **focal** and **gaze** have no button. Whilst gaze mode is on, or a look caps their frontier (its focal distance) whilst following, a hud-toast stays over the bar, joined to "followed" beside it: "focal", then the cap's reach, e.g. "focal 2m", or "focal.max", in blue, for a far look (a long press of `q`, lowered). Lowered, it has no "x". It greys whilst gaze mode yields, as does "focal.max", without its number, whilst suppressed: in follow.aim, or followed and not strafing. "aim.max" greys then too, keeping its number. Raised, the same hud-toast says "aim", or "aim.max" whilst a far look is on, its number easing from the focal distance to the red dot's range. Out through a hull window either greys, keeping its last number: there is no range. See Following the player in `docs/camera.md`.
 - **seated**, **lying** or **standing** has no button. Whilst the player is on a doable, a hud-toast names it, its "x" getting them up toward where they face (`w.e.getUp`). It refuses as a move would, e.g. "room full".
-- **shot** has no button. Whilst the phaser's debug is shown, a hud-toast holds the shot debug badge, "shot" in its tooltips: how every shot ends, and **auto**. Its "x" hides it, as unticking **phaser** does (`docs/combat.md`).
+- **gun toast** has no button. Whilst **gun toast** is on under **debug** in the World menu, a hud-toast holds the shot debug badge, i.e. how every shot ends, then **auto** (`docs/combat.md`), then ∞ for infinite ammo. Its "x" hides it.
 - **pick N**: a bounded `pick`, e.g. `pick 3`, keeps a hud-toast saying how many picks remain. Its "x" ends the pick, as if done. It goes when the process ends, killed too.
 - jsh's hud-toasts are green like a tty's text, unboxed, on a second line below the rest (`addToast`, `HudToast`, `JshToast`).
 - **lockstep**: jsh's (`showToast`, `lockstep.ts`). It stays from its command's first run, its name green whilst on, else grey, with a replay button, or stop whilst playing or recording, and a close button, switching it off first. The player's input during a replay flashes stop (`flashToast`). The buttons print to that run's tty (`api.writeInfo`), though its process has ended. `sidestep` and `separate` are options in the bar's options menu instead, each running its command again (`powerOption`). A toast's buttons never run the command itself if it needs a live process, e.g. to be killed. Icons are named (`toastIcons`), as jsh imports no React.
@@ -193,7 +193,7 @@ A gun holds `gunConfig[kind].capacity` rounds, the lightning gun seconds of beam
 - **A shot spends one** as it leaves (`w.guns.spend`, from `NpcFocus.fire`). Empty or reloading, none leaves: the player is told why, an smg's autofire stops, and an empty gun clicks (`gun-empty`).
 - **Reloading** fills it from the spares over `reloadSecs` of game time (`w.guns.reload`, `reloading`). `r` reloads it, raised or not, and whilst held keeps saying its rounds (`reloadKey`, `sayRounds`). `e` only draws and lowers it. The gun slot's menu offers "reload" too. It emits `gun-reload` as it starts, and again `done`. A "reloading" hud-toast shows meanwhile.
 - **Ammo lying about** is an item, `meta.item: "ammo"`, with `meta.ammo` its kind and `meta.count`. Taking it adds to their spares. It is drawn by its kind, `ammo-{kind}.svg`, written by `gen-gun-icon --decor`.
-- **Infinite ammo**: **ammo** under **debug** in the World menu's **hud** select, saved per World (`w.guns.setInfiniteAmmo`). Firing then spends nothing, and a reload takes none.
+- **Infinite ammo**: the gun toast's ∞, or jsh `ammo infinite`, for every npc and saved per World (`w.debug.setInfiniteAmmo`). Firing then spends nothing, and a reload takes none. Hiding the toast leaves it as it is.
 
 ```sh
 give ammo to:rob            # 10 for the gun in hand, or count:16

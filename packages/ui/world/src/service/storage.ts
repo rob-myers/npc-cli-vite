@@ -89,12 +89,12 @@ export type WorldSettings = {
   fallsShown: boolean;
   /** Whether the floor's debug grid is drawn — see `Debug`'s `gridShown` */
   gridShown: boolean;
-  /** DEV: lazy clips never load, as before `current-lazy.glb` does — see `NPCs`' `suppressLazyClips` */
-  suppressLazyClips: boolean;
   /** Whether the frame-rate panel shows — see `WorldView`'s `statsShown` */
   statsShown: boolean;
-  /** Which debug controls the player's bar shows: `phaser`, or a mounted item's key — see `Debug`'s `hudDebugShown` */
-  hudDebugShown: string[];
+  /** Whether the debug gun toast shows over the player's bar — see `Debug`'s `gunToastShown` */
+  gunToastShown: boolean;
+  /** Whether firing spends nothing, for every npc — see `Debug`'s `infiniteAmmo` */
+  infiniteAmmo: boolean;
   /** The player's bar along the bottom, or a column on the World's left or right — see `Debug`'s `hudLayout` */
   hudLayout: HudLayout;
   /** How every phaser shot at someone ends, from the hud's debug badge — see `Debug`'s `forceShot` */
@@ -166,9 +166,9 @@ const defaultWorldSettings: WorldSettings = {
   navpathsShown: false,
   fallsShown: false,
   gridShown: false,
-  suppressLazyClips: false,
   statsShown: import.meta.env.DEV,
-  hudDebugShown: [],
+  gunToastShown: false,
+  infiniteAmmo: false,
   hudLayout: isTouchDevice() ? "right" : "bar",
   forceShot: "hit",
   shotAuto: false,

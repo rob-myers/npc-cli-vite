@@ -115,7 +115,7 @@ export default function NPCs() {
       restored: false,
       lazyClipsFor: null,
       lazyClipsLoading: null,
-      lazyClipsSuppressed: import.meta.env.DEV && getWorldStore(w.key).read().suppressLazyClips,
+      lazyClipsSuppressed: false,
       skin: {
         manifest: { byKey: {} } as AssetsSkinManifestType,
         entries: [] as SkinSheetEntry[],
@@ -729,7 +729,6 @@ export default function NPCs() {
       },
       suppressLazyClips(suppressed) {
         state.lazyClipsSuppressed = suppressed;
-        getWorldStore(w.key).patch({ suppressLazyClips: suppressed });
         if (suppressed === false) return void state.loadLazyClips();
         state.lazyClipsFor = null;
         state.lazyClipsLoading = null;
@@ -1350,7 +1349,7 @@ export type State = {
   loadLazyClips(): Promise<void>;
   /** Each npc's skin clips again, re-posing those whose clip changed */
   resyncSkinClips(): void;
-  /** DEV: lazy clips stay unloaded whilst suppressed, as on a slow network, persisted per World */
+  /** DEV: lazy clips stay unloaded whilst suppressed, as on a slow network */
   suppressLazyClips(suppressed: boolean): void;
   resetMaterials(npc: Npc): void;
   determineSpawnedAngle(opts: {

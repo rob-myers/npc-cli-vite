@@ -18,7 +18,7 @@ export function roundsOf(w: UseStateRef<WorldState>, npcKey: string): null | Gun
 export function spendRound(w: UseStateRef<WorldState>, npcKey: string, amount = 1) {
   const had = roundsOf(w, npcKey);
   if (had === null || had.rounds <= 0) return false;
-  if (isInfiniteAmmo(w)) return true;
+  if (w.debug?.infiniteAmmo === true) return true;
   const def = w.e.gunOf(npcKey) as Geomorph.DecorDef;
   def.meta = { ...def.meta, rounds: roundedOf(Math.max(0, had.rounds - amount)) };
   w.e.persistCarried(); // saved, with no rerender nor `carried` event
@@ -28,14 +28,14 @@ export function spendRound(w: UseStateRef<WorldState>, npcKey: string, amount = 
 /** Whether a reload would add any rounds */
 export function canReload(w: UseStateRef<WorldState>, npcKey: string) {
   const had = roundsOf(w, npcKey);
-  return had !== null && had.rounds < had.capacity && (had.spare > 0 || isInfiniteAmmo(w));
+  return had !== null && had.rounds < had.capacity && (had.spare > 0 || w.debug?.infiniteAmmo === true);
 }
 
 /** Fills their gun from their spares, as far as they go: `false` if it took none */
 export function loadFromSpare(w: UseStateRef<WorldState>, npcKey: string) {
   const had = roundsOf(w, npcKey);
   if (had === null) return false;
-  const infinite = isInfiniteAmmo(w);
+  const infinite = w.debug?.infiniteAmmo === true;
   const took = Math.min(had.capacity - had.rounds, infinite ? Number.POSITIVE_INFINITY : had.spare);
   if (!(took > 0)) return false;
   if (infinite === false) setSpare(w, npcKey, had.ammo, had.spare - took);
@@ -72,9 +72,6 @@ export function dropAmmo(w: UseStateRef<WorldState>, npcKey: string, ammo: AmmoK
 /** An ammo kind by its name, or a gun's that takes it, e.g. `smg` for `9mm`: else `null` */
 export const ammoOf = (name: unknown): null | AmmoKind =>
   ammoKinds.includes(name as AmmoKind) ? (name as AmmoKind) : (ammoAliases[name as GunKind] ?? null);
-
-/** Whether firing spends nothing: the bar's **ammo** debug */
-export const isInfiniteAmmo = (w: UseStateRef<WorldState>) => w.debug?.hudDebugShown.includes("ammo") === true;
 
 function setRounds(w: UseStateRef<WorldState>, npcKey: string, rounds: number) {
   const def = w.e.gunOf(npcKey);

@@ -102,7 +102,7 @@ Whatever an npc does, or has done to the World, goes through `w.e.act(npcKey, ac
 
 `lockstep play` sets the stage, restarts everyone as recorded, asks each move and action after the same step, and compares every step with the recording. It plays to the end, saying where it first differed. It switches lockstep on at the recording's hz, e.g. after a page load.
 
-**The stage.** A recording on another map changes map first, as jsh `level` does. The stage is then applied (`w.e.applyMapState`), npcs not in the recording going with it. **What it replaces is lost**, so first save it by hand: `level save foo`, then `level load foo` after (`docs/jsh-commands.md`, Saving a level). It holds each gun's rounds and the spares carried, so check the gun is loaded before recording a shot. An older recording, without a stage, needs the same npcs present. Infinite ammo, the player's strafe and the shot debug badge are set as when recording began too, and stay so after. On **auto**, jsh `trauma`'s rules decide shots, and those are not recorded.
+**The stage.** A recording on another map changes map first, as jsh `level` does. The stage is then applied (`w.e.applyMapState`), npcs not in the recording going with it. **What it replaces is lost**, so first save it by hand: `level save foo`, then `level load foo` after (`docs/jsh-commands.md`, Saving a level). It holds each gun's rounds and the spares carried, so check the gun is loaded before recording a shot. An older recording, without a stage, needs the same npcs present. Infinite ammo, the player's strafe and the gun toast are set as when recording began too, and stay so after. On **auto**, jsh `trauma`'s rules decide shots, and those are not recorded.
 
 Recording and replaying start the same way (`restart`):
 

@@ -230,7 +230,7 @@ function outcomeFor(
   const known = met?.get(on.key)?.outcome;
   if (known !== undefined) return known;
   /** Shown and not on auto, the debug badge overrides `decide` */
-  const forced = w.debug?.hudDebugShown.includes("phaser") === true && w.debug.shotAuto !== true;
+  const forced = w.debug?.gunToastShown === true && w.debug.shotAuto !== true;
   let decided = forced ? w.debug.forceShot : undefined;
   try {
     decided ??= w.guns.decide?.({ by: npc.key, npcKey: on.key, ray, part, kind: arm?.look?.kind ?? "phaser" });

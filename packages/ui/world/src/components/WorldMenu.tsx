@@ -307,7 +307,6 @@ export function WorldMenu() {
   }, []);
 
   const isDebugActive = (item: string) => {
-    if (item.startsWith(hudDebugPrefix)) return w.debug?.hudDebugShown.includes(item.slice(hudDebugPrefix.length));
     switch (item) {
       case "view pick":
         return w.view.objectPick?.value === 1;
@@ -343,12 +342,12 @@ export function WorldMenu() {
         return w.debug?.doablePolys?.shown ?? false;
       case "solid grid":
         return w.debug?.solidGrid?.shown ?? false;
-      case "suppress lazy":
-        return w.npc?.lazyClipsSuppressed ?? false;
       case "context menu":
         return w.debug?.contextMenu ?? false;
       case "fps":
         return w.view.statsShown ?? false;
+      case "gun toast":
+        return w.debug?.gunToastShown ?? false;
       case "hud bar":
         return w.hud?.getLayout() === "bar";
       case "hud left":
@@ -361,17 +360,6 @@ export function WorldMenu() {
   };
 
   const onDebugToggle = (item: string) => {
-    if (item === `${hudDebugPrefix}ammo`) {
-      // through `act`, so lockstep records it
-      w.e.act(null, { type: "infiniteAmmo", on: w.debug.hudDebugShown.includes("ammo") === false });
-      state.update();
-      return;
-    }
-    if (item.startsWith(hudDebugPrefix)) {
-      w.debug.toggleHudDebug(item.slice(hudDebugPrefix.length));
-      state.update();
-      return;
-    }
     switch (item) {
       case "view pick":
         w.view.toggleViewPick();
@@ -490,8 +478,8 @@ export function WorldMenu() {
       case "fps":
         w.view.setStatsShown();
         break;
-      case "suppress lazy":
-        w.npc?.suppressLazyClips(!w.npc.lazyClipsSuppressed);
+      case "gun toast":
+        w.debug?.toggleGunToast();
         state.update();
         break;
       case "low npcs":
@@ -515,6 +503,23 @@ export function WorldMenu() {
         break;
       }
     }
+  };
+
+  const debugGroupSelect = (key: DebugGroup) => {
+    const items = debugGroups[key];
+    const active = items.map(({ value }) => value).filter(isDebugActive);
+    return (
+      <MenuMultiSelect
+        key={key}
+        label={key}
+        className={debugButtonClassName(w.touchDevice, active.length > 0)}
+        items={items}
+        value={active}
+        onValueChange={(next) =>
+          items.forEach(({ value }) => next.includes(value) !== active.includes(value) && onDebugToggle(value))
+        }
+      />
+    );
   };
 
   const pendingKeys = Object.keys(w.pending);
@@ -746,33 +751,37 @@ export function WorldMenu() {
 
             <div className={sectionHeaderClass(touch)}>debug</div>
 
-            <div
-              className={cn("px-2 pb-1 flex items-center", touch && "px-3 pb-2")}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                className={cn(debugButtonClassName(touch, w.view.extraFxEnabled), "shrink-0 whitespace-nowrap")}
-                onClick={() => onDebugToggle("extra fx")}
-              >
-                extra fx
-              </button>
-              <MenuSelect
-                side="bottom"
-                className={cn("py-0.5", touch && "py-2")}
-                value={w.view.extraFxKey}
-                items={extraFxKeys.map((key) => ({ key, value: key }))}
-                onValueChange={(next) => {
-                  if (next === null || (next === w.view.extraFxKey && w.view.extraFxEnabled)) return;
-                  void w.view.runBusy(compilingShadersText, () => w.view.setExtraFx(true, next));
-                }}
-                open={state.extraFxSelectOpen}
-                onOpenChange={state.onExtraFxSelectOpenChange}
-              />
+            <div className={cn("px-2 pb-0.5 grid", touch && "px-3 pb-1.5")} onClick={(e) => e.stopPropagation()}>
+              {debugGroupSelect("overlay")}
             </div>
 
             <div className={cn("px-2 pb-1 grid grid-cols-2 gap-0.5", touch && "px-3 pb-2 gap-1.5")}>
               {debugItems.map((item) => {
+                if (item === "extra fx") {
+                  return (
+                    <div key={item} className="flex min-w-0 items-center" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className={cn(debugButtonClassName(touch, w.view.extraFxEnabled), "shrink-0 whitespace-nowrap")}
+                        onClick={() => onDebugToggle("extra fx")}
+                      >
+                        extra fx
+                      </button>
+                      <MenuSelect
+                        side="bottom"
+                        className={cn("px-1 py-0.5", touch && "px-1 py-2")}
+                        value={w.view.extraFxKey}
+                        items={extraFxKeys.map((key) => ({ key, value: key }))}
+                        onValueChange={(next) => {
+                          if (next === null || (next === w.view.extraFxKey && w.view.extraFxEnabled)) return;
+                          void w.view.runBusy(compilingShadersText, () => w.view.setExtraFx(true, next));
+                        }}
+                        open={state.extraFxSelectOpen}
+                        onOpenChange={state.onExtraFxSelectOpenChange}
+                      />
+                    </div>
+                  );
+                }
                 if (item === "net") {
                   // site-wide: how a same-page join connects. WebRTC is greyed where it cannot connect
                   const transport = getSiteStore().read().netTransport;
@@ -809,26 +818,8 @@ export function WorldMenu() {
                     />
                   );
                 }
-                const group =
-                  item === "hud"
-                    ? [...hudDebugItems, ...debugGroups.hud]
-                    : item in debugGroups
-                      ? debugGroups[item as DebugGroup]
-                      : null;
-                const active = group?.map(({ value }) => value).filter(isDebugActive);
-                return group !== null && active !== undefined ? (
-                  <MenuMultiSelect
-                    key={item}
-                    label={item}
-                    className={debugButtonClassName(touch, active.length > 0)}
-                    items={group}
-                    value={active}
-                    onValueChange={(next) =>
-                      group.forEach(
-                        ({ value }) => next.includes(value) !== active.includes(value) && onDebugToggle(value),
-                      )
-                    }
-                  />
+                return item in debugGroups ? (
+                  debugGroupSelect(item as DebugGroup)
                 ) : (
                   <button
                     key={item}
@@ -1801,15 +1792,15 @@ const spinnerMinMs = 300;
 
 const cameraModes: CameraModeType[] = ["free", "embodied", "loose"];
 const debugItems = [
-  "animations",
   "context menu",
   "door ui",
+  "extra fx",
   "fps",
-  "hud",
+  "gun toast",
+  "hud layout",
   "modals",
   "net",
   "npcs",
-  "overlay",
   "post fx",
   "rgb shift",
   "view pick",
@@ -1820,7 +1811,6 @@ const truncateLabel = (label: string, max = 5) => (label.length > max ? `${label
 
 /** Debug options merged into one multiselect, by its label */
 const debugGroups = {
-  animations: [{ key: "suppress lazy", value: "suppress lazy", disabled: import.meta.env.DEV === false }],
   npcs: [
     { key: "lit", value: "lit npcs" },
     { key: "outline", value: "npc outline" },
@@ -1839,10 +1829,10 @@ const debugGroups = {
     key: value,
     value,
   })),
-  hud: [
-    { key: "bar", value: "hud bar", section: "layout" },
-    { key: "left", value: "hud left", section: "layout" },
-    { key: "right", value: "hud right", section: "layout" },
+  "hud layout": [
+    { key: "bar", value: "hud bar" },
+    { key: "left", value: "hud left" },
+    { key: "right", value: "hud right" },
   ],
   "door ui": [
     { key: "pick", value: "pick doors" },
@@ -1851,15 +1841,6 @@ const debugGroups = {
 };
 
 type DebugGroup = keyof typeof debugGroups;
-
-/** A "hud" option showing one of the bar's debug controls, by its key */
-const hudDebugPrefix = "hud debug ";
-
-/** The "hud" options showing the bar's debug controls: the phaser's shot badge */
-const hudDebugItems = [
-  { key: "phaser", value: `${hudDebugPrefix}phaser`, section: "debug" },
-  { key: "ammo", value: `${hudDebugPrefix}ammo`, section: "debug" },
-];
 
 /** The state picker's reset, apart from the saves it may load */
 const resetItemClass = tw("bg-neutral-700/60 hover:bg-neutral-600/70");
@@ -1877,7 +1858,7 @@ const modalItems = ["graphs", "guns", "lockstep", "npc maps", "room hit", "skins
   value,
 }));
 
-/** A section's label in a multiselect's popup, e.g. the "hud" select's "layout" */
+/** A section's label in a select's popup, e.g. the map select's */
 const sectionLabelClass = tw(
   "mt-1 border-t border-neutral-700 px-2 pt-1 text-[0.6rem] uppercase tracking-wider text-neutral-500",
 );
@@ -1920,7 +1901,7 @@ export function MenuSelect<T extends string>({
   className?: string;
   /** Its popup's height, e.g. a taller one for a long list */
   popupClass?: string;
-  /** An item's `section` is labelled where it starts, as in `MenuMultiSelect` */
+  /** An item's `section` is labelled where it starts */
   items: { key: string; el?: React.JSX.Element; value: T; disabled?: boolean; section?: string; className?: string }[];
   /** A button after each item it is `shown` for, doing something besides choosing it. Red whilst `confirming` */
   itemAction?: {
@@ -2033,7 +2014,7 @@ export function MenuSelect<T extends string>({
   );
 }
 
-/** Like `MenuSelect`, but each item toggles, and the popup stays open. An item's `section` is labelled where it starts */
+/** Like `MenuSelect`, but each item toggles, and the popup stays open */
 function MenuMultiSelect<T extends string>({
   className,
   items,
@@ -2043,7 +2024,7 @@ function MenuMultiSelect<T extends string>({
   onValueChange,
 }: {
   className?: string;
-  items: { key: string; value: T; disabled?: boolean; section?: string }[];
+  items: { key: string; value: T; disabled?: boolean }[];
   label: string;
   side?: "left" | "right" | "bottom" | "top";
   value: T[];
@@ -2069,22 +2050,18 @@ function MenuMultiSelect<T extends string>({
         >
           <Select.Popup className={cn(selectPopupClass, "max-h-60")}>
             <Select.List>
-              {items.map((item, i) => (
-                <Fragment key={item.key}>
-                  {item.section !== undefined && item.section !== items[i - 1]?.section && (
-                    <div className={sectionLabelClass}>{item.section}</div>
+              {items.map((item) => (
+                <Select.Item
+                  key={item.key}
+                  value={item.value}
+                  disabled={item.disabled}
+                  className={cn(
+                    selectItemClassName(touch, value.includes(item.value)),
+                    "data-disabled:opacity-40 data-disabled:cursor-default",
                   )}
-                  <Select.Item
-                    value={item.value}
-                    disabled={item.disabled}
-                    className={cn(
-                      selectItemClassName(touch, value.includes(item.value)),
-                      "data-disabled:opacity-40 data-disabled:cursor-default",
-                    )}
-                  >
-                    <Select.ItemText>{item.key}</Select.ItemText>
-                  </Select.Item>
-                </Fragment>
+                >
+                  <Select.ItemText>{item.key}</Select.ItemText>
+                </Select.Item>
               ))}
             </Select.List>
           </Select.Popup>

@@ -208,7 +208,7 @@ export type LockstepRecording = {
   infiniteAmmo?: boolean;
   /** Whether the player's strafe was on, as recording began: not the stage's either. Absent in an older one */
   strafe?: boolean;
-  /** The shot debug badge as recording began: whether shown, its outcome, and **auto**. Absent in an older one */
+  /** The gun toast as recording began: whether shown, its outcome, and **auto**. Absent in an older one */
   shotDebug?: { shown: boolean; forceShot: JshCli.ShotOutcome; shotAuto: boolean };
   npcKeys: string[];
   /**

@@ -188,10 +188,10 @@ async function record(w: JshCli.WorldState, killed: Promise<void>, as: Recording
       mapKey: w.mapKey,
       hz: 1 / step,
       ...{ start, doors, stage, playerKey: w.player.exists() ? w.player.key : null },
-      infiniteAmmo: w.debug.hudDebugShown.includes("ammo"),
+      infiniteAmmo: w.debug.infiniteAmmo,
       strafe: w.player.strafe,
       shotDebug: {
-        shown: w.debug.hudDebugShown.includes("phaser"),
+        shown: w.debug.gunToastShown,
         ...{ forceShot: w.debug.forceShot, shotAuto: w.debug.shotAuto },
       },
       ...{ npcKeys: start.map((s) => s.npcKey), moves: [], acts: [], samples: [], stalls: null, steps: [] },
@@ -521,11 +521,10 @@ async function stageOf(w: JshCli.WorldState, rec: Recording, killed: Promise<voi
     void w.view.veilCanvas(true, 0); // kept up as the arrival lifts it, till the stage is set
   }
   // a World setting the stage lacks, so firing spends as it did
-  if (rec.infiniteAmmo !== undefined && rec.infiniteAmmo !== w.debug.hudDebugShown.includes("ammo"))
-    w.guns.setInfiniteAmmo(rec.infiniteAmmo);
+  if (rec.infiniteAmmo !== undefined) w.debug.setInfiniteAmmo(rec.infiniteAmmo);
   if (rec.shotDebug !== undefined) {
     const { shown, ...shot } = rec.shotDebug;
-    w.debug.toggleHudDebug("phaser", shown);
+    w.debug.toggleGunToast(shown);
     w.debug.setShot(shot); // after, as hiding it resets its outcome
   }
   if (rec.stage !== null) await w.e.applyMapState(structuredClone(rec.stage));

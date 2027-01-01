@@ -70,7 +70,8 @@ export function Debug() {
       pickGdkeyOpensDoors: getWorldStore(w.key).read().pickOpenDoors,
       pickDoors: getWorldStore(w.key).read().pickDoors,
       contextMenu: getWorldStore(w.key).read().contextMenu,
-      hudDebugShown: getWorldStore(w.key).read().hudDebugShown,
+      gunToastShown: getWorldStore(w.key).read().gunToastShown ?? false,
+      infiniteAmmo: getWorldStore(w.key).read().infiniteAmmo ?? false,
       hudLayout: getWorldStore(w.key).read().hudLayout,
       forceShot: shotOutcomes.find((outcome) => outcome === getWorldStore(w.key).read().forceShot) ?? "hit",
       shotAuto: getWorldStore(w.key).read().shotAuto ?? false,
@@ -271,6 +272,11 @@ export function Debug() {
         polylinesGeo.getAttribute("shape").needsUpdate = true;
         polylinesGeo.getAttribute("lineColor").needsUpdate = true;
       },
+      setInfiniteAmmo(on) {
+        state.set({ infiniteAmmo: on });
+        getWorldStore(w.key).patch({ infiniteAmmo: on });
+        w.hud?.update();
+      },
       setShot(shot) {
         state.set(shot);
         getWorldStore(w.key).patch(shot);
@@ -289,12 +295,9 @@ export function Debug() {
         getWorldStore(w.key).patch({ gridShown });
         w.r3f?.invalidate();
       },
-      toggleHudDebug(key, shown = !state.hudDebugShown.includes(key)) {
-        const rest = state.hudDebugShown.filter((k) => k !== key);
-        const hudDebugShown = shown ? [...rest, key] : rest;
-        state.set({ hudDebugShown });
-        if (key === "phaser" && !shown) state.set({ forceShot: "hit" });
-        getWorldStore(w.key).patch({ hudDebugShown, forceShot: state.forceShot });
+      toggleGunToast(shown = !state.gunToastShown) {
+        state.set({ gunToastShown: shown, forceShot: shown ? state.forceShot : "hit" });
+        getWorldStore(w.key).patch({ gunToastShown: shown, forceShot: state.forceShot });
         w.hud?.update();
       },
     }),
@@ -641,9 +644,11 @@ export type State = {
   pickDoors: boolean;
   /** Whether a right click or long press on an npc, decor or door opens its menu — see `PickMenu` */
   contextMenu: boolean;
-  /** Which debug controls the player's bar shows: `phaser` (the shot's badge), or a mounted item's key — see `WorldHud` */
-  hudDebugShown: string[];
-  /** The player's bar along the bottom, or a column on either side: the "hud" select — see `WorldHud` */
+  /** Whether the debug gun toast shows over the player's bar: how shots end, and infinite ammo — see `WorldHud` */
+  gunToastShown: boolean;
+  /** Whether firing spends nothing, for every npc */
+  infiniteAmmo: boolean;
+  /** The player's bar along the bottom, or a column on either side: the "hud layout" select — see `WorldHud` */
   hudLayout: import("../service/storage").HudLayout;
   /** How every phaser shot at someone ends: set by the hud's debug badge */
   forceShot: JshCli.ShotOutcome;
@@ -673,12 +678,14 @@ export type State = {
   drawBoundary(): void;
   /** Writes every shown polyline's discs and joining lines into the one mesh */
   drawPolylines(): void;
+  /** Sets whether firing spends nothing, saved per World */
+  setInfiniteAmmo(on: boolean): void;
   /** Sets the shot debug badge's choice, saved */
   setShot(shot: Partial<Pick<State, "forceShot" | "shotAuto">>): void;
   /** Starts or stops decorating, saved */
   toggleDecor(): void;
   /** Shows or hides the floor's grid, saved */
   toggleGrid(): void;
-  /** Shows or hides a debug control of the hud, saved. Hiding `phaser` resets shots to `hit` */
-  toggleHudDebug(key: string, shown?: boolean): void;
+  /** Shows or hides the gun toast, saved. Hiding it resets shots to `hit`, and leaves infinite ammo */
+  toggleGunToast(shown?: boolean): void;
 };

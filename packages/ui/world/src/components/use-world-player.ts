@@ -606,7 +606,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       sayRounds() {
         const had = w.guns?.roundsOf(state.key);
         if (had == null) return;
-        const infinite = w.debug?.hudDebugShown.includes("ammo") === true;
+        const infinite = w.debug?.infiniteAmmo === true;
         const progress = w.guns.reloadOf(state.key);
         const loading = Math.min(had.capacity - had.rounds, infinite ? Number.POSITIVE_INFINITY : had.spare);
         const rounds = had.rounds + (progress === null ? 0 : progress * loading);
