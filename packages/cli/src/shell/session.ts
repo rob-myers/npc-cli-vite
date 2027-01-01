@@ -41,6 +41,12 @@ export const sessionApi = {
   addTtyLineCtxts(sessionKey: string, lineText: string, ctxts: TtyLinkCtxt[]) {
     sessionApi.getSession(sessionKey).ttyLink[lineText] = ctxts;
   },
+  /** Gives a process the ptags of the module whose command it runs — see `docs/jsh-pause.md` */
+  applyModulePtags({ sessionKey, pid }: { sessionKey: string; pid: number }, moduleKey: string) {
+    const session = sessionApi.getSession(sessionKey);
+    const { ptags } = session.process[pid];
+    Object.assign(ptags, useSession.getState().static.modulePtags[moduleKey]?.(session.var, ptags));
+  },
   createFifo(key: string, size?: number) {
     const fifo = new FifoDevice(key, size);
     return (useSession.getState().device[fifo.key] = fifo);
@@ -131,10 +137,6 @@ export const sessionApi = {
   },
   getLastExitCode(meta: JSh.BaseMeta) {
     return sessionApi.getSession(meta.sessionKey).lastExit[meta.background ? "bg" : "fg"];
-  },
-  /** The default ptags of a module's commands, whatever the session — see `docs/jsh-pause.md` */
-  getModulePtags(moduleKey: string) {
-    return useSession.getState().static.modulePtags[moduleKey];
   },
   getNextPid(sessionKey: string) {
     return sessionApi.getSession(sessionKey).nextPid++;
@@ -550,7 +552,7 @@ export type State = {
   shared: Record<string, any>;
   /** The same for every session, set once on load */
   static: {
-    /** Default ptags per module, kept out of `/lib` — see `docs/jsh-pause.md` */
+    /** Ptags per module, kept out of `/lib` — see `docs/jsh-pause.md` */
     modulePtags: typeof import("../jsh/modules")["modulePtags"];
   };
 };
