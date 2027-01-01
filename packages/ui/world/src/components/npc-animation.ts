@@ -1815,8 +1815,8 @@ export class NpcAnimation {
     strafeTop.walk = blend(strafeSpeed, strafeClipKeys);
     strafeTop.run = blend(strafeSpeed, runStrafeClipKeys);
     this.strafe.walkNear = blend(npcConfig.dist.strafeWalkNear, runStrafeClipKeys);
-    // as fast as that way allows, running whilst `fast`
-    if (agent !== null && this.strafe.on === true)
+    // as fast as that way allows, running whilst `fast`. Stopping, they keep idle's, else they slide back
+    if (agent !== null && this.moving === true && this.strafe.on === true)
       agent.maxSpeed = this.shuffling
         ? this.shuffleSpeed()
         : (this.fast === true
