@@ -1,7 +1,7 @@
 import "./jsh-cli.d.ts";
 import "@npc-cli/ui__world/jsh-cli.d.ts";
 
-export * as util from "./util.js";
+export * as util from "./util.ts";
 
 export * as act from "./world/act.ts";
 export * as audio from "./world/audio.ts";

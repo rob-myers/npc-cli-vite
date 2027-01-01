@@ -11,7 +11,7 @@ How a jsh command of the World is written.
 - A later-sourced module may shadow an earlier one's command, never a builtin. Builtins win.
 - A subfolder's modules are helpers, not commands, e.g. `world/scp/`, which `act.ts` imports.
 
-**Only `packages/cli/src/jsh/world` knows of the World.** The shell (`packages/cli/src/shell`: builtins, `api`, sessions) and `packages/cli/src/jsh`'s own modules, e.g. `util.js`, must not import or mention it.
+**Only `packages/cli/src/jsh/world` knows of the World.** The shell (`packages/cli/src/shell`: builtins, `api`, sessions) and `packages/cli/src/jsh`'s own modules, e.g. `util.ts`, must not import or mention it.
 
 **Only `packages/cli/src/jsh/world` imports `@npc-cli/ui__world`**, values included. A constant only jsh uses lives there instead, e.g. `standConfig` in `act.ts`.
 
