@@ -196,6 +196,8 @@ A gun holds `gunConfig[kind].capacity` rounds, the lightning gun seconds of beam
 - **Infinite ammo**: **ammo** under **debug** in the World menu's **hud** select, saved per World (`w.guns.setInfiniteAmmo`). Firing then spends nothing, and a reload takes none.
 
 ```sh
+give ammo to:rob            # 10 for the gun in hand, or count:16
+give rob item:ammo          # likewise
 give ammo:9mm count:16 to:rob
 give ammo:shotgun to:rob   # a gun's name for its ammo: 10 shells
 reload rob

@@ -22,6 +22,7 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
     setTick((n) => n + 1);
     w.view.focus();
   };
+  const own = Object.entries(s.npcs ?? {}); // undefined from before hmr
   return (
     <div className={rootClass}>
       <div className={cn(boxClass, "bg-mac-text/[0.07]")}>
@@ -61,6 +62,46 @@ export function TraumaDebug({ w, s, whos, wheres, outcomes, apply }: Props) {
           </div>
         </div>
       </div>
+      {own.length > 0 && (
+        <div className={boxClass}>
+          <div className={sectionClass}>
+            <div className={headingClass} title={npcsTitle}>
+              <span className="w-2" />
+              npcs
+            </div>
+            <div className={npcsClass}>
+              {own.map(([npcKey, outcome]) => (
+                <Fragment key={npcKey}>
+                  <span className={labelClass}>{npcKey}</span>
+                  <Picker
+                    value={outcome}
+                    options={outcomes}
+                    title={npcsTitle}
+                    className={pickerClass}
+                    popupClassName={pickerPopupClass}
+                    onChange={(v) => {
+                      s.npcs[npcKey] = v;
+                      touch();
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className={removeClass}
+                    title="remove"
+                    aria-label={`remove ${npcKey}`}
+                    onClick={() => {
+                      delete s.npcs[npcKey];
+                      touch();
+                    }}
+                  >
+                    ×
+                  </button>
+                </Fragment>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       <div className={boxClass}>
         <div className={sectionClass}>
           <div className={headingClass}>
@@ -127,6 +168,8 @@ type Props = {
 /** What trauma's pane reads and sets, saved at `/shared/trauma` */
 export type TraumaSettings = {
   rules: Record<TraumaWho, Record<TraumaWhere, JshCli.ShotOutcome>>;
+  /** By npcKey, whose every shot ends so whatever the rules */
+  npcs: Record<string, JshCli.ShotOutcome>;
   getUp: boolean;
   /** Game seconds the decked lie before getting up */
   rise: number;
@@ -135,6 +178,7 @@ export type TraumaWho = "scp" | "soldier" | "civilian" | "robot";
 export type TraumaWhere = "head" | "helmet" | "body";
 
 const rulesTitle = "outcome by who and where";
+const npcsTitle = "whatever the rules";
 const whoTitles: Record<TraumaWho, string> = {
   scp: "scp-* skins",
   soldier: "soldier skins, or part robot",
@@ -153,4 +197,6 @@ const riseTitle = "seconds decked";
 const rulesClass = tw(
   "grid grid-cols-[auto_repeat(3,auto)] items-center gap-x-2 gap-y-1 pl-3 mb-1 @max-[17rem]:grid-cols-[repeat(3,auto)] @max-[17rem]:pl-0",
 );
+const npcsClass = tw("grid grid-cols-[1fr_auto_auto] items-center gap-x-2 gap-y-1 pl-3 mb-1");
+const removeClass = tw("justify-self-end cursor-pointer px-1 text-mac-muted hover:text-mac-text");
 const checkClass = tw("justify-self-end cursor-pointer accent-mac-select");
