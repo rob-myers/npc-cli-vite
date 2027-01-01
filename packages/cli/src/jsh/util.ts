@@ -1,4 +1,3 @@
-//// <reference types="../legacy/npc.d.ts" />
 import { speak } from "@npc-cli/util/legacy/dom";
 import { ansi } from "../shell/const";
 import { ttyError } from "../shell/shell";
@@ -11,11 +10,10 @@ import { isNativeFn, needsNew, stripAnsi } from "../shell/util";
  * call "({ home }) => home.foo"
  * call '({ args }) => `Hello, ${args[0]}`' Rob
  * ```
- * @param {JshCli.RunArg} ct
  */
-export async function* call(ct) {
+export async function* call(ct: JshCli.RunArg) {
   if (ct.args[0] in ct.lib) {
-    const func = /** @type {*} */ (ct.lib)[ct.args[0]][ct.args[1]];
+    const func = (ct.lib as any)[ct.args[0]][ct.args[1]];
     yield await func(ct);
   } else {
     const func = Function(`return ${ct.args[0]}`)();
@@ -31,9 +29,8 @@ export async function* call(ct) {
  * expr window.navigator.vendor
  * expr '((x) => [x, x, x])("a lady")'
  * ```
- * @param {JshCli.RunArg} ctxt
  */
-export const expr = ({ api, args }) => {
+export const expr = ({ api, args }: JshCli.RunArg) => {
   const input = args.join(" ");
   return api.evalJsArg(input);
 };
@@ -44,9 +41,8 @@ export const expr = ({ api, args }) => {
  * seq 10 | filter 'x => !(x % 2)'
  * expr window | keysAll | split | filter /^n/
  * ```
- * @param {JshCli.RunArg} ct
  */
-export async function* filter(ct) {
+export async function* filter(ct: JshCli.RunArg) {
   let { api, args, datum } = ct;
   const { operands, opts } = api.getOpts(args, { boolean: ["ansi"] });
 
@@ -67,11 +63,10 @@ export async function* filter(ct) {
  * { range 5; range 10; } | flatMap 'x => x'
  * expr '{ items: [1, 2, 3] }' | flatMap items
  * ```
- * @param {JshCli.RunArg} ct
  */
-export async function* flatMap(ct) {
+export async function* flatMap(ct: JshCli.RunArg) {
   let { api, args, datum } = ct;
-  let result;
+  let result: any;
   const func = api.generateSelector(api.parseJsArg(args[0]));
   while ((datum = await api.read(true)) !== api.eof) {
     if (api.isDataChunk(datum)) yield api.dataChunk(datum.items.flatMap((x) => func(x, ct)));
@@ -96,14 +91,14 @@ export function* globals() {
   document.body.appendChild(document.createElement("div")).innerHTML =
     '<iframe id="globals-temp-iframe" style="display:none"></iframe>';
 
-  const keys = /** @type {string[]} */ ([]);
+  const keys = [] as string[];
   for (const key in window) {
     if (!(key in window.frames[window.frames.length - 1]) && String(Number(key)) !== key) {
       keys.push(key);
     }
   }
 
-  document.body.removeChild(/** @type {HTMLElement} */ (document.getElementById("globals-temp-iframe")?.parentNode));
+  document.body.removeChild(document.getElementById("globals-temp-iframe")?.parentNode as HTMLElement);
 
   yield* keys;
 }
@@ -111,9 +106,8 @@ export function* globals() {
 /**
  * Usage
  * - `poll 1 | while x=$( head 1 ); do echo ${x} ${x}; done`
- * @param {JshCli.RunArg} ct
  */
-export async function* head({ api, args, datum }) {
+export async function* head({ api, args, datum }: JshCli.RunArg) {
   try {
     let remainder = Number(args[0] || Number.POSITIVE_INFINITY);
     // 🔔 cannot support chunks if want pattern:
@@ -137,10 +131,8 @@ export async function* head({ api, args, datum }) {
  * ```
  * - ℹ️ `map console.log` would log 2nd arg too
  * - ℹ️ logs chunks larger than 1000, so e.g. `seq 1000000 | log` works
- * @param {JshCli.RunArg} ctxt
- * @returns
  */
-export async function* log({ api, args, datum }) {
+export async function* log({ api, args, datum }: JshCli.RunArg) {
   args.forEach((arg) => console.log(arg));
   if (api.isTtyAt(0)) return;
   while ((datum = await api.read(true)) !== api.eof) {
@@ -162,19 +154,17 @@ export async function* log({ api, args, datum }) {
  * expr window | map navigator.connection | log
  * ```
  * - ℹ️ To use `await`, the provided function must begin with `async`.
- * @param {JshCli.RunArg} ct
  */
-export async function* map(ct) {
+export async function* map(ct: JshCli.RunArg) {
   let { api, args, datum } = ct;
   const { operands, opts } = api.getOpts(args, { boolean: ["forever"] });
 
-  /** @type {(x: any, ...xs: any[]) => any} */
-  let func;
+  let func: (x: any, ...xs: any[]) => any;
   let isNativeCode = false;
   let provideCount = true;
 
   if (operands[0] in ct.lib) {
-    func = /** @type {*} */ (ct.lib)[operands[0]][operands[1]];
+    func = (ct.lib as any)[operands[0]][operands[1]];
 
     // when more than 2 operands do not provide count to func,
     // so that `opts = api.jsArg(args)` works
@@ -241,9 +231,8 @@ export async function* map(ct) {
  * ```
  * - ℹ️ We do not support chunks.
  * - ℹ️ To use `await`, the one-arg-function must begin with `async`.
- * @param {JshCli.RunArg} ct
  */
-export async function* mapBasic(ct) {
+export async function* mapBasic(ct: JshCli.RunArg) {
   let { api, args, datum } = ct;
   const { operands, opts } = api.getOpts(args, { boolean: ["forever"] });
   // e.g. "Array.from", "x => [x, x]"
@@ -267,9 +256,8 @@ export async function* mapBasic(ct) {
  * mkdir foo
  * mkdir -p bar/baz
  * ```
- * @param {JshCli.RunArg} ct
  */
-export function mkdir(ct) {
+export function mkdir(ct: JshCli.RunArg) {
   const { operands, opts } = ct.api.getOpts(ct.args, { boolean: ["p"] });
   const [varPath] = operands;
   if (!varPath) throw Error("missing variable path argument");
@@ -288,15 +276,16 @@ export function mkdir(ct) {
  * narrate {a..z} as:'Google UK English Female'
  * narrate words:"$( echo {1..5} )"
  * ```
- * @param {JshCli.RunArg} ct
- * @param {{
- *   words?: string;
- *   voice?: string;
- *   list?: 'voices';
- *   onSay?(opts: { words: string; voice?: string; }): void | Promise<void>
- * }} [opts]
  */
-export async function narrate({ api, args }, opts = api.jsArg(args, { as: "voice" })) {
+export async function narrate(
+  { api, args }: JshCli.RunArg,
+  opts: {
+    words?: string;
+    voice?: string;
+    list?: "voices";
+    onSay?(opts: { words: string; voice?: string }): void | Promise<void>;
+  } = api.jsArg(args, { as: "voice" }),
+) {
   if (opts.list === "voices") {
     // List available voices
     return api.dataChunk(
@@ -338,28 +327,21 @@ export async function narrate({ api, args }, opts = api.jsArg(args, { as: "voice
   }
 }
 
-/**
- * @param {JshCli.RunArg} ct
- */
-export async function pause(ct) {
+export async function pause(ct: JshCli.RunArg) {
   ct.api.pause();
   await ct.api.awaitResume();
   // yield; // blocking empty write
 }
 
-/**
- * @param {JshCli.RunArg} ctxt
- */
-export async function* poll({ api, args }) {
+export async function* poll({ api, args }: JshCli.RunArg) {
   yield* api.poll(args);
 }
 
 /**
  * Reduce all items from stdin
- * @param {JshCli.RunArg} ct
  */
-export async function* reduce({ api, args, datum }) {
-  const inputs = []; // eslint-disable-next-line no-new-func
+export async function* reduce({ api, args, datum }: JshCli.RunArg) {
+  const inputs = [] as any[];
   const reducer = Function(`return ${args[0]}`)();
   while ((datum = await api.read(true)) !== api.eof)
     // Spread throws: Maximum call stack size exceeded
@@ -372,10 +354,16 @@ export async function* reduce({ api, args, datum }) {
 }
 
 /**
- * Like `head` but outputs nothing.
- * @param {JshCli.RunArg} ct
+ * Reverse a finite stream
  */
-export async function sink(ct) {
+export async function* rev(ct: JshCli.RunArg) {
+  for await (const items of sponge(ct)) yield ct.api.dataChunk(items.reverse());
+}
+
+/**
+ * Like `head` but outputs nothing.
+ */
+export async function sink(ct: JshCli.RunArg) {
   for await (const _ of head(ct));
 }
 
@@ -386,16 +374,14 @@ export async function sink(ct) {
  * # optional selector applied pointwise,
  * expr '[{ meta: "foo" }, {meta: "bar" }]' | split meta
  * ```
- * Also, split strings by optional separator (default `''`), e.g.
+ *
+ * Split strings by optional separator (default `''`), e.g.
  * ```sh
- * # split by comma
  * echo foo,bar,baz | split ,
- * # split by whitespace
  * echo foo   bar   baz | split '/\s+/'
  * ```
- * @param {JshCli.RunArg} ct
  */
-export async function* split({ api, args, datum }) {
+export async function* split({ api, args, datum }: JshCli.RunArg) {
   const splitStringArg = api.parseJsArg(args[0] || "");
   const selectorArg = api.generateSelector(api.parseFnOrStr(args[0] || ""), args.slice(1));
 
@@ -414,10 +400,9 @@ export async function* split({ api, args, datum }) {
 
 /**
  * Collect stdin into a single array
- * @param {JshCli.RunArg} ct
  */
-export async function* sponge({ api, datum }) {
-  const outputs = [];
+export async function* sponge({ api, datum }: JshCli.RunArg) {
+  const outputs = [] as any[];
   while ((datum = await api.read(true)) !== api.eof)
     if (api.isDataChunk(datum)) {
       // Spread throws: Maximum call stack size exceeded
@@ -428,7 +413,6 @@ export async function* sponge({ api, datum }) {
   yield outputs;
 }
 
-/** @param {JshCli.RunArg} ct */
-export function tty({ api }) {
+export function tty({ api }: JshCli.RunArg) {
   return api.isTtyAt(0);
 }

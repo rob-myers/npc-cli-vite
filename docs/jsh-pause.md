@@ -75,12 +75,13 @@ The shell knows nothing of what drives a group; `jsh/world` does.
 A process's ptags are copied from its parent when it is spawned, so membership passes to all its
 later descendants.
 
-- **Default:** `modulePtags` in `packages/cli/src/jsh/modules.js` gives each module key default ptags.
+- **Default:** `modulePtags` in `packages/cli/src/jsh/modules.js` gives each module key a function, from its
+  session's variables and its process's own ptags to the ptags it should have.
   `Tty` hands it to the session store as `static.modulePtags` (`sessionApi.setModulePtags`): out of
-  `/lib`, and the same for every session. Every module under `jsh/world/` gets `{ WORLD_PAUSABLE: true, WORLD: true }`, found with
-  `import.meta.glob`; dotted helpers such as `plan.main.ts` are excluded. The `run` builtin adds a
-  module's defaults to its process, but only where a tag is absent.
-- **`WORLD`** (`worldPtag`, `jsh/world/ptag.const.ts`) says a process is the World's, whatever its pausability: opting out never clears it. A reboot kills the jobs having one (`docs/autorun.md`).
+  `/lib`, and the same for every session. Every module under `jsh/world/` gets e.g. `{ WORLD_PAUSABLE: true, WORLD_KEY: "world-0" }`, found with
+  `import.meta.glob`; dotted helpers such as `plan.main.ts` are excluded. The `run` builtin
+  applies them to its process. An inherited `WORLD_PAUSABLE` wins, whereas `WORLD_KEY` is always the session's current one.
+- **`WORLD_KEY`** (`worldPtag`, `jsh/world/ptag.const.ts`) says which World a process is bound to, whatever its pausability: opting out never clears it. That World's reboot kills the jobs having one (`docs/autorun.md`).
 - **Opting out:** `api.setPausable("world", false)`, i.e. the ptag `WORLD_PAUSABLE: false`, stops a
   process making its job a member, releasing any hold it had, and children spawned afterwards inherit
   `false`. An inherited `false` beats a module default, so an opted-out process's descendants stay out.

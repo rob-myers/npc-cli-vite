@@ -9,7 +9,7 @@ import type { State as WorldState } from "./World";
  */
 export function npcAct(w: UseStateRef<WorldState>, npcKey: null | string, action: JshCli.NpcAction): unknown {
   if (action.type === "door") return doorAct(w, action.keyless === true ? null : npcKey, action);
-  if (action.type === "infiniteAmmo") return w.guns?.setInfiniteAmmo(action.on);
+  if (action.type === "infiniteAmmo") return w.debug?.setInfiniteAmmo(action.on);
   const npc = npcKey === null ? undefined : w.n[npcKey];
   if (npc === undefined || npcKey === null) return false;
   const player = w.player.is(npcKey);

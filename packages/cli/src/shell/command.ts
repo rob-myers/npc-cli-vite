@@ -1031,9 +1031,7 @@ class CmdService {
             if (func === undefined) {
               throw Error(`not found`);
             }
-            // the module's default ptags, bar any we have e.g. an inherited `WORLD_PAUSABLE: false`
-            const { ptags } = sessionApi.getProcess(meta);
-            Object.assign(ptags, { ...sessionApi.getModulePtags(args[0]), ...ptags });
+            sessionApi.applyModulePtags(meta, args[0]);
 
             ct.args = args.slice(2); // discard e.g. "core spawn"
 

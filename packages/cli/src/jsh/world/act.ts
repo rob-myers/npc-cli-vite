@@ -20,11 +20,12 @@ import * as scp610 from "./scp/scp-610";
 import * as scp650 from "./scp/scp-650";
 import * as scp682 from "./scp/scp-682";
 import * as scp1000 from "./scp/scp-1000";
+import { drawSquad, planSquad } from "./squad";
 
 /**
  * An npc acting on the spots about them, until done or killed — see `docs/acts.md`.
  * `from` names npcs, comma-separated. `rooms` limits the spots, else the whole map.
- * Npc first, a verb takes its main option as `<verb>:<value>`. `park` and `pad` take several npcs
+ * Npc first, a verb takes its main option as `<verb>:<value>`. `follow`, `park`, `pad` and `squad` take several npcs
  *
  * ```sh
  * act count rob to:10
@@ -41,6 +42,8 @@ import * as scp1000 from "./scp/scp-1000";
  * act kate follow:rob fast gap:2
  * act kate will follow:rob to:$( pick 1 )
  * pick | act kate will follow:rob
+ * act squad to:$( pick 3 ) mtf-{0..2}
+ * pick meta.floor | act squad $( picked )
  * act kate enter:portal-0
  * act kate exit
  * act kate exit:portal-1
@@ -81,12 +84,18 @@ import * as scp1000 from "./scp/scp-1000";
 export async function act(ct: JshCli.RunArg) {
   const { verb, npcKey, args } = parseAct(ct.args);
   const found = verb === undefined ? undefined : verbs[verb];
-  if (verb === undefined || found === undefined || (npcKey === undefined && !npclessVerbs.has(verb))) {
+  if (verb === undefined || found === undefined) {
     const names = Object.keys(verbs).join(",");
     throw Error(`usage: act {${names}} <npc> …, or act <npc> {${names}}:<value> …`);
   }
+  if (ct.args.some((arg) => arg.endsWith(":") && verbOf(arg.slice(0, -1)) === verb))
+    throw Error(`unexpected empty param for ${verb}`);
+  if (npcKey === undefined && !npclessVerbs.has(verb)) {
+    const usage = Object.hasOwn(shorthands, verb) ? `act ${verb}:<value> <npc>` : `act ${verb} <npc>`;
+    throw Error(`${verb}: expected an npc to do it, i.e. \`${usage}\``);
+  }
   // several, as `rob kate` or `rob,kate`: its options are `key:value`
-  const several = severalVerbs.has(verb) ? args.filter((arg) => arg.includes(":") === false) : [];
+  const several = severalVerbs.has(verb) ? args.filter(isBareWord) : [];
   const npcKeys = [...(npcKey === undefined ? [] : [npcKey]), ...several].flatMap(listOf);
   const opts = args.filter((arg) => several.includes(arg) === false);
   if (npcKeys.length > 1 && !severalVerbs.has(verb) && !npclessVerbs.has(verb)) throw Error(`${verb}: one npc only`);
@@ -123,11 +132,9 @@ function parseAct([first, ...rest]: string[]) {
   // as `act as:ghost rob`: the verb with its value, then the doer
   if (first?.includes(":") === true) {
     const [verb, value] = [verbOf(first.slice(0, first.indexOf(":"))), first.slice(first.indexOf(":") + 1)];
-    if (Object.hasOwn(shorthands, verb))
-      return { verb, npcKey: rest[0], args: [...shorthands[verb](value), ...rest.slice(1)] };
+    if (Object.hasOwn(shorthands, verb)) return { verb, ...withDoer(rest, shorthands[verb](value)) };
   }
-  if (first !== undefined && Object.hasOwn(verbs, verbOf(first)))
-    return { verb: verbOf(first), npcKey: rest[0], args: rest.slice(1) };
+  if (first !== undefined && Object.hasOwn(verbs, verbOf(first))) return { verb: verbOf(first), ...withDoer(rest) };
   // as `act scp-682 push d-0`: the doer, then the verb
   if (rest[0] !== undefined && Object.hasOwn(verbs, verbOf(rest[0])))
     return { verb: verbOf(rest[0]), npcKey: first, args: rest.slice(1) };
@@ -139,6 +146,15 @@ function parseAct([first, ...rest]: string[]) {
   }
   return { verb: undefined, npcKey: first, args: rest };
 }
+
+/** The doer is the first bare word, e.g. `mtf-0` in `act squad to:[1,2] mtf-0` */
+function withDoer(words: string[], args: string[] = []) {
+  const i = words.findIndex(isBareWord);
+  return { npcKey: words[i], args: [...args, ...(i === -1 ? words : words.toSpliced(i, 1))] };
+}
+
+/** Neither `key:value` nor a flag, e.g. `--debug` */
+const isBareWord = (word: string) => word.includes(":") === false && word.startsWith("--") === false;
 
 /** A verb by any of its names: `oust` is `pull`, `shove` is `push` */
 function verbOf(word: string) {
@@ -169,7 +185,7 @@ const shorthands: Record<string, (value: string) => string[]> = {
 };
 
 /** Verbs taking several npcs, planned together */
-const severalVerbs = new Set(["follow", "park", "pad"]);
+const severalVerbs = new Set(["follow", "park", "pad", "squad"]);
 /** Verbs taking no npc first: their args are their own, and they add those they act with to `npcKeys` */
 const npclessVerbs = new Set(["link", "patrol", "unlink"]);
 
@@ -328,11 +344,12 @@ const verbs: Record<string, Verb> = {
    * Piped, the leader walks to each point read, and they follow only till a walk ends with no newer point
    */
   async follow(ctx, opts) {
-    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const leaders = listOf(opts.at);
+    if (leaders.length !== 1) throw Error("expected one npc to follow, e.g. `act follow:rob kate guard-0`");
     const gap = opts.gap === undefined ? undefined : Number(opts.gap);
     if (gap !== undefined && !(gap > 0)) throw Error("expected gap:<metres>");
     const { api, w } = ctx.ct;
-    const at = w.npc.get(opts.at).key;
+    const at = w.npc.get(leaders[0]).key;
     const to = (Array.isArray(opts.to) ? opts.to.at(-1) : opts.to) as undefined | JshCli.PointAnyFormat;
     const [followers, fast] = [[...new Set(ctx.npcKeys)], opts.fast === true];
     if (followers.includes(at)) throw Error(`${at}: cannot follow themself`);
@@ -510,6 +527,65 @@ const verbs: Record<string, Verb> = {
       parked.mark(npc.key, seg);
       return true;
     });
+  },
+  /**
+   * `to:<points>`: they walk to the corners of a regular polygon about each point, else a line to it, heading on together as they near it, to rest at the last.
+   * They set off together unless some must wait so none touch. Piped, a newer point overrides the last. `--debug` draws the polygon and routes, and says who waits
+   */
+  async squad(ctx, opts) {
+    const { api, w } = ctx.ct;
+    const npcs = [...new Set(ctx.npcKeys)].map((key) => w.npc.get(key));
+    /** The newest point's number: one still waiting to set off for an older never does */
+    let latest = 0;
+    /** Resolves once all are in place, or `passing`, as they near it */
+    const moveTo = async (to: JshCli.PointAnyFormat, passing = false) => {
+      const current = ++latest;
+      const plan = await planSquad(ctx.ct, npcs, to);
+      if (current !== latest) return;
+      if (opts["--debug"] === true) {
+        drawSquad(w, npcs[0].key, plan);
+        const waits = npcs.flatMap(({ key }, i) => (plan.waits[i] > 0 ? `${key} waits ${plan.waits[i]}s` : []));
+        const clashes = plan.clashes > 0 ? [`pairs that may touch: ${plan.clashes}`] : [];
+        api.writeInfo(`squad: ${[...(waits.length > 0 ? waits : ["all together"]), ...clashes].join(", ")}`);
+      }
+      // all at rest, those who must turn round do so first, as that is no part of the plan
+      if (npcs.every((npc) => npc.isMoving() === false)) {
+        await settled(ctx, Promise.all(npcs.map((npc, i) => turnRound(ctx, npc, plan.routes[i][1]))));
+        if (current !== latest) return;
+      }
+      const places = plan.routes.map((route, i) => ({ at: route[route.length - 1], wait: plan.waits[i] }));
+      let ended = false;
+      const placed = placeAll(ctx, "in place", npcs, places, async (npc, { at, wait }) => {
+        if (wait > 0) {
+          /** Walking already, they stop to wait */
+          const paused = w.e.pauseMove(npc.key);
+          await waitSecs(ctx, wait).finally(() => paused && w.e.abortPausedMove(npc.key));
+        }
+        return current !== latest || (await walkTo(ctx, npc, at)) || current !== latest;
+      }).finally(() => void (ended = true));
+      if (passing === false) return placed;
+      /** Metres they have left, on average */
+      const left = () => npcs.reduce((sum, npc, i) => sum + npc.distanceTo(places[i].at), 0) / npcs.length;
+      await Promise.race([placed, ctx.task.until(() => ended || left() <= squadPassWithin)]);
+    };
+    const moves = new Set<Promise<void>>();
+    try {
+      if (opts.to !== undefined) {
+        const points = Array.isArray(opts.to) && typeof opts.to[0] !== "number" ? opts.to : [opts.to];
+        for (const [i, to] of points.entries()) await moveTo(to as JshCli.PointAnyFormat, i < points.length - 1);
+        return;
+      }
+      if (api.isTtyAt(0)) throw Error("expected to:<points>, or points piped in");
+      for (let next: JshCli.PointAnyFormat; (next = await settled(ctx, api.read())) !== api.eof; ) {
+        const move: Promise<void> = moveTo(next)
+          .catch((e) => void (ctx.task.isCancelled || api.writeError(`squad: ${e instanceof Error ? e.message : e}`)))
+          .finally(() => moves.delete(move));
+        moves.add(move);
+      }
+    } finally {
+      await Promise.all(moves);
+      drawSquad(w, npcs[0].key, null);
+    }
   },
 };
 
@@ -746,6 +822,17 @@ async function walkTo(ctx: Ctx, npc: JshCli.Npc, at: Geom.VectJson) {
   return npc.distanceTo(at) <= standConfig.parkMinMove || (await goTo({ ...ctx, npcKey: npc.key }, at));
 }
 
+/** Turns them to `at` if it is behind them, as a walk there would begin. Not if they would strafe there, or cannot turn */
+async function turnRound(ctx: Ctx, npc: JshCli.Npc, at: undefined | Geom.VectJson) {
+  const { w } = ctx.ct;
+  const { aim } = npc.anim.face;
+  if (at === undefined || aim !== null || npc.anim.strafe.always || npc.anim.hurt !== null) return;
+  if (w.npc.npcToDoable[npc.key] != null) return;
+  const off = npc.anim.bearingOf(at) - npc.rotation.y;
+  if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= w.npc.config.angle.turnBeforeMove) return;
+  await resumable(ctx, () => npc.look({ at }));
+}
+
 /** Walks them out in front of `at` unless near it already, turns them to `facing`, then strafes them back in: whether they got there */
 async function backInto(ctx: Ctx, npc: JshCli.Npc, at: Geom.VectJson, facing: Geom.VectJson) {
   const { parkBackIn, parkBackInMin, parkMinMove } = standConfig;
@@ -958,8 +1045,10 @@ async function goTo(ctx: Ctx, at: Geom.VectJson, strafe?: boolean) {
       () => true as const,
       (e) => (e instanceof Error ? walkEnds[e.message] : undefined) ?? Promise.reject(e),
     );
+  /** Paused to let someone by, e.g. by `separate`, which is no stall */
+  const isHeld = () => w.e.pausedMoves.has(npc.key);
   let move = walk();
-  for (let from = npc.point; ; from = npc.point) {
+  for (let [from, held] = [npc.point, isHeld()]; ; [from, held] = [npc.point, isHeld()]) {
     const arrived = await ctx.task.wait(move, 1000 * stall.secs);
     if (arrived === "again") {
       move = walk();
@@ -968,7 +1057,7 @@ async function goTo(ctx: Ctx, at: Geom.VectJson, strafe?: boolean) {
       move = walk();
     } else if (arrived !== undefined) {
       return arrived;
-    } else if (npc.distanceTo(from) < stall.dist) {
+    } else if (held === false && isHeld() === false && npc.distanceTo(from) < stall.dist) {
       npc.rejectAll(Error("blocked"));
       return (await move) === true;
     }
@@ -1017,6 +1106,8 @@ const walkEnds: Partial<Record<string, false | "paused" | "again">> = {
 };
 /** Below this, a nudge slid short against something is no move at all */
 const nudgeMinMove = 0.05;
+/** Metres a squad has left, on average, as it heads on to its next point. Any nearer, they would slow */
+const squadPassWithin = 0.6;
 /** Spots `hide` tries, each it is blocked from skipped, before failing */
 const hideTries = 3;
 /** Metres between the points along a route where a guard might start, at least */

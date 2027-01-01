@@ -11,7 +11,7 @@ import { worldPtag } from "@npc-cli/cli/jsh/world/ptag";
 import { uiStoreApi } from "@npc-cli/ui-sdk/ui.store";
 import { error, pause, warn } from "@npc-cli/util/legacy/generic";
 import { type AutorunEntry, autorunApi, ptagsStorageKeyOf, substitute } from "./store";
-import { findTty, findTtys, worldTtyOf } from "./ttys";
+import { findTty, jshMetas, worldTtyOf } from "./ttys";
 
 export { worldTtyOf };
 
@@ -75,15 +75,16 @@ function labelOf({ comment, src }: AutorunEntry) {
 }
 
 /**
- * In each tty on the World running a world process: kills its world jobs and any foreground job, then re-runs its profile.
+ * Kills the World's jobs in every tty, then re-runs the profile of each tty on it, idle or not.
  * Then runs the autorun. Each step is announced, and given a moment
  */
 export async function rebootWorld(worldKey: string, onStep: (label: string) => void): Promise<void> {
-  const sessionKeys = findTtys(worldKey).flatMap(({ sessionKey }) => {
+  const sessionKeys = jshMetas().flatMap(({ sessionKey }) => {
     const session = getSession(sessionKey);
-    // the shell's own `WORLD_KEY`, as a saved one can differ from its tab's, and `awaitWorld` waits on it
-    if (session === undefined || session.var.WORLD_KEY !== worldKey) return [];
-    return liveProcesses(session).some(isWorldProcess) ? [sessionKey] : [];
+    if (session === undefined) return [];
+    return isOnWorld(session, worldKey) || liveProcesses(session).some((p) => isOfWorld(p, worldKey))
+      ? [sessionKey]
+      : [];
   });
   const step = async (label: string, run?: (session: Session) => unknown) => {
     onStep(label);
@@ -94,8 +95,9 @@ export async function rebootWorld(worldKey: string, onStep: (label: string) => v
     await pause(stepPauseMs);
   };
 
-  await step("killing jobs", killWorldJobs);
+  await step("killing jobs", (session) => killWorldJobs(session, worldKey));
   await step("running profiles", async (session) => {
+    if (isOnWorld(session, worldKey) === false) return;
     if (await until(() => session.ttyShell.isInteractive(), interactiveWaitMs)) return session.ttyShell.runProfile();
     warn(`reboot: ${session.key} never became interactive: its profile was not re-run`); // else it would hang
   });
@@ -103,17 +105,23 @@ export async function rebootWorld(worldKey: string, onStep: (label: string) => v
   await runAutorun(worldKey);
 }
 
-/** Kills the foreground job, if any, and every job with a world process */
-function killWorldJobs(session: Session) {
-  if (session.ttyShell.isProfileFinished() && session.ttyShell.isInteractive() === false) {
+/** Kills every job with a process of the World's, in the foreground or not */
+function killWorldJobs(session: Session, worldKey: string) {
+  const pgids = new Set(liveProcesses(session).flatMap((p) => (isOfWorld(p, worldKey) ? p.pgid : [])));
+  const { ttyShell } = session;
+  if (pgids.delete(0) && ttyShell.isProfileFinished() && ttyShell.isInteractive() === false) {
     sessionApi.killSessionLeader(session.key); // ctrl-c
   }
-  const pgids = new Set(liveProcesses(session).flatMap((p) => (isWorldProcess(p) && p.pgid !== 0 ? p.pgid : [])));
   sessionApi.kill(session.key, [...pgids], { GROUP: true, SIGINT: true }); // as the Jobs panel's kill
 }
 
-function isWorldProcess(p: ProcessMeta) {
-  return p.ptags?.[worldPtag] === true;
+function isOfWorld(p: ProcessMeta, worldKey: string) {
+  return p.ptags?.[worldPtag] === worldKey;
+}
+
+/** By the shell's own `WORLD_KEY`, which `awaitWorld` waits on. A saved one can differ from its tab's */
+function isOnWorld(session: Session, worldKey: string) {
+  return session.var.WORLD_KEY === worldKey;
 }
 
 function liveProcesses(session: Session) {

@@ -35,8 +35,8 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       lookLetGo: { turn: undefined, ms: -Infinity },
       gaze: false,
       strafe: false,
+      shiftMs: null,
       drawsInOnTurn: false,
-      tapMs: {},
       eTimer: 0,
       qTimer: 0,
       crouchHold: null,
@@ -215,11 +215,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       isAimed() {
         return w.guns?.isLocked(state.key) === true || w.guns?.holdsAim(state.key) === true;
       },
-      isDoubleTap(key, ms) {
-        const double = ms - (state.tapMs[key] ?? -Infinity) < doubleTapMs;
-        state.tapMs[key] = double ? -Infinity : ms; // a third is a fresh first
-        return double;
-      },
       isGazeYielding() {
         return w.gameTime.now() < (state.get()?.looking?.yieldUntil ?? 0);
       },
@@ -305,8 +300,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         // held, `r` keeps saying the rounds
         if (e.code === "KeyR" && !(e.metaKey || e.ctrlKey || e.altKey)) return state.reloadKey(e.repeat);
         if (e.repeat === true) return;
-        // twice quickly toggles strafing, whatever else is held
-        if (e.key === "Shift") return void (state.isDoubleTap("Shift", e.timeStamp) && state.toggleStrafe());
+        if (e.key === "Shift") return void (state.shiftMs = e.timeStamp); // whatever else is held
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.code === "Space") {
           if (isButtonTarget(e)) return; // a focused button's own
@@ -345,6 +339,11 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
             state.lookLetGo = { turn: lookTurn, ms: e.timeStamp };
             state.lookByKeys();
           } else if (turn !== undefined) state.lookAlong(turn); // held `lookHoldMs`
+        }
+        if (e.key === "Shift") {
+          const tapped = state.shiftMs !== null && e.timeStamp - state.shiftMs < shiftTapMs;
+          state.shiftMs = null;
+          return void (tapped && state.act({ type: "strafe", on: !state.strafe }));
         }
         if (e.code === "Space") return state.releaseTrigger();
         if (e.code === "KeyQ") return state.qKey(false);
@@ -561,6 +560,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         const onKeyUp = (e: KeyboardEvent) => state.onKeyUp(e);
         // a key released after focus has gone elsewhere never reaches `onKeyUp`. A far look's end is WorldView's (`keysDown`)
         const onBlur = () => {
+          state.shiftMs = null; // e.g. Shift+Tab
           [state.qTimer] = [0, window.clearTimeout(state.qTimer)];
           [state.eTimer] = [0, window.clearTimeout(state.eTimer)];
           state.releaseTrigger();
@@ -606,7 +606,7 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
       sayRounds() {
         const had = w.guns?.roundsOf(state.key);
         if (had == null) return;
-        const infinite = w.debug?.hudDebugShown.includes("ammo") === true;
+        const infinite = w.debug?.infiniteAmmo === true;
         const progress = w.guns.reloadOf(state.key);
         const loading = Math.min(had.capacity - had.rounds, infinite ? Number.POSITIVE_INFINITY : had.spare);
         const rounds = had.rounds + (progress === null ? 0 : progress * loading);
@@ -718,9 +718,6 @@ export default function useWorldPlayer(w: UseStateRef<WorldState>) {
         if (look !== null) npc?.setMark({ key: "compass", ...look });
         state.strafeMark = { npc, look };
       },
-      toggleStrafe() {
-        state.act({ type: "strafe" });
-      },
       flipStrafe(on = !state.strafe) {
         // sat or lain they never strafe, see `npc-posed`
         if (on === true && state.get()?.posture !== "stand") return;
@@ -753,6 +750,8 @@ const tapSpot = { x: 0, y: 0 };
 const lookTapMs = 300;
 /** A second press of the same move key within this is a double tap, which runs */
 const doubleTapMs = 300;
+/** Shift let go within this is a tap, which toggles strafing */
+const shiftTapMs = 300;
 const moveCodes = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const lookTapSlopPx = 20;
 /** How long a tap's look is held */
@@ -850,8 +849,10 @@ export type State = {
   gaze: boolean;
   /** Their npc's base look yields to what they do themselves, e.g. putting a box down — see `npc-look` */
   isGazeYielding(): boolean;
-  /** Whilst on they keep their facing, so a move strafes, at a walk. A double tap of Shift toggles it */
+  /** Whilst on they keep their facing, so a move strafes. A tap of Shift toggles it */
   strafe: boolean;
+  /** When Shift went down, `null` once it cannot be a tap, e.g. a click since */
+  shiftMs: null | number;
   /** As an npc's `drawsInOnTurn`, for whoever is the player */
   drawsInOnTurn: boolean;
   /**
@@ -861,8 +862,6 @@ export type State = {
   strafeLatch: null | string;
   /** Whose feet the strafe arrows were last put at, and how — see `syncStrafeMark` */
   strafeMark: { npc: null | Npc; look: null | (typeof strafeMarkLook)[keyof typeof strafeMarkLook] };
-  /** When each key last went down, for its double tap */
-  tapMs: Record<string, number>;
   /** Pending whilst `e` is down over a held aim, not yet long: let go before it, as a tap */
   eTimer: number;
   /** `e` toggles the gun. Over a held aim, a long press lets go of it instead, levelling the gun */
@@ -878,8 +877,6 @@ export type State = {
   crouchHold: null | { crawling: boolean; toggled: boolean };
   /** Whether another has their aim, e.g. a lock-on, which strafes them */
   isAimed(): boolean;
-  /** Whether a press at `ms` follows one of the same key within `doubleTapMs` */
-  isDoubleTap(key: string, ms: number): boolean;
   /** The aim strafing gives the player: at `rate` `0` it turns them not at all. Ours alone to clear, so kept over hmr */
   keepAim: { at: number; rate: number; untilRest: boolean };
   /** Two fingers down on the canvas that may yet be a look tap: since when, and where */
@@ -981,8 +978,6 @@ export type State = {
   togglePsi(): void;
   /** Arrows at their feet whilst strafing, grey if only until the move keys change */
   syncStrafeMark(): void;
-  /** Strafing or not, saying so. Not whilst aiming, which strafes them */
-  toggleStrafe(): void;
   /** Strafing on, else off: the `strafe` action's, for the player */
   flipStrafe(on?: boolean): void;
   /** Pans the camera onto the player, or snaps when `animate` is false */

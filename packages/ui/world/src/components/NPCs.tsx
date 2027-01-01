@@ -78,6 +78,7 @@ import { createNpcMaterial, type NpcMaterial, setOverlayBackfaces, skinCellPartI
 import { removeCorpseCollider } from "./npc-over-body";
 import { warnThroughObstacle } from "./npc-through-obstacle";
 import { pastVia } from "./npc-walk";
+import { wallRestOf } from "./npc-wall-rest";
 import useNearbyNpcs from "./use-nearby-npcs";
 import { WorldContext } from "./world-context";
 
@@ -114,7 +115,7 @@ export default function NPCs() {
       restored: false,
       lazyClipsFor: null,
       lazyClipsLoading: null,
-      lazyClipsSuppressed: import.meta.env.DEV && getWorldStore(w.key).read().suppressLazyClips,
+      lazyClipsSuppressed: false,
       skin: {
         manifest: { byKey: {} } as AssetsSkinManifestType,
         entries: [] as SkinSheetEntry[],
@@ -475,6 +476,7 @@ export default function NPCs() {
               // cannot immediately else walk -> idle slides
               agent.maxAcceleration = agentConfig.maxAcceleration.idleSeparating;
             }
+            state.repinPushed(npc, worldSeconds);
             // whatever their speed: pressed against another, the crowd's push never settles
             state.updateIdleOverlap(npc, delta);
             continue;
@@ -704,6 +706,13 @@ export default function NPCs() {
           }
         })());
       },
+      repinPushed({ agent, agentId, last }, now) {
+        if (agentId === null || agent?.targetRef == null || now - last.idleTime < npcConfig.time.rest) return;
+        if (agent.maxSpeed === 0) return; // about to walk: their target is where to
+        const { corridor, position: at, targetPosition: pin } = agent;
+        if (Math.max(Math.abs(pin[0] - at[0]), Math.abs(pin[2] - at[2])) > npcConfig.dist.repin)
+          crowdApi.requestMoveTarget(state.crowd, agentId, corridor.path[0], at);
+      },
       resyncSkinClips() {
         const fade = w.disabled ? 0 : defaultFadeSecs; // a fade never moves whilst paused
         for (const npc of Object.values(state.npc)) {
@@ -728,7 +737,6 @@ export default function NPCs() {
       },
       suppressLazyClips(suppressed) {
         state.lazyClipsSuppressed = suppressed;
-        getWorldStore(w.key).patch({ suppressLazyClips: suppressed });
         if (suppressed === false) return void state.loadLazyClips();
         state.lazyClipsFor = null;
         state.lazyClipsLoading = null;
@@ -918,6 +926,7 @@ export default function NPCs() {
       },
       lowerFor(npc) {
         if (npc.anim.crouchLevel !== 1 && !state.loweredFor.has(npc.key)) return;
+        if (wallRestOf(npc) !== undefined) return; // a crouch would end their lean
         npc.anim.requestCrouch(2);
         state.loweredFor.set(npc.key, w.gameTime.now());
       },
@@ -926,7 +935,7 @@ export default function NPCs() {
         // crouched half or stood by another since: no longer ours to undo
         if (anim.crouchLevel !== 2) state.loweredFor.delete(key);
         const lastSeen = state.loweredFor.get(key);
-        if (lastSeen === undefined && anim.crouchLevel !== 1) return;
+        if ((lastSeen === undefined && anim.crouchLevel !== 1) || wallRestOf(npc) !== undefined) return;
         const now = w.gameTime.now();
         if (state.wallAhead(npc)) {
           anim.requestCrouch(2);
@@ -1346,9 +1355,11 @@ export type State = {
   liftBunkLabels(): void;
   /** Loads the lazy clips `current.glb` leaves out, once per model, then gives each npc theirs */
   loadLazyClips(): Promise<void>;
+  /** At rest, pushed over `dist.repin` from their pin, they are pinned where they stand: else they slide back with no gait */
+  repinPushed(npc: Npc, now: number): void;
   /** Each npc's skin clips again, re-posing those whose clip changed */
   resyncSkinClips(): void;
-  /** DEV: lazy clips stay unloaded whilst suppressed, as on a slow network, persisted per World */
+  /** DEV: lazy clips stay unloaded whilst suppressed, as on a slow network */
   suppressLazyClips(suppressed: boolean): void;
   resetMaterials(npc: Npc): void;
   determineSpawnedAngle(opts: {

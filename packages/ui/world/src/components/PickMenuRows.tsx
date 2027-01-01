@@ -106,15 +106,7 @@ function NpcRows({ menuKey, npcKey, touch }: { menuKey: string; npcKey: string; 
           >
             <SkullIcon className="size-3.5" weight="duotone" />
           </TipButton>
-          <TipButton
-            tip="fire"
-            side="left"
-            disabled={!hasGun || dead}
-            className={cn(actionClass, iconActionClass, "border-l")}
-            onClick={() => (fireOnce(w, npcKey), touch())}
-          >
-            <FireIcon className="size-3.5" weight="duotone" />
-          </TipButton>
+          <FireButton npcKey={npcKey} disabled={!hasGun || dead} touch={touch} />
         </div>
         <TipButton tip="go to" className={toolClass} onClick={() => w.view.lookAtNpc(npcKey)}>
           <NavigationArrowIcon className="size-3.5" weight="bold" />
@@ -410,13 +402,61 @@ function roundsLabel(w: WorldState, npcKey: string, kind: (typeof gunKinds)[numb
   return `${typeof def.meta?.rounds === "number" ? Math.round(def.meta.rounds) : capacity}/${capacity}`;
 }
 
-/** Fires once, raised first if lowered. Gives up if drawn in, or not raised within `raiseTries` */
-function fireOnce(w: WorldState, npcKey: string, tries = raiseTries) {
-  if (w.guns.isRaised(npcKey)) return void w.e.act(npcKey, { type: "fire", once: true });
-  if (w.guns.isDrawnIn(npcKey) || tries <= 0) return;
-  if (tries === raiseTries) w.npcFocus.target(npcKey); // raises it
-  w.e.after(raisePollSecs, () => fireOnce(w, npcKey, tries - 1));
+/** Fires as it is pressed, and on until let go, whatever their gun */
+function FireButton({ npcKey, disabled, touch }: { npcKey: string; disabled: boolean; touch(): void }) {
+  const w = useContext(WorldContext);
+  const press = useRef<FirePress>({ down: false });
+  const release = () => void (press.current.down = false);
+  const pull = (down: boolean) => {
+    release(); // another finger's
+    press.current = { down };
+    fireWhilst(w, npcKey, press.current);
+    touch();
+  };
+  useEffect(() => release, [npcKey]);
+  return (
+    <TipButton
+      tip="fire, held: keep firing"
+      side="left"
+      aria-label="fire"
+      disabled={disabled}
+      className={cn(actionClass, iconActionClass, "touch-none select-none border-l")}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId); // so a finger may stray off it
+        pull(true);
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onLostPointerCapture={release}
+      onClick={(e) => e.detail === 0 && pull(false)} // by keyboard: a pointer has fired already
+    >
+      <FireIcon className="size-3.5" weight="duotone" />
+    </TipButton>
+  );
 }
+
+/** Fires once, raised first if lowered, then on whilst `press.down`. Gives up if not raised within `raiseTries`, or empty */
+function fireWhilst(w: WorldState, npcKey: string, press: FirePress, tries = raiseTries) {
+  const npc = w.n[npcKey];
+  if (npc === undefined || npc.anim.dead || w.e.gunOf(npcKey) === undefined) return;
+  // a shot may end their targeting, so it is begun again
+  if (w.guns.isRaised(npcKey) === false || w.npcFocus.guns.has(npcKey) === false) {
+    const drawnIn = w.guns.isDrawnIn(npcKey);
+    if (drawnIn ? press.down === false : tries <= 0) return;
+    w.npcFocus.target(npcKey); // raises it
+    return void w.e.after(raisePollSecs, () => fireWhilst(w, npcKey, press, drawnIn ? tries : tries - 1));
+  }
+  if (w.e.act(npcKey, { type: "fire", once: true }) === false) {
+    const why = w.player.is(npcKey) ? w.player.sayNoShot() : w.guns.whyNoShot(npcKey);
+    if (why !== "blocked") return;
+  }
+  const { everySecs } = gunConfig[w.guns.lookOf(npcKey).kind];
+  w.e.after(everySecs || heldShotSecs, () => press.down && fireWhilst(w, npcKey, press));
+}
+
+/** A press of the fire button: `down` until let go */
+type FirePress = { down: boolean };
 
 /** A press held `longPressMs` runs `onLong` in place of a click, which checks `press.long` */
 function useHeld(touch: () => void) {
@@ -649,6 +689,8 @@ type Badge = {
 /** Game seconds between checks that a gun is raised, and how many before giving up */
 const raisePollSecs = 0.05;
 const raiseTries = 40;
+/** Seconds between shots of a held fire button, for a gun that fires singly */
+const heldShotSecs = 0.5;
 
 /** Milliseconds an action is held for its `onLong` */
 const longPressMs = 500;

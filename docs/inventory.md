@@ -29,18 +29,18 @@ nor guns are mirrored.
 | keys | how many doors they hold keys to | nothing; right-click splits a key off |
 | items | what else they carry, at most `inventoryConfig.maxCarried` | selects it, or lets it go |
 
-The World menu's **hud** select has two sections: **debug** (`phaser`) and **layout** (`bar`, `left` or `right`, exactly one). The shot's badge is a hud-toast (`docs/combat.md`). Debug uis mounted from outside the World, e.g. jsh `sidestep`'s, are SkipNet panes (`docs/skip-net.md`).
+The World menu's **hud layout** select, under **debug**, is one of `bar`, `left` or `right`. Debug uis mounted from outside the World, e.g. jsh `sidestep`'s, are SkipNet panes (`docs/skip-net.md`).
 
 After the slots come buttons for the player themself. A client gets only these. One that is on is white, else grey.
 
-- **strafe** has no button: a double tap of Shift toggles it. Whilst on, a hud-toast "strafe" stays over the bar, its "x" turning it off. Sat or lain, it greys, as they never strafe then, but its "x" (or Shift twice) still turns it off. Turned off mid-move it stays, half transparent with its "x" greyed, whilst the latched move keys are held (`strafeLatch`) A latch from lowering a locked-on gun shows none. With the phaser raised it says "aim" and the red dot's range, e.g. "aim 7.3m" ("aim.max", in blue, whilst a far look is on), its "x" lowering the phaser, and "strafe" as when lowered. "aim" greys whilst something in the way draws the phaser in.
+- **strafe** has no button: a tap of Shift toggles it. Whilst on, a hud-toast "strafe" stays over the bar, its "x" turning it off. It greys whilst an aim owns their facing. Sitting or lying down ends it. Ended mid-move it stays, half transparent with its "x" greyed, whilst the latched move keys are held (`strafeLatch`). A latch from lowering a locked-on gun shows none. With the phaser raised it says "aim" and the red dot's range, e.g. "aim 7.3m" ("aim.max", in blue, whilst a far look is on), its "x" lowering the phaser, and "strafe" as when lowered. "aim" greys whilst something in the way draws the phaser in.
 - **follow**: a press turns it on or off, as a tap of `f` does. A hud-toast over the bar says "free", or "followed" with an "x" turning it off, or "follow.aim" (light blue and italic, pulsing unless paused) whilst gaze mode steers them to the pointer, which a long press of `f` turns on (and once on, lets go of any lock-on), and a tap or an arrow key ends. In follow.aim, the "x" ends gaze mode alone, leaving "followed".
 - **focal** and **gaze** have no button. Whilst gaze mode is on, or a look caps their frontier (its focal distance) whilst following, a hud-toast stays over the bar, joined to "followed" beside it: "focal", then the cap's reach, e.g. "focal 2m", or "focal.max", in blue, for a far look (a long press of `q`, lowered). Lowered, it has no "x". It greys whilst gaze mode yields, as does "focal.max", without its number, whilst suppressed: in follow.aim, or followed and not strafing. "aim.max" greys then too, keeping its number. Raised, the same hud-toast says "aim", or "aim.max" whilst a far look is on, its number easing from the focal distance to the red dot's range. Out through a hull window either greys, keeping its last number: there is no range. See Following the player in `docs/camera.md`.
 - **seated**, **lying** or **standing** has no button. Whilst the player is on a doable, a hud-toast names it, its "x" getting them up toward where they face (`w.e.getUp`). It refuses as a move would, e.g. "room full".
-- **shot** has no button. Whilst the phaser's debug is shown, a hud-toast holds the shot debug badge, "shot" in its tooltips: how every shot ends, and **auto**. Its "x" hides it, as unticking **phaser** does (`docs/combat.md`).
+- **gun toast** has no button. Whilst **gun toast** is on under **debug** in the World menu, a hud-toast holds the shot debug badge, i.e. how every shot ends, then **auto** (`docs/combat.md`), then ∞ for infinite ammo. Its "x" hides it.
 - **pick N**: a bounded `pick`, e.g. `pick 3`, keeps a hud-toast saying how many picks remain. Its "x" ends the pick, as if done. It goes when the process ends, killed too.
 - jsh's hud-toasts are green like a tty's text, unboxed, on a second line below the rest (`addToast`, `HudToast`, `JshToast`).
-- **lockstep**: jsh's power toast (`powerToast`, `power.ts`). It stays from its command's first run, its name green whilst on, else grey, with a power button lit green whilst on, and a close button, switching it off first. The button runs the command again (`on` or `off`) with its first run's context, printing to that tty (`api.writeInfo`), though that process has ended. `sidestep` and `separate` are options in the bar's options menu instead, run the same way (`powerOption`). A toast's buttons only run what ends at once: icons are named (`toastIcons`), as jsh imports no React.
+- **lockstep**: jsh's (`showToast`, `lockstep.ts`). It stays from its command's first run, its name green whilst on, else grey, with a replay button, or stop whilst playing or recording, and a close button, switching it off first. The player's input during a replay flashes stop (`flashToast`). The buttons print to that run's tty (`api.writeInfo`), though its process has ended. `sidestep` and `separate` are options in the bar's options menu instead, each running its command again (`powerOption`). A toast's buttons never run the command itself if it needs a live process, e.g. to be killed. Icons are named (`toastIcons`), as jsh imports no React.
 - Picked labels are blue and italic. Only `lastPicked`'s is bracketed, not italic, and a long press on a picked npc makes them it.
 - Tab on the World focuses the first hud-toast's button, jsh's first, and Enter or Space presses it (`focusKept`). A press gives the World its focus back, but a key on jsh's keeps it, its tooltip open on what changed, unless the toast went.
 - Shift+Tab on the World focuses the World menu's trigger (`focusTrigger`). Enter or Space opens it, ↑ and ↓ step through its controls (`stepFocus`), and Escape closes it, giving the World its focus back. Whilst something else in the World has focus, arrows, Enter, Space, Home, End and Escape are its own (`isControlKey`). Letters, e.g. wasd, still reach the World.
@@ -193,9 +193,11 @@ A gun holds `gunConfig[kind].capacity` rounds, the lightning gun seconds of beam
 - **A shot spends one** as it leaves (`w.guns.spend`, from `NpcFocus.fire`). Empty or reloading, none leaves: the player is told why, an smg's autofire stops, and an empty gun clicks (`gun-empty`).
 - **Reloading** fills it from the spares over `reloadSecs` of game time (`w.guns.reload`, `reloading`). `r` reloads it, raised or not, and whilst held keeps saying its rounds (`reloadKey`, `sayRounds`). `e` only draws and lowers it. The gun slot's menu offers "reload" too. It emits `gun-reload` as it starts, and again `done`. A "reloading" hud-toast shows meanwhile.
 - **Ammo lying about** is an item, `meta.item: "ammo"`, with `meta.ammo` its kind and `meta.count`. Taking it adds to their spares. It is drawn by its kind, `ammo-{kind}.svg`, written by `gen-gun-icon --decor`.
-- **Infinite ammo**: **ammo** under **debug** in the World menu's **hud** select, saved per World (`w.guns.setInfiniteAmmo`). Firing then spends nothing, and a reload takes none.
+- **Infinite ammo**: the gun toast's ∞, or jsh `ammo infinite`, for every npc and saved per World (`w.debug.setInfiniteAmmo`). Firing then spends nothing, and a reload takes none. Hiding the toast leaves it as it is.
 
 ```sh
+give ammo to:rob            # 10 for the gun in hand, or count:16
+give rob item:ammo          # likewise
 give ammo:9mm count:16 to:rob
 give ammo:shotgun to:rob   # a gun's name for its ammo: 10 shells
 reload rob
@@ -237,10 +239,10 @@ Holding, raising and aiming it, crouching, what draws it in, and shooting are in
 
 - **On a gun**, the player takes it only if beside it, else the bar says "too far away". Beside is within
   `inventoryConfig.reach` (plus `takeSlack`) of its middle, or on the floor touching its collider
-  (`npc.anim.overBody.items`), e.g. the end of a long one. jsh `take item:smg-1 kate` still walks up to one.
+  (`npc.anim.overBody.items`), e.g. the end of a long one. Sat or lain, they reach none on the floor. jsh `take item:smg-1 kate` still walks up to one.
 - **On any other item**, the player walks up to it, stopping `standOff` short, or as near as the navmesh allows, e.g.
   beside its table. They take it if then within `inventoryConfig.reach`: tight for one on the floor, looser for one
-  whose top (`y3d`) is higher. Sat or lain in reach, they take it from there. A newer press abandons it.
+  whose top (`y3d`) is higher. Sat or lain in reach, they take it from there, unless it is on the floor: then they get up first. A newer press abandons it.
 - **On the player's own right arm**, a raised phaser is lowered, its target forgotten. A press elsewhere on them does
   nothing.
 - **On the player's own LEFT arm**, psi is lowered, phaser drawn or not.

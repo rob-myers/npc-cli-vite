@@ -30,7 +30,8 @@ import { inSight } from "./in-sight";
 /**
  * Raises their phaser and targets whoever its line crosses, as the player's raised phaser does.
  * `at` an npc tracks their `part` (default chest) until killed, lowered or replaced, or until either dies.
- * `at` a point turns them to it once. `with:hand` points instead, as they walk too, as does one with no gun `at` an npc.
+ * `at` a point turns them to it once. `with:hand` points instead, at an npc or a point, as they walk too.
+ * One with no gun points `at` an npc.
  * `tilt` is down, level or up.
  * Several npcs aim alike, the player if none is named. `pose … as:aim` aims once.
  * Piped `{ npcKey, bodyPart? }` without `at`, each re-aims them, e.g. a pick of an npc. Themself is ignored.
@@ -42,6 +43,7 @@ import { inSight } from "./in-sight";
  * aim at:rob kate &
  * aim at:rob kate part:head &
  * aim at:rob kate with:hand &
+ * aim at:$( pick 1 ) kate with:hand &
  * aim at:$( pick 1 ) kate
  * aim kate tilt:down
  * aim at:rob guard-{0..2} &
@@ -55,7 +57,8 @@ export async function aim({ api, args, w }: JshCli.RunArg, opts?: AimOpts) {
   const npcKeys = namedNpcs({ api, args, w }, opts, { orPlayer: true });
   if (opts.at === undefined && opts.with === undefined && api.isTtyAt(0) === false)
     return aimPiped({ api, w }, npcKeys, opts);
-  if (opts.with === "hand" && typeof opts.at !== "string") throw Error("with:hand: expected at:npcKey");
+  if (opts.with === "hand" && typeof opts.at !== "string" && !w.helper.isPointAnyFormat(opts.at))
+    throw Error("with:hand: expected at:npcKey or a point");
   for (const key of npcKeys) if (pointsAt(w, key, opts) === null) assertGun(w, key);
   await Promise.all(npcKeys.map((npcKey) => aimOrPoint({ api, w }, npcKey, opts)));
 }
@@ -65,12 +68,17 @@ async function aimOrPoint({ api, w }: Pick<JshCli.RunArg, "api" | "w">, npcKey: 
   const target = pointsAt(w, npcKey, opts);
   if (target === null) return aimOne({ api, w }, npcKey, opts, true);
   if (target === npcKey) throw Error(`${npcKey}: cannot aim at themself`);
-  await poseUpper(api, w, w.npc.get(npcKey), "point", w.npc.get(target), true, opts.part);
+  const npc = w.npc.get(npcKey);
+  if (typeof target === "string") return poseUpper(api, w, npc, "point", w.npc.get(target), true, opts.part);
+  const { x, y } = w.helper.parseGroundPoint(target);
+  const height = w.helper.parse3dHeight(target) ?? npc.position.y + npc.anim.headHeight.y;
+  await poseUpper(api, w, npc, "point", { point: { x, y }, y: height }, true);
 }
 
-/** Whom they point at by hand: `with:hand`, or no gun, `at` an npc. Else `null` */
+/** Whom or where they point by hand: `with:hand`, or no gun, `at` an npc. Else `null` */
 function pointsAt(w: JshCli.RunArg["w"], npcKey: string, opts: AimOpts) {
-  if (typeof opts.at !== "string") return null;
+  if (typeof opts.at === "number" || opts.at === undefined) return null;
+  if (typeof opts.at !== "string") return opts.with === "hand" ? opts.at : null;
   return opts.with === "hand" || w.e.gunOf(npcKey) === undefined ? opts.at : null;
 }
 
@@ -508,6 +516,8 @@ export async function* fx({ args, w }: JshCli.RunArg) {
  * give phaser to:kate beam:lightning color:#4cf
  * give smg to:kate
  * give rifle to:rob with:scope
+ * give ammo to:rob
+ * give rob item:ammo
  * give ammo:9mm count:16 to:kate
  * give ammo:shotgun to:kate
  * give laser to:kate
@@ -526,17 +536,22 @@ export function give(
   } as NonNullable<Parameters<typeof w.guns.setLook>[1]>;
   const restyled = Object.keys(look).length > 0;
 
-  const ammo = opts.ammo === undefined ? null : ammoOf(opts.ammo);
-  if (opts.ammo !== undefined && ammo === null)
+  /** Bare, `ammo` is an item instead */
+  const named = opts.ammo === true ? undefined : opts.ammo;
+  const ammo = named === undefined ? null : ammoOf(named);
+  if (named !== undefined && ammo === null)
     throw Error(`ammo: expected one of ${ammoKinds.join(", ")}, or a gun, e.g. smg`);
   const fittings = listOf(opts.with);
   for (const fitting of fittings) if (fitting !== "scope") throw Error(`with: expected scope, not ${fitting}`);
   if (fittings.length > 0 && !items.includes("rifle")) throw Error("with:scope fits a rifle");
+  const count = Number(opts.count ?? 10);
   for (const npcKey of npcKeys) {
-    if (ammo !== null) w.e.act(npcKey, { type: "ammo", ammo, count: Number(opts.count ?? 10) });
+    if (ammo !== null) w.e.act(npcKey, { type: "ammo", ammo, count });
     for (const name of items) {
-      if (name === "laser") needGun(w, npcKey);
+      if (name === "laser" || name === "ammo") needGun(w, npcKey);
       if (name === "laser") w.npcFocus.setLaser(npcKey, true);
+      else if (name === "ammo")
+        w.e.act(npcKey, { type: "ammo", ammo: gunConfig[w.guns.lookOf(npcKey).kind].ammo, count });
       else if (isGunKind(name) && w.e.hasItem(npcKey, name))
         continue; // theirs is kept, maybe restyled
       else if (name !== "psi" && inventoryConfig.kinds.includes(name as ItemKind) === false)
@@ -564,8 +579,8 @@ type CarryOpts = {
   beam?: string;
   color?: string;
   "--plain"?: boolean;
-  /** Spare rounds of this kind, or a gun's that takes it, `count` of them */
-  ammo?: string | number;
+  /** Spare rounds of this kind, or a gun's that takes it, `count` of them. Bare, for the gun in hand */
+  ammo?: string | number | true;
   count?: number;
   /** Fittings, e.g. `scope` on a rifle */
   with?: string | string[];
@@ -745,9 +760,16 @@ async function takeOnPress(w: JshCli.WorldState, npcKey: string, decorKey: strin
 /** Whether a gun is within their reach, or they touch its collider on the floor, e.g. the end of a long one */
 function isBesideGun(w: JshCli.WorldState, npcKey: string, decorKey: string) {
   const npc = w.npc.get(npcKey);
-  if (npc.anim.overBody.items.has(decorKey)) return true;
   const { bounds, meta } = w.decor.byKey[decorKey];
-  return npc.distanceTo(bounds.center) <= takeReach(w, npcKey, meta.y ?? 0) + takeSlack;
+  if (canReach(w, npcKey, bounds.center, meta.y)) return true;
+  return npc.posture === "stand" && npc.anim.overBody.items.has(decorKey);
+}
+
+/** Whether an item `y` up is within their reach. Sat or lain, one on the floor never is */
+function canReach(w: JshCli.WorldState, npcKey: string, at: Geom.VectJson, y = 0) {
+  const npc = w.n[npcKey];
+  if (npc === undefined || (npc.posture !== "stand" && y < inventoryConfig.reach.lowFrom)) return false;
+  return npc.distanceTo(at) <= takeReach(w, npcKey, y) + takeSlack;
 }
 
 /** They walk up to an item on the map and start taking it: why not, else `null`. `still` false gives up */
@@ -769,7 +791,7 @@ async function walkUpAndTake(
     return isGunKind(kind) && w.e.hasItem(npcKey, kind) ? `already has a ${kind}` : "no room for it";
   }
   const reach = takeReach(w, npcKey, decor.meta.y ?? 0);
-  const inReach = () => (w.n[npcKey]?.distanceTo(at) ?? Infinity) <= reach + takeSlack;
+  const inReach = () => canReach(w, npcKey, at, decor.meta.y);
   const from = w.n[npcKey]?.point;
   if (from === undefined) return "not here";
   // in reach and in its room, so never through a wall
@@ -1389,7 +1411,7 @@ async function move_next(
       const npc = getNpc();
       /** A step `wasd_delta --nav` blocked only turns them. Its point may be past the wall, so none walks to it */
       const turnOnly = next.meta?.look === true;
-      /** A replay drives them: a key's move is still asked, and dropped, as it offers to take over */
+      /** A replay drives them: a key's move is still asked, and dropped, as it flashes the stop button */
       const driven = w.player.driven === true && next.meta?.wasd === true && w.player.is(npc?.key ?? "");
       // strafing, they keep their facing
       if (npc === undefined || (turnOnly && (driven || npc.isStrafing()))) {
@@ -1892,6 +1914,7 @@ async function poseAs(api: JshCli.RunArg["api"], w: JshCli.WorldState, npc: JshC
 /**
  * An upper-body pose of one arm, facing and pointing at `target`'s `part`, else head: where they stand now, or wherever they go if `track`.
  * Held until they are armed, die, or it is killed or replaced. Untracked, until they move. Tracked, until `target` dies.
+ * `to` may be a spot instead, `y` metres up, which stays put.
  * Drawn in by a neighbour or a wall
  */
 async function poseUpper(
@@ -1899,10 +1922,11 @@ async function poseUpper(
   w: JshCli.WorldState,
   npc: JshCli.Npc,
   as: PoseKey,
-  target: undefined | JshCli.Npc,
+  to: undefined | JshCli.Npc | { point: Geom.VectJson; y: number },
   track: boolean,
   part?: string,
 ) {
+  const target = to !== undefined && "key" in to ? to : undefined;
   const entry: PoseEntry = poseConfig.poses[as];
   const { side } = entry;
   const { face } = npc.anim;
@@ -1919,8 +1943,8 @@ async function poseUpper(
     bodyPartPoint(t, part, partAt);
     return { point: { x: partAt.x, y: partAt.z }, y: partAt.y };
   };
-  /** Where they point on `target`, kept as it is now unless tracked */
-  const fixed = target === undefined ? null : pointOn(target);
+  /** Where they point, kept as it is now unless `target` is tracked */
+  const fixed = to === undefined ? null : "key" in to ? pointOn(to) : to;
   /** Tracked, whether they see `target`: out of sight, they point where it was last seen, drawn in */
   const followed = track === true && target !== undefined ? inSight.follow(w, npc.key, target.key) : null;
   /** A gun held up whilst crouched, not raised, gives way */
@@ -2623,7 +2647,7 @@ export function wield({ api, args, w }: JshCli.RunArg, opts: { npcKey?: string }
 }
 
 /**
- * Their gun's rounds and spares. `infinite` makes firing spend nothing, as the bar's **ammo** debug, and `finite` ends it
+ * Their gun's rounds and spares. `infinite` makes firing spend nothing, as the debug gun toast's ∞, and `finite` ends it
  * ```sh
  * ammo rob
  * ammo infinite

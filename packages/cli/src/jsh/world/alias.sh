@@ -1,9 +1,17 @@
+follow () {
+  followed=$1
+  shift 1
+  act $@ follow:$followed
+}
+
 lastPicked () {
   echo /shared/pred/lastPicked
 }
 
+# lastPicked last
 picked () {
-  /shared/pred/picked | map Array.from
+  # /shared/pred/picked | map Array.from
+  /shared/pred/picked | split
 }
 
 pickGdKey () {
@@ -27,7 +35,7 @@ playerPath () {
 }
 
 point () {
-  aim with:hand $@
+  aim with:hand "$@"
 }
 
 setPlayer () {

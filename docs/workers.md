@@ -18,7 +18,7 @@ long work:
 - **`bulk`** makes the navmesh, and runs `park`, `pad`, and spot batches with `hide`, `hidden`,
   `list` or `view`;
 - **`fast`** answers rays, `request-unreachable`, `boundary`, `nudge`, and every other spot batch:
-  `sees`, `explain`, `makeWay`...
+  `sees`, `explain`, `makeWay`, `squad`...
 
 `w.navWorker.post(msg, role?)` sends to one copy, or to both. `request(msg, signal, role)` awaits a
 reply from one. jsh's `ask` picks the role (`roleOf` in `worker.main.ts`).

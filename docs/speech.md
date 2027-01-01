@@ -60,7 +60,7 @@ A long line is shown a page at a time: whole sentences, at most `pageChars` (120
 ![a line as said](speech/utterance.svg)
 
 Its timing is `utteranceOf` (`service/speech.ts`), shared with hearing (below):
-- Each word takes `speechConfig.wordSecs` (0.4s) to say. A page then stays `readSecs` (2s) to be read (`pageSecs`).
+- Each word takes `speechConfig.wordSecs` (0.8s) to say. A page then stays `readSecs` (4s) to be read (`pageSecs`).
 - Each word lights as it is said, rising into place. Words not yet said are faint, so a line said whilst paused can still be read.
 - The bubble swells a little with each word (`sayWord`).
 - All of it is written to the DOM from `onTick` (`showPage`, `sayWord`), never by a render.

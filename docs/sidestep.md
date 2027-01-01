@@ -69,6 +69,8 @@ The report tables what `coming` tested: see sidestep --report.
 A slow npc (`anim.pace` under 1, e.g. brain dead) is always bent round, whatever the walker's `bend`: once found `coming`, the walker tries a corner past them (`bendPast`), and asks them to make way only if there is none, or the bend fails. A brain dead body is too slow to step aside in time.
 
 Someone leaning on a wall (`pose … as:lean_wall`) is always bent round too, and is never asked to make way: they are hard pinned.
+- Only a pose of their own ends the lean and its pin (`leaveWall`): a move, another clip, a crouch, or a hit's clip. Then they make way as anyone does.
+- The wounded are half crouched, and may lean too. Someone or a wall close ahead lowers any other half croucher (`docs/dodgem.md`), but not one leaning, as that would end the lean. They only straighten.
 - The corner is on the side away from their wall (`leanOut`).
 - A walker held up beside them is already too near for the usual clearance. They bend past by `squeeze` (0.7) of the gap, at most every `askedSecs`.
 - By wasd, `dodgem` turns the player instead.

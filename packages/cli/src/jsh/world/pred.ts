@@ -99,6 +99,7 @@ pred.setHandler(function onWorldEvent(e, w) {
     case "npcs-restored":
       for (const npcKey of [...p.everPicked, ...p.picked, ...p.parked.keys(), ...p.padded.keys()])
         if (w.n[npcKey] === undefined) forget(p, npcKey);
+      visualisePredicates(w); // `predicates` may have run before they were back
       break;
   }
 });

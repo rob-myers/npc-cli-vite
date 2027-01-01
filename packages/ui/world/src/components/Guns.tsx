@@ -116,7 +116,6 @@ import {
 import { type GunKind, gunBoxes, gunColors, gunKinds, isGunKind, muzzleOf, supportGrips } from "../service/gun-model";
 import { createGunResources, type GunResources, gunNodes, MAX_GUNS } from "../service/gun-model.shader";
 import { slotOf } from "../service/room-slots";
-import { getWorldStore } from "../service/storage";
 import { addAmmo, canReload, dropAmmo, type GunRounds, loadFromSpare, roundsOf, spendRound } from "./gun-ammo";
 import {
   type AlongEnd,
@@ -127,6 +126,7 @@ import {
   freeEndOf,
   landAll,
   launch,
+  leaveNow,
   type ShotDecide,
   shoot,
   shotWaits,
@@ -670,13 +670,6 @@ export default function Guns() {
       roundsOf(npcKey) {
         return roundsOf(w, npcKey);
       },
-      setInfiniteAmmo(on) {
-        const shown = w.debug.hudDebugShown.filter((key) => key !== "ammo");
-        const hudDebugShown = on ? [...shown, "ammo"] : shown;
-        w.debug.set({ hudDebugShown });
-        getWorldStore(w.key).patch({ hudDebugShown });
-        w.hud?.update();
-      },
       blockedBy(npcKey) {
         return state.isDrawnIn(npcKey) ? (state.arms.get(npcKey)?.heldBy ?? null) : null;
       },
@@ -773,7 +766,8 @@ export default function Guns() {
           if (arm.shot?.to === beam.to && shotWaits(w, arm.shot)) {
             beam.shown.presence = Math.min(beam.shown.presence, 1e-3);
             beam.locked.presence = Math.min(beam.locked.presence, 1e-3);
-          }
+            if (arm.flight != null) arm.flight.waits = true;
+          } else leaveNow(npc, arm);
           if (beam.locked.presence === 1 && beam.to !== arm.struck) strike(w, npc, arm);
           fly(arm, instant ? Number.POSITIVE_INFINITY : delta);
           const hidden = beam.shown.presence === 0 && beam.gun.presence === 0;
@@ -1820,8 +1814,6 @@ export type State = GunUniforms & {
   reloadOf(npcKey: string): null | number;
   /** Their gun's rounds, capacity and spares, else `null` */
   roundsOf(npcKey: string): null | GunRounds;
-  /** Firing spends nothing whilst on, as the bar's **ammo** debug: saved per World */
-  setInfiniteAmmo(on: boolean): void;
   /** Why no shot would leave their gun: drawn in, reloading or empty. `null` if it would */
   whyNoShot(npcKey: string): null | "blocked" | "reloading" | "empty";
   /** Whether stood, from their muzzle at full aim, `targetKey`'s `part` is past the gun's tilt — see `wieldConfig.pitchMaxRad` */

@@ -1,9 +1,11 @@
 import type { SegGrid } from "@npc-cli/ui__world/seg-grid";
 import { type Spot, SpotsFileSchema, spotAliasesOf, spotKeyRe } from "@npc-cli/ui__world/spot.schema";
 import { rimPoints, sightConfig, sightIdStride } from "@npc-cli/ui__world/spot-sight";
+import { getNavMesh } from "@npc-cli/ui__world/worker/nav";
 import { fetchParsed, getDevCacheBustQueryParam } from "@npc-cli/util/fetch-parsed";
 import { geomService } from "@npc-cli/util/geom-service";
 import { dist } from "../route";
+import { planSquad } from "./squad";
 
 /**
  * The map's spots, worker-side: each geomorph's under a map-wide key `g{gmId}s{id}` and in world coords,
@@ -249,6 +251,10 @@ export function answerSpotQueries(
             return by === undefined ? [] : [{ spot: s.alias, metres: dist(s, npc.point), by }];
           });
           return { hidden: seen.length === 0, seen };
+        }
+        case "squad": {
+          const spots = all.inRooms([query.grKey]).filter((s) => placeKinds.includes(s.kind));
+          return planSquad(query, spots, getNavMesh());
         }
         case "view": {
           const A = spotsAt(query.from);

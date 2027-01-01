@@ -4,18 +4,18 @@ import { itemIconUrl } from "@npc-cli/media/icon";
 import { cn, Tip, tw, useStateRef } from "@npc-cli/util";
 import { soundMute } from "@npc-cli/util/sound-mute";
 import {
+  ArrowCounterClockwiseIcon,
   CaretDownIcon,
   CaretLeftIcon,
   CaretRightIcon,
   CaretUpIcon,
-  CheckIcon,
   CrosshairSimpleIcon,
   GearSixIcon,
   LockIcon,
   PlugsIcon,
-  PowerIcon,
   SpeakerHighIcon,
   SpeakerSlashIcon,
+  StopIcon,
   UserFocusIcon,
   XIcon,
 } from "@phosphor-icons/react";
@@ -105,6 +105,11 @@ export default function WorldHud() {
         button.focus();
         return true;
       },
+      flashToast(key) {
+        const button = state.keptEl?.querySelector(`[data-toast="${key}"] button`);
+        if (button == null || button.getAnimations().length > 0) return; // mid-flash
+        button.animate(toastFlash, { duration: 300, iterations: 2, easing: "ease-in-out" });
+      },
       getToasts() {
         return [...state.toasts].flatMap(([key, get]) => {
           const toast = get();
@@ -127,7 +132,11 @@ export default function WorldHud() {
           });
         // off, shown whilst latched: see `watchStrafe`
         if (w.player.strafe)
-          kept.push({ label: "strafe", title: "stop strafing: shift twice", end: () => w.player.toggleStrafe() });
+          kept.push({
+            label: "strafe",
+            title: "stop strafing: shift",
+            end: () => w.player.act({ type: "strafe", on: false }),
+          });
         else if (stood) kept.push({ label: "strafe", title: "strafing on until the move keys change" });
         // one hud-toast for the look and the raised phaser's aim, so its number eases from one to the other: see `watchLook`
         if (armed) kept.push({ label: "look", title: "lower phaser: e", end: () => w.guns?.disarm(key) });
@@ -495,9 +504,9 @@ export default function WorldHud() {
     w.debug.setShot(shot);
     w.view.focus();
   };
-  /** Debug hud-toast: how every shot ends (Shift cycles back), beside **auto**, which leaves it to `w.guns.decide`. Its "x" hides it */
-  const shotDebug = w.debug?.hudDebugShown.includes("phaser") === true && (
-    <motion.div key="shot" {...toastMotion}>
+  /** Debug hud-toast: how every shot ends (Shift cycles back), **auto**, which leaves it to `w.guns.decide`, and infinite ammo */
+  const gunToast = w.debug?.gunToastShown === true && (
+    <motion.div key="gun" {...toastMotion}>
       <div className={cn(keptInnerClass, "pl-0.5")}>
         <div className="flex">
           <Tip content="shot debug: how every shot ends. Shift goes back" side="bottom">
@@ -518,19 +527,36 @@ export default function WorldHud() {
           <Tip content="shot debug auto: jsh trauma decides each shot" side="bottom">
             <button
               type="button"
-              className={cn(debugBadgeClass, "rounded-l-none border-l-0", !w.debug.shotAuto && "text-neutral-500")}
+              className={cn(debugBadgeClass, "rounded-none border-l-0", !w.debug.shotAuto && "text-neutral-500")}
               onClick={(e) => setShot(e, { shotAuto: !w.debug.shotAuto })}
             >
               auto
             </button>
           </Tip>
+          <Tip content={`infinite ammo: ${w.debug.infiniteAmmo ? "on" : "off"}`} side="bottom">
+            <button
+              type="button"
+              aria-label="infinite ammo"
+              aria-pressed={w.debug.infiniteAmmo}
+              className={cn(debugBadgeClass, "rounded-l-none border-l-0", !w.debug.infiniteAmmo && "text-neutral-500")}
+              onClick={(e) => {
+                e.stopPropagation();
+                const on = !w.debug.infiniteAmmo;
+                w.e.act(null, { type: "infiniteAmmo", on }); // so lockstep records it
+                w.hud.say(on ? "infinite ammo" : "finite ammo");
+                w.view.focus();
+              }}
+            >
+              ∞
+            </button>
+          </Tip>
         </div>
-        <Tip content="hide shot debug" side="bottom">
+        <Tip content="hide gun toast" side="bottom">
           <button
             type="button"
             className={toastButtonClass}
             onClick={() => {
-              w.debug.toggleHudDebug("phaser", false);
+              w.debug.toggleGunToast(false);
               w.view.focus();
             }}
           >
@@ -764,7 +790,7 @@ export default function WorldHud() {
           <div className="order-1 flex items-center gap-0.5 empty:hidden">
             <AnimatePresence initial={false} mode="popLayout">
               {toasts.map((toast) => (
-                <motion.div key={toast.key} {...toastMotion}>
+                <motion.div key={toast.key} data-toast={toast.key} {...toastMotion}>
                   <JshToast toast={toast} />
                 </motion.div>
               ))}
@@ -774,7 +800,7 @@ export default function WorldHud() {
           <div className="flex items-center gap-0.5">
             <AnimatePresence initial={false} mode="popLayout">
               {kept.map(keptToast)}
-              {shotDebug}
+              {gunToast}
             </AnimatePresence>
             <Tip content={muted ? "unmute sound" : "mute sound"} side="bottom">
               <motion.button
@@ -835,7 +861,7 @@ export default function WorldHud() {
                 plain: true,
                 drop: gunDef?.key,
                 onLong: hasGun && !stowed ? () => w.player.act({ type: "stow" }) : undefined,
-                // dropped without drawing it first, and with the phaser debug its look
+                // dropped without drawing it first, and with the gun toast its look
                 menu:
                   gunKind !== undefined
                     ? [
@@ -847,7 +873,7 @@ export default function WorldHud() {
                           run: () => w.player.act({ type: "reload" }) === false && state.say("cannot reload"),
                         },
                         { label: "drop", run: () => state.drop(gunDef?.key as string) },
-                        ...(w.debug?.hudDebugShown.includes("phaser") === true ? state.lookMenu() : []),
+                        ...(w.debug?.gunToastShown === true ? state.lookMenu() : []),
                       ]
                     : undefined,
               },
@@ -1399,7 +1425,9 @@ const toastIconLitClass = tw(
   "border-green-400 bg-green-400/20 text-green-300 hover:border-green-300 hover:text-green-200",
 );
 /** A jsh hud-toast's icons by name, as jsh imports no React */
-const toastIcons = { power: PowerIcon, close: XIcon, check: CheckIcon };
+const toastIcons = { close: XIcon, replay: ArrowCounterClockwiseIcon, stop: StopIcon };
+/** A jsh hud-toast's button, asked for: see `flashToast` */
+const toastFlash = [{}, { backgroundColor: "#f87171", color: "#fff", transform: "scale(1.5)" }, {}];
 /** jsh's hud-toasts are green like a tty's text, with no box */
 const jshToastClass = tw("pointer-events-auto flex items-center gap-1 py-0.5 pr-0.5 pl-2 text-green-400");
 /** A hud-toast fades and scales in and out, the others sliding along: no sudden jumps */
@@ -1956,7 +1984,7 @@ export type State = {
   fitColumns(): void;
   /** How far up and down it may be dragged, as `y` offsets */
   getDragBounds(): { top: number; bottom: number };
-  /** Along the bottom, or a column on either side: the debug "hud" select */
+  /** Along the bottom, or a column on either side: the debug "hud layout" select */
   getLayout(): HudLayout;
   /** Where it was last dragged to, in its layout */
   getSavedY(): number;
@@ -1999,6 +2027,8 @@ export type State = {
   pressGun(i: number): void;
   /** Options jsh added to the bar's options menu, by key */
   options: Map<string, () => HudOption>;
+  /** Flashes a jsh hud-toast's first button, e.g. `lockstep`'s stop. Outside React, as held keys ask often */
+  flashToast(key: string): void;
   removeToast(key: string): void;
   /** Hud-toasts jsh added, by key: `null` hides one */
   toasts: Map<string, () => null | HudToast>;

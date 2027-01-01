@@ -133,6 +133,8 @@ export const npcConfig = {
     overlapClear: 0.55,
     /** A shift off another shorter than this is skipped, as the navmesh allows no more, e.g. in a corner */
     overlapSkip: 0.1,
+    /** At rest, pushed this far along x or z from where they are pinned, they are pinned where they now stand */
+    repin: 0.15,
   },
   time: {
     /** Grace after a move starts, before stuck detection applies */
@@ -144,6 +146,8 @@ export const npcConfig = {
     stuckDuration: 0.8,
     /** How long two idle npcs overlap before one steps off */
     overlapDuration: 0.5,
+    /** Idle this long they have come to rest, even from a run, whose pin is ahead of them */
+    rest: 1,
     /** Minimum duration of a look at a door they may not pass */
     look: 0.5,
     /** A wall's draw-in of the right arm holds at least this, else taps at a wall shake it in and out */

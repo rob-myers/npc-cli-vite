@@ -310,6 +310,25 @@ export function partOnRay(npc: Npc, ray: THREE.Ray, bones: Iterable<string>): nu
   return tmpPartHit.dist === Infinity ? null : tmpPartHit;
 }
 
+/**
+ * How squarely the face of `hit`'s box on `npc` is seen from `eye`: 1 is head-on, 0 is edge-on, negative is from behind
+ */
+export function hitFacing(npc: Npc, hit: PartHit, eye: THREE.Vector3) {
+  const found = bodyPart(npc, hit.part);
+  if (found === null) return 1;
+  const { bone, box } = found;
+  /** The face it landed on: the nearest of the six */
+  let [axis, sign, gap]: ["x" | "y" | "z", 1 | -1, number] = ["x", 1, Infinity];
+  for (const k of ["x", "y", "z"] as const) {
+    const [toMin, toMax] = [Math.abs(hit.local[k] - box.min[k]), Math.abs(box.max[k] - hit.local[k])];
+    if (Math.min(toMin, toMax) < gap) [axis, sign, gap] = toMin < toMax ? [k, -1, toMin] : [k, 1, toMax];
+  }
+  const toEye = tmpEye.copy(eye).applyMatrix4(tmpInverse.copy(bone.matrixWorld).invert()).sub(hit.local);
+  return (sign * toEye[axis]) / (toEye.length() || 1);
+}
+
+const tmpEye = new THREE.Vector3();
+
 /** Each bone of `mesh` with a part, by name: its box, and how far from the bone its farthest corner is. And their root */
 function partsOf(mesh: THREE.SkinnedMesh) {
   let found = partsBySkeleton.get(mesh.skeleton);

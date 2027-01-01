@@ -19,7 +19,7 @@ The plan ops (`park`, `pad`, `nudge`, `boundary`) share the worker and its setup
 `spotQuery(ct, queries)` sends a batch in one round trip, under the shell's pause and kill (`awaitPausable`). `spotQueryDetached(w, queries)` does the same from no process, e.g. sidestep's keyed tick.
 
 - **The npcs a batch names** are snapshotted as it is sent: their point, and their rooms (both sides in a doorway).
-- **The queries** (`WW.SpotQuery` in `jsh-worker.d.ts`): `of`, `get`, `list`, `sees`, `seenBy`, `at`, `hide`, `hidden`, `makeWay`, `view` and `explain`.
+- **The queries** (`WW.SpotQuery` in `jsh-worker.d.ts`): `of`, `get`, `list`, `sees`, `seenBy`, `at`, `hide`, `hidden`, `makeWay`, `squad`, `view` and `explain`.
 - **Callers**: `act.ts`, `spot.ts` (jsh `spots`, `spot`, `seen`, `sense`), `in-sight.ts` (jsh `aim`, `point`, `watch`) and `sidestep.ts`.
 
 ## Setup and doors

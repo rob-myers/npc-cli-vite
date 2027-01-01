@@ -25,7 +25,7 @@ The diagrams are in `docs/camera/`. `diagrams.py` there regenerates them, writin
 ![what each gesture moves](camera/camera-gestures.svg)
 
 **Pointer** (`onMouseDown`)
-- A left drag pans, a right drag turns. Shift, ctrl or alt held swaps them. The middle button zooms.
+- A left drag pans, a right drag turns. Shift, ctrl or alt held swaps them. A tap of Shift without a press strafes instead. The middle button zooms.
 - Whilst following, panning is off (`enablePan`), so a left drag turns.
 
 **Touch** (`onTouchStart`)

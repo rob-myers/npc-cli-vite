@@ -220,6 +220,7 @@ arm as drawn (`anim.reswapUpper`). `mtf-{0..2}` and `chaos-{0..2}` have `tuck`.
   on the aim's line, so the line is `lower` (0.14m), which bends the elbow and brings the gun about `nearer` (0.15m).
   On the move the elbow keeps its average bend and undoes half the shoulder's sway (`steadyAlong`), else each stride slid the gun
   0.3m along its line. So mid-stride the gun bobs with the body, up to about 0.06m off the line. The red dot stays on it.
+  At rest it rises and falls with their breath, by `share` of the shoulder's (`breathBob`, at most 0.02m), else it seems to float. Shots, the red dot and what it meets keep to the line.
   Swapped whilst raised for a gun held otherwise, it eases there over `heldIn.secs` (0.2s, `tickHeldIn`).
   The gun line, wall's `reach`, red dot and shots all follow. A `tuck` skin's draw begins there (`leastDrawOf`), never further out.
 - Drawn in part-way, the gun swings out sideways, up to about 0.04m at half drawn. The draw's room allows `drawSwing`
@@ -440,8 +441,8 @@ w.guns.decide = null; // stop deciding
 
 **The debug badge** (`w.debug.forceShot`), whilst shown, decides every shot, overriding `decide`, e.g. jsh `trauma`. Its **auto** button beside it (`w.debug.shotAuto`, persisted per World) hands shots back to `decide`, greying the badge, and a press on the badge takes over again. Hidden, the badge decides only what `decide` leaves.
 
-- It is a hud-toast, "shot debug" in its tooltips, shown whilst **phaser** is ticked under **debug** in the World menu's **hud** select (`w.debug.hudDebugShown`, persisted per World). Its "x" unticks it (`w.debug.toggleHudDebug`).
-- A click cycles it through `hit`, `wounded`, `pacified`, `decked`, `koed`, `ghost`, `static`, `armour` and `kill`. Unticking it resets it to `hit`.
+- It is in the gun toast, a hud-toast shown whilst **gun toast** is on under **debug** in the World menu (`w.debug.gunToastShown`, persisted per World). Its "x" turns that off (`w.debug.toggleGunToast`). Its ∞ is infinite ammo (`docs/inventory.md`, Ammo).
+- A click cycles it through `hit`, `wounded`, `pacified`, `decked`, `koed`, `ghost`, `static`, `armour` and `kill`. Hiding the toast resets it to `hit`.
 
 ## Trauma
 
@@ -463,11 +464,12 @@ jsh `trauma` (`jsh/world/trauma.ts`, in the default profile) decides how a shot 
   | robot (energy) | kill | kill | wounded |
   | robot (kinetic) | armour | armour | armour |
 
+- **One npc**: `trauma kate:ghost` ends every shot at kate so, whatever the rules or gun, until `kate:auto`. They must be in the World to set it. It is kept by npc key, so it survives their being removed and spawned again.
 - **Springing off**: sat and hit or wounded from behind or a side, they spring off their seat away from the shot, staying low (`sit_spring_off`), turning at most `springConfig.offTurn` (0.6 rad) the way it pushed them. Hit from the front (pushed back past `frontCos`), they stay sat. The hit lands as they come off it (`w.guns.riseOnHit`, `springOff` in `npc-spring-up.ts`), and the wounded crouch after. Others nearby are ignored: the crowd gives way. With nowhere to land, or the player, they stay sat.
 - **Getting up**: lain, one a shot leaves alive (`hit`, `wounded`, `armour`) gets up `getUpSecs` (0.5s of game time) later (`w.e.getUp`). Never the player.
 - **Decked and out cold**: `decked` and `koed` knock them over as a kill does (`fells`): the same fall, fitted, staggering or toppling off a seat, but alive and held down (`attack.downed`, `tickDowned`). The decked come round `rise` game seconds after they land (by default 3, `w.guns.deckedSecs`, `landDowned`): their eyes flutter half open, then open, then they get up (`comeRound`, `deathConfig.wake`). They sigh a quarter of the way up (`npc-woke`, `tickWoke`). A deck comes round likewise. Both lie with their eyes shut, the koed until revived. A kill whilst down leaves them dead where they lie (`hitDowned`). Killed or knocked down, a raised gun is lowered as they fall, so both arms go with the clip (`w.guns.onHurt`). Got up, it stays lowered.
 - Its settings are saved at `/shared/trauma`. A **trauma** option in the player bar's menu turns it on or off (`powerOption`).
-- Whilst on, the **trauma** tab of SkipNet's **protocols** window edits them (`trauma-debug.tsx`): each rule's outcome, getting up and the decked's `rise`. A change applies at once.
+- Whilst on, the **trauma** tab of SkipNet's **protocols** window edits them (`trauma-debug.tsx`): each rule's outcome, each npc's own if any, which its × removes, getting up and the decked's `rise`. A change applies at once.
 - **Retired settings**: `soldiers:mtf,chaos` and `energy:phaser,lightning`, each a text list in the pane, are now the constants `soldierPrefixes` and `energyGuns` in `trauma.ts`. To bring one back, add it to `TraumaSettings` and `setSettings`.
 
 ```sh
@@ -475,6 +477,8 @@ trauma                     # on, as trauma on
 trauma soldier.head:hit getUp:false
 trauma civilian.helmet:hit
 trauma rise:5               # the decked lie 5s before getting up
+trauma kate:ghost           # every shot at kate
+trauma kate:auto            # by the rules again
 trauma log                 # its rules, and what it decided since the last reset
 trauma reset
 trauma off                 # the debug badge decides again
@@ -502,7 +506,7 @@ One who already looks a ghost (`npc.ghost`: their effect is `ghost`, e.g. jsh `a
 
 - As the shot locks on (`shoot`, `ghost`), their body becomes a stipple over `inSecs`: up to `ghostConfig.stipple` of their screen pixels dropped, evenly. It is the npc's `stipple` uniform, which leaves their label and outline be.
 - `static` makes a dot screen instead, its dots fixed on the screen (`dots`, as `dotScreen` in `extra-fx`). It is the npc's `dotScreen` uniform.
-- The shot waits, unseen, until they are a ghost (`isGhosting`), then passes through them, as one aimed beside them would (`shot.through`, `shot.past`): on to whom it meets beyond (`passOn`), else the wall. Fired over meanwhile, it strikes at once and flies on (`strikeFiredOver`). No clip plays, but `npc-shot` is emitted.
+- The shot waits, unseen, until they are a ghost (`isGhosting`), then leaves the muzzle (`leaveNow`) and passes through them, as one aimed beside them would (`shot.through`, `shot.past`): on to whom it meets beyond (`passOn`), else the wall. Fired over meanwhile, it strikes at once and flies on (`strikeFiredOver`). No clip plays, but `npc-shot` is emitted.
 - Meanwhile no phaser targets them (`syncTarget`): its dot passes through them to the wall, or whoever is behind.
 - They stay so `holdSecs` after it strikes, else `missSecs` after it locked on, then come back over `outSecs`.
 
@@ -603,6 +607,7 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - jsh `aim rob tilt:down` tilts anyone a detent up or down (`tilt`: `down`, `level`, `up`): −8°, level, +8° (`tiltRad`). The arm pitches to suit, easing over `tiltSecs`, and aims fully along it past `pitchFullRad`. Lowering levels it.
   - The player has no key for it: detents were hard to aim with.
 - **The dot.** On someone, the red dot pulses, and is where that ray meets their parts (`placeOn`, the entry's `met`), by the same box test a shot makes (`partOnRay`), each frame. It culls first: missing a cylinder `cullRadius` about them in plan, nothing is tested, else only bones within reach of the ray's heights across them.
+  - It is faded when the camera is behind the face of the part's box it lands on (`hitFacing`, `data-behind`). Within `edgeOn` of edge-on it stays as it was, so it doesn't flicker.
 - With no one met, a small red dot marks where a shot at no one would land (`placeEnd`), drawn along the live aim. The player's alone. None is drawn where nothing stops it (`what: "nothing"`), e.g. out of a hull window.
 - **Aiming.** Raised, a long press of `q` aims in earnest, until a tap of it: the view extends along the gun's line to the first wall or door (a far look), and the cursor is a crosshair. Raised alone, the view keeps the look's own framing. It is suppressed as any far look is, e.g. in follow.aim: see `docs/camera.md`.
 - **Firing.** It spends a round, and none leaves an empty gun or one reloading: see Ammo in `docs/inventory.md`. Space fires at once whilst raised, aiming or not (`fire`, from `w.player.pullTrigger`), so a click still picks. Nothing fires whilst paused.
@@ -610,14 +615,14 @@ A `kill` leaves them dead. Stood, they fall the way the shot pushes, where a bod
   - As it locks on (`shoot`, `meetPart`), the line from the muzzle tip through the dot is tested against each hit region's bone, by the box round what it moves most (`partOnRay` in `gun-beam.ts`). The nearest met is the part hit, and its point: a forearm in the way takes it.
   - Meeting none, it has no outcome, and runs on through the dot to whom it meets beyond, else the wall. Only a shot aimed from the dot is tested: jsh `shoot:kate part:hips` is not.
   - With no one met, it fires along the line ([A shot at no one](#a-shot-at-no-one)), at the dot's end if it was cast along this aim. The phaser stays raised, and so does the targeting. Space with the phaser lowered does nothing. A long press of `q` is a far look: see `docs/camera.md`.
-  - Touch has no way to fire yet: the fire button and two-finger firing were dropped.
+  - Their menu's fire button (`FireButton`) fires as it is pressed, raising the gun first, and on until let go, on touch too. An automatic keeps its own pace. Any other gun fires each `heldShotSecs` (0.5s). It stops once empty.
   - Focus leaving the World ends an autofire (`releaseTrigger`).
 - **Anyone may target**, through jsh: `aim rob` raises it and targets, `shoot rob` fires (aiming first if need be; `burst:N` shots `everySecs` apart, by default 3 for an automatic and 7 for a continuous gun; `at:` an npc fails unless a shot meets them, saying what it struck instead), `lower rob` and `stow rob` put it down or away. Each takes several npcs, and naming none means the player, as for `reload`, e.g. `shoot at:kate`. An npc's ends when fired or lowered.
 - **Decor** stops a shot, as an obstacle does: a quad, bar a switch or a keycard, e.g. a screen or a box on a table (`stopsShots`). Its box is the cuboid drawn. A shot ending on one reports `what: "decor"` and its `decorKey`, in `gun-struck` too. So a box between hides whoever is behind it from a phaser's target.
 - **Aiming at a part.** jsh `aim at:rob kate part:leftarm` targets, and keeps kate aimed at the middle of that part (`w.guns.aimAt`). `at:` a point turns her to it once instead.
   - Each tick she faces it, and her pitch eases to it in place of a detent (`pitchAt`, kept after). It pitches at most `pitchMaxRad` (40°) up or down: a part further, e.g. someone close and crouched, draws her arm in (`steep`) rather than bend it. jsh `aim` still turns her to them and tracks, warning "too steep … step back" (`w.guns.tooSteep`). `shoot` and `pose … as:aim` refuse such a part, exiting non-zero, as a shot would miss.
   - It follows them until killed, a tilt, a cancel or lowering, or until either dies, and firing keeps her targeting. Out of sight, it lets go and draws in, facing where they were last seen, so she strafes, until they are seen again (`w.guns.drawIn`'s `seenAt`) (`docs/perception.md`, Trackers in sight). It pauses with the World. `pose kate as:aim at:rob` and `shoot` aim once instead: let go of once aimed (`aimedRad`, else `aimSecs`).
-  - `aim at:rob kate with:hand` points instead, as she walks too, drawn in by a neighbour or a wall.
+  - `aim at:rob kate with:hand` (alias `point`) points instead, at an npc or a point, e.g. `point at:$( pick 1 )`, as she walks too, drawn in by a neighbour or a wall.
   - A held aim turns them, not their looks (`w.guns.holdsAim`), so it wins over gaze mode's pointer. It leads a moving target by `aimLeadSecs` (0.2s), as long as the facing takes to ease, so it stays on them.
   - **Lock-on.** With `pick meta.npc as:meta | aim $( playerKey )` running, a follow.aim player's pick locks on, and another moves the lock. Restrict which picks reach `aim` to restrict it, e.g. `pick --long`, or `pick --long --drift` to long-press whilst dragging the camera. A long press of `e` or `f` lets go, as does the hud-toast's orange crosshair, leaving follow.aim or a kill. Out of sight, they strafe, facing where the target was last seen, followed or not. An arrow key lets go too, leaving follow.aim. Locked on, the cursor is a small crosshair, tinted orange.
   - **Point and aim.** Piped `{ npcKey, bodyPart? }` without `at:`, `aim` re-aims at each, writing an error and reading on, e.g. the player at whatever part of an npc is clicked:
@@ -639,7 +644,7 @@ A gun's look is its kind, and its beam's style and colour (`GunLook`, `service/g
   - `give phaser to:rob beam:lightning color:#4cf`
   - `give phaser to:rob --plain` drops the override.
   - `inventory rob` prints it, with their laser and frequencies.
-- With the bar's phaser debug shown, the phaser slot's right-click menu does the same for the player: each of gun, beam and color cycles on a press, the menu kept open (`lookMenu` in `WorldHud`).
+- With the gun toast shown, the phaser slot's right-click menu does the same for the player: each of gun, beam and color cycles on a press, the menu kept open (`lookMenu` in `WorldHud`).
 - Changing a look recasts.
 - Each gun and each beam segment carries its own colour (`gunTint`, `beamColor`). Over a pale deck it is drawn as its hue, fully saturated at `gunLook.paleLightness` (`beamRgb`).
 - A beam is drawn as one or more segments (`beamSegments`), an instance of the beam mesh apiece. Each carries its style, a seed, and whether its end's ball is lit (`beamLook`).
