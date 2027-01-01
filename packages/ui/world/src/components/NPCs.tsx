@@ -476,6 +476,7 @@ export default function NPCs() {
               // cannot immediately else walk -> idle slides
               agent.maxAcceleration = agentConfig.maxAcceleration.idleSeparating;
             }
+            state.repinPushed(npc, worldSeconds);
             // whatever their speed: pressed against another, the crowd's push never settles
             state.updateIdleOverlap(npc, delta);
             continue;
@@ -704,6 +705,12 @@ export default function NPCs() {
             console.error("[NPCs] current-lazy.glb failed to load", e);
           }
         })());
+      },
+      repinPushed({ agent, agentId, last }, now) {
+        if (agentId === null || agent?.targetRef == null || now - last.idleTime < npcConfig.time.rest) return;
+        const { corridor, position: at, targetPosition: pin } = agent;
+        if (Math.max(Math.abs(pin[0] - at[0]), Math.abs(pin[2] - at[2])) > npcConfig.dist.repin)
+          crowdApi.requestMoveTarget(state.crowd, agentId, corridor.path[0], at);
       },
       resyncSkinClips() {
         const fade = w.disabled ? 0 : defaultFadeSecs; // a fade never moves whilst paused
@@ -1347,6 +1354,8 @@ export type State = {
   liftBunkLabels(): void;
   /** Loads the lazy clips `current.glb` leaves out, once per model, then gives each npc theirs */
   loadLazyClips(): Promise<void>;
+  /** At rest, pushed over `dist.repin` from their pin, they are pinned where they stand: else they slide back with no gait */
+  repinPushed(npc: Npc, now: number): void;
   /** Each npc's skin clips again, re-posing those whose clip changed */
   resyncSkinClips(): void;
   /** DEV: lazy clips stay unloaded whilst suppressed, as on a slow network */

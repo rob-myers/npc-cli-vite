@@ -36,6 +36,7 @@ Where the World puts an npc: on spawning, onto and off doables, apart from one a
   - Walking off it, they turn along their way first (`turnBeforeMoving`'s `always`).
   - A hard pin cancels their agent's move target too. So nothing pinned, then let go, walks on to an old target, on the spot.
 - An idle npc is only pinned softly (`pinTo`), so two spawned on top of one another slide apart.
+  - Pushed over `dist.repin` (0.15m) once at rest, e.g. by someone getting up beside them, they stay there (`repinPushed`). Else they would slide back to their old pin with no gait. Nudged less, they ease back.
 - The crowd parts them only to its radii (0.4m), where bodies still meet.
   - Idle within `dist.overlap` (0.5m) for `overlapDuration`, one steps off to `overlapClear`: whoever came to rest later, the player too (`updateIdleOverlap`, the `npc-overlap` event, `w.e.clearOverlap`), by a strafing `exact` walk keeping their facing. Where the navmesh allows a shift under `overlapSkip` (0.1m), e.g. in a corner, they stay put, as a step that short would jerk.
   - It fires once per spell, and any move overrides it, e.g. sidestep's.
