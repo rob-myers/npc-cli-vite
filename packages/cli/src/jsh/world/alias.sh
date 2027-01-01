@@ -8,8 +8,10 @@ lastPicked () {
   echo /shared/pred/lastPicked
 }
 
+# lastPicked emitted last
 picked () {
-  /shared/pred/picked | map Array.from
+  # /shared/pred/picked | map Array.from
+  /shared/pred/picked | split
 }
 
 pickGdKey () {
@@ -33,7 +35,7 @@ playerPath () {
 }
 
 point () {
-  aim with:hand $@
+  aim with:hand "$@"
 }
 
 setPlayer () {
