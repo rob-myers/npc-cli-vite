@@ -1130,7 +1130,7 @@ export function WorldView(props: React.PropsWithChildren) {
         last.longPress = false;
         last.rightPress = isRMB(e.nativeEvent);
 
-        const modifier = e.ctrlKey === true || e.altKey === true;
+        const modifier = e.shiftKey === true || e.ctrlKey === true || e.altKey === true;
         state.canvas.style.cursor = modifier ? "grabbing" : "move";
 
         last.multi = state.otherPointerDown(e);
