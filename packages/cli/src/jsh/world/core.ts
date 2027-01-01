@@ -508,6 +508,8 @@ export async function* fx({ args, w }: JshCli.RunArg) {
  * give phaser to:kate beam:lightning color:#4cf
  * give smg to:kate
  * give rifle to:rob with:scope
+ * give ammo to:rob
+ * give rob item:ammo
  * give ammo:9mm count:16 to:kate
  * give ammo:shotgun to:kate
  * give laser to:kate
@@ -526,17 +528,22 @@ export function give(
   } as NonNullable<Parameters<typeof w.guns.setLook>[1]>;
   const restyled = Object.keys(look).length > 0;
 
-  const ammo = opts.ammo === undefined ? null : ammoOf(opts.ammo);
-  if (opts.ammo !== undefined && ammo === null)
+  /** Bare, `ammo` is an item instead */
+  const named = opts.ammo === true ? undefined : opts.ammo;
+  const ammo = named === undefined ? null : ammoOf(named);
+  if (named !== undefined && ammo === null)
     throw Error(`ammo: expected one of ${ammoKinds.join(", ")}, or a gun, e.g. smg`);
   const fittings = listOf(opts.with);
   for (const fitting of fittings) if (fitting !== "scope") throw Error(`with: expected scope, not ${fitting}`);
   if (fittings.length > 0 && !items.includes("rifle")) throw Error("with:scope fits a rifle");
+  const count = Number(opts.count ?? 10);
   for (const npcKey of npcKeys) {
-    if (ammo !== null) w.e.act(npcKey, { type: "ammo", ammo, count: Number(opts.count ?? 10) });
+    if (ammo !== null) w.e.act(npcKey, { type: "ammo", ammo, count });
     for (const name of items) {
-      if (name === "laser") needGun(w, npcKey);
+      if (name === "laser" || name === "ammo") needGun(w, npcKey);
       if (name === "laser") w.npcFocus.setLaser(npcKey, true);
+      else if (name === "ammo")
+        w.e.act(npcKey, { type: "ammo", ammo: gunConfig[w.guns.lookOf(npcKey).kind].ammo, count });
       else if (isGunKind(name) && w.e.hasItem(npcKey, name))
         continue; // theirs is kept, maybe restyled
       else if (name !== "psi" && inventoryConfig.kinds.includes(name as ItemKind) === false)
@@ -564,8 +571,8 @@ type CarryOpts = {
   beam?: string;
   color?: string;
   "--plain"?: boolean;
-  /** Spare rounds of this kind, or a gun's that takes it, `count` of them */
-  ammo?: string | number;
+  /** Spare rounds of this kind, or a gun's that takes it, `count` of them. Bare, for the gun in hand */
+  ammo?: string | number | true;
   count?: number;
   /** Fittings, e.g. `scope` on a rifle */
   with?: string | string[];
