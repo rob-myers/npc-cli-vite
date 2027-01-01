@@ -81,9 +81,15 @@ import * as scp1000 from "./scp/scp-1000";
 export async function act(ct: JshCli.RunArg) {
   const { verb, npcKey, args } = parseAct(ct.args);
   const found = verb === undefined ? undefined : verbs[verb];
-  if (verb === undefined || found === undefined || (npcKey === undefined && !npclessVerbs.has(verb))) {
+  if (verb === undefined || found === undefined) {
     const names = Object.keys(verbs).join(",");
     throw Error(`usage: act {${names}} <npc> …, or act <npc> {${names}}:<value> …`);
+  }
+  if (ct.args.some((arg) => arg.endsWith(":") && verbOf(arg.slice(0, -1)) === verb))
+    throw Error(`unexpected empty param for ${verb}`);
+  if (npcKey === undefined && !npclessVerbs.has(verb)) {
+    const usage = Object.hasOwn(shorthands, verb) ? `act ${verb}:<value> <npc>` : `act ${verb} <npc>`;
+    throw Error(`${verb}: expected an npc to do it, i.e. \`${usage}\``);
   }
   // several, as `rob kate` or `rob,kate`: its options are `key:value`
   const several = severalVerbs.has(verb) ? args.filter((arg) => arg.includes(":") === false) : [];
@@ -328,11 +334,12 @@ const verbs: Record<string, Verb> = {
    * Piped, the leader walks to each point read, and they follow only till a walk ends with no newer point
    */
   async follow(ctx, opts) {
-    if (typeof opts.at !== "string") throw Error("expected at:<npcKey>");
+    const leaders = listOf(opts.at);
+    if (leaders.length !== 1) throw Error("expected one npc to follow, e.g. `act follow:rob kate guard-0`");
     const gap = opts.gap === undefined ? undefined : Number(opts.gap);
     if (gap !== undefined && !(gap > 0)) throw Error("expected gap:<metres>");
     const { api, w } = ctx.ct;
-    const at = w.npc.get(opts.at).key;
+    const at = w.npc.get(leaders[0]).key;
     const to = (Array.isArray(opts.to) ? opts.to.at(-1) : opts.to) as undefined | JshCli.PointAnyFormat;
     const [followers, fast] = [[...new Set(ctx.npcKeys)], opts.fast === true];
     if (followers.includes(at)) throw Error(`${at}: cannot follow themself`);
