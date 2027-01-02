@@ -1,5 +1,5 @@
 import { bodySfx } from "./body";
-import { chantVoice, choirVoice } from "./choir";
+import { choirVoice } from "./choir";
 import { type DoorVoice, doorSfx, doorVoice } from "./doors";
 import { burnScreamVoice, fireVoice, igniteVoice } from "./fire";
 import { itemSfx } from "./items";
@@ -103,7 +103,6 @@ export const holdKeys = [
   "arc",
   "door",
   "choir",
-  "chant",
   "shadow",
   "decay",
   "engulf",
@@ -142,7 +141,6 @@ export const holds: Record<
   arc: arcVoice,
   door: doorVoice,
   choir: choirVoice,
-  chant: chantVoice,
   shadow: shadowVoice,
   decay: decayVoice,
   engulf: engulfVoice,

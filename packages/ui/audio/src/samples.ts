@@ -23,7 +23,6 @@ export const sampleFiles = {
   shotSmg: ["sfx/shot-smg"],
   shotShotgun: ["sfx/shot-shotgun"],
   shotRifle: ["sfx/shot-rifle"],
-  psi: ["sfx/psi-1", "sfx/psi-3"],
   sob: numbered("sfx/sob-", 6),
   scream: numbered("sfx/scream-", 4),
   tear: numbered("sfx/tear-", 5),
@@ -43,14 +42,12 @@ export const sampleFiles = {
 };
 
 export type SampleBank = keyof typeof sampleFiles;
-/** Banks fetched only once one of theirs is wanted, all together, then each decoded once wanted (`wantSample`) */
 const painBanks: SampleBank[] = [
   ...["gaspM", "gaspF", "breathM", "breathF"],
   ...["gruntM", "gruntF", "groanM", "groanF", "wakeM", "wakeF", "screamM", "screamF"],
 ] as SampleBank[];
-const lazyBanks: SampleBank[] = ["psi", "sob", "scream", "tear", "ponder", ...painBanks];
-/** Lazy banks small enough to fetch and decode whole once any of theirs is wanted, e.g. by an SCP's voice (`wantBank`) */
-const wholeBanks: SampleBank[] = ["sob", "scream", "tear", "ponder", ...painBanks];
+/** Banks fetched and decoded whole once any of theirs is wanted, e.g. by an SCP's voice (`wantBank`) */
+const lazyBanks: SampleBank[] = ["sob", "scream", "tear", "ponder", ...painBanks];
 const sampleBanks = (Object.keys(sampleFiles) as SampleBank[]).filter((bank) => !lazyBanks.includes(bank));
 
 /** Filled in as they arrive, so each plays once it has. A lazy bank's are each missing until wanted */
@@ -83,13 +80,10 @@ async function loadBank(ctx: BaseAudioContext, samples: Samples, bank: SampleBan
   samples[bank] = await Promise.all(sampleFiles[bank].map((path) => loadBuffer(ctx, `${samplesUrl}${path}.mp3`)));
 }
 
-/**
- * Whether `bank`'s `index`th sample has loaded. A lazy bank's files are all fetched the first time any is
- * wanted, as fetching is the slow part. Each is decoded only once wanted, as decoded they are large
- */
-export function wantSample(ctx: BaseAudioContext, samples: Samples, bank: SampleBank, index: number) {
+/** Loads `bank`'s `index`th sample, if not yet begun. The bank's files are all fetched the first time any is wanted */
+function wantSample(ctx: BaseAudioContext, samples: Samples, bank: SampleBank, index: number) {
   const buffers = samples[bank];
-  if (buffers[index] !== undefined) return true;
+  if (buffers[index] !== undefined) return;
   const files = (samples.fetched[bank] ??= sampleFiles[bank].map((path) =>
     fetchBytes(`${samplesUrl}${path}.mp3`).catch((e) => {
       console.error(`audio: ${path} failed to fetch`, e);
@@ -100,16 +94,12 @@ export function wantSample(ctx: BaseAudioContext, samples: Samples, bank: Sample
     .then((bytes) => (bytes === null ? null : ctx.decodeAudioData(bytes)))
     .then((buffer) => void (buffer !== null && (buffers[index] = buffer)))
     .catch((e) => console.error(`audio: ${bank} ${index} failed to decode`, e));
-  return false;
 }
 
-/** Wants every sample of `bank`, if it is one of the `wholeBanks` */
+/** Wants every sample of `bank`, if it is one of the `lazyBanks` */
 export function wantBank(ctx: BaseAudioContext, samples: Samples, bank: SampleBank) {
-  if (wholeBanks.includes(bank)) for (let i = 0; i < bankSize(bank); i++) wantSample(ctx, samples, bank, i);
+  if (lazyBanks.includes(bank)) for (let i = 0; i < sampleFiles[bank].length; i++) wantSample(ctx, samples, bank, i);
 }
-
-/** How many samples `bank` has, loaded or not */
-export const bankSize = (bank: SampleBank) => sampleFiles[bank].length;
 
 /** A sample of `bank`: its `pick`th, else a loaded one never the last again. `null` before they load */
 export function pickSample(samples: Samples, bank: SampleBank, pick?: number) {

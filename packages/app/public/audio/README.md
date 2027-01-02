@@ -40,12 +40,6 @@ Door sounds, from Freesound (CC0), cut the same way to the hit, at most 0.3 s (t
 - `clunk-5`: "pine door shut 2 - slam.wav" by Imitatia Dei, https://freesound.org/s/96472/.
 - `clunk-6`: "Glass Door Closing 1_1" by Joao_Janz, https://freesound.org/s/485111/.
 
-Psi chants, from Freesound (CC0): 11.5 s of each, from the second given, mono 96 kbps mp3. They are looped in code,
-each pass crossfaded into the next, so their ends need not meet.
-
-- `psi-1`: "Low chant.wav" by adharca, https://freesound.org/s/319253/, from 1 s.
-- `psi-3`: "Short eerie chorus" by ThomEvans, https://freesound.org/s/437475/, from 12 s.
-
 Electricity, from Freesound (CC0), from each onset: zaps 1.2 s, shocks and static 0.8 s, the last
 third faded.
 
@@ -61,7 +55,7 @@ third faded.
 SCP voices, from Freesound (CC0), via each sound's high-quality mp3 preview. Cut as the sound effects are, from just
 before each onset, faded out over their last 20 to 30%, a peak at -3 dB, mono mp3: sobs 22.05 kHz 40 kbps (heard through
 a 1100 Hz lowpass), screams 32 kHz 64 kbps (their previews hold little above 11 kHz), tears 48 kHz 96 kbps.
-Fetched only once an SCP is heard (`wholeBanks`).
+Fetched only once an SCP is heard (`lazyBanks`).
 
 - `sob-0..5`: "Crying Man" by scottemoil, https://freesound.org/s/263776/, at 12.92, 15.31, 40.22, 43.90, 59.87 and
   66.18 s.

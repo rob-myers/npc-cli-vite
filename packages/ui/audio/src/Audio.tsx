@@ -25,13 +25,10 @@ import {
   audioDefaults,
   audioRanges,
   audioUnits,
-  chantOf,
   type DoorVoice,
   doorVoices,
   getAudio,
-  isPsiVoice,
   isStepSet,
-  psiVoices,
   type SfxKey,
   type Side,
   sfxBus,
@@ -96,9 +93,9 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
       },
       onChange() {
         const config = audioChanges(getAudio().config);
-        const { stepSet, psiVoice } = getAudio();
+        const { stepSet } = getAudio();
         uiStoreApi.setUiMeta(meta.id, (draft) => {
-          Object.assign(draft as AudioUiMeta, { config, configVersion: audioConfigVersion, stepSet, psiVoice });
+          Object.assign(draft as AudioUiMeta, { config, configVersion: audioConfigVersion, stepSet });
         });
         state.update();
       },
@@ -144,19 +141,10 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
       },
       playPsi() {
         const audio = getAudio();
-        const { psiVoice } = audio;
-        const choir = psiVoice === "choir" || (psiVoice === "random" && Math.random() < 0.5);
-        const want = choir ? "choir" : "chant";
-        const pick = chantOf(psiVoice) ?? audio.pickIndex("psi");
         const from = performance.now();
-        let held: null | typeof want = null;
         const sing = () => {
-          // the choir sings whilst a chant loads
-          const key = want === "chant" && !audio.hasSample("psi", pick) ? "choir" : want;
-          if (held !== null && held !== key) audio.release(held, "desk");
-          held = key;
-          if (performance.now() - from > psiDemoMs) return audio.release(key, "desk");
-          audio.hold(key, "desk", { level: 1, pan: 0, gain: 1, pick });
+          if (performance.now() - from > psiDemoMs) return audio.release("choir", "desk");
+          audio.hold("choir", "desk", { level: 1, pan: 0, gain: 1 });
           requestAnimationFrame(sing);
         };
         sing();
@@ -246,7 +234,6 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
     const audio = getAudio();
     if (meta.config !== undefined && meta.configVersion === audioConfigVersion) audio.set(meta.config);
     if (isStepSet(meta.stepSet)) audio.setStepSet(meta.stepSet);
-    if (isPsiVoice(meta.psiVoice)) audio.setPsiVoice(meta.psiVoice);
     const unsubscribe = audio.subscribe(state.onChange);
     if (state.live) state.draw();
     return () => {
@@ -460,24 +447,14 @@ export default function Audio({ meta }: { meta: AudioUiMeta }) {
               <div className={headingClass}>body</div>
               {bodyKeys.map(sfxButton)}
               <div className={headingClass}>voices</div>
-              <div className={pickRowClass}>
-                <Picker
-                  title="what sings whilst psi is raised"
-                  value={audio.psiVoice}
-                  options={psiVoices}
-                  className={pickerClass}
-                  popupClassName="text-[10px]"
-                  onChange={(voice) => audio.setPsiVoice(voice)}
-                />
-                <button
-                  type="button"
-                  title="sing what psi raised sings"
-                  className={cn(buttonClass, playClass)}
-                  onClick={state.playPsi}
-                >
-                  <PlayIcon weight="fill" />
-                </button>
-              </div>
+              <button
+                type="button"
+                title="sing what psi raised sings"
+                className={cn(buttonClass, worldButtonClass, "col-span-2")}
+                onClick={state.playPsi}
+              >
+                psi
+              </button>
               <div className={pickRowClass}>
                 <Picker
                   title="the SCP to play"

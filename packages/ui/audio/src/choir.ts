@@ -1,19 +1,6 @@
 import { filter, gain, getPinkNoise, giveHall, osc, panner, takeHall } from "./nodes";
-import type { SampleBank } from "./samples";
-import type { HeldVoice, HoldParams } from "./sfx";
+import type { HeldVoice } from "./sfx";
 import { sfxLevel } from "./synth";
-
-/** What sings whilst psi is raised, chosen on the desk: the choir, a chant (`psi`'s, in order), else any */
-export const psiVoices = ["random", "choir", "low-chant", "eerie"] as const;
-export type PsiVoice = (typeof psiVoices)[number];
-
-export const isPsiVoice = (voice: unknown): voice is PsiVoice => psiVoices.includes(voice as PsiVoice);
-
-/** A chant's place in the `psi` bank, else `null` for the choir or random */
-export function chantOf(voice: PsiVoice) {
-  const at = psiVoices.indexOf(voice) - psiVoices.indexOf("low-chant");
-  return at >= 0 ? at : null;
-}
 
 /**
  * A deep choir, held whilst the player's psi is raised, chanting as monks do: low voices over a bass, in groups
@@ -166,16 +153,20 @@ export function choirVoice(ctx: AudioContext, dest: AudioNode): HeldVoice {
   chant(ctx.currentTime + inhaleSecs);
   timers.bowl = window.setTimeout(() => ring(ctx.currentTime + 0.5), firstBowlSecs * 1000);
 
-  const choirOut = held(ctx, out, sources, choirLevel);
   return {
-    set: choirOut.set,
+    set({ level, gain: heard }, at) {
+      out.gain.setTargetAtTime(heard * level * choirLevel * sfxLevel, at, fadeInSecs / 3);
+    },
     stop(at) {
       window.clearTimeout(timers.phrase);
       window.clearTimeout(timers.bowl);
-      choirOut.stop(at);
+      out.gain.cancelScheduledValues(at);
+      out.gain.setTargetAtTime(0, at, fadeOutSecs / 3);
+      for (const source of sources) source.stop(at + fadeOutSecs + 0.2);
       // its hall is kept for the next choir, once faded out
       window.setTimeout(
         () => {
+          out.disconnect();
           wet.disconnect();
           giveHall(ctx, hallNode);
         },
@@ -216,68 +207,6 @@ function getThroat(ctx: BaseAudioContext, tilt = throatTilt) {
   const wave = ctx.createPeriodicWave(real, imag);
   byTilt.set(tilt, wave);
   return wave;
-}
-
-/**
- * A recorded chant, held whilst the player's psi is raised: `psi`'s `pick`th, else one at random, looped.
- * Each pass starts before the last ends, crossfaded, so it never seams.
- */
-export function chantVoice(
-  ctx: AudioContext,
-  dest: AudioNode,
-  { pick }: HoldParams,
-  sample: (bank: SampleBank, pick?: number) => null | AudioBuffer,
-): HeldVoice {
-  const out = gain(ctx, 0);
-  out.connect(dest);
-  const buffer = sample("psi", pick);
-  const sources: AudioScheduledSourceNode[] = [];
-  let timer = 0;
-  if (buffer !== null) {
-    const secs = buffer.duration - 2 * chantSkipSecs;
-    const rise = new Float32Array(curveSteps).map((_, i) => Math.sin(((i / (curveSteps - 1)) * Math.PI) / 2));
-    const fall = rise.slice().reverse();
-    const pass = (at: number) => {
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      const fade = gain(ctx, 0);
-      fade.gain.setValueCurveAtTime(rise, at, chantCrossSecs);
-      fade.gain.setValueCurveAtTime(fall, at + secs - chantCrossSecs, chantCrossSecs);
-      source.connect(fade).connect(out);
-      source.start(at, chantSkipSecs, secs);
-      source.onended = () => {
-        fade.disconnect();
-        sources.splice(sources.indexOf(source), 1);
-      };
-      sources.push(source);
-      const next = at + secs - chantCrossSecs;
-      timer = window.setTimeout(() => pass(next), (next - ctx.currentTime - 0.5) * 1000);
-    };
-    pass(ctx.currentTime);
-  }
-  const voice = held(ctx, out, sources, chantLevel);
-  return {
-    set: voice.set,
-    stop(at) {
-      window.clearTimeout(timer);
-      voice.stop(at);
-    },
-  };
-}
-
-/** Swells in as first held, and dies away once let go */
-function held(ctx: AudioContext, out: GainNode, sources: AudioScheduledSourceNode[], level: number): HeldVoice {
-  return {
-    set({ level: by, gain: heard }, at) {
-      out.gain.setTargetAtTime(heard * by * level * sfxLevel, at, fadeInSecs / 3);
-    },
-    stop(at) {
-      out.gain.cancelScheduledValues(at);
-      out.gain.setTargetAtTime(0, at, fadeOutSecs / 3);
-      for (const source of sources) source.stop(at + fadeOutSecs + 0.2);
-      window.setTimeout(() => out.disconnect(), (at - ctx.currentTime + fadeOutSecs + 0.3) * 1000);
-    },
-  };
 }
 
 /** The hall's share of the choir, beside its own voices */
@@ -402,11 +331,3 @@ const fadeInSecs = 1.5;
 const fadeOutSecs = 1;
 /** The choir at full, out of the world fader */
 const choirLevel = 0.35;
-/** A recorded chant at full */
-const chantLevel = 0.6;
-/** Seconds skipped at each end of a chant, past an mp3's padding */
-const chantSkipSecs = 0.08;
-/** Seconds each pass of a chant crossfades into the next */
-const chantCrossSecs = 1.5;
-/** Points on a crossfade's curve */
-const curveSteps = 64;

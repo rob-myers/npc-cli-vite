@@ -1,5 +1,4 @@
 import {
-  chantOf,
   type DoorVoice,
   doorVoices,
   type Footfall,
@@ -199,10 +198,6 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
   });
   /** Each heard npc's feet, the player's among them */
   const feet = new Map<string, Feet>();
-  /** What sings whilst the player's psi is raised, as the desk chose it, and so which voice holds */
-  let psi: null | { chosen: string; want: PsiKey; pick: number; held: null | PsiKey } = null;
-  /** The chant last sung, not chosen at random next */
-  let lastChant: undefined | number;
   /** The player, then the nearest `maxNear` npcs within `hearMetres`: their feet are read each tick */
   let heard: JshCli.Npc[] = [];
   let foundAt = Number.NEGATIVE_INFINITY;
@@ -230,25 +225,7 @@ export function sounds({ api, args, w }: JshCli.RunArg) {
       }
     }
     // a choir, whilst the player's psi is raised
-    const chosen = w.e.isPsiRaised(player.key) === true ? getAudio().psiVoice : null;
-    if (psi !== null && psi.chosen !== chosen) {
-      psi.held !== null && getAudio().release(psi.held, "player");
-      psi = null;
-    }
-    if (chosen !== null) {
-      if (psi === null) {
-        const choir = chosen === "choir" || (chosen === "random" && Math.random() < hearConfig.choirShare);
-        const want = choir ? "choir" : "chant";
-        const pick = chantOf(chosen) ?? getAudio().pickIndex("psi", lastChant);
-        psi = { chosen, want, pick, held: null };
-        if (want === "chant") lastChant = pick;
-      }
-      // the choir sings whilst a chant loads
-      const key = psi.want === "chant" && !getAudio().hasSample("psi", psi.pick) ? "choir" : psi.want;
-      if (psi.held !== null && psi.held !== key) getAudio().release(psi.held, "player");
-      psi.held = key;
-      getAudio().hold(key, "player", { level: 1, pan: 0, gain: 1, pick: psi.pick });
-    }
+    if (w.e.isPsiRaised(player.key) === true) getAudio().hold("choir", "player", { level: 1, pan: 0, gain: 1 });
     for (const npc of heard) {
       syncScp(w, npc, player);
       syncWounded(w, npc, player);
@@ -526,8 +503,6 @@ const hearConfig = {
   reachMetres: 20,
   /** Doors away, through doors seen through, that npcs are heard from, e.g. across a small room between two */
   doors: 2,
-  /** Whilst the desk chooses `random`, the share of psi raised to the choir, else to a chant */
-  choirShare: 0.2,
   /** Game seconds before a door refusing someone is heard again */
   deniedSecs: 1.5,
   /** A door's open ratio per game second, as the World's `doorSpeed`: a moving door's full level */
@@ -535,9 +510,6 @@ const hearConfig = {
   /** An npc's step beside the player, out of the player's own */
   npcLevel: 0.7,
 };
-
-/** What may sing whilst psi is raised */
-type PsiKey = "choir" | "chant";
 
 /** Whose sounds are heard, and which doors, found every `everySecs` */
 type Hearing = {
@@ -795,7 +767,7 @@ const soundRows: Record<string, [string, string, SampleBank[]][]> = {
     ["scp-106 slashing, hauling", "slash, haul (held)", ["tear"]],
     ["scp-457 setting someone alight", "ignite (held)", []],
     ["a portal open", "portal (held)", []],
-    ["psi raised", "chant (held)", ["psi"]],
+    ["psi raised", "choir (held)", []],
   ],
 };
 

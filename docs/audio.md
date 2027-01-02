@@ -41,7 +41,7 @@ doors' sounds, the Audio pane's desk, and the jsh commands that play them in the
   `keydown`. `warmAudio()` waits for one of those before making the engine, so nothing is refused at page load.
 - **Not during the boot.** jsh `sounds` calls `warmAudio()`, and plays anything, only once the World has booted
   (`w.e.bootedAt`) and the page is idle. Its samples would otherwise compete with the boot on a phone.
-- **Samples.** All CC0, in named banks (`sampleFiles`), fetched as the engine is made, bar the lazy `psi` and the SCPs' `sob`, `scream`, `tear` and `ponder` (238 KB): 26 steps
+- **Samples.** All CC0, in named banks (`sampleFiles`), fetched as the engine is made, bar the SCPs' lazy `sob`, `scream`, `tear` and `ponder` (238 KB): 26 steps
   (216 KB) and the effects' layers (252 KB). The SCPs' banks are fetched whole once a voice asks for any of them (`wantBank`).
   `pickSample` picks among those loaded, never one twice running. A layer not yet loaded is left out.
 - **Hot reload.** The context, samples, listeners, config and status are kept on `import.meta.hot.data`.
@@ -255,11 +255,9 @@ On the `world` bus (`fire.ts`), held per npc by jsh `sounds` (`syncBurning`), fo
 
 ## Psi
 
-Whilst the player's psi is raised (`w.e.isPsiRaised`), something sings (`choir.ts`, on the `world` bus): what the
-desk's **psi** picker chooses (`psiVoices`, saved with the pane). That is the synthesised `choir`, one of the
-recorded chants (`low-chant`, `eerie`), else `random`: the choir `choirShare` of the time, else a chant. A change of it whilst raised is heard at once. Either is a held voice,
-renewed each tick, so a pause or psi lowered lets it die away. It swells in over `fadeInSecs`, dies away over
-`fadeOutSecs`, and is never panned, as it is the player's own.
+Whilst the player's psi is raised (`w.e.isPsiRaised`), a synthesised choir sings (`choir.ts`, on the `world` bus).
+It is a held voice, renewed each tick, so a pause or psi lowered lets it die away. It swells in over `fadeInSecs`,
+dies away over `fadeOutSecs`, and is never panned, as it is the player's own.
 
 - **The choir**: chanting as monks do, made to sound sung, not played.
   - **Voices**: low voices on D2 A2 D3 over basses on D1, each a throat-like source (`getThroat`, a periodic wave
@@ -281,12 +279,7 @@ renewed each tick, so a pause or psi lowered lets it die away. It swells in over
   Setting a convolver's buffer prepares the impulse on the main thread, so halls are pooled per context:
   a choir takes one (`takeHall`) and gives it back once faded out (`giveHall`). The engine prepares one whilst
   idle (`warmHall`), so raising psi never stalls.
-- **A chant**: one of the two `psi` recordings, never the same twice running. The two are fetched together
-  the first time either is wanted (270 KB), but each is decoded only once it is itself wanted (`hasSample`, a lazy
-  bank's), as decoded each is about 2.2 MB. The choir sings until it has, then fades as the chant swells in. It is looped in code: each pass
-  skips the mp3's padding and starts `chantCrossSecs` before the last ends, crossfaded at equal power.
-- The desk's world strip has the **psi** picker, and a **psi** button that sings what it chose for a few seconds.
-- The chants are the largest samples: 542 KB of mp3, about 8.8 MB decoded, so they are fetched only once one is wanted, and each decoded only once wanted.
+- The desk's world strip has a **psi** button that sings it for a few seconds.
 
 ## Items
 
@@ -308,7 +301,7 @@ The Audio pane, `Audio.tsx`: strips for steps (a button to hear one, shift for r
 master. The fx strip's **gun** picker sets which gun its buttons sound as, its look and ammo copied from the World's (`deskLooks`, `deskAmmo`), as audio never imports it. Its **charge** fills a charge over 1.2 s, holds it, then fires: shift cancels it, and it cools.
 Shift on **fire** fires a tap, uncharged. The world strip, grouped as **doors**, **body** and **voices**, moves a
 door of each voice as the World does, then stops it open, shift for shut, and plays each other sound. Its voices are
-pickers, each with a play button: what psi sings, an SCP (shift as if moving), and a gasp, a voice's at random or a
+a **psi** button, then pickers, each with a play button: an SCP (shift as if moving), and a gasp, a voice's at random or a
 gasp, breath, grunt, groan or waking file by name (`pick` in `SfxOpts`).
 
 - **Changes.** A fader calls `set`. Every change, from jsh too, is saved into the pane's `meta.config`, and
